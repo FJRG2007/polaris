@@ -23,14 +23,33 @@ export function manifestEntry(folder: string): Record<string, unknown> {
         version: string;
         polaris: { id: string; catalog: Record<string, unknown> };
     };
-    return { id: pkg.polaris.id, version: pkg.version, hostApi: HOST_API, ...pkg.polaris.catalog, bundle, published: ISSUED };
+    // A null says "nothing here" in the manifest; `catalogEntry` (scripts/app-catalog.mjs) leaves it out of the entry.
+    const declared = Object.fromEntries(
+        Object.entries(pkg.polaris.catalog).filter(([, value]) => value !== null)
+    );
+    return {
+        id: pkg.polaris.id,
+        version: pkg.version,
+        hostApi: HOST_API,
+        ...declared,
+        bundle,
+        published: ISSUED
+    };
 }
 
 /** Register `entries` as the listed catalog, in `locale`; an empty list forgets every app. Throws on an entry the host drops. */
 export function deliverApps(entries: readonly Record<string, unknown>[], locale = "en-US"): void {
     const catalog = readAppCatalog({ schema: 1, kind: "apps", issued: ISSUED, apps: entries });
-    if ((catalog?.apps.length ?? 0) !== entries.length) throw new Error("a manifest entry did not read");
-    registerRuntimeApps(runtimeViews(catalog, KNOWN_PERMISSIONS, locale, new Set(entries.map((entry) => String(entry.id)))));
+    if ((catalog?.apps.length ?? 0) !== entries.length)
+        throw new Error("a manifest entry did not read");
+    registerRuntimeApps(
+        runtimeViews(
+            catalog,
+            KNOWN_PERMISSIONS,
+            locale,
+            new Set(entries.map((entry) => String(entry.id)))
+        )
+    );
 }
 
 /** Register the real manifests of the app folders named, in `locale`. */

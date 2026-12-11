@@ -55,7 +55,9 @@ deprecated (`unlisted`), never deleted, and is active again if it returns.
 
 ## Publishing an app
 
-1. Add a `polaris.catalog` section to the app's `package.json`:
+1. Add a `polaris.catalog` section to the app's `package.json`. Every surface
+   is a required key (an empty list when unused); the example below is cut
+   short, and [building-apps.md](building-apps.md) lists them all:
 
    ```json
    "polaris": {

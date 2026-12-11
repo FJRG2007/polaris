@@ -16,12 +16,31 @@ import { HOST_API } from "@polaris/app-host/version";
 import { primaryAction } from "@/lib/apps/marketplace-store";
 import { registerRuntimeApps } from "@/lib/apps/runtime-apps";
 import { findApp, isInstallable, setRuntimeApps, catalogApps } from "@/lib/apps/catalog";
-import { KNOWN_PERMISSIONS, newerOrSame, openAppCatalog, publishedWins } from "@/lib/apps/runtime-catalog";
-import { appEntryFit, readAppCatalog, runtimeViews, type RuntimeAppEntry } from "@/lib/apps/runtime-catalog-schema";
+import {
+    KNOWN_PERMISSIONS,
+    newerOrSame,
+    openAppCatalog,
+    publishedWins
+} from "@/lib/apps/runtime-catalog";
+import {
+    appEntryFit,
+    readAppCatalog,
+    runtimeViews,
+    type RuntimeAppEntry
+} from "@/lib/apps/runtime-catalog-schema";
 
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-const keys = [{ id: "test-key", publicKey: publicKey.export({ format: "der", type: "spki" }).subarray(12).toString("hex") }];
-const signatureOf = (data: Uint8Array) => JSON.stringify({ keyId: "test-key", signature: sign(null, data, privateKey).toString("base64") });
+const keys = [
+    {
+        id: "test-key",
+        publicKey: publicKey.export({ format: "der", type: "spki" }).subarray(12).toString("hex")
+    }
+];
+const signatureOf = (data: Uint8Array) =>
+    JSON.stringify({
+        keyId: "test-key",
+        signature: sign(null, data, privateKey).toString("base64")
+    });
 
 const [major, minor] = HOST_API.split(".").map(Number) as [number, number];
 
@@ -41,13 +60,24 @@ const entry = (overrides: Partial<Record<keyof RuntimeAppEntry, unknown>> = {}) 
     ...overrides
 });
 
-const catalog = (apps: unknown[], issued = "2026-11-28T00:00:00.000Z") => ({ schema: 1, kind: "apps", issued, apps });
+const catalog = (apps: unknown[], issued = "2026-11-28T00:00:00.000Z") => ({
+    schema: 1,
+    kind: "apps",
+    issued,
+    apps
+});
 
 beforeEach(() => registerRuntimeApps([]));
 
 describe("reading the published catalog", () => {
     it("keeps every entry that reads and drops one it cannot, alone", () => {
-        const read = readAppCatalog(catalog([entry(), entry({ id: "broken", bundle: { digest: "md5:x" } }), entry({ id: "nameless", name: "x" })]));
+        const read = readAppCatalog(
+            catalog([
+                entry(),
+                entry({ id: "broken", bundle: { digest: "md5:x" } }),
+                entry({ id: "nameless", name: "x" })
+            ])
+        );
         expect(read?.apps.map((app) => app.id)).toEqual(["bakery"]);
     });
 
@@ -58,11 +88,15 @@ describe("reading the published catalog", () => {
     });
 
     it("refuses another kind of catalog, so a plugin catalog's signed bytes are never read as apps", () => {
-        expect(readAppCatalog({ schema: 1, issued: "2026-11-28T00:00:00.000Z", plugins: [] })).toBeNull();
+        expect(
+            readAppCatalog({ schema: 1, issued: "2026-11-28T00:00:00.000Z", plugins: [] })
+        ).toBeNull();
     });
 
     it("takes logos only from the catalog's own release", () => {
-        expect(readAppCatalog(catalog([entry({ logo: "https://example.com/logo.svg" })]))?.apps).toHaveLength(0);
+        expect(
+            readAppCatalog(catalog([entry({ logo: "https://example.com/logo.svg" })]))?.apps
+        ).toHaveLength(0);
         const own = "https://github.com/FJRG2007/polaris/releases/download/app-catalog/bakery.svg";
         expect(readAppCatalog(catalog([entry({ logo: own })]))?.apps[0]?.logo).toBe(own);
     });
@@ -76,10 +110,15 @@ describe("signature", () => {
     });
 
     it("refuses one changed after signing, signed by another key, or unsigned", () => {
-        const changed = new TextEncoder().encode(JSON.stringify(catalog([entry({ version: "6.6.6" })])));
+        const changed = new TextEncoder().encode(
+            JSON.stringify(catalog([entry({ version: "6.6.6" })]))
+        );
         expect(openAppCatalog(changed, signatureOf(bytes), keys)).toBeNull();
         const other = generateKeyPairSync("ed25519").privateKey;
-        const forged = JSON.stringify({ keyId: "test-key", signature: sign(null, bytes, other).toString("base64") });
+        const forged = JSON.stringify({
+            keyId: "test-key",
+            signature: sign(null, bytes, other).toString("base64")
+        });
         expect(openAppCatalog(bytes, forged, keys)).toBeNull();
         expect(openAppCatalog(bytes, "", keys)).toBeNull();
     });
@@ -95,7 +134,8 @@ describe("signature", () => {
 });
 
 describe("minimum host", () => {
-    const read = (overrides: Parameters<typeof entry>[0]) => readAppCatalog(catalog([entry(overrides)]))!.apps[0]!;
+    const read = (overrides: Parameters<typeof entry>[0]) =>
+        readAppCatalog(catalog([entry(overrides)]))!.apps[0]!;
 
     it("runs an app on the host API it was written for", () => {
         expect(appEntryFit(read({}), KNOWN_PERMISSIONS)).toEqual({ ok: true });
@@ -110,7 +150,10 @@ describe("minimum host", () => {
     });
 
     it("asks for a newer Polaris for a permission or core tables this one does not have", () => {
-        const unknown = read({ permissions: ["bakery.use"], nav: { category: "work", permission: "bakery.use" } });
+        const unknown = read({
+            permissions: ["bakery.use"],
+            nav: { category: "work", permission: "bakery.use" }
+        });
         expect(appEntryFit(unknown, KNOWN_PERMISSIONS).ok).toBe(false);
         expect(appEntryFit(read({ coreTables: true }), KNOWN_PERMISSIONS).ok).toBe(false);
     });
@@ -122,26 +165,47 @@ describe("minimum host", () => {
         expect(publishedWins(read({ version: "1.2.0" }), image, carried)).toBe(true);
         expect(publishedWins(read({ version: "1.1.9" }), image, carried)).toBe(false);
         // One this dashboard cannot run leaves the image's copy listed.
-        expect(publishedWins(read({ version: "1.3.0", hostApi: `${major}.${minor + 1}` }), image, carried)).toBe(false);
+        expect(
+            publishedWins(
+                read({ version: "1.3.0", hostApi: `${major}.${minor + 1}` }),
+                image,
+                carried
+            )
+        ).toBe(false);
         // Tables in the core schema only move with the image that carries their migration.
-        expect(publishedWins(read({ version: "1.3.0", coreTables: true }), image, carried)).toBe(false);
-        expect(publishedWins(read({ version: "1.2.0", coreTables: true }), image, carried)).toBe(true);
+        expect(publishedWins(read({ version: "1.3.0", coreTables: true }), image, carried)).toBe(
+            false
+        );
+        expect(publishedWins(read({ version: "1.2.0", coreTables: true }), image, carried)).toBe(
+            true
+        );
     });
 
     it("leaves out an app written for a host API this one has moved past", () => {
         const old = read({ hostApi: `${major - 1}.0` });
         expect(appEntryFit(old, KNOWN_PERMISSIONS)).toEqual({ ok: false, needs: "app" });
-        expect(runtimeViews({ issued: "2026-11-28T00:00:00.000Z", apps: [old] }, KNOWN_PERMISSIONS, "en-US")).toEqual([]);
+        expect(
+            runtimeViews(
+                { issued: "2026-11-28T00:00:00.000Z", apps: [old] },
+                KNOWN_PERMISSIONS,
+                "en-US"
+            )
+        ).toEqual([]);
     });
 });
 
 describe("merged into the catalog every screen reads", () => {
-    const views = (apps: unknown[], locale = "en-US") => runtimeViews(readAppCatalog(catalog(apps)), KNOWN_PERMISSIONS, locale);
+    const views = (apps: unknown[], locale = "en-US") =>
+        runtimeViews(readAppCatalog(catalog(apps)), KNOWN_PERMISSIONS, locale);
 
     it("lists a new app, in the reader's language, installable, under its own address", () => {
         registerRuntimeApps(views([entry()], "es-ES"));
         const app = findApp("bakery");
-        expect(app).toMatchObject({ name: "Panadería", opensAt: "/x/bakery", runtime: { version: "1.0.0" } });
+        expect(app).toMatchObject({
+            name: "Panadería",
+            opensAt: "/x/bakery",
+            runtime: { version: "1.0.0" }
+        });
         expect(isInstallable(app!)).toBe(true);
         expect(POLARIS_APPS.find((nav) => nav.id === "bakery")).toMatchObject({
             href: "/x/bakery",
@@ -163,8 +227,14 @@ describe("merged into the catalog every screen reads", () => {
 
     it("never replaces how an app this image carries is drawn, only the version it is on", () => {
         const baked = findApp("hospitality");
-        registerRuntimeApps(views([entry({ id: "hospitality", version: "7.1.0", name: { "en-US": "Impostor" } })]));
-        expect(findApp("hospitality")).toMatchObject({ name: baked?.name, icon: baked?.icon, opensAt: baked?.opensAt });
+        registerRuntimeApps(
+            views([entry({ id: "hospitality", version: "7.1.0", name: { "en-US": "Impostor" } })])
+        );
+        expect(findApp("hospitality")).toMatchObject({
+            name: baked?.name,
+            icon: baked?.icon,
+            opensAt: baked?.opensAt
+        });
         expect(findApp("hospitality")?.runtime?.version).toBe("7.1.0");
         expect(catalogApps().filter((app) => app.id === "hospitality")).toHaveLength(1);
         expect(POLARIS_APPS.filter((nav) => nav.id === "hospitality")).toHaveLength(1);
@@ -183,12 +253,52 @@ describe("what CI publishes is what an install reads", () => {
     it("opens the catalog scripts/app-catalog.mjs writes and signs", async () => {
         const writer = pathToFileURL(join(__dirname, "../../../../scripts/app-catalog.mjs")).href;
         const { buildCatalog, signatureFile } = (await import(writer)) as {
-            buildCatalog: (packages: unknown[], index: unknown, hostApi: string, issued: string) => Buffer;
+            buildCatalog: (
+                packages: unknown[],
+                index: unknown,
+                hostApi: string,
+                issued: string
+            ) => Buffer;
             signatureFile: (bytes: Uint8Array, pem: string, keyId?: string) => string;
         };
-        const about = { minPolaris: "0.1.140", name: { "en-US": "Bakery" }, summary: { "en-US": "Run a bakery." }, description: { "en-US": "Orders." }, category: "Productivity", nav: { category: "work", permission: "deploy.read" }, permissions: ["deploy.read"] };
-        const packages = [{ name: "@polaris-app/bakery", version: "1.0.0", polaris: { id: "bakery", catalog: about } }];
-        const index = { apps: { bakery: { file: "bakery.zip", digest: `sha256:${"d".repeat(64)}`, size: 4096 } } };
+        // Every surface declared, empty where the app adds nothing (docs/building-apps.md).
+        const rules = pathToFileURL(
+            join(__dirname, "../../../../scripts/app-manifest-rules.mjs")
+        ).href;
+        const { SURFACES } = (await import(rules)) as { SURFACES: readonly { key: string }[] };
+        const about = {
+            ...Object.fromEntries(SURFACES.map((surface) => [surface.key, []])),
+            minPolaris: "0.1.140",
+            name: { "en-US": "Bakery", "es-ES": "Panaderia" },
+            summary: { "en-US": "Run a bakery.", "es-ES": "Lleva una panaderia." },
+            description: { "en-US": "Orders.", "es-ES": "Pedidos." },
+            category: "Productivity",
+            icon: "Package",
+            opensAt: "/x/bakery",
+            store: {},
+            settingsAt: null,
+            userSettingsAt: null,
+            provides: {
+                overviewCards: [],
+                deckActions: [],
+                automationNodes: [],
+                backupSources: [],
+                favorites: false,
+                searchRecords: false
+            },
+            nav: { category: "work", permission: "deploy.read" },
+            permissions: ["deploy.read"]
+        };
+        const packages = [
+            {
+                name: "@polaris-app/bakery",
+                version: "1.0.0",
+                polaris: { id: "bakery", integrations: {}, catalog: about }
+            }
+        ];
+        const index = {
+            apps: { bakery: { file: "bakery.zip", digest: `sha256:${"d".repeat(64)}`, size: 4096 } }
+        };
         const bytes = buildCatalog(packages, index, HOST_API, "2026-11-28T00:00:00.000Z");
         const pem = privateKey.export({ format: "pem", type: "pkcs8" }).toString();
         const opened = openAppCatalog(bytes, signatureFile(bytes, pem, "test-key"), keys);
@@ -202,19 +312,50 @@ describe("the apps in this repository that opt in", () => {
         const { readFileSync } = await import("node:fs");
         const writer = pathToFileURL(join(__dirname, "../../../../scripts/app-catalog.mjs")).href;
         const { buildCatalog } = (await import(writer)) as {
-            buildCatalog: (packages: unknown[], index: unknown, hostApi: string, issued: string) => Buffer;
+            buildCatalog: (
+                packages: unknown[],
+                index: unknown,
+                hostApi: string,
+                issued: string
+            ) => Buffer;
         };
-        const pkg = JSON.parse(readFileSync(join(__dirname, "../../../hospitality/package.json"), "utf8")) as unknown;
-        const index = { apps: { hospitality: { file: "hospitality.zip", digest: `sha256:${"f".repeat(64)}`, size: 4096 } } };
-        const read = readAppCatalog(JSON.parse(buildCatalog([pkg], index, HOST_API, "2026-11-28T00:00:00.000Z").toString("utf8")));
+        const pkg = JSON.parse(
+            readFileSync(join(__dirname, "../../../hospitality/package.json"), "utf8")
+        ) as unknown;
+        const index = {
+            apps: {
+                hospitality: {
+                    file: "hospitality.zip",
+                    digest: `sha256:${"f".repeat(64)}`,
+                    size: 4096
+                }
+            }
+        };
+        const read = readAppCatalog(
+            JSON.parse(
+                buildCatalog([pkg], index, HOST_API, "2026-11-28T00:00:00.000Z").toString("utf8")
+            )
+        );
         const entry = read?.apps.find((app) => app.id === "hospitality");
         expect(entry).toMatchObject({ minPolaris: "0.4.5", coreTables: true });
         // The two coarse keys first, then every finer one each of them grants.
-        const { BY_USE, BY_MANAGE } = await import("@polaris-app/hospitality/src/lib/own-permission");
-        expect(entry?.permissionDefs.map((definition) => definition.key)).toEqual(["hospitality.use", "hospitality.manage", ...BY_USE, ...BY_MANAGE]);
+        const { BY_USE, BY_MANAGE } =
+            await import("@polaris-app/hospitality/src/lib/own-permission");
+        expect(entry?.permissionDefs.map((definition) => definition.key)).toEqual([
+            "hospitality.use",
+            "hospitality.manage",
+            ...BY_USE,
+            ...BY_MANAGE
+        ]);
         // Its tables are in the core schema, so a host without them is told to update...
-        expect(appEntryFit(entry!, KNOWN_PERMISSIONS)).toEqual({ ok: false, needs: "polaris", version: "0.4.5" });
+        expect(appEntryFit(entry!, KNOWN_PERMISSIONS)).toEqual({
+            ok: false,
+            needs: "polaris",
+            version: "0.4.5"
+        });
         // ...and one whose image carries the app has their migration, so it runs there (BUG-0227).
-        expect(appEntryFit(entry!, KNOWN_PERMISSIONS, HOST_API, new Set(["hospitality"]))).toEqual({ ok: true });
+        expect(appEntryFit(entry!, KNOWN_PERMISSIONS, HOST_API, new Set(["hospitality"]))).toEqual({
+            ok: true
+        });
     });
 });

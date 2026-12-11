@@ -61,7 +61,10 @@
                 "es-ES": "Instálalo una vez y crea tantos servidores como quieras, de cualquier juego que Polaris conozca: Minecraft para PC, móviles y consolas, ARK: Survival Evolved o FiveM para GTA V. Cada servidor tiene una dirección en tu dominio, una consola, moderación de jugadores, su propio horario y la memoria que necesita para los jugadores que esperas. No se descarga nada hasta que creas un servidor, y solo para el juego de ese servidor."
             },
             "permissions": [
-                "games.read"
+                "games.read",
+                "games.moderate",
+                "games.console",
+                "games.manage"
             ],
             "category": "Game servers",
             "icon": "Gamepad2",
@@ -308,6 +311,38 @@
                     "en-US": "The server did not do it",
                     "es-ES": "El servidor no lo hizo"
                 }
+            },
+            "keywords": [],
+            "permissionDefs": [],
+            "automationSteps": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/apps",
+                "/api/minecraft"
+            ],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [],
+                "automationNodes": [
+                    "game-servers.action.power",
+                    "game-servers.action.command"
+                ],
+                "backupSources": [
+                    "minecraft-world"
+                ],
+                "favorites": false,
+                "searchRecords": false
             }
         }
     },

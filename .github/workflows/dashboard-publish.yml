@@ -1674,6 +1674,7 @@ jobs:
             dashboard/apps/*/package.json
             dashboard/packages/app-host/package.json
             dashboard/scripts/app-catalog.mjs
+            dashboard/scripts/app-manifest-rules.mjs
             dashboard/scripts/test/app-catalog.test.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7

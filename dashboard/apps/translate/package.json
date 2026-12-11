@@ -59,6 +59,7 @@
                     "es-ES": "Traduce texto entre idiomas"
                 }
             },
+            "keywords": [],
             "sections": [
                 {
                     "label": {
@@ -102,7 +103,34 @@
                         }
                     ]
                 }
-            ]
+            ],
+            "permissionDefs": [],
+            "events": [],
+            "automationSteps": [],
+            "automationNodes": [],
+            "notificationKinds": [],
+            "mcpTools": [],
+            "mcpSearch": [],
+            "mcpResources": [],
+            "mcpPrompts": [],
+            "polarTools": [],
+            "launcherCommands": [],
+            "chatCommands": [],
+            "chatComponents": [],
+            "deepLinks": [],
+            "auditTypes": [],
+            "userSettingsAt": null,
+            "apiRoutes": [
+                "/api/translate"
+            ],
+            "provides": {
+                "overviewCards": [],
+                "deckActions": [],
+                "automationNodes": [],
+                "backupSources": [],
+                "favorites": false,
+                "searchRecords": false
+            }
         }
     },
     "dependencies": {
