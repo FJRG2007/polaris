@@ -38,6 +38,7 @@ vi.mock("@/app/(app)/admin/settings/transfer-actions", () => ({
 vi.mock("@/app/(app)/admin/domains/actions", () => ({ removeAddressAction: async () => ({}) }));
 vi.mock("@/lib/use-password-safety", () => ({ usePasswordSafety: () => null }));
 vi.mock("@/lib/new-build", () => ({ checkForNewBuild: async () => false }));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: async () => ({}) }));
 /** The call this page is in, or null. */
 let heldCall: unknown = null;
 vi.mock("@/app/(app)/chat/call-hold", async (importOriginal) => ({
