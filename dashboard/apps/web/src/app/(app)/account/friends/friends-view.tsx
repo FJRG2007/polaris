@@ -41,6 +41,7 @@ import {
     useResetOnOpen
 } from "@polaris/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { friendMatches } from "@/lib/friend-search";
 import { FRIEND_NOTE_MAX, normalizeFriendNote } from "@/lib/friend-note";
 import { Loader2, MessageSquarePlus, Search, UserMinus, UserPlus, X } from "lucide-react";
 import { useNotificationFeed } from "@/components/notifications/notifications-provider";
@@ -159,8 +160,51 @@ function FriendsCard({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [newest]);
 
+    /**
+     * The search over the list. What is already loaded is filtered as the reader
+     * types; the server's answer - which also finds friends on pages not loaded
+     * yet - replaces it a moment later, and pages on with its own cursor.
+     */
+    const [filter, setFilter] = useState("");
+    const [found, setFound] = useState<{ query: string; items: readonly FriendView[]; cursor: FriendCursor | null } | null>(null);
+    const query = filter.trim();
+    useEffect(() => {
+        if (!query) {
+            setFound(null);
+            return;
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            void polls
+                .friendsPage(null, controller.signal, query)
+                .then((page) => setFound({ query, items: page.items, cursor: page.cursor }))
+                .catch(() => undefined);
+        }, 250);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+        // `people` is in the list so a reload while searching asks again.
+    }, [query, people]);
+    const answered = found && found.query === query ? found : null;
+    const shown = !query ? people : answered ? answered.items : people.filter((friend) => friendMatches(friend, query));
+    const next = !query ? cursor : (answered?.cursor ?? null);
+
     /** The next page, asked for when the end of the list comes into view. */
     const loadMore = async () => {
+        if (query) {
+            if (loading || !answered?.cursor) return;
+            setLoading(true);
+            const page = await polls.friendsPage(answered.cursor, undefined, query).catch(() => null);
+            setLoading(false);
+            if (!page) return;
+            setFound((current) => {
+                if (!current || current.query !== query) return current;
+                const held = new Set(current.items.map((friend) => friend.id));
+                return { query, items: [...current.items, ...page.items.filter((friend) => !held.has(friend.id))], cursor: page.cursor };
+            });
+            return;
+        }
         if (loading || !cursor) return;
         setLoading(true);
         const page = await polls.friendsPage(cursor);
@@ -253,12 +297,29 @@ function FriendsCard({
                     </ul>
                 )}
 
-                {people.length === 0 ? (
-                    <p className={settingType.hint}>{t("friends.empty")}</p>
+                {(people.length > 0 || query) && (
+                    <div className="relative min-w-0">
+                        <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            type="search"
+                            value={filter}
+                            onChange={(event) => setFilter(event.target.value)}
+                            maxLength={100}
+                            placeholder={t("friends.filterPlaceholder")}
+                            aria-label={t("friends.filterLabel")}
+                            className="ps-7"
+                        />
+                    </div>
+                )}
+
+                {shown.length === 0 ? (
+                    <p className={settingType.hint}>
+                        {query ? t("friends.noMatch", { query }) : t("friends.empty")}
+                    </p>
                 ) : (
                     <>
                         <ul className="flex flex-col gap-1">
-                            {people.map((friend) => (
+                            {shown.map((friend) => (
                                 <PersonRow
                                     as="li"
                                     key={friend.id}
@@ -291,7 +352,7 @@ function FriendsCard({
                             ))}
                         </ul>
                         <MoreWhenSeen
-                            enabled={cursor !== null}
+                            enabled={next !== null}
                             loading={loading}
                             onReach={loadMore}
                         >

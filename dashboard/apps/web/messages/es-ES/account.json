@@ -1441,7 +1441,10 @@
         "noteCount": "{count}/{max}",
         "noteTooLong": "Hasta {max} caracteres",
         "addFriend": "Añadir amigo",
-        "addDescription": "Busca a alguien por nombre o escribe su usuario."
+        "addDescription": "Busca a alguien por nombre o escribe su usuario.",
+        "filterPlaceholder": "Busca entre tus amigos",
+        "filterLabel": "Buscar amigos",
+        "noMatch": "Ningún amigo coincide con \"{query}\"."
     },
     "scan": {
         "page": {

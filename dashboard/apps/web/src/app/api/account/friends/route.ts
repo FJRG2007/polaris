@@ -6,6 +6,6 @@ import { loadFriendsAction } from "@/app/(app)/account/privacy/actions";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export const GET = pollRoute(z.object({ after: jsonParam }), ({ after }) =>
-    loadFriendsAction(after)
+export const GET = pollRoute(z.object({ after: jsonParam, q: z.string().max(200).optional() }), ({ after, q }) =>
+    q ? loadFriendsAction(after, q) : loadFriendsAction(after)
 );

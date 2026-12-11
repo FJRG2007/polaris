@@ -109,14 +109,29 @@ function byName(left: { id: string; name: string }, right: { id: string; name: s
  * this replaces, and it is fine at ten friends and a full table scan at ten
  * thousand.
  */
+/** The longest search the friends list takes. */
+export const FRIEND_QUERY_MAX = 100;
+
 export async function listFriendsPage(
     userId: string,
-    options: { after?: FriendCursor | null; limit?: number } = {}
+    options: { after?: FriendCursor | null; limit?: number; query?: string } = {}
 ): Promise<FriendsPage> {
     const limit = Math.min(Math.max(options.limit ?? FRIENDS_PAGE_SIZE, 1), 200);
     const after = options.after ?? null;
     const person = { select: { id: true, name: true, email: true, username: true } };
-    const beyond = after ? afterCursor(after) : {};
+    // A search narrows each half in the database, so a match on page forty of
+    // a long list is found without reading the thirty-nine before it. Name and
+    // handle only: an address the friend keeps private must not be guessable a
+    // letter at a time by searching for it.
+    const query = options.query?.trim().slice(0, FRIEND_QUERY_MAX) ?? "";
+    const matching = query
+        ? {
+              OR: (["name", "username"] as const).map((field) => ({
+                  [field]: { contains: query, mode: "insensitive" as const }
+              }))
+          }
+        : {};
+    const beyond = { AND: [after ? afterCursor(after) : {}, matching] };
 
     const [asked, wereAsked] = await Promise.all([
         prisma.friendship.findMany({
