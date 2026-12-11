@@ -36,6 +36,8 @@ interface SecurityRow {
     pendingSignInFactor: string | null;
     pendingSignInAt: Date | null;
     pendingSignInSessionId?: string | null;
+    pendingCarriedIp?: string | null;
+    pendingKeyVouched?: boolean;
     pendingAuthorizerId: string | null;
     pendingAuthorizerDevice: string | null;
 }
@@ -48,6 +50,8 @@ function blank(userId: string): SecurityRow {
         pendingSignInMethod: null,
         pendingSignInFactor: null,
         pendingSignInAt: null,
+        pendingCarriedIp: null,
+        pendingKeyVouched: false,
         pendingAuthorizerId: null,
         pendingAuthorizerDevice: null
     };
@@ -237,6 +241,50 @@ describe("a session being replaced", () => {
     it("hands its record to the one that continues it", async () => {
         await carrySignInRecord(USER, { method: "password", secondFactor: "totp" });
         expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: "password", secondFactor: "totp", authorizedBy: null });
+    });
+
+    it("hands a passkey on to the replacement on the same address", async () => {
+        await carrySignInRecord(USER, { method: "passkey", secondFactor: null }, "203.0.113.7");
+        expect(await takeSignInRecord(USER, SESSION, "203.0.113.7")).toEqual({
+            method: "passkey",
+            secondFactor: null,
+            authorizedBy: null
+        });
+    });
+
+    it("does not hand a passkey to a session on another address", async () => {
+        await carrySignInRecord(USER, { method: "passkey", secondFactor: null }, "203.0.113.7");
+        expect((await takeSignInRecord(USER, SESSION, "198.51.100.9")).method).toBeNull();
+    });
+
+    it("does not carry a passkey it cannot bind to an address", async () => {
+        await carrySignInRecord(USER, { method: "passkey", secondFactor: null }, null);
+        expect((await takeSignInRecord(USER, SESSION, null)).method).toBeNull();
+    });
+
+    it("hands on that a key-signed session let it in", async () => {
+        await carrySignInRecord(USER, { method: "qr-code", secondFactor: null, keyVouched: true }, "203.0.113.7");
+        expect(await takeSignInRecord(USER, SESSION, "203.0.113.7")).toEqual({
+            method: "qr-code",
+            secondFactor: null,
+            authorizedBy: null,
+            keyVouched: true
+        });
+    });
+
+    it("does not hand the key's word to a session on another address", async () => {
+        await carrySignInRecord(USER, { method: "qr-code", secondFactor: null, keyVouched: true }, "203.0.113.7");
+        expect((await takeSignInRecord(USER, SESSION, "198.51.100.9")).keyVouched).toBeUndefined();
+    });
+
+    it("is replaced by a sign-in that follows it", async () => {
+        await carrySignInRecord(USER, { method: "passkey", secondFactor: null, keyVouched: true }, "203.0.113.7");
+        await noteSignIn(USER, { method: "password", secondFactor: null });
+        expect(await takeSignInRecord(USER, OTHER_SESSION, "203.0.113.7")).toEqual({
+            method: "password",
+            secondFactor: null,
+            authorizedBy: null
+        });
     });
 
     it("hands on nothing when it had nothing to hand on", async () => {

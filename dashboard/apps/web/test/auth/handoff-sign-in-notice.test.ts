@@ -228,6 +228,17 @@ describe("a session let in by scanning or typing the sign-in code", () => {
         );
     });
 
+    it("keeps the vouch a replaced session carried to it", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue({
+            method: "qr-code",
+            secondFactor: null,
+            authorizedBy: null,
+            keyVouched: true
+        });
+        await guardSession(input);
+        expect(written().keyVouched).toBe(true);
+    });
+
     it("never vouches for a sign-in nobody approved", async () => {
         authPackage.takeSignInRecord.mockResolvedValue({ method: "password", secondFactor: null, authorizedBy: null });
         await guardSession(input);

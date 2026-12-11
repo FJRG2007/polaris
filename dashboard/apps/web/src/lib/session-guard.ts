@@ -997,7 +997,7 @@ async function createSessionState(input: {
         return adoptRacedState(input.sessionId);
     }
 
-    const signIn = await takeSignInRecord(input.userId, input.sessionId);
+    const signIn = await takeSignInRecord(input.userId, input.sessionId, input.ip ?? null);
     // A tab carried here from another address of this Polaris is the session it
     // came from, on the same browser: it is not held for approval, owes no
     // factor that session already answered, and is not announced as a sign-in.
@@ -1042,7 +1042,7 @@ async function createSessionState(input: {
             // and writes itself onto it there.
             authorizedBySessionId: signIn.authorizedBy?.sessionId ?? null,
             authorizedByDevice: signIn.authorizedBy?.device ?? null,
-            keyVouched: await keyVouchedBy(input.userId, signIn)
+            keyVouched: signIn.keyVouched === true || (await keyVouchedBy(input.userId, signIn))
         }
     });
     // The row went away under us (the session was ended mid-request). What is

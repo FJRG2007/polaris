@@ -299,7 +299,7 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                 )}
 
                 {!passkeys.some((passkey) => passkey.kind === "security-key") && (
-                    <div className="flex items-start gap-3 rounded-lg border border-border p-3">
+                    <div className="flex items-start gap-3 rounded-lg bg-muted/40 p-3">
                         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                         <div className="min-w-0">
                             <p className={settingType.body}>{t("passkeys.hardware.title")}</p>

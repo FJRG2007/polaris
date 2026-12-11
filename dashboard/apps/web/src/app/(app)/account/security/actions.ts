@@ -330,8 +330,9 @@ export async function recoverPasswordAction(input: unknown): Promise<ActionResul
  */
 export async function beginSessionRotationAction(): Promise<void> {
     const user = await requireUser();
-    await beginSessionRotation(user.id, (await clientIp()) ?? null);
-    await carrySignInRecord(user.id, await sessionSignInRecord(user.id, user.sessionId));
+    const ip = (await clientIp()) ?? null;
+    await beginSessionRotation(user.id, ip);
+    await carrySignInRecord(user.id, await sessionSignInRecord(user.id, user.sessionId), ip);
 }
 
 /** What a check refused over a proof reads as: the sentence a wrong typed

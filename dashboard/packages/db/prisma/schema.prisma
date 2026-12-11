@@ -1657,6 +1657,13 @@ model UserSecurity {
     // requires a passkey lets a session in on this label, so it must never pass
     // to another sign-in that happened to collect the note first.
     pendingSignInSessionId String?
+    // Set when the note was carried from a session being replaced (arming or
+    // dropping an authenticator) rather than written by a sign-in: the address
+    // that replacement was asked for from. A carried passkey, and whether the
+    // session being replaced was let in by a key-signed one, are only collected
+    // by a session on that same address.
+    pendingCarriedIp       String?
+    pendingKeyVouched      Boolean  @default(false)
     // The device that let that sign-in through, when one did: the session that
     // scanned its code. Travels with the note above and is collected by the same
     // session, because the scan happens on one device and the session it opens is

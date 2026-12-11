@@ -304,12 +304,12 @@ export async function userSessionAddresses(userId: string): Promise<string[]> {
 export async function sessionSignInRecord(
     userId: string,
     sessionId: string
-): Promise<SignInRecord> {
+): Promise<SignInRecord & { keyVouched: boolean }> {
     const state = await prisma.sessionState.findFirst({
         where: { sessionId, userId },
-        select: { signInMethod: true, secondFactor: true }
+        select: { signInMethod: true, secondFactor: true, keyVouched: true }
     });
-    return sessionSignIn(state);
+    return { ...sessionSignIn(state), keyVouched: state?.keyVouched === true };
 }
 
 /**
