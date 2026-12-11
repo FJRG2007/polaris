@@ -58,7 +58,8 @@ export const profilePropertySchema = z.object({
     /** Which compartment or drum it is about ("FRIDGE", "TOP"), or null. */
     location: z.string().max(60).nullable(),
     /** Whether the location goes into the request beside the value, which is
-     *  how a property listed per compartment is set. */
+     *  how a property listed per compartment is set. A drum's location (set,
+     *  but not located) goes beside the resource instead. */
     located: z.boolean(),
     type: z.enum(PROFILE_TYPES),
     readable: z.boolean(),

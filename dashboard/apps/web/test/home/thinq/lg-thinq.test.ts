@@ -138,6 +138,31 @@ describe("list", () => {
         ]);
     });
 
+    it("keeps the last state of one busy appliance without failing the account", async () => {
+        await lgThinqDriver.list(KEYS);
+        answers[`GET devices/${fixtures.AIR_CONDITIONER.deviceId}/state`] = refused(400, "2000");
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(Date.now() + 60_000);
+        try {
+            const rows = await lgThinqDriver.list(KEYS);
+            expect(rows.map((row) => [row.externalId, row.state, row.online])).toEqual([
+                [fixtures.AIR_CONDITIONER.deviceId, "on", true],
+                [fixtures.FRIDGE.deviceId, "unknown", false]
+            ]);
+            forgetThinq();
+            const cold = await lgThinqDriver.list(KEYS);
+            expect(cold.map((row) => row.online)).toEqual([false, false]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("fails the account when LG answers for no appliance at all", async () => {
+        answers[`GET devices/${fixtures.AIR_CONDITIONER.deviceId}/state`] = refused(503, "2000");
+        answers[`GET devices/${fixtures.FRIDGE.deviceId}/state`] = refused(429, "1306");
+        await expect(lgThinqDriver.list(KEYS)).rejects.toMatchObject({ kind: "unreachable" });
+    });
+
     it("fails the account on a refused token", async () => {
         answers["GET devices"] = refused(401, "1103");
         await expect(lgThinqDriver.list(KEYS)).rejects.toMatchObject({

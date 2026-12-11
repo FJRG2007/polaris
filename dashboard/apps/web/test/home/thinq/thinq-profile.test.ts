@@ -85,10 +85,32 @@ describe("readThinqProfile", () => {
         // Write-only power: the state comes from the stage, which is not off.
         expect(kinds.profileState(washer, true)).toBe("on");
         expect(kinds.profileBadge(washer)).toBe("Rinsing");
-        // A drum's property is set without its location in the body.
+        // A drum's property is set with the drum named beside the resource.
         expect(thinqControlBody(byId(washer, "MAIN@operation.washerOperationMode"), "START")).toEqual(
-            { operation: { washerOperationMode: "START" } }
+            { location: { locationName: "MAIN" }, operation: { washerOperationMode: "START" } }
         );
+    });
+
+    it("sets each drum of a two-drum washer at its own location", () => {
+        const [main] = fixtures.WASHER_PROFILE.property;
+        const profile = {
+            property: [main, { ...main, location: { locationName: "MINI" } }]
+        };
+        const state = [
+            ...fixtures.WASHER_STATE,
+            { ...fixtures.WASHER_STATE[0], location: { locationName: "MINI" }, runState: { currentState: "END" } }
+        ];
+        const washer = readThinqProfile("DEVICE_WASHER", profile, state);
+        expect(byId(washer, "MAIN@runState.currentState").value).toBe("RINSING");
+        expect(byId(washer, "MINI@runState.currentState").value).toBe("END");
+        expect(thinqControlBody(byId(washer, "MINI@operation.washerOperationMode"), "STOP")).toEqual({
+            location: { locationName: "MINI" },
+            operation: { washerOperationMode: "STOP" }
+        });
+        expect(thinqControlBody(byId(washer, "MAIN@timer.relativeHourToStart"), 3)).toEqual({
+            location: { locationName: "MAIN" },
+            timer: { relativeHourToStart: 3 }
+        });
     });
 
     it("reads compartments, and sets one with its location beside the value", () => {

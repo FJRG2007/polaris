@@ -232,7 +232,13 @@ function TypedValue({
 }) {
     const t = usePlacesT();
     const numeric = property.type === "number" || property.type === "range";
-    const [typed, setTyped] = useState(property.value === null ? "" : String(property.value));
+    const shown = property.value === null ? "" : String(property.value);
+    const [typed, setTyped] = useState(shown);
+    const [seen, setSeen] = useState(shown);
+    if (seen !== shown) {
+        setSeen(shown);
+        if (typed === seen) setTyped(shown);
+    }
     const trimmed = typed.trim();
     const value: kinds.ProfileValue | null = numeric
         ? trimmed === "" || !Number.isFinite(Number(trimmed))

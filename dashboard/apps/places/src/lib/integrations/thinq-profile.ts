@@ -14,7 +14,9 @@
  *   its `locationName` ("FRIDGE"). A property of such a list is set with the
  *   location beside it: `{ resource: { locationName, key: value } }`.
  * - `property` itself can be a list, one entry per drum, each with a
- *   `location.locationName` ("MAIN").
+ *   `location.locationName` ("MAIN"). A property of a drum is set with that
+ *   drum named beside the resource: `{ location: { locationName }, resource:
+ *   { key: value } }`, as the SDK's washer does.
  * - A combined unit (a wash tower) has no `property` of its own but one
  *   profile per part ("washer", "dryer"), and a change to one part is wrapped
  *   in that part's name.
@@ -290,5 +292,7 @@ export function thinqControlBody(
                 ? { locationName: property.location, [property.key]: value }
                 : { [property.key]: value }
     };
+    if (!property.located && property.location)
+        inner.location = { locationName: property.location };
     return property.sub ? { [property.sub]: inner } : inner;
 }

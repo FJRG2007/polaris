@@ -35,6 +35,11 @@ const PROFILE_TTL_MS = 6 * 60 * 60_000;
 /** Below the slowest cadence an account is read at, so every turn reads anew,
  *  and above the gap between a press and its first follow-up. */
 const STATE_TTL_MS = 20_000;
+/** How long a state read before still stands in for one LG was too busy, slow
+ *  or limited to answer this turn. */
+const STALE_STATE_MS = 10 * 60_000;
+/** Appliances read at once in one turn. */
+const READ_CONCURRENCY = 4;
 
 function credentialsOf(credentials: Credentials): thinq.ThinqCredentials {
     const token = credentials.token?.trim();
@@ -89,26 +94,55 @@ async function profileOf(keys: thinq.ThinqCredentials, deviceId: string): Promis
     return profile;
 }
 
+interface StateRead {
+    readonly state: unknown | null;
+    /** Why LG could not answer for this appliance this turn, when it could not. */
+    readonly missed: DriverError | null;
+}
+
 /** A device's state, or null when it is not connected to ThinQ: one appliance
- *  unplugged is that appliance's problem, not the account's. */
-async function stateOf(keys: thinq.ThinqCredentials, deviceId: string): Promise<unknown | null> {
+ *  unplugged, busy or slow is that appliance's problem, not the account's. A
+ *  read LG could not answer this turn keeps the last state held for it. */
+async function stateOf(keys: thinq.ThinqCredentials, deviceId: string): Promise<StateRead> {
     const cache = heldFor(keys);
     const kept = cache.states.get(deviceId);
-    if (kept && Date.now() - kept.at < STATE_TTL_MS) return kept.state;
+    if (kept && Date.now() - kept.at < STATE_TTL_MS) return { state: kept.state, missed: null };
     try {
         const state = await thinq.thinqState(keys, deviceId);
         cache.states.set(deviceId, { at: Date.now(), state });
-        return state;
+        return { state, missed: null };
     } catch (caught) {
         if (
             caught instanceof DriverError &&
             (caught.message === thinq.THINQ_DEVICE_OFFLINE ||
                 caught.message === thinq.THINQ_DEVICE_GONE)
         ) {
-            return null;
+            return { state: null, missed: null };
+        }
+        if (caught instanceof DriverError && caught.kind === "unreachable") {
+            const stale = kept && Date.now() - kept.at < STALE_STATE_MS ? kept.state : null;
+            return { state: stale, missed: caught };
         }
         throw caught;
     }
+}
+
+/** Each item through `read`, a few at a time, in the order given. */
+async function eachLimited<T, R>(
+    items: readonly T[],
+    limit: number,
+    read: (item: T) => Promise<R>
+): Promise<R[]> {
+    const out = new Array<R>(items.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < items.length) {
+            const index = next++;
+            out[index] = await read(items[index]!);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return out;
 }
 
 /** One device as Places draws it. */
@@ -149,13 +183,14 @@ export const lgThinqDriver: DeviceDriver = {
     async list(credentials) {
         const keys = credentialsOf(credentials);
         const devices = await devicesOf(keys);
-        const rows: DeviceSnapshot[] = [];
-        for (const device of devices) {
+        const reads = await eachLimited(devices, READ_CONCURRENCY, async (device) => {
             const profile = await profileOf(keys, device.deviceId);
-            const state = await stateOf(keys, device.deviceId);
-            rows.push(thinqSnapshot(device, profile, state));
-        }
-        return rows;
+            return { device, profile, ...(await stateOf(keys, device.deviceId)) };
+        });
+        // Every appliance missed at once is LG or the way to it, not one appliance.
+        const missed = reads.find((read) => read.missed)?.missed;
+        if (missed && reads.every((read) => read.missed)) throw missed;
+        return reads.map(({ device, profile, state }) => thinqSnapshot(device, profile, state));
     },
 
     /** Somebody pressed refresh: read everything fresh. */

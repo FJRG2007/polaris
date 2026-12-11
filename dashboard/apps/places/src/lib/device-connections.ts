@@ -1274,10 +1274,7 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "dishwasher",
             "oven",
             "air purifier",
-            "dehumidifier",
-            "sound suite",
-            "soundbar",
-            "speaker"
+            "dehumidifier"
         ]
     }
 ];
