@@ -397,6 +397,19 @@ export async function removeComputers(user: SessionUser, ids: readonly string[])
  * for the session it starts (the client signs in from there); nothing is
  * written to the page's storage.
  */
+/** The connector states that mean a session through it cannot start. */
+const CONNECTOR_DOWN = new Set(["off", "stopped", "needs-login", "needs-approval", "limited", "update"]);
+
+/** Whether a tailnet path's connector is down, by a reading that says so twice. */
+async function connectorPlainlyDown(path: { readonly id: string; readonly config: unknown }): Promise<boolean> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const { state } = await host.remoteDesktopsHost.tailnetPathStatus(path, false);
+        if (!CONNECTOR_DOWN.has(state)) return false;
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 750));
+    }
+    return true;
+}
+
 export async function startSession(user: SessionUser, computerId: string, options: { ask?: boolean } = {}): Promise<SessionStart> {
     if (!(await mayConnect(user, computerId))) {
         // A share taken back takes this person's saved sign-in for it with it.
@@ -412,8 +425,12 @@ export async function startSession(user: SessionUser, computerId: string, option
     // not travel, or one that cannot carry a session here, is said in words.
     const { path } = row.protocol === "ssh" ? { path: null } : await networks.travelFor(user, row);
     if (path && !PATH_KIND_AVAILABLE[path.kind as PathKind]) throw new RemoteRefusal("errors.kindUnavailable");
-    // A tailnet path whose connector is not signed in would only time out; said now instead.
-    if (path?.kind === "tailscale" && (await host.remoteDesktopsHost.tailnetPathStatus(path, false)).state !== "connected") {
+    // A tailnet path whose connector is plainly down would only time out; said now
+    // instead. Only a reading that says so refuses: "starting" is also what an
+    // unreadable status reads as (a slow or cut-off answer from the connector),
+    // and refusing on that turned a connected network into a refusal. Read twice
+    // before concluding, since a connector answers late while it is busy.
+    if (path?.kind === "tailscale" && (await connectorPlainlyDown(path))) {
         throw new RemoteRefusal("reach.connectorDown");
     }
     // RDP signs in with a user name and a password; a saved user name alone (an

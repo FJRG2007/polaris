@@ -190,6 +190,20 @@ describe("tailscale service", () => {
         );
     });
 
+    it("reads a tailnet whose status runs past the daemon's output cap as connected", async () => {
+        await service.connectTailscale(null, "limited");
+        // What the host daemon hands back for a long peer list: the JSON cut at 16 KiB.
+        const cut = JSON.stringify({ BackendState: "Running", Self: { DNSName: "polaris.tail1234.ts.net." }, Peer: Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`node${i}`, { HostName: `fixture-${i}`, PublicKey: "nodekey:" + "0".repeat(64) }])) }).slice(0, 16 * 1024);
+        ports.runIn.mockImplementation(async (...args: unknown[]) => ({
+            code: 0,
+            output: (args[1] as string[]).includes("--peers=false") ? CONNECTED : cut
+        }));
+        await service.syncTailscaleRoute();
+        await vi.waitFor(async () => expect(await service.getTailscaleHost()).toBe("polaris.tail1234.ts.net"));
+        const view = await service.tailscaleView();
+        expect(view.status).toMatchObject({ state: "connected", peers: null });
+    });
+
     it("asks nothing of a component that is off", async () => {
         await service.syncTailscaleRoute();
         expect(ports.inspect).not.toHaveBeenCalled();

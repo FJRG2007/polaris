@@ -152,7 +152,7 @@ export interface ConnectorStatus {
     /** Its machine name on the tailnet once connected. */
     readonly host: string | null;
     readonly tailnet: string | null;
-    readonly peers: number;
+    readonly peers: number | null;
 }
 
 const authUrlSchema = z.object({ BackendState: z.string().optional(), AuthURL: z.string().optional() }).passthrough();
@@ -221,7 +221,12 @@ export async function connectorStatus(pathId: string, loginServer: string | null
         const state = await ports.containerState(service).catch(() => "gone" as const);
         if (state === "gone") return { state: "off", ...blank };
         if (state === "stopped") return { state: "stopped", ...blank };
-        const result = await ports.runIn(service, ["tailscale", "status", "--json"]).catch(() => ({ code: 1, output: "" }));
+        // Without the peer list: the host daemon caps a command's output at 16 KiB,
+        // and on a tailnet with many machines the full list ran past it, which cut
+        // the JSON and read a connected connector as still starting.
+        const result = await ports
+            .runIn(service, ["tailscale", "status", "--json", "--peers=false"])
+            .catch(() => ({ code: 1, output: "" }));
         const status = parseStatus(result.output);
         const reading = connectorStateOf(result.output, status.state);
         return {
@@ -229,7 +234,7 @@ export async function connectorStatus(pathId: string, loginServer: string | null
             loginUrl: reading === "needs-login" ? connectorLoginUrl(result.output, loginServer) : null,
             host: status.host,
             tailnet: status.tailnet,
-            peers: status.peers
+            peers: null
         };
     } finally {
         await ports.dispose();

@@ -373,6 +373,18 @@ describe("a tailnet path", () => {
         expect(state.paths.has(view.id)).toBe(false);
     });
 
+    it("opens a session through a connector whose status could not be read whole", async () => {
+        const view = await networks.savePath(ANA, input({ kind: "tailscale" }));
+        await networks.setRoute(ANA, PC, view.id);
+        const before = state.connector;
+        state.connector = { ...before, state: "starting", loginUrl: null };
+        try {
+            await expect(computers.startSession(ANA, PC)).resolves.toBeTruthy();
+        } finally {
+            state.connector = before;
+        }
+    });
+
     it("refuses a session while its connector is not signed in, in words", async () => {
         const view = await networks.savePath(ANA, input({ kind: "tailscale" }));
         await networks.setRoute(ANA, PC, view.id);

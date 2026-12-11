@@ -274,7 +274,7 @@ function StateLine({ view }: { view: TailscaleView }) {
                     </dd>
                 </>
             ) : null}
-            {state === "connected" ? (
+            {state === "connected" && peers !== null ? (
                 <>
                     <dt className="text-muted-foreground">{t("domains.tailscale.devices")}</dt>
                     <dd className="min-w-0 truncate">
