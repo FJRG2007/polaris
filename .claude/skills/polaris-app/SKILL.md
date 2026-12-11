@@ -1,6 +1,6 @@
 ---
 name: polaris-app
-description: Procedure for creating or changing an optional Polaris app under dashboard/apps/* (arcade, calendar, cloud-servers, crm, game-servers, hospitality, places, security-scans, status-pages, translate, or a new one) - its manifest (polaris.catalog in package.json), permissions, automations, MCP tools, API routes, launcher, chat, settings, widgets, i18n, migrations and bundle. Use whenever a change adds, edits or removes files in an app package, edits an app's package.json polaris section, or is tempted to name an app inside dashboard/apps/web/src or dashboard/packages.
+description: Procedure for creating or changing an optional Polaris app under dashboard/apps/* (arcade, calendar, cloud-servers, crm, finance, game-servers, hospitality, places, remote-desktops, security-scans, status-pages, translate, or a new one) - its manifest (polaris.catalog in package.json), permissions, automations, MCP tools, API routes, launcher, chat, settings, widgets, i18n, migrations and bundle. Use whenever a change adds, edits or removes files in an app package, edits an app's package.json polaris section, or is tempted to name an app inside dashboard/apps/web/src or dashboard/packages.
 ---
 
 # Polaris app
