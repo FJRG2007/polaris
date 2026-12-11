@@ -104,6 +104,22 @@ describe("the Local models screen", () => {
         await waitFor(() => expect(posted).toEqual([{ server: "local", action: { kind: "turn-on" } }]));
     });
 
+    it("offers an administrator to restart a model server that stopped answering, and a person only the reason", async () => {
+        const silent = (admin: boolean): LocalModelsScreen => {
+            const base = screenOf(admin);
+            return { ...base, view: { ...base.view!, running: false } };
+        };
+        answer = silent(true);
+        render(wrap(<PolarLocalModels />));
+        fireEvent.click(await screen.findByText("Restart model server"));
+        await waitFor(() => expect(posted).toEqual([{ server: "local", action: { kind: "restart" } }]));
+        cleanup();
+        answer = silent(false);
+        render(wrap(<PolarLocalModels />));
+        await screen.findByText("The model server is not answering");
+        expect(screen.queryByText("Restart model server")).toBeNull();
+    });
+
     it("draws in Spanish", async () => {
         answer = screenOf(true);
         render(wrap(<PolarLocalModels />, "es-ES"));
