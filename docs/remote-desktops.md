@@ -240,6 +240,16 @@ is also what a status cut at the host daemon's 16 KiB output cap looks like on
 a tailnet with many machines (`connectorStatus` asks without the peer list to
 stay under that cap in the first place).
 
+An update recreates the dashboard and the gateway's containers, which puts both
+off every connector's sealed network until the next network reconcile.
+`registerNode` (`apps/web/src/instrumentation-node.ts`) calls
+`rejoinTailnetConnectors` (`apps/web/src/lib/remote-desktops-host.ts`) a minute
+after boot and again five minutes after, for one that came up slow: every
+connector that is not off or stopped is started again with `startConnector`'s
+`pull` set to `"missing"`, so a connector already running keeps its container
+(and its tailnet identity) instead of being recreated - starting it is only how
+hostd is asked to attach the gateway to its sealed network again.
+
 An auth key, like the Admin > Domains Tailscale component's, reaches the
 container as `TS_AUTHKEY`, so it is in the compose file hostd writes under its
 deploy root, readable by root on the host, and stays there after the path is
