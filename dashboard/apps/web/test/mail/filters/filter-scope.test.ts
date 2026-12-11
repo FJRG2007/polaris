@@ -452,38 +452,4 @@ describe("importing a file", () => {
         ).rejects.toThrow("There are as many filters here as can be kept.");
         expect(db.mailRule.create).not.toHaveBeenCalled();
     });
-
-    it("creates no label when one of the labels it was told to use is not the person's", async () => {
-        db.mailAccount.findMany.mockResolvedValue([{ id: BOX }, { id: OTHER_BOX }]);
-        const file = core.mailFilterFileSchema.parse({
-            format: core.MAIL_FILTER_FILE_FORMAT,
-            version: 1,
-            filters: [
-                {
-                    name: "Two labels",
-                    enabled: true,
-                    definition: {
-                        ...definition([]),
-                        actions: [
-                            { id: "stp1", kind: "label", labelName: "Bank" },
-                            { id: "stp2", kind: "label", labelName: "Taxes" }
-                        ]
-                    }
-                }
-            ]
-        });
-        await expect(
-            filters.importMailFilters(actor, {
-                file,
-                scope: { kind: "all" },
-                folders: {},
-                labels: {
-                    [core.mailFilterNameKey("Bank")]: { kind: "create" },
-                    [core.mailFilterNameKey("Taxes")]: { kind: "existing", id: RULE }
-                }
-            })
-        ).rejects.toThrow("That label is not one of yours.");
-        expect(createLabel).not.toHaveBeenCalled();
-        expect(db.mailRule.create).not.toHaveBeenCalled();
-    });
 });

@@ -1143,8 +1143,6 @@ export async function deleteRule(userId: string, accountId: string, ruleId: stri
     await ownedAccount(userId, accountId);
     const removed = await prisma.mailRule.deleteMany({ where: { id: ruleId, accountId } });
     if (removed.count === 0) return;
-    const { forgetSubject } = await import("@/lib/access/forget");
-    await forgetSubject("mail.filter", [ruleId]);
     await recordAudit({
         actorId: userId,
         action: "mail.filter.delete",
@@ -1162,21 +1160,17 @@ export async function reorderRules(
     orderedIds: readonly string[]
 ): Promise<void> {
     await ownedAccount(userId, accountId);
-    const rows = await prisma.mailRule.findMany({
-        where: { accountId },
-        select: { id: true, position: true }
-    });
-    const mine = new Set(rows.map((row) => row.id));
-    const asked = [...new Set(orderedIds)].filter((id) => mine.has(id));
-    // Positions are counted across all of the owner's filters, so this one
-    // mailbox's filters trade the places they already hold instead of being
-    // renumbered from zero over the others.
-    const slots = rows
-        .filter((row) => asked.includes(row.id))
-        .map((row) => row.position)
-        .sort((a, b) => a - b);
+    const mine = new Set(
+        (await prisma.mailRule.findMany({ where: { accountId }, select: { id: true } })).map(
+            (row) => row.id
+        )
+    );
     await prisma.$transaction(
-        asked.map((id, index) => prisma.mailRule.update({ where: { id }, data: { position: slots[index]! } }))
+        orderedIds
+            .filter((id) => mine.has(id))
+            .map((id, index) =>
+                prisma.mailRule.update({ where: { id }, data: { position: index } })
+            )
     );
     await recordAudit({
         actorId: userId,
