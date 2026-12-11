@@ -46,4 +46,15 @@ describe("Tasks tap targets", () => {
         const css = readFileSync(join(WEB, "src/app/globals.css"), "utf8");
         expect(css).toMatch(/@media \(pointer: coarse\) \{[\s\S]*\.tap-target::after/);
     });
+
+    it("keeps a later neighbor's hit area off the control before it", () => {
+        const css = readFileSync(join(WEB, "src/app/globals.css"), "utf8");
+        expect(css).toMatch(/\.tap-target ~ \.tap-target::after,\s*\.tap-target ~ \* > \.tap-target::after \{[^}]*inset-inline-start: 0;/);
+    });
+
+    it("keeps a hit area from scrolling the box it sits in sideways", () => {
+        const css = readFileSync(join(WEB, "src/app/globals.css"), "utf8");
+        expect(css).toMatch(/\.overflow-y-auto:has\(\.tap-target\)[^{]*\{\s*overflow-x: hidden;/);
+        expect(css).toMatch(/\.overflow-x-auto:has\(\.tap-target\)[^{]*\{\s*overflow-y: hidden;/);
+    });
 });

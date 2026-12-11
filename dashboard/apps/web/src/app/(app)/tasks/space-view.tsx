@@ -129,7 +129,7 @@ export function SpaceScreen(props: SpaceScreenProps) {
                 <p className="max-w-2xl text-sm text-muted-foreground">{props.description}</p>
             )}
 
-            <nav className="flex gap-1 overflow-x-auto overscroll-x-contain border-b border-border [scrollbar-width:none]">
+            <nav className="flex gap-1 overflow-x-auto overscroll-x-contain shadow-[inset_0_-1px_0_hsl(var(--border))] [scrollbar-width:none]">
                 {TABS.map((entry) => (
                     <button
                         key={entry}
@@ -137,7 +137,7 @@ export function SpaceScreen(props: SpaceScreenProps) {
                         onClick={() => setTab(entry)}
                         aria-current={tab === entry}
                         className={cn(
-                            "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm transition-colors [@media(pointer:coarse)]:py-2.5",
+                            "shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm transition-colors [@media(pointer:coarse)]:py-2.5",
                             tab === entry
                                 ? "border-primary font-medium text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"

@@ -1484,4 +1484,20 @@ html[data-phone-app] .backdrop-blur-\[2px\] {
         height: max(100%, 2.75rem);
         transform: translate(-50%, -50%);
     }
+
+    .tap-target ~ .tap-target::after,
+    .tap-target ~ * > .tap-target::after {
+        left: auto;
+        inset-inline-start: 0;
+        width: max(100%, calc(50% + 1.375rem));
+        transform: translateY(-50%);
+    }
+
+    .overflow-y-auto:has(.tap-target):not(.overflow-x-auto):not(.overflow-auto) {
+        overflow-x: hidden;
+    }
+
+    .overflow-x-auto:has(.tap-target):not(.overflow-y-auto):not(.overflow-auto) {
+        overflow-y: hidden;
+    }
 }
