@@ -18,8 +18,19 @@
 
 import { z } from "zod";
 import { AGENT_SESSION_EVENTS } from "./agent-sessions.js";
-import { AGENT_CONCURRENCY_MAX, AGENT_EFFORT_LEVELS, SESSION_PERMISSION_MODES, WORKFLOW_SIZE_GUIDELINES } from "./agent-clis.js";
-import { localHardwareSchema, localTurnOptionsSchema, ollamaTagSchema } from "./local-models/index.js";
+import {
+    AGENT_CONCURRENCY_MAX,
+    AGENT_EFFORT_LEVELS,
+    SESSION_PERMISSION_MODES,
+    WORKFLOW_SIZE_GUIDELINES
+} from "./agent-clis.js";
+import {
+    hfRefSchema,
+    localHardwareSchema,
+    localTurnOptionsSchema,
+    ollamaTagSchema,
+    pullableRefSchema
+} from "./local-models/index.js";
 
 /** The protocol version this build speaks. A runner announces the range it
  *  speaks in `hello`; the server refuses one that does not include this. */
@@ -112,24 +123,61 @@ export const RUNNER_SIGNED_IN = ["yes", "no", "unknown"] as const;
 /** The local model servers a runner looks for, and how much it reports. New
  *  kinds go at the end: a runner only reports one the server named in its
  *  `welcome` (`localServers`), so a server that predates it never sees it. */
-export const LOCAL_MODEL_SERVERS = ["ollama", "lmstudio", "vllm", "llamacpp", "jan", "gpt4all", "koboldcpp", "localai", "textgen", "tabbyapi", "aphrodite", "sglang"] as const;
+export const LOCAL_MODEL_SERVERS = [
+    "ollama",
+    "lmstudio",
+    "vllm",
+    "llamacpp",
+    "jan",
+    "gpt4all",
+    "koboldcpp",
+    "localai",
+    "textgen",
+    "tabbyapi",
+    "aphrodite",
+    "sglang"
+] as const;
 /** The kinds every server reads, including one whose `welcome` names none. */
-export const LOCAL_MODEL_SERVERS_BASE = ["ollama", "lmstudio", "vllm", "llamacpp"] as const satisfies readonly (typeof LOCAL_MODEL_SERVERS)[number][];
+export const LOCAL_MODEL_SERVERS_BASE = [
+    "ollama",
+    "lmstudio",
+    "vllm",
+    "llamacpp"
+] as const satisfies readonly (typeof LOCAL_MODEL_SERVERS)[number][];
 export type LocalModelServer = (typeof LOCAL_MODEL_SERVERS)[number];
 export const LOCAL_MODEL_LIMITS = { servers: 24, models: 100, lanHosts: 8, tools: 128 } as const;
 
 /** Where installing the runtime or pulling one model stands (`local-install`).
  *  Machine words only; the dashboard says them in the reader's language. */
-export const LOCAL_JOB_STEPS = ["download", "verify", "install", "pull", "paused", "failed", "done"] as const;
-export const LOCAL_JOB_FAILURES = ["offline", "checksum", "disk", "unsupported", "blocked", "install", "registry", "not-found"] as const;
+export const LOCAL_JOB_STEPS = [
+    "download",
+    "verify",
+    "install",
+    "pull",
+    "paused",
+    "failed",
+    "done"
+] as const;
+export const LOCAL_JOB_FAILURES = [
+    "offline",
+    "checksum",
+    "disk",
+    "unsupported",
+    "blocked",
+    "install",
+    "registry",
+    "not-found"
+] as const;
 export const localJobSchema = z.object({
     /** `runtime` for the runtime itself, else the model's tag. */
     kind: z.enum(["runtime", "pull"]),
-    tag: ollamaTagSchema.optional(),
+    tag: pullableRefSchema.optional(),
     step: z.enum(LOCAL_JOB_STEPS),
     received: z.number().int().min(0).optional(),
     total: z.number().int().min(0).optional(),
-    code: z.enum(LOCAL_JOB_FAILURES).optional()
+    code: z.enum(LOCAL_JOB_FAILURES).optional(),
+    /** A finished Hub pull whose weights were compared with the SHA-256 the Hub publishes. */
+    checked: z.boolean().optional()
 });
 export type LocalJob = z.infer<typeof localJobSchema>;
 export const LOCAL_JOB_LIMIT = 8;
@@ -240,12 +288,28 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
  *   fetches the bundle from the address it dials, checks the digest, and runs
  *   it with Node in a terminal like any other agent. A runner without it is
  *   never sent such a start.
+ * - `hf-pull`: pulls one quantization of a Hub GGUF repository into its own
+ *   Ollama (`local.install` with `pull-hf`) and checks the weights against the
+ *   SHA-256 the Hub publishes. A runner without it is never sent one.
  */
-export const RUNNER_FEATURES = ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent"] as const;
+export const RUNNER_FEATURES = [
+    "toolchain",
+    "claude-chat",
+    "workspace-read",
+    "transcript-read",
+    "local-models",
+    "workspace-snapshot",
+    "local-install",
+    "native-agent",
+    "hf-pull"
+] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** Whether a runner's capabilities announce `feature`. */
-export function runnerHasFeature(capabilities: Pick<RunnerCapabilities, "features"> | null | undefined, feature: RunnerFeature): boolean {
+export function runnerHasFeature(
+    capabilities: Pick<RunnerCapabilities, "features"> | null | undefined,
+    feature: RunnerFeature
+): boolean {
     return capabilities?.features?.includes(feature) ?? false;
 }
 
@@ -279,7 +343,10 @@ export const runnerSessionEndedSchema = frame("session.ended", {
 export const runnerHookSchema = frame("hook", {
     sessionId: id,
     /** The hook's sequence number, decimal, so a late duplicate is dropped. */
-    seq: z.string().regex(/^\d{1,19}$/).optional(),
+    seq: z
+        .string()
+        .regex(/^\d{1,19}$/)
+        .optional(),
     payload: z.record(z.string(), z.unknown())
 });
 
@@ -310,7 +377,14 @@ export const runnerTerminalOutputSchema = frame("terminal.output", {
  *  machine word the dashboard turns into a translated sentence; the runner
  *  never sends prose for this, so every language reads it in its own words. */
 export const TOOLCHAIN_STEPS = ["download", "verify", "install", "ready", "failed"] as const;
-export const TOOLCHAIN_FAILURES = ["offline", "checksum", "disk", "unsupported", "blocked", "install"] as const;
+export const TOOLCHAIN_FAILURES = [
+    "offline",
+    "checksum",
+    "disk",
+    "unsupported",
+    "blocked",
+    "install"
+] as const;
 
 export const runnerToolchainProgressSchema = frame("toolchain.progress", {
     /** The `toolchain.prepare` this answers, or a session being prepared. */
@@ -360,7 +434,14 @@ export const runnerChatEventSchema = z.discriminatedUnion("kind", [
      *  and `model-missing` (the server does not have that model loaded). */
     z.object({
         kind: z.literal("error"),
-        code: z.enum(["signed-out", "rate-limited", "not-installed", "failed", "unreachable", "model-missing"])
+        code: z.enum([
+            "signed-out",
+            "rate-limited",
+            "not-installed",
+            "failed",
+            "unreachable",
+            "model-missing"
+        ])
     })
 ]);
 export type RunnerChatEvent = z.infer<typeof runnerChatEventSchema>;
@@ -398,7 +479,11 @@ export const workspaceAnswerSchema = z.discriminatedUnion("kind", [
         paths: z.array(workspacePath).max(WORKSPACE_LIMITS.files),
         truncated: z.boolean()
     }),
-    z.object({ kind: z.literal("text"), path: workspacePath, text: z.string().max(WORKSPACE_LIMITS.fileBytes) }),
+    z.object({
+        kind: z.literal("text"),
+        path: workspacePath,
+        text: z.string().max(WORKSPACE_LIMITS.fileBytes)
+    }),
     z.object({ kind: z.literal("binary"), path: workspacePath }),
     z.object({ kind: z.literal("tooLarge"), path: workspacePath, bytes: z.number().int().min(0) }),
     z.object({ kind: z.literal("gone"), path: workspacePath }),
@@ -481,7 +566,9 @@ export const snapshotAnswerSchema = z.discriminatedUnion("kind", [
     z.object({
         kind: z.literal("list"),
         turns: z
-            .array(z.object({ id: snapshotCommit, at: z.number().int().min(0), label: snapshotLabel }))
+            .array(
+                z.object({ id: snapshotCommit, at: z.number().int().min(0), label: snapshotLabel })
+            )
             .max(SNAPSHOT_LIMITS.turns),
         undone: snapshotCommit.nullable()
     }),
@@ -553,9 +640,13 @@ export const runnerRepositorySchema = z.discriminatedUnion("kind", [
      *  machine's own git credentials; none are sent. */
     z.object({
         kind: z.literal("clone"),
-        url: z.string().url().max(500).refine((url) => url.startsWith("https://"), {
-            message: "Only https clone URLs"
-        }),
+        url: z
+            .string()
+            .url()
+            .max(500)
+            .refine((url) => url.startsWith("https://"), {
+                message: "Only https clone URLs"
+            }),
         /** `owner/name`, for finding an existing checkout. */
         fullName: shortText(200)
     }),
@@ -569,7 +660,11 @@ export const runnerRepositorySchema = z.discriminatedUnion("kind", [
 export const NATIVE_BUNDLE_MAX_BYTES = 64 * 1024 * 1024;
 
 /** A launch value: one line, as a process environment can hold it. */
-const envValue = (max: number) => z.string().max(max).regex(/^[^\u0000-\u001f\u007f]*$/, "control character");
+const envValue = (max: number) =>
+    z
+        .string()
+        .max(max)
+        .regex(/^[^\u0000-\u001f\u007f]*$/, "control character");
 
 /**
  * What a runner needs to start Polaris's own agent (`native-agent`): where on
@@ -591,7 +686,11 @@ export const runnerNativeLaunchSchema = z.object({
         bytes: z.number().int().min(1).max(NATIVE_BUNDLE_MAX_BYTES)
     }),
     env: z.object({
-        POLARIS_URL: z.string().url().max(500).refine((url) => /^https?:\/\//.test(url), { message: "http(s) only" }),
+        POLARIS_URL: z
+            .string()
+            .url()
+            .max(500)
+            .refine((url) => /^https?:\/\//.test(url), { message: "http(s) only" }),
         POLARIS_SESSION_ID: envValue(100).regex(/^[A-Za-z0-9_-]{1,100}$/),
         /** The session's reporting token, which is also its model token. */
         POLARIS_SESSION_TOKEN: envValue(512).min(16),
@@ -698,7 +797,12 @@ export const serverChatTurnSchema = frame("chat.turn", {
     system: z.string().max(RUNNER_LIMITS.promptChars),
     /** The conversation so far, oldest first, as plain text turns. */
     messages: z
-        .array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(RUNNER_LIMITS.promptChars) }))
+        .array(
+            z.object({
+                role: z.enum(["user", "assistant"]),
+                text: z.string().max(RUNNER_LIMITS.promptChars)
+            })
+        )
         .min(1)
         .max(200),
     effort: z.enum(AGENT_EFFORT_LEVELS).nullable(),
@@ -732,16 +836,29 @@ export const serverChatTurnSchema = frame("chat.turn", {
             conversation: z
                 .array(
                     z.discriminatedUnion("role", [
-                        z.object({ role: z.literal("user"), text: z.string().max(RUNNER_LIMITS.promptChars) }),
+                        z.object({
+                            role: z.literal("user"),
+                            text: z.string().max(RUNNER_LIMITS.promptChars)
+                        }),
                         z.object({
                             role: z.literal("assistant"),
                             text: z.string().max(RUNNER_LIMITS.promptChars),
                             calls: z
-                                .array(z.object({ callId: shortText(200), name: shortText(200), input: z.string().max(RUNNER_LIMITS.promptChars) }))
+                                .array(
+                                    z.object({
+                                        callId: shortText(200),
+                                        name: shortText(200),
+                                        input: z.string().max(RUNNER_LIMITS.promptChars)
+                                    })
+                                )
                                 .max(LOCAL_MODEL_LIMITS.tools)
                                 .optional()
                         }),
-                        z.object({ role: z.literal("tool"), callId: shortText(200), text: z.string().max(RUNNER_LIMITS.promptChars) })
+                        z.object({
+                            role: z.literal("tool"),
+                            callId: shortText(200),
+                            text: z.string().max(RUNNER_LIMITS.promptChars)
+                        })
                     ])
                 )
                 .min(1)
@@ -771,9 +888,28 @@ export const serverLocalConfigSchema = frame("local.config", {
 export const localInstallActionSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("runtime") }),
     z.object({ kind: z.literal("uninstall"), models: z.boolean() }),
-    z.object({ kind: z.literal("pull"), tag: ollamaTagSchema, sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
-    z.object({ kind: z.literal("stop"), tag: ollamaTagSchema, keep: z.boolean() }),
-    z.object({ kind: z.literal("remove"), tag: ollamaTagSchema })
+    z.object({
+        kind: z.literal("pull"),
+        tag: ollamaTagSchema,
+        sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
+    }),
+    /**
+     * One quantization of a Hub GGUF repository (`hf-pull`): `sizeBytes` is
+     * everything the pull writes (with a vision projector), `fileBytes` and
+     * `sha256` the GGUF file the Hub publishes.
+     */
+    z.object({
+        kind: z.literal("pull-hf"),
+        ref: hfRefSchema,
+        sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+        fileBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+        sha256: z
+            .string()
+            .regex(/^[0-9a-f]{64}$/)
+            .nullable()
+    }),
+    z.object({ kind: z.literal("stop"), tag: pullableRefSchema, keep: z.boolean() }),
+    z.object({ kind: z.literal("remove"), tag: pullableRefSchema })
 ]);
 export type LocalInstallAction = z.infer<typeof localInstallActionSchema>;
 
@@ -795,7 +931,11 @@ export const serverChatApprovalSchema = frame("chat.approval", {
 export const workspaceQuerySchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("files") }),
     z.object({ kind: z.literal("file"), path: workspacePath }),
-    z.object({ kind: z.literal("changes"), baseRef: z.string().max(200), offset: z.number().int().min(0).max(1_000_000) }),
+    z.object({
+        kind: z.literal("changes"),
+        baseRef: z.string().max(200),
+        offset: z.number().int().min(0).max(1_000_000)
+    }),
     z.object({ kind: z.literal("diff"), baseRef: z.string().max(200), path: workspacePath })
 ]);
 export type WorkspaceQuery = z.infer<typeof workspaceQuerySchema>;
@@ -920,10 +1060,15 @@ export function protocolCompatible(range: { min: number; max: number }): boolean
     return range.min <= RUNNER_PROTOCOL_VERSION && RUNNER_PROTOCOL_VERSION <= range.max;
 }
 
-export type ParsedFrame<T> = { ok: true; message: T } | { ok: false; code: "too_large" | "not_json" | "invalid"; detail: string };
+export type ParsedFrame<T> =
+    | { ok: true; message: T }
+    | { ok: false; code: "too_large" | "not_json" | "invalid"; detail: string };
 
 function parseWith<T>(schema: z.ZodType<T>, raw: string): ParsedFrame<T> {
-    if (raw.length > RUNNER_LIMITS.frameBytes || new TextEncoder().encode(raw).length > RUNNER_LIMITS.frameBytes)
+    if (
+        raw.length > RUNNER_LIMITS.frameBytes ||
+        new TextEncoder().encode(raw).length > RUNNER_LIMITS.frameBytes
+    )
         return { ok: false, code: "too_large", detail: "frame larger than the limit" };
     let json: unknown;
     try {
@@ -934,7 +1079,14 @@ function parseWith<T>(schema: z.ZodType<T>, raw: string): ParsedFrame<T> {
     const parsed = schema.safeParse(json);
     if (!parsed.success) {
         const issue = parsed.error.issues[0];
-        return { ok: false, code: "invalid", detail: `${issue?.path.join(".") || "frame"}: ${issue?.message ?? "invalid"}`.slice(0, 300) };
+        return {
+            ok: false,
+            code: "invalid",
+            detail: `${issue?.path.join(".") || "frame"}: ${issue?.message ?? "invalid"}`.slice(
+                0,
+                300
+            )
+        };
     }
     return { ok: true, message: parsed.data };
 }

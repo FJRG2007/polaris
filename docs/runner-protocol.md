@@ -224,15 +224,19 @@ one-click model hubs, Open WebUI's model pulls.
   installed the runtime itself. A person's own Ollama is only seen in
   `localModels` and is used as it is.
 - `capabilities.localJobs[]`: `{kind runtime|pull, tag?, step, received?,
-  total?, code?}`, the newest 8. `step` is `download`, `verify`, `install`,
-  `pull`, `paused`, `failed` or `done`; `code` is `offline`, `checksum`,
-  `disk`, `unsupported`, `blocked`, `install`, `registry` or `not-found`.
-  Re-sent at most every 1.5 s while something changes.
+  total?, code?, checked?}`, the newest 8. `step` is `download`, `verify`,
+  `install`, `pull`, `paused`, `failed` or `done`; `code` is `offline`,
+  `checksum`, `disk`, `unsupported`, `blocked`, `install`, `registry` or
+  `not-found`; `checked` is set on a done pull whose weights were compared
+  against a Hub SHA-256 (see `hf-pull` below). Re-sent at most every 1.5 s
+  while something changes.
 - `local.install` (server -> runner): `{requestId, action}` with `action` one
   of `runtime` (install when missing and start), `uninstall {models}`,
   `pull {tag, sizeBytes}` (installs the runtime first when nothing answers),
+  `pull-hf {ref, sizeBytes, fileBytes, sha256}` (see `hf-pull` below),
   `stop {tag, keep}` (`keep` is a pause: pulling again resumes) and
-  `remove {tag}`. Tags are Ollama tags (`name:tag`).
+  `remove {tag}`. `tag` is an Ollama tag (`name:tag`) or a Hub reference
+  (`hf.co/<owner>/<name>:<quant>`, `pullableRefSchema`).
 
 The runtime is Ollama's own portable archive from its GitHub release
 (`@polaris/core` `toolchain/ollama.ts`), pinned by SHA-256 and checked before
@@ -249,6 +253,34 @@ from the repository's main branch (validated, 512 KiB at most) and falls back
 to the copy in the build, so a model is added without a release. Which fits
 is estimated from the weights, a KV cache for 8192 tokens and a fixed
 overhead, placed on the GPU first, and a speed class from memory bandwidth.
+
+### Hub pulls (`hf-pull`)
+
+The Model marketplace is the one place to search for an open-weight model, and
+a computer is one of the places it can be downloaded to (the other is a
+managed server, pulled through `local-models/downloads.ts` instead of this
+protocol). A runner that lists `hf-pull` in `capabilities.features` pulls one
+quantization of a Hugging Face GGUF repository into its own Ollama from
+there, outside the fixed catalog above.
+
+- `local.install` `pull-hf`: `{ref, sizeBytes, fileBytes, sha256}`. `ref` is
+  the `hf.co/<owner>/<name>:<quant>` name Ollama pulls and lists once done
+  (`pullableRefSchema` in `@polaris/core`); `sizeBytes` is everything the pull
+  writes (the GGUF plus a vision projector, when the repository carries one);
+  `fileBytes` and `sha256` are the GGUF file's own size and digest as the Hub
+  publishes them, or a null `sha256` when the file sits outside Hub LFS and so
+  has none to compare. Installs the runtime first when nothing answers, like
+  `pull`.
+- The runner pulls through the same Ollama `/api/pull` as `pull`, which checks
+  every blob against its own manifest; once it reports success the runner
+  also compares the manifest's digest for the GGUF layer against the Hub's
+  `sha256` (skipped when it is null). A mismatch deletes the tag it just
+  pulled and reports `failed` with `checksum`, rather than leaving a quietly
+  wrong download installed. A match reports `done` with `checked: true` on
+  the job, carried onto the marketplace's own download view.
+- A computer whose runner has not announced `hf-pull` (an older desktop app)
+  is listed among the person's download targets with reason `update-desktop`
+  instead of being offered a pull.
 
 ## How it runs inside Polaris
 

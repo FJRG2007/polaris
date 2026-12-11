@@ -79,7 +79,11 @@ function choicesFor(
         case "createdBy":
             // Carried whole, so the chip can draw the face beside the name the
             // way every other people picker does.
-            return context.people.map((person) => ({ value: person.id, label: person.name, person }));
+            return context.people.map((person) => ({
+                value: person.id,
+                label: person.name,
+                person
+            }));
         case "list":
             return context.lists.map((list) => ({ value: list.id, label: list.name }));
         case "archived":
@@ -97,7 +101,12 @@ function choicesFor(
             }));
         case "customField": {
             const field = context.fields.find((entry) => entry.id === condition.fieldId);
-            return field?.config.options?.map((option) => ({ value: option.id, label: option.label })) ?? null;
+            return (
+                field?.config.options?.map((option) => ({
+                    value: option.id,
+                    label: option.label
+                })) ?? null
+            );
         }
         default:
             return null;
@@ -160,7 +169,9 @@ export function FilterBar({
                         <span>{t("filter.showMatching")}</span>
                         <Select
                             value={filter.match}
-                            onValueChange={(match) => onChange({ ...filter, match: match as "all" | "any" })}
+                            onValueChange={(match) =>
+                                onChange({ ...filter, match: match as "all" | "any" })
+                            }
                             options={[
                                 { value: "all", label: t("filter.all") },
                                 { value: "any", label: t("filter.any") }
@@ -174,16 +185,22 @@ export function FilterBar({
                     {filter.conditions.map((condition, index) => {
                         const choices = choicesFor(tt, condition, context);
                         const operators = operatorsFor(condition.field);
-                        const valueless = condition.operator === "isSet" || condition.operator === "isNotSet";
+                        const valueless =
+                            condition.operator === "isSet" || condition.operator === "isNotSet";
 
                         return (
-                            <div key={`${condition.field}-${index}`} className="flex flex-wrap items-center gap-2">
+                            <div
+                                key={`${condition.field}-${index}`}
+                                className="flex flex-wrap items-center gap-2"
+                            >
                                 <Select
                                     value={condition.field}
                                     onValueChange={(field) =>
                                         update(index, {
                                             field: field as core.TaskFilterField,
-                                            operator: operatorsFor(field as core.TaskFilterField)[0],
+                                            operator: operatorsFor(
+                                                field as core.TaskFilterField
+                                            )[0],
                                             values: []
                                         })
                                     }
@@ -198,7 +215,9 @@ export function FilterBar({
                                 {condition.field === "customField" && (
                                     <Select
                                         value={condition.fieldId ?? ""}
-                                        onValueChange={(fieldId) => update(index, { fieldId, values: [] })}
+                                        onValueChange={(fieldId) =>
+                                            update(index, { fieldId, values: [] })
+                                        }
                                         options={context.fields.map((field) => ({
                                             value: field.id,
                                             label: field.name
@@ -212,7 +231,9 @@ export function FilterBar({
                                 <Select
                                     value={condition.operator}
                                     onValueChange={(operator) =>
-                                        update(index, { operator: operator as core.TaskFilterOperator })
+                                        update(index, {
+                                            operator: operator as core.TaskFilterOperator
+                                        })
                                     }
                                     options={operators.map((operator) => ({
                                         value: operator,
@@ -228,7 +249,8 @@ export function FilterBar({
                                             {choices.map((choice) => {
                                                 const on = condition.values.includes(choice.value);
                                                 const single =
-                                                    condition.operator === "is" || condition.operator === "isNot";
+                                                    condition.operator === "is" ||
+                                                    condition.operator === "isNot";
                                                 return (
                                                     <button
                                                         key={choice.value}
@@ -238,11 +260,15 @@ export function FilterBar({
                                                             update(index, {
                                                                 values: on
                                                                     ? condition.values.filter(
-                                                                          (value) => value !== choice.value
+                                                                          (value) =>
+                                                                              value !== choice.value
                                                                       )
                                                                     : single
                                                                       ? [choice.value]
-                                                                      : [...condition.values, choice.value]
+                                                                      : [
+                                                                            ...condition.values,
+                                                                            choice.value
+                                                                        ]
                                                             })
                                                         }
                                                         className={cn(
@@ -252,7 +278,12 @@ export function FilterBar({
                                                                 : "border-border text-muted-foreground hover:bg-muted"
                                                         )}
                                                     >
-                                                        {choice.person && <Avatar person={choice.person} size={16} />}
+                                                        {choice.person && (
+                                                            <Avatar
+                                                                person={choice.person}
+                                                                size={16}
+                                                            />
+                                                        )}
                                                         {/* Only the choices that
                                                             are people carry one:
                                                             a status or a tag has
@@ -273,7 +304,9 @@ export function FilterBar({
                                     ) : (
                                         <input
                                             value={condition.values[0] ?? ""}
-                                            onChange={(event) => update(index, { values: [event.target.value] })}
+                                            onChange={(event) =>
+                                                update(index, { values: [event.target.value] })
+                                            }
                                             placeholder={t("filter.value")}
                                             aria-label={t("filter.value")}
                                             className="h-7 w-40 rounded-md border border-border bg-field px-2 text-xs hover:border-border-strong focus:border-border-strong"
@@ -287,10 +320,12 @@ export function FilterBar({
                                     onClick={() =>
                                         onChange({
                                             ...filter,
-                                            conditions: filter.conditions.filter((_, position) => position !== index)
+                                            conditions: filter.conditions.filter(
+                                                (_, position) => position !== index
+                                            )
                                         })
                                     }
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <X className="size-3.5" />
                                 </button>
@@ -315,7 +350,11 @@ export function FilterBar({
                             <Plus className="size-3.5" /> {t("filter.condition")}
                         </Button>
                         {count > 0 && (
-                            <Button size="sm" variant="ghost" onClick={() => onChange(core.EMPTY_FILTER)}>
+                            <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => onChange(core.EMPTY_FILTER)}
+                            >
                                 {t("filter.clearAll")}
                             </Button>
                         )}

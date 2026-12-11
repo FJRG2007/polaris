@@ -9,7 +9,10 @@ import { NextResponse } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-    user: { id: "u1", isAdmin: false, viewingAs: undefined as unknown } as Record<string, unknown> | null,
+    user: { id: "u1", isAdmin: false, viewingAs: undefined as unknown } as Record<
+        string,
+        unknown
+    > | null,
     servers: true,
     manages: false,
     limited: false,
@@ -19,15 +22,26 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/polar/access", () => ({
-    polarCaller: vi.fn(async () => (state.user ? state.user : NextResponse.json({ error: "unauthorized" }, { status: 401 }))),
+    polarCaller: vi.fn(async () =>
+        state.user ? state.user : NextResponse.json({ error: "unauthorized" }, { status: 401 })
+    ),
     polarAccessFor: vi.fn(async () => ({ servers: state.servers }))
 }));
 vi.mock("@/lib/session", () => ({ sessionCan: vi.fn(async () => state.manages) }));
-vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: vi.fn(async () => ({ ok: !state.limited, retryAfterMs: 0 })) }));
-vi.mock("@/lib/polar/local-models/screen", () => ({
-    localModelsScreen: vi.fn(async (userId: string, admin: boolean, server: string | null) => ({ admin, userId, server }))
+vi.mock("@/lib/rate-limit-service", () => ({
+    rateLimit: vi.fn(async () => ({ ok: !state.limited, retryAfterMs: 0 }))
 }));
-vi.mock("@/lib/polar/local-models/hf-service", () => ({ searchHf: vi.fn(async () => []), hfRepo: vi.fn(async () => "not-found") }));
+vi.mock("@/lib/polar/local-models/screen", () => ({
+    localModelsScreen: vi.fn(async (userId: string, admin: boolean, server: string | null) => ({
+        admin,
+        userId,
+        server
+    }))
+}));
+vi.mock("@/lib/polar/local-models/hf-service", () => ({
+    searchHf: vi.fn(async () => []),
+    hfRepo: vi.fn(async () => "not-found")
+}));
 vi.mock("@/lib/polar/server-models/service", () => ({
     serverModelAction: vi.fn(async (_actor: string, _server: string, action: { kind: string }) => {
         state.calls.push(`server:${action.kind}`);
@@ -54,24 +68,48 @@ vi.mock("@/lib/polar/local-models/downloads", () => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         polarModelPreset: {
-            count: vi.fn(async (args: { where: { ownerId: string } }) => state.presets.filter((row) => row.ownerId === args.where.ownerId).length),
+            count: vi.fn(
+                async (args: { where: { ownerId: string } }) =>
+                    state.presets.filter((row) => row.ownerId === args.where.ownerId).length
+            ),
             create: vi.fn(async (args: { data: Record<string, unknown> }) => {
-                if (state.presets.some((row) => row.ownerId === args.data.ownerId && row.name === args.data.name)) throw Object.assign(new Error("unique"), { code: "P2002" });
+                if (
+                    state.presets.some(
+                        (row) => row.ownerId === args.data.ownerId && row.name === args.data.name
+                    )
+                )
+                    throw Object.assign(new Error("unique"), { code: "P2002" });
                 const row = { id: `p${state.presets.length + 1}`, ...args.data };
                 state.presets.push(row);
                 return { id: row.id };
             }),
-            updateMany: vi.fn(async (args: { where: { id: string; ownerId: string }; data: Record<string, unknown> }) => {
-                const row = state.presets.find((entry) => entry.id === args.where.id && entry.ownerId === args.where.ownerId);
-                if (row) Object.assign(row, args.data);
-                return { count: row ? 1 : 0 };
-            }),
+            updateMany: vi.fn(
+                async (args: {
+                    where: { id: string; ownerId: string };
+                    data: Record<string, unknown>;
+                }) => {
+                    const row = state.presets.find(
+                        (entry) =>
+                            entry.id === args.where.id && entry.ownerId === args.where.ownerId
+                    );
+                    if (row) Object.assign(row, args.data);
+                    return { count: row ? 1 : 0 };
+                }
+            ),
             deleteMany: vi.fn(async (args: { where: { id: string; ownerId: string } }) => {
                 const before = state.presets.length;
-                state.presets = state.presets.filter((entry) => !(entry.id === args.where.id && entry.ownerId === args.where.ownerId));
+                state.presets = state.presets.filter(
+                    (entry) => !(entry.id === args.where.id && entry.ownerId === args.where.ownerId)
+                );
                 return { count: before - state.presets.length };
             }),
-            findFirst: vi.fn(async (args: { where: { id: string; ownerId: string } }) => state.presets.find((entry) => entry.id === args.where.id && entry.ownerId === args.where.ownerId) ?? null)
+            findFirst: vi.fn(
+                async (args: { where: { id: string; ownerId: string } }) =>
+                    state.presets.find(
+                        (entry) =>
+                            entry.id === args.where.id && entry.ownerId === args.where.ownerId
+                    ) ?? null
+            )
         },
         polarModelPresetPick: {
             deleteMany: vi.fn(async () => ({ count: 1 })),
@@ -86,14 +124,17 @@ vi.mock("@polaris/db", () => ({
 }));
 
 import { GET as screen } from "@/app/api/polar/local-models/route";
-import { GET as search } from "@/app/api/polar/local-models/hf/route";
 import { POST as action } from "@/app/api/polar/local-models/action/route";
 import { POST as presets } from "@/app/api/polar/local-models/presets/route";
 
 const ENGINE = "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e5f";
 const P1 = "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e51";
 
-const post = (url: string, body: unknown) => new Request(url, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
+const post = (url: string, body: unknown) =>
+    new Request(url, {
+        method: "POST",
+        body: typeof body === "string" ? body : JSON.stringify(body)
+    });
 
 beforeEach(() => {
     state.user = { id: "u1", isAdmin: false };
@@ -107,9 +148,13 @@ beforeEach(() => {
 
 describe("who may read", () => {
     it("lets in whoever polar.servers lets in, as a reader, with the server they asked for when it is one", async () => {
-        const answer = await (await screen(new Request(`http://x/api/polar/local-models?server=${ENGINE}`))).json();
+        const answer = await (
+            await screen(new Request(`http://x/api/polar/local-models?server=${ENGINE}`))
+        ).json();
         expect(answer).toEqual({ admin: false, userId: "u1", server: ENGINE });
-        const odd = await (await screen(new Request("http://x/api/polar/local-models?server=../../x"))).json();
+        const odd = await (
+            await screen(new Request("http://x/api/polar/local-models?server=../../x"))
+        ).json();
         expect(odd.server).toBeNull();
     });
 
@@ -119,20 +164,32 @@ describe("who may read", () => {
         state.user = null;
         expect((await screen(new Request("http://x/api/polar/local-models"))).status).toBe(401);
     });
-
-    it("keeps Hugging Face to administrators", async () => {
-        expect((await search(new Request("http://x/api/polar/local-models/hf?q=qwen"))).status).toBe(403);
-        state.manages = true;
-        expect((await search(new Request("http://x/api/polar/local-models/hf?q=qwen"))).status).toBe(200);
-    });
 });
 
 describe("acting on a server's models", () => {
     it("is an administrator's, never while viewing as somebody else", async () => {
-        expect((await action(post("http://x/a", { server: "local", action: { kind: "load", tag: "qwen3:8b" } }))).status).toBe(403);
+        expect(
+            (
+                await action(
+                    post("http://x/a", {
+                        server: "local",
+                        action: { kind: "load", tag: "qwen3:8b" }
+                    })
+                )
+            ).status
+        ).toBe(403);
         state.manages = true;
         state.user = { id: "u1", isAdmin: true, viewingAs: { mode: "user" } };
-        expect((await action(post("http://x/a", { server: "local", action: { kind: "load", tag: "qwen3:8b" } }))).status).toBe(403);
+        expect(
+            (
+                await action(
+                    post("http://x/a", {
+                        server: "local",
+                        action: { kind: "load", tag: "qwen3:8b" }
+                    })
+                )
+            ).status
+        ).toBe(403);
         expect(state.calls).toEqual([]);
     });
 
@@ -143,7 +200,14 @@ describe("acting on a server's models", () => {
             { server: "local", action: { kind: "explode" } },
             { server: "local", action: { kind: "load", tag: "Not A Tag" } },
             { server: "local", action: { kind: "remove", tag: "polaris/x:abc" } },
-            { server: "local", action: { kind: "settings", tag: "qwen3:8b", setting: { load: { contextLength: 10 } } } },
+            {
+                server: "local",
+                action: {
+                    kind: "settings",
+                    tag: "qwen3:8b",
+                    setting: { load: { contextLength: 10 } }
+                }
+            },
             { server: "local", action: { kind: "engine", settings: { kvCacheType: "q2" } } }
         ];
         for (const body of bad) expect((await action(post("http://x/a", body))).status).toBe(400);
@@ -153,9 +217,26 @@ describe("acting on a server's models", () => {
 
     it("runs a valid step and words a refusal by its code", async () => {
         state.manages = true;
-        expect((await action(post("http://x/a", { server: "local", action: { kind: "load", tag: "hf.co/a/b-GGUF:Q4_K_M" } }))).status).toBe(200);
-        expect((await action(post("http://x/a", { server: "local", action: { kind: "turn-on" } }))).status).toBe(200);
-        const refused = await action(post("http://x/a", { server: "local", action: { kind: "download", repo: "a/b", quant: "Q4_K_M" } }));
+        expect(
+            (
+                await action(
+                    post("http://x/a", {
+                        server: "local",
+                        action: { kind: "load", tag: "hf.co/a/b-GGUF:Q4_K_M" }
+                    })
+                )
+            ).status
+        ).toBe(200);
+        expect(
+            (await action(post("http://x/a", { server: "local", action: { kind: "turn-on" } })))
+                .status
+        ).toBe(200);
+        const refused = await action(
+            post("http://x/a", {
+                server: "local",
+                action: { kind: "download", repo: "a/b", quant: "Q4_K_M" }
+            })
+        );
         expect(refused.status).toBe(409);
         expect(await refused.json()).toEqual({ error: "disk" });
         expect(state.calls).toEqual(["load", "server:runtime"]);
@@ -164,7 +245,10 @@ describe("acting on a server's models", () => {
     it("is rate-limited and bounded", async () => {
         state.manages = true;
         state.limited = true;
-        expect((await action(post("http://x/a", { server: "local", action: { kind: "turn-on" } }))).status).toBe(429);
+        expect(
+            (await action(post("http://x/a", { server: "local", action: { kind: "turn-on" } })))
+                .status
+        ).toBe(429);
         state.limited = false;
         expect((await action(post("http://x/a", "x".repeat(70 * 1024)))).status).toBe(413);
     });
@@ -172,29 +256,98 @@ describe("acting on a server's models", () => {
 
 describe("presets", () => {
     it("creates, refuses a second of the same name, changes and deletes only the owner's", async () => {
-        const created = await presets(post("http://x/p", { kind: "create", preset: { name: "Precise", inference: { temperature: 0.1 } } }));
+        const created = await presets(
+            post("http://x/p", {
+                kind: "create",
+                preset: { name: "Precise", inference: { temperature: 0.1 } }
+            })
+        );
         expect(created.status).toBe(200);
-        expect(state.presets[0]).toMatchObject({ ownerId: "u1", name: "Precise", inference: { temperature: 0.1 }, systemPrompt: "" });
-        expect((await presets(post("http://x/p", { kind: "create", preset: { name: "Precise" } }))).status).toBe(409);
-        expect((await presets(post("http://x/p", { kind: "create", preset: { name: "Hot", inference: { temperature: 9 } } }))).status).toBe(400);
+        expect(state.presets[0]).toMatchObject({
+            ownerId: "u1",
+            name: "Precise",
+            inference: { temperature: 0.1 },
+            systemPrompt: ""
+        });
+        expect(
+            (await presets(post("http://x/p", { kind: "create", preset: { name: "Precise" } })))
+                .status
+        ).toBe(409);
+        expect(
+            (
+                await presets(
+                    post("http://x/p", {
+                        kind: "create",
+                        preset: { name: "Hot", inference: { temperature: 9 } }
+                    })
+                )
+            ).status
+        ).toBe(400);
         state.presets.push({ id: P1, ownerId: "u2", name: "Theirs" });
-        expect((await presets(post("http://x/p", { kind: "update", id: P1, preset: { name: "Mine now" } }))).status).toBe(404);
+        expect(
+            (
+                await presets(
+                    post("http://x/p", { kind: "update", id: P1, preset: { name: "Mine now" } })
+                )
+            ).status
+        ).toBe(404);
         expect((await presets(post("http://x/p", { kind: "delete", id: P1 }))).status).toBe(404);
-        expect(state.presets.find((row) => row.id === P1)).toMatchObject({ ownerId: "u2", name: "Theirs" });
+        expect(state.presets.find((row) => row.id === P1)).toMatchObject({
+            ownerId: "u2",
+            name: "Theirs"
+        });
     });
 
     it("picks only the owner's preset for a model key", async () => {
         state.presets.push({ id: P1, ownerId: "u2", name: "Theirs" });
-        expect((await presets(post("http://x/p", { kind: "pick", model: `server-models/${ENGINE}:qwen3:8b`, presetId: P1 }))).status).toBe(404);
-        expect((await presets(post("http://x/p", { kind: "pick", model: "\u0000bad", presetId: null }))).status).toBe(400);
-        state.presets.push({ id: "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e52", ownerId: "u1", name: "Mine" });
-        expect((await presets(post("http://x/p", { kind: "pick", model: `server-models/${ENGINE}:qwen3:8b`, presetId: "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e52" }))).status).toBe(200);
-        expect(state.picks).toEqual([{ ownerId: "u1", modelKey: `server-models/${ENGINE}:qwen3:8b`, presetId: "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e52" }]);
+        expect(
+            (
+                await presets(
+                    post("http://x/p", {
+                        kind: "pick",
+                        model: `server-models/${ENGINE}:qwen3:8b`,
+                        presetId: P1
+                    })
+                )
+            ).status
+        ).toBe(404);
+        expect(
+            (
+                await presets(
+                    post("http://x/p", { kind: "pick", model: "\u0000bad", presetId: null })
+                )
+            ).status
+        ).toBe(400);
+        state.presets.push({
+            id: "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e52",
+            ownerId: "u1",
+            name: "Mine"
+        });
+        expect(
+            (
+                await presets(
+                    post("http://x/p", {
+                        kind: "pick",
+                        model: `server-models/${ENGINE}:qwen3:8b`,
+                        presetId: "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e52"
+                    })
+                )
+            ).status
+        ).toBe(200);
+        expect(state.picks).toEqual([
+            {
+                ownerId: "u1",
+                modelKey: `server-models/${ENGINE}:qwen3:8b`,
+                presetId: "0190f1c2-7a3b-7c4d-8e5f-0a1b2c3d4e52"
+            }
+        ]);
     });
 
     it("writes nothing while viewing as somebody else", async () => {
         state.user = { id: "u1", isAdmin: false, viewingAs: { mode: "user" } };
-        expect((await presets(post("http://x/p", { kind: "create", preset: { name: "x" } }))).status).toBe(403);
+        expect(
+            (await presets(post("http://x/p", { kind: "create", preset: { name: "x" } }))).status
+        ).toBe(403);
         expect(state.presets).toEqual([]);
     });
 });

@@ -20,6 +20,8 @@
  */
 
 import { SecurityUpdates } from "./security-updates";
+import { useStepUpGate } from "@/components/use-step-up-gate";
+import { RiskAcceptanceDialog } from "@/components/risk-acceptance-dialog";
 import { UpdateChangelog } from "./update-changelog";
 import { FactRow as Row } from "../settings/fact-row";
 import { useSettingsOverview } from "../settings/use-overview";
@@ -188,7 +190,8 @@ function scheduleHint(
     quietHour: number,
     canInstall: boolean
 ): string {
-    if (policy.mode === "quiet") return t("settings.schedule.quietHint", { at: hourText(quietHour) });
+    if (policy.mode === "quiet")
+        return t("settings.schedule.quietHint", { at: hourText(quietHour) });
     if (!canInstall) return t("settings.schedule.quietUnavailable");
     if (policy.mode === "immediate") return t("settings.schedule.immediateHint");
     if (policy.mode === "daily") return t("settings.schedule.dailyHint", { at: policy.at });
@@ -250,6 +253,8 @@ export function UpdatesView({
 }) {
     const format = useDisplayFormat();
     const t = useTranslations("admin");
+    const lowering = useStepUpGate("lower-security");
+    const [pendingOff, setPendingOff] = useState<AutoUpdatePolicy | null>(null);
     // Read when the update finishes, which is a callback long after this render.
     const held = useHeldCall();
     const inCall = useRef(false);
@@ -287,7 +292,9 @@ export function UpdatesView({
     // The quiet hour is the default, and a host that cannot install on its own
     // acts on it as "only tell me" - so that is what the control says there.
     const [policy, setPolicy] = useState<AutoUpdatePolicy>(
-        initialPolicy.mode === "quiet" && !canInstall ? { ...initialPolicy, mode: "off" } : initialPolicy
+        initialPolicy.mode === "quiet" && !canInstall
+            ? { ...initialPolicy, mode: "off" }
+            : initialPolicy
     );
     const [source, setSource] = useState(initialSource);
     // What the time field shows. A time input empties itself between segments, so
@@ -339,16 +346,23 @@ export function UpdatesView({
      * put back if the server refuses it, so the schedule never reads as saved
      * when it is not - this one decides when the deployment restarts.
      */
-    async function onSchedule(next: AutoUpdatePolicy) {
+    async function onSchedule(next: AutoUpdatePolicy, acceptRisk = false) {
         if (next.mode === policy.mode && next.at === policy.at) return;
+        // Turning them off is the one change that asks first: the risk in words,
+        // then the administrator's second factor (server-side, through the gate).
+        if (next.mode === "off" && policy.mode !== "off" && !acceptRisk) {
+            setPendingOff(next);
+            return;
+        }
         const previous = policy;
         setPolicy(next);
         setPolicyError(null);
-        const { error } = await saveAutoUpdateAction(next);
-        if (error) {
+        // Null when the administrator backed out of the second factor.
+        const answer = await lowering.run(() => saveAutoUpdateAction({ ...next, acceptRisk }));
+        if (!answer || answer.error) {
             setPolicy(previous);
             setTimeDraft(previous.at);
-            setPolicyError(error);
+            setPolicyError(answer?.error ?? null);
         }
     }
 
@@ -771,6 +785,23 @@ export function UpdatesView({
 
     return (
         <div className="flex w-full flex-col gap-4">
+            {lowering.dialog}
+            <RiskAcceptanceDialog
+                open={pendingOff !== null}
+                copy={{
+                    title: t("settings.autoUpdate.risk.title"),
+                    description: t("settings.autoUpdate.risk.description"),
+                    accept: t("settings.autoUpdate.risk.accept"),
+                    keep: t("settings.autoUpdate.risk.keep"),
+                    confirm: t("settings.autoUpdate.risk.confirm")
+                }}
+                onKeep={() => setPendingOff(null)}
+                onAccept={() => {
+                    const next = pendingOff;
+                    setPendingOff(null);
+                    if (next) void onSchedule(next, true);
+                }}
+            />
             <Card>
                 <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -871,12 +902,20 @@ export function UpdatesView({
                         <p className={settingType.error}>{t("settings.updates.checkFailed")}</p>
                     ) : null}
 
-                    <dl className={cn(settingType.body, "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-2 sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-x-8")}>
+                    <dl
+                        className={cn(
+                            settingType.body,
+                            "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-2 sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-x-8"
+                        )}
+                    >
                         <Row
                             label={t("settings.updates.runningBuild")}
                             value={status?.current ?? null}
                         />
-                        <Row label={t("settings.updates.installedAt")} value={status ? installedText(status, t) : null} />
+                        <Row
+                            label={t("settings.updates.installedAt")}
+                            value={status ? installedText(status, t) : null}
+                        />
                         <Row
                             label={t("settings.updates.builtAt")}
                             value={status ? dateText(status.running?.builtAt, status, t) : null}
@@ -900,11 +939,13 @@ export function UpdatesView({
                         <Row
                             label={t("settings.updates.lastChecked")}
                             value={
-                                status
-                                    ? Number.isNaN(Date.parse(status.checkedAt))
-                                        ? t("settings.updates.never")
-                                        : <RelativeTime iso={status.checkedAt} />
-                                    : null
+                                status ? (
+                                    Number.isNaN(Date.parse(status.checkedAt)) ? (
+                                        t("settings.updates.never")
+                                    ) : (
+                                        <RelativeTime iso={status.checkedAt} />
+                                    )
+                                ) : null
                             }
                         />
                     </dl>
@@ -955,7 +996,9 @@ export function UpdatesView({
                                 />
                             ) : null}
                         </div>
-                        <p className={settingType.hint}>{scheduleHint(policy, t, quietHour, canInstall)}</p>
+                        <p className={settingType.hint}>
+                            {scheduleHint(policy, t, quietHour, canInstall)}
+                        </p>
                         {policyError ? <p className={settingType.error}>{policyError}</p> : null}
                     </div>
 
@@ -967,13 +1010,28 @@ export function UpdatesView({
                         the two lists never share a commit. What is on offer comes first;
                         what is already running sits below it, folded. */}
                     {available && status?.latest ? (
-                        <UpdateChangelog head={status.latest} base={status.current} checkedAt={status.checkedAt} />
+                        <UpdateChangelog
+                            head={status.latest}
+                            base={status.current}
+                            checkedAt={status.checkedAt}
+                        />
                     ) : null}
 
-                    {status?.current ? <UpdateChangelog kind="installed" head={status.current} checkedAt={status.checkedAt} /> : null}
+                    {status?.current ? (
+                        <UpdateChangelog
+                            kind="installed"
+                            head={status.current}
+                            checkedAt={status.checkedAt}
+                        />
+                    ) : null}
 
                     {available || updating || logText ? (
-                        <div className={cn(settingType.small, "flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-3 text-muted-foreground")}>
+                        <div
+                            className={cn(
+                                settingType.small,
+                                "flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-3 text-muted-foreground"
+                            )}
+                        >
                             {available ? (
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span>

@@ -13,8 +13,20 @@ import { useWide } from "@/components/polar/use-wide";
 import type { MarketFacets } from "@/lib/marketplace/facets";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Check, ChevronDown, SlidersHorizontal, X } from "lucide-react";
-import { MARKET_HOSTS, MARKET_KINDS, MARKET_SPEEDS } from "@/lib/marketplace/search";
-import { CONTEXT_STEPS, PRICE_STEPS, shortPrice, shortTokens } from "@/lib/marketplace/filter-presets";
+import {
+    MARKET_HOSTS,
+    MARKET_KINDS,
+    MARKET_RUNS_ON,
+    MARKET_SIZES,
+    MARKET_SPEEDS,
+    type MarketSize
+} from "@/lib/marketplace/search";
+import {
+    CONTEXT_STEPS,
+    PRICE_STEPS,
+    shortPrice,
+    shortTokens
+} from "@/lib/marketplace/filter-presets";
 import {
     Badge,
     Button,
@@ -31,10 +43,14 @@ import {
     settingType
 } from "@polaris/ui";
 
+const SIZE_NAMES = Object.keys(MARKET_SIZES) as MarketSize[];
+
 export type Filters = {
     q: string;
     kind: (typeof MARKET_KINDS)[number][];
     host: (typeof MARKET_HOSTS)[number][];
+    runsOn: (typeof MARKET_RUNS_ON)[number][];
+    size: MarketSize[];
     speed: (typeof MARKET_SPEEDS)[number][];
     license: string[];
     maxPriceIn: number | null;
@@ -47,6 +63,8 @@ export const EMPTY_FILTERS: Filters = {
     q: "",
     kind: [],
     host: [],
+    runsOn: [],
+    size: [],
     speed: [],
     license: [],
     maxPriceIn: null,
@@ -60,6 +78,8 @@ export function activeCount(filters: Filters): number {
     return (
         filters.kind.length +
         filters.host.length +
+        filters.runsOn.length +
+        filters.size.length +
         filters.speed.length +
         filters.license.length +
         (filters.maxPriceIn === null ? 0 : 1) +
@@ -76,7 +96,14 @@ interface MenuOption {
 }
 
 /** One filter as a menu: ticks for several values, or one band picked again to clear it. */
-function FilterMenu({ label, options, values, onChange, multiple, className }: {
+function FilterMenu({
+    label,
+    options,
+    values,
+    onChange,
+    multiple,
+    className
+}: {
     label: string;
     options: readonly MenuOption[];
     values: readonly string[];
@@ -87,14 +114,22 @@ function FilterMenu({ label, options, values, onChange, multiple, className }: {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="secondary" size="sm" className={cn("justify-between", className)} aria-label={label}>
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    className={cn("justify-between", className)}
+                    aria-label={label}
+                >
                     <span className="min-w-0 truncate">{label}</span>
                     {values.length > 0 ? <Badge className="shrink-0">{values.length}</Badge> : null}
                     <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] min-w-48">
-                {options.map(option => {
+            <DropdownMenuContent
+                align="start"
+                className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] min-w-48"
+            >
+                {options.map((option) => {
                     const on = values.includes(option.value);
                     return (
                         <DropdownMenuItem
@@ -102,14 +137,24 @@ function FilterMenu({ label, options, values, onChange, multiple, className }: {
                             role={multiple ? "menuitemcheckbox" : "menuitemradio"}
                             aria-checked={on}
                             className="pe-8"
-                            onSelect={event => {
+                            onSelect={(event) => {
                                 if (multiple) event.preventDefault();
                                 if (!multiple) return onChange(on ? [] : [option.value]);
-                                onChange(on ? values.filter(value => value !== option.value) : [...values, option.value]);
+                                onChange(
+                                    on
+                                        ? values.filter((value) => value !== option.value)
+                                        : [...values, option.value]
+                                );
                             }}
                         >
-                            <span className="min-w-0 flex-1 truncate" title={option.label}>{option.label}</span>
-                            {option.count !== undefined ? <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>{option.count.toLocaleString()}</span> : null}
+                            <span className="min-w-0 flex-1 truncate" title={option.label}>
+                                {option.label}
+                            </span>
+                            {option.count !== undefined ? (
+                                <span className={cn(settingType.hint, "shrink-0 tabular-nums")}>
+                                    {option.count.toLocaleString()}
+                                </span>
+                            ) : null}
                             {on ? <Check className="absolute end-2 text-primary" /> : null}
                         </DropdownMenuItem>
                     );
@@ -119,16 +164,39 @@ function FilterMenu({ label, options, values, onChange, multiple, className }: {
     );
 }
 
-function Flag({ label, on, onChange, className }: { label: string; on: boolean; onChange: (next: boolean) => void; className?: string }) {
+function Flag({
+    label,
+    on,
+    onChange,
+    className
+}: {
+    label: string;
+    on: boolean;
+    onChange: (next: boolean) => void;
+    className?: string;
+}) {
     return (
-        <Button size="sm" variant={on ? "primary" : "secondary"} aria-pressed={on} className={className} onClick={() => onChange(!on)}>
-            <span className="min-w-0 truncate" title={label}>{label}</span>
+        <Button
+            size="sm"
+            variant={on ? "primary" : "secondary"}
+            aria-pressed={on}
+            className={className}
+            onClick={() => onChange(!on)}
+        >
+            <span className="min-w-0 truncate" title={label}>
+                {label}
+            </span>
         </Button>
     );
 }
 
 /** The menus and flags, in the bar and in the phone sheet alike. */
-function Controls({ filters, facets, onChange, stacked }: {
+function Controls({
+    filters,
+    facets,
+    onChange,
+    stacked
+}: {
     filters: Filters;
     facets: MarketFacets | null;
     onChange: (patch: Partial<Filters>) => void;
@@ -136,59 +204,231 @@ function Controls({ filters, facets, onChange, stacked }: {
 }) {
     const t = useTranslations("modelMarket");
     const cls = stacked ? "w-full" : undefined;
-    const kinds = MARKET_KINDS.map(value => ({ value, label: t(`kind.${value}`), count: facets?.kinds[value] }));
-    const hosts = MARKET_HOSTS.map(value => ({ value, label: t(`host.${value}`), count: facets?.hosts[value] }));
-    const speeds = MARKET_SPEEDS.map(value => ({ value, label: t(`speed.${value}`) }));
-    const prices = PRICE_STEPS.map(value => ({ value: String(value), label: value === 0 ? t("filter.priceFree") : t("filter.priceUpTo", { price: shortPrice(value) }) }));
-    const contexts = CONTEXT_STEPS.map(value => ({ value: String(value), label: t("filter.contextAtLeast", { size: shortTokens(value) }) }));
-    const licenses = (facets?.licenses ?? []).map(entry => ({ value: entry.name, label: entry.name, count: entry.count }));
+    const kinds = MARKET_KINDS.map((value) => ({
+        value,
+        label: t(`kind.${value}`),
+        count: facets?.kinds[value]
+    }));
+    const hosts = MARKET_HOSTS.map((value) => ({
+        value,
+        label: t(`host.${value}`),
+        count: facets?.hosts[value]
+    }));
+    const places = MARKET_RUNS_ON.map((value) => ({ value, label: t(`runsOn.${value}`) }));
+    const sizes = SIZE_NAMES.map((value) => ({ value, label: t(`size.${value}`) }));
+    const speeds = MARKET_SPEEDS.map((value) => ({ value, label: t(`speed.${value}`) }));
+    const prices = PRICE_STEPS.map((value) => ({
+        value: String(value),
+        label:
+            value === 0
+                ? t("filter.priceFree")
+                : t("filter.priceUpTo", { price: shortPrice(value) })
+    }));
+    const contexts = CONTEXT_STEPS.map((value) => ({
+        value: String(value),
+        label: t("filter.contextAtLeast", { size: shortTokens(value) })
+    }));
+    const licenses = (facets?.licenses ?? []).map((entry) => ({
+        value: entry.name,
+        label: entry.name,
+        count: entry.count
+    }));
     return (
         <>
-            <FilterMenu multiple label={t("filter.kind")} options={kinds} values={filters.kind} onChange={kind => onChange({ kind: kind as Filters["kind"] })} className={cls} />
-            <FilterMenu multiple label={t("filter.host")} options={hosts} values={filters.host} onChange={host => onChange({ host: host as Filters["host"] })} className={cls} />
-            <FilterMenu multiple={false} label={t("filter.price")} options={prices} values={filters.maxPriceIn === null ? [] : [String(filters.maxPriceIn)]} onChange={([value]) => onChange({ maxPriceIn: value === undefined ? null : Number(value) })} className={cls} />
-            <FilterMenu multiple={false} label={t("filter.context")} options={contexts} values={filters.minContext === null ? [] : [String(filters.minContext)]} onChange={([value]) => onChange({ minContext: value === undefined ? null : Number(value) })} className={cls} />
-            <FilterMenu multiple label={t("filter.speed")} options={speeds} values={filters.speed} onChange={speed => onChange({ speed: speed as Filters["speed"] })} className={cls} />
-            {licenses.length > 0 ? <FilterMenu multiple label={t("filter.license")} options={licenses} values={filters.license} onChange={license => onChange({ license })} className={cls} /> : null}
-            <Flag label={t("filter.openWeights")} on={filters.openWeights} onChange={openWeights => onChange({ openWeights })} className={cls} />
-            <Flag label={t("filter.uncensored")} on={filters.uncensored} onChange={uncensored => onChange({ uncensored })} className={cls} />
+            <FilterMenu
+                multiple
+                label={t("filter.kind")}
+                options={kinds}
+                values={filters.kind}
+                onChange={(kind) => onChange({ kind: kind as Filters["kind"] })}
+                className={cls}
+            />
+            <FilterMenu
+                multiple
+                label={t("filter.runsOn")}
+                options={places}
+                values={filters.runsOn}
+                onChange={(runsOn) => onChange({ runsOn: runsOn as Filters["runsOn"] })}
+                className={cls}
+            />
+            <FilterMenu
+                multiple
+                label={t("filter.size")}
+                options={sizes}
+                values={filters.size}
+                onChange={(size) => onChange({ size: size as Filters["size"] })}
+                className={cls}
+            />
+            <FilterMenu
+                multiple
+                label={t("filter.host")}
+                options={hosts}
+                values={filters.host}
+                onChange={(host) => onChange({ host: host as Filters["host"] })}
+                className={cls}
+            />
+            <FilterMenu
+                multiple={false}
+                label={t("filter.price")}
+                options={prices}
+                values={filters.maxPriceIn === null ? [] : [String(filters.maxPriceIn)]}
+                onChange={([value]) =>
+                    onChange({ maxPriceIn: value === undefined ? null : Number(value) })
+                }
+                className={cls}
+            />
+            <FilterMenu
+                multiple={false}
+                label={t("filter.context")}
+                options={contexts}
+                values={filters.minContext === null ? [] : [String(filters.minContext)]}
+                onChange={([value]) =>
+                    onChange({ minContext: value === undefined ? null : Number(value) })
+                }
+                className={cls}
+            />
+            <FilterMenu
+                multiple
+                label={t("filter.speed")}
+                options={speeds}
+                values={filters.speed}
+                onChange={(speed) => onChange({ speed: speed as Filters["speed"] })}
+                className={cls}
+            />
+            {licenses.length > 0 ? (
+                <FilterMenu
+                    multiple
+                    label={t("filter.license")}
+                    options={licenses}
+                    values={filters.license}
+                    onChange={(license) => onChange({ license })}
+                    className={cls}
+                />
+            ) : null}
+            <Flag
+                label={t("filter.openWeights")}
+                on={filters.openWeights}
+                onChange={(openWeights) => onChange({ openWeights })}
+                className={cls}
+            />
+            <Flag
+                label={t("filter.uncensored")}
+                on={filters.uncensored}
+                onChange={(uncensored) => onChange({ uncensored })}
+                className={cls}
+            />
         </>
     );
 }
 
 /** What is set, one removable chip each. */
-function ActiveChips({ filters, onChange }: { filters: Filters; onChange: (patch: Partial<Filters>) => void }) {
+function ActiveChips({
+    filters,
+    onChange
+}: {
+    filters: Filters;
+    onChange: (patch: Partial<Filters>) => void;
+}) {
     const t = useTranslations("modelMarket");
     const chips: { key: string; label: string; remove: () => void }[] = [
-        ...filters.kind.map(value => ({ key: `kind:${value}`, label: `${t("filter.kind")}: ${t(`kind.${value}`)}`, remove: () => onChange({ kind: filters.kind.filter(one => one !== value) }) })),
-        ...filters.host.map(value => ({ key: `host:${value}`, label: `${t("filter.host")}: ${t(`host.${value}`)}`, remove: () => onChange({ host: filters.host.filter(one => one !== value) }) })),
-        ...filters.speed.map(value => ({ key: `speed:${value}`, label: `${t("filter.speed")}: ${t(`speed.${value}`)}`, remove: () => onChange({ speed: filters.speed.filter(one => one !== value) }) })),
-        ...filters.license.map(value => ({ key: `license:${value}`, label: `${t("filter.license")}: ${value}`, remove: () => onChange({ license: filters.license.filter(one => one !== value) }) }))
+        ...filters.kind.map((value) => ({
+            key: `kind:${value}`,
+            label: `${t("filter.kind")}: ${t(`kind.${value}`)}`,
+            remove: () => onChange({ kind: filters.kind.filter((one) => one !== value) })
+        })),
+        ...filters.host.map((value) => ({
+            key: `host:${value}`,
+            label: `${t("filter.host")}: ${t(`host.${value}`)}`,
+            remove: () => onChange({ host: filters.host.filter((one) => one !== value) })
+        })),
+        ...filters.runsOn.map((value) => ({
+            key: `runsOn:${value}`,
+            label: `${t("filter.runsOn")}: ${t(`runsOn.${value}`)}`,
+            remove: () => onChange({ runsOn: filters.runsOn.filter((one) => one !== value) })
+        })),
+        ...filters.size.map((value) => ({
+            key: `size:${value}`,
+            label: `${t("filter.size")}: ${t(`size.${value}`)}`,
+            remove: () => onChange({ size: filters.size.filter((one) => one !== value) })
+        })),
+        ...filters.speed.map((value) => ({
+            key: `speed:${value}`,
+            label: `${t("filter.speed")}: ${t(`speed.${value}`)}`,
+            remove: () => onChange({ speed: filters.speed.filter((one) => one !== value) })
+        })),
+        ...filters.license.map((value) => ({
+            key: `license:${value}`,
+            label: `${t("filter.license")}: ${value}`,
+            remove: () => onChange({ license: filters.license.filter((one) => one !== value) })
+        }))
     ];
     if (filters.maxPriceIn !== null) {
-        const price = filters.maxPriceIn === 0 ? t("filter.priceFree") : t("filter.priceUpTo", { price: shortPrice(filters.maxPriceIn) });
-        chips.push({ key: "price", label: `${t("filter.price")}: ${price}`, remove: () => onChange({ maxPriceIn: null }) });
+        const price =
+            filters.maxPriceIn === 0
+                ? t("filter.priceFree")
+                : t("filter.priceUpTo", { price: shortPrice(filters.maxPriceIn) });
+        chips.push({
+            key: "price",
+            label: `${t("filter.price")}: ${price}`,
+            remove: () => onChange({ maxPriceIn: null })
+        });
     }
-    if (filters.minContext !== null) chips.push({ key: "context", label: `${t("filter.context")}: ${t("filter.contextAtLeast", { size: shortTokens(filters.minContext) })}`, remove: () => onChange({ minContext: null }) });
-    if (filters.openWeights) chips.push({ key: "open", label: t("filter.openWeights"), remove: () => onChange({ openWeights: false }) });
-    if (filters.uncensored) chips.push({ key: "uncensored", label: t("filter.uncensored"), remove: () => onChange({ uncensored: false }) });
+    if (filters.minContext !== null)
+        chips.push({
+            key: "context",
+            label: `${t("filter.context")}: ${t("filter.contextAtLeast", { size: shortTokens(filters.minContext) })}`,
+            remove: () => onChange({ minContext: null })
+        });
+    if (filters.openWeights)
+        chips.push({
+            key: "open",
+            label: t("filter.openWeights"),
+            remove: () => onChange({ openWeights: false })
+        });
+    if (filters.uncensored)
+        chips.push({
+            key: "uncensored",
+            label: t("filter.uncensored"),
+            remove: () => onChange({ uncensored: false })
+        });
     if (chips.length === 0) return null;
     return (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("filter.active")}>
-            {chips.map(chip => (
+        <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label={t("filter.active")}
+        >
+            {chips.map((chip) => (
                 <Badge key={chip.key} className="max-w-full gap-1">
-                    <span className="min-w-0 truncate" title={chip.label}>{chip.label}</span>
-                    <button type="button" className="shrink-0" aria-label={t("filter.remove", { name: chip.label })} onClick={chip.remove}>
+                    <span className="min-w-0 truncate" title={chip.label}>
+                        {chip.label}
+                    </span>
+                    <button
+                        type="button"
+                        className="shrink-0"
+                        aria-label={t("filter.remove", { name: chip.label })}
+                        onClick={chip.remove}
+                    >
                         <X className="size-3" />
                     </button>
                 </Badge>
             ))}
-            <Button size="xs" variant="ghost" onClick={() => onChange({ ...EMPTY_FILTERS, q: filters.q })}>{t("filter.clear")}</Button>
+            <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => onChange({ ...EMPTY_FILTERS, q: filters.q })}
+            >
+                {t("filter.clear")}
+            </Button>
         </div>
     );
 }
 
-export function FilterBar({ filters, facets, onChange }: {
+export function FilterBar({
+    filters,
+    facets,
+    onChange
+}: {
     filters: Filters;
     facets: MarketFacets | null;
     onChange: (patch: Partial<Filters>) => void;
@@ -200,7 +440,14 @@ export function FilterBar({ filters, facets, onChange }: {
     return (
         <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-                <Input className="min-w-0 flex-[1_1_14rem]" value={filters.q} onChange={event => onChange({ q: event.target.value })} placeholder={t("search")} aria-label={t("search")} maxLength={100} />
+                <Input
+                    className="min-w-0 flex-[1_1_14rem]"
+                    value={filters.q}
+                    onChange={(event) => onChange({ q: event.target.value })}
+                    placeholder={t("search")}
+                    aria-label={t("search")}
+                    maxLength={100}
+                />
                 {wide ? null : (
                     <Button size="sm" variant="secondary" onClick={() => setSheet(true)}>
                         <SlidersHorizontal className="size-4" />
@@ -211,7 +458,12 @@ export function FilterBar({ filters, facets, onChange }: {
             </div>
             {wide ? (
                 <div className="flex flex-wrap items-center gap-2">
-                    <Controls filters={filters} facets={facets} onChange={onChange} stacked={false} />
+                    <Controls
+                        filters={filters}
+                        facets={facets}
+                        onChange={onChange}
+                        stacked={false}
+                    />
                 </div>
             ) : null}
             <ActiveChips filters={filters} onChange={onChange} />
@@ -220,12 +472,28 @@ export function FilterBar({ filters, facets, onChange }: {
                     <SheetContent className="sm:w-[24rem]">
                         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4">
                             <DialogTitle>{t("filter.title")}</DialogTitle>
-                            <DialogDescription className="sr-only">{t("filter.sheetHint")}</DialogDescription>
-                            <Controls filters={filters} facets={facets} onChange={onChange} stacked />
+                            <DialogDescription className="sr-only">
+                                {t("filter.sheetHint")}
+                            </DialogDescription>
+                            <Controls
+                                filters={filters}
+                                facets={facets}
+                                onChange={onChange}
+                                stacked
+                            />
                         </div>
                         <div className="flex shrink-0 gap-2 border-t border-border p-3">
-                            <Button variant="secondary" className="flex-1" disabled={count === 0} onClick={() => onChange({ ...EMPTY_FILTERS, q: filters.q })}>{t("filter.clear")}</Button>
-                            <Button className="flex-1" onClick={() => setSheet(false)}>{t("filter.show")}</Button>
+                            <Button
+                                variant="secondary"
+                                className="flex-1"
+                                disabled={count === 0}
+                                onClick={() => onChange({ ...EMPTY_FILTERS, q: filters.q })}
+                            >
+                                {t("filter.clear")}
+                            </Button>
+                            <Button className="flex-1" onClick={() => setSheet(false)}>
+                                {t("filter.show")}
+                            </Button>
                         </div>
                     </SheetContent>
                 </Dialog>
