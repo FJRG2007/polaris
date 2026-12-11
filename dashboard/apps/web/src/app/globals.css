@@ -1461,3 +1461,27 @@ html[data-phone-app] .backdrop-blur-\[2px\] {
         display: none;
     }
 }
+
+/*
+ * A small control a finger can still hit.
+ *
+ * Dense screens draw icon buttons at 24-28px, which a mouse hits and a thumb
+ * misses. On a touch screen `tap-target` stretches the area that answers a tap to
+ * at least 44px, centered on the control, without moving anything: the control
+ * keeps its drawn size, so a row of them keeps its layout.
+ */
+@media (pointer: coarse) {
+    .tap-target:not(.absolute):not(.fixed):not(.sticky) {
+        position: relative;
+    }
+
+    .tap-target::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 2.75rem);
+        height: max(100%, 2.75rem);
+        transform: translate(-50%, -50%);
+    }
+}

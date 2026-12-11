@@ -83,7 +83,7 @@ export function SelectionBar({
                     aria-label={t("bulk.clear")}
                     title={t("bulk.clearKey")}
                     onClick={onClear}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground active:bg-muted"
+                    className="tap-target inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground active:bg-muted"
                 >
                     <X className="size-4" />
                 </button>
@@ -129,7 +129,7 @@ export const BarButton = forwardRef<
         title={label}
         {...props}
         className={cn(
-            "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.8125rem] transition-colors duration-fast disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-card-hover [&_svg]:size-4",
+            "tap-target inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.8125rem] transition-colors duration-fast disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-card-hover [&_svg]:size-4",
             danger
                 ? "text-danger hover:bg-danger-soft active:bg-danger-soft"
                 : "text-muted-foreground hover:bg-card-hover hover:text-foreground active:bg-muted data-[state=open]:text-foreground",

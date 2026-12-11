@@ -1222,7 +1222,7 @@ export function ListScreen({
                             aria-label={t("toolbar.clearSearch")}
                             title={t("toolbar.clearSearch")}
                             onClick={() => setSearch("")}
-                            className="absolute end-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground"
+                            className="tap-target absolute end-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground"
                         >
                             <X className="size-3.5" />
                         </button>

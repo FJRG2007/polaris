@@ -129,7 +129,7 @@ export function SpaceScreen(props: SpaceScreenProps) {
                 <p className="max-w-2xl text-sm text-muted-foreground">{props.description}</p>
             )}
 
-            <nav className="flex flex-wrap gap-1 border-b border-border">
+            <nav className="flex gap-1 overflow-x-auto overscroll-x-contain border-b border-border [scrollbar-width:none]">
                 {TABS.map((entry) => (
                     <button
                         key={entry}
@@ -137,7 +137,7 @@ export function SpaceScreen(props: SpaceScreenProps) {
                         onClick={() => setTab(entry)}
                         aria-current={tab === entry}
                         className={cn(
-                            "-mb-px border-b-2 px-3 py-1.5 text-sm transition-colors",
+                            "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm transition-colors [@media(pointer:coarse)]:py-2.5",
                             tab === entry
                                 ? "border-primary font-medium text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -407,7 +407,7 @@ function StatusesTab({
                                         aria-label={t("space.moveUpNamed", { name: status.name })}
                                         title={t("space.moveUp")}
                                         onClick={() => void move(index, -1)}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
                                     >
                                         <ChevronUp className="size-3.5" />
                                     </button>
@@ -417,7 +417,7 @@ function StatusesTab({
                                         aria-label={t("space.moveDownNamed", { name: status.name })}
                                         title={t("space.moveDown")}
                                         onClick={() => void move(index, 1)}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
                                     >
                                         <ChevronDown className="size-3.5" />
                                     </button>
@@ -433,7 +433,7 @@ function StatusesTab({
                                                 color: status.color
                                             });
                                         }}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         <Pencil className="size-3.5" />
                                     </button>
@@ -448,7 +448,7 @@ function StatusesTab({
                                                     ?.id ?? ""
                                             );
                                         }}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                     >
                                         <Trash2 className="size-3.5" />
                                     </button>
@@ -592,7 +592,7 @@ function FieldsTab({
                                     );
                                     if (result?.error) onError(result.error);
                                 }}
-                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                             >
                                 <Trash2 className="size-3.5" />
                             </button>
@@ -770,7 +770,7 @@ function TagsTab({
                                             setEditing(tag);
                                             setDraft({ name: tag.name, color: tag.color });
                                         }}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         <Pencil className="size-3.5" />
                                     </button>
@@ -779,7 +779,7 @@ function TagsTab({
                                         aria-label={t("pickers.remove", { name: tag.name })}
                                         title={t("space.tags.remove")}
                                         onClick={() => setRemoving(tag)}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                     >
                                         <Trash2 className="size-3.5" />
                                     </button>

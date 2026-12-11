@@ -381,7 +381,7 @@ export function StatusMarker({
                     type="button"
                     title={statusName}
                     aria-label={t("pickers.statusNamed", { name: statusName })}
-                    className="inline-flex size-5 shrink-0 items-center justify-center rounded transition-colors duration-fast hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                    className="tap-target inline-flex size-5 shrink-0 items-center justify-center rounded transition-colors duration-fast hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <StatusIcon
                         color={statusColor}
@@ -745,7 +745,7 @@ export function DateField({
                     onClick={() => onChange(null)}
                     aria-label={t("pickers.clearField", { label: label.toLowerCase() })}
                     title={t("pickers.clearField", { label: label.toLowerCase() })}
-                    className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="tap-target rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                     <X className="size-3.5" />
                 </button>
@@ -971,7 +971,7 @@ export function DuePicker({
                             onClick={() => onChange(null)}
                             aria-label={t("pickers.clearDueDate")}
                             title={t("pickers.clearDueDate")}
-                            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="tap-target rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                             <X className="size-3.5" />
                         </button>

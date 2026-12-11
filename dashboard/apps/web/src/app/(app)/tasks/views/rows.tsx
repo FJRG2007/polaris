@@ -774,7 +774,7 @@ export function ListView(props: ViewProps) {
                     type="button"
                     aria-label={t("table.columns")}
                     title={t("table.columns")}
-                    className="inline-flex size-6 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors duration-fast hover:border-border-strong hover:bg-card-hover hover:text-foreground data-[state=open]:bg-card-hover data-[state=open]:text-foreground"
+                    className="tap-target inline-flex size-6 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors duration-fast hover:border-border-strong hover:bg-card-hover hover:text-foreground data-[state=open]:bg-card-hover data-[state=open]:text-foreground"
                 >
                     <Plus className="size-3.5" />
                 </button>
@@ -876,7 +876,7 @@ export function ListView(props: ViewProps) {
                                         ? t("list.expand", { name: group.label })
                                         : t("list.collapse", { name: group.label })
                                 }
-                                className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                                className="tap-target rounded p-0.5 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
                             >
                                 {isCollapsed ? (
                                     <ChevronRight className="size-4" />
@@ -920,7 +920,7 @@ export function ListView(props: ViewProps) {
                                     aria-label={t("list.addTo", { name: group.label })}
                                     title={t("empty.add")}
                                     onClick={() => setAddingTo(group.key)}
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
                                 >
                                     <Plus className="size-3.5" />
                                 </button>
@@ -1217,7 +1217,7 @@ export function TableView(props: ViewProps) {
                                         type="button"
                                         aria-label={t("table.columns")}
                                         title={t("table.columns")}
-                                        className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground active:bg-muted data-[state=open]:bg-card-hover data-[state=open]:text-foreground"
+                                        className="tap-target inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground active:bg-muted data-[state=open]:bg-card-hover data-[state=open]:text-foreground"
                                     >
                                         <Columns3 className="size-4" />
                                     </button>

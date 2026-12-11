@@ -311,7 +311,7 @@ export function ActivityStream({
                         <button
                             type="button"
                             onClick={() => setReplyTo(comment.id)}
-                            className="hover:text-foreground"
+                            className="tap-target hover:text-foreground"
                         >
                             {t("conversation.reply")}
                         </button>
@@ -330,7 +330,7 @@ export function ActivityStream({
                             );
                             onChanged();
                         }}
-                        className="hover:text-foreground"
+                        className="tap-target hover:text-foreground"
                     >
                         {comment.resolvedAt ? t("conversation.reopen") : t("conversation.resolve")}
                     </button>
@@ -344,7 +344,7 @@ export function ActivityStream({
                                 );
                                 onChanged();
                             }}
-                            className="hover:text-danger"
+                            className="tap-target hover:text-danger"
                         >
                             {t("conversation.delete")}
                         </button>
@@ -366,7 +366,7 @@ export function ActivityStream({
                         <button
                             type="button"
                             onClick={() => setReplyTo(null)}
-                            className="self-start text-[0.6875rem] text-muted-foreground hover:text-foreground"
+                            className="tap-target self-start text-[0.6875rem] text-muted-foreground hover:text-foreground"
                         >
                             {tc("actions.cancel")}
                         </button>
@@ -612,7 +612,7 @@ export function TimeSection({
                                         );
                                         onChanged();
                                     }}
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-3.5" />
                                 </button>

@@ -144,7 +144,7 @@ export function DocsView({
                                 if (result?.id) open(result.id);
                                 else router.refresh();
                             }}
-                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                             <Plus className="size-3.5" />
                         </button>
@@ -241,7 +241,7 @@ export function DocsView({
                                             );
                                             router.push("/tasks/docs");
                                         }}
-                                        className="rounded p-1 transition-colors hover:bg-muted hover:text-danger"
+                                        className="tap-target rounded p-1 transition-colors hover:bg-muted hover:text-danger"
                                     >
                                         <Trash2 className="size-3.5" />
                                     </button>

@@ -248,7 +248,7 @@ export function SprintsView({
                                                         asked: { kind: "sprint", name: sprint.name }
                                                     })
                                                 }
-                                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                                className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                             >
                                                 <Users className="size-3.5" />
                                             </button>
@@ -271,7 +271,7 @@ export function SprintsView({
                                                     );
                                                     if (result?.error) setError(result.error);
                                                 }}
-                                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                                className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                             >
                                                 <Trash2 className="size-3.5" />
                                             </button>
@@ -391,7 +391,7 @@ export function GoalsView({
                             placeholder={t("goals.placeholder")}
                             aria-label={t("create.goal.name")}
                             onChange={(event) => setName(event.target.value)}
-                            className="h-8 w-64 text-sm"
+                            className="h-8 w-full text-sm sm:w-64"
                         />
                         <Select
                             value={spaceId}
@@ -482,7 +482,7 @@ export function GoalsView({
                                                 );
                                                 if (result?.error) setError(result.error);
                                             }}
-                                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                            className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                         >
                                             <Trash2 className="size-3.5" />
                                         </button>
@@ -551,7 +551,7 @@ export function GoalsView({
                                                         );
                                                         if (result?.error) setError(result.error);
                                                     }}
-                                                    className="rounded p-0.5 text-muted-foreground transition-colors hover:text-danger"
+                                                    className="tap-target rounded p-0.5 text-muted-foreground transition-colors hover:text-danger"
                                                 >
                                                     <Trash2 className="size-3" />
                                                 </button>

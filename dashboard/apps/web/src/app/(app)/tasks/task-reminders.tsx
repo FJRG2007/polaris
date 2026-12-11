@@ -197,7 +197,7 @@ export function TaskReminderButton({ taskId }: { taskId: string }) {
                         type="button"
                         aria-label={t("reminders.remindMe")}
                         title={t("reminders.remindMe")}
-                        className="relative rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70 data-[state=open]:bg-muted data-[state=open]:text-foreground"
+                        className="tap-target relative rounded-md p-1.5 text-muted-foreground transition-colors duration-fast hover:bg-muted hover:text-foreground active:bg-muted/70 data-[state=open]:bg-muted data-[state=open]:text-foreground"
                     >
                         <AlarmClock className="size-4" />
                     </button>
