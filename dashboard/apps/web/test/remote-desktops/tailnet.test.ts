@@ -30,7 +30,7 @@ describe("the connector's place on the machine", () => {
     it("is on a sealed network and a names network of its own, and nothing else", () => {
         const names = tailnet.connectorNames(PATH);
         // The daemon's own shapes: `i` is created --internal with only the dashboard
-        // attached; `p` never gets Polaris's own containers.
+        // and the desktop gateway attached; `p` never gets Polaris's own containers.
         expect(names.sealed).toMatch(/^polaris-net-i[0-9a-f]{10}$/);
         expect(names.egress).toMatch(/^polaris-net-p[0-9a-f]{10}$/);
         const spec = tailnet.connectorSpec(PATH, { loginServer: null, authKey: null, hostname: "polaris-office" });
@@ -42,6 +42,8 @@ describe("the connector's place on the machine", () => {
         expect(service!.devices ?? []).toEqual([]);
         expect(service!.env).toMatchObject({ TS_USERSPACE: "true", TS_SOCKS5_SERVER: ":1055", TS_AUTH_ONCE: "true", TS_EXTRA_ARGS: "--accept-routes" });
         expect(service!.env.TS_AUTHKEY).toBeUndefined();
+        expect(service!.pullPolicy).toBe("always");
+        expect(tailnet.connectorSpec(PATH, { loginServer: null, authKey: null, hostname: "polaris-office" }, "missing").services[0]!.pullPolicy).toBe("missing");
         expect(tailnet.connectorNames("another-path").service).not.toBe(names.service);
     });
 

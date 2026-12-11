@@ -20,6 +20,7 @@ import { loadEnv } from "@polaris/config";
 import { ensureDesktopGatewayKey } from "@/lib/remote-desktops-gateway-key";
 import { managedConnectionOrgs, orgActorFor } from "@/lib/connections/org-scope";
 import type { SealedSecret } from "@/lib/calendar-host";
+import type { ComposePullPolicy } from "@polaris/deploy";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import type { ConnectorStatus, TailnetSupport } from "@/lib/remote-desktops-tailnet";
 
@@ -115,7 +116,7 @@ export interface StoredPath {
 /**
  * What the gateway dials through: an SSH jump host with its sign-in, or a
  * tailnet path's connector (`socks`, its SOCKS5 proxy on a network only the
- * dashboard shares). Server-side only, never sent to a browser.
+ * dashboard and the gateway's container share). Server-side only, never sent to a browser.
  */
 export type PathVia = SshVia | SocksVia;
 
@@ -299,16 +300,16 @@ export async function tailnetSupport(): Promise<TailnetSupport> {
 /**
  * Start (or restart with what was saved) a tailnet path's connector. Its auth
  * key, when one was saved, is opened here and handed to the container only.
- * False when this Polaris cannot run one.
+ * False when this Polaris cannot run one. `pull` as `startConnector` takes it.
  */
-export async function startTailnetPath(path: StoredPath & { readonly id: string; readonly name: string }): Promise<boolean> {
+export async function startTailnetPath(path: StoredPath & { readonly id: string; readonly name: string }, pull: ComposePullPolicy = "always"): Promise<boolean> {
     const tailnet = await tailnetModule();
     if (path.kind !== "tailscale" || tailnet.tailnetSupport() !== "ready") return false;
     let authKey: string | null = null;
     if (path.encryptedSecret && path.secretNonce) {
         authKey = tailnetKeyOf(await openRemoteSecret(path));
     }
-    await tailnet.startConnector(path.id, { loginServer: loginServerOf(path.config), authKey, hostname: tailnet.connectorHostname(path.name) });
+    await tailnet.startConnector(path.id, { loginServer: loginServerOf(path.config), authKey, hostname: tailnet.connectorHostname(path.name) }, pull);
     return true;
 }
 
@@ -316,30 +317,36 @@ export async function startTailnetPath(path: StoredPath & { readonly id: string;
 const REJOIN_MOST = 200;
 
 /**
- * Start again every tailnet connector that is up, so the desktop gateway can
- * reach it. An update recreates the gateway's container, which leaves it off
- * each connector's sealed network, and every connect through that network then
- * reads as a connector that is down. Starting a connector is idempotent and is
- * what the host daemon joins the gateway to its network on. One that is off or
- * stopped is left as it is. Never throws.
+ * Start again every tailnet connector that is up, so both desktop gateways can
+ * reach it. An update recreates the dashboard's and the gateway's containers,
+ * which leaves them off each connector's sealed network, and every connect
+ * through that network then reads as a connector that is down. Starting a
+ * connector has the host daemon attach the dashboard and the gateway's container
+ * to its sealed network again. Its image is not pulled, so a connector that is
+ * running is left running rather than recreated. One that is off or stopped is
+ * left as it is. Never throws.
  */
 export async function rejoinTailnetConnectors(): Promise<void> {
-    const tailnet = await tailnetModule();
-    if (tailnet.tailnetSupport() !== "ready") return;
-    const paths = await prisma.remoteNetworkPath.findMany({
-        where: { kind: "tailscale" },
-        select: { id: true, name: true, kind: true, config: true, encryptedSecret: true, secretNonce: true, secretKeyId: true },
-        orderBy: { id: "asc" },
-        take: REJOIN_MOST
-    });
-    for (const path of paths) {
-        try {
-            const { state } = await tailnet.connectorStatus(path.id, null);
-            if (state === "off" || state === "stopped") continue;
-            await startTailnetPath(path);
-        } catch (error) {
-            console.error("polaris: could not bring a network connector back within the gateway's reach:", error);
+    try {
+        const tailnet = await tailnetModule();
+        if (tailnet.tailnetSupport() !== "ready") return;
+        const paths = await prisma.remoteNetworkPath.findMany({
+            where: { kind: "tailscale" },
+            select: { id: true, name: true, kind: true, config: true, encryptedSecret: true, secretNonce: true, secretKeyId: true },
+            orderBy: { id: "asc" },
+            take: REJOIN_MOST
+        });
+        for (const path of paths) {
+            try {
+                const { state } = await tailnet.connectorStatus(path.id, null);
+                if (state === "off" || state === "stopped") continue;
+                await startTailnetPath(path, "missing");
+            } catch (error) {
+                console.error("polaris: could not bring a network connector back within the gateway's reach:", error);
+            }
         }
+    } catch (error) {
+        console.error("polaris: could not bring the network connectors back within the gateway's reach:", error);
     }
 }
 

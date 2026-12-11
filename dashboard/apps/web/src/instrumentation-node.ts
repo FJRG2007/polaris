@@ -232,12 +232,18 @@ export async function registerNode(): Promise<void> {
     );
 
     // An update recreates the gateway alongside this container, off the sealed
-    // network of every tailnet connector; starting each running one again puts
-    // it back. Once the gateway has had time to come up, and once more later
-    // for one that came up slow.
+    // network of every tailnet connector; starting each running one again, with
+    // the image it already has, puts both back. Once the gateway has had time to
+    // come up, and once more later for one that came up slow.
     const { rejoinTailnetConnectors } = await import("./lib/remote-desktops-host");
     for (const delay of [60_000, 5 * 60_000]) {
-        setTimeout(() => void rejoinTailnetConnectors().catch(() => undefined), delay).unref();
+        setTimeout(
+            () =>
+                void rejoinTailnetConnectors().catch((error: unknown) =>
+                    console.error("polaris: could not bring the network connectors back within the gateway's reach:", error)
+                ),
+            delay
+        ).unref();
     }
 
     // Chat's live changes reach the other dashboard replicas, and theirs reach
