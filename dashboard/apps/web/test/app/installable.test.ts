@@ -122,6 +122,27 @@ describe("the service worker", () => {
         expect(await worker.request("/home")).toBe(worker.offline);
     });
 
+    it("passes over a kept page whose build files are gone, instead of drawing it bare", async () => {
+        const html = (file: string) => ({
+            ...answer(200),
+            clone() {
+                return this;
+            },
+            text: async () => `<link rel="stylesheet" href="/_next/static/css/${file}.css"><script src="/_next/static/chunks/${file}.js"></script>`
+        });
+        const worker = boot(async () => {
+            throw new TypeError("offline");
+        });
+        const list = html("new");
+        worker.seed("polaris-shell-v1", "/notes", list);
+        worker.seed("polaris-shell-v1", "/_next/static/css/new.css", answer(200));
+        worker.seed("polaris-shell-v1", "/_next/static/chunks/new.js", answer(200));
+        worker.seed("polaris-shell-v1", "/notes/n1", html("trimmed"));
+        expect(await worker.request("/notes/n1")).toBe(list);
+        worker.seed("polaris-shell-v1", "/tasks", html("trimmed"));
+        expect(await worker.request("/tasks")).toBe(worker.offline);
+    });
+
     it("falls back to the nearest kept page above, never past the page's own section", async () => {
         let online = true;
         const list = answer(200);

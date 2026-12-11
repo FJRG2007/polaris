@@ -105,15 +105,43 @@ function keepPage(path, copy) {
         .catch(() => undefined);
 }
 
+/* The build's scripts and styles a kept page names in its own tags. */
+const BUILD_FILE = /(?:href|src)="(\/_next\/static\/[^"?#]+\.(?:css|js))/g;
+
+/** Whether every script and style a kept page loads is still kept. A page from a
+ *  build whose files were trimmed since draws as a bare icon with no styles and
+ *  nothing that responds, which is worse than the offline page. */
+function whole(cache, page) {
+    const copy = page.clone();
+    if (typeof copy.text !== "function") return Promise.resolve(true);
+    return copy
+        .text()
+        .then((html) => {
+            const files = [...new Set(Array.from(html.matchAll(BUILD_FILE), (match) => match[1]))];
+            return Promise.all(files.map((file) => cache.match(file, { ignoreSearch: true })));
+        })
+        .then((found) => found.every(Boolean))
+        .catch(() => false);
+}
+
 /** The page as it last loaded here, else the nearest page above it that did
- *  (never above its own section), else the offline page. */
+ *  (never above its own section), else the offline page. A kept page missing
+ *  any of its build's files is passed over. */
 function keptPage(url, answer) {
     const parts = url.pathname.split("/").filter(Boolean);
     const paths = parts.map((_, at) => "/" + parts.slice(0, parts.length - at).join("/"));
     return caches
         .open(SHELL)
         .then((cache) =>
-            paths.reduce((found, path) => found.then((kept) => kept || cache.match(path)), Promise.resolve(undefined))
+            paths.reduce(
+                (found, path) =>
+                    found.then(
+                        (kept) =>
+                            kept ||
+                            cache.match(path).then((page) => (page ? whole(cache, page).then((ok) => (ok ? page : undefined)) : undefined))
+                    ),
+                Promise.resolve(undefined)
+            )
         )
         .then((kept) => kept || offlinePage(answer));
 }

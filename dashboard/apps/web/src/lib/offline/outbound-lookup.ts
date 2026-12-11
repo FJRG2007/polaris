@@ -278,6 +278,10 @@ export function installOutboundLookup(): void {
     const original = dns.lookup;
     const breaker = new Breaker({
         threshold: CONNECT_FAILURES_TO_OPEN,
+        // The probe is one lookup of one name, so it is asked at the same pace
+        // however long the line has been down: the notice goes within seconds of
+        // the line coming back, never minutes.
+        maxRetryMs: PROBE_EVERY_MS,
         onChange: (open) =>
             console.warn(
                 open
