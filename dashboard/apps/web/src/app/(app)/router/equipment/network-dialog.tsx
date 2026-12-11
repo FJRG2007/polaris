@@ -118,11 +118,11 @@ export function NetworkDialog({
                     </Field>
                     <div className="flex min-w-0 flex-col gap-2 pt-6">
                         <label className="flex min-w-0 items-center gap-2 text-sm">
-                            <ui.Checkbox checked={internet} onCheckedChange={(value) => setInternet(value === true)} />
+                            <ui.Checkbox checked={internet} onChange={(event) => setInternet(event.target.checked)} />
                             {t("internet")}
                         </label>
                         <label className="flex min-w-0 items-center gap-2 text-sm">
-                            <ui.Checkbox checked={dhcp} onCheckedChange={(value) => setDhcp(value === true)} />
+                            <ui.Checkbox checked={dhcp} onChange={(event) => setDhcp(event.target.checked)} />
                             {t("equipment.dhcp")}
                         </label>
                     </div>
@@ -135,9 +135,9 @@ export function NetworkDialog({
                                     <label key={port} className="flex items-center gap-1.5 font-mono text-xs">
                                         <ui.Checkbox
                                             checked={accessPorts.includes(port)}
-                                            onCheckedChange={(value) =>
+                                            onChange={(event) =>
                                                 setAccessPorts((now) =>
-                                                    value === true ? [...now, port] : now.filter((one) => one !== port)
+                                                    event.target.checked ? [...now, port] : now.filter((one) => one !== port)
                                                 )
                                             }
                                         />
@@ -148,7 +148,7 @@ export function NetworkDialog({
                         </fieldset>
                     ) : null}
                     <label className="flex min-w-0 items-center gap-2 text-sm font-medium sm:col-span-2">
-                        <ui.Checkbox checked={wifiOn} onCheckedChange={(value) => setWifiOn(value === true)} />
+                        <ui.Checkbox checked={wifiOn} onChange={(event) => setWifiOn(event.target.checked)} />
                         {t("equipment.wifiOn")}
                     </label>
                     {wifiOn ? (

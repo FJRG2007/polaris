@@ -205,11 +205,11 @@ export function NetworksPanel({
                             <label key={port} className="flex items-center gap-1.5 font-mono text-xs">
                                 <ui.Checkbox
                                     checked={plan.trunkPorts.includes(port)}
-                                    onCheckedChange={(value) =>
+                                    onChange={(event) =>
                                         setDraft({
                                             ...plan,
                                             trunkPorts:
-                                                value === true
+                                                event.target.checked
                                                     ? [...plan.trunkPorts, port]
                                                     : plan.trunkPorts.filter((one) => one !== port)
                                         })
