@@ -21,7 +21,18 @@ import { UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, type RosRecord } from "./routeros";
 import { diff, inverseScript, menusOf, released, rollbackJob, ROLLBACK_SECONDS, type Op } from "./reconcile";
-import { controllerOf, EquipmentRefusal, findEquipment, refusalFrom, routerOf, storedEquipment } from "./service";
+import {
+    controllerOf,
+    EquipmentRefusal,
+    findEquipment,
+    planKey,
+    refusalFrom,
+    routerOf,
+    storedEquipment,
+    unifiMapKey,
+    wanKey,
+    wifiKey
+} from "./service";
 import { EMPTY_WAN_PLAN, mergeDesired, wanDesiredState, wanPlanSchema, type WanPlan } from "./wan";
 import {
     desiredState,
@@ -34,11 +45,6 @@ import {
 } from "./networks";
 
 export { ROLLBACK_SECONDS };
-
-const planKey = (routerId: string) => `router.equipment.networks.${routerId}`;
-const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
-const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
-const unifiMapKey = (controllerId: string) => `router.equipment.unifi-map.${controllerId}`;
 
 /** What the form sends: the plan, and a Wi-Fi password only where one is new. */
 export const applyInputSchema = z.object({
@@ -278,13 +284,41 @@ export async function applyToController(
         map[network.id] = { network: made.id, wlan: wlan.id };
         if (wlan.made) await save(map);
     }
+    let stranded = false;
     for (const [networkId, ids] of Object.entries(map)) {
         if (kept.has(networkId)) continue;
-        if (ids.wlan) await controller.remove("wlanconf", ids.wlan).catch(() => undefined);
-        await controller.remove("networkconf", ids.network).catch(() => undefined);
+        if (ids.wlan && !(await removed(controller, "wlanconf", ids.wlan))) {
+            stranded = true;
+            continue;
+        }
+        if (!(await removed(controller, "networkconf", ids.network))) {
+            map[networkId] = { network: ids.network };
+            stranded = true;
+            continue;
+        }
         delete map[networkId];
     }
+    if (stranded) {
+        await save(map);
+        throw new EquipmentRefusal("rejected", "a removed network is still on the controller");
+    }
     return map;
+}
+
+/** Whether the record is gone: taken away now, or already missing. */
+async function removed(
+    controller: UnifiController,
+    collection: "wlanconf" | "networkconf",
+    id: string
+): Promise<boolean> {
+    try {
+        await controller.remove(collection, id);
+        return true;
+    } catch (error) {
+        if (error instanceof UnifiError && error.code === "notFound") return true;
+        console.error(`polaris: a controller's ${collection} record could not be removed:`, error);
+        return false;
+    }
 }
 
 export interface ApplyResult {
@@ -324,8 +358,9 @@ export async function applyNetworkPlan(input: unknown, transport?: Transport): P
 
         const wifiFailed: string[] = [];
         for (const controller of (await storedEquipment()).filter((one) => one.kind === "unifi")) {
-            const known = mapSchema.safeParse(await readJson(unifiMapKey(controller.id)));
-            const save = (map: UnifiMap) => setSetting(unifiMapKey(controller.id), JSON.stringify(map));
+            const mapKey = unifiMapKey(stored.id, controller.id);
+            const known = mapSchema.safeParse(await readJson(mapKey));
+            const save = (map: UnifiMap) => setSetting(mapKey, JSON.stringify(map));
             try {
                 await save(
                     await applyToController(

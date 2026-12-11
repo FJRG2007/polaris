@@ -314,7 +314,7 @@
             "unconfirmed": "Polaris could not reach the router after the change. The router undoes it by itself within two minutes.",
             "wifiPassword": "Set a Wi-Fi password for every network broadcast as Wi-Fi.",
             "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again.",
-            "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Tick the port it is plugged into, then apply again."
+            "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Check the port it is plugged into, then apply again."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every UniFi controller.",
         "networkTitle": "Network",
@@ -335,7 +335,7 @@
         "accessPorts": "Dedicated ports",
         "accessPortsHint": "A device plugged into one of these joins this network without VLAN settings of its own.",
         "trunkPorts": "Ports to access points and switches",
-        "trunkPortsHint": "These carry every network tagged. Tick the port your UniFi access point is plugged into.",
+        "trunkPortsHint": "These carry every network tagged. Check the port your UniFi access point is plugged into.",
         "wifiOn": "Broadcast as Wi-Fi",
         "security": "Security",
         "securityHints": {
@@ -392,7 +392,7 @@
             "wpa3": "WPA3",
             "wpa2": "WPA2"
         },
-        "needsTrunk": "Wi-Fi needs the port to your access point. Tick it below.",
+        "needsTrunk": "Wi-Fi needs the port to your access point. Check it below.",
         "homeNeedsTrunk": "Choose the port your access point is plugged into first, or this Wi-Fi hands out no addresses.",
         "choosePort": "Choose port"
     }

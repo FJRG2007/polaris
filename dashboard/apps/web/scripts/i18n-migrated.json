@@ -1626,6 +1626,7 @@
         "web/src/app/api/presence/route.ts",
         "web/src/app/api/profile/styles/route.ts",
         "web/src/app/api/r/[token]/upload/route.ts",
+        "web/src/app/api/router/equipment/[id]/route.ts",
         "web/src/app/api/search/lookup/route.ts",
         "web/src/app/api/updates/logs/route.ts",
         "web/src/app/api/updates/route.ts",

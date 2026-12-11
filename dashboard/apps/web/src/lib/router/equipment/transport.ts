@@ -90,14 +90,14 @@ function unwrap(error: unknown): unknown {
  * reachable after a change, not merely that an old connection survived it.
  */
 export function httpTransport(fingerprint: string | null, fresh = false): Transport {
-    const dispatcher = fingerprint
-        ? pinnedAgent(fingerprint, fresh)
-        : fresh
-          ? new Agent({ pipelining: 0 })
-          : undefined;
+    const kept = fingerprint && !fresh ? pinnedAgent(fingerprint) : undefined;
     return async (request) => {
-        if (request.url.startsWith("https:") && !dispatcher)
-            throw new PinMismatchError("");
+        if (request.url.startsWith("https:") && !fingerprint) throw new PinMismatchError("");
+        const dispatcher = fresh
+            ? fingerprint
+                ? pinnedAgent(fingerprint, true)
+                : new Agent({ pipelining: 0 })
+            : kept;
         try {
             const response = await fetch(request.url, {
                 method: request.method,
@@ -118,6 +118,8 @@ export function httpTransport(fingerprint: string | null, fresh = false): Transp
             const cause = unwrap(error);
             if (cause instanceof PinMismatchError) throw cause;
             throw new UnreachableError(error);
+        } finally {
+            if (fresh) void dispatcher?.destroy().catch(() => undefined);
         }
     };
 }

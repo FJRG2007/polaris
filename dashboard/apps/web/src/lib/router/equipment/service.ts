@@ -30,6 +30,13 @@ import {
 
 export const EQUIPMENT_KEY = "router.equipment";
 
+export const planKey = (routerId: string) => `router.equipment.networks.${routerId}`;
+export const wanKey = (routerId: string) => `router.equipment.wan.${routerId}`;
+export const wifiKey = (routerId: string) => `router.equipment.wifi.${routerId}`;
+/** Which controller records carry one router's networks: a controller serves every router. */
+export const unifiMapKey = (routerId: string, controllerId: string) =>
+    `router.equipment.unifi-map.${routerId}.${controllerId}`;
+
 export type EquipmentRefusalCode =
     | "unreachable"
     | "certificateChanged"
@@ -209,7 +216,13 @@ export async function removeEquipment(id: string): Promise<StoredEquipment> {
     const list = await storedEquipment();
     const found = list.find((one) => one.id === id);
     if (!found) throw new EquipmentRefusal("missing");
-    await keep(list.filter((one) => one.id !== id));
+    const rest = list.filter((one) => one.id !== id);
+    await keep(rest);
+    const maps = rest
+        .filter((other) => other.kind !== found.kind)
+        .map((other) => (found.kind === "routeros" ? unifiMapKey(found.id, other.id) : unifiMapKey(other.id, found.id)));
+    const owned = found.kind === "routeros" ? [planKey(id), wanKey(id), wifiKey(id)] : [];
+    await Promise.all([...owned, ...maps].map((key) => setSetting(key, null)));
     return found;
 }
 

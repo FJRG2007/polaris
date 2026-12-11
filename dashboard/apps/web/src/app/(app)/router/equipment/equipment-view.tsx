@@ -101,7 +101,12 @@ function EquipmentCard({
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const answer = await actions.readEquipmentAction({ id: item.id });
+            const response = await fetch(`/api/router/equipment/${encodeURIComponent(item.id)}`, {
+                cache: "no-store"
+            });
+            const answer = (await response.json()) as
+                | { error: string }
+                | { error?: undefined; reading: EquipmentReading; message: string | null };
             if (answer.error !== undefined) {
                 setMessage(answer.error);
                 return;

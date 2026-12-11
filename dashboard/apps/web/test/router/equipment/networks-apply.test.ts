@@ -187,6 +187,49 @@ describe("applying Wi-Fi to a controller", () => {
         expect(saved).toEqual([map]);
     });
 
+    it("keeps a removed network it could not delete, to try again, and says so", async () => {
+        const busy = { status: 500, body: { meta: { rc: "error", msg: "api.err.Busy" }, data: [] } };
+        const transport = fx.replay(
+            fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
+            fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) }),
+            fx.on("DELETE", "/rest/wlanconf/65a000000000000000000041", busy),
+            (request) => (request.method === "PUT" || request.method === "DELETE" ? { body: fx.enveloped([]) } : undefined)
+        );
+        const controller = new UnifiController(
+            { base: "https://c:8443", username: "u", password: "p", site: "default", unifiOs: false },
+            transport
+        );
+        const saved: unknown[] = [];
+        const known = {
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" },
+            gone: { network: "65a000000000000000000040", wlan: "65a000000000000000000041" },
+            stale: { network: "65a000000000000000000060", wlan: "65a000000000000000000061" }
+        };
+        await expect(
+            applyToController(controller, plan, {}, known, async (one) => void saved.push(structuredClone(one)))
+        ).rejects.toMatchObject({ code: "rejected" });
+        expect(saved.at(-1)).toEqual({ iot1: known.iot1, gone: known.gone });
+        const deleted = transport.sent.filter((one) => one.method === "DELETE").map((one) => one.url.replace(/^.*\/rest/, ""));
+        expect(deleted).not.toContain("/networkconf/65a000000000000000000040");
+    });
+
+    it("counts a record already gone from the controller as removed", async () => {
+        const transport = fx.replay(
+            fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
+            fx.on("GET", "/rest/wlanconf", { body: fx.enveloped([]) }),
+            (request) => (request.method === "PUT" ? { body: fx.enveloped([]) } : undefined)
+        );
+        const controller = new UnifiController(
+            { base: "https://c:8443", username: "u", password: "p", site: "default", unifiOs: false },
+            transport
+        );
+        const map = await applyToController(controller, plan, {}, {
+            iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" },
+            gone: { network: "65a000000000000000000040", wlan: "65a000000000000000000041" }
+        });
+        expect(map).toEqual({ iot1: { network: "65a000000000000000000030", wlan: "65a000000000000000000031" } });
+    });
+
     it("keeps the id of what it made when the next step fails", async () => {
         const transport = fx.replay(
             fx.on("POST", "/api/login", { body: fx.enveloped([]) }),
