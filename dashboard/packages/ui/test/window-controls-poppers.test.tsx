@@ -13,7 +13,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TitlebarWidths } from "../src/shell/titlebar-widths";
-import { clearOfWindowControls, windowControlsHeight } from "../src/shell/window-controls";
+import { clearOfWindowControls, popupCeiling, windowControlsHeight } from "../src/shell/window-controls";
 
 afterEach(() => {
     cleanup();
@@ -46,6 +46,14 @@ describe("a popper's collision padding", () => {
         expect(windowControlsHeight()).toBe(47);
         expect(clearOfWindowControls(8)).toEqual({ top: 55, right: 8, bottom: 8, left: 8 });
         expect(clearOfWindowControls({ bottom: 4 })).toEqual({ bottom: 4, top: 47 });
+    });
+
+    it("puts a hand-placed popup's ceiling below the band", () => {
+        expect(popupCeiling(8)).toBe(8);
+        overlay(true, 47);
+        expect(popupCeiling(8)).toBe(55);
+        expect(popupCeiling(8, 20)).toBe(28);
+        expect(popupCeiling(8, -5)).toBe(8);
     });
 
     const ROOTS = [join(__dirname, "../src/components"), join(__dirname, "../../diagrams/src/editor/components")];

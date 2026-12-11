@@ -266,6 +266,7 @@ export {
 export {
     clearOfWindowControls,
     clearWindowControls,
+    popupCeiling,
     windowControlsBand,
     windowControlsHeight
 } from "./shell/window-controls";

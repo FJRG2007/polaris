@@ -2,7 +2,7 @@ import "./Tooltip.scss";
 
 import React, { useEffect } from "react";
 
-import { windowControlsHeight } from "@polaris/ui";
+import { popupCeiling } from "@polaris/ui";
 
 export const getTooltipDiv = () => {
   const existingDiv = document.querySelector<HTMLDivElement>(
@@ -50,8 +50,7 @@ export const updateTooltipPosition = (
     }
   } else {
     top = item.top - tooltipRect.height - margin;
-    // The desktop app's title bar is not room above (0 in a browser).
-    if (top < windowControlsHeight()) {
+    if (top < popupCeiling(0)) {
       top = item.top + item.height + margin;
     }
   }

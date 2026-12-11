@@ -10,7 +10,7 @@
  * under it is the thing to press.
  */
 
-import { cn, windowControlsHeight } from "@polaris/ui";
+import { cn, popupCeiling, windowControlsHeight } from "@polaris/ui";
 import { createPortal } from "react-dom";
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
@@ -45,8 +45,7 @@ export function placeHint(
         Math.min(button.left + button.width / 2 - width / 2, window.width - width - EDGE)
     );
     const above = button.top - GAP - hint.height;
-    // The desktop app's title bar is not room above: a hint there is under it.
-    const top = above >= EDGE + Math.max(0, topInset) ? above : button.bottom + GAP;
+    const top = above >= popupCeiling(EDGE, topInset) ? above : button.bottom + GAP;
     return { left, top };
 }
 

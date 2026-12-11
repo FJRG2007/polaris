@@ -74,4 +74,6 @@ declare module "@polaris/ui" {
   ): number | Partial<Record<Side, number>>;
   /** The desktop app's window-buttons band height in px; 0 in a browser. */
   export function windowControlsHeight(): number;
+  /** The highest a popup may start: `margin` below the title bar's band. */
+  export function popupCeiling(margin: number, topInset?: number): number;
 }

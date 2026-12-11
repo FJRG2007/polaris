@@ -15,7 +15,7 @@
  * when there is no room below.
  */
 
-import { cn, windowControlsHeight } from "@polaris/ui";
+import { cn, popupCeiling, windowControlsHeight } from "@polaris/ui";
 import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
 import { createPortal } from "react-dom";
@@ -125,8 +125,7 @@ export function placeUnder(
     topInset = 0
 ): Placement {
     const below = viewport.height - box.bottom - GAP * 2;
-    // The desktop app's title bar (`topInset`, 0 in a browser) is not room above.
-    const above = box.top - Math.max(0, topInset) - GAP * 2;
+    const above = box.top - popupCeiling(GAP * 2, topInset);
     const width = Math.min(Math.max(box.width, MIN_WIDTH), viewport.width - GAP * 2);
     // Shifted back inside the window rather than hanging off its right edge.
     const left = Math.max(GAP, Math.min(box.left, viewport.width - width - GAP));

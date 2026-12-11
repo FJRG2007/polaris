@@ -22,7 +22,7 @@
  * scroll, Escape, or the element leaving the page.
  */
 
-import { windowControlsHeight } from "../shell/window-controls";
+import { popupCeiling, windowControlsHeight } from "./title-bar";
 
 /** Where a moved title is kept. */
 export const TITLE_ATTRIBUTE = "data-polaris-title";
@@ -162,7 +162,7 @@ export function placeTooltip(
     view: { width: number; height: number },
     topInset = 0
 ): { left: number; top: number; side: "top" | "bottom" } {
-    const ceiling = EDGE + Math.max(0, topInset);
+    const ceiling = popupCeiling(EDGE, topInset);
     const above = anchor.top - GAP - tip.height;
     const side = above >= ceiling ? "top" : "bottom";
     const top =

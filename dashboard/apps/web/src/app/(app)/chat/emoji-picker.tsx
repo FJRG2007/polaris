@@ -26,6 +26,7 @@
  */
 
 import { cn, windowControlsHeight } from "@polaris/ui";
+import { PANEL_WIDTH, placeEmojiPanel, type Placement } from "./emoji-placement";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createPortal } from "react-dom";
 import { keepOwnScroll } from "@/lib/keep-own-scroll";
@@ -126,51 +127,6 @@ async function askFor(kind: "gif" | "sticker", query: string): Promise<readonly 
         .finally(() => asking.delete(key));
     asking.set(key, question);
     return question;
-}
-
-/** The panel's width, the tallest it grows to on a roomy window, and the least
- *  height worth opening upward into. */
-const PANEL_WIDTH = 320;
-const MOST_HEIGHT = 400;
-const LEAST_HEIGHT = 220;
-
-/** How far the panel keeps off the edge of the window and off its button. */
-const EDGE_GAP = 8;
-
-/** Where the panel goes. */
-interface Placement {
-    readonly left: number;
-    /** One edge is pinned and the other is left free, so the panel does not have
-     *  to be measured to be placed: opening upward pins the bottom to the top of
-     *  the button, which is right whatever height the panel turns out to be. */
-    readonly top?: number;
-    readonly bottom?: number;
-    readonly maxHeight: number;
-}
-
-/**
- * Above its button if there is room for a usable panel there, below if there is
- * not, and never past either side of the window.
- *
- * The composer is at the bottom of the screen, so above is almost always the
- * answer; below is what happens on a short window, and it is better than a panel
- * that runs off the top with its search field out of reach.
- */
-function place(button: DOMRect): Placement {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    const left = Math.max(EDGE_GAP, Math.min(button.left, width - PANEL_WIDTH - EDGE_GAP));
-    // The desktop app's title bar is not room above (0 in a browser).
-    const roomAbove = button.top - windowControlsHeight() - EDGE_GAP * 2;
-    const roomBelow = height - button.bottom - EDGE_GAP * 2;
-    if (roomAbove >= LEAST_HEIGHT || roomAbove >= roomBelow) {
-        return {
-            left,
-            bottom: height - button.top + EDGE_GAP,
-            maxHeight: Math.min(roomAbove, MOST_HEIGHT)
-        };
-    }
-    return { left, top: button.bottom + EDGE_GAP, maxHeight: Math.min(roomBelow, MOST_HEIGHT) };
 }
 
 /** How many emoji groups are built on the frame the picker opens. */
@@ -329,7 +285,7 @@ export function EmojiPicker({
 
     const reposition = useCallback(() => {
         const button = trigger.current?.getBoundingClientRect();
-        if (button) setAt(place(button));
+        if (button) setAt(placeEmojiPanel(button, { width: window.innerWidth, height: window.innerHeight }, windowControlsHeight()));
     }, []);
 
     // Placed before the browser paints, so the panel is never seen at the corner
