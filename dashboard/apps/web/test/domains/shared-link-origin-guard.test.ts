@@ -39,38 +39,93 @@ const VENDORED = "vendored diagram editor, same-origin asset and link checks";
 /** Path (from `dashboard/`) -> how many reads it holds and why they stay. */
 const ALLOWED: Record<string, { count: number; reason: string }> = {
     "apps/arcade/src/screens/game-frame.tsx": { count: 1, reason: MESSAGE },
-    "apps/arcade/src/screens/phone-pad-bridge.tsx": { count: 1, reason: "fallback only; the pad link uses the app URL" },
-    "apps/extension/src/entrypoints/autofill.ts": { count: 1, reason: "the visited site's origin, matched against saved logins" },
+    "apps/arcade/src/screens/phone-pad-bridge.tsx": {
+        count: 1,
+        reason: "fallback only; the pad link uses the app URL"
+    },
+    "apps/extension/src/entrypoints/autofill.ts": {
+        count: 1,
+        reason: "the visited site's origin, matched against saved logins"
+    },
     "apps/extension/src/lib/polar-panel.ts": { count: 1, reason: MESSAGE },
-    "apps/game-servers/src/screens/installed/use-console-stream.ts": { count: 1, reason: WEBSOCKET },
-    "apps/hospitality/src/screens/device-offline.ts": { count: 1, reason: "warms the offline cache of this same page" },
-    "apps/hospitality/src/screens/device-screens.tsx": { count: 1, reason: "LAN approve link for a till that works offline, on purpose" },
+    "apps/game-servers/src/screens/installed/use-console-stream.ts": {
+        count: 1,
+        reason: WEBSOCKET
+    },
+    "apps/hospitality/src/screens/device-offline.ts": {
+        count: 1,
+        reason: "warms the offline cache of this same page"
+    },
+    "apps/hospitality/src/screens/device-screens.tsx": {
+        count: 1,
+        reason: "LAN approve link for a till that works offline, on purpose"
+    },
     "apps/hospitality/src/screens/lan-address.tsx": { count: 3, reason: LAN },
     "apps/remote-desktops/src/screens/engines.ts": { count: 1, reason: WEBSOCKET },
     "apps/web/src/app/(app)/account/downloads/tv-offer.tsx": { count: 1, reason: DEEP_LINK },
     "apps/web/src/app/(app)/account/security/passkeys-card.tsx": { count: 1, reason: PASSKEY },
     "apps/web/src/app/(app)/account/terminals/terminal-viewer.tsx": { count: 1, reason: WEBSOCKET },
-    "apps/web/src/app/(app)/admin/domains/cloud-card.tsx": { count: 1, reason: "OAuth return to this same tab" },
+    "apps/web/src/app/(app)/admin/domains/cloud-card.tsx": {
+        count: 1,
+        reason: "OAuth return to this same tab"
+    },
     "apps/web/src/app/(app)/apps/deploy/terminal-panel.tsx": { count: 1, reason: WEBSOCKET },
     "apps/web/src/app/(app)/chat/call-address.ts": { count: 1, reason: WEBSOCKET },
-    "apps/web/src/app/(app)/chat/link-card.tsx": { count: 1, reason: "an embedded player must name the page hosting it" },
+    "apps/web/src/app/(app)/chat/link-card.tsx": {
+        count: 1,
+        reason: "an embedded player must name the page hosting it"
+    },
     "apps/web/src/app/(app)/chat/media-download.ts": { count: 1, reason: SAME_TAB },
-    "apps/web/src/app/(app)/mail/message-body.tsx": { count: 4, reason: "the message frame and its same-origin checks" },
-    "apps/web/src/app/(app)/mail/settings/general/general-view.tsx": { count: 1, reason: "registerProtocolHandler requires the page's own origin" },
+    "apps/web/src/app/(app)/mail/message-body.tsx": {
+        count: 4,
+        reason: "the message frame and its same-origin checks"
+    },
+    "apps/web/src/app/(app)/mail/settings/general/general-view.tsx": {
+        count: 1,
+        reason: "registerProtocolHandler requires the page's own origin"
+    },
+    "apps/web/src/app/(app)/router/equipment/controller-panel.tsx": {
+        count: 1,
+        reason: "the controller runs on this same host; opened from this browser, never shared"
+    },
     "apps/web/src/app/(app)/vault/settings/vault-passkeys.tsx": { count: 1, reason: PASSKEY },
     "apps/web/src/app/oauth/security-key/security-key-view.tsx": { count: 1, reason: PASSKEY },
-    "apps/web/src/components/app-url.tsx": { count: 1, reason: "useAppUrl's own fallback outside a provider" },
+    "apps/web/src/components/app-url.tsx": {
+        count: 1,
+        reason: "useAppUrl's own fallback outside a provider"
+    },
     "apps/web/src/components/command-palette.tsx": { count: 1, reason: DEEP_LINK },
-    "apps/web/src/components/connection-banner.tsx": { count: 1, reason: "names the address this tab is on, in the banner" },
-    "apps/web/src/components/notifications/notification-favicon.tsx": { count: 1, reason: "the desktop app's icon for this server" },
+    "apps/web/src/components/connection-banner.tsx": {
+        count: 1,
+        reason: "names the address this tab is on, in the banner"
+    },
+    "apps/web/src/components/notifications/notification-favicon.tsx": {
+        count: 1,
+        reason: "the desktop app's icon for this server"
+    },
     "apps/web/src/components/open-in-app.tsx": { count: 2, reason: DEEP_LINK },
-    "apps/web/src/components/polar/session-lifecycle/session-details.tsx": { count: 1, reason: DEEP_LINK },
-    "apps/web/src/components/public-ip-domain-banner.tsx": { count: 1, reason: "tells whether this tab is on a bare address" },
-    "apps/web/src/components/rich-text/code-run.tsx": { count: 1, reason: "base of the sandboxed runner frame" },
-    "apps/web/src/components/rich-text/rich-text-editor.tsx": { count: 1, reason: "recognizes links to this instance in pasted text" },
+    "apps/web/src/components/polar/session-lifecycle/session-details.tsx": {
+        count: 1,
+        reason: DEEP_LINK
+    },
+    "apps/web/src/components/public-ip-domain-banner.tsx": {
+        count: 1,
+        reason: "tells whether this tab is on a bare address"
+    },
+    "apps/web/src/components/rich-text/code-run.tsx": {
+        count: 1,
+        reason: "base of the sandboxed runner frame"
+    },
+    "apps/web/src/components/rich-text/rich-text-editor.tsx": {
+        count: 1,
+        reason: "recognizes links to this instance in pasted text"
+    },
     "apps/web/src/lib/chat/e2ee/account-key-client.ts": { count: 1, reason: PASSKEY },
     "apps/web/src/lib/local-address.ts": { count: 8, reason: LAN },
-    "apps/web/src/lib/open-link.ts": { count: 1, reason: "tells a link to this instance from an outside one" },
+    "apps/web/src/lib/open-link.ts": {
+        count: 1,
+        reason: "tells a link to this instance from an outside one"
+    },
     "apps/web/src/lib/polar/embed-bridge.ts": { count: 1, reason: MESSAGE },
     "apps/web/src/lib/vault/passkey-client.ts": { count: 2, reason: PASSKEY },
     "packages/core/src/integrity-guard.ts": { count: 1, reason: SAME_TAB },
@@ -82,7 +137,10 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
     "packages/ui/src/automation/blocks.tsx": { count: 1, reason: "same-origin check on an anchor" },
     "packages/ui/src/downloads/account/cli-section.tsx": { count: 1, reason: FALLBACK },
     "packages/ui/src/downloads/account/deck-install-steps.tsx": { count: 1, reason: FALLBACK },
-    "packages/ui/src/downloads/account/extension-steps.tsx": { count: 1, reason: "illustration of the host, not a link" },
+    "packages/ui/src/downloads/account/extension-steps.tsx": {
+        count: 1,
+        reason: "illustration of the host, not a link"
+    },
     "packages/ui/src/downloads/account/terminal-card.tsx": { count: 1, reason: FALLBACK }
 };
 
@@ -112,8 +170,13 @@ describe("links built on the page's own address", () => {
     it("only read the page's origin where nothing leaves this tab", () => {
         const unexpected = [...found]
             .filter(([path, count]) => ALLOWED[path]?.count !== count)
-            .map(([path, count]) => `${path}: ${count} read(s), allowed ${ALLOWED[path]?.count ?? 0}`);
-        expect(unexpected, "a shared link uses useAppUrl(); a same-tab read goes in ALLOWED with its reason").toEqual([]);
+            .map(
+                ([path, count]) => `${path}: ${count} read(s), allowed ${ALLOWED[path]?.count ?? 0}`
+            );
+        expect(
+            unexpected,
+            "a shared link uses useAppUrl(); a same-tab read goes in ALLOWED with its reason"
+        ).toEqual([]);
     });
 
     it("keeps no allow-list entry for a file that no longer reads it", () => {
