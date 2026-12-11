@@ -11,7 +11,7 @@ import { DEFAULT_CHAT_RULES } from "@polaris/core";
 import { Composer } from "@/app/(app)/chat/composer";
 import { pendingViewableAs } from "@/app/(app)/chat/attachment-viewer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/app/(app)/mention-actions", () => ({
     searchMentionsAction: async () => ({ results: [] }),
@@ -56,9 +56,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function composer() {
+function composer(props: Partial<React.ComponentProps<typeof Composer>> = {}) {
     const view = render(
-        <Composer channelId="c1" rules={DEFAULT_CHAT_RULES} disabled={false} placeholder="Message" onSend={() => undefined} />,
+        <Composer
+            channelId="c1"
+            rules={DEFAULT_CHAT_RULES}
+            disabled={false}
+            placeholder="Message"
+            onSend={() => undefined}
+            {...props}
+        />,
         { wrapper: MessagesWrapper }
     );
     return view.container.querySelector("[data-chat-composer]") as HTMLElement;
@@ -106,6 +113,21 @@ describe("files in the chat composer", () => {
         expect(screen.queryByText("draft.txt")).toBeNull();
         expect(screen.getByText("final.txt")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Replace final.txt" })).toBeTruthy();
+    });
+
+    it("drops the view-once mark when a photo is replaced by a file that cannot carry it", async () => {
+        const onSend = vi.fn(async () => undefined);
+        const box = composer({ canViewOnce: true, onSend });
+        fireEvent.drop(box, filesDrag([new File(["x"], "photo.jpg", { type: "image/jpeg" })]));
+        const trigger = screen.getByRole("button", { name: "Send photo.jpg to be seen once" });
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Until closed" }));
+        const input = box.querySelector('li input[type="file"]') as HTMLInputElement;
+        fireEvent.change(input, { target: { files: [new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" })] } });
+        expect(screen.getByText("invoice.pdf")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(onSend).toHaveBeenCalled());
+        expect(onSend.mock.calls[0]![7]).toBeUndefined();
     });
 });
 

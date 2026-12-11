@@ -1248,6 +1248,14 @@ export function Composer({
         const [accepted] = admit([replacement], 1);
         if (!accepted) return;
         setFiles((current) => current.map((file, at) => (at === index ? accepted : file)));
+        if (!viewOnceable(typeOfFile(accepted.type, accepted.name))) {
+            setOnce((current) => {
+                if (!current.has(index)) return current;
+                const next = new Map(current);
+                next.delete(index);
+                return next;
+            });
+        }
     };
 
     /** Take one staged file off the message. */

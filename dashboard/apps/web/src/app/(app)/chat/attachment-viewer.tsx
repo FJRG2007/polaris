@@ -22,6 +22,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import { viewerKind } from "../drive/viewer/kind";
 import { extensionOf } from "../drive/file-categories";
 import type { ViewerKind, ViewerTarget } from "../drive/viewer/types";
@@ -99,6 +100,7 @@ function attachmentUrl(target: ViewerTarget, inline: boolean): string {
 }
 
 export function AttachmentViewer({ file, onClose }: { file: ViewedFile | null; onClose: () => void }) {
+    const t = useTranslations("driveViewer");
     return (
         <FileViewer
             target={
@@ -111,7 +113,7 @@ export function AttachmentViewer({ file, onClose }: { file: ViewedFile | null; o
                           name: file.name,
                           size: String(file.size),
                           modifiedAt: file.sentAt,
-                          locationLabel: file.locationLabel ?? "Sent in this conversation"
+                          locationLabel: file.locationLabel ?? t("attachment.sentHere")
                       }
                     : null
             }
