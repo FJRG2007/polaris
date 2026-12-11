@@ -58,7 +58,9 @@ const state = {
     refused: [] as MockLanguageModelV4[],
     /** While set, the model answers only once it settles: an answer still on
      *  its way, however long the route takes to reach the next request. */
-    hold: null as null | Promise<void>
+    hold: null as null | Promise<void>,
+    /** The permissions `sessionCan` grants. */
+    permissions: new Set<string>()
 };
 
 vi.mock("@/lib/polar/skills/store", () => ({
@@ -138,7 +140,10 @@ vi.mock("@/lib/polar/user-hooks/chat", async (importOriginal) => ({
 }));
 // Running commands on a server needs deploy.manage; nobody here has it unless a
 // test says so, and the tool behind it is a stand-in that never opens SSH.
-vi.mock("@/lib/session", () => ({ sessionCan: async () => state.commands }));
+vi.mock("@/lib/session", () => ({
+    sessionCan: async (_user: unknown, permission: string) =>
+        state.commands || state.permissions.has(permission)
+}));
 vi.mock("@/lib/polar/server-command-tools", () => ({
     polarServerTools: async () => ({
         run_server_command: tool({
@@ -470,6 +475,7 @@ function post(payload: unknown): Promise<Response> {
 
 beforeEach(() => {
     state.user = USER;
+    state.permissions = new Set(["translate.use"]);
     state.enigma = false;
     state.limited = false;
     state.resolved = "ok";
@@ -1364,6 +1370,33 @@ describe("questions a widget answers", () => {
 
     it("keeps a question about code with the model", async () => {
         const answer = await post(ask("translate this function to Python"));
+        expect(await answer.text()).toContain("Done.");
+        expect(state.prompts.length).toBeGreaterThan(0);
+    });
+
+    it("never spends the administrator's translation keys for somebody without Translate", async () => {
+        state.permissions = new Set();
+        const answer = await post(ask("translate good morning to Spanish"));
+        expect(await answer.text()).toContain("Done.");
+        expect(state.prompts.length).toBeGreaterThan(0);
+    });
+
+    it("leaves the answer to the model when the cards are switched off", async () => {
+        const answer = await post({ ...ask("what is 15% of 200?"), off: ["polar_show"] });
+        expect(await answer.text()).toContain("Done.");
+        expect(state.prompts.length).toBeGreaterThan(0);
+    });
+
+    it("hands an answer to Polar's own question to the model", async () => {
+        const answer = await post(
+            body({
+                messages: [
+                    { id: "u0", role: "user", parts: [{ type: "text", text: "Convert my budget" }] },
+                    { id: "a0", role: "assistant", parts: [{ type: "text", text: "How much is it?" }] },
+                    { id: "u1", role: "user", parts: [{ type: "text", text: "100 usd in eur" }] }
+                ]
+            })
+        );
         expect(await answer.text()).toContain("Done.");
         expect(state.prompts.length).toBeGreaterThan(0);
     });

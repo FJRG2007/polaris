@@ -28,6 +28,11 @@ export interface IntentContext extends DetectContext {
     readonly userId: string;
     /** Whether this turn may reach outside the instance (the web switch). */
     readonly web: boolean;
+    /** Whether the weather tool is on for this turn. */
+    readonly weather: boolean;
+    /** Whether the person may use the Translate app (`translate.use`), whose
+     *  DeepL and Google keys are the administrator's. */
+    readonly translateEngines: boolean;
     readonly units: "metric" | "imperial";
 }
 
@@ -49,10 +54,12 @@ export async function detectWithRates(question: string, context: DetectContext):
 }
 
 /** The engines to translate with, the ones that need no model first. */
-async function translationEngines(userId: string): Promise<ServerEngine[]> {
+async function translationEngines(userId: string, keyed: boolean): Promise<ServerEngine[]> {
     const status = await serverEngineStatus(userId).catch(() => null);
     if (!status) return [];
-    return (["deepl", "google", "polar"] as const).filter((engine) => status[engine]);
+    return (["deepl", "google", "polar"] as const).filter(
+        (engine) => status[engine] && (keyed || engine === "polar")
+    );
 }
 
 /** The primary subtag, lower case: `es-ES` is `es`. */
@@ -66,11 +73,12 @@ export async function translateText(
     text: string,
     from: string | null,
     to: string | null,
-    locale: string
+    locale: string,
+    keyed: boolean
 ): Promise<IntentAnswer | null> {
     const own = primary(locale) ?? "en";
     let target = to ?? own;
-    for (const engine of await translationEngines(userId)) {
+    for (const engine of await translationEngines(userId, keyed)) {
         try {
             let answer = await serverTranslate(engine, userId, [text], from, target);
             let detected = primary(answer.detected) ?? from;
@@ -101,7 +109,7 @@ export async function translateText(
 }
 
 async function weather(place: string, context: IntentContext): Promise<IntentAnswer | null> {
-    if (!context.web) return null;
+    if (!context.web || !context.weather) return null;
     const report = await fetchWeather({
         place,
         language: primary(context.locale) === "es" ? "es" : "en",
@@ -126,7 +134,7 @@ async function weather(place: string, context: IntentContext): Promise<IntentAns
 export async function answerIntent(intent: DetectedIntent, context: IntentContext): Promise<IntentAnswer | null> {
     switch (intent.kind) {
         case "translate":
-            return translateText(context.userId, intent.text, null, intent.to, context.locale);
+            return translateText(context.userId, intent.text, null, intent.to, context.locale, context.translateEngines);
         case "weather":
             return weather(intent.place, context);
         case "calc":

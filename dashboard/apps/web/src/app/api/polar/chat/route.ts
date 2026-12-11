@@ -22,7 +22,7 @@
 import { polarCustomTools } from "@/lib/polar/custom-tools/runtime";
 import { dispatchPluginEvent } from "@/lib/polar/custom-tools/plugins";
 import { chatHooks, withChatHooks } from "@/lib/polar/user-hooks/chat";
-import { NO_OUTCOME } from "@/lib/polar/user-hooks/outcome";
+import { NO_OUTCOME, type HookOutcome } from "@/lib/polar/user-hooks/outcome";
 import { resolveDisplayPreferencesFor } from "@/lib/display-prefs-service";
 import { polarUiTools, RENDER_UI_ENTRY } from "@/lib/polar/ui-tool";
 import { RENDER_UI_TOOL, wantsLayout } from "@/lib/polar/ui-tree";
@@ -180,6 +180,8 @@ import {
 import { localFailureOf, subscriptionFailureOf } from "@/lib/polar/claude-subscription/model";
 import { serverBindingSchema } from "@/lib/polar/server-command";
 import { sessionCan } from "@/lib/session";
+import { WEATHER_TOOL } from "@/lib/polar/weather";
+import { POLAR_VISUAL_TOOL } from "@/lib/polar/visuals";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import { polarServerTools, serverCommandApprovalFor } from "@/lib/polar/server-command-tools";
 
@@ -489,7 +491,18 @@ export async function POST(request: Request): Promise<Response> {
         !goalTurn && goal?.status !== "active" && !body.data.code && !agent && !body.data.refine
             ? plainQuestion(messages)
             : null;
-    if (question && mightBeWidget(question)) {
+    let early: HookOutcome | null = null;
+    if (question && !off.has(POLAR_VISUAL_TOOL) && mightBeWidget(question)) {
+        // The person's own hooks still hear the question, and may refuse it.
+        const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch(() => null);
+        early = hooks
+            ? await hooks.run("UserPromptSubmit", { prompt: firstText(messages.at(-1)) }, request.signal).catch(
+                  () => NO_OUTCOME
+              )
+            : null;
+        if (early && early.blocked !== null) {
+            return refusedTurn(messages, { code: "hook_blocked", reason: early.blocked.slice(0, 2_000) }, save);
+        }
         const display = await resolveDisplayPreferencesFor(user.id).catch(() => null);
         const zone = display?.timeZone && display.timeZone !== "auto" ? display.timeZone : "UTC";
         const found = await intentAnswerFor(
@@ -500,6 +513,8 @@ export async function POST(request: Request): Promise<Response> {
                 timeZone: zone,
                 now: Date.now(),
                 web: access.web && body.data.web,
+                weather: !off.has(WEATHER_TOOL),
+                translateEngines: await sessionCan(user, "translate.use").catch(() => false),
                 units: display?.temperature === "f" ? "imperial" : "metric"
             },
             body.data.threadId
@@ -508,14 +523,6 @@ export async function POST(request: Request): Promise<Response> {
             return null;
         });
         if (found) {
-            // The person's own hooks still hear the question, and may refuse it.
-            const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch(() => null);
-            const submitted = hooks
-                ? await hooks.run("UserPromptSubmit", { prompt: question }, request.signal).catch(() => NO_OUTCOME)
-                : NO_OUTCOME;
-            if (submitted.blocked !== null) {
-                return refusedTurn(messages, { code: "hook_blocked", reason: submitted.blocked.slice(0, 2_000) }, save);
-            }
             return intentTurnResponse({ messages, found, userId: user.id, threadId: body.data.threadId, save });
         }
     }
@@ -765,11 +772,12 @@ export async function POST(request: Request): Promise<Response> {
     // UserPromptSubmit: a hook may refuse the message, or add context to it.
     const asked = messages.at(-1)?.role === "user" ? firstText(messages.at(-1)) : null;
     const submitted =
-        hooks && asked !== null
+        early ??
+        (hooks && asked !== null
             ? await hooks
                   .run("UserPromptSubmit", { prompt: asked }, request.signal)
                   .catch(() => NO_OUTCOME)
-            : NO_OUTCOME;
+            : NO_OUTCOME);
     if (submitted.blocked !== null) {
         return refusedTurn(
             messages,

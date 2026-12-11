@@ -9,6 +9,7 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { getLocale } from "@/lib/i18n/request";
 import { polarCaller } from "@/lib/polar/access";
+import { sessionCan } from "@/lib/session";
 import { readCappedBody } from "@/lib/request-body";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { translateText } from "@/lib/polar/intents/run";
@@ -44,9 +45,15 @@ export async function POST(request: Request): Promise<Response> {
     }
     const body = bodySchema.safeParse(raw);
     if (!body.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-    const answer = await translateText(user.id, body.data.text, body.data.from, body.data.to, await getLocale()).catch(
-        () => null
-    );
+    const keyed = await sessionCan(user, "translate.use").catch(() => false);
+    const answer = await translateText(
+        user.id,
+        body.data.text,
+        body.data.from,
+        body.data.to,
+        await getLocale(),
+        keyed
+    ).catch(() => null);
     const view = answer?.visual.view;
     if (!view || view.kind !== "translation") {
         return NextResponse.json({ error: "unavailable" }, { status: 503 });

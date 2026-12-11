@@ -21,6 +21,8 @@ import {
 } from "ai";
 import { recordPolarUsage } from "@/lib/polar/usage";
 import { lightAnswer } from "@/lib/polar/intents/light";
+import { POLAR_ASK_TOOL } from "@/lib/polar/ask";
+import { POLAR_FORM_TOOL } from "@/lib/polar/forms";
 import { POLAR_VISUAL_TOOL } from "@/lib/polar/visuals";
 import { detectIntent } from "@/lib/polar/intents/detect";
 import { answerIntent, detectWithRates, type IntentAnswer, type IntentContext } from "@/lib/polar/intents/run";
@@ -45,11 +47,23 @@ export async function intentAnswerFor(
     return answer ? { answer, tier: 1 } : null;
 }
 
+/** Whether a reply ended by asking the person something, so the next message
+ *  is their answer to it rather than a question of their own. */
+function endsAsking(message: UIMessage | undefined): boolean {
+    if (!message || message.role !== "assistant") return false;
+    const asks = new Set([`tool-${POLAR_ASK_TOOL}`, `tool-${POLAR_FORM_TOOL}`]);
+    if (message.parts.some((part) => asks.has(part.type))) return true;
+    const lastText = [...message.parts].reverse().find((part) => part.type === "text");
+    return lastText?.type === "text" && /[?？]["'”’)\]]*\s*$/.test(lastText.text.trim());
+}
+
 /** Whether the newest message is a plain question a widget may answer: the
- *  person's, text only - a file or a form reply goes to the model. */
+ *  person's, text only - a file, a form reply or an answer to what Polar just
+ *  asked goes to the model. */
 export function plainQuestion(messages: readonly UIMessage[]): string | null {
     const last = messages.at(-1);
     if (!last || last.role !== "user") return null;
+    if (endsAsking(messages.at(-2))) return null;
     if (last.parts.some((part) => part.type !== "text" && !part.type.startsWith("data-"))) return null;
     const metadata = (last.metadata ?? {}) as Record<string, unknown>;
     if (metadata.form || metadata.goal) return null;

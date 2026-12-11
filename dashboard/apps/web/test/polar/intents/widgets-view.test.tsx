@@ -121,6 +121,13 @@ describe("a render_ui layout", () => {
         render(withMessages(<UiTreeView input={{ n: [{ t: "button", l: "Go", a: { send: "go" } }] }} />));
         expect((screen.getByRole("button", { name: "Go" }) as HTMLButtonElement).disabled).toBe(true);
     });
+
+    it("links an image the model named instead of loading it", () => {
+        const src = "https://images.example.test/a.png?d=secret";
+        const { container } = render(withMessages(<UiTreeView input={{ n: [{ t: "image", src, alt: "Chart" }] }} />));
+        expect(container.querySelector("img")).toBeNull();
+        expect(screen.getByRole("link", { name: "Chart" }).getAttribute("href")).toBe(src);
+    });
 });
 
 describe("a structured tool result", () => {

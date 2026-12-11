@@ -50,6 +50,14 @@ describe("detectIntent: weather", () => {
     it("leaves a question about weather in code or the conversation alone", () => {
         expect(intentOf("what's the weather in it")).toBeNull();
     });
+
+    it("reads a place before the word weather, never small talk about it", () => {
+        expect(intentOf("Lisbon weather")).toEqual({ kind: "weather", place: "Lisbon" });
+        expect(intentOf("nice weather")).toBeNull();
+        expect(intentOf("good weather")).toBeNull();
+        expect(intentOf("how's the weather")).toBeNull();
+        expect(intentOf("what weather")).toBeNull();
+    });
 });
 
 describe("detectIntent: calculations", () => {

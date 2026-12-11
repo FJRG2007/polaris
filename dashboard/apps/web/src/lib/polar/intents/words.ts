@@ -46,7 +46,7 @@ export const INTENT_WORDS: Readonly<Record<string, IntentWords>> = {
         weather: [
             /^(?:what(?:'s| is) the |how(?:'s| is) the )?(?:weather|forecast|weather forecast) (?:like )?(?:in|for|at) (?<place>.+?)(?: today| now| this week)?$/,
             /^(?:is it|will it) (?:raining|rain|snowing|snow|sunny|cold|hot) (?:in|at) (?<place>.+?)(?: today| now| tomorrow)?$/,
-            /^(?<place>.+?) weather$/
+            /^(?!(?:how|what|whats|is|it|its|the|a|an|this|that|our|my|your|today|todays|tomorrow|tomorrows|current|nice|good|great|lovely|beautiful|bad|awful|terrible|horrible|crazy|weird|strange|cold|hot|warm|wet|rainy|sunny|cloudy|stormy|such|so|perfect|fine|amazing|gorgeous|miserable|typical)\b)(?<place>[a-z][^?]*?) weather$/
         ],
         calcLead: [
             /^(?:what(?:'s| is)|how much is|how many is|calculate|compute|convert|solve) (?<rest>.+)$/,

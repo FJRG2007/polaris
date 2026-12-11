@@ -97,14 +97,15 @@ function Node({ node, send }: { node: UiNode; send: Send }) {
             return <hr className="border-border" />;
         case "image":
             return (
-                // An address the model gave: no referrer leaves with it.
-                <img
-                    src={node.src}
-                    alt={node.alt}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="max-h-80 max-w-full rounded-md border border-border object-contain"
-                />
+                <a
+                    href={node.src}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    title={node.src}
+                    className="min-w-0 truncate text-sm text-primary underline underline-offset-2"
+                >
+                    {node.alt || node.src}
+                </a>
             );
         case "li":
         case "list":
