@@ -456,6 +456,8 @@ export function Composer({
     const scope = draftKey ?? (channelId ? `channel:${channelId}` : ownScope.current);
     const outgoing = useOutgoing(scope);
     const [picking, setPicking] = useState(false);
+    /** The staged file the picker is choosing a replacement for. */
+    const [replacing, setReplacing] = useState<number | null>(null);
     /** Photos and videos open in the editor, waiting for its Send. */
     const [inEditor, setInEditor] = useState<readonly File[]>([]);
     /** Whether the "when" dialog is open, and what the server said about the
@@ -1273,6 +1275,16 @@ export function Composer({
         }
     };
 
+    /** Put the first pick in place of the staged file being replaced. */
+    const takeReplacement = async (index: number, picked: readonly PickedFile[]): Promise<void> => {
+        const { files: got, failed } = await asFiles(picked, {
+            unreachable: tFiles("files.fetchFailed")
+        });
+        if (failed.length > 0) setRefused(failed[0] ?? "");
+        const [replacement] = got;
+        if (replacement) restage(index, replacement);
+    };
+
     /** Take one staged file off the message. */
     const unstage = (index: number): void => {
         if (index < 0) return;
@@ -1613,7 +1625,7 @@ export function Composer({
                                 })
                             }
                             onRemove={() => unstage(index)}
-                            onReplace={(replacement) => restage(index, replacement)}
+                            onReplace={() => setReplacing(index)}
                         />
                     ))}
                     {kept.map((one, index) => (
@@ -2184,6 +2196,19 @@ export function Composer({
                 />
             )}
 
+            {replacing !== null && (
+                <FilePickerDialog
+                    title={t("composer.replaceNamed", { name: files[replacing]?.name ?? "" })}
+                    multiple={false}
+                    onClose={() => setReplacing(null)}
+                    onPick={(picked) => {
+                        const index = replacing;
+                        setReplacing(null);
+                        void takeReplacement(index, picked);
+                    }}
+                />
+            )}
+
             {polling && onPoll && (
                 <PollDialog
                     open
@@ -2243,15 +2268,14 @@ function StagedFile({
     onViewOnce: (seconds: number | null | undefined) => void;
     onCover: () => void;
     onRemove: () => void;
-    /** Put another file in this one's place. */
-    onReplace: (replacement: File) => void;
+    /** Choose another file to put in this one's place. */
+    onReplace: () => void;
 }) {
     const t = useTranslations("chat");
     const [preview, setPreview] = useState<string | null>(null);
     /** Whether a document, a sheet, a script or a recording is open in the
      *  viewer - the same one it opens in once sent, read from this computer. */
     const [reading, setReading] = useState(false);
-    const picker = useRef<HTMLInputElement | null>(null);
     /**
      * Whether this one is open in the viewer.
      *
@@ -2292,26 +2316,13 @@ function StagedFile({
 
     /** Swapping a file for the right one, without losing its place or its marks. */
     const replace = (
-        <>
-            <tile.AttachmentAction
-                aria-label={t("composer.replaceNamed", { name: file.name })}
-                title={t("composer.replace")}
-                onClick={() => picker.current?.click()}
-            >
-                <RefreshCw className="size-3" />
-            </tile.AttachmentAction>
-            <input
-                ref={picker}
-                type="file"
-                hidden
-                tabIndex={-1}
-                onChange={(event) => {
-                    const replacement = event.currentTarget.files?.[0];
-                    event.currentTarget.value = "";
-                    if (replacement) onReplace(replacement);
-                }}
-            />
-        </>
+        <tile.AttachmentAction
+            aria-label={t("composer.replaceNamed", { name: file.name })}
+            title={t("composer.replace")}
+            onClick={onReplace}
+        >
+            <RefreshCw className="size-3" />
+        </tile.AttachmentAction>
     );
 
     /**

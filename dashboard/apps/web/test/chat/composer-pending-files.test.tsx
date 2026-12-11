@@ -38,6 +38,33 @@ vi.mock("@/app/(app)/drive/file-viewer", () => ({
         return target ? <div role="dialog">{target.name}</div> : null;
     }
 }));
+// The shared picker is tested on its own; here it hands back whatever the test
+// set as the next pick, as an upload from this computer.
+let nextPick: File | null = null;
+vi.mock("@/components/file-picker/file-picker-dialog", () => ({
+    FilePickerDialog: ({
+        title,
+        multiple,
+        onPick,
+        onClose
+    }: {
+        title?: string;
+        multiple?: boolean;
+        onPick: (picked: { kind: "upload"; file: File }[]) => void;
+        onClose: () => void;
+    }) => (
+        <div role="dialog" aria-label={title} data-multiple={String(multiple)}>
+            <button
+                onClick={() => {
+                    onPick(nextPick ? [{ kind: "upload", file: nextPick }] : []);
+                    onClose();
+                }}
+            >
+                Pick
+            </button>
+        </div>
+    )
+}));
 vi.mock("next/dynamic", () => ({
     default: (load: () => Promise<unknown>) => {
         let Loaded: React.ComponentType<Record<string, unknown>> | null = null;
@@ -57,6 +84,7 @@ const made: string[] = [];
 const revoked: string[] = [];
 beforeEach(() => {
     opened.length = 0;
+    nextPick = null;
     made.length = 0;
     revoked.length = 0;
     URL.createObjectURL = () => {
@@ -119,13 +147,16 @@ describe("files in the chat composer", () => {
         expect(last.where).toBe("Not sent yet");
     });
 
-    it("replaces a staged file in its place", () => {
+    it("replaces a staged file in its place, chosen from the shared picker", async () => {
         const box = composer();
         fireEvent.drop(box, filesDrag([new File(["a"], "draft.txt", { type: "text/plain" })]));
-        const input = box.querySelector('li input[type="file"]') as HTMLInputElement;
-        const replacement = new File(["b"], "final.txt", { type: "text/plain" });
-        fireEvent.change(input, { target: { files: [replacement] } });
-        expect(screen.queryByText("draft.txt")).toBeNull();
+        nextPick = new File(["b"], "final.txt", { type: "text/plain" });
+        fireEvent.click(screen.getByRole("button", { name: "Replace draft.txt" }));
+        const picker = screen.getByRole("dialog", { name: "Replace draft.txt" });
+        expect(picker.getAttribute("data-multiple")).toBe("false");
+        fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+        await waitFor(() => expect(screen.queryByText("draft.txt")).toBeNull());
+        expect(screen.queryByRole("dialog")).toBeNull();
         expect(screen.getByText("final.txt")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Replace final.txt" })).toBeTruthy();
     });
@@ -137,11 +168,10 @@ describe("files in the chat composer", () => {
         const trigger = screen.getByRole("button", { name: "Send photo.jpg to be seen once" });
         fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
         fireEvent.click(await screen.findByRole("menuitem", { name: "Until closed" }));
-        const input = box.querySelector('li input[type="file"]') as HTMLInputElement;
-        fireEvent.change(input, {
-            target: { files: [new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" })] }
-        });
-        expect(screen.getByText("invoice.pdf")).toBeTruthy();
+        nextPick = new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" });
+        fireEvent.click(screen.getByRole("button", { name: "Replace photo.jpg" }));
+        fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+        expect(await screen.findByText("invoice.pdf")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Send" }));
         await waitFor(() => expect(onSend).toHaveBeenCalled());
         expect(onSend.mock.calls[0]![7]).toBeUndefined();
