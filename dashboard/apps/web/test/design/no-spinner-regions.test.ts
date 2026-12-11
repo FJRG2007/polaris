@@ -46,7 +46,9 @@ describe("loading regions", () => {
             const source = readFileSync(file, "utf8");
             for (const match of source.matchAll(SPINNER_ONLY)) {
                 if (EXEMPT.test(match[2])) continue;
-                found.push(`${relative(DASHBOARD, file)}:${source.slice(0, match.index).split("\n").length}`);
+                found.push(
+                    `${relative(DASHBOARD, file)}:${source.slice(0, match.index).split("\n").length}`
+                );
             }
         }
         expect(found).toEqual([]);

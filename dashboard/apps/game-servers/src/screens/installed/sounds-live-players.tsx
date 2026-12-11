@@ -129,7 +129,10 @@ export function LiveSoundPlayers({
                     className="flex flex-col divide-y divide-border rounded-md border border-border"
                 >
                     {[0, 1, 2].map((index) => (
-                        <li key={index} className="flex items-center justify-between gap-2 px-2 py-1.5">
+                        <li
+                            key={index}
+                            className="flex items-center justify-between gap-2 px-2 py-1.5"
+                        >
                             <Skeleton className="h-3 w-2/5" />
                             <Skeleton className="h-4 w-14" />
                         </li>

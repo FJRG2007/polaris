@@ -271,9 +271,7 @@ export function VolumeDetailDialog({
                 <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">
                     {error && <p className="text-sm text-danger">{error}</p>}
 
-                    {!volume && !error && (
-                        <RowSkeletons count={4} />
-                    )}
+                    {!volume && !error && <RowSkeletons count={4} />}
 
                     {volume && tab === "Metrics" && <MetricsTab volume={volume} usage={usage} />}
                     {volume && tab === "Files" && <FilesTab volume={volume} />}

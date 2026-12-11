@@ -553,9 +553,7 @@ function CronRuns({ applicationId, cronId }: { applicationId: string; cronId: st
     }, [running, runs]);
 
     if (runs === null) {
-        return (
-            <RowSkeletons count={2} className="border-t border-border" />
-        );
+        return <RowSkeletons count={2} className="border-t border-border" />;
     }
     if (runs.length === 0) {
         return (
