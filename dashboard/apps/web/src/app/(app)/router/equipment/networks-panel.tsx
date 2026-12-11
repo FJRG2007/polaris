@@ -16,8 +16,10 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { suggestCidr, firstHost } from "@/lib/vpn/networks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
+import { ReadFailure } from "../read-failure";
 import {
     homeAutomationNetwork,
+    planProblem,
     newNetworkId,
     MAX_NETWORKS,
     type NetworkPlan,
@@ -52,6 +54,7 @@ export function NetworksPanel({
     const kept = new Set([...(read.data?.passwordsKept ?? []), ...Object.keys(passwords)]);
     const shown = (plan?.networks ?? []).filter((one) => !homeAutomationOnly || one.homeAutomation);
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+    const problem = dirty && draft ? planProblem(draft) : null;
 
     function blank(): RouterNetwork {
         const taken = plan?.networks ?? [];
@@ -139,33 +142,38 @@ export function NetworksPanel({
                         </ui.Button>
                     ) : null}
                     {homeAutomationOnly ? null : (
-                    <ui.Button
-                        size="sm"
-                        variant="outline"
-                        aria-disabled={!plan || plan.networks.length >= MAX_NETWORKS}
-                        onClick={() => plan && plan.networks.length < MAX_NETWORKS && setEditing(blank())}
-                    >
-                        <Plus className="size-4" aria-hidden />
-                        {t("addNetwork")}
-                    </ui.Button>
+                        <ui.Button
+                            size="sm"
+                            variant="outline"
+                            aria-disabled={!plan || plan.networks.length >= MAX_NETWORKS}
+                            onClick={() => plan && plan.networks.length < MAX_NETWORKS && setEditing(blank())}
+                        >
+                            <Plus className="size-4" aria-hidden />
+                            {t("addNetwork")}
+                        </ui.Button>
                     )}
                 </div>
             </div>
             <p className="text-xs text-muted-foreground">
                 {homeAutomationOnly ? t("equipment.homeAutomationHint") : t("equipment.networksHint")}
             </p>
-            {read.error ? <p className="text-sm text-danger">{read.error}</p> : null}
+            <ReadFailure error={read.error} onRetry={read.reload} />
             {plan === null ? (
-                <ui.Skeleton className="h-16 w-full" />
+                read.error ? null : <ui.Skeleton className="h-16 w-full" />
             ) : shown.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("noNetworks")}</p>
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
                     {shown.map((network) => (
                         <li key={network.id} className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm">
-                            <span className="min-w-0 truncate font-medium" title={network.name}>
+                            <button
+                                type="button"
+                                className="min-w-0 truncate rounded-sm text-start font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                                title={network.name}
+                                onClick={() => setEditing(network)}
+                            >
                                 {network.name}
-                            </span>
+                            </button>
                             <ui.Badge>VLAN {network.vlan}</ui.Badge>
                             <span className="font-mono text-xs text-muted-foreground">{network.cidr}</span>
                             <ui.Badge variant={network.role === "trusted" ? "neutral" : "warning"}>
@@ -226,13 +234,18 @@ export function NetworksPanel({
                     {notice.text}
                 </p>
             ) : null}
+            {problem ? (
+                <p role="alert" className="text-sm text-danger">
+                    {t(`equipment.planProblems.${problem.code}`, { name: problem.name })}
+                </p>
+            ) : null}
             {dirty ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">{t("unsaved")}</span>
                     <ui.Button size="sm" variant="ghost" onClick={() => (setDraft(null), setPasswords({}))}>
                         {t("discard")}
                     </ui.Button>
-                    <ui.Button size="sm" aria-disabled={applying} onClick={() => void apply()}>
+                    <ui.Button size="sm" aria-disabled={applying || problem !== null} onClick={() => problem === null && void apply()}>
                         {applying ? t("applying") : t("apply")}
                     </ui.Button>
                 </div>

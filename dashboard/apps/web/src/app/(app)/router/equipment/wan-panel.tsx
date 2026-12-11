@@ -10,6 +10,7 @@ import { useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
+import { ReadFailure } from "../read-failure";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { newNetworkId } from "@/lib/router/equipment/networks";
@@ -140,9 +141,9 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
             <p className="text-xs text-muted-foreground">
                 {plan?.mode === "balance" ? t("equipment.wanBalanceHint") : t("equipment.wanFailoverHint")}
             </p>
-            {read.error ? <p className="text-sm text-danger">{read.error}</p> : null}
+            <ReadFailure error={read.error} onRetry={read.reload} />
             {plan === null ? (
-                <ui.Skeleton className="h-16 w-full" />
+                read.error ? null : <ui.Skeleton className="h-16 w-full" />
             ) : plan.lines.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("equipment.wanEmpty")}</p>
             ) : (
@@ -197,11 +198,12 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
                                     </Field>
                                     {plan.mode === "balance" ? (
                                         <Field id={`wan-weight-${line.id}`} label={t("equipment.weight")} hint={t("equipment.weightHint")}>
-                                            <ui.Input
+                                            <ui.Select
                                                 id={`wan-weight-${line.id}`}
-                                                inputMode="numeric"
+                                                aria-label={t("equipment.weight")}
                                                 value={String(line.weight)}
-                                                onChange={(event) => edit(index, { weight: Math.max(1, Math.min(10, Number(event.target.value.replace(/\D/g, "")) || 1)) })}
+                                                onValueChange={(value) => edit(index, { weight: Number(value) || 1 })}
+                                                options={WEIGHTS}
                                             />
                                         </Field>
                                     ) : null}
@@ -267,3 +269,6 @@ export function WanPanel({ routerId, status }: { routerId: string; status: RosSt
 }
 
 const WAN_PROBLEMS = ["required", "tooLong", "badText", "badPort", "badAddress", "badWeight", "probeTaken", "portTaken"] as const;
+
+/** A line's share of new connections, against the others'. */
+const WEIGHTS = Array.from({ length: 10 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }));

@@ -414,6 +414,15 @@
             "open": "Open controller",
             "signIn": "Show controller sign-in",
             "removeBody": "The controller Polaris runs stops and its containers are removed. Its data is kept, so running it again picks up where it left off. Access points stay as they are but stop being managed."
+        },
+        "planProblems": {
+            "vlanTaken": "{name} uses a VLAN another network already has.",
+            "subnetOverlap": "The subnet of {name} overlaps another network.",
+            "portTaken": "{name} uses a port that is a trunk or belongs to another network.",
+            "duplicate": "{name} is listed twice.",
+            "oneHomeAutomation": "Only one network can be the home automation network.",
+            "other": "{name} has a field to fix. Edit it to see which."
         }
-    }
+    },
+    "tryAgain": "Try again"
 }

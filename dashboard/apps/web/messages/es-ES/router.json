@@ -414,6 +414,15 @@
             "open": "Abrir controlador",
             "signIn": "Ver acceso al controlador",
             "removeBody": "El controlador que ejecuta Polaris se detiene y se quitan sus contenedores. Sus datos se conservan, así que al ejecutarlo de nuevo sigue donde lo dejó. Los puntos de acceso siguen como están, pero dejan de gestionarse."
+        },
+        "planProblems": {
+            "vlanTaken": "{name} usa una VLAN que ya tiene otra red.",
+            "subnetOverlap": "La subred de {name} se solapa con otra red.",
+            "portTaken": "{name} usa un puerto troncal o de otra red.",
+            "duplicate": "{name} aparece dos veces.",
+            "oneHomeAutomation": "Solo una red puede ser la de domótica.",
+            "other": "{name} tiene un campo por corregir. Edítala para ver cuál."
         }
-    }
+    },
+    "tryAgain": "Reintentar"
 }

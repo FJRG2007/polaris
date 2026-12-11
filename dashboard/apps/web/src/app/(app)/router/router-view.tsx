@@ -18,6 +18,7 @@ import { formatBytes } from "@polaris/core";
 import { dhcpRange } from "@/lib/vpn/networks";
 import { ForwardDialog } from "./forward-dialog";
 import { useVpnRead } from "../vpn/use-vpn-read";
+import { ReadFailure } from "./read-failure";
 import { HelpNote, whoIs } from "./router-field";
 import { ServerPicker } from "@/components/server-picker";
 import type { RouterView } from "@/lib/router/service";
@@ -154,9 +155,9 @@ export function RouterSection() {
                     </ul>
                 </HelpNote>
             </div>
-            {list.error ? <p className="text-sm text-danger">{list.error}</p> : null}
+            <ReadFailure error={list.error} onRetry={list.reload} />
             {start === null ? (
-                <ui.Skeleton className="h-8 w-64 max-w-full" />
+                list.error ? null : <ui.Skeleton className="h-8 w-64 max-w-full" />
             ) : !start.hasMachines ? (
                 <ui.EmptyState
                     title={t("noMachines")}
@@ -330,7 +331,7 @@ function RouterEditor({
 
     return (
         <div className="flex min-w-0 flex-col gap-4">
-            {read.error ? <p className="text-sm text-danger">{read.error}</p> : null}
+            <ReadFailure error={read.error} onRetry={read.reload} />
             <Status t={t} view={read.data} unanswered={unanswered} onRefresh={read.reload} />
 
             <Part title={t("ports")} hint={t("portsHint")}>

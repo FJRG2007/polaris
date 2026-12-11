@@ -15,6 +15,7 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { WanPanel } from "./wan-panel";
+import { ReadFailure } from "../read-failure";
 import { NetworksPanel } from "./networks-panel";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import { ControllerPanel, controllerLink } from "./controller-panel";
@@ -105,9 +106,9 @@ export function EquipmentSection() {
                 ) : null}
             </div>
             {view ? <ControllerPanel view={view} onView={onView} /> : null}
-            {list.error ? <p className="text-sm text-danger">{list.error}</p> : null}
+            <ReadFailure error={list.error} onRetry={list.reload} />
             {items === null ? (
-                <ui.Skeleton className="h-40 w-full" />
+                list.error ? null : <ui.Skeleton className="h-40 w-full" />
             ) : items.length === 0 ? (
                 <ui.EmptyState title={t("equipment.emptyTitle")} description={t("equipment.emptyBody")} />
             ) : (

@@ -14,7 +14,7 @@ as the vendor documentation shows them.
 | 2 | Networks (VLANs), DHCP/DNS per network, isolation, SSIDs, IoT network from Places | feat/router-equipment-networks | done (partial: see rows) |
 | 3 | Multi-WAN: PCC load balancing, recursive-route failover | feat/router-equipment-networks (same PR as 2: one reconciler owns the rule order of both) | done |
 | 4 | On-demand UniFi Network Application container | feat/router-unifi-controller | done (partial: see rows) |
-| 5 | UX/UI audit of the whole Router app | - | todo |
+| 5 | UX/UI audit of the whole Router app | feat/router-ux-audit | done (see row) |
 
 ## Capabilities
 
@@ -44,7 +44,7 @@ as the vendor documentation shows them.
 | First-run administrator | 4 | partial | No documented setup API (none of the sources below has one), so Polaris does not drive the setup page. It generates the credentials, keeps them sealed (`sealText`), and the card shows the link, the steps and the credentials with copy buttons; it polls `/status` and a sign-in, and lists the controller the moment that account signs in. Wizard wording per version not verified on a live controller |
 | Inform host set to this machine | 4 | done | after the first sign-in: `super_identity.hostname` = LAN address, `super_mgmt.override_inform_host` = true, through `get/setting` and `set/setting/<key>/<id>` |
 | Adoption across VLANs (DHCP option 43) | 4 | done | `/ip/dhcp-server/option` `polaris-unifi` code 43 = `0x0104` + controller IPv4 on every Polaris DHCP network but the guest one; IoT networks may reach a controller elsewhere on 8080/tcp and 3478/udp. Caveat: removing the controller and applying removes the option before the networks drop it; if RouterOS refuses that, the change is undone at once and said so |
-| UX/UI audit | 5 | todo | |
+| UX/UI audit | 5 | done | Every failed read on both tabs and /places/network says why with a Try again button, and no longer leaves a skeleton up forever; a networks draft names the network and the clash (VLAN, subnet, port, duplicate, second home automation network) before Apply, which stays disabled until fixed; a network name opens its editor; the network dialog submits with Enter; a line weight is a 1-10 select instead of a field that snapped while typing. No button was removed or regrouped. Not rendered in a browser here |
 
 ## Sources
 
