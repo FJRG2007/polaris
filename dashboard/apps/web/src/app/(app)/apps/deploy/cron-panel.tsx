@@ -9,6 +9,7 @@
  * - "0 3 * * *" is not something anybody should have to check in their head.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { RestoreHistoryButton } from "@/components/restore-history";
 import { CronScheduleField, browserTimeZone } from "@/components/cron-schedule-field";
 import * as core from "@polaris/core";
@@ -202,9 +203,7 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
             )}
 
             {crons === null ? (
-                <div className="flex justify-center py-8 text-muted-foreground">
-                    <Loader2 className="size-5 animate-spin" />
-                </div>
+                <RowSkeletons count={2} className="rounded-md border border-border" />
             ) : crons.length === 0 ? (
                 !draft && (
                     <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
@@ -554,11 +553,7 @@ function CronRuns({ applicationId, cronId }: { applicationId: string; cronId: st
     }, [running, runs]);
 
     if (runs === null) {
-        return (
-            <div className="flex justify-center border-t border-border py-4 text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-            </div>
-        );
+        return <RowSkeletons count={2} className="border-t border-border" />;
     }
     if (runs.length === 0) {
         return (

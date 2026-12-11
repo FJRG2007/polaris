@@ -454,7 +454,8 @@
         "open": "Abrir {name}",
         "retry": "Reintentar {name}",
         "uploaded": "Subida terminada: {name}",
-        "uploading": "Subiendo {name}"
+        "uploading": "Subiendo {name}",
+        "notSentYet": "Aún sin enviar"
     },
     "suggestions": {
         "page": "¿Qué hay en esta página?",
@@ -577,22 +578,22 @@
         "forget": "Olvidar"
     },
     "memoryNotes": {
-            "kinds": {
-                "user": "Sobre ti",
-                "feedback": "Pautas",
-                "project": "Proyecto",
-                "reference": "Referencia"
-            },
-            "kindHints": {
-                "user": "Quién eres y qué prefieres.",
-                "feedback": "Cómo quieres que trabaje Polar.",
-                "project": "Trabajo en curso y su contexto.",
-                "reference": "Dónde encontrar las cosas."
-            },
-            "tools": {
-                "recall": "Recordar nota",
-                "update": "Editar memoria"
-            }
+        "kinds": {
+            "user": "Sobre ti",
+            "feedback": "Pautas",
+            "project": "Proyecto",
+            "reference": "Referencia"
+        },
+        "kindHints": {
+            "user": "Quién eres y qué prefieres.",
+            "feedback": "Cómo quieres que trabaje Polar.",
+            "project": "Trabajo en curso y su contexto.",
+            "reference": "Dónde encontrar las cosas."
+        },
+        "tools": {
+            "recall": "Recordar nota",
+            "update": "Editar memoria"
+        }
     },
     "settings": {
         "open": "Ajustes de Polar",
@@ -614,67 +615,67 @@
             "kind": "recuerdos",
             "clearTitle": "¿Borrar todos los recuerdos?",
             "clearQuestion": "Polar olvidará todo lo guardado aquí. Tus chats se quedan.",
-                "search": "Buscar recuerdos",
-                "kindFilter": "Tipo",
-                "scopeFilter": "Dónde",
-                "allKinds": "Todos",
-                "allScopes": "Todos",
-                "fields": {
-                    "name": "Nombre",
-                    "description": "Descripción",
-                    "body": "Detalles",
-                    "kind": "Tipo",
-                    "scope": "Se aplica a"
-                },
-                "namePlaceholder": "prefiere-sistema-metrico",
-                "nameHint": "Palabras en minúscula unidas por guiones. Si lo dejas vacío, se crea a partir de la descripción. Enlázala desde otra nota con [[nombre]].",
-                "bodyPlaceholder": "Detalles opcionales",
-                "bodyHint": "Opcional. En las notas de pautas y de proyecto, añade líneas “Why:” (por qué) y “How to apply:” (cómo aplicarla).",
-                "scopes": {
-                    "person": "Cada chat",
-                    "project": "Solo {name}"
-                },
-                "pin": "Fijar",
-                "unpin": "Desfijar",
-                "pinned": "Fijada",
-                "sources": {
-                    "chat": "Guardada en un chat",
-                    "manual": "Añadida por ti",
-                    "import": "Importada"
-                },
-                "recalled": "{count, plural, =0 {Nunca consultada} one {Consultada una vez} other {Consultada # veces}}",
-                "links": "Enlaza a",
-                "backlinks": "Enlazada desde",
-                "missing": "Ningún recuerdo se llama {name}.",
-                "show": "Ver detalles",
-                "hide": "Menos detalles",
-                "export": "Exportar",
-                "import": "Importar",
-                "importing": "Importando…",
-                "imported": "{created} añadidos, {updated} actualizados, {skipped} omitidos, {refused} rechazados.",
-                "importErrors": {
-                    "large": "El archivo pasa de 1 MB.",
-                    "json": "El archivo no es JSON.",
-                    "version": "El archivo viene de un Polaris más reciente.",
-                    "shape": "El archivo no es una exportación de memoria.",
-                    "empty": "El archivo no tiene recuerdos.",
-                    "rate_limited": "Demasiadas importaciones. Espera un poco.",
-                    "failed": "No se pudo importar el archivo. Reinténtalo."
-                },
-                "noMatch": "Ningún recuerdo coincide.",
-                "count": "{shown} de {total}",
+            "search": "Buscar recuerdos",
+            "kindFilter": "Tipo",
+            "scopeFilter": "Dónde",
+            "allKinds": "Todos",
+            "allScopes": "Todos",
+            "fields": {
+                "name": "Nombre",
+                "description": "Descripción",
+                "body": "Detalles",
+                "kind": "Tipo",
+                "scope": "Se aplica a"
+            },
+            "namePlaceholder": "prefiere-sistema-metrico",
+            "nameHint": "Palabras en minúscula unidas por guiones. Si lo dejas vacío, se crea a partir de la descripción. Enlázala desde otra nota con [[nombre]].",
+            "bodyPlaceholder": "Detalles opcionales",
+            "bodyHint": "Opcional. En las notas de pautas y de proyecto, añade líneas “Why:” (por qué) y “How to apply:” (cómo aplicarla).",
+            "scopes": {
+                "person": "Cada chat",
+                "project": "Solo {name}"
+            },
+            "pin": "Fijar",
+            "unpin": "Desfijar",
+            "pinned": "Fijada",
+            "sources": {
+                "chat": "Guardada en un chat",
+                "manual": "Añadida por ti",
+                "import": "Importada"
+            },
+            "recalled": "{count, plural, =0 {Nunca consultada} one {Consultada una vez} other {Consultada # veces}}",
+            "links": "Enlaza a",
+            "backlinks": "Enlazada desde",
+            "missing": "Ningún recuerdo se llama {name}.",
+            "show": "Ver detalles",
+            "hide": "Menos detalles",
+            "export": "Exportar",
+            "import": "Importar",
+            "importing": "Importando…",
+            "imported": "{created} añadidos, {updated} actualizados, {skipped} omitidos, {refused} rechazados.",
+            "importErrors": {
+                "large": "El archivo pasa de 1 MB.",
+                "json": "El archivo no es JSON.",
+                "version": "El archivo viene de un Polaris más reciente.",
+                "shape": "El archivo no es una exportación de memoria.",
+                "empty": "El archivo no tiene recuerdos.",
+                "rate_limited": "Demasiadas importaciones. Espera un poco.",
+                "failed": "No se pudo importar el archivo. Reinténtalo."
+            },
+            "noMatch": "Ningún recuerdo coincide.",
+            "count": "{shown} de {total}",
             "errors": {
                 "too_long": "Menos de {most} caracteres.",
                 "secret": "Parece una contraseña o clave. Polar nunca las guarda.",
                 "full": "Memoria llena. Borra alguno antes.",
                 "rate_limited": "Demasiados cambios. Espera un poco.",
                 "failed": "No se pudo guardar el cambio. Reinténtalo.",
-                    "empty": "Ponle una descripción.",
-                    "invalid_name": "Usa minúsculas, números y guiones.",
-                    "invalid_kind": "Elige un tipo.",
-                    "name_taken": "Ya hay otro recuerdo con ese nombre ahí.",
-                    "no_project": "Ese proyecto no está disponible.",
-                    "not_found": "Ese recuerdo ya no existe."
+                "empty": "Ponle una descripción.",
+                "invalid_name": "Usa minúsculas, números y guiones.",
+                "invalid_kind": "Elige un tipo.",
+                "name_taken": "Ya hay otro recuerdo con ese nombre ahí.",
+                "no_project": "Ese proyecto no está disponible.",
+                "not_found": "Ese recuerdo ya no existe."
             }
         },
         "tools": {
@@ -1779,6 +1780,8 @@
     },
     "visual": {
         "tool": "Vista dibujada",
+        "ask": "Preguntar a Polar",
+        "askPrompt": "Cuéntame más sobre esto: {name}",
         "drawing": "Dibujando una vista...",
         "copy": "Copiar texto",
         "copied": "Copiado",
@@ -1808,7 +1811,15 @@
             "stop": "Parar",
             "copy": "Copiar traducción",
             "copied": "Copiado",
-            "alternatives": "También"
+            "alternatives": "También",
+            "edit": "Texto a traducir",
+            "from": "De",
+            "to": "A",
+            "swap": "Invertir",
+            "search": "Buscar idioma",
+            "noMatch": "Ningún idioma coincide",
+            "working": "Traduciendo...",
+            "failed": "No se pudo traducir. Edita el texto para reintentar."
         },
         "weather": {
             "tool": "Tiempo consultado",
@@ -2736,7 +2747,8 @@
                 "helper": "Títulos y sugerencias",
                 "api": "Herramientas",
                 "voice": "Voz",
-                "translate": "Traducción"
+                "translate": "Traducción",
+                "widget": "Al instante"
             },
             "unitemized": {
                 "own": "Tus claves",
@@ -3181,43 +3193,20 @@
                 "jsonSchemaInvalid": "Esto no es un esquema JSON que Polaris pueda usar (un objeto con un tipo, de 16.000 caracteres como mucho)."
             },
             "search": "Buscar en Hugging Face",
-            "searchPlaceholder": "Busca modelos, p. ej. qwen3 o gemma",
-            "format": "Formato",
-            "sort": "Orden",
             "sorts": {
-                "downloads": "Más descargados",
-                "likes": "Más gustados",
-                "trending": "Tendencia",
-                "updated": "Recientes"
+                "likes": "Más gustados"
             },
-            "mlxHint": "Los modelos MLX solo funcionan en Apple Silicon, en LM Studio en un Mac. El servidor de modelos de tus servidores ejecuta GGUF, así que estos se pueden ver pero no descargar aquí.",
             "staffPicks": "Selección",
-            "noHits": "Nada en Hugging Face coincide con eso.",
+            "find": {
+                "title": "Buscar modelos",
+                "hint": "Busca cualquier modelo, también los sin censura y de pesos abiertos, en el Mercado de modelos y descárgalo en un servidor o en tu ordenador.",
+                "open": "Buscar modelos"
+            },
             "uses": {
-                "vision": "Visión",
-                "tools": "Herramientas",
-                "embedding": "Embeddings",
-                "reasoning": "Razona",
                 "code": "Código"
             },
-            "gated": "Acceso limitado",
-            "hitStats": "{downloads, number} descargas, {likes, number} me gusta",
             "params": "{count} mil millones de parámetros",
-            "trainedContext": "Entrenado para {tokens, number} tokens",
-            "projector": "Proyector de visión {size}",
-            "plannedContext": "Contexto previsto",
-            "contextOption": "{tokens, number} tokens",
-            "noQuants": "Este repositorio no tiene ningún archivo GGUF que Polaris pueda leer.",
-            "estimatedSpeed": "Unos {speed} tokens/s",
-            "maxContext": "Caben hasta {tokens, number} tokens",
             "checked": "Verificado",
-            "blocked": {
-                "sharded": "Dividido en partes: el servidor de modelos no puede unirlas",
-                "ambiguous": "Varios archivos comparten este tamaño",
-                "mlx": "MLX: solo en Mac"
-            },
-            "download": "Descargar",
-            "downloadStarted": "Descarga iniciada",
             "noDownloads": "Sin descargas",
             "noDownloadsHint": "Los modelos que descargues desde Descubrir aparecen aquí mientras llegan.",
             "phase": {
@@ -3380,7 +3369,10 @@
         },
         "christmas": {
             "plain1": "Feliz Navidad. ¿En qué te ayudo?",
-            "named1": "Feliz Navidad, {name}"
+            "named1": "Feliz Navidad, {name}",
+            "plain2": "¡Jo, jo, jo! ¿Qué hay en tu lista?",
+            "plain3": "Felices fiestas. ¿En qué te ayudo?",
+            "named2": "¡Jo, jo, jo, {name}! ¿Qué hay en tu lista?"
         },
         "newYearsEve": {
             "plain1": "Último día del año. ¿Qué queda?",
@@ -3389,6 +3381,25 @@
         "newYear": {
             "plain1": "Feliz año nuevo. ¿Qué va primero?",
             "named1": "Feliz año nuevo, {name}"
+        },
+        "halloween": {
+            "plain1": "¿Truco o tarea? ¿En qué te ayudo?",
+            "plain2": "¿Algo terrorífico que resolver?",
+            "plain3": "Aquí no hay trucos. ¿Qué necesitas?",
+            "named1": "¡Bu, {name}! ¿En qué trabajamos?",
+            "named2": "Feliz Halloween, {name}"
+        },
+        "winter": {
+            "plain1": "¿Entramos en calor con una tarea?",
+            "plain2": "¿Día de nieve o de trabajo? ¿En qué te ayudo?",
+            "plain3": "¿Qué hay en tu lista de invierno?",
+            "named1": "Abrígate, {name}. ¿En qué te ayudo?",
+            "named2": "Hola desde el frío, {name}"
+        },
+        "lunarNewYear": {
+            "plain1": "Feliz Año Nuevo Lunar. ¿Por dónde empezamos?",
+            "plain2": "Un año nuevo. ¿Qué va primero?",
+            "named1": "Feliz Año Nuevo Lunar, {name}"
         }
     },
     "plus": {
@@ -3960,6 +3971,7 @@
         }
     },
     "sessionLifecycle": {
+        "backToPolar": "Volver a Polar",
         "cancel": "Cancelar",
         "save": "Guardar",
         "mode": {

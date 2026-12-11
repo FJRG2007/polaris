@@ -26,6 +26,7 @@
  * and the missing attachment, which are the two mistakes everybody makes.
  */
 
+import { FileDropOverlay, useFileDrop } from "@/components/file-drop";
 import dynamic from "next/dynamic";
 import { saveFile, sendFile } from "@/components/transfers/move-file";
 import { isViewable } from "@/app/(app)/drive/viewer/kind";
@@ -49,7 +50,12 @@ import { ImproveButton } from "@/components/polar/improve-button";
 import { AiRewriting } from "@/components/polar/ai-rewriting";
 import { FillInBar } from "@/components/polar/fill-in-bar";
 import { fillInFields } from "@/lib/polar/improve-draft";
-import { keepSignatureDelimiter, signatureBlock, splitAtSignature, withSignature } from "./signature";
+import {
+    keepSignatureDelimiter,
+    signatureBlock,
+    splitAtSignature,
+    withSignature
+} from "./signature";
 import { joinComposerBody, trimComposerBody } from "./trimmed-content";
 import { TrimmedPill } from "./trimmed-pill";
 import { draftSaves, type DraftFields, type DraftSaves, type DraftWriter } from "./draft-saves";
@@ -241,9 +247,7 @@ export function Composer() {
      * from the composer itself - see `switchAnswer`. A draft reopened from
      * Drafts gets the same switch once the message it answers has loaded.
      */
-    const [switched, setSwitched] = useState<{ seed: ComposerSeed; kind: AnswerKind } | null>(
-        null
-    );
+    const [switched, setSwitched] = useState<{ seed: ComposerSeed; kind: AnswerKind } | null>(null);
     const [restored, setRestored] = useState<{ seed: ComposerSeed; context: AnswerContext } | null>(
         null
     );
@@ -591,6 +595,14 @@ export function Composer() {
      * guard every outside address goes through - the browser is not asked to
      * fetch a stranger's URL on the reader's behalf.
      */
+    // Files dropped anywhere on the window - the body included - are attached.
+    // Pictures too: a picture inlined as data is refused by mail servers, the
+    // same reason a pasted screenshot is attached (`onPasteFiles` below).
+    const { over: dropping, dropProps } = useFileDrop({
+        onFiles: (dropped) => void attach(dropped),
+        disabled: Boolean(queued) || posture === "minimized"
+    });
+
     const attachPicked = useCallback(
         async (picked: readonly PickedFile[]) => {
             const fromComputer = picked.filter((one) => one.kind === "upload");
@@ -663,7 +675,11 @@ export function Composer() {
                 const outcome = await outbox.queueMessage(outgoing);
                 // Polaris did not answer: kept on this device and sent when it
                 // does, like a chat message. The composer closes as on any send.
-                if (outbox.isRefused(outcome) && outcome.unreachable && (await keepSend(outgoing))) {
+                if (
+                    outbox.isRefused(outcome) &&
+                    outcome.unreachable &&
+                    (await keepSend(outgoing))
+                ) {
                     // The send has it now: a copy kept as a draft would be a
                     // second one.
                     draftSaved({ id: draftId, draftKey: draftKey.current });
@@ -779,8 +795,15 @@ export function Composer() {
             // Polaris did not take it: kept on this device and saved to Drafts
             // when it answers, rather than lost with the composer.
             if (saves.current?.pending(fields)) {
-                const kept = await keepDraft({ ...fields, id, draftKey: draftKey.current, files: filesNow.current });
-                toast.show({ title: t(kept ? "compose.draftKeptOffline" : "compose.draftNotKept") });
+                const kept = await keepDraft({
+                    ...fields,
+                    id,
+                    draftKey: draftKey.current,
+                    files: filesNow.current
+                });
+                toast.show({
+                    title: t(kept ? "compose.draftKeptOffline" : "compose.draftNotKept")
+                });
                 return;
             }
             if (id) await fileDraftOnServerAction(id).catch(() => undefined);
@@ -866,11 +889,13 @@ export function Composer() {
                     shellClass
                 )}
                 ref={shell}
+                {...dropProps}
                 role="dialog"
                 aria-label={t("compose.title")}
                 aria-hidden={queued ? true : undefined}
                 inert={queued ? true : undefined}
             >
+                <FileDropOverlay over={dropping} label={t("compose.dropToAttach")} />
                 <header className="flex items-center gap-1 border-b border-border px-3 py-2">
                     {answerKind && answering && posture !== "minimized" ? (
                         <AnswerSwitch kind={answerKind} onSwitch={switchAnswer} />
@@ -922,7 +947,10 @@ export function Composer() {
                         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
                             <div className="space-y-1.5 border-b border-border px-4 py-3">
                                 <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
-                                    <span className="min-w-12 max-w-[40%] shrink-0 truncate" title={t("compose.from")}>
+                                    <span
+                                        className="min-w-12 max-w-[40%] shrink-0 truncate"
+                                        title={t("compose.from")}
+                                    >
                                         {t("compose.from")}
                                     </span>
                                     {accounts.length > 1 || own.length > 0 ? (
@@ -1011,7 +1039,10 @@ export function Composer() {
                                 )}
 
                                 <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
-                                    <span className="min-w-12 max-w-[40%] shrink-0 truncate" title={t("compose.subject")}>
+                                    <span
+                                        className="min-w-12 max-w-[40%] shrink-0 truncate"
+                                        title={t("compose.subject")}
+                                    >
                                         {t("compose.subject")}
                                     </span>
                                     <Input
@@ -1027,40 +1058,37 @@ export function Composer() {
                                 the biggest thing in the composer rather than a strip
                                 under the headers. */}
                             <div className="flex shrink-0 grow flex-col gap-2 px-2 py-2">
-                                <AiRewriting
-                                    active={rewriting}
-                                    className="flex grow flex-col"
-                                >
-                                <RichTextEditor
-                                    value={body}
-                                    framed
-                                    reveal={reveal}
-                                    disabled={rewriting}
-                                    onChange={(next) => setBody(keepSignatureDelimiter(next))}
-                                    insert={insert}
-                                    focusAt={focusAt}
-                                    focusWhere={ownLine || expanded ? "start" : "end"}
-                                    leadingBlankLine={ownLine}
-                                    placeholder={t("compose.bodyPlaceholder")}
-                                    className="flex min-h-[14rem] flex-1 flex-col"
-                                    after={
-                                        trimmed ? (
-                                            <TrimmedPill
-                                                className="ms-0.5 mt-1"
-                                                label={tm("body.showTrimmed")}
-                                                onToggle={showTrimmed}
-                                            />
-                                        ) : null
-                                    }
-                                    // A screenshot pasted in is an attachment rather
-                                    // than a picture pasted into the text: a data URI
-                                    // that size is refused by mail servers and shows
-                                    // up as a broken image at the other end.
-                                    onPasteFiles={(dropped) => {
-                                        void attach([...dropped]);
-                                        return true;
-                                    }}
-                                />
+                                <AiRewriting active={rewriting} className="flex grow flex-col">
+                                    <RichTextEditor
+                                        value={body}
+                                        framed
+                                        reveal={reveal}
+                                        disabled={rewriting}
+                                        onChange={(next) => setBody(keepSignatureDelimiter(next))}
+                                        insert={insert}
+                                        focusAt={focusAt}
+                                        focusWhere={ownLine || expanded ? "start" : "end"}
+                                        leadingBlankLine={ownLine}
+                                        placeholder={t("compose.bodyPlaceholder")}
+                                        className="flex min-h-[14rem] flex-1 flex-col"
+                                        after={
+                                            trimmed ? (
+                                                <TrimmedPill
+                                                    className="ms-0.5 mt-1"
+                                                    label={tm("body.showTrimmed")}
+                                                    onToggle={showTrimmed}
+                                                />
+                                            ) : null
+                                        }
+                                        // A screenshot pasted in is an attachment rather
+                                        // than a picture pasted into the text: a data URI
+                                        // that size is refused by mail servers and shows
+                                        // up as a broken image at the other end.
+                                        onPasteFiles={(dropped) => {
+                                            void attach([...dropped]);
+                                            return true;
+                                        }}
+                                    />
                                 </AiRewriting>
                                 <FillInBar
                                     text={body}
@@ -1093,7 +1121,9 @@ export function Composer() {
                                                 type="button"
                                                 className="flex min-w-0 items-center gap-2 text-muted-foreground hover:text-foreground"
                                                 title={file.name}
-                                                aria-label={t("compose.openAttachment", { name: file.name })}
+                                                aria-label={t("compose.openAttachment", {
+                                                    name: file.name
+                                                })}
                                                 data-mail-upload={file.id}
                                                 onClick={() =>
                                                     isViewable(file.name)
@@ -1146,7 +1176,9 @@ export function Composer() {
                                 <Button
                                     className="rounded-e-none"
                                     onClick={() => send(sendAt)}
-                                    disabled={sending || loadingFiles || to.length === 0 || !accountId}
+                                    disabled={
+                                        sending || loadingFiles || to.length === 0 || !accountId
+                                    }
                                 >
                                     {sending ? (
                                         <Loader2
@@ -1159,7 +1191,9 @@ export function Composer() {
                                     {sendAt ? t("compose.schedule") : t("compose.send")}
                                 </Button>
                                 <SendLaterMenu
-                                    disabled={sending || loadingFiles || to.length === 0 || !accountId}
+                                    disabled={
+                                        sending || loadingFiles || to.length === 0 || !accountId
+                                    }
                                     chosen={sendAt}
                                     onChoose={(when) => {
                                         setSendAt(when);

@@ -423,7 +423,7 @@ export function createPluginManager(options: ManagerOptions) {
         if (freed) await serial(applyUpdates).catch(() => undefined);
     }
 
-    /** Look at the catalog now and again later: every 6 hours, sooner after a failure, backing off while offline. */
+    /** Look at the catalog now and again later: every hour (`CHECK_EVERY_MS`), sooner after a failure, backing off while offline. */
     function scheduleCheck(ms: number): void {
         cancelCheck?.();
         cancelCheck = later(() => {

@@ -216,5 +216,8 @@
         "fit": "Fit the image again",
         "more": "More",
         "close": "Close"
+    },
+    "attachment": {
+        "sentHere": "Sent in this conversation"
     }
 }

@@ -118,7 +118,8 @@
         "blockOwnDevice": "You are using this device, so it cannot be blocked from here.",
         "unknownDevice": "That device is no longer listed. Reload the page.",
         "lastRequiredPasskey": "This is your last passkey, and this Polaris requires signing in with one. Add another before removing it.",
-        "passkeyRetry": "The passkey was not removed. Try again."
+        "passkeyRetry": "The passkey was not removed. Try again.",
+        "advancedProtectionKeys": "Advanced protection keeps at least {count} passkeys. Add another before removing this one."
     },
     "phone": {
         "confirmationMessage": "{code} is your Polaris confirmation code. It expires in {minutes} minutes."
@@ -274,7 +275,8 @@
                 "signOut": "Everything signed in on it is signed out, and it is blocked when it identifies itself.",
                 "trusted": "Every remembered browser is forgotten, so the next sign-in asks for your second step again.",
                 "sealed": "Your other encrypted chat devices are taken out of every conversation. {surface, select, app {This app stays} other {This browser stays}}, and the rest rejoin when they open a chat.",
-                "limit": "Anything the device already opened stays readable on it. Change your password so whoever has it cannot sign back in."
+                "limit": "Anything the device already opened stays readable on it. Change your password so whoever has it cannot sign back in.",
+                "reach": "Other accounts signed in on it are signed out there, and the admins of your organizations are told."
             },
             "passkeys": "Also remove the passkeys that were created on it",
             "confirm": "Secure my account",
@@ -288,12 +290,25 @@
                 "trusted": "{count, plural, =0 {No remembered browsers to forget} one {1 remembered browser forgotten} other {# remembered browsers forgotten}}",
                 "passkeys": "{count, plural, =0 {No passkeys removed} one {1 passkey removed} other {# passkeys removed}}",
                 "passkeysKept": "{count, plural, one {1 passkey kept, because this account must keep one} other {# passkeys kept, because this account must keep one}}",
-                "sealed": "{count, plural, =0 {No other encrypted chat devices} one {1 encrypted chat device removed} other {# encrypted chat devices removed}}"
+                "sealed": "{count, plural, =0 {No other encrypted chat devices} one {1 encrypted chat device removed} other {# encrypted chat devices removed}}",
+                "otherAccounts": "{count, plural, =0 {No other account was signed in on it} one {1 other account signed out there} other {# other accounts signed out there}}",
+                "unrecognized": "Some other accounts on it may not have been reached. Their owners can sign out there from their own sessions page.",
+                "orgsNotified": "{count, plural, =0 {No organization admins to tell} one {Admins of 1 organization told} other {Admins of # organizations told}}"
             },
             "next": "Next, change your password, and if it was saved on that device, the passwords in your vault.",
             "changePassword": "Change password",
             "close": "Close",
-            "rotateKeys": "Rotate my keys"
+            "rotateKeys": "Rotate my keys",
+            "review": {
+                "title": "Review",
+                "tokens": "Organization tokens you made. Polaris cannot tell which device made them, so none were revoked.",
+                "secrets": "Organization secrets you can read. Rotate the ones that device could have seen.",
+                "secretCount": "{count, plural, one {1 secret} other {# secrets}}",
+                "shareLinks": "{count, plural, one {1 share link is open} other {# share links are open}}. None were removed.",
+                "openLinks": "Review links",
+                "rotate": "Rotate",
+                "revoke": "Review"
+            }
         }
     },
     "stepUp": {
@@ -783,5 +798,66 @@
         "waitingStrict": "Approve this device on one where your chats open. Check it shows this code:",
         "denied": "Another of your devices refused this one. Unlock it another way.",
         "noOtherDevice": "None of your other devices is signed in. Unlock it another way."
+    },
+    "advanced": {
+        "title": "Advanced protection",
+        "enrolledTitle": "Advanced protection is on",
+        "description": "For accounts that are worth targeting. Only a passkey or a security key opens a new sign-in.",
+        "enroll": "Turn on",
+        "leave": "Turn off",
+        "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out.",
+        "addPasskey": "Add a passkey",
+        "leaveNeedsPasskey": "To turn this off, sign in again with a passkey or a security key.",
+        "effects": {
+            "passkey": "New sign-ins need a passkey or a security key. A password, an emailed link or a connected account is not enough.",
+            "links": "No sign-in links are emailed to you.",
+            "spare": "You always keep at least {count} passkeys.",
+            "open": "Devices already signed in stay signed in."
+        },
+        "confirm": {
+            "enrollTitle": "Turn on advanced protection?",
+            "enrollDescription": "From your next sign-in, only a passkey or a security key gets in. You stay signed in where you are now.",
+            "leaveTitle": "Turn off advanced protection?",
+            "leaveDescription": "A password and your second step will open new sign-ins again."
+        }
+    },
+    "polarLockdown": {
+        "title": "Lockdown mode for Polar",
+        "description": "Polar and its agents cannot reach the web or outside services, or send anything for you, so hidden instructions in a page or file have nowhere to send your data.",
+        "confirm": {
+            "onTitle": "Turn on lockdown mode?",
+            "onDescription": "Web search, page reading, connectors, sending mail or messages and anything else that reaches outside Polaris stop working for Polar until you turn it off.",
+            "on": "Turn on",
+            "offTitle": "Turn off lockdown mode?",
+            "offDescription": "Polar can use the web and your connectors again.",
+            "off": "Turn off"
+        }
+    },
+    "recommendations": {
+        "title": "Security recommendations",
+        "staleSessions": {
+            "title": "{count, plural, one {# device has not been used in a month} other {# devices have not been used in a month}}",
+            "hint": "Sign out of any you do not recognize."
+        },
+        "secondFactor": {
+            "title": "Add a second step",
+            "hint": "A password alone is one leak away from your account."
+        },
+        "passkey": {
+            "title": "Add a passkey",
+            "hint": "It cannot be phished, and it signs you in with your face, finger or PIN."
+        },
+        "backupCodes": {
+            "title": "Make new backup codes",
+            "hint": "You have used them all. They get you in if your phone is gone."
+        },
+        "successor": {
+            "title": "Name a successor",
+            "hint": "Someone who can close your organizations if you cannot."
+        },
+        "advanced": {
+            "title": "Turn on advanced protection",
+            "hint": "You already have the passkeys it needs."
+        }
     }
 }

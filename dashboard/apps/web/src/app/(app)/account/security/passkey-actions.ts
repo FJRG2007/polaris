@@ -20,7 +20,12 @@ import { recordAudit } from "@/lib/audit-service";
 import { newDeviceRefusal } from "@/lib/device-grace";
 import { getTranslations } from "@/lib/i18n/request";
 import { localized } from "./action-messages";
-import { confirmAccountPassword } from "@polaris/auth";
+import {
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
+    advancedProtectionEnrolled,
+    confirmAccountPassword,
+    removePasskeyAboveFloor
+} from "@polaris/auth";
 import { withPasswordOrProof } from "@/lib/chat/e2ee/opaque-password";
 import { listUserPasskeys, type PasskeyView } from "@/lib/passkey-directory";
 import { announceNewPasskey } from "@/lib/passkey-announce";
@@ -63,7 +68,9 @@ export async function notePasskeyAddedAction(): Promise<void> {
     await announceNewPasskey(user.id);
 }
 
-export async function removePasskeyAction(passkeyId: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function removePasskeyAction(
+    passkeyId: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -77,29 +84,32 @@ export async function removePasskeyAction(passkeyId: unknown): Promise<{ error?:
         select: { credentialID: true }
     });
     let removed: { count: number };
-    if (passkey && (await phishingResistantRequiredFor(user.id))) {
+    // How many must stay: two under advanced protection, which always keeps a
+    // spare, one where the instance requires a key, none otherwise.
+    const advanced = await advancedProtectionEnrolled(user.id);
+    const floor = advanced
+        ? ADVANCED_PROTECTION_MIN_PASSKEYS
+        : (await phishingResistantRequiredFor(user.id))
+          ? 1
+          : 0;
+    if (passkey && floor > 0) {
         // The instance requires this account to sign in with a passkey or a
         // security key, so its last one cannot go: without it the next sign-in
-        // could not meet the requirement. Serializable, so two removals racing
-        // over the last two cannot both see one left.
-        const kept = await prisma
-            .$transaction(
-                async (tx) => {
-                    const count = await tx.passkey.count({ where: { userId: user.id } });
-                    if (count <= 1) return null;
-                    const result = await tx.passkey.deleteMany({ where: { id: passkeyId, userId: user.id } });
-                    await tx.vaultPasskey.deleteMany({
-                        where: { userId: user.id, credentialId: passkey.credentialID }
-                    });
-                    return result;
-                },
-                { isolationLevel: "Serializable" }
-            )
-            .catch(() => undefined);
+        // could not meet the requirement. The same serializable removal
+        // better-auth's own endpoint is held to, so two removals racing over
+        // the last ones cannot both see one left, whichever door each used.
+        const outcome = await removePasskeyAboveFloor(user.id, passkeyId, floor);
         const t = await getTranslations("accountSecurity");
-        if (kept === null) return { error: t("errors.lastRequiredPasskey") };
-        if (kept === undefined) return { error: t("errors.passkeyRetry") };
-        removed = kept;
+        if (outcome === "floor")
+            return {
+                error: advanced
+                    ? t("errors.advancedProtectionKeys", {
+                          count: ADVANCED_PROTECTION_MIN_PASSKEYS
+                      })
+                    : t("errors.lastRequiredPasskey")
+            };
+        if (outcome === "retry") return { error: t("errors.passkeyRetry") };
+        removed = { count: outcome === "removed" ? 1 : 0 };
     } else {
         [removed] = await prisma.$transaction([
             prisma.passkey.deleteMany({ where: { id: passkeyId, userId: user.id } }),

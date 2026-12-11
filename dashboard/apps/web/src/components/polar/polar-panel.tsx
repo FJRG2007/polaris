@@ -106,7 +106,12 @@ import { usePageNavDrawer } from "@/components/page-nav-drawer";
 import * as toolPrefs from "@/components/polar/tool-prefs";
 import { PolarCodeView, PolarModeSwitch, usePolarCode } from "@/components/polar/polar-code";
 import type { PolarCodeTask } from "@/lib/polar/code-task";
-import { refusalOf, UPLOAD_ERRORS, uploadFile, type UploadError } from "@/components/polar/polar-uploads";
+import {
+    refusalOf,
+    UPLOAD_ERRORS,
+    uploadFile,
+    type UploadError
+} from "@/components/polar/polar-uploads";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export { refusalOf };
@@ -166,13 +171,20 @@ import { ThinkingOrb } from "@/components/polar/motion/thinking-orb";
 import { orbForActivity } from "@/components/polar/motion/orb-activity";
 import { Suggestion, Suggestions } from "@/components/polar/elements/suggestion";
 import { usePhraseMoment } from "@/components/polar/use-phrase-moment";
+import { useDecorationSeason } from "@/components/seasonal/season-context";
 import * as greeting from "@/lib/polar/greeting";
 import { WebSources } from "@/components/polar/elements/sources";
 import { citeSources, isWebTool, sourcesOf, webCallsOf, webStepOf } from "@/lib/polar/web-sources";
 import { answered, answeredNothing, showsNothingYet } from "@/lib/polar/unanswered";
 import { askAnswered, isAskPart, pendingAsk, POLAR_ASK_TOOL } from "@/lib/polar/ask";
 import { AskChip, PolarAskBar } from "@/components/polar/polar-ask";
-import { formOf, formRepliesIn, formReplyText, isFormPart, type FormValues } from "@/lib/polar/forms";
+import {
+    formOf,
+    formRepliesIn,
+    formReplyText,
+    isFormPart,
+    type FormValues
+} from "@/lib/polar/forms";
 import { PolarFormView } from "@/components/polar/polar-form";
 import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
 import { repoStepOf } from "@/lib/polar/code-host";
@@ -233,7 +245,9 @@ import {
 import { screenFor } from "@/lib/polar/screen";
 import { choiceAfterAnswer } from "@/lib/polar/turn-fallback";
 import { titleWithBadge } from "@/lib/favicon-style";
-import { isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
+import { isUiPart, isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
+import { UiTreeView } from "@/components/polar/visuals/ui-tree-view";
+import { drewWeather, isWeatherResult, listTreeOf, weatherVisualOf } from "@/lib/polar/tool-results";
 import { PolarVisualView, VisualDrawing } from "@/components/polar/visuals/visual-view";
 import { NO_VOICE, type VoiceAvailability } from "@/lib/polar/voice-call";
 import { PolarShareDialog } from "@/components/polar/polar-sharing";
@@ -242,7 +256,11 @@ import type { PolarRefine } from "@/lib/polar/prompt";
 import * as answerActions from "@/components/polar/polar-answer-actions";
 import { VoiceCall, type VoiceNotice } from "@/components/polar/polar-voice";
 import { LiveVoiceCall } from "@/components/polar/live-voice-call";
-import { SkillTrialBar, trialFromAddress, type SkillTrial } from "@/components/polar/polar-skill-trial";
+import {
+    SkillTrialBar,
+    trialFromAddress,
+    type SkillTrial
+} from "@/components/polar/polar-skill-trial";
 import { AgentBar, type ChatAgent } from "@/components/polar/polar-agent-bar";
 import { agentNameAction } from "@/app/(app)/polar/settings/agents-actions";
 import { useAnnounceWrites } from "@/lib/polar/tool-changes";
@@ -386,7 +404,6 @@ function keepScope(key: string): void {
     }
     writeStored(SCOPES_KEY, JSON.stringify(next));
 }
-
 
 // ---------------------------------------------------------------------------
 // The chat
@@ -640,6 +657,8 @@ export function PolarChat({
     const codeOpening = useRef<string | null>(null);
     const [input, setInput] = useState("");
     const moment = usePhraseMoment();
+    // The seasonal event on the reader's screen, for the greeting's words.
+    const season = useDecorationSeason();
     const [quote, setQuote] = useState<string | null>(null);
     // Elements picked in a page an answer previews, carried ahead of the next
     // message the way a quote is.
@@ -926,7 +945,8 @@ export function PolarChat({
         answering.current = false;
         const last = chat.messages.at(-1);
         if (last?.role !== "assistant") return;
-        const answeredWith = (last.metadata as { answeredWith?: unknown } | undefined)?.answeredWith;
+        const answeredWith = (last.metadata as { answeredWith?: unknown } | undefined)
+            ?.answeredWith;
         setChoice((current) => choiceAfterAnswer(current, answeredWith) ?? current);
     }, [busy, chat.messages]);
     // The chat's subagents: read again when a turn starts or ends, and while
@@ -935,7 +955,9 @@ export function PolarChat({
     // The newest answer's subagent budget, for the counter over the composer.
     const agentBudget = useMemo(() => {
         for (let index = chat.messages.length - 1; index >= 0; index -= 1) {
-            const part = chat.messages[index]!.parts.find((entry) => entry.type === subagentSizing.BUDGET_PART);
+            const part = chat.messages[index]!.parts.find(
+                (entry) => entry.type === subagentSizing.BUDGET_PART
+            );
             if (part) return subagentSizing.readBudgetPart("data" in part ? part.data : null);
         }
         return null;
@@ -1074,7 +1096,10 @@ export function PolarChat({
             writeStored(
                 EFFORT_KEY,
                 JSON.stringify(
-                    rememberEffort(readEffortMemory(readStored(EFFORT_KEY)), { ...choice, intelligence: level })
+                    rememberEffort(readEffortMemory(readStored(EFFORT_KEY)), {
+                        ...choice,
+                        intelligence: level
+                    })
                 )
             );
         },
@@ -1353,7 +1378,11 @@ export function PolarChat({
                 setAgent({ id: withAgent, name: "" });
                 void agentNameAction({ id: withAgent }).then((name) =>
                     setAgent((current) =>
-                        current?.id === withAgent ? (name ? { id: withAgent, name } : null) : current
+                        current?.id === withAgent
+                            ? name
+                                ? { id: withAgent, name }
+                                : null
+                            : current
                     )
                 );
             }
@@ -1865,7 +1894,8 @@ export function PolarChat({
         }
         if (command === "memory")
             return settingsPath.openFromChat((href) => router.push(href), "memory");
-        if (command === "hooks") return settingsPath.openFromChat((href) => router.push(href), "hooks");
+        if (command === "hooks")
+            return settingsPath.openFromChat((href) => router.push(href), "hooks");
         if (command === "context") return setShowContext(true);
         if (command === "config") {
             return void runConfigCommand(rest, t as never).then((done) =>
@@ -1887,7 +1917,9 @@ export function PolarChat({
             return void stopAnswer();
         }
         if (command === "copy") {
-            const last = [...chat.messages].reverse().find((message) => message.role === "assistant");
+            const last = [...chat.messages]
+                .reverse()
+                .find((message) => message.role === "assistant");
             const text = last ? textOf(last) : "";
             if (!text) return void toast.show({ title: t("control.nothingToCopy") });
             return void writeClipboardText(text)
@@ -1970,7 +2002,11 @@ export function PolarChat({
             }))
         };
         const editAt = editing ? chat.messages.findIndex((entry) => entry.id === editing) : -1;
-        const route = chatSendRoute({ busy, waitingApproval: !!waitingApproval, queued: queue.length });
+        const route = chatSendRoute({
+            busy,
+            waitingApproval: !!waitingApproval,
+            queued: queue.length
+        });
         if (route === "full") {
             // Nothing is dropped without a word: the box keeps what was typed,
             // its quote and its files.
@@ -1993,7 +2029,8 @@ export function PolarChat({
         if (route === "queue") {
             // The row shows what was typed; what went in front of it (a quote,
             // picked page context) travels beside it, with its files and model.
-            const context = text === body ? undefined : text.slice(0, text.length - body.length).trimEnd();
+            const context =
+                text === body ? undefined : text.slice(0, text.length - body.length).trimEnd();
             saveQueue([
                 ...queue,
                 {
@@ -2024,13 +2061,17 @@ export function PolarChat({
     const denyPending = async () => {
         const reason = t("queue.deniedReason");
         const asking = (chat.messages.at(-1)?.parts ?? []).flatMap((part) =>
-            "state" in part && part.state === "approval-requested" && "approval" in part && part.approval
+            "state" in part &&
+            part.state === "approval-requested" &&
+            "approval" in part &&
+            part.approval
                 ? [(part.approval as { id: string }).id]
                 : []
         );
         denyingForMessage.current = true;
         try {
-            for (const id of asking) await chat.addToolApprovalResponse({ id, approved: false, reason });
+            for (const id of asking)
+                await chat.addToolApprovalResponse({ id, approved: false, reason });
         } finally {
             denyingForMessage.current = false;
         }
@@ -2042,7 +2083,10 @@ export function PolarChat({
         const body = own ? polarShared.commandText(own.row.prompt, own.rest) : entry.text;
         turnChoice.current = entry.choice ?? null;
         setLastApproved(false);
-        void sendWithRoom({ text: queuedPrompt(entry, body), files: (entry.files ?? []).map(filePartOf) });
+        void sendWithRoom({
+            text: queuedPrompt(entry, body),
+            files: (entry.files ?? []).map(filePartOf)
+        });
     };
 
     /**
@@ -2066,7 +2110,11 @@ export function PolarChat({
      * for it, about the repository picked for it. Nothing is started on a
      * machine, so it answers as fast as a chat does.
      */
-    const startCodeChat = (task: { text: string; choice: ModelChoice; code: PolarCodeTask | null }) => {
+    const startCodeChat = (task: {
+        text: string;
+        choice: ModelChoice;
+        code: PolarCodeTask | null;
+    }) => {
         startNew();
         setChoice(task.choice);
         // Set after startNew, which lets go of any task before; the
@@ -2301,7 +2349,9 @@ export function PolarChat({
     const promptKeys = moment
         ? greeting.pickChatPrompts({ ...moment, reach })
         : [...(reach.page ? ["page"] : []), "tools", "explain"];
-    const greetingNow = moment ? greeting.pickGreeting({ ...moment, name: userName }) : null;
+    const greetingNow = moment
+        ? greeting.pickGreeting({ ...moment, name: userName, season })
+        : null;
     const suggestions = (
         <Suggestions>
             {promptKeys.map((key) => (
@@ -2384,7 +2434,9 @@ export function PolarChat({
                             key={item.id}
                             value={
                                 item.text ||
-                                (item.files ?? []).map((file) => file.filename ?? file.mediaType).join(", ")
+                                (item.files ?? [])
+                                    .map((file) => file.filename ?? file.mediaType)
+                                    .join(", ")
                             }
                             labels={{
                                 menu: t("queue.menu"),
@@ -2396,7 +2448,9 @@ export function PolarChat({
                                 remove: t("queue.remove"),
                                 save: t("queue.save"),
                                 cancel: t("queue.cancel"),
-                                files: item.files?.length ? t("queue.files", { count: item.files.length }) : null
+                                files: item.files?.length
+                                    ? t("queue.files", { count: item.files.length })
+                                    : null
                             }}
                             first={index === 0}
                             last={index === queue.length - 1}
@@ -2404,12 +2458,16 @@ export function PolarChat({
                                 const next = queue.map((entry) =>
                                     entry.id === item.id ? { ...entry, text: text.trim() } : entry
                                 );
-                                saveQueue(next.filter((entry) => entry.text || entry.files?.length));
+                                saveQueue(
+                                    next.filter((entry) => entry.text || entry.files?.length)
+                                );
                             }}
                             onSendNow={() => void sendQueuedNow(item)}
                             onUp={() => saveQueue(moveItem(queue, index, index - 1))}
                             onDown={() => saveQueue(moveItem(queue, index, index + 1))}
-                            onRemove={() => saveQueue(queue.filter((entry) => entry.id !== item.id))}
+                            onRemove={() =>
+                                saveQueue(queue.filter((entry) => entry.id !== item.id))
+                            }
                         />
                     ))}
                 </QueueSection>
@@ -2451,7 +2509,9 @@ export function PolarChat({
                     current={side.current}
                     onDismiss={side.dismiss}
                     onClearEarlier={side.clearEarlier}
-                    onCopied={(ok) => toast.show({ title: t(ok ? "control.copied" : "control.copyFailed") })}
+                    onCopied={(ok) =>
+                        toast.show({ title: t(ok ? "control.copied" : "control.copyFailed") })
+                    }
                 />
             ) : null}
             {goalState.goal && !inCall ? (
@@ -2544,7 +2604,10 @@ export function PolarChat({
                     />
                 </div>
             ) : null}
-            <PickedChips picks={picks} onRemove={(index) => setPicks((list) => list.filter((_, at) => at !== index))} />
+            <PickedChips
+                picks={picks}
+                onRemove={(index) => setPicks((list) => list.filter((_, at) => at !== index))}
+            />
             <PolarComposer
                 kit={voiceKit}
                 notice={voiceNotice}
@@ -2656,14 +2719,25 @@ export function PolarChat({
                             effort={
                                 choice && effort.kind !== "none"
                                     ? {
-                                          levels: effort.kind === "ladder" ? effort.levels : TOGGLE_LEVELS,
+                                          levels:
+                                              effort.kind === "ladder"
+                                                  ? effort.levels
+                                                  : TOGGLE_LEVELS,
                                           value: clampIntelligence(choice.intelligence, effort),
                                           onChange: (level) => pickEffort(level as Intelligence),
                                           labelOf: (level) =>
                                               effort.kind === "toggle"
-                                                  ? t(level === "fast" ? "effort.thinkOff" : "effort.think")
+                                                  ? t(
+                                                        level === "fast"
+                                                            ? "effort.thinkOff"
+                                                            : "effort.think"
+                                                    )
                                                   : t(`intelligence.${level as Intelligence}`),
-                                          recommended: effort.kind === "ladder" && effort.levels.includes("balanced") ? "balanced" : undefined
+                                          recommended:
+                                              effort.kind === "ladder" &&
+                                              effort.levels.includes("balanced")
+                                                  ? "balanced"
+                                                  : undefined
                                       }
                                     : null
                             }
@@ -2941,7 +3015,10 @@ export function PolarChat({
                                 temporary
                                     ? t("temporary.title")
                                     : greetingNow
-                                      ? t(`greetings.${greetingNow.key}` as "greetings.any.plain1", greetingNow.values)
+                                      ? t(
+                                            `greetings.${greetingNow.key}` as "greetings.any.plain1",
+                                            greetingNow.values
+                                        )
                                       : t("welcome")
                             }
                             description={temporary ? t("temporary.body") : undefined}
@@ -3005,131 +3082,133 @@ export function PolarChat({
                                 </ConversationEmptyState>
                             ) : null}
                             <PreviewPickContext.Provider value={pick}>
-                            {chat.messages.map((message, index) => {
-                                const marker = compactionOf(message);
-                                if (marker) {
+                                {chat.messages.map((message, index) => {
+                                    const marker = compactionOf(message);
+                                    if (marker) {
+                                        return (
+                                            <CompactionDivider
+                                                key={message.id}
+                                                summary={summaryOf(message)}
+                                                auto={marker.auto}
+                                            />
+                                        );
+                                    }
+                                    const versions = versionsOf(tree.current, message.id);
+                                    const at = versions.indexOf(message.id);
                                     return (
-                                        <CompactionDivider
+                                        <MessageView
                                             key={message.id}
-                                            summary={summaryOf(message)}
-                                            auto={marker.auto}
+                                            message={message}
+                                            tools={tools}
+                                            last={index === chat.messages.length - 1}
+                                            busy={busy}
+                                            explained={
+                                                message.id === stopped ||
+                                                (index === chat.messages.length - 1 && !!looseError)
+                                            }
+                                            version={{
+                                                current: at + 1,
+                                                total: versions.length
+                                            }}
+                                            onVersion={(step) => {
+                                                const target = versions[at + step];
+                                                if (target) switchVersion(index, target);
+                                            }}
+                                            onApprove={(id, approved, reason) => {
+                                                setLastApproved(approved);
+                                                void chat.addToolApprovalResponse({
+                                                    id,
+                                                    approved,
+                                                    ...(reason ? { reason } : {})
+                                                });
+                                            }}
+                                            onEdit={() => {
+                                                setEditing(message.id);
+                                                setInput(textOf(message));
+                                                textarea.current?.focus();
+                                            }}
+                                            onResend={() => {
+                                                // Everything after it goes, as an edit
+                                                // does; the answer it had stays in the
+                                                // tree as the earlier version.
+                                                const at = chat.messages.findIndex(
+                                                    (entry) => entry.id === message.id
+                                                );
+                                                if (at < 0 || busy || waitingApproval) return;
+                                                setLastApproved(false);
+                                                turnChoice.current = null;
+                                                chat.setMessages(chat.messages.slice(0, at));
+                                                void chat.sendMessage({
+                                                    parts: message.parts,
+                                                    metadata: message.metadata
+                                                });
+                                            }}
+                                            onQuote={() => setQuote(textOf(message).slice(0, 200))}
+                                            onSaveCommand={() =>
+                                                setCommandDraft({
+                                                    prompt: textOf(message).slice(
+                                                        0,
+                                                        polarShared.POLAR_COMMAND_PROMPT_MAX
+                                                    )
+                                                })
+                                            }
+                                            onRegenerate={regenerateWith}
+                                            onAsk={(text) => void sendSpoken(text)}
+                                            formReplies={formReplies}
+                                            onSubmitForm={(callId, input, values) => {
+                                                const form = formOf(input);
+                                                if (!form || busy) return;
+                                                turnChoice.current = null;
+                                                setLastApproved(false);
+                                                void sendWithRoom({
+                                                    text: formReplyText(form, values),
+                                                    metadata: { form: { callId, values } }
+                                                });
+                                            }}
+                                            subagents={subagentState.list}
+                                            onOpenSubagent={setOpenSubagent}
+                                            providers={providers ?? []}
+                                            mark={marks[message.id] ?? null}
+                                            onMark={(change) => markAnswer(message.id, change)}
+                                            speech={voice.speech}
+                                            payer={choice?.payer ?? null}
+                                            onShare={
+                                                temporary
+                                                    ? undefined
+                                                    : () => setSharingFrom(message.id)
+                                            }
+                                            renderFailure={(failure) => (
+                                                <PolarFailureNotice
+                                                    failure={failure}
+                                                    isAdmin={isAdmin}
+                                                    providers={providers ?? []}
+                                                    failedModel={failedOn(
+                                                        index === chat.messages.length - 1
+                                                    )}
+                                                    // Only the newest answer offers to
+                                                    // try again; older ones say what
+                                                    // happened.
+                                                    onRetry={
+                                                        index === chat.messages.length - 1
+                                                            ? retryTurn
+                                                            : undefined
+                                                    }
+                                                    onTryWith={
+                                                        index === chat.messages.length - 1
+                                                            ? tryWith
+                                                            : undefined
+                                                    }
+                                                />
+                                            )}
+                                            onRewind={() => void rewindTo(message)}
+                                            onBranch={
+                                                temporary
+                                                    ? undefined
+                                                    : () => void branchFrom(message.id)
+                                            }
                                         />
                                     );
-                                }
-                                const versions = versionsOf(tree.current, message.id);
-                                const at = versions.indexOf(message.id);
-                                return (
-                                    <MessageView
-                                        key={message.id}
-                                        message={message}
-                                        tools={tools}
-                                        last={index === chat.messages.length - 1}
-                                        busy={busy}
-                                        explained={
-                                            message.id === stopped ||
-                                            (index === chat.messages.length - 1 && !!looseError)
-                                        }
-                                        version={{
-                                            current: at + 1,
-                                            total: versions.length
-                                        }}
-                                        onVersion={(step) => {
-                                            const target = versions[at + step];
-                                            if (target) switchVersion(index, target);
-                                        }}
-                                        onApprove={(id, approved, reason) => {
-                                            setLastApproved(approved);
-                                            void chat.addToolApprovalResponse({
-                                                id,
-                                                approved,
-                                                ...(reason ? { reason } : {})
-                                            });
-                                        }}
-                                        onEdit={() => {
-                                            setEditing(message.id);
-                                            setInput(textOf(message));
-                                            textarea.current?.focus();
-                                        }}
-                                        onResend={() => {
-                                            // Everything after it goes, as an edit
-                                            // does; the answer it had stays in the
-                                            // tree as the earlier version.
-                                            const at = chat.messages.findIndex(
-                                                (entry) => entry.id === message.id
-                                            );
-                                            if (at < 0 || busy || waitingApproval) return;
-                                            setLastApproved(false);
-                                            turnChoice.current = null;
-                                            chat.setMessages(chat.messages.slice(0, at));
-                                            void chat.sendMessage({
-                                                parts: message.parts,
-                                                metadata: message.metadata
-                                            });
-                                        }}
-                                        onQuote={() => setQuote(textOf(message).slice(0, 200))}
-                                        onSaveCommand={() =>
-                                            setCommandDraft({
-                                                prompt: textOf(message).slice(
-                                                    0,
-                                                    polarShared.POLAR_COMMAND_PROMPT_MAX
-                                                )
-                                            })
-                                        }
-                                        onRegenerate={regenerateWith}
-                                        onAsk={(text) => void sendSpoken(text)}
-                                        formReplies={formReplies}
-                                        onSubmitForm={(callId, input, values) => {
-                                            const form = formOf(input);
-                                            if (!form || busy) return;
-                                            turnChoice.current = null;
-                                            setLastApproved(false);
-                                            void sendWithRoom({
-                                                text: formReplyText(form, values),
-                                                metadata: { form: { callId, values } }
-                                            });
-                                        }}
-                                        subagents={subagentState.list}
-                                        onOpenSubagent={setOpenSubagent}
-                                        providers={providers ?? []}
-                                        mark={marks[message.id] ?? null}
-                                        onMark={(change) => markAnswer(message.id, change)}
-                                        speech={voice.speech}
-                                        payer={choice?.payer ?? null}
-                                        onShare={
-                                            temporary ? undefined : () => setSharingFrom(message.id)
-                                        }
-                                        renderFailure={(failure) => (
-                                            <PolarFailureNotice
-                                                failure={failure}
-                                                isAdmin={isAdmin}
-                                                providers={providers ?? []}
-                                                failedModel={failedOn(
-                                                    index === chat.messages.length - 1
-                                                )}
-                                                // Only the newest answer offers to
-                                                // try again; older ones say what
-                                                // happened.
-                                                onRetry={
-                                                    index === chat.messages.length - 1
-                                                        ? retryTurn
-                                                        : undefined
-                                                }
-                                                onTryWith={
-                                                    index === chat.messages.length - 1
-                                                        ? tryWith
-                                                        : undefined
-                                                }
-                                            />
-                                        )}
-                                        onRewind={() => void rewindTo(message)}
-                                        onBranch={
-                                            temporary
-                                                ? undefined
-                                                : () => void branchFrom(message.id)
-                                        }
-                                    />
-                                );
-                            })}
+                                })}
                             </PreviewPickContext.Provider>
                             {compacting ? (
                                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -3387,11 +3466,11 @@ function MessageView({
                 : name === "polar_update_memory"
                   ? t("memoryNotes.tools.update")
                   : name === "polar_show"
-                ? t("visual.tool")
-                : name === "polar_weather"
-                  ? t("visual.weather.tool")
-                  : // A tool with no title of its own is said in words, never by its id.
-                    codeSteps.humanToolName(name).label);
+                    ? t("visual.tool")
+                    : name === "polar_weather"
+                      ? t("visual.weather.tool")
+                      : // A tool with no title of its own is said in words, never by its id.
+                        codeSteps.humanToolName(name).label);
     // A step says what it is doing while it runs and what it did once done,
     // with what it searched for or which site it read (`step-words.ts`).
     const stepTitle = (name: string, input: unknown, state?: string) => {
@@ -3416,7 +3495,8 @@ function MessageView({
         }
         const step = webStepOf(name, input);
         if (!step) return toolName(name);
-        if (step.kind === "read") return t(done ? "web.read" : "web.reading", { site: step.detail });
+        if (step.kind === "read")
+            return t(done ? "web.read" : "web.reading", { site: step.detail });
         if (!step.detail) return t(done ? "web.searched" : "code.verb.webSearch.running");
         return t(done ? "web.searchedFor" : "web.searchingFor", { query: step.detail });
     };
@@ -3459,14 +3539,27 @@ function MessageView({
     // A view Polar drew is part of the answer, not of the work; one the model
     // got wrong is a failed step like any other and folds with them.
     const drawn = (part: UIMessage["parts"][number]) =>
-        isVisualPart(part) && (part as unknown as ToolPart).state !== "output-error";
+        (isVisualPart(part) || isUiPart(part)) && (part as unknown as ToolPart).state !== "output-error";
+    // A result the chat draws as it is (`tool-results.ts`): the forecast, or a
+    // list of records. Drawn under its folded step; the model only adds a line.
+    const weatherDrawn = drewWeather(message.parts as never);
+    const resultView = (part: UIMessage["parts"][number], index: number) => {
+        const tool = part as unknown as ToolPart;
+        if (tool.state !== "output-available") return null;
+        if (isWeatherResult(part)) {
+            const visual = weatherDrawn ? null : weatherVisualOf(tool.output);
+            return visual ? <PolarVisualView key={index} visual={visual} onAsk={onAsk} /> : null;
+        }
+        const list = listTreeOf(tool.output);
+        return list ? <UiTreeView key={index} input={list} /> : null;
+    };
     // A subagent is a card of its own, never one of the folded steps.
     const isTask = (part: UIMessage["parts"][number]) =>
         part.type === `tool-${subagentShared.TASK_TOOL}`;
     const folded = (part: UIMessage["parts"][number]) => {
         if (part.type === "reasoning") return true;
         if (isTask(part) || isAskPart(part) || isFormPart(part)) return false;
-        if (isVisualPart(part)) return !drawn(part);
+        if (isVisualPart(part) || isUiPart(part)) return !drawn(part);
         const found = toolOf(part);
         return !!found && !found.tool.approval && found.tool.state !== "output-error";
     };
@@ -3494,7 +3587,10 @@ function MessageView({
     const workIndex = message.parts.findIndex(folded);
     // A call as one step of the shared action display, in the chat's own
     // words for it, timed from when this tab first saw it run.
-    const actionOfPart = (part: UIMessage["parts"][number], index: number): actionDisplay.ActionStep | null => {
+    const actionOfPart = (
+        part: UIMessage["parts"][number],
+        index: number
+    ): actionDisplay.ActionStep | null => {
         const found = toolOf(part);
         if (!found) return null;
         const { tool, name } = found;
@@ -3532,13 +3628,17 @@ function MessageView({
     const taskCard = (part: UIMessage["parts"][number], index: number) => {
         const tool = part as unknown as ToolPart;
         const output =
-            tool.state === "output-error" ? subagentShared.erroredTask() : subagentShared.readTaskOutput(tool.output);
+            tool.state === "output-error"
+                ? subagentShared.erroredTask()
+                : subagentShared.readTaskOutput(tool.output);
         return (
             <polarSubagents.SubagentCard
                 key={index}
                 output={output}
                 streaming={streaming}
-                live={output?.id ? (subagents?.find((entry) => entry.id === output.id) ?? null) : null}
+                live={
+                    output?.id ? (subagents?.find((entry) => entry.id === output.id) ?? null) : null
+                }
                 onOpen={(id) => onOpenSubagent?.(id)}
             />
         );
@@ -3571,7 +3671,9 @@ function MessageView({
                 <p className="text-xs text-warning-ink">{t("errors.modelGone")}</p>
             ) : null}
             {meta.streamless ? (
-                <p className="text-xs text-muted-foreground">{t(`errors.streamless.${meta.streamless}`)}</p>
+                <p className="text-xs text-muted-foreground">
+                    {t(`errors.streamless.${meta.streamless}`)}
+                </p>
             ) : null}
             {meta.standInFor && meta.model ? (
                 <p className="text-xs text-muted-foreground">
@@ -3590,9 +3692,14 @@ function MessageView({
                         : null}
                 </p>
             ) : null}
-            {typeof meta.fallbackAttempts === "number" && meta.fallbackAttempts > 0 && meta.routedVia ? (
+            {typeof meta.fallbackAttempts === "number" &&
+            meta.fallbackAttempts > 0 &&
+            meta.routedVia ? (
                 <p className="text-xs text-muted-foreground">
-                    {t("gatewayRouting.answer.after", { model: meta.routedVia, count: meta.fallbackAttempts })}
+                    {t("gatewayRouting.answer.after", {
+                        model: meta.routedVia,
+                        count: meta.fallbackAttempts
+                    })}
                 </p>
             ) : null}
             <AttachmentList
@@ -3640,21 +3747,31 @@ function MessageView({
                                 .map((run) => {
                                     if (run.kind === "group") {
                                         const members = run.entries.flatMap((entry) => {
-                                            const step = actionOfPart(entry, message.parts.indexOf(entry));
+                                            const step = actionOfPart(
+                                                entry,
+                                                message.parts.indexOf(entry)
+                                            );
                                             return step ? [step] : [];
                                         });
                                         if (members.length === 0) return null;
                                         return (
                                             <ActionGroupView
                                                 key={message.parts.indexOf(run.entries[0]!)}
-                                                group={{ id: members[0]!.id, family: members[0]!.family, steps: members }}
+                                                group={{
+                                                    id: members[0]!.id,
+                                                    family: members[0]!.family,
+                                                    steps: members
+                                                }}
                                                 defaultOpen={false}
                                             />
                                         );
                                     }
                                     const entry = run.entry;
                                     return entry.type === "reasoning" ? (
-                                        <Reasoning key={message.parts.indexOf(entry)} isStreaming={thinkingLive && entry === lastWork}>
+                                        <Reasoning
+                                            key={message.parts.indexOf(entry)}
+                                            isStreaming={thinkingLive && entry === lastWork}
+                                        >
                                             {entry.text}
                                         </Reasoning>
                                     ) : (
@@ -3668,7 +3785,7 @@ function MessageView({
                     const judged = goals.readGoal("data" in part ? part.data : null);
                     return judged ? <polarGoal.PolarGoalVerdict key={index} goal={judged} /> : null;
                 }
-                if (folded(part)) return null;
+                if (folded(part)) return resultView(part, index);
                 const failure = polarFailure.failureOf(part);
                 // A stored answer that broke after it had answered keeps its
                 // answer, with no card saying it could not.
@@ -3716,7 +3833,12 @@ function MessageView({
                     const tool = part as unknown as ToolPart;
                     if (tool.state === "input-streaming") return null;
                     return (
-                        <AskChip key={index} input={tool.input} output={tool.output} waiting={last} />
+                        <AskChip
+                            key={index}
+                            input={tool.input}
+                            output={tool.output}
+                            waiting={last}
+                        />
                     );
                 }
                 if (isFormPart(part)) {
@@ -3729,15 +3851,24 @@ function MessageView({
                             input={tool.input}
                             sent={formReplies?.get(tool.toolCallId) ?? null}
                             disabled={busy || !onSubmitForm}
-                            onSubmit={(values) => onSubmitForm?.(tool.toolCallId, tool.input, values)}
+                            onSubmit={(values) =>
+                                onSubmitForm?.(tool.toolCallId, tool.input, values)
+                            }
                         />
                     );
                 }
                 if (drawn(part)) {
                     const tool = part as unknown as ToolPart;
+                    if (isUiPart(part)) {
+                        // Drawn as it streams: whatever of the tree is complete so far.
+                        const tree = <UiTreeView key={index} input={tool.input} onAction={busy ? undefined : onAsk} />;
+                        return tool.state === "input-streaming" && !tool.input ? <VisualDrawing key={index} /> : tree;
+                    }
                     if (tool.state === "input-streaming") return <VisualDrawing key={index} />;
                     const visual = visualOf(tool.input);
-                    return visual ? <PolarVisualView key={index} visual={visual} /> : null;
+                    return visual ? (
+                        <PolarVisualView key={index} visual={visual} onAsk={busy ? undefined : onAsk} />
+                    ) : null;
                 }
                 const found = toolOf(part);
                 if (found) {
@@ -3771,10 +3902,18 @@ function MessageView({
                                 onApprove={() => tool.approval && onApprove(tool.approval.id, true)}
                                 onReject={() => tool.approval && onApprove(tool.approval.id, false)}
                                 site={browserStepOf(name, tool.input)?.site || undefined}
-                                command={commandCardOf(name, tool.input, polarState?.server ?? null)}
+                                command={commandCardOf(
+                                    name,
+                                    tool.input,
+                                    polarState?.server ?? null
+                                )}
                                 onAlwaysServer={() =>
                                     tool.approval &&
-                                    onApprove(tool.approval.id, true, serverCommand.ALWAYS_SERVER_REASON)
+                                    onApprove(
+                                        tool.approval.id,
+                                        true,
+                                        serverCommand.ALWAYS_SERVER_REASON
+                                    )
                                 }
                                 onAlwaysSite={() =>
                                     tool.approval &&
@@ -3823,7 +3962,9 @@ function MessageView({
                 </div>
             ) : null}
             {/* Named once there is an answer to name: a slow first word keeps the thinking line instead. */}
-            {!mine && typeof meta.model === "string" && !(streaming && showsNothingYet(message.parts as never)) ? (
+            {!mine &&
+            typeof meta.model === "string" &&
+            !(streaming && showsNothingYet(message.parts as never)) ? (
                 <p className="text-xs text-foreground-subtle">
                     {t(meta.automatic ? "picker.autoPicked" : "picker.answeredBy", {
                         model: meta.model
@@ -3934,7 +4075,12 @@ function commandCardOf(
 }
 
 /** A staged file, as a queued message keeps it. */
-function queuedFileOf(file: { mediaType: string; filename?: string; url: string; size?: number }): QueuedFile {
+function queuedFileOf(file: {
+    mediaType: string;
+    filename?: string;
+    url: string;
+    size?: number;
+}): QueuedFile {
     return {
         mediaType: file.mediaType,
         url: file.url,

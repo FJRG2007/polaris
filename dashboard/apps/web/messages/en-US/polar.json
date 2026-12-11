@@ -454,7 +454,8 @@
         "open": "Open {name}",
         "retry": "Retry {name}",
         "uploaded": "{name} uploaded",
-        "uploading": "Uploading {name}"
+        "uploading": "Uploading {name}",
+        "notSentYet": "Not sent yet"
     },
     "suggestions": {
         "page": "What's on this page?",
@@ -577,22 +578,22 @@
         "forget": "Forget"
     },
     "memoryNotes": {
-            "kinds": {
-                "user": "About you",
-                "feedback": "Feedback",
-                "project": "Project",
-                "reference": "Reference"
-            },
-            "kindHints": {
-                "user": "Who you are and what you prefer.",
-                "feedback": "How you want Polar to work.",
-                "project": "Ongoing work and its context.",
-                "reference": "Where to find things."
-            },
-            "tools": {
-                "recall": "Recall memory",
-                "update": "Update memory"
-            }
+        "kinds": {
+            "user": "About you",
+            "feedback": "Feedback",
+            "project": "Project",
+            "reference": "Reference"
+        },
+        "kindHints": {
+            "user": "Who you are and what you prefer.",
+            "feedback": "How you want Polar to work.",
+            "project": "Ongoing work and its context.",
+            "reference": "Where to find things."
+        },
+        "tools": {
+            "recall": "Recall memory",
+            "update": "Update memory"
+        }
     },
     "settings": {
         "open": "Polar settings",
@@ -614,67 +615,67 @@
             "kind": "memories",
             "clearTitle": "Delete all memories?",
             "clearQuestion": "Polar will forget everything saved here. Your chats stay.",
-                "search": "Search memories",
-                "kindFilter": "Type",
-                "scopeFilter": "Where",
-                "allKinds": "All types",
-                "allScopes": "All scopes",
-                "fields": {
-                    "name": "Name",
-                    "description": "Description",
-                    "body": "Details",
-                    "kind": "Type",
-                    "scope": "Applies to"
-                },
-                "namePlaceholder": "prefers-metric-units",
-                "nameHint": "Lowercase words joined by hyphens. Left empty, it is made from the description. Link to it from another note with [[name]].",
-                "bodyPlaceholder": "Optional details",
-                "bodyHint": "Optional. For feedback and project notes, add “Why:” and “How to apply:” lines.",
-                "scopes": {
-                    "person": "Every chat",
-                    "project": "Only {name}"
-                },
-                "pin": "Pin",
-                "unpin": "Unpin",
-                "pinned": "Pinned",
-                "sources": {
-                    "chat": "Saved from a chat",
-                    "manual": "Added by you",
-                    "import": "Imported"
-                },
-                "recalled": "{count, plural, =0 {Never recalled} one {Recalled once} other {Recalled # times}}",
-                "links": "Links to",
-                "backlinks": "Linked from",
-                "missing": "No memory is named {name}.",
-                "show": "Show details",
-                "hide": "Hide details",
-                "export": "Export",
-                "import": "Import",
-                "importing": "Importing…",
-                "imported": "{created} added, {updated} updated, {skipped} skipped, {refused} refused.",
-                "importErrors": {
-                    "large": "That file is over 1 MB.",
-                    "json": "That file isn't JSON.",
-                    "version": "That file comes from a newer Polaris.",
-                    "shape": "That file isn't a memory export.",
-                    "empty": "That file has no memories.",
-                    "rate_limited": "Too many imports. Wait a moment.",
-                    "failed": "Couldn't import the file. Try again."
-                },
-                "noMatch": "No memory matches.",
-                "count": "{shown} of {total}",
+            "search": "Search memories",
+            "kindFilter": "Type",
+            "scopeFilter": "Where",
+            "allKinds": "All types",
+            "allScopes": "All scopes",
+            "fields": {
+                "name": "Name",
+                "description": "Description",
+                "body": "Details",
+                "kind": "Type",
+                "scope": "Applies to"
+            },
+            "namePlaceholder": "prefers-metric-units",
+            "nameHint": "Lowercase words joined by hyphens. Left empty, it is made from the description. Link to it from another note with [[name]].",
+            "bodyPlaceholder": "Optional details",
+            "bodyHint": "Optional. For feedback and project notes, add “Why:” and “How to apply:” lines.",
+            "scopes": {
+                "person": "Every chat",
+                "project": "Only {name}"
+            },
+            "pin": "Pin",
+            "unpin": "Unpin",
+            "pinned": "Pinned",
+            "sources": {
+                "chat": "Saved from a chat",
+                "manual": "Added by you",
+                "import": "Imported"
+            },
+            "recalled": "{count, plural, =0 {Never recalled} one {Recalled once} other {Recalled # times}}",
+            "links": "Links to",
+            "backlinks": "Linked from",
+            "missing": "No memory is named {name}.",
+            "show": "Show details",
+            "hide": "Hide details",
+            "export": "Export",
+            "import": "Import",
+            "importing": "Importing…",
+            "imported": "{created} added, {updated} updated, {skipped} skipped, {refused} refused.",
+            "importErrors": {
+                "large": "That file is over 1 MB.",
+                "json": "That file isn't JSON.",
+                "version": "That file comes from a newer Polaris.",
+                "shape": "That file isn't a memory export.",
+                "empty": "That file has no memories.",
+                "rate_limited": "Too many imports. Wait a moment.",
+                "failed": "Couldn't import the file. Try again."
+            },
+            "noMatch": "No memory matches.",
+            "count": "{shown} of {total}",
             "errors": {
                 "too_long": "Keep it under {most} characters.",
                 "secret": "Looks like a password or key. Polar never saves those.",
                 "full": "Memory is full. Delete some first.",
                 "rate_limited": "Too many changes. Wait a moment.",
                 "failed": "Couldn't save the change. Try again.",
-                    "empty": "Give it a description.",
-                    "invalid_name": "Use lowercase letters, numbers and hyphens.",
-                    "invalid_kind": "Pick a type.",
-                    "name_taken": "Another memory already has that name there.",
-                    "no_project": "That project isn't available.",
-                    "not_found": "That memory is gone."
+                "empty": "Give it a description.",
+                "invalid_name": "Use lowercase letters, numbers and hyphens.",
+                "invalid_kind": "Pick a type.",
+                "name_taken": "Another memory already has that name there.",
+                "no_project": "That project isn't available.",
+                "not_found": "That memory is gone."
             }
         },
         "tools": {
@@ -1779,6 +1780,8 @@
     },
     "visual": {
         "tool": "Drew a view",
+        "ask": "Ask Polar about this",
+        "askPrompt": "Tell me more about this: {name}",
         "drawing": "Drawing a view...",
         "copy": "Copy as text",
         "copied": "Copied",
@@ -1808,7 +1811,15 @@
             "stop": "Stop",
             "copy": "Copy translation",
             "copied": "Copied",
-            "alternatives": "Also"
+            "alternatives": "Also",
+            "edit": "Text to translate",
+            "from": "From",
+            "to": "To",
+            "swap": "Swap languages",
+            "search": "Search languages",
+            "noMatch": "No language matches",
+            "working": "Translating...",
+            "failed": "Could not translate. Edit the text to try again."
         },
         "weather": {
             "tool": "Checked the weather",
@@ -2736,7 +2747,8 @@
                 "helper": "Titles and suggestions",
                 "api": "Coding tools",
                 "voice": "Voice",
-                "translate": "Translation"
+                "translate": "Translation",
+                "widget": "Instant answers"
             },
             "unitemized": {
                 "own": "Your keys",
@@ -3181,43 +3193,20 @@
                 "jsonSchemaInvalid": "This is not a JSON schema Polaris can use (an object with a type, at most 16,000 characters)."
             },
             "search": "Search Hugging Face",
-            "searchPlaceholder": "Search models, e.g. qwen3 or gemma",
-            "format": "Format",
-            "sort": "Sort by",
             "sorts": {
-                "downloads": "Most downloaded",
-                "likes": "Most liked",
-                "trending": "Trending",
-                "updated": "Recently updated"
+                "likes": "Most liked"
             },
-            "mlxHint": "MLX models run on Apple Silicon only, in LM Studio on a Mac. The model server on your servers runs GGUF, so these can be browsed but not downloaded here.",
             "staffPicks": "Staff picks",
-            "noHits": "Nothing on Hugging Face matches that.",
+            "find": {
+                "title": "Find models",
+                "hint": "Search every model, uncensored and open-weight ones included, in the Model marketplace and download it to a server or your computer.",
+                "open": "Find models"
+            },
             "uses": {
-                "vision": "Vision",
-                "tools": "Uses tools",
-                "embedding": "Embedding",
-                "reasoning": "Reasoning",
                 "code": "Code"
             },
-            "gated": "Gated access",
-            "hitStats": "{downloads, number} downloads, {likes, number} likes",
             "params": "{count}B parameters",
-            "trainedContext": "Trained for {tokens, number} tokens",
-            "projector": "Vision projector {size}",
-            "plannedContext": "Planned context",
-            "contextOption": "{tokens, number} tokens",
-            "noQuants": "This repository has no GGUF file Polaris can read.",
-            "estimatedSpeed": "About {speed} tokens/s",
-            "maxContext": "Up to {tokens, number} tokens fit",
             "checked": "Checked",
-            "blocked": {
-                "sharded": "Split into parts: the model server cannot join them",
-                "ambiguous": "Several files share this size",
-                "mlx": "MLX: Mac only"
-            },
-            "download": "Download",
-            "downloadStarted": "Download started",
             "noDownloads": "No downloads",
             "noDownloadsHint": "Models you download from Discover show here while they arrive.",
             "phase": {
@@ -3380,7 +3369,10 @@
         },
         "christmas": {
             "plain1": "Merry Christmas. How can I help?",
-            "named1": "Merry Christmas, {name}"
+            "named1": "Merry Christmas, {name}",
+            "plain2": "Ho ho ho! What's on your list?",
+            "plain3": "Festive greetings. How can I help?",
+            "named2": "Ho ho ho, {name}! What's on your list?"
         },
         "newYearsEve": {
             "plain1": "Last day of the year. What's left?",
@@ -3389,6 +3381,25 @@
         "newYear": {
             "plain1": "Happy New Year. What's first?",
             "named1": "Happy New Year, {name}"
+        },
+        "halloween": {
+            "plain1": "Trick or task? How can I help?",
+            "plain2": "Something spooky to sort out?",
+            "plain3": "No tricks here. What do you need?",
+            "named1": "Boo, {name}! What are we working on?",
+            "named2": "Happy Halloween, {name}"
+        },
+        "winter": {
+            "plain1": "Warm up with a quick task?",
+            "plain2": "Snow day or work day? How can I help?",
+            "plain3": "What's on your winter list?",
+            "named1": "Stay warm, {name}. How can I help?",
+            "named2": "Hello from the cold, {name}"
+        },
+        "lunarNewYear": {
+            "plain1": "Happy Lunar New Year. Where should we start?",
+            "plain2": "A fresh year. What's first?",
+            "named1": "Happy Lunar New Year, {name}"
         }
     },
     "plus": {
@@ -3960,6 +3971,7 @@
         }
     },
     "sessionLifecycle": {
+        "backToPolar": "Back to Polar",
         "cancel": "Cancel",
         "save": "Save",
         "mode": {

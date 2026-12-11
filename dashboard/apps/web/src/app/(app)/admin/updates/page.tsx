@@ -1,6 +1,7 @@
 import { PageHeader } from "@polaris/ui";
 import { loadEnv } from "@polaris/config";
 import { requireAdmin } from "@/lib/session";
+import { ResponsibilityNote } from "../responsibility-note";
 import { UpdatesViewLoader } from "./loaders";
 import { getTranslations } from "@/lib/i18n/request";
 import { SeenOnVisit } from "@/components/seen-on-visit";
@@ -15,7 +16,11 @@ export default async function UpdatesPage() {
 
     return (
         <div className="mx-auto flex w-full max-w-2xl flex-col">
-            <PageHeader title={t("updates.page.title")} description={t("updates.page.description")} />
+            <PageHeader
+                title={t("updates.page.title")}
+                description={t("updates.page.description")}
+            />
+            <ResponsibilityNote className="mb-4" />
             {/* The update this page shows is one the reader now knows about. */}
             <SeenOnVisit screen="/admin/updates" />
             <UpdatesViewLoader

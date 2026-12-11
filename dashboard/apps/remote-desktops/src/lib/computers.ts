@@ -27,7 +27,16 @@ import { RemoteRefusal } from "./outcome";
 import * as networks from "./networks";
 import { currentShelf, managesIn, memberOf, type Shelf } from "./access";
 import { computerKey } from "../model/rdp-file";
-import { MAX_SHARED, computerOrder, computerWhere, cursorValues, decodeCursor, effectiveQuery, encodeCursor, keysetAfter } from "./computer-query";
+import {
+    MAX_SHARED,
+    computerOrder,
+    computerWhere,
+    cursorValues,
+    decodeCursor,
+    effectiveQuery,
+    encodeCursor,
+    keysetAfter
+} from "./computer-query";
 import { ALL_GROUPS, NO_GROUP } from "../model/groups";
 import { groupScope } from "./groups";
 import { PATH_KIND_AVAILABLE, type PathKind } from "../model/networks";
@@ -74,7 +83,14 @@ const CARD_FIELDS = {
     path: { select: { id: true, name: true } }
 } as const;
 
-const SETTINGS_FIELDS = { ...CARD_FIELDS, host: true, port: true, domain: true, serverId: true, orgId: true } as const;
+const SETTINGS_FIELDS = {
+    ...CARD_FIELDS,
+    host: true,
+    port: true,
+    domain: true,
+    serverId: true,
+    orgId: true
+} as const;
 
 type CardRow = {
     id: string;
@@ -94,7 +110,11 @@ type CardRow = {
 };
 
 /** This reader's own way to a computer, when they set one. */
-type RouteRow = { reachState: string | null; reachCheckedAt: Date | null; path: { id: string; name: string } };
+type RouteRow = {
+    reachState: string | null;
+    reachCheckedAt: Date | null;
+    path: { id: string; name: string };
+};
 
 /** `host`, or `host:port` when it listens somewhere other than its protocol's own port. */
 function address(row: CardRow): string {
@@ -128,7 +148,12 @@ async function routesFor(userId: string, ids: readonly string[]): Promise<Map<st
     if (ids.length === 0) return new Map();
     const rows = await prisma.remoteComputerRoute.findMany({
         where: { userId, computerId: { in: [...ids] } },
-        select: { computerId: true, reachState: true, reachCheckedAt: true, path: { select: { id: true, name: true } } }
+        select: {
+            computerId: true,
+            reachState: true,
+            reachCheckedAt: true,
+            path: { select: { id: true, name: true } }
+        }
     });
     return new Map(rows.map((row) => [row.computerId, row]));
 }
@@ -168,7 +193,8 @@ async function logLoginEvent(
     });
     await host.auditService.recordAudit({
         actorId: user.id,
-        action: event === "loginSaved" ? "remote-desktops.login.save" : "remote-desktops.login.forget",
+        action:
+            event === "loginSaved" ? "remote-desktops.login.save" : "remote-desktops.login.forget",
         targetType: "RemoteComputer",
         targetId: computer.id
     });
@@ -183,31 +209,56 @@ async function computerOrg(id: string): Promise<string | null | undefined> {
 /** Refused, as not found, unless the caller manages this computer in the organization it belongs to. */
 async function assertManages(user: SessionUser, id: string): Promise<void> {
     const orgId = await computerOrg(id);
-    if (orgId === undefined || !(await managesIn(user, orgId))) throw new RemoteRefusal("errors.notFound");
+    if (orgId === undefined || !(await managesIn(user, orgId)))
+        throw new RemoteRefusal("errors.notFound");
 }
 
 /**
  * One page of the computers this person may open: filtered, ordered and cut in
  * the database, the next page continuing after the last row by its sort keys.
  */
-export async function listComputers(user: SessionUser, asked: ComputerQuery = computerQuerySchema.parse({})): Promise<ComputerPage> {
+export async function listComputers(
+    user: SessionUser,
+    asked: ComputerQuery = computerQuerySchema.parse({})
+): Promise<ComputerPage> {
     const shelf = await currentShelf(user);
     const manager = shelf.manager;
     const query = effectiveQuery(asked, manager);
     const needsShared = !manager || query.access === "shared";
-    const granted = needsShared ? [...(await host.accessGrants.grantedSubjects(user.id, COMPUTER_SUBJECT)).keys()] : [];
+    const granted = needsShared
+        ? [...(await host.accessGrants.grantedSubjects(user.id, COMPUTER_SUBJECT)).keys()]
+        : [];
     // A share taken back takes this person's saved sign-in for it with it (this shelf's only).
     if (!manager && !query.cursor) {
-        await prisma.remoteSavedLogin.deleteMany({ where: { userId: user.id, computerId: { notIn: granted }, computer: { orgId: shelf.orgId } } });
+        await prisma.remoteSavedLogin.deleteMany({
+            where: {
+                userId: user.id,
+                computerId: { notIn: granted },
+                computer: { orgId: shelf.orgId }
+            }
+        });
     }
     const sharedIds = granted.slice(0, MAX_SHARED);
     if (needsShared && sharedIds.length === 0) return { computers: [], manager, next: null };
     // A chosen group is the group and the ones inside it; one that is not on this shelf matches nothing.
-    const groupIds = query.group === ALL_GROUPS || query.group === NO_GROUP ? null : await groupScope(shelf.orgId, query.group);
+    const groupIds =
+        query.group === ALL_GROUPS || query.group === NO_GROUP
+            ? null
+            : await groupScope(shelf.orgId, query.group);
     if (groupIds && groupIds.length === 0) return { computers: [], manager, next: null };
-    const where = computerWhere(query, { manager, userId: user.id, orgId: shelf.orgId, sharedIds, groupIds });
+    const where = computerWhere(query, {
+        manager,
+        userId: user.id,
+        orgId: shelf.orgId,
+        sharedIds,
+        groupIds
+    });
     const after = query.cursor ? decodeCursor(query.cursor, query.sort, query.direction) : null;
-    if (after) where.AND = [...((where.AND as unknown[] | undefined) ?? []), keysetAfter(query.sort, query.direction, after)];
+    if (after)
+        where.AND = [
+            ...((where.AND as unknown[] | undefined) ?? []),
+            keysetAfter(query.sort, query.direction, after)
+        ];
     const rows = (await prisma.remoteComputer.findMany({
         where,
         select: CARD_FIELDS,
@@ -216,10 +267,17 @@ export async function listComputers(user: SessionUser, asked: ComputerQuery = co
     } as Parameters<typeof prisma.remoteComputer.findMany>[0])) as unknown as CardRow[];
     const page = rows.slice(0, LIST_PAGE);
     const last = page.at(-1);
-    const next = rows.length > LIST_PAGE && last ? encodeCursor(query.sort, query.direction, cursorValues(query.sort, last)) : null;
+    const next =
+        rows.length > LIST_PAGE && last
+            ? encodeCursor(query.sort, query.direction, cursorValues(query.sort, last))
+            : null;
     const ids = page.map((row) => row.id);
     const [routes, saved] = await Promise.all([routesFor(user.id, ids), savedFor(user.id, ids)]);
-    return { computers: page.map((row) => card(row, manager, routes.get(row.id), saved.has(row.id))), manager, next };
+    return {
+        computers: page.map((row) => card(row, manager, routes.get(row.id), saved.has(row.id))),
+        manager,
+        next
+    };
 }
 
 /** Whether this person may open this computer right now. */
@@ -239,8 +297,10 @@ export async function computerSettings(user: SessionUser, id: string): Promise<C
     await assertManages(user, id);
     const row = await prisma.remoteComputer.findUnique({ where: { id }, select: SETTINGS_FIELDS });
     if (!row) throw new RemoteRefusal("errors.notFound");
+    const route = (await routesFor(user.id, [id])).get(id);
     return {
-        ...card(row),
+        ...card(row, true, route),
+        ownPathId: route?.path.id ?? null,
         host: row.host,
         port: row.port,
         domain: row.domain,
@@ -257,25 +317,46 @@ export async function computerSettings(user: SessionUser, id: string): Promise<C
  * is kept where it belongs (their own way, or the computer's) for the list.
  * Null when the gateway could not be asked.
  */
-export async function checkReach(user: SessionUser, computerId: string): Promise<{ reach: ReachState | null; checkedAt: string }> {
+export async function checkReach(
+    user: SessionUser,
+    computerId: string
+): Promise<{ reach: ReachState | null; checkedAt: string }> {
     if (!(await mayConnect(user, computerId))) throw new RemoteRefusal("errors.notFound");
-    const row = await prisma.remoteComputer.findUnique({ where: { id: computerId }, select: { id: true, protocol: true, host: true, port: true, pathId: true } });
+    const row = await prisma.remoteComputer.findUnique({
+        where: { id: computerId },
+        select: { id: true, protocol: true, host: true, port: true, pathId: true }
+    });
     if (!row) throw new RemoteRefusal("errors.notFound");
     if (row.protocol === "ssh") return { reach: null, checkedAt: new Date().toISOString() };
     const { path, own } = await networks.travelFor(user, row);
-    const answer = await host.remoteDesktopsHost.probeRemoteDesktop({ host: row.host, port: row.port }, path);
+    const answer = await host.remoteDesktopsHost.probeRemoteDesktop(
+        { host: row.host, port: row.port },
+        path
+    );
     const now = new Date();
     const reach = networks.readReach(answer?.reason);
     if (reach) {
         const data = { reachState: reach, reachCheckedAt: now };
-        if (own) await prisma.remoteComputerRoute.updateMany({ where: { userId: user.id, computerId }, data });
-        else await prisma.remoteComputer.updateMany({ where: { id: computerId, pathId: row.pathId }, data });
+        if (own)
+            await prisma.remoteComputerRoute.updateMany({
+                where: { userId: user.id, computerId },
+                data
+            });
+        else
+            await prisma.remoteComputer.updateMany({
+                where: { id: computerId, pathId: row.pathId },
+                data
+            });
     }
     return { reach, checkedAt: now.toISOString() };
 }
 
 /** Add or change a computer. The password is sealed; empty keeps the saved one. */
-export async function saveComputer(user: SessionUser, input: ComputerInput, opened?: Shelf): Promise<ComputerCard> {
+export async function saveComputer(
+    user: SessionUser,
+    input: ComputerInput,
+    opened?: Shelf
+): Promise<ComputerCard> {
     if (input.id) await assertManages(user, input.id);
     // A new computer belongs to the shelf it was added on, for good.
     const shelf = input.id ? null : (opened ?? (await currentShelf(user)));
@@ -292,24 +373,54 @@ export async function saveComputer(user: SessionUser, input: ComputerInput, open
         pathId: input.pathId ?? null
     };
     await networks.assertComputerPath(user, fields.pathId);
-    const sealed = input.password.length > 0 ? await host.remoteDesktopsHost.sealRemoteSecret(input.password) : null;
+    const sealed =
+        input.password.length > 0
+            ? await host.remoteDesktopsHost.sealRemoteSecret(input.password)
+            : null;
     const secret = sealed
-        ? { encryptedSecret: Buffer.from(sealed.encryptedSecret), secretNonce: Buffer.from(sealed.secretNonce), secretKeyId: sealed.secretKeyId }
+        ? {
+              encryptedSecret: Buffer.from(sealed.encryptedSecret),
+              secretNonce: Buffer.from(sealed.secretNonce),
+              secretKeyId: sealed.secretKeyId
+          }
         : input.forgetPassword || input.protocol === "ssh"
           ? { encryptedSecret: null, secretNonce: null, secretKeyId: null }
           : {};
     if (input.id) {
-        const exists = await prisma.remoteComputer.findUnique({ where: { id: input.id }, select: { id: true, host: true, port: true, pathId: true } });
+        const exists = await prisma.remoteComputer.findUnique({
+            where: { id: input.id },
+            select: { id: true, host: true, port: true, pathId: true }
+        });
         if (!exists) throw new RemoteRefusal("errors.notFound");
         // A different address or way in: the last check no longer stands.
-        const moved = exists.host !== fields.host || exists.port !== fields.port || exists.pathId !== fields.pathId;
+        const moved =
+            exists.host !== fields.host ||
+            exists.port !== fields.port ||
+            exists.pathId !== fields.pathId;
         const reset = moved ? { reachState: null, reachCheckedAt: null } : {};
-        const row = await prisma.remoteComputer.update({ where: { id: input.id }, data: { ...fields, ...secret, ...reset }, select: CARD_FIELDS });
-        await host.auditService.recordAudit({ actorId: user.id, action: "remote-desktops.computer.update", targetType: "RemoteComputer", targetId: row.id });
-        return card(row);
+        const row = await prisma.remoteComputer.update({
+            where: { id: input.id },
+            data: { ...fields, ...secret, ...reset },
+            select: CARD_FIELDS
+        });
+        await host.auditService.recordAudit({
+            actorId: user.id,
+            action: "remote-desktops.computer.update",
+            targetType: "RemoteComputer",
+            targetId: row.id
+        });
+        return card(row, true, (await routesFor(user.id, [row.id])).get(row.id));
     }
-    const row = await prisma.remoteComputer.create({ data: { ...fields, ...secret, createdById: user.id, orgId: shelf?.orgId ?? null }, select: CARD_FIELDS });
-    await host.auditService.recordAudit({ actorId: user.id, action: "remote-desktops.computer.create", targetType: "RemoteComputer", targetId: row.id });
+    const row = await prisma.remoteComputer.create({
+        data: { ...fields, ...secret, createdById: user.id, orgId: shelf?.orgId ?? null },
+        select: CARD_FIELDS
+    });
+    await host.auditService.recordAudit({
+        actorId: user.id,
+        action: "remote-desktops.computer.create",
+        targetType: "RemoteComputer",
+        targetId: row.id
+    });
     return card(row);
 }
 
@@ -325,7 +436,10 @@ export async function existingKeys(
     const hosts = [...new Set(candidates.map((one) => one.host))].filter((one) => one.length > 0);
     if (hosts.length === 0) return new Set();
     // The open shelf's computers only: the same address in another workspace is not a duplicate here.
-    const rows = await prisma.remoteComputer.findMany({ where: { orgId, host: { in: hosts } }, select: { host: true, port: true, username: true } });
+    const rows = await prisma.remoteComputer.findMany({
+        where: { orgId, host: { in: hosts } },
+        select: { host: true, port: true, username: true }
+    });
     const wanted = new Set(candidates.map(computerKey));
     return new Set(rows.map(computerKey).filter((key) => wanted.has(key)));
 }
@@ -376,13 +490,21 @@ export async function removeComputer(user: SessionUser, id: string): Promise<voi
     });
     if (!removed) throw new RemoteRefusal("errors.notFound");
     await host.accessGrants.dropGrantsFor(COMPUTER_SUBJECT, id);
-    await host.auditService.recordAudit({ actorId: user.id, action: "remote-desktops.computer.delete", targetType: "RemoteComputer", targetId: id });
+    await host.auditService.recordAudit({
+        actorId: user.id,
+        action: "remote-desktops.computer.delete",
+        targetType: "RemoteComputer",
+        targetId: id
+    });
 }
 
 /** Remove several computers (a selection). One the caller does not manage, or that is gone, stops all of them up front. */
 export async function removeComputers(user: SessionUser, ids: readonly string[]): Promise<number> {
     const unique = [...new Set(ids)];
-    const rows = await prisma.remoteComputer.findMany({ where: { id: { in: unique } }, select: { id: true, orgId: true } });
+    const rows = await prisma.remoteComputer.findMany({
+        where: { id: { in: unique } },
+        select: { id: true, orgId: true }
+    });
     if (rows.length !== unique.length) throw new RemoteRefusal("errors.notFound");
     for (const orgId of new Set(rows.map((row) => row.orgId))) {
         if (!(await managesIn(user, orgId))) throw new RemoteRefusal("errors.notFound");
@@ -397,7 +519,34 @@ export async function removeComputers(user: SessionUser, ids: readonly string[])
  * for the session it starts (the client signs in from there); nothing is
  * written to the page's storage.
  */
-export async function startSession(user: SessionUser, computerId: string, options: { ask?: boolean } = {}): Promise<SessionStart> {
+/** The connector states that mean a session through it cannot start. */
+const CONNECTOR_DOWN = new Set([
+    "off",
+    "stopped",
+    "needs-login",
+    "needs-approval",
+    "limited",
+    "update"
+]);
+
+/** Whether a tailnet path's connector is down, by a reading that says so twice. */
+async function connectorPlainlyDown(path: {
+    readonly id: string;
+    readonly config: unknown;
+}): Promise<boolean> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const { state } = await host.remoteDesktopsHost.tailnetPathStatus(path, false);
+        if (!CONNECTOR_DOWN.has(state)) return false;
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 750));
+    }
+    return true;
+}
+
+export async function startSession(
+    user: SessionUser,
+    computerId: string,
+    options: { ask?: boolean } = {}
+): Promise<SessionStart> {
     if (!(await mayConnect(user, computerId))) {
         // A share taken back takes this person's saved sign-in for it with it.
         await prisma.remoteSavedLogin.deleteMany({ where: { userId: user.id, computerId } });
@@ -411,21 +560,33 @@ export async function startSession(user: SessionUser, computerId: string, option
     // The way in is settled before anything is logged: a path this person may
     // not travel, or one that cannot carry a session here, is said in words.
     const { path } = row.protocol === "ssh" ? { path: null } : await networks.travelFor(user, row);
-    if (path && !PATH_KIND_AVAILABLE[path.kind as PathKind]) throw new RemoteRefusal("errors.kindUnavailable");
-    // A tailnet path whose connector is not signed in would only time out; said now instead.
-    if (path?.kind === "tailscale" && (await host.remoteDesktopsHost.tailnetPathStatus(path, false)).state !== "connected") {
+    if (path && !PATH_KIND_AVAILABLE[path.kind as PathKind])
+        throw new RemoteRefusal("errors.kindUnavailable");
+    // A tailnet path whose connector is plainly down would only time out; said now
+    // instead. Only a reading that says so refuses: "starting" is also what an
+    // unreadable status reads as (a slow or cut-off answer from the connector),
+    // and refusing on that turned a connected network into a refusal. Read twice
+    // before concluding, since a connector answers late while it is busy.
+    if (path?.kind === "tailscale" && (await connectorPlainlyDown(path))) {
         throw new RemoteRefusal("reach.connectorDown");
     }
     // RDP signs in with a user name and a password; a saved user name alone (an
     // imported .rdp file never brings its password) fills the form, it does not
     // skip it.
-    const shared = row.encryptedSecret !== null && (row.protocol !== "rdp" || row.username.length > 0);
+    const shared =
+        row.encryptedSecret !== null && (row.protocol !== "rdp" || row.username.length > 0);
     const own =
         shared || row.protocol === "ssh" || options.ask
             ? null
             : await prisma.remoteSavedLogin.findUnique({
                   where: { computerId_userId: { computerId: row.id, userId: user.id } },
-                  select: { id: true, username: true, encryptedSecret: true, secretNonce: true, secretKeyId: true }
+                  select: {
+                      id: true,
+                      username: true,
+                      encryptedSecret: true,
+                      secretNonce: true,
+                      secretKeyId: true
+                  }
               });
     // A saved sign-in whose key is gone opens as nothing: the person is asked again.
     const ownPassword = own ? await host.remoteDesktopsHost.openRemoteSecret(own) : null;
@@ -446,9 +607,17 @@ export async function startSession(user: SessionUser, computerId: string, option
         select: { id: true }
     });
     if (own && signIn === "saved") {
-        await prisma.remoteSavedLogin.update({ where: { id: own.id }, data: { lastUsedAt: now }, select: { id: true } });
+        await prisma.remoteSavedLogin.update({
+            where: { id: own.id },
+            data: { lastUsedAt: now },
+            select: { id: true }
+        });
     }
-    await prisma.remoteComputer.update({ where: { id: row.id }, data: { lastUsedAt: now }, select: { id: true } });
+    await prisma.remoteComputer.update({
+        where: { id: row.id },
+        data: { lastUsedAt: now },
+        select: { id: true }
+    });
     await host.auditService.recordAudit({
         actorId: user.id,
         action: "remote-desktops.connect",
@@ -473,7 +642,9 @@ export async function startSession(user: SessionUser, computerId: string, option
     // The browser's RDP and VNC clients run the sign-in themselves (CredSSP
     // happens in the page; the gateway only carries it), so the password goes to
     // this session's client and nowhere else: no other answer ever holds it.
-    const password = shared ? ((await host.remoteDesktopsHost.openRemoteSecret(row)) ?? "") : (ownPassword ?? "");
+    const password = shared
+        ? ((await host.remoteDesktopsHost.openRemoteSecret(row)) ?? "")
+        : (ownPassword ?? "");
     const savedLogin = signIn === "saved" && own ? own.username : null;
     return {
         kind: "desktop",
@@ -495,11 +666,18 @@ export async function startSession(user: SessionUser, computerId: string, option
  * replaces the one they had. The screen sends it once the computer accepted
  * it, so a mistyped password is never what gets remembered.
  */
-export async function saveLogin(user: SessionUser, input: SavedLoginInput): Promise<{ username: string }> {
+export async function saveLogin(
+    user: SessionUser,
+    input: SavedLoginInput
+): Promise<{ username: string }> {
     if (!(await mayConnect(user, input.id))) throw new RemoteRefusal("errors.notFound");
-    const row = await prisma.remoteComputer.findUnique({ where: { id: input.id }, select: { id: true, name: true, protocol: true, orgId: true } });
+    const row = await prisma.remoteComputer.findUnique({
+        where: { id: input.id },
+        select: { id: true, name: true, protocol: true, orgId: true }
+    });
     if (!row || row.protocol === "ssh") throw new RemoteRefusal("errors.notFound");
-    if (row.protocol === "rdp" && input.username.length === 0) throw new RemoteRefusal("errors.checkInput");
+    if (row.protocol === "rdp" && input.username.length === 0)
+        throw new RemoteRefusal("errors.checkInput");
     const sealed = await host.remoteDesktopsHost.sealRemoteSecret(input.password);
     const secret = {
         encryptedSecret: Buffer.from(sealed.encryptedSecret),
@@ -520,9 +698,14 @@ export async function saveLogin(user: SessionUser, input: SavedLoginInput): Prom
 
 /** Drop this person's own saved sign-in for a computer; nobody else's. */
 export async function forgetLogin(user: SessionUser, computerId: string): Promise<void> {
-    const gone = await prisma.remoteSavedLogin.deleteMany({ where: { userId: user.id, computerId } });
+    const gone = await prisma.remoteSavedLogin.deleteMany({
+        where: { userId: user.id, computerId }
+    });
     if (gone.count === 0) return;
-    const row = await prisma.remoteComputer.findUnique({ where: { id: computerId }, select: { id: true, name: true, protocol: true, orgId: true } });
+    const row = await prisma.remoteComputer.findUnique({
+        where: { id: computerId },
+        select: { id: true, name: true, protocol: true, orgId: true }
+    });
     if (row) await logLoginEvent(user, row, "loginForgotten");
 }
 
@@ -541,20 +724,35 @@ const SETTLE_WINDOW_MS = 10 * 60_000;
  * mesh VPN (Tailscale, NetBird, ZeroTier), that silence means this server is not
  * on the network, so the screen offers a way in instead of "switched off".
  */
-async function meshSilence(user: SessionUser, computerId: string, seen: SessionReason): Promise<SessionReason> {
+async function meshSilence(
+    user: SessionUser,
+    computerId: string,
+    seen: SessionReason
+): Promise<SessionReason> {
     if (seen !== "noAnswer") return seen;
     const [computer, route] = await Promise.all([
         prisma.remoteComputer.findUnique({ where: { id: computerId }, select: { host: true } }),
-        prisma.remoteComputerRoute.findUnique({ where: { userId_computerId: { userId: user.id, computerId } }, select: { pathId: true } })
+        prisma.remoteComputerRoute.findUnique({
+            where: { userId_computerId: { userId: user.id, computerId } },
+            select: { pathId: true }
+        })
     ]);
     // Through a network path of their own, silence is the computer itself being off.
     if (route?.pathId) return seen;
     return computer && meshAddress(computer.host) ? "privateNetwork" : seen;
 }
 
-export async function settleSession(user: SessionUser, computerId: string, seen: SessionReason): Promise<SessionReason> {
+export async function settleSession(
+    user: SessionUser,
+    computerId: string,
+    seen: SessionReason
+): Promise<SessionReason> {
     const last = await prisma.remoteDesktopSession.findFirst({
-        where: { computerId, userId: user.id, requestedAt: { gte: new Date(Date.now() - SETTLE_WINDOW_MS) } },
+        where: {
+            computerId,
+            userId: user.id,
+            requestedAt: { gte: new Date(Date.now() - SETTLE_WINDOW_MS) }
+        },
         orderBy: { requestedAt: "desc" },
         select: { id: true, reason: true, endedAt: true, outcome: true }
     });
@@ -562,10 +760,12 @@ export async function settleSession(user: SessionUser, computerId: string, seen:
     const gateway = isSessionReason(last.reason) ? last.reason : null;
     // A refused sign-in happens after the gateway saw the computer answer, so it
     // overrides an "ended"; a dial the gateway already explained keeps its reason.
-    const reason = seen === "credentials" ? seen : (await meshSilence(user, computerId, gateway ?? seen));
+    const reason =
+        seen === "credentials" ? seen : await meshSilence(user, computerId, gateway ?? seen);
     // A session that reached the desktop and then dropped stays Ended, with why;
     // only one that never got there is Failed.
-    const reached = seen !== "credentials" && (last.outcome === "connected" || last.outcome === "ended");
+    const reached =
+        seen !== "credentials" && (last.outcome === "connected" || last.outcome === "ended");
     const outcome = last.outcome === "unreachable" ? "unreachable" : reached ? "ended" : "failed";
     await prisma.remoteDesktopSession.updateMany({
         where: { id: last.id },
@@ -575,9 +775,15 @@ export async function settleSession(user: SessionUser, computerId: string, seen:
 }
 
 /** What a failure screen offers: this person's own path for the computer, and whether they may edit it. */
-export async function failureContext(user: SessionUser, computerId: string): Promise<{ ownPathId: string | null; manager: boolean }> {
+export async function failureContext(
+    user: SessionUser,
+    computerId: string
+): Promise<{ ownPathId: string | null; manager: boolean }> {
     const [route, orgId] = await Promise.all([
-        prisma.remoteComputerRoute.findUnique({ where: { userId_computerId: { userId: user.id, computerId } }, select: { pathId: true } }),
+        prisma.remoteComputerRoute.findUnique({
+            where: { userId_computerId: { userId: user.id, computerId } },
+            select: { pathId: true }
+        }),
         computerOrg(computerId)
     ]);
     const manager = orgId !== undefined && (await managesIn(user, orgId));
@@ -593,7 +799,11 @@ export async function failureContext(user: SessionUser, computerId: string): Pro
  */
 export async function closeStaleSessions(now = new Date()): Promise<number> {
     const started = await prisma.remoteDesktopSession.updateMany({
-        where: { outcome: "requested", endedAt: null, requestedAt: { lt: new Date(now.getTime() - STARTED_STALE_MS) } },
+        where: {
+            outcome: "requested",
+            endedAt: null,
+            requestedAt: { lt: new Date(now.getTime() - STARTED_STALE_MS) }
+        },
         data: { outcome: "failed", reason: "abandoned", endedAt: now }
     });
     const cutoff = new Date(now.getTime() - ALIVE_STALE_MS);
@@ -609,14 +819,21 @@ export async function closeStaleSessions(now = new Date()): Promise<number> {
     for (const row of silent) {
         await prisma.remoteDesktopSession.updateMany({
             where: { id: row.id, endedAt: null },
-            data: { outcome: "ended", reason: "lost", endedAt: row.lastSeenAt ?? row.connectedAt ?? now }
+            data: {
+                outcome: "ended",
+                reason: "lost",
+                endedAt: row.lastSeenAt ?? row.connectedAt ?? now
+            }
         });
     }
     return started.count + silent.length;
 }
 
 /** One page of the open shelf's connection log, newest first; for those who manage its computers. */
-export async function listSessions(user: SessionUser, cursor: string | null): Promise<{ rows: SessionRow[]; next: string | null }> {
+export async function listSessions(
+    user: SessionUser,
+    cursor: string | null
+): Promise<{ rows: SessionRow[]; next: string | null }> {
     const shelf = await currentShelf(user);
     if (!shelf.manager) throw new RemoteRefusal("errors.forbidden");
     if (!cursor) await closeStaleSessions();

@@ -10,11 +10,15 @@
 import "../popup/style.css";
 import jsQR from "jsqr";
 import { createRoot } from "react-dom/client";
+import { listenForTitles } from "@polaris/ui/title-tooltips";
 import { HOST_LIST_PREFIX } from "@polaris/core/host-list";
 import { useEffect, useRef, useState } from "react";
 import { importHosts } from "../popup/host-transfer";
 import { WordsProvider, useWords } from "../popup/words";
 import { ACCOUNT_LOCALE, currentLocale } from "@/lib/locale-store";
+
+// Polaris's own tooltip for every title, never the browser's box (styled in popup/style.css).
+listenForTitles(document, { className: "polaris-tooltip" });
 
 /** Frames are read at this width at most: enough for a QR held up to a camera,
  *  and a fraction of the work of a full-resolution frame. */

@@ -18,18 +18,20 @@ first thing to read afterwards and the evidence a later review needs
 
 ## Signals that start a playbook
 
-| Signal | Where it shows | Playbook |
-| --- | --- | --- |
-| "Your account was signed in to" from a place the owner does not recognize | Bell, email if enabled (`account.session.opened`) | 2 |
-| "A session was used by somebody else" (session bound to another browser or address) | Bell and email (`account.session.compromised`, critical) | 2 |
-| "A new device was added to your encrypted chats" the owner did not add | Bell (`notifySealedDeviceAdded`) | 1 or 2 |
-| "The security key of X has changed" on a chat, or "keyLogForeign" above sealed chats | Chat | 2 (for the owner's own key), 5 (for a log contradiction) |
-| "keyLogFailed" or "keyLogReset" above sealed chats with no planned master key change | Chat | 5 |
-| A device lost, stolen, sold or used by someone else | The owner | 1 |
-| Code integrity shows "changed" or "cannot verify" when it used to verify | Admin > Security, Code integrity; the extension | 5 |
-| A backup drive, database dump, `.env` file or server image leaves the operator's control | The operator | 3 and 4 |
-| A third-party credential (Git provider, DNS, mail relay, captcha) used from somewhere unknown | That provider's alert | 4 |
-| Unusual admin actions in the audit log | Admin > Activity | 3 |
+| Signal                                                                                                | Where it shows                                           | Playbook                                                                  |
+| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------- |
+| "Your account was signed in to" from a place the owner does not recognize                             | Bell, email if enabled (`account.session.opened`)        | 2                                                                         |
+| "A session was used by somebody else" (session bound to another browser or address)                   | Bell and email (`account.session.compromised`, critical) | 2                                                                         |
+| "A new device was added to your encrypted chats" the owner did not add                                | Bell (`notifySealedDeviceAdded`)                         | 1 or 2                                                                    |
+| "The security key of X has changed" on a chat, or "keyLogForeign" above sealed chats                  | Chat                                                     | 2 (for the owner's own key), 5 (for a log contradiction)                  |
+| "keyLogFailed" or "keyLogReset" above sealed chats with no planned master key change                  | Chat                                                     | 5                                                                         |
+| A device lost, stolen, sold or used by someone else                                                   | The owner                                                | 1                                                                         |
+| "A device you share was reported lost" (another account on the same browser or computer reported one) | Bell and email (`account.session.sharedDevice`)          | none owed - the session named is already ended; review Account > Sessions |
+| "A member reported a lost device"                                                                     | Bell and email (`org.member.deviceLost`)                 | 1 (organization review step)                                              |
+| Code integrity shows "changed" or "cannot verify" when it used to verify                              | Admin > Security, Code integrity; the extension          | 5                                                                         |
+| A backup drive, database dump, `.env` file or server image leaves the operator's control              | The operator                                             | 3 and 4                                                                   |
+| A third-party credential (Git provider, DNS, mail relay, captcha) used from somewhere unknown         | That provider's alert                                    | 4                                                                         |
+| Unusual admin actions in the audit log                                                                | Admin > Activity                                         | 3                                                                         |
 
 ## Playbook 1: a device is lost or compromised
 
@@ -49,6 +51,13 @@ now on is sealed to it.
    - takes every other encrypted-chat device of the account out of every
      conversation. This browser stays; the owner's other browsers rejoin when
      they next open a chat, and the account is notified.
+   - signs out, on that same browser or computer only, any other account that
+     is also signed in there, and tells each one it was signed out and why -
+     never by whom, and never its sessions anywhere else;
+   - tells the owners and administrators of every organization the reporter
+     belongs to or runs (at most once a day per organization), and lists the
+     reporter's organization API tokens, readable secrets and open share links
+     for review - never revoked, rotated or deleted by this press.
 2. **Owner**: Account > Security, **change the password**. Without this,
    whoever has the device and saw the password can sign back in.
 3. **Owner**: if the vault was open on it, change the passwords stored there,
@@ -108,13 +117,13 @@ actions in Admin > Activity.
 What an attacker holds, and what it is worth (detail in the audit,
 `docs/vulnerabilities/VULN-0059-*`):
 
-| Held | Worth |
-| --- | --- |
-| Session rows and remembered-browser passes | Sign-in as anyone, until ended |
-| API keys, device sign-ins, extension tokens | Nothing directly: stored as hashes |
-| Sealed chats, history keys, Drive keys, recovery-kit envelopes | Nothing without a lock secret |
+| Held                                                                       | Worth                                                                                              |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Session rows and remembered-browser passes                                 | Sign-in as anyone, until ended                                                                     |
+| API keys, device sign-ins, extension tokens                                | Nothing directly: stored as hashes                                                                 |
+| Sealed chats, history keys, Drive keys, recovery-kit envelopes             | Nothing without a lock secret                                                                      |
 | OPAQUE records and password envelopes, **plus** the master key from `.env` | Offline password guessing per account; a weak password opens that account's sealed chats and Drive |
-| Connector, OAuth, deploy and captcha secrets, **plus** the master key | Every third-party credential the server held |
+| Connector, OAuth, deploy and captcha secrets, **plus** the master key      | Every third-party credential the server held                                                       |
 
 Steps:
 
@@ -147,15 +156,15 @@ Steps:
 
 ## Playbook 4: one secret leaked
 
-| Secret | Step |
-| --- | --- |
-| A user's password | Owner: change it on Account > Security; then Playbook 2 if it was used |
-| A user's API key or device sign-in | Owner: Account > API keys or Account > Sessions, revoke it |
-| A webhook, deploy hook or telemetry key | Its page: rotate (the old one stops at once); update the sender |
-| A connected account's token | Admin > Integrations or Account > Connections: disconnect and connect again; revoke at the provider |
-| A captcha key | Admin > Security, captcha card: replace it; rotate at the provider |
-| A recovery kit | Owner: Account > Security, create a new kit (the old code opens nothing) |
-| The auth secret or master key | Playbook 3 (gap VULN-0059) |
+| Secret                                  | Step                                                                                                |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| A user's password                       | Owner: change it on Account > Security; then Playbook 2 if it was used                              |
+| A user's API key or device sign-in      | Owner: Account > API keys or Account > Sessions, revoke it                                          |
+| A webhook, deploy hook or telemetry key | Its page: rotate (the old one stops at once); update the sender                                     |
+| A connected account's token             | Admin > Integrations or Account > Connections: disconnect and connect again; revoke at the provider |
+| A captcha key                           | Admin > Security, captcha card: replace it; rotate at the provider                                  |
+| A recovery kit                          | Owner: Account > Security, create a new kit (the old code opens nothing)                            |
+| The auth secret or master key           | Playbook 3 (gap VULN-0059)                                                                          |
 
 ## Playbook 5: malicious or altered client code
 

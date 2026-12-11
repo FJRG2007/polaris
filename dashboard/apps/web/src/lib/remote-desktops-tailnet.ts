@@ -11,14 +11,16 @@
  * networks and nothing else:
  *
  * - a sealed one (`polaris-net-i...`), created `--internal` by the daemon, which
- *   only the dashboard - where the gateway runs - is attached to. That is where
- *   the gateway reaches the proxy, by the service's name;
+ *   only the dashboard and the desktop gateway are attached to (the daemon's
+ *   `sealed_joiners`). That is where either gateway reaches the proxy, by the
+ *   service's name;
  * - a names one (`polaris-net-p...`), which the daemon never attaches Polaris's
  *   own containers to, so the connector is alone on it. That is its way out to
  *   the coordination server and the relays.
  *
- * So the tailnet is reachable from the dashboard and from no other container on
- * the machine - never from the shared network every app joins. The same layout
+ * So the tailnet is reachable from the dashboard and the desktop gateway and from
+ * no other container on the machine - never from the shared network every app
+ * joins. The same layout
  * a restricted Code session uses for its egress proxy (`agents/session-container`).
  *
  * Signing in is an auth key saved with the path, or the login link the
@@ -35,11 +37,12 @@
 import { z } from "zod";
 import { getCapabilities } from "@polaris/config";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
-import { shortHash, type ComposeSpec } from "@polaris/deploy";
+import { shortHash, type ComposeSpec, type ComposePullPolicy } from "@polaris/deploy";
 import { parseStatus } from "@/lib/tailscale/tailscale-model";
 
 /** The same check the path form makes (`model/networks.ts`), kept beside the one place the value becomes an argument. */
-const LOGIN_SERVER = /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/-]*)?$/;
+const LOGIN_SERVER =
+    /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/-]*)?$/;
 
 const IMAGE = "tailscale/tailscale:stable";
 const STATE_VOLUME = "state";
@@ -55,7 +58,11 @@ export type TailnetSupport = "ready" | "limited" | "update";
  * `limited` with no daemon at all; `update` beside one too old to keep the
  * connector off the shared network. Pure over the capabilities.
  */
-export function tailnetSupportOf(capabilities: { deploy: boolean; privateNetworks: boolean; sealedNetworks?: boolean }): TailnetSupport {
+export function tailnetSupportOf(capabilities: {
+    deploy: boolean;
+    privateNetworks: boolean;
+    sealedNetworks?: boolean;
+}): TailnetSupport {
     if (!capabilities.deploy) return "limited";
     if (!capabilities.privateNetworks || !capabilities.sealedNetworks) return "update";
     return "ready";
@@ -66,7 +73,12 @@ export function tailnetSupport(): TailnetSupport {
 }
 
 /** The container, its project and its two networks, all derived from the path's id. Pure. */
-export function connectorNames(pathId: string): { project: string; service: string; sealed: string; egress: string } {
+export function connectorNames(pathId: string): {
+    project: string;
+    service: string;
+    sealed: string;
+    egress: string;
+} {
     const hash = shortHash(`remote-desktops-path:${pathId}`, 10);
     return {
         project: `polaris-rdnet-${hash}`,
@@ -102,10 +114,15 @@ export function connectorHostname(name: string): string {
  * pins what matters: no published port, userspace with no device or capability,
  * and on the two private networks only.
  */
-export function connectorSpec(pathId: string, settings: ConnectorSettings): ComposeSpec {
+export function connectorSpec(
+    pathId: string,
+    settings: ConnectorSettings,
+    pull: ComposePullPolicy = "always"
+): ComposeSpec {
     // Checked again here, where it becomes an argument: a stored value that
     // could split into a second flag never reaches `tailscale up`.
-    if (settings.loginServer !== null && !LOGIN_SERVER.test(settings.loginServer)) throw new Error("invalid control server address");
+    if (settings.loginServer !== null && !LOGIN_SERVER.test(settings.loginServer))
+        throw new Error("invalid control server address");
     const names = connectorNames(pathId);
     const up = ["--accept-routes"];
     if (settings.loginServer) up.push(`--login-server=${settings.loginServer}`);
@@ -126,7 +143,7 @@ export function connectorSpec(pathId: string, settings: ConnectorSettings): Comp
             {
                 name: names.service,
                 image: IMAGE,
-                pullPolicy: "always",
+                pullPolicy: pull,
                 env,
                 ports: [],
                 volumes: [{ source: STATE_VOLUME, target: STATE_DIR, kind: "volume" }],
@@ -143,7 +160,15 @@ export function connectorSpec(pathId: string, settings: ConnectorSettings): Comp
 }
 
 /** Where a connector stands, as the Networks screen says it. */
-export type ConnectorState = "off" | "starting" | "needs-login" | "needs-approval" | "connected" | "stopped" | "limited" | "update";
+export type ConnectorState =
+    | "off"
+    | "starting"
+    | "needs-login"
+    | "needs-approval"
+    | "connected"
+    | "stopped"
+    | "limited"
+    | "update";
 
 export interface ConnectorStatus {
     readonly state: ConnectorState;
@@ -152,10 +177,12 @@ export interface ConnectorStatus {
     /** Its machine name on the tailnet once connected. */
     readonly host: string | null;
     readonly tailnet: string | null;
-    readonly peers: number;
+    readonly peers: number | null;
 }
 
-const authUrlSchema = z.object({ BackendState: z.string().optional(), AuthURL: z.string().optional() }).passthrough();
+const authUrlSchema = z
+    .object({ BackendState: z.string().optional(), AuthURL: z.string().optional() })
+    .passthrough();
 
 /**
  * The login link in a status, for Tailscale's own servers or the path's control
@@ -197,21 +224,33 @@ export function connectorStateOf(raw: string, parsed: ConnectorState): Connector
         return parsed;
     }
     const status = authUrlSchema.safeParse(json);
-    return status.success && status.data.BackendState === "NeedsMachineAuth" ? "needs-approval" : parsed;
+    return status.success && status.data.BackendState === "NeedsMachineAuth"
+        ? "needs-approval"
+        : parsed;
 }
 
-/** Start (or restart with new settings) a path's connector. Idempotent. */
-export async function startConnector(pathId: string, settings: ConnectorSettings): Promise<void> {
+/**
+ * Start (or restart with new settings) a path's connector. Idempotent. `missing`
+ * keeps the image it already has, so one that is running is not recreated.
+ */
+export async function startConnector(
+    pathId: string,
+    settings: ConnectorSettings,
+    pull: ComposePullPolicy = "always"
+): Promise<void> {
     const ports = new HostdPorts();
     try {
-        await ports.composeUp(connectorSpec(pathId, settings));
+        await ports.composeUp(connectorSpec(pathId, settings, pull));
     } finally {
         await ports.dispose();
     }
 }
 
 /** Where a path's connector stands. Never throws: a daemon that cannot be asked reads as off. */
-export async function connectorStatus(pathId: string, loginServer: string | null): Promise<ConnectorStatus> {
+export async function connectorStatus(
+    pathId: string,
+    loginServer: string | null
+): Promise<ConnectorStatus> {
     const blank = { loginUrl: null, host: null, tailnet: null, peers: 0 };
     const support = tailnetSupport();
     if (support !== "ready") return { state: support, ...blank };
@@ -221,15 +260,21 @@ export async function connectorStatus(pathId: string, loginServer: string | null
         const state = await ports.containerState(service).catch(() => "gone" as const);
         if (state === "gone") return { state: "off", ...blank };
         if (state === "stopped") return { state: "stopped", ...blank };
-        const result = await ports.runIn(service, ["tailscale", "status", "--json"]).catch(() => ({ code: 1, output: "" }));
+        // Without the peer list: the host daemon caps a command's output at 16 KiB,
+        // and on a tailnet with many machines the full list ran past it, which cut
+        // the JSON and read a connected connector as still starting.
+        const result = await ports
+            .runIn(service, ["tailscale", "status", "--json", "--peers=false"])
+            .catch(() => ({ code: 1, output: "" }));
         const status = parseStatus(result.output);
         const reading = connectorStateOf(result.output, status.state);
         return {
             state: reading,
-            loginUrl: reading === "needs-login" ? connectorLoginUrl(result.output, loginServer) : null,
+            loginUrl:
+                reading === "needs-login" ? connectorLoginUrl(result.output, loginServer) : null,
             host: status.host,
             tailnet: status.tailnet,
-            peers: status.peers
+            peers: null
         };
     } finally {
         await ports.dispose();

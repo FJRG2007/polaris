@@ -63,7 +63,8 @@
         },
         "keptOffline": "Saved on this device. Sends when Polaris is back.",
         "draftKeptOffline": "Draft saved on this device. Goes to Drafts when Polaris is back.",
-        "draftNotKept": "Polaris could not be reached and this device could not keep the draft."
+        "draftNotKept": "Polaris could not be reached and this device could not keep the draft.",
+        "dropToAttach": "Drop files to attach"
     },
     "offline": {
         "title": "Kept on this device",

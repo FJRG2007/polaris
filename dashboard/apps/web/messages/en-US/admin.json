@@ -3642,6 +3642,15 @@
             },
             "next": "Next, review the audit log for what happened before this, and rotate any webhook, deploy hook or connection secret the server held.",
             "close": "Close"
+        },
+        "lower": {
+            "risk": {
+                "title": "Lower the instance's security?",
+                "description": "This turns off or weakens a protection every account relies on. You stay responsible for the instance's security while it is lowered.",
+                "accept": "I accept the risk",
+                "keep": "Keep it",
+                "confirm": "Lower it"
+            }
         }
     },
     "uploads": {
@@ -4436,6 +4445,16 @@
             "previewFailed": "The preview could not start. Try again in a moment.",
             "dayOutOfMonth": "That month does not have that many days.",
             "overlaps": "These dates share days with {season}. Move one so they do not overlap."
+        },
+        "autoUpdate": {
+            "risk": {
+                "title": "Turn off automatic updates?",
+                "description": "Fixes, security fixes included, will wait until someone presses Update. You become responsible for keeping this instance up to date.",
+                "accept": "I accept the risk",
+                "keep": "Keep them on",
+                "confirm": "Turn them off"
+            },
+            "riskNotAccepted": "Accept the risk before turning automatic updates off."
         }
     },
     "storage": {
@@ -4768,5 +4787,10 @@
         "errors": {
             "notSaved": "The setting could not be saved. Try again."
         }
+    },
+    "responsibility": {
+        "title": "You are responsible for this instance",
+        "body": "Polaris ships with automatic updates and strong defaults, such as two-step sign-in for everyone, and needs nothing from you if you leave them as they are. Polaris keeps fixing vulnerabilities as they are found.",
+        "lowering": "Lowering a default - turning off two-step sign-in or updates, or staying on an old version - raises the risk. That risk is yours as the administrator, under this instance's terms."
     }
 }

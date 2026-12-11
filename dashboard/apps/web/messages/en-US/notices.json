@@ -646,5 +646,13 @@
         "title": "Security notice from your administrator",
         "body": "This server may have been accessed by someone else. Review your sign-ins, change your password, and sign in again where you were signed out.",
         "link": "Review your security"
+    },
+    "sharedDeviceLost": {
+        "title": "Signed out on a device you share",
+        "body": "Someone who also signs in on that device reported it lost. {count, plural, one {Your session there was ended} other {Your # sessions there were ended}}. Your other devices are unaffected."
+    },
+    "memberDeviceLost": {
+        "title": "A member of {org} reported a lost device",
+        "body": "{member} reported a device lost. Review the keys and secrets they can reach."
     }
 }

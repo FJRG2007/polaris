@@ -355,10 +355,7 @@ export function PolarThreads({
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
                     {t("page.title")}
                 </span>
-                <IconButton
-                    label={t("history.search")}
-                    onClick={() => setSearching(true)}
-                >
+                <IconButton label={t("history.search")} onClick={() => setSearching(true)}>
                     <Search className="size-4" />
                 </IconButton>
                 <IconButton label={hide.label} onClick={hide.onClick}>
@@ -730,7 +727,9 @@ function CodeList({
     const box = useRef<HTMLDivElement>(null);
     const { rows, more, loadingMore, loadMore } = code.history;
     const shown = rows === null ? [] : filterCodeRows(rows, query);
-    const groups = polarShared.groupThreads(shown.map((row) => ({ ...row, updatedAt: row.createdAt })));
+    const groups = polarShared.groupThreads(
+        shown.map((row) => ({ ...row, updatedAt: row.createdAt }))
+    );
     /** The sessions as the list draws them, top to bottom: what a stretch and
      *  the arrows walk. */
     const orderKey = groups.flatMap((group) => group.rows.map((row) => row.id)).join(",");
@@ -808,7 +807,7 @@ function CodeList({
                         href="/polar/sessions"
                         prefetch={false}
                         title={t("sessionLifecycle.sessions.linkHint")}
-                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
                     >
                         <ListFilter className="size-3.5" aria-hidden />
                         {t("sessionLifecycle.sessions.short")}
@@ -818,14 +817,14 @@ function CodeList({
                         prefetch={false}
                         aria-label={t("sessionLifecycle.scheduled.title")}
                         title={t("sessionLifecycle.scheduled.title")}
-                        className="flex shrink-0 items-center rounded text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex shrink-0 items-center rounded text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
                     >
                         <CalendarClock className="size-3.5" aria-hidden />
                     </Link>
                     <Link
                         href="/polar/board"
                         prefetch={false}
-                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
                     >
                         <LayoutGrid className="size-3.5" aria-hidden />
                         {t("history.openBoard")}
@@ -850,8 +849,12 @@ function CodeList({
                             type="button"
                             onClick={() => setDeletingChosen(true)}
                             disabled={removable.length === 0}
-                            aria-label={removable.length === 0 ? t("code.deleteLive") : t("history.delete")}
-                            title={removable.length === 0 ? t("code.deleteLive") : t("history.delete")}
+                            aria-label={
+                                removable.length === 0 ? t("code.deleteLive") : t("history.delete")
+                            }
+                            title={
+                                removable.length === 0 ? t("code.deleteLive") : t("history.delete")
+                            }
                             className={cn(BAR_ACTION, "disabled:opacity-50")}
                         >
                             <Trash2 className="size-4" />
@@ -2089,7 +2092,10 @@ function SearchDialog({
                                     >
                                         <span className="min-w-0 truncate">{row.title}</span>
                                         {row.archivedAt && !archived ? (
-                                            <span className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1.5 text-xs text-muted-foreground" title={t("history.archivedBadge")}>
+                                            <span
+                                                className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1.5 text-xs text-muted-foreground"
+                                                title={t("history.archivedBadge")}
+                                            >
                                                 {t("history.archivedBadge")}
                                             </span>
                                         ) : null}
@@ -2106,7 +2112,9 @@ function SearchDialog({
                             ))}
                         </ul>
                     )}
-                    {codeSearch && !archived && words ? <CodeSearchResults words={words} onOpen={onClose} /> : null}
+                    {codeSearch && !archived && words ? (
+                        <CodeSearchResults words={words} onOpen={onClose} />
+                    ) : null}
                     {more ? (
                         <button
                             type="button"
@@ -2146,9 +2154,13 @@ function CodeSearchResults({ words, onOpen }: { words: string; onOpen: () => voi
         const controller = new AbortController();
         const timer = window.setTimeout(() => {
             setFailed(false);
-            fetch(`/api/polar/code/search?q=${encodeURIComponent(words)}`, { signal: controller.signal })
+            fetch(`/api/polar/code/search?q=${encodeURIComponent(words)}`, {
+                signal: controller.signal
+            })
                 .then((response) => (response.ok ? response.json() : Promise.reject()))
-                .then((data: { value?: { results?: SessionSearchHit[] } }) => setHits(data.value?.results ?? []))
+                .then((data: { value?: { results?: SessionSearchHit[] } }) =>
+                    setHits(data.value?.results ?? [])
+                )
                 .catch(() => {
                     if (!controller.signal.aborted) setFailed(true);
                 });
@@ -2162,7 +2174,9 @@ function CodeSearchResults({ words, onOpen }: { words: string; onOpen: () => voi
     if (!failed && (hits === null || hits.length === 0)) return null;
     return (
         <section className="mt-2" aria-label={t("history.codeSessions")}>
-            <h3 className="px-2 py-1 text-xs font-medium text-muted-foreground">{t("history.codeSessions")}</h3>
+            <h3 className="px-2 py-1 text-xs font-medium text-muted-foreground">
+                {t("history.codeSessions")}
+            </h3>
             {failed ? (
                 <p className="px-2 py-1.5 text-sm text-danger">{t("history.searchFailed")}</p>
             ) : (
@@ -2178,7 +2192,10 @@ function CodeSearchResults({ words, onOpen }: { words: string; onOpen: () => voi
                             >
                                 <span className="min-w-0 truncate">{hit.title}</span>
                                 {hit.repoFullName ? (
-                                    <span className="min-w-0 shrink truncate text-xs text-muted-foreground" title={hit.repoFullName}>
+                                    <span
+                                        className="min-w-0 shrink truncate text-xs text-muted-foreground"
+                                        title={hit.repoFullName}
+                                    >
                                         {hit.repoFullName}
                                     </span>
                                 ) : null}

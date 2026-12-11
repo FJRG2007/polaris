@@ -177,7 +177,7 @@ export function AttachmentSection({
                                         );
                                         onChanged();
                                     }}
-                                    className="absolute end-1 top-1 rounded bg-background/80 p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
+                                    className="tap-target absolute end-1 top-1 rounded bg-background/80 p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
                                 >
                                     <X className="size-3.5" />
                                 </button>
@@ -215,7 +215,7 @@ export function AttachmentSection({
                                         );
                                         onChanged();
                                     }}
-                                    className="rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
                                 >
                                     <Trash2 className="size-3.5" />
                                 </button>
@@ -313,7 +313,7 @@ export function CommitSection({
                                         );
                                         onChanged();
                                     }}
-                                    className="rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-opacity md:opacity-0 hover:text-danger md:group-hover:opacity-100"
                                 >
                                     <X className="size-3.5" />
                                 </button>
