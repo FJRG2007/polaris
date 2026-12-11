@@ -2271,6 +2271,17 @@ model SessionState {
     viewAsUserId String?  @db.Uuid
     viewAsRoleId String?  @db.Uuid
     viewAsAt     DateTime?
+    // Which physical browser or computer this session lives in, so a device
+    // reported lost on one account also reaches the other accounts signed in on
+    // it - and nothing anywhere else. browserMark is an HMAC under the instance's
+    // auth secret of the random HttpOnly cookie the browser holds (one per
+    // browser profile and host, shared by every account in it); machineMark is
+    // the same HMAC of the raw id Polaris Desktop claims. Neither is the value
+    // itself, so the database alone links no two accounts to a person. Null on a
+    // session not seen since they were recorded, which the lost-device screen
+    // says it cannot reach.
+    browserMark  String?
+    machineMark  String?
     createdAt  DateTime  @default(now())
 
     session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -2283,6 +2294,9 @@ model SessionState {
     // The other half of the same question: a session that moved to the address
     // is recorded here rather than on the session row.
     @@index([ip])
+    // A lost device reaching the other accounts signed in on it.
+    @@index([browserMark])
+    @@index([machineMark])
 }
 
 // Why Polaris ended a session, for the browser that held it. The refusal can land
