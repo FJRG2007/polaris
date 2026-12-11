@@ -51,6 +51,7 @@ import {
     setOrgMemberRoleAction
 } from "@/app/(app)/account/organizations/actions";
 import { writeClipboardText } from "@polaris/ui/clipboard";
+import { OutsideCollaborators, type OutsideCollaboratorRow } from "@/components/access/outside-collaborators";
 
 export interface RoleOption {
     readonly slug: string;
@@ -73,7 +74,8 @@ export function PeopleView({
     currentUserId,
     canManage,
     canInviteNewPeople,
-    memberLimit
+    memberLimit,
+    outside = []
 }: {
     orgId: string;
     orgSlug: string;
@@ -90,6 +92,9 @@ export function PeopleView({
     canManage: boolean;
     canInviteNewPeople: boolean;
     memberLimit: number;
+    /** People off the roster holding one of the organization's things; only
+     *  for whoever runs the roster. */
+    outside?: readonly OutsideCollaboratorRow[];
 }) {
     const t = useTranslations("accountOrgs");
     const router = useRouter();
@@ -477,6 +482,7 @@ export function PeopleView({
                         onRun={run}
                     />
                 )}
+                {canManage && <OutsideCollaborators people={outside} />}
                 {confirmElement}
             </div>
         </PlainNames>

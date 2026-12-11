@@ -284,11 +284,13 @@ export const ORG_SYSTEM_ROLES: Readonly<
         description: "Sees the organization and reaches whatever their teams reach.",
         permissions: ["org.read"]
     },
-    // Least privilege as a starting point. Somebody holding this is on the
-    // roster for whoever runs it and reaches exactly what is granted to them -
-    // a team, a project, a space - and nothing because of where they belong.
+    // The organization's guest role: least privilege as a starting point.
+    // Somebody holding this is on the roster for whoever runs it and reaches
+    // exactly what is granted to them - a team, a project, a space, one machine -
+    // and nothing because of where they belong. The slug stays `restricted` so
+    // every membership that already names it keeps exactly what it had.
     restricted: {
-        name: "Restricted",
+        name: "Guest",
         description:
             "Reaches only what is granted to them. Does not see the roster, the files or internal work.",
         permissions: [],
