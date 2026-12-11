@@ -14,7 +14,7 @@
  */
 
 import { useCallback } from "react";
-import { Button, cn, settingType } from "@polaris/ui";
+import { Button, Skeleton, cn, settingType } from "@polaris/ui";
 import { SettingsCard } from "../project-settings";
 import { COLLECT_TICK_MS } from "@/lib/metrics-shared";
 import { useLiveRead } from "@/components/use-live-resource";
@@ -70,8 +70,10 @@ export function UsageSection({ projectId }: { projectId: string }) {
                 description={t("usage.totalsHint")}
             >
                 {loading ? (
-                    <div className="flex justify-center py-6 text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
+                    <div aria-hidden className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        {Array.from({ length: 4 }, (_, index) => (
+                            <Skeleton key={index} className="h-20" />
+                        ))}
                     </div>
                 ) : (
                     <>

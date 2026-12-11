@@ -30,6 +30,7 @@
  * redeploying - is simply not offered.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { EnvVarView } from "@/lib/env-var-service";
 import type { VariableLink } from "@/lib/deploy/variable-links";
@@ -641,9 +642,7 @@ export function VariablesEditor({
             )}
 
             {rows === null ? (
-                <div className="flex justify-center py-6 text-muted-foreground">
-                    <Loader2 className="size-5 animate-spin" />
-                </div>
+                <RowSkeletons count={3} />
             ) : rows.length === 0 && draft.added.length === 0 ? (
                 <p className="py-4 text-center text-sm text-muted-foreground">
                     {canWrite ? t("variables.emptyWritable") : t("variables.empty")}

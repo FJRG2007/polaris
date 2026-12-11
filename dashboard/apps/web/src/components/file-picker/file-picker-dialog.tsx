@@ -15,6 +15,7 @@
  * copying it, not a round trip out to the browser and back.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import type { PickedFile } from "./picked-file";
 import { DropZone } from "@/components/drop-zone";
 import { moveFocus } from "./grid-keys";
@@ -44,7 +45,6 @@ import {
     Globe,
     HardDrive,
     Link2,
-    Loader2,
     Search,
     Upload,
     Users
@@ -472,12 +472,9 @@ export function FilePickerDialog({
                                         )}
                                     >
                                         {loading ? (
-                                            <li className="flex items-center justify-center py-8 text-muted-foreground">
-                                                <Loader2
-                                                    className="size-4 shrink-0 animate-spin"
-                                                    aria-hidden
-                                                />
-                                            </li>
+                                            <li aria-hidden>
+<RowSkeletons count={4} />
+</li>
                                         ) : shown.length === 0 ? (
                                             <li className="p-6">
                                                 <EmptyState
