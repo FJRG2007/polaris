@@ -48,19 +48,14 @@ function HuggingFaceUse({
 }) {
     const t = useTranslations("modelMarket");
     if (connected === null) return null;
+    const routerId = `huggingface/${model.modelId}`;
+    const ready = t("hf.ready", { id: routerId });
     return connected ? (
         <div className="flex min-w-0 items-center gap-2">
-            <p
-                className={cn(settingType.hint, "min-w-0 flex-1 truncate")}
-                title={`huggingface/${model.modelId}`}
-            >
-                {t("hf.ready", { id: `huggingface/${model.modelId}` })}
+            <p className={cn(settingType.hint, "min-w-0 flex-1 truncate")} title={ready}>
+                {ready}
             </p>
-            <CopyButton
-                value={`huggingface/${model.modelId}`}
-                label={model.name}
-                className="shrink-0"
-            />
+            <CopyButton value={routerId} label={model.name} className="shrink-0" />
         </div>
     ) : (
         <div>
@@ -148,7 +143,7 @@ export function ModelCard({
     const unknown = t("card.unknown");
     return (
         <Card className="h-full">
-            <CardBody className="space-y-2">
+            <CardBody className="flex h-full flex-col gap-2">
                 <div className="flex items-start gap-3">
                     <MakerLogo model={model} />
                     <div className="min-w-0 flex-1">
@@ -230,49 +225,56 @@ export function ModelCard({
                         })}
                     </p>
                 ) : null}
-                {model.use ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            size="sm"
-                            variant={model.added ? "secondary" : "primary"}
-                            aria-pressed={model.added}
-                            disabled={busy}
-                            onClick={() => onToggle(model)}
-                        >
-                            {model.added ? t("card.remove") : t("card.add")}
-                        </Button>
-                        {model.use.hasKey ? (
+                {/* The actions sit at the foot of the card, level with the cards beside it. */}
+                <div className="mt-auto flex flex-col gap-2 pt-1">
+                    {model.use ? (
+                        <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 size="sm"
-                                variant="secondary"
+                                variant={model.added ? "secondary" : "primary"}
+                                aria-pressed={model.added}
                                 disabled={busy}
-                                onClick={() => onUse(model)}
+                                onClick={() => onToggle(model)}
                             >
-                                {t("card.use")}
+                                {model.added ? t("card.remove") : t("card.add")}
                             </Button>
-                        ) : (
-                            <p className={cn(settingType.hint, "min-w-0 flex-[1_1_10rem]")}>
-                                {t("card.needsKey", { provider: model.use.providerName })}{" "}
-                                <Link
-                                    href={aiProvidersHref(true)}
-                                    className="text-foreground underline underline-offset-2"
+                            {model.use.hasKey ? (
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={busy}
+                                    onClick={() => onUse(model)}
                                 >
-                                    {t("card.addConnection")}
-                                </Link>
-                            </p>
-                        )}
-                    </div>
-                ) : onDownload && downloadable(model) ? null : (
-                    <p className={settingType.hint}>{t("card.noChat")}</p>
-                )}
-                {onDownload && downloadable(model) ? (
-                    <LocalUse model={model} installed={installed} onDownload={onDownload} />
-                ) : null}
-                {model.source === "huggingface" &&
-                model.kind === "text" &&
-                list(model.hosts).includes("hfrouter") ? (
-                    <HuggingFaceUse model={model} connected={hfConnected} onConnect={onConnectHf} />
-                ) : null}
+                                    {t("card.use")}
+                                </Button>
+                            ) : (
+                                <p className={cn(settingType.hint, "min-w-0 flex-[1_1_10rem]")}>
+                                    {t("card.needsKey", { provider: model.use.providerName })}{" "}
+                                    <Link
+                                        href={aiProvidersHref(true)}
+                                        className="text-foreground underline underline-offset-2"
+                                    >
+                                        {t("card.addConnection")}
+                                    </Link>
+                                </p>
+                            )}
+                        </div>
+                    ) : onDownload && downloadable(model) ? null : (
+                        <p className={settingType.hint}>{t("card.noChat")}</p>
+                    )}
+                    {onDownload && downloadable(model) ? (
+                        <LocalUse model={model} installed={installed} onDownload={onDownload} />
+                    ) : null}
+                    {model.source === "huggingface" &&
+                    model.kind === "text" &&
+                    list(model.hosts).includes("hfrouter") ? (
+                        <HuggingFaceUse
+                            model={model}
+                            connected={hfConnected}
+                            onConnect={onConnectHf}
+                        />
+                    ) : null}
+                </div>
             </CardBody>
         </Card>
     );

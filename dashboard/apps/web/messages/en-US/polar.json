@@ -3971,6 +3971,7 @@
         }
     },
     "sessionLifecycle": {
+        "backToPolar": "Back to Polar",
         "cancel": "Cancel",
         "save": "Save",
         "mode": {

@@ -14,6 +14,8 @@
         "web/src/lib/agents/key-transfer-actions.ts",
         "web/src/app/api/admin/polar-usage/route.ts",
         "web/src/components/polar/session-lifecycle/sessions-screen.tsx",
+        "web/src/components/polar/session-lifecycle/code-screen-header.tsx",
+        "web/src/components/polar/model-market-card.tsx",
         "web/src/components/polar/session-lifecycle/scheduled-screen.tsx",
         "web/src/components/polar/session-lifecycle/session-details.tsx",
         "web/src/components/polar/session-lifecycle/send-dialog.tsx",
