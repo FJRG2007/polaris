@@ -167,6 +167,18 @@
             "noUsername": "Sin nombre de usuario",
             "searching": "Buscando...",
             "noMatch": "No hay nadie que coincida. Escribe su correo completo para invitarle."
+        },
+        "outside": {
+            "title": "Colaboradores externos",
+            "hint": "Personas que no están en la organización pero tienen acceso a algo suyo.",
+            "open": "Abrir",
+            "revoke": "Quitar acceso",
+            "revokeLabel": "Quitar a {name} el acceso a {what}",
+            "revokeTitle": "¿Quitar el acceso a {what}?",
+            "revokeBody": "{name} deja de tener acceso al momento. Nada más cambia.",
+            "revoked": "Acceso quitado.",
+            "revokeFailed": "No se ha podido quitar el acceso. Inténtalo de nuevo.",
+            "unnamed": "Sin nombre"
         }
     },
     "teams": {
