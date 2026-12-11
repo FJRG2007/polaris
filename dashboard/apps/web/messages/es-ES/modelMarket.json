@@ -8,7 +8,7 @@
     "filter": {
         "title": "Filtros",
         "kind": "Tipo",
-        "host": "Corre en",
+        "host": "Alojado en",
         "speed": "Rapidez",
         "price": "Precio",
         "context": "Contexto",
@@ -22,7 +22,9 @@
         "remove": "Quitar filtro {name}",
         "clear": "Quitar todos",
         "show": "Ver resultados",
-        "sheetHint": "Acota la lista de modelos."
+        "sheetHint": "Acota la lista de modelos.",
+        "runsOn": "Ejecución",
+        "size": "Tamaño"
     },
     "kind": {
         "text": "Texto",
@@ -61,7 +63,14 @@
         "use": "Abrir en chat",
         "needsKey": "Necesita una clave de {provider}.",
         "addConnection": "Añadir una conexión",
-        "noChat": "Aún no disponible en el chat."
+        "noChat": "Aún no disponible en el chat.",
+        "download": "Descargar",
+        "downloaded": "Descargado",
+        "downloadHint": "Descárgalo para usarlo en el chat.",
+        "noRuntime": {
+            "embedding": "Los modelos de embeddings no se usan en el chat.",
+            "media": "Los modelos de voz e imagen necesitan un motor que Polaris aún no instala."
+        }
     },
     "empty": "Ningún modelo coincide con estos filtros.",
     "error": "No se pudo leer el catálogo. Vuelve a intentarlo.",
@@ -105,5 +114,134 @@
         "tokenInvalid": "Pega el token sin espacios.",
         "failed": "No se pudo guardar el token. Inténtalo de nuevo."
     },
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "runsOn": {
+        "computer": "Tu ordenador",
+        "server": "Un servidor",
+        "cloud": "Nube"
+    },
+    "size": {
+        "small": "Menos de 4B",
+        "medium": "De 4B a 15B",
+        "large": "De 15B a 40B",
+        "huge": "40B o más"
+    },
+    "hub": {
+        "title": "Más en Hugging Face",
+        "sort": "Ordenar",
+        "sorts": {
+            "downloads": "Más descargados",
+            "likes": "Más valorados",
+            "trending": "Tendencia",
+            "updated": "Actualizados"
+        },
+        "failed": "No se pudo buscar en Hugging Face. Inténtalo de nuevo.",
+        "empty": "Nada en Hugging Face coincide.",
+        "gated": "Limitado",
+        "stats": "{downloads} descargas, {likes} me gusta",
+        "uses": {
+            "vision": "Visión",
+            "tools": "Acciones",
+            "embedding": "Embeddings",
+            "reasoning": "Razonamiento",
+            "code": "Código"
+        },
+        "format": "Formato",
+        "mlx": "Los modelos MLX solo funcionan en Apple Silicon, en LM Studio en un Mac. Se pueden explorar aquí, pero no descargar."
+    },
+    "download": {
+        "title": "Descargar {name}",
+        "hint": "Elige dónde se ejecuta y qué archivo. Las cifras son estimaciones para esa máquina.",
+        "thisServer": "Este servidor",
+        "noFiles": "Este repositorio no tiene archivos GGUF para descargar.",
+        "findBuilds": "Buscar versiones descargables",
+        "nowhere": "Aún no hay dónde descargarlo. Conecta Polaris Desktop en tu ordenador o enciende un servidor de modelos.",
+        "setUp": "Abrir Modelos locales",
+        "target": "Descargar en",
+        "context": "Contexto",
+        "contextOption": "{tokens} tokens",
+        "kind": {
+            "server": "servidor",
+            "computer": "tu ordenador"
+        },
+        "reason": {
+            "engine-off": "motor apagado",
+            "offline": "sin red",
+            "update-desktop": "hay que actualizar"
+        },
+        "reasonHint": {
+            "engine-off": "Su servidor de modelos está apagado. Enciéndelo en Modelos locales.",
+            "offline": "Este ordenador no está conectado. Abre Polaris Desktop en él.",
+            "update-desktop": "Actualiza Polaris Desktop en este ordenador para descargar modelos desde aquí."
+        },
+        "unmeasured": "Esta máquina aún no ha informado de su memoria, así que no hay estimación.",
+        "quant": "Archivo",
+        "verdict": {
+            "fits": "Cabe",
+            "tight": "Justo",
+            "no": "No cabe"
+        },
+        "speed": "Unos {count} tokens/s",
+        "recommended": "Recomendado",
+        "checksum": "Checksum",
+        "blocked": {
+            "sharded": "Dividido en partes",
+            "ambiguous": "Varios archivos",
+            "mlx": "Solo Mac"
+        },
+        "progress": "Descargas",
+        "close": "Cerrar",
+        "start": "Descargar en {place}",
+        "startPlain": "Descargar",
+        "estimate": {
+            "title": "Estimación",
+            "verdict": "Encaje",
+            "speed": "Ritmo",
+            "vram": "Memoria gráfica",
+            "ram": "Memoria RAM",
+            "disk": "Disco",
+            "diskOf": "{needed} de {free} libres",
+            "context": "Contexto máximo",
+            "none": "Ninguno",
+            "note": "Estimado a partir de la memoria, las tarjetas y el tamaño del archivo. La velocidad real depende de la carga y los ajustes.",
+            "diskShort": "No hay disco libre suficiente. Elige uno más pequeño o libera espacio."
+        },
+        "phase": {
+            "queued": "En espera",
+            "downloading": "Descargando",
+            "verifying": "Comprobando",
+            "paused": "En pausa",
+            "done": "Listo",
+            "failed": "Falló",
+            "canceled": "Cancelada"
+        },
+        "checked": "Checksum verificado",
+        "failure": {
+            "offline": "Se cortó la conexión. Reanuda para seguir donde paró.",
+            "checksum": "El archivo no coincidía con su checksum y se eliminó.",
+            "disk": "No hay disco libre suficiente.",
+            "not-found": "Hugging Face ya no tiene este archivo.",
+            "registry": "Hugging Face rechazó la descarga.",
+            "size": "El archivo no tenía el tamaño que indica Hugging Face.",
+            "install": "No se pudo instalar el motor."
+        },
+        "pause": "Pausar",
+        "resume": "Reanudar",
+        "cancel": "Cancelar",
+        "received": "{done} de {total}",
+        "refusal": {
+            "forbidden": "No puedes descargar en ese lugar.",
+            "offline": "Ese ordenador no está conectado.",
+            "update-desktop": "Actualiza antes Polaris Desktop en ese ordenador.",
+            "engine-off": "Enciende antes el servidor de modelos de ese servidor.",
+            "blocked": "Este archivo no se puede descargar ahí.",
+            "disk": "No hay disco libre suficiente ahí.",
+            "not-found": "Hugging Face no tiene este modelo.",
+            "rate-limited": "Demasiadas peticiones. Inténtalo en un minuto.",
+            "busy": "Ya hay dos descargas en marcha ahí. Espera a que termine una.",
+            "absent": "Ese servidor no tiene un servidor de modelos en marcha.",
+            "unreachable": "No se pudo contactar con ese servidor.",
+            "unavailable": "No se pudo contactar con Hugging Face. Inténtalo de nuevo."
+        }
+    }
 }

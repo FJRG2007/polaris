@@ -124,3 +124,25 @@ describe("admitDownload", () => {
         expect(pending).toBe(SIZE * 0.75);
     });
 });
+
+describe("nextRetry", () => {
+    it("waits longer after each try that brings nothing, and starts over after one that does", () => {
+        const first = machine.nextRetry(machine.RETRY_START, false)!;
+        expect(first.waitMs).toBe(machine.FIRST_RETRY_MS);
+        const second = machine.nextRetry(first.state, false)!;
+        expect(second.waitMs).toBe(machine.FIRST_RETRY_MS * 3);
+        const moved = machine.nextRetry(second.state, true)!;
+        expect(moved).toEqual({ waitMs: machine.FIRST_RETRY_MS, state: { misses: 0, waitMs: machine.FIRST_RETRY_MS * 3 } });
+    });
+
+    it("never waits more than a minute, and gives up after enough tries without a byte", () => {
+        let state = machine.RETRY_START;
+        let tries = 0;
+        for (let next = machine.nextRetry(state, false); next; next = machine.nextRetry(state, false)) {
+            expect(next.waitMs).toBeLessThanOrEqual(machine.LONGEST_RETRY_MS);
+            state = next.state;
+            tries++;
+        }
+        expect(tries).toBe(machine.RETRIES_WITHOUT_PROGRESS - 1);
+    });
+});

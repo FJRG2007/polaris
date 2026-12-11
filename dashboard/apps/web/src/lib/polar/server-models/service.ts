@@ -365,6 +365,9 @@ export async function serverModelAction(
             startPull(engine.id, action.tag);
             return null;
         }
+        case "pull-hf":
+            // A Hub file reaches a server through `local-models/downloads.ts`, which checks it against the Hub.
+            return "unknown";
         case "stop":
             stopPull(engine.id, action.tag, action.keep);
             return null;

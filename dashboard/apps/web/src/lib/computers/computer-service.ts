@@ -87,6 +87,8 @@ export interface LocalInstallView {
     readonly jobs: readonly core.LocalJob[];
     /** The tags this computer's own Ollama lists. */
     readonly installed: readonly string[];
+    /** Whether its runner pulls Hub GGUF files and checks them (`hf-pull`); absent means it does not. */
+    readonly hfPull?: boolean;
 }
 
 /** A runner's stored capabilities as the screen shows its local models. Pure. */
@@ -117,7 +119,8 @@ function localInstallOf(raw: unknown, served: NonNullable<core.RunnerCapabilitie
         hardware: hardware.success ? (hardware.data ?? null) : null,
         runtime: runtime.success ? (runtime.data ?? null) : null,
         jobs: jobs.success ? (jobs.data ?? []) : [],
-        installed: served.filter((one) => one.server === "ollama" && one.host === "loopback").flatMap((one) => one.models.map((model) => model.id))
+        installed: served.filter((one) => one.server === "ollama" && one.host === "loopback").flatMap((one) => one.models.map((model) => model.id)),
+        hfPull: core.runnerHasFeature(raw as { features?: string[] } | null, "hf-pull")
     };
 }
 

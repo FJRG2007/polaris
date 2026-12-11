@@ -37,6 +37,8 @@ interface Entry {
     state: machine.DownloadState;
     controller: AbortController | null;
     savedAt: number;
+    /** Where the automatic resume of a dropped stream stands. */
+    retry?: machine.RetryState;
 }
 
 interface Registry {
@@ -76,6 +78,7 @@ function apply(entry: Entry, event: machine.DownloadEvent): boolean {
 async function run(entry: Entry): Promise<void> {
     const controller = new AbortController();
     entry.controller = controller;
+    const startedAt = machine.progressOf(entry.state).received;
     try {
         const response = await engineFetch(entry.engineId)("http://engine/api/pull", {
             method: "POST",
@@ -118,6 +121,11 @@ async function run(entry: Entry): Promise<void> {
             await prisma.polarModelDownload.deleteMany({ where: { id: entry.rowId } }).catch(() => undefined);
         } else {
             await save(entry, true);
+        }
+        if (entry.state.phase === "failed" && entry.state.code === "offline" && !controller.signal.aborted) {
+            retryLater(entry, machine.progressOf(entry.state).received > startedAt);
+        } else if (entry.state.phase === "done") {
+            entry.retry = undefined;
         }
         void startQueued(entry.engineId);
     }
@@ -184,6 +192,21 @@ export async function startDownload(actorId: string, serverId: string, repoId: u
     await save(entry, true);
     void startQueued(engine.id);
     return null;
+}
+
+/** Resume a dropped download by itself after a wait, unless it was paused, canceled or resumed meanwhile. */
+function retryLater(entry: Entry, progressed: boolean): void {
+    const next = machine.nextRetry(entry.retry ?? machine.RETRY_START, progressed);
+    if (!next) {
+        entry.retry = undefined;
+        return;
+    }
+    entry.retry = next.state;
+    const timer = setTimeout(() => {
+        const still = registry().entries.get(keyOf(entry.engineId, entry.ref)) === entry;
+        if (still && entry.state.phase === "failed" && entry.state.code === "offline" && entry.controller === null) resumeEntry(entry);
+    }, next.waitMs);
+    timer.unref?.();
 }
 
 function resumeEntry(entry: Entry): null {

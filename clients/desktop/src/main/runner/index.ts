@@ -631,7 +631,7 @@ class RunnerService {
             shells: [],
             clis: ready.filter((item) => agentSet.has(item.tool)).map((item) => ({ id: item.tool, version: item.version, signedIn: "unknown" as const })),
             maxSessions: MAX_SESSIONS,
-            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent"],
+            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull"],
             toolchain: ready,
             localModels: await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers)),
             lanHosts: this.#lanHosts,

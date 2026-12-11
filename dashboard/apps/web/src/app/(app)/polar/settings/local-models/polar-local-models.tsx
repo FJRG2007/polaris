@@ -14,6 +14,7 @@
  * otherwise, only while the tab is on screen.
  */
 
+import Link from "next/link";
 import * as core from "@polaris/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -47,7 +48,7 @@ import type { LocalModelsScreen } from "@/lib/polar/local-models/screen";
 import type { ModelRow, RunnerView } from "@/lib/polar/local-models/runtime";
 import type { DownloadView } from "@/lib/polar/local-models/downloads";
 import type { PresetView } from "@/lib/polar/local-models/presets";
-import type { HfRepo, HfSearchHit } from "@/lib/polar/local-models/hf";
+import { marketplaceHref } from "@/lib/marketplace/address";
 import {
     ENGINES,
     FLASH_ATTENTION,
@@ -69,7 +70,6 @@ type Tab = "models" | "discover" | "downloads" | "server" | "presets";
 
 const BUSY_MS = 3_000;
 const IDLE_MS = 20_000;
-const CONTEXTS = [4096, 8192, 16_384, 32_768, 65_536, 131_072] as const;
 
 async function postJson(url: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
     const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -192,7 +192,7 @@ export function PolarLocalModels() {
                         <>
                             <SegmentedControl aria-label={t("localModels.studio.title")} value={shownTab} onValueChange={setTab} options={tabs} />
                             {shownTab === "models" ? <ModelsTab t={t} screen={screen} act={act} onChanged={read} /> : null}
-                            {shownTab === "discover" && screen.serverId ? <DiscoverTab t={t} serverId={screen.serverId} act={act} /> : null}
+                            {shownTab === "discover" && screen.serverId ? <DiscoverTab t={t} serverId={screen.serverId} /> : null}
                             {shownTab === "downloads" ? <DownloadsTab t={t} downloads={screen.downloads} act={act} /> : null}
                             {shownTab === "server" && screen.view ? <ServerTab t={t} settings={screen.view.engine} act={act} /> : null}
                             {shownTab === "presets" ? <PresetsTab t={t} screen={screen} onChanged={read} /> : null}
@@ -620,205 +620,32 @@ function ToggleRow({ label, hint, checked, onChange }: { label: string; hint: st
 
 // ---- discover -----------------------------------------------------------------
 
-interface RepoAnswer {
-    repo: HfRepo;
-    fits: { quant: string; estimate: core.FitEstimate | null; maxContext: number | null }[];
-    context: number;
-}
-
-function DiscoverTab({
-    t,
-    serverId,
-    act
-}: {
-    t: Say;
-    serverId: string;
-    act: (action: Record<string, unknown>, done?: string) => Promise<Record<string, unknown> | null>;
-}) {
-    const [query, setQuery] = useState("");
-    const [format, setFormat] = useState<"gguf" | "mlx">("gguf");
-    const [sort, setSort] = useState("downloads");
-    const [hits, setHits] = useState<HfSearchHit[] | null>(null);
-    const [error, setError] = useState<string | null>(null);
-    const [open, setOpen] = useState<string | null>(null);
-    const ticket = useRef(0);
-
-    useEffect(() => {
-        const mine = ++ticket.current;
-        const trimmed = query.trim();
-        if (!trimmed) {
-            setHits(null);
-            setError(null);
-            return;
-        }
-        // Typed words settle before the Hub is asked; each answer is cached on the server too.
-        const timer = setTimeout(() => {
-            const params = new URLSearchParams({ q: trimmed, format, sort });
-            fetch(`/api/polar/local-models/hf?${params.toString()}`, { cache: "no-store" })
-                .then(async (response) => {
-                    const data = (await response.json().catch(() => ({}))) as { hits?: HfSearchHit[]; error?: string };
-                    if (mine !== ticket.current) return;
-                    if (!response.ok) {
-                        setError(refusalText(t, data.error));
-                        return;
-                    }
-                    setError(null);
-                    setHits(data.hits ?? []);
-                })
-                .catch(() => mine === ticket.current && setError(refusalText(t, "unavailable")));
-        }, 400);
-        return () => clearTimeout(timer);
-    }, [query, format, sort, t]);
-
+/**
+ * Finding models: the search lives in the Model marketplace, which opens
+ * narrowed to what runs on a server; the staff picks install from here as
+ * before.
+ */
+function DiscoverTab({ t, serverId }: { t: Say; serverId: string }) {
     return (
         <div className="flex min-w-0 flex-col gap-4">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <div className="relative min-w-0 flex-[1_1_16rem]">
-                    <Search className="pointer-events-none absolute start-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <Input
-                        className="ps-8"
-                        value={query}
-                        maxLength={80}
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder={t("localModels.studio.searchPlaceholder")}
-                        aria-label={t("localModels.studio.search")}
-                    />
-                </div>
-                <SegmentedControl
-                    aria-label={t("localModels.studio.format")}
-                    value={format}
-                    onValueChange={setFormat}
-                    options={[
-                        // File formats' own names, the same in every language.
-                        { value: "gguf", label: "GGUF" }, // i18n-ignore
-                        { value: "mlx", label: "MLX" } // i18n-ignore
-                    ]}
-                />
-                <Select
-                    aria-label={t("localModels.studio.sort")}
-                    className="w-40"
-                    value={sort}
-                    onValueChange={setSort}
-                    options={(["downloads", "likes", "trending", "updated"] as const).map((value) => ({ value, label: t(`localModels.studio.sorts.${value}`) }))}
-                />
+            <Card>
+                <CardBody className="flex min-w-0 flex-wrap items-center gap-3">
+                    <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1">
+                        <p className={cn(settingType.body, "font-medium")}>{t("localModels.studio.find.title")}</p>
+                        <p className={settingType.hint}>{t("localModels.studio.find.hint")}</p>
+                    </div>
+                    <Button asChild size="sm">
+                        <Link href={marketplaceHref({ runsOn: ["server"] })}>
+                            <Search className="size-4" aria-hidden />
+                            {t("localModels.studio.find.open")}
+                        </Link>
+                    </Button>
+                </CardBody>
+            </Card>
+            <div className="flex flex-col gap-2">
+                <h3 className={cn(settingType.body, "font-medium")}>{t("localModels.studio.staffPicks")}</h3>
+                <ServerModels serverId={serverId} />
             </div>
-            {format === "mlx" ? <p className={settingType.hint}>{t("localModels.studio.mlxHint")}</p> : null}
-            {error ? <p className={settingType.error}>{error}</p> : null}
-            {hits === null ? (
-                <div className="flex flex-col gap-2">
-                    <h3 className={cn(settingType.body, "font-medium")}>{t("localModels.studio.staffPicks")}</h3>
-                    <ServerModels serverId={serverId} />
-                </div>
-            ) : hits.length === 0 ? (
-                <p className={settingType.hint}>{t("localModels.studio.noHits")}</p>
-            ) : (
-                <ul className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
-                    {hits.map((hit) => (
-                        <li key={hit.id} className="flex min-w-0 flex-col gap-2 p-3">
-                            <button type="button" className="flex min-w-0 flex-wrap items-center gap-2 text-start" onClick={() => setOpen(open === hit.id ? null : hit.id)} aria-expanded={open === hit.id}>
-                                <span className={cn(settingType.body, "min-w-0 truncate font-medium text-foreground")} title={hit.id}>
-                                    {hit.id}
-                                </span>
-                                {hit.uses.map((use) => (
-                                    <Badge key={use} variant="primary">
-                                        {t(`localModels.studio.uses.${use}`)}
-                                    </Badge>
-                                ))}
-                                {hit.gated ? <Badge variant="warning">{t("localModels.studio.gated")}</Badge> : null}
-                                <span className={cn(settingType.small, "text-muted-foreground")}>
-                                    {t("localModels.studio.hitStats", { downloads: hit.downloads, likes: hit.likes })}
-                                </span>
-                            </button>
-                            {open === hit.id ? <RepoPanel t={t} serverId={serverId} id={hit.id} format={hit.format} act={act} /> : null}
-                        </li>
-                    ))}
-                </ul>
-            )}
-        </div>
-    );
-}
-
-function RepoPanel({
-    t,
-    serverId,
-    id,
-    format,
-    act
-}: {
-    t: Say;
-    serverId: string;
-    id: string;
-    format: "gguf" | "mlx";
-    act: (action: Record<string, unknown>, done?: string) => Promise<Record<string, unknown> | null>;
-}) {
-    const [context, setContext] = useState<number>(8192);
-    const [answer, setAnswer] = useState<RepoAnswer | null>(null);
-    const [error, setError] = useState<string | null>(null);
-    useEffect(() => {
-        let live = true;
-        const params = new URLSearchParams({ id, format, server: serverId, context: String(context) });
-        fetch(`/api/polar/local-models/hf/repo?${params.toString()}`, { cache: "no-store" })
-            .then(async (response) => {
-                const data = (await response.json().catch(() => ({}))) as RepoAnswer & { error?: string };
-                if (!live) return;
-                if (!response.ok) setError(refusalText(t, data.error));
-                else setAnswer(data);
-            })
-            .catch(() => live && setError(refusalText(t, "unavailable")));
-        return () => {
-            live = false;
-        };
-    }, [id, format, serverId, context, t]);
-    if (error) return <p className={settingType.error}>{error}</p>;
-    if (!answer) return <Skeleton className="h-16 w-full" />;
-    const { repo, fits } = answer;
-    return (
-        <div className="flex min-w-0 flex-col gap-2 rounded-md bg-muted/40 p-2">
-            <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground", settingType.small)}>
-                {repo.paramsB ? <span>{t("localModels.studio.params", { count: repo.paramsB })}</span> : null}
-                {repo.architecture ? <span>{repo.architecture}</span> : null}
-                {repo.contextLength ? <span>{t("localModels.studio.trainedContext", { tokens: repo.contextLength })}</span> : null}
-                {repo.license ? <span>{repo.license}</span> : null}
-                {repo.projector ? <span>{t("localModels.studio.projector", { size: core.formatBytes(repo.projector.sizeBytes) })}</span> : null}
-                <Select
-                    aria-label={t("localModels.studio.plannedContext")}
-                    className="w-36"
-                    value={String(context)}
-                    onValueChange={(value) => setContext(Number(value))}
-                    options={CONTEXTS.map((tokens) => ({ value: String(tokens), label: t("localModels.studio.contextOption", { tokens }) }))}
-                />
-            </div>
-            {repo.format === "mlx" ? <p className={settingType.hint}>{t("localModels.studio.mlxHint")}</p> : null}
-            {repo.quants.length === 0 ? (
-                <p className={settingType.hint}>{t("localModels.studio.noQuants")}</p>
-            ) : (
-                <ul className="flex min-w-0 flex-col gap-1">
-                    {repo.quants.map((quant) => {
-                        const rated = fits.find((entry) => entry.quant === quant.quant);
-                        return (
-                            <li key={quant.quant} className="flex min-w-0 flex-wrap items-center gap-2">
-                                <Badge>{quant.quant}</Badge>
-                                <span className={cn(settingType.small, "text-muted-foreground")}>{core.formatBytes(quant.sizeBytes)}</span>
-                                <FitBadge t={t} estimate={rated?.estimate ?? null} />
-                                {rated?.estimate && rated.estimate.tokensPerSecond > 0 ? (
-                                    <span className={cn(settingType.small, "text-muted-foreground")}>{t("localModels.studio.estimatedSpeed", { speed: rated.estimate.tokensPerSecond })}</span>
-                                ) : null}
-                                {rated?.maxContext ? <span className={cn(settingType.small, "text-muted-foreground")}>{t("localModels.studio.maxContext", { tokens: rated.maxContext })}</span> : null}
-                                {quant.files[0]?.sha256 ? <Badge variant="success">{t("localModels.studio.checked")}</Badge> : null}
-                                <span className="ms-auto" />
-                                {quant.blocked ? (
-                                    <span className={cn(settingType.small, "text-muted-foreground")}>{t(`localModels.studio.blocked.${quant.blocked}`)}</span>
-                                ) : (
-                                    <Button type="button" size="sm" variant="secondary" onClick={() => void act({ kind: "download", repo: repo.id, quant: quant.quant }, t("localModels.studio.downloadStarted"))}>
-                                        <Download className="size-3.5" aria-hidden />
-                                        {t("localModels.studio.download")}
-                                    </Button>
-                                )}
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
         </div>
     );
 }

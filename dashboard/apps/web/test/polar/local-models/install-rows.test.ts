@@ -76,7 +76,8 @@ describe("localModelsOf install", () => {
             hardware: laptop,
             runtime: { version: "0.40.16", running: true },
             jobs: [{ kind: "runtime", step: "done" }],
-            installed: ["qwen3:8b"]
+            installed: ["qwen3:8b"],
+            hfPull: false
         });
     });
 

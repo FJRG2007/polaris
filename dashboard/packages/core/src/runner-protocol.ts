@@ -19,7 +19,7 @@
 import { z } from "zod";
 import { AGENT_SESSION_EVENTS } from "./agent-sessions.js";
 import { AGENT_CONCURRENCY_MAX, AGENT_EFFORT_LEVELS, SESSION_PERMISSION_MODES, WORKFLOW_SIZE_GUIDELINES } from "./agent-clis.js";
-import { localHardwareSchema, localTurnOptionsSchema, ollamaTagSchema } from "./local-models/index.js";
+import { hfRefSchema, localHardwareSchema, localTurnOptionsSchema, ollamaTagSchema, pullableRefSchema } from "./local-models/index.js";
 
 /** The protocol version this build speaks. A runner announces the range it
  *  speaks in `hello`; the server refuses one that does not include this. */
@@ -125,7 +125,7 @@ export const LOCAL_JOB_FAILURES = ["offline", "checksum", "disk", "unsupported",
 export const localJobSchema = z.object({
     /** `runtime` for the runtime itself, else the model's tag. */
     kind: z.enum(["runtime", "pull"]),
-    tag: ollamaTagSchema.optional(),
+    tag: pullableRefSchema.optional(),
     step: z.enum(LOCAL_JOB_STEPS),
     received: z.number().int().min(0).optional(),
     total: z.number().int().min(0).optional(),
@@ -240,8 +240,11 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
  *   fetches the bundle from the address it dials, checks the digest, and runs
  *   it with Node in a terminal like any other agent. A runner without it is
  *   never sent such a start.
+ * - `hf-pull`: pulls one quantization of a Hub GGUF repository into its own
+ *   Ollama (`local.install` with `pull-hf`) and checks the weights against the
+ *   SHA-256 the Hub publishes. A runner without it is never sent one.
  */
-export const RUNNER_FEATURES = ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent"] as const;
+export const RUNNER_FEATURES = ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull"] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
 /** Whether a runner's capabilities announce `feature`. */
@@ -772,8 +775,15 @@ export const localInstallActionSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("runtime") }),
     z.object({ kind: z.literal("uninstall"), models: z.boolean() }),
     z.object({ kind: z.literal("pull"), tag: ollamaTagSchema, sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
-    z.object({ kind: z.literal("stop"), tag: ollamaTagSchema, keep: z.boolean() }),
-    z.object({ kind: z.literal("remove"), tag: ollamaTagSchema })
+    /** One quantization of a Hub GGUF repository (`hf-pull`): the size and SHA-256 the Hub publishes for its file. */
+    z.object({
+        kind: z.literal("pull-hf"),
+        ref: hfRefSchema,
+        sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable()
+    }),
+    z.object({ kind: z.literal("stop"), tag: pullableRefSchema, keep: z.boolean() }),
+    z.object({ kind: z.literal("remove"), tag: pullableRefSchema })
 ]);
 export type LocalInstallAction = z.infer<typeof localInstallActionSchema>;
 

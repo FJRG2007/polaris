@@ -75,6 +75,30 @@ describe("model install", () => {
         expect(installer.jobs()).toEqual([{ kind: "pull", tag: "qwen3:8b", step: "done" }]);
     });
 
+    it("pulls a Hub quantization and keeps it when the weights are the file the Hub lists", async () => {
+        const sha = "a".repeat(64);
+        const { installer, calls } = rig({ pull: [{ status: "pulling", digest: `sha256:${sha}`, total: 100, completed: 100 }, { status: "success" }] });
+        installer.handle(frame({ kind: "pull-hf", ref: "hf.co/owner/Model-GGUF:Q4_K_M", sizeBytes: 100, sha256: sha }));
+        await settle();
+        expect(calls.find((call) => call.url.endsWith("/api/pull"))?.body).toContain("\"model\":\"hf.co/owner/Model-GGUF:Q4_K_M\"");
+        expect(installer.jobs()).toEqual([{ kind: "pull", tag: "hf.co/owner/Model-GGUF:Q4_K_M", step: "done" }]);
+    });
+
+    it("deletes a Hub pull whose weights are not the file the Hub lists, and says checksum", async () => {
+        const { installer, calls } = rig({ pull: [{ status: "pulling", digest: `sha256:${"b".repeat(64)}`, total: 100, completed: 100 }, { status: "success" }] });
+        installer.handle(frame({ kind: "pull-hf", ref: "hf.co/owner/Model-GGUF:Q4_K_M", sizeBytes: 100, sha256: "a".repeat(64) }));
+        await settle();
+        expect(calls.some((call) => call.url.endsWith("/api/delete"))).toBe(true);
+        expect(installer.jobs()).toEqual([{ kind: "pull", tag: "hf.co/owner/Model-GGUF:Q4_K_M", step: "failed", code: "checksum" }]);
+    });
+
+    it("matches weights by digest and size", () => {
+        const layers = new Map([[`sha256:${"c".repeat(64)}`, { total: 10 }]]);
+        expect(install.weightsMatch(layers, { sha256: "c".repeat(64), sizeBytes: 10 })).toBe(true);
+        expect(install.weightsMatch(layers, { sha256: "c".repeat(64), sizeBytes: 11 })).toBe(false);
+        expect(install.weightsMatch(layers, { sha256: null, sizeBytes: 11 })).toBe(true);
+    });
+
     it("installs and starts the runtime first when nothing answers", async () => {
         const { installer, installed, served, env } = rig({ answering: false });
         installer.handle(frame({ kind: "pull", tag: "qwen3:8b", sizeBytes: 100 }));

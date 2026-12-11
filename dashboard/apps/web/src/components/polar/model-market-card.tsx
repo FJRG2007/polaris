@@ -12,6 +12,7 @@ import { aiProvidersHref } from "@/lib/connections/hub-href";
 import { marketLogoCandidates } from "@/lib/marketplace/logo";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasIntegrationLogo, IntegrationLogo } from "@/components/logos";
+import { Download } from "lucide-react";
 import { Badge, Button, Card, CardBody, cn, CopyButton, settingType } from "@polaris/ui";
 
 type MarketKey = Parameters<ReturnType<typeof useTranslations<"modelMarket">>>[0];
@@ -48,11 +49,43 @@ function HuggingFaceUse({ model, connected, onConnect }: { model: MarketItem; co
     );
 }
 
-export function ModelCard({ model, onToggle, onUse, busy, hfConnected, onConnectHf }: {
+/** Kinds Polaris's local runtime runs once downloaded: text generation (chat, code, vision). */
+const LOCAL_KINDS = new Set(["text"]);
+
+/** Whether a card can be downloaded to a computer or a server: an open-weight model on the Hub. Pure. */
+export function downloadable(model: Pick<MarketItem, "source" | "openWeights">): boolean {
+    return model.source === "huggingface" && model.openWeights;
+}
+
+/** The repository a Hub card names, lower-cased, to match what is installed. Pure. */
+export function repoKey(model: Pick<MarketItem, "modelId">): string {
+    return model.modelId.toLowerCase();
+}
+
+/** Download, what it already is, or in one line why it cannot run here. */
+function LocalUse({ model, installed, onDownload }: { model: MarketItem; installed: boolean; onDownload: (model: MarketItem) => void }) {
+    const t = useTranslations("modelMarket");
+    if (!LOCAL_KINDS.has(model.kind)) return <p className={settingType.hint}>{t(`card.noRuntime.${model.kind === "embedding" ? "embedding" : "media"}`)}</p>;
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant={installed ? "secondary" : "primary"} onClick={() => onDownload(model)}>
+                <Download className="size-3.5" aria-hidden />
+                {installed ? t("card.downloaded") : t("card.download")}
+            </Button>
+            {installed ? null : <p className={cn(settingType.hint, "min-w-0 flex-[1_1_10rem]")}>{t("card.downloadHint")}</p>}
+        </div>
+    );
+}
+
+export function ModelCard({ model, onToggle, onUse, busy, hfConnected, onConnectHf, installed = false, onDownload }: {
     model: MarketItem;
     onToggle: (model: MarketItem) => void;
     onUse: (model: MarketItem) => void;
     busy: boolean;
+    /** Already downloaded somewhere this person may use. */
+    installed?: boolean;
+    /** Opens the download for an open-weight model; absent where downloads are not offered. */
+    onDownload?: (model: MarketItem) => void;
     /** Null when this screen cannot connect Hugging Face (not an administrator) or has not asked yet. */
     hfConnected: boolean | null;
     onConnectHf: () => void;
@@ -117,9 +150,10 @@ export function ModelCard({ model, onToggle, onUse, busy, hfConnected, onConnect
                             </p>
                         )}
                     </div>
-                ) : (
+                ) : onDownload && downloadable(model) ? null : (
                     <p className={settingType.hint}>{t("card.noChat")}</p>
                 )}
+                {onDownload && downloadable(model) ? <LocalUse model={model} installed={installed} onDownload={onDownload} /> : null}
                 {model.source === "huggingface" && model.kind === "text" && list(model.hosts).includes("hfrouter") ? (
                     <HuggingFaceUse model={model} connected={hfConnected} onConnect={onConnectHf} />
                 ) : null}

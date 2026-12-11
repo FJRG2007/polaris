@@ -51,6 +51,32 @@ export type DownloadEvent =
     | { readonly type: "ended" }
     | { readonly type: "fail"; readonly code: DownloadFailure };
 
+/** Tries in a row that bring no new bytes before a dropped download stays failed. */
+export const RETRIES_WITHOUT_PROGRESS = 10;
+export const FIRST_RETRY_MS = 2_000;
+export const LONGEST_RETRY_MS = 60_000;
+
+export interface RetryState {
+    readonly misses: number;
+    readonly waitMs: number;
+}
+
+export const RETRY_START: RetryState = { misses: 0, waitMs: FIRST_RETRY_MS };
+
+/**
+ * After a stream that dropped (`offline`): how long to wait before resuming
+ * from what arrived, or null to stop and leave it failed for the person to
+ * resume. A try that brought bytes starts the count and the wait over; one
+ * that did not waits three times longer, up to a minute, so a slow link keeps
+ * going and a dead one gives up after `RETRIES_WITHOUT_PROGRESS` tries. Pure.
+ */
+export function nextRetry(state: RetryState, progressed: boolean): { state: RetryState; waitMs: number } | null {
+    const misses = progressed ? 0 : state.misses + 1;
+    if (misses >= RETRIES_WITHOUT_PROGRESS) return null;
+    const waitMs = progressed ? FIRST_RETRY_MS : state.waitMs;
+    return { waitMs, state: { misses, waitMs: Math.min(waitMs * 3, LONGEST_RETRY_MS) } };
+}
+
 export const DOWNLOAD_START: DownloadState = { phase: "queued", layers: {}, code: null, verified: false };
 
 /** Phases the download is over in: nothing more arrives. */

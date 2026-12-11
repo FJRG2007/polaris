@@ -13,7 +13,7 @@ import { useWide } from "@/components/polar/use-wide";
 import type { MarketFacets } from "@/lib/marketplace/facets";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Check, ChevronDown, SlidersHorizontal, X } from "lucide-react";
-import { MARKET_HOSTS, MARKET_KINDS, MARKET_SPEEDS } from "@/lib/marketplace/search";
+import { MARKET_HOSTS, MARKET_KINDS, MARKET_RUNS_ON, MARKET_SIZES, MARKET_SPEEDS, type MarketSize } from "@/lib/marketplace/search";
 import { CONTEXT_STEPS, PRICE_STEPS, shortPrice, shortTokens } from "@/lib/marketplace/filter-presets";
 import {
     Badge,
@@ -31,10 +31,14 @@ import {
     settingType
 } from "@polaris/ui";
 
+const SIZE_NAMES = Object.keys(MARKET_SIZES) as MarketSize[];
+
 export type Filters = {
     q: string;
     kind: (typeof MARKET_KINDS)[number][];
     host: (typeof MARKET_HOSTS)[number][];
+    runsOn: (typeof MARKET_RUNS_ON)[number][];
+    size: MarketSize[];
     speed: (typeof MARKET_SPEEDS)[number][];
     license: string[];
     maxPriceIn: number | null;
@@ -47,6 +51,8 @@ export const EMPTY_FILTERS: Filters = {
     q: "",
     kind: [],
     host: [],
+    runsOn: [],
+    size: [],
     speed: [],
     license: [],
     maxPriceIn: null,
@@ -60,6 +66,8 @@ export function activeCount(filters: Filters): number {
     return (
         filters.kind.length +
         filters.host.length +
+        filters.runsOn.length +
+        filters.size.length +
         filters.speed.length +
         filters.license.length +
         (filters.maxPriceIn === null ? 0 : 1) +
@@ -138,6 +146,8 @@ function Controls({ filters, facets, onChange, stacked }: {
     const cls = stacked ? "w-full" : undefined;
     const kinds = MARKET_KINDS.map(value => ({ value, label: t(`kind.${value}`), count: facets?.kinds[value] }));
     const hosts = MARKET_HOSTS.map(value => ({ value, label: t(`host.${value}`), count: facets?.hosts[value] }));
+    const places = MARKET_RUNS_ON.map(value => ({ value, label: t(`runsOn.${value}`) }));
+    const sizes = SIZE_NAMES.map(value => ({ value, label: t(`size.${value}`) }));
     const speeds = MARKET_SPEEDS.map(value => ({ value, label: t(`speed.${value}`) }));
     const prices = PRICE_STEPS.map(value => ({ value: String(value), label: value === 0 ? t("filter.priceFree") : t("filter.priceUpTo", { price: shortPrice(value) }) }));
     const contexts = CONTEXT_STEPS.map(value => ({ value: String(value), label: t("filter.contextAtLeast", { size: shortTokens(value) }) }));
@@ -145,6 +155,8 @@ function Controls({ filters, facets, onChange, stacked }: {
     return (
         <>
             <FilterMenu multiple label={t("filter.kind")} options={kinds} values={filters.kind} onChange={kind => onChange({ kind: kind as Filters["kind"] })} className={cls} />
+            <FilterMenu multiple label={t("filter.runsOn")} options={places} values={filters.runsOn} onChange={runsOn => onChange({ runsOn: runsOn as Filters["runsOn"] })} className={cls} />
+            <FilterMenu multiple label={t("filter.size")} options={sizes} values={filters.size} onChange={size => onChange({ size: size as Filters["size"] })} className={cls} />
             <FilterMenu multiple label={t("filter.host")} options={hosts} values={filters.host} onChange={host => onChange({ host: host as Filters["host"] })} className={cls} />
             <FilterMenu multiple={false} label={t("filter.price")} options={prices} values={filters.maxPriceIn === null ? [] : [String(filters.maxPriceIn)]} onChange={([value]) => onChange({ maxPriceIn: value === undefined ? null : Number(value) })} className={cls} />
             <FilterMenu multiple={false} label={t("filter.context")} options={contexts} values={filters.minContext === null ? [] : [String(filters.minContext)]} onChange={([value]) => onChange({ minContext: value === undefined ? null : Number(value) })} className={cls} />
@@ -162,6 +174,8 @@ function ActiveChips({ filters, onChange }: { filters: Filters; onChange: (patch
     const chips: { key: string; label: string; remove: () => void }[] = [
         ...filters.kind.map(value => ({ key: `kind:${value}`, label: `${t("filter.kind")}: ${t(`kind.${value}`)}`, remove: () => onChange({ kind: filters.kind.filter(one => one !== value) }) })),
         ...filters.host.map(value => ({ key: `host:${value}`, label: `${t("filter.host")}: ${t(`host.${value}`)}`, remove: () => onChange({ host: filters.host.filter(one => one !== value) }) })),
+        ...filters.runsOn.map(value => ({ key: `runsOn:${value}`, label: `${t("filter.runsOn")}: ${t(`runsOn.${value}`)}`, remove: () => onChange({ runsOn: filters.runsOn.filter(one => one !== value) }) })),
+        ...filters.size.map(value => ({ key: `size:${value}`, label: `${t("filter.size")}: ${t(`size.${value}`)}`, remove: () => onChange({ size: filters.size.filter(one => one !== value) }) })),
         ...filters.speed.map(value => ({ key: `speed:${value}`, label: `${t("filter.speed")}: ${t(`speed.${value}`)}`, remove: () => onChange({ speed: filters.speed.filter(one => one !== value) }) })),
         ...filters.license.map(value => ({ key: `license:${value}`, label: `${t("filter.license")}: ${value}`, remove: () => onChange({ license: filters.license.filter(one => one !== value) }) }))
     ];

@@ -57,6 +57,18 @@ export type LocalHardware = z.infer<typeof localHardwareSchema>;
 export const OLLAMA_TAG = /^[a-z0-9][a-z0-9._-]{0,79}(\/[a-z0-9][a-z0-9._-]{0,79})?:[a-z0-9][a-z0-9._-]{0,79}$/;
 export const ollamaTagSchema = z.string().max(170).regex(OLLAMA_TAG);
 
+/** A Hugging Face repository part, as the Hub allows it, never a `..`. */
+const HF_REPO_PART = "[A-Za-z0-9](?:[A-Za-z0-9._-]{0,94}[A-Za-z0-9_-])?";
+/** One quantization of a Hub GGUF repository, as Ollama pulls and lists it: `hf.co/<owner>/<name>:<quant>`. */
+export const HF_REF = new RegExp(`^hf\\.co/${HF_REPO_PART}/${HF_REPO_PART}:[A-Za-z0-9][A-Za-z0-9._-]{0,40}$`);
+export const hfRefSchema = z
+    .string()
+    .max(240)
+    .regex(HF_REF)
+    .refine((ref) => !ref.includes(".."));
+/** A model an Ollama runtime pulls: a registry tag or a Hub reference. */
+export const pullableRefSchema = z.union([ollamaTagSchema, hfRefSchema]);
+
 export const MODEL_USES = ["chat", "code", "reasoning", "vision"] as const;
 
 export const modelVariantSchema = z.object({

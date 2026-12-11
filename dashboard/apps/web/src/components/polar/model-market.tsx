@@ -8,7 +8,7 @@
  */
 
 import { RefreshCw, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -17,6 +17,10 @@ import { ModelGrid } from "@/components/polar/model-market-grid";
 import { MarketGridSkeleton } from "@/components/polar/model-market-skeleton";
 import { ScopePicker, type ScopeChoice } from "@/components/polar/model-market-scope";
 import { EMPTY_FILTERS, FilterBar, type Filters } from "@/components/polar/model-market-filters";
+import { filtersFromAddress } from "@/lib/marketplace/address";
+import { HubResults } from "@/components/polar/model-market-hub";
+import { DownloadDialog } from "@/components/polar/model-market-download";
+import { repoKey } from "@/components/polar/model-market-card";
 import {
     Badge,
     Button,
@@ -109,7 +113,11 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopes; admin?:
     }));
     const scope: PickScope = choice.scope;
     const [picked, setPicked] = useState<PickedModel[]>([]);
-    const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+    const address = useSearchParams();
+    // A link from elsewhere (Local models' "Find models") opens the list narrowed.
+    const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY_FILTERS, ...filtersFromAddress(address) }));
+    const [downloading, setDownloading] = useState<{ repo: string; name: string } | null>(null);
+    const [installed, setInstalled] = useState<ReadonlySet<string>>(new Set());
     const [facets, setFacets] = useState<MarketFacets | null>(null);
     const [items, setItems] = useState<MarketItem[] | null>(null);
     const [next, setNext] = useState<string | null>(null);
@@ -128,6 +136,15 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopes; admin?:
         void runAction(() => huggingFaceStatus(), () => setHfConnected(false)).then(result => setHfConnected(result?.connected ?? false));
     }, [huggingFaceStatus]);
 
+    // What is already downloaded somewhere this person may use; the cards work without it.
+    const readInstalled = useCallback(() => {
+        void fetch("/api/polar/marketplace/local?installed=1", { cache: "no-store" })
+            .then(async response => (response.ok ? ((await response.json()) as { repos?: string[] }) : null))
+            .then(data => data?.repos && setInstalled(new Set(data.repos)))
+            .catch(() => undefined);
+    }, []);
+    useEffect(() => readInstalled(), [readInstalled]);
+
     // The counts in the filter menus; the page works without them.
     useEffect(() => {
         void marketFacetsAction().then(setFacets, () => undefined);
@@ -137,6 +154,8 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopes; admin?:
         q: filters.q,
         kind: filters.kind.length > 0 ? filters.kind : null,
         host: filters.host.length > 0 ? filters.host : null,
+        runsOn: filters.runsOn.length > 0 ? filters.runsOn : null,
+        size: filters.size.length > 0 ? filters.size : null,
         speed: filters.speed.length > 0 ? filters.speed : null,
         license: filters.license.length > 0 ? filters.license : null,
         openWeights: filters.openWeights ? true : null,
@@ -307,9 +326,37 @@ export function MarketSection({ scopes, admin }: { scopes: MarketScopes; admin?:
                     loading={more}
                     dimmed={loading}
                     onMore={() => void loadMore()}
-                    renderCard={model => <ModelCard model={model} busy={busy} onToggle={model => void toggle(model)} onUse={model => void openInChat(model)} hfConnected={hfConnected} onConnectHf={() => setHfDialog(true)} />}
+                    renderCard={model => (
+                        <ModelCard
+                            model={model}
+                            busy={busy}
+                            onToggle={model => void toggle(model)}
+                            onUse={model => void openInChat(model)}
+                            hfConnected={hfConnected}
+                            onConnectHf={() => setHfDialog(true)}
+                            installed={installed.has(repoKey(model))}
+                            onDownload={model => setDownloading({ repo: model.modelId, name: model.name })}
+                        />
+                    )}
                 />
             )}
+
+            {filters.runsOn.some(place => place !== "cloud") ? <HubResults query={filters.q} onDownload={(repo, name) => setDownloading({ repo, name })} /> : null}
+
+            {downloading ? (
+                <DownloadDialog
+                    repoId={downloading.repo}
+                    name={downloading.name}
+                    onClose={() => {
+                        setDownloading(null);
+                        readInstalled();
+                    }}
+                    onSearchBuilds={name => {
+                        setDownloading(null);
+                        setFilters(previous => ({ ...previous, q: name, runsOn: ["computer", "server"] }));
+                    }}
+                />
+            ) : null}
 
             {hfDialog && admin ? (
                 <HuggingFaceDialog

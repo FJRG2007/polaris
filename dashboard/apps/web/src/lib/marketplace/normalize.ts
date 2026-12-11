@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { paramsOf } from "@/lib/polar/local-models/hf";
 
 export type MarketKind = "text" | "voice" | "tts" | "stt" | "image" | "embedding" | "other";
 
@@ -31,6 +32,8 @@ export interface MarketRow {
     scoreSource: string;
     hosts: string;
     downloads: number;
+    /** Billions of parameters, from the name; left as stored when a source does not say. */
+    paramsB?: number | null;
     releasedAt: Date | null;
 }
 
@@ -254,6 +257,7 @@ export function normalizeHub(payload: unknown, served = false): MarketRow[] {
             scoreSource: "",
             hosts: served ? `,huggingface,${HF_ROUTER_HOST},` : ",huggingface,",
             downloads: Math.max(0, Math.floor(model.data.downloads ?? 0)),
+            paramsB: paramsOf(null, model.data.id),
             releasedAt: date(model.data.createdAt)
         });
     }
