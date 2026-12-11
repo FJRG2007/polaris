@@ -115,7 +115,7 @@ function Tile({
             aria-label={label}
             title={label}
             onClick={onClick}
-            className="flex w-16 shrink-0 flex-col items-center gap-1 rounded-md p-1 text-center outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            className="tap-target flex w-16 shrink-0 flex-col items-center gap-1 rounded-md p-1 text-center outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
             <span className="relative">
                 {children}
