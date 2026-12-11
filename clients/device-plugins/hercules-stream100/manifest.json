@@ -1,2020 +1,2025 @@
 {
-  "actions": [
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Mute all knobs",
-        "es-ES": "Silenciar todas las ruedas"
-      },
-      "value": "device:muteAll"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Mute the selected knobs",
-        "es-ES": "Silenciar las ruedas elegidas"
-      },
-      "value": "device:muteSelected"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Solo knob 1",
-        "es-ES": "Solo la rueda 1"
-      },
-      "value": "device:solo1"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Solo knob 2",
-        "es-ES": "Solo la rueda 2"
-      },
-      "value": "device:solo2"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Solo knob 3",
-        "es-ES": "Solo la rueda 3"
-      },
-      "value": "device:solo3"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Solo knob 4",
-        "es-ES": "Solo la rueda 4"
-      },
-      "value": "device:solo4"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Hold to mute knob 1",
-        "es-ES": "Mantener para silenciar la rueda 1"
-      },
-      "value": "device:hold1"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Hold to mute knob 2",
-        "es-ES": "Mantener para silenciar la rueda 2"
-      },
-      "value": "device:hold2"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Hold to mute knob 3",
-        "es-ES": "Mantener para silenciar la rueda 3"
-      },
-      "value": "device:hold3"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Hold to mute knob 4",
-        "es-ES": "Mantener para silenciar la rueda 4"
-      },
-      "value": "device:hold4"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Knob 1 to the preset volume",
-        "es-ES": "Rueda 1 al volumen fijado"
-      },
-      "value": "device:preset1"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Knob 2 to the preset volume",
-        "es-ES": "Rueda 2 al volumen fijado"
-      },
-      "value": "device:preset2"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Knob 3 to the preset volume",
-        "es-ES": "Rueda 3 al volumen fijado"
-      },
-      "value": "device:preset3"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Knob 4 to the preset volume",
-        "es-ES": "Rueda 4 al volumen fijado"
-      },
-      "value": "device:preset4"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Turn the page",
-        "es-ES": "Pasar de página"
-      },
-      "value": "device:page"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Next page",
-        "es-ES": "Página siguiente"
-      },
-      "value": "device:page.next"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Previous page",
-        "es-ES": "Página anterior"
-      },
-      "value": "device:page.previous"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 1",
-        "es-ES": "Ir a la página 1"
-      },
-      "value": "device:page.goto.1"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 2",
-        "es-ES": "Ir a la página 2"
-      },
-      "value": "device:page.goto.2"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 3",
-        "es-ES": "Ir a la página 3"
-      },
-      "value": "device:page.goto.3"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 4",
-        "es-ES": "Ir a la página 4"
-      },
-      "value": "device:page.goto.4"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 5",
-        "es-ES": "Ir a la página 5"
-      },
-      "value": "device:page.goto.5"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 6",
-        "es-ES": "Ir a la página 6"
-      },
-      "value": "device:page.goto.6"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 7",
-        "es-ES": "Ir a la página 7"
-      },
-      "value": "device:page.goto.7"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 8",
-        "es-ES": "Ir a la página 8"
-      },
-      "value": "device:page.goto.8"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 9",
-        "es-ES": "Ir a la página 9"
-      },
-      "value": "device:page.goto.9"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Go to page 10",
-        "es-ES": "Ir a la página 10"
-      },
-      "value": "device:page.goto.10"
-    },
-    {
-      "group": "device",
-      "label": {
-        "en-US": "Nothing",
-        "es-ES": "Nada"
-      },
-      "value": "device:none"
-    },
-    {
-      "group": "discord",
-      "label": {
-        "en-US": "Discord: mute",
-        "es-ES": "Discord: silenciar"
-      },
-      "value": "device:discord.mute"
-    },
-    {
-      "group": "discord",
-      "label": {
-        "en-US": "Discord: deafen",
-        "es-ES": "Discord: ensordecer"
-      },
-      "value": "device:discord.deafen"
-    },
-    {
-      "group": "discord",
-      "label": {
-        "en-US": "Discord: mute on",
-        "es-ES": "Discord: silenciar ya"
-      },
-      "value": "device:discord.mute.on"
-    },
-    {
-      "group": "discord",
-      "label": {
-        "en-US": "Discord: unmute",
-        "es-ES": "Discord: activar el micro"
-      },
-      "value": "device:discord.mute.off"
-    },
-    {
-      "group": "discord",
-      "label": {
-        "en-US": "Discord: deafen on",
-        "es-ES": "Discord: ensordecer ya"
-      },
-      "value": "device:discord.deafen.on"
-    },
-    {
-      "group": "discord",
-      "label": {
-        "en-US": "Discord: undeafen",
-        "es-ES": "Discord: activar el audio"
-      },
-      "value": "device:discord.deafen.off"
-    },
-    {
-      "group": "discord",
-      "label": {
-        "en-US": "Discord: push to talk (hold)",
-        "es-ES": "Discord: pulsar para hablar"
-      },
-      "value": "device:discord.ptt"
-    },
-    {
-      "group": "discord",
-      "label": {
-        "en-US": "Discord: leave the voice channel",
-        "es-ES": "Discord: salir del canal de voz"
-      },
-      "value": "device:discord.leave"
-    },
-    {
-      "group": "media",
-      "label": {
-        "en-US": "Play or pause",
-        "es-ES": "Reproducir o pausar"
-      },
-      "value": "device:media.playPause"
-    },
-    {
-      "group": "media",
-      "label": {
-        "en-US": "Next track",
-        "es-ES": "Pista siguiente"
-      },
-      "value": "device:media.next"
-    },
-    {
-      "group": "media",
-      "label": {
-        "en-US": "Previous track",
-        "es-ES": "Pista anterior"
-      },
-      "value": "device:media.previous"
-    },
-    {
-      "group": "stream",
-      "label": {
-        "en-US": "Start or stop recording",
-        "es-ES": "Grabar o parar"
-      },
-      "value": "device:stream.record"
-    },
-    {
-      "group": "stream",
-      "label": {
-        "en-US": "Go live or stop",
-        "es-ES": "Emitir o parar"
-      },
-      "value": "device:stream.stream"
-    },
-    {
-      "group": "stream",
-      "label": {
-        "en-US": "Show scene 1",
-        "es-ES": "Mostrar la escena 1"
-      },
-      "value": "device:stream.scene1"
-    },
-    {
-      "group": "stream",
-      "label": {
-        "en-US": "Show scene 2",
-        "es-ES": "Mostrar la escena 2"
-      },
-      "value": "device:stream.scene2"
-    },
-    {
-      "group": "stream",
-      "label": {
-        "en-US": "Next scene",
-        "es-ES": "Escena siguiente"
-      },
-      "value": "device:stream.nextScene"
-    },
-    {
-      "group": "stream",
-      "label": {
-        "en-US": "Previous scene",
-        "es-ES": "Escena anterior"
-      },
-      "value": "device:stream.previousScene"
-    },
-    {
-      "group": "stream",
-      "label": {
-        "en-US": "Mute or unmute the stream source",
-        "es-ES": "Silenciar la fuente de la emisión"
-      },
-      "value": "device:stream.muteSource"
-    }
-  ],
-  "category": "devices",
-  "claims": [
-    {
-      "name": "Hercules Stream 100",
-      "productId": 57427,
-      "vendorId": 1784
-    }
-  ],
-  "entries": {
-    "darwin-arm64": "main.cjs",
-    "darwin-x64": "main.cjs",
-    "linux-arm64": "main.cjs",
-    "linux-x64": "main.cjs",
-    "win32-arm64": "main.cjs",
-    "win32-x64": "main.cjs"
-  },
-  "groups": [
-    {
-      "hint": {
-        "en-US": "What each knob turns up and down.",
-        "es-ES": "Lo que sube y baja cada rueda."
-      },
-      "key": "knobs",
-      "label": {
-        "en-US": "Knobs",
-        "es-ES": "Ruedas"
-      },
-      "look": "dials"
-    },
-    {
-      "hint": {
-        "en-US": "What each button does in a Polaris call.",
-        "es-ES": "Lo que hace cada botón en una llamada de Polaris."
-      },
-      "key": "buttons",
-      "label": {
-        "en-US": "Lit buttons",
-        "es-ES": "Botones iluminados"
-      },
-      "look": "buttons"
-    },
-    {
-      "hint": {
-        "en-US": "Each knob lists its programs above, with search. The raw text is here for anything else, as 2: Brave Browser, Spotify",
-        "es-ES": "Cada rueda lista sus programas arriba, con búsqueda. El texto en bruto es para lo demás, como 2: Brave Browser, Spotify"
-      },
-      "key": "programs",
-      "label": {
-        "en-US": "Programs a knob follows",
-        "es-ES": "Programas que sigue cada rueda"
-      },
-      "look": "rows"
-    },
-    {
-      "key": "turning",
-      "label": {
-        "en-US": "How the knobs turn",
-        "es-ES": "Cómo giran las ruedas"
-      },
-      "look": "rows"
-    },
-    {
-      "hint": {
-        "en-US": "What the controller's screen shows with Polaris' driver.",
-        "es-ES": "Lo que muestra la pantalla del controlador con el driver de Polaris."
-      },
-      "key": "screen",
-      "label": {
-        "en-US": "Screen",
-        "es-ES": "Pantalla"
-      },
-      "look": "rows"
-    },
-    {
-      "hint": {
-        "en-US": "Colors and images on the screen, like Stream Control's graphic settings.",
-        "es-ES": "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."
-      },
-      "key": "look",
-      "label": {
-        "en-US": "Look",
-        "es-ES": "Aspecto"
-      },
-      "look": "rows"
-    },
-    {
-      "key": "deviceActions",
-      "label": {
-        "en-US": "Mute and volume actions",
-        "es-ES": "Acciones de silencio y volumen"
-      },
-      "look": "rows"
-    },
-    {
-      "hint": {
-        "en-US": "For the record, live, scene and source actions.",
-        "es-ES": "Para las acciones de grabar, emitir, escena y fuente."
-      },
-      "key": "stream",
-      "label": {
-        "en-US": "OBS Studio or Streamlabs",
-        "es-ES": "OBS Studio o Streamlabs"
-      },
-      "look": "rows"
-    }
-  ],
-  "id": "hercules-stream100",
-  "importSource": {
-    "accept": ".ini",
-    "label": {
-      "en-US": "Hercules Stream Control",
-      "es-ES": "Hercules Stream Control"
-    },
-    "path": "%APPDATA%\\Hercules\\Stream Control\\Stream Control.ini"
-  },
-  "minAppVersion": "0.1.138",
-  "name": "Hercules Stream 100",
-  "permissions": ["usb", "audio-sessions", "polaris-actions", "network"],
-  "profiles": true,
-  "publisher": "Polaris",
-  "requires": {
-    "darwin-arm64": [
-      {
-        "hint": {
-          "en-US": "macOS asks once to let Polaris record system audio, so each knob can set its apps' volume.",
-          "es-ES": "macOS pide una vez que Polaris pueda grabar el audio del sistema, para ajustar el volumen de cada app."
+    "actions": [
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Mute all knobs",
+                "es-ES": "Silenciar todas las ruedas"
+            },
+            "value": "device:muteAll"
         },
-        "key": "audioCapture",
-        "label": {
-          "en-US": "Let Polaris set each app's volume",
-          "es-ES": "Dejar que Polaris ajuste el volumen de cada app"
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Mute the selected knobs",
+                "es-ES": "Silenciar las ruedas elegidas"
+            },
+            "value": "device:muteSelected"
         },
-        "missing": {
-          "en-US": "macOS does not let Polaris record system audio, so knobs for calls, music, games or the browser do nothing.",
-          "es-ES": "macOS no deja a Polaris grabar el audio del sistema: las ruedas por tipo de app no hacen nada."
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Solo knob 1",
+                "es-ES": "Solo la rueda 1"
+            },
+            "value": "device:solo1"
         },
-        "restored": {
-          "en-US": "Polaris can set each app's volume again.",
-          "es-ES": "Polaris vuelve a poder ajustar el volumen de cada app."
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Solo knob 2",
+                "es-ES": "Solo la rueda 2"
+            },
+            "value": "device:solo2"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Solo knob 3",
+                "es-ES": "Solo la rueda 3"
+            },
+            "value": "device:solo3"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Solo knob 4",
+                "es-ES": "Solo la rueda 4"
+            },
+            "value": "device:solo4"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Hold to mute knob 1",
+                "es-ES": "Mantener para silenciar la rueda 1"
+            },
+            "value": "device:hold1"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Hold to mute knob 2",
+                "es-ES": "Mantener para silenciar la rueda 2"
+            },
+            "value": "device:hold2"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Hold to mute knob 3",
+                "es-ES": "Mantener para silenciar la rueda 3"
+            },
+            "value": "device:hold3"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Hold to mute knob 4",
+                "es-ES": "Mantener para silenciar la rueda 4"
+            },
+            "value": "device:hold4"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Knob 1 to the preset volume",
+                "es-ES": "Rueda 1 al volumen fijado"
+            },
+            "value": "device:preset1"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Knob 2 to the preset volume",
+                "es-ES": "Rueda 2 al volumen fijado"
+            },
+            "value": "device:preset2"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Knob 3 to the preset volume",
+                "es-ES": "Rueda 3 al volumen fijado"
+            },
+            "value": "device:preset3"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Knob 4 to the preset volume",
+                "es-ES": "Rueda 4 al volumen fijado"
+            },
+            "value": "device:preset4"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Turn the page",
+                "es-ES": "Pasar de página"
+            },
+            "value": "device:page"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Next page",
+                "es-ES": "Página siguiente"
+            },
+            "value": "device:page.next"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Previous page",
+                "es-ES": "Página anterior"
+            },
+            "value": "device:page.previous"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 1",
+                "es-ES": "Ir a la página 1"
+            },
+            "value": "device:page.goto.1"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 2",
+                "es-ES": "Ir a la página 2"
+            },
+            "value": "device:page.goto.2"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 3",
+                "es-ES": "Ir a la página 3"
+            },
+            "value": "device:page.goto.3"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 4",
+                "es-ES": "Ir a la página 4"
+            },
+            "value": "device:page.goto.4"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 5",
+                "es-ES": "Ir a la página 5"
+            },
+            "value": "device:page.goto.5"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 6",
+                "es-ES": "Ir a la página 6"
+            },
+            "value": "device:page.goto.6"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 7",
+                "es-ES": "Ir a la página 7"
+            },
+            "value": "device:page.goto.7"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 8",
+                "es-ES": "Ir a la página 8"
+            },
+            "value": "device:page.goto.8"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 9",
+                "es-ES": "Ir a la página 9"
+            },
+            "value": "device:page.goto.9"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Go to page 10",
+                "es-ES": "Ir a la página 10"
+            },
+            "value": "device:page.goto.10"
+        },
+        {
+            "group": "device",
+            "label": {
+                "en-US": "Nothing",
+                "es-ES": "Nada"
+            },
+            "value": "device:none"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: mute",
+                "es-ES": "Discord: silenciar"
+            },
+            "value": "device:discord.mute"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: deafen",
+                "es-ES": "Discord: ensordecer"
+            },
+            "value": "device:discord.deafen"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: mute on",
+                "es-ES": "Discord: silenciar ya"
+            },
+            "value": "device:discord.mute.on"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: unmute",
+                "es-ES": "Discord: activar el micro"
+            },
+            "value": "device:discord.mute.off"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: deafen on",
+                "es-ES": "Discord: ensordecer ya"
+            },
+            "value": "device:discord.deafen.on"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: undeafen",
+                "es-ES": "Discord: activar el audio"
+            },
+            "value": "device:discord.deafen.off"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: push to talk (hold)",
+                "es-ES": "Discord: pulsar para hablar"
+            },
+            "value": "device:discord.ptt"
+        },
+        {
+            "group": "discord",
+            "label": {
+                "en-US": "Discord: leave the voice channel",
+                "es-ES": "Discord: salir del canal de voz"
+            },
+            "value": "device:discord.leave"
+        },
+        {
+            "group": "media",
+            "label": {
+                "en-US": "Play or pause",
+                "es-ES": "Reproducir o pausar"
+            },
+            "value": "device:media.playPause"
+        },
+        {
+            "group": "media",
+            "label": {
+                "en-US": "Next track",
+                "es-ES": "Pista siguiente"
+            },
+            "value": "device:media.next"
+        },
+        {
+            "group": "media",
+            "label": {
+                "en-US": "Previous track",
+                "es-ES": "Pista anterior"
+            },
+            "value": "device:media.previous"
+        },
+        {
+            "group": "stream",
+            "label": {
+                "en-US": "Start or stop recording",
+                "es-ES": "Grabar o parar"
+            },
+            "value": "device:stream.record"
+        },
+        {
+            "group": "stream",
+            "label": {
+                "en-US": "Go live or stop",
+                "es-ES": "Emitir o parar"
+            },
+            "value": "device:stream.stream"
+        },
+        {
+            "group": "stream",
+            "label": {
+                "en-US": "Show scene 1",
+                "es-ES": "Mostrar la escena 1"
+            },
+            "value": "device:stream.scene1"
+        },
+        {
+            "group": "stream",
+            "label": {
+                "en-US": "Show scene 2",
+                "es-ES": "Mostrar la escena 2"
+            },
+            "value": "device:stream.scene2"
+        },
+        {
+            "group": "stream",
+            "label": {
+                "en-US": "Next scene",
+                "es-ES": "Escena siguiente"
+            },
+            "value": "device:stream.nextScene"
+        },
+        {
+            "group": "stream",
+            "label": {
+                "en-US": "Previous scene",
+                "es-ES": "Escena anterior"
+            },
+            "value": "device:stream.previousScene"
+        },
+        {
+            "group": "stream",
+            "label": {
+                "en-US": "Mute or unmute the stream source",
+                "es-ES": "Silenciar la fuente de la emisión"
+            },
+            "value": "device:stream.muteSource"
         }
-      }
     ],
-    "darwin-x64": [
-      {
-        "hint": {
-          "en-US": "macOS asks once to let Polaris record system audio, so each knob can set its apps' volume.",
-          "es-ES": "macOS pide una vez que Polaris pueda grabar el audio del sistema, para ajustar el volumen de cada app."
-        },
-        "key": "audioCapture",
-        "label": {
-          "en-US": "Let Polaris set each app's volume",
-          "es-ES": "Dejar que Polaris ajuste el volumen de cada app"
-        },
-        "missing": {
-          "en-US": "macOS does not let Polaris record system audio, so knobs for calls, music, games or the browser do nothing.",
-          "es-ES": "macOS no deja a Polaris grabar el audio del sistema: las ruedas por tipo de app no hacen nada."
-        },
-        "restored": {
-          "en-US": "Polaris can set each app's volume again.",
-          "es-ES": "Polaris vuelve a poder ajustar el volumen de cada app."
+    "category": "devices",
+    "claims": [
+        {
+            "name": "Hercules Stream 100",
+            "productId": 57427,
+            "vendorId": 1784
         }
-      }
     ],
-    "linux-arm64": [
-      {
-        "hint": {
-          "en-US": "Polaris adds a system rule so it can read the Stream 100 (Linux asks for your password once).",
-          "es-ES": "Polaris añade una regla del sistema para leer el Stream 100 (Linux pide tu contraseña una vez)."
+    "entries": {
+        "darwin-arm64": "main.cjs",
+        "darwin-x64": "main.cjs",
+        "linux-arm64": "main.cjs",
+        "linux-x64": "main.cjs",
+        "win32-arm64": "main.cjs",
+        "win32-x64": "main.cjs"
+    },
+    "groups": [
+        {
+            "hint": {
+                "en-US": "What each knob turns up and down.",
+                "es-ES": "Lo que sube y baja cada rueda."
+            },
+            "key": "knobs",
+            "label": {
+                "en-US": "Knobs",
+                "es-ES": "Ruedas"
+            },
+            "look": "dials"
         },
-        "key": "udevRule",
-        "label": {
-          "en-US": "Let Polaris open the Stream 100",
-          "es-ES": "Dejar que Polaris abra el Stream 100"
+        {
+            "hint": {
+                "en-US": "What each button does in a Polaris call.",
+                "es-ES": "Lo que hace cada botón en una llamada de Polaris."
+            },
+            "key": "buttons",
+            "label": {
+                "en-US": "Lit buttons",
+                "es-ES": "Botones iluminados"
+            },
+            "look": "buttons"
         },
-        "missing": {
-          "en-US": "Linux does not let Polaris open the Stream 100 yet, so its knobs and buttons do nothing.",
-          "es-ES": "Linux aún no deja a Polaris abrir el Stream 100: sus ruedas y botones no hacen nada."
+        {
+            "hint": {
+                "en-US": "Each knob lists its programs above, with search. The raw text is here for anything else, as 2: Brave Browser, Spotify",
+                "es-ES": "Cada rueda lista sus programas arriba, con búsqueda. El texto en bruto es para lo demás, como 2: Brave Browser, Spotify"
+            },
+            "key": "programs",
+            "label": {
+                "en-US": "Programs a knob follows",
+                "es-ES": "Programas que sigue cada rueda"
+            },
+            "look": "rows"
         },
-        "restored": {
-          "en-US": "The rule that lets Polaris open the Stream 100 was gone. Polaris put it back.",
-          "es-ES": "Faltaba la regla que deja a Polaris abrir el Stream 100. Polaris la ha vuelto a poner."
+        {
+            "key": "turning",
+            "label": {
+                "en-US": "How the knobs turn",
+                "es-ES": "Cómo giran las ruedas"
+            },
+            "look": "rows"
+        },
+        {
+            "hint": {
+                "en-US": "What the controller's screen shows with Polaris' driver.",
+                "es-ES": "Lo que muestra la pantalla del controlador con el driver de Polaris."
+            },
+            "key": "screen",
+            "label": {
+                "en-US": "Screen",
+                "es-ES": "Pantalla"
+            },
+            "look": "rows"
+        },
+        {
+            "hint": {
+                "en-US": "Colors and images on the screen, like Stream Control's graphic settings.",
+                "es-ES": "Colores e imágenes de la pantalla, como los ajustes gráficos de Stream Control."
+            },
+            "key": "look",
+            "label": {
+                "en-US": "Look",
+                "es-ES": "Aspecto"
+            },
+            "look": "rows"
+        },
+        {
+            "key": "deviceActions",
+            "label": {
+                "en-US": "Mute and volume actions",
+                "es-ES": "Acciones de silencio y volumen"
+            },
+            "look": "rows"
+        },
+        {
+            "hint": {
+                "en-US": "For the record, live, scene and source actions.",
+                "es-ES": "Para las acciones de grabar, emitir, escena y fuente."
+            },
+            "key": "stream",
+            "label": {
+                "en-US": "OBS Studio or Streamlabs",
+                "es-ES": "OBS Studio o Streamlabs"
+            },
+            "look": "rows"
         }
-      }
     ],
-    "linux-x64": [
-      {
-        "hint": {
-          "en-US": "Polaris adds a system rule so it can read the Stream 100 (Linux asks for your password once).",
-          "es-ES": "Polaris añade una regla del sistema para leer el Stream 100 (Linux pide tu contraseña una vez)."
-        },
-        "key": "udevRule",
+    "id": "hercules-stream100",
+    "importSource": {
+        "accept": ".ini",
         "label": {
-          "en-US": "Let Polaris open the Stream 100",
-          "es-ES": "Dejar que Polaris abra el Stream 100"
+            "en-US": "Hercules Stream Control",
+            "es-ES": "Hercules Stream Control"
         },
-        "missing": {
-          "en-US": "Linux does not let Polaris open the Stream 100 yet, so its knobs and buttons do nothing.",
-          "es-ES": "Linux aún no deja a Polaris abrir el Stream 100: sus ruedas y botones no hacen nada."
-        },
-        "restored": {
-          "en-US": "The rule that lets Polaris open the Stream 100 was gone. Polaris put it back.",
-          "es-ES": "Faltaba la regla que deja a Polaris abrir el Stream 100. Polaris la ha vuelto a poner."
-        }
-      }
+        "path": "%APPDATA%\\Hercules\\Stream Control\\Stream Control.ini"
+    },
+    "minAppVersion": "0.1.138",
+    "name": "Hercules Stream 100",
+    "permissions": [
+        "usb",
+        "audio-sessions",
+        "polaris-actions",
+        "network"
     ],
-    "win32-arm64": [
-      {
-        "hint": {
-          "en-US": "Polaris sets up its driver for the Stream 100 (Windows asks once).",
-          "es-ES": "Polaris instala su driver para el Stream 100 (Windows pide permiso una vez)."
+    "profiles": true,
+    "publisher": "Polaris",
+    "requires": {
+        "darwin-arm64": [
+            {
+                "hint": {
+                    "en-US": "macOS asks once to let Polaris record system audio, so each knob can set its apps' volume.",
+                    "es-ES": "macOS pide una vez que Polaris pueda grabar el audio del sistema, para ajustar el volumen de cada app."
+                },
+                "key": "audioCapture",
+                "label": {
+                    "en-US": "Let Polaris set each app's volume",
+                    "es-ES": "Dejar que Polaris ajuste el volumen de cada app"
+                },
+                "missing": {
+                    "en-US": "macOS does not let Polaris record system audio, so knobs for calls, music, games or the browser do nothing.",
+                    "es-ES": "macOS no deja a Polaris grabar el audio del sistema: las ruedas por tipo de app no hacen nada."
+                },
+                "restored": {
+                    "en-US": "Polaris can set each app's volume again.",
+                    "es-ES": "Polaris vuelve a poder ajustar el volumen de cada app."
+                }
+            }
+        ],
+        "darwin-x64": [
+            {
+                "hint": {
+                    "en-US": "macOS asks once to let Polaris record system audio, so each knob can set its apps' volume.",
+                    "es-ES": "macOS pide una vez que Polaris pueda grabar el audio del sistema, para ajustar el volumen de cada app."
+                },
+                "key": "audioCapture",
+                "label": {
+                    "en-US": "Let Polaris set each app's volume",
+                    "es-ES": "Dejar que Polaris ajuste el volumen de cada app"
+                },
+                "missing": {
+                    "en-US": "macOS does not let Polaris record system audio, so knobs for calls, music, games or the browser do nothing.",
+                    "es-ES": "macOS no deja a Polaris grabar el audio del sistema: las ruedas por tipo de app no hacen nada."
+                },
+                "restored": {
+                    "en-US": "Polaris can set each app's volume again.",
+                    "es-ES": "Polaris vuelve a poder ajustar el volumen de cada app."
+                }
+            }
+        ],
+        "linux-arm64": [
+            {
+                "hint": {
+                    "en-US": "Polaris adds a system rule so it can read the Stream 100 (Linux asks for your password once).",
+                    "es-ES": "Polaris añade una regla del sistema para leer el Stream 100 (Linux pide tu contraseña una vez)."
+                },
+                "key": "udevRule",
+                "label": {
+                    "en-US": "Let Polaris open the Stream 100",
+                    "es-ES": "Dejar que Polaris abra el Stream 100"
+                },
+                "missing": {
+                    "en-US": "Linux does not let Polaris open the Stream 100 yet, so its knobs and buttons do nothing.",
+                    "es-ES": "Linux aún no deja a Polaris abrir el Stream 100: sus ruedas y botones no hacen nada."
+                },
+                "restored": {
+                    "en-US": "The rule that lets Polaris open the Stream 100 was gone. Polaris put it back.",
+                    "es-ES": "Faltaba la regla que deja a Polaris abrir el Stream 100. Polaris la ha vuelto a poner."
+                }
+            }
+        ],
+        "linux-x64": [
+            {
+                "hint": {
+                    "en-US": "Polaris adds a system rule so it can read the Stream 100 (Linux asks for your password once).",
+                    "es-ES": "Polaris añade una regla del sistema para leer el Stream 100 (Linux pide tu contraseña una vez)."
+                },
+                "key": "udevRule",
+                "label": {
+                    "en-US": "Let Polaris open the Stream 100",
+                    "es-ES": "Dejar que Polaris abra el Stream 100"
+                },
+                "missing": {
+                    "en-US": "Linux does not let Polaris open the Stream 100 yet, so its knobs and buttons do nothing.",
+                    "es-ES": "Linux aún no deja a Polaris abrir el Stream 100: sus ruedas y botones no hacen nada."
+                },
+                "restored": {
+                    "en-US": "The rule that lets Polaris open the Stream 100 was gone. Polaris put it back.",
+                    "es-ES": "Faltaba la regla que deja a Polaris abrir el Stream 100. Polaris la ha vuelto a poner."
+                }
+            }
+        ],
+        "win32-arm64": [
+            {
+                "hint": {
+                    "en-US": "Polaris sets up its driver for the Stream 100 (Windows asks once).",
+                    "es-ES": "Polaris instala su driver para el Stream 100 (Windows pide permiso una vez)."
+                },
+                "key": "driver",
+                "label": {
+                    "en-US": "Set up the driver",
+                    "es-ES": "Configurar el driver"
+                },
+                "missing": {
+                    "en-US": "Polaris' driver is not on the Stream 100 yet, so its knobs and buttons do nothing here.",
+                    "es-ES": "El driver de Polaris aún no está en el Stream 100: sus ruedas y botones no hacen nada aquí."
+                },
+                "restored": {
+                    "en-US": "Another driver had taken the Stream 100. Polaris put its own back.",
+                    "es-ES": "Otro driver se había quedado el Stream 100. Polaris ha vuelto a poner el suyo."
+                }
+            }
+        ],
+        "win32-x64": [
+            {
+                "hint": {
+                    "en-US": "Polaris sets up its driver for the Stream 100 (Windows asks once).",
+                    "es-ES": "Polaris instala su driver para el Stream 100 (Windows pide permiso una vez)."
+                },
+                "key": "driver",
+                "label": {
+                    "en-US": "Set up the driver",
+                    "es-ES": "Configurar el driver"
+                },
+                "missing": {
+                    "en-US": "Polaris' driver is not on the Stream 100 yet, so its knobs and buttons do nothing here.",
+                    "es-ES": "El driver de Polaris aún no está en el Stream 100: sus ruedas y botones no hacen nada aquí."
+                },
+                "restored": {
+                    "en-US": "Another driver had taken the Stream 100. Polaris put its own back.",
+                    "es-ES": "Otro driver se había quedado el Stream 100. Polaris ha vuelto a poner el suyo."
+                }
+            }
+        ]
+    },
+    "schema": 1,
+    "settings": [
+        {
+            "default": true,
+            "key": "enabled",
+            "kind": "toggle",
+            "label": {
+                "en-US": "Use the Stream 100",
+                "es-ES": "Usar el Stream 100"
+            }
         },
-        "key": "driver",
-        "label": {
-          "en-US": "Set up the driver",
-          "es-ES": "Configurar el driver"
+        {
+            "default": "calls",
+            "formerly": {
+                "2": "page2Knob1"
+            },
+            "group": "knobs",
+            "key": "knob1",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob 1",
+                "es-ES": "Rueda 1"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Calls",
+                        "es-ES": "Llamadas"
+                    },
+                    "value": "calls"
+                },
+                {
+                    "label": {
+                        "en-US": "Music",
+                        "es-ES": "Música"
+                    },
+                    "value": "music"
+                },
+                {
+                    "label": {
+                        "en-US": "Games",
+                        "es-ES": "Juegos"
+                    },
+                    "value": "games"
+                },
+                {
+                    "label": {
+                        "en-US": "Browser",
+                        "es-ES": "Navegador"
+                    },
+                    "value": "browser"
+                },
+                {
+                    "label": {
+                        "en-US": "System sounds",
+                        "es-ES": "Sonidos del sistema"
+                    },
+                    "value": "system"
+                },
+                {
+                    "label": {
+                        "en-US": "Other apps",
+                        "es-ES": "Otras apps"
+                    },
+                    "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
+                        "en-US": "Whole output",
+                        "es-ES": "Toda la salida"
+                    },
+                    "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "Nothing",
+                        "es-ES": "Nada"
+                    },
+                    "value": "none"
+                }
+            ],
+            "paged": true
         },
-        "missing": {
-          "en-US": "Polaris' driver is not on the Stream 100 yet, so its knobs and buttons do nothing here.",
-          "es-ES": "El driver de Polaris aún no está en el Stream 100: sus ruedas y botones no hacen nada aquí."
+        {
+            "default": "music",
+            "formerly": {
+                "2": "page2Knob2"
+            },
+            "group": "knobs",
+            "key": "knob2",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob 2",
+                "es-ES": "Rueda 2"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Calls",
+                        "es-ES": "Llamadas"
+                    },
+                    "value": "calls"
+                },
+                {
+                    "label": {
+                        "en-US": "Music",
+                        "es-ES": "Música"
+                    },
+                    "value": "music"
+                },
+                {
+                    "label": {
+                        "en-US": "Games",
+                        "es-ES": "Juegos"
+                    },
+                    "value": "games"
+                },
+                {
+                    "label": {
+                        "en-US": "Browser",
+                        "es-ES": "Navegador"
+                    },
+                    "value": "browser"
+                },
+                {
+                    "label": {
+                        "en-US": "System sounds",
+                        "es-ES": "Sonidos del sistema"
+                    },
+                    "value": "system"
+                },
+                {
+                    "label": {
+                        "en-US": "Other apps",
+                        "es-ES": "Otras apps"
+                    },
+                    "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
+                        "en-US": "Whole output",
+                        "es-ES": "Toda la salida"
+                    },
+                    "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "Nothing",
+                        "es-ES": "Nada"
+                    },
+                    "value": "none"
+                }
+            ],
+            "paged": true
         },
-        "restored": {
-          "en-US": "Another driver had taken the Stream 100. Polaris put its own back.",
-          "es-ES": "Otro driver se había quedado el Stream 100. Polaris ha vuelto a poner el suyo."
+        {
+            "default": "games",
+            "formerly": {
+                "2": "page2Knob3"
+            },
+            "group": "knobs",
+            "key": "knob3",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob 3",
+                "es-ES": "Rueda 3"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Calls",
+                        "es-ES": "Llamadas"
+                    },
+                    "value": "calls"
+                },
+                {
+                    "label": {
+                        "en-US": "Music",
+                        "es-ES": "Música"
+                    },
+                    "value": "music"
+                },
+                {
+                    "label": {
+                        "en-US": "Games",
+                        "es-ES": "Juegos"
+                    },
+                    "value": "games"
+                },
+                {
+                    "label": {
+                        "en-US": "Browser",
+                        "es-ES": "Navegador"
+                    },
+                    "value": "browser"
+                },
+                {
+                    "label": {
+                        "en-US": "System sounds",
+                        "es-ES": "Sonidos del sistema"
+                    },
+                    "value": "system"
+                },
+                {
+                    "label": {
+                        "en-US": "Other apps",
+                        "es-ES": "Otras apps"
+                    },
+                    "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
+                        "en-US": "Whole output",
+                        "es-ES": "Toda la salida"
+                    },
+                    "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "Nothing",
+                        "es-ES": "Nada"
+                    },
+                    "value": "none"
+                }
+            ],
+            "paged": true
+        },
+        {
+            "default": "output",
+            "formerly": {
+                "2": "page2Knob4"
+            },
+            "group": "knobs",
+            "key": "knob4",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob 4",
+                "es-ES": "Rueda 4"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Calls",
+                        "es-ES": "Llamadas"
+                    },
+                    "value": "calls"
+                },
+                {
+                    "label": {
+                        "en-US": "Music",
+                        "es-ES": "Música"
+                    },
+                    "value": "music"
+                },
+                {
+                    "label": {
+                        "en-US": "Games",
+                        "es-ES": "Juegos"
+                    },
+                    "value": "games"
+                },
+                {
+                    "label": {
+                        "en-US": "Browser",
+                        "es-ES": "Navegador"
+                    },
+                    "value": "browser"
+                },
+                {
+                    "label": {
+                        "en-US": "System sounds",
+                        "es-ES": "Sonidos del sistema"
+                    },
+                    "value": "system"
+                },
+                {
+                    "label": {
+                        "en-US": "Other apps",
+                        "es-ES": "Otras apps"
+                    },
+                    "value": "other"
+                },
+                {
+                    "label": {
+                        "en-US": "Programs I pick",
+                        "es-ES": "Programas que elijo"
+                    },
+                    "value": "apps"
+                },
+                {
+                    "label": {
+                        "en-US": "Whole output",
+                        "es-ES": "Toda la salida"
+                    },
+                    "value": "output"
+                },
+                {
+                    "label": {
+                        "en-US": "Nothing",
+                        "es-ES": "Nada"
+                    },
+                    "value": "none"
+                }
+            ],
+            "paged": true
+        },
+        {
+            "default": null,
+            "formerly": {
+                "2": "page2Press1"
+            },
+            "group": "knobs",
+            "hint": {
+                "en-US": "Nothing mutes what the knob turns.",
+                "es-ES": "Nada silencia lo que mueve la rueda."
+            },
+            "key": "press1",
+            "kind": "action",
+            "label": {
+                "en-US": "Press knob 1",
+                "es-ES": "Pulsar rueda 1"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "formerly": {
+                "2": "page2Press2"
+            },
+            "group": "knobs",
+            "hint": {
+                "en-US": "Nothing mutes what the knob turns.",
+                "es-ES": "Nada silencia lo que mueve la rueda."
+            },
+            "key": "press2",
+            "kind": "action",
+            "label": {
+                "en-US": "Press knob 2",
+                "es-ES": "Pulsar rueda 2"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "formerly": {
+                "2": "page2Press3"
+            },
+            "group": "knobs",
+            "hint": {
+                "en-US": "Nothing mutes what the knob turns.",
+                "es-ES": "Nada silencia lo que mueve la rueda."
+            },
+            "key": "press3",
+            "kind": "action",
+            "label": {
+                "en-US": "Press knob 3",
+                "es-ES": "Pulsar rueda 3"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "formerly": {
+                "2": "page2Press4"
+            },
+            "group": "knobs",
+            "hint": {
+                "en-US": "Nothing mutes what the knob turns.",
+                "es-ES": "Nada silencia lo que mueve la rueda."
+            },
+            "key": "press4",
+            "kind": "action",
+            "label": {
+                "en-US": "Press knob 4",
+                "es-ES": "Pulsar rueda 4"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": "call.mic",
+            "formerly": {
+                "2": "page2Button1"
+            },
+            "group": "buttons",
+            "key": "button1",
+            "kind": "action",
+            "label": {
+                "en-US": "Button 1",
+                "es-ES": "Botón 1"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": "call.deafen",
+            "formerly": {
+                "2": "page2Button2"
+            },
+            "group": "buttons",
+            "key": "button2",
+            "kind": "action",
+            "label": {
+                "en-US": "Button 2",
+                "es-ES": "Botón 2"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": "call.camera",
+            "formerly": {
+                "2": "page2Button3"
+            },
+            "group": "buttons",
+            "key": "button3",
+            "kind": "action",
+            "label": {
+                "en-US": "Button 3",
+                "es-ES": "Botón 3"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": "call.hangup",
+            "formerly": {
+                "2": "page2Button4"
+            },
+            "group": "buttons",
+            "key": "button4",
+            "kind": "action",
+            "label": {
+                "en-US": "Button 4",
+                "es-ES": "Botón 4"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold1",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 1",
+                "es-ES": "Mantener el botón 1"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold2",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 2",
+                "es-ES": "Mantener el botón 2"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold3",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 3",
+                "es-ES": "Mantener el botón 3"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": null,
+            "group": "buttons",
+            "hint": {
+                "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
+                "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
+            },
+            "key": "hold4",
+            "kind": "action",
+            "label": {
+                "en-US": "Hold button 4",
+                "es-ES": "Mantener el botón 4"
+            },
+            "pageDefault": null,
+            "paged": true
+        },
+        {
+            "default": 2,
+            "group": "turning",
+            "key": "percentPerDetent",
+            "kind": "range",
+            "label": {
+                "en-US": "Volume per click",
+                "es-ES": "Volumen por paso"
+            },
+            "max": 10,
+            "min": 1,
+            "step": 1,
+            "unit": "percent"
+        },
+        {
+            "default": 3,
+            "group": "turning",
+            "key": "maxAcceleration",
+            "kind": "range",
+            "label": {
+                "en-US": "Speed-up on a fast turn",
+                "es-ES": "Aceleración al girar rápido"
+            },
+            "max": 5,
+            "min": 1,
+            "step": 1,
+            "unit": "times"
+        },
+        {
+            "default": 3,
+            "group": "turning",
+            "key": "deadBand",
+            "kind": "range",
+            "label": {
+                "en-US": "Ignore tiny movements",
+                "es-ES": "Ignorar movimientos mínimos"
+            },
+            "max": 24,
+            "min": 0,
+            "step": 1
+        },
+        {
+            "default": "polaris",
+            "group": "screen",
+            "hint": {
+                "en-US": "What the screen shows while this computer is locked, so nothing on it is read from the desk.",
+                "es-ES": "Lo que muestra la pantalla mientras el equipo está bloqueado, para que no se lea nada desde la mesa."
+            },
+            "key": "lockScreen",
+            "kind": "choice",
+            "label": {
+                "en-US": "When the computer is locked",
+                "es-ES": "Con el equipo bloqueado"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "The Polaris logo",
+                        "es-ES": "El logo de Polaris"
+                    },
+                    "value": "polaris"
+                },
+                {
+                    "label": {
+                        "en-US": "My image",
+                        "es-ES": "Mi imagen"
+                    },
+                    "value": "image"
+                },
+                {
+                    "label": {
+                        "en-US": "Keep showing the page",
+                        "es-ES": "Seguir mostrando la página"
+                    },
+                    "value": "off"
+                }
+            ]
+        },
+        {
+            "default": "",
+            "group": "screen",
+            "height": 272,
+            "hint": {
+                "en-US": "Shown at 480 x 272 when \"My image\" is chosen.",
+                "es-ES": "Se muestra a 480 x 272 con \"Mi imagen\" elegida."
+            },
+            "key": "lockImage",
+            "kind": "image",
+            "label": {
+                "en-US": "Lock screen image",
+                "es-ES": "Imagen de bloqueo"
+            },
+            "width": 480
+        },
+        {
+            "default": "mixer",
+            "group": "screen",
+            "hint": {
+                "en-US": "With no call or nothing playing it shows the knobs. macOS does not let apps read what is playing.",
+                "es-ES": "Sin llamada o sin nada sonando muestra las ruedas. macOS no deja a las apps leer lo que suena."
+            },
+            "key": "display",
+            "kind": "choice",
+            "label": {
+                "en-US": "Screen shows",
+                "es-ES": "La pantalla muestra"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Volume of each knob",
+                        "es-ES": "Volumen de cada rueda"
+                    },
+                    "value": "mixer"
+                },
+                {
+                    "label": {
+                        "en-US": "People in the call",
+                        "es-ES": "Personas en la llamada"
+                    },
+                    "value": "call"
+                },
+                {
+                    "label": {
+                        "en-US": "What is playing",
+                        "es-ES": "Lo que suena"
+                    },
+                    "value": "nowPlaying"
+                },
+                {
+                    "label": {
+                        "en-US": "Off",
+                        "es-ES": "Apagada"
+                    },
+                    "value": "off"
+                }
+            ]
+        },
+        {
+            "default": 0,
+            "group": "screen",
+            "hint": {
+                "en-US": "Clock, CPU, memory, disk and Linux network until a control is touched. GPU load is left out: no light way to read it.",
+                "es-ES": "Hora, CPU, memoria, disco y red en Linux hasta tocar un control. Sin carga de GPU: no hay forma ligera de leerla."
+            },
+            "key": "idleAfter",
+            "kind": "range",
+            "label": {
+                "en-US": "Show this computer's stats after (seconds, 0 = never)",
+                "es-ES": "Mostrar datos del ordenador tras (segundos, 0 = nunca)"
+            },
+            "max": 600,
+            "min": 0,
+            "step": 5,
+            "unit": "seconds"
+        },
+        {
+            "default": 80,
+            "group": "screen",
+            "key": "brightness",
+            "kind": "range",
+            "label": {
+                "en-US": "Screen brightness",
+                "es-ES": "Brillo de la pantalla"
+            },
+            "max": 100,
+            "min": 10,
+            "step": 5,
+            "unit": "percent"
+        },
+        {
+            "default": "medium",
+            "group": "screen",
+            "key": "labelSize",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob name size",
+                "es-ES": "Tamaño del nombre de cada rueda"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Small",
+                        "es-ES": "Pequeño"
+                    },
+                    "value": "small"
+                },
+                {
+                    "label": {
+                        "en-US": "Medium",
+                        "es-ES": "Mediano"
+                    },
+                    "value": "medium"
+                },
+                {
+                    "label": {
+                        "en-US": "Large",
+                        "es-ES": "Grande"
+                    },
+                    "value": "large"
+                }
+            ]
+        },
+        {
+            "default": "roboto",
+            "group": "screen",
+            "key": "screenFont",
+            "kind": "choice",
+            "label": {
+                "en-US": "Screen font",
+                "es-ES": "Tipo de letra de la pantalla"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Roboto (default)",
+                        "es-ES": "Roboto (predeterminada)"
+                    },
+                    "value": "roboto"
+                },
+                {
+                    "label": {
+                        "en-US": "Atkinson Hyperlegible: easiest to read",
+                        "es-ES": "Atkinson Hyperlegible: la más legible"
+                    },
+                    "value": "atkinson"
+                },
+                {
+                    "label": {
+                        "en-US": "Bebas Neue: narrow, long names fit",
+                        "es-ES": "Bebas Neue: estrecha, caben nombres largos"
+                    },
+                    "value": "bebas"
+                },
+                {
+                    "label": {
+                        "en-US": "Share Tech Mono: fixed width",
+                        "es-ES": "Share Tech Mono: ancho fijo"
+                    },
+                    "value": "shareTech"
+                }
+            ]
+        },
+        {
+            "default": "",
+            "formerly": {
+                "2": "page2Programs"
+            },
+            "group": "programs",
+            "hint": {
+                "en-US": "As 2: Brave Browser, Spotify; 4: VLC",
+                "es-ES": "Como 2: Brave Browser, Spotify; 4: VLC"
+            },
+            "key": "programs",
+            "kind": "text",
+            "label": {
+                "en-US": "Programs",
+                "es-ES": "Programas"
+            },
+            "maxLength": 200,
+            "paged": true
+        },
+        {
+            "default": "",
+            "fallback": "#101216",
+            "group": "look",
+            "key": "backgroundColor",
+            "kind": "color",
+            "label": {
+                "en-US": "Background color",
+                "es-ES": "Color de fondo"
+            }
+        },
+        {
+            "default": "",
+            "fallback": "#f0f2f5",
+            "group": "look",
+            "key": "textColor",
+            "kind": "color",
+            "label": {
+                "en-US": "Text color",
+                "es-ES": "Color del texto"
+            }
+        },
+        {
+            "default": "",
+            "fallback": "#4096ff",
+            "group": "look",
+            "key": "accentColor",
+            "kind": "color",
+            "label": {
+                "en-US": "Volume bar color",
+                "es-ES": "Color de la barra de volumen"
+            }
+        },
+        {
+            "default": "",
+            "group": "look",
+            "height": 272,
+            "hint": {
+                "en-US": "Drawn behind everything at 480 x 272, like Stream Control's background.",
+                "es-ES": "Se dibuja detrás de todo a 480 x 272, como el fondo de Stream Control."
+            },
+            "key": "backgroundImage",
+            "kind": "image",
+            "label": {
+                "en-US": "Background image",
+                "es-ES": "Imagen de fondo"
+            },
+            "width": 480
+        },
+        {
+            "default": "cover",
+            "group": "look",
+            "key": "backgroundFit",
+            "kind": "choice",
+            "label": {
+                "en-US": "Background image fit",
+                "es-ES": "Ajuste de la imagen de fondo"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Fill the space",
+                        "es-ES": "Llenar el espacio"
+                    },
+                    "value": "cover"
+                },
+                {
+                    "label": {
+                        "en-US": "Show it whole",
+                        "es-ES": "Mostrarla entera"
+                    },
+                    "value": "contain"
+                }
+            ]
+        },
+        {
+            "default": "",
+            "group": "look",
+            "height": 40,
+            "key": "knob1Image",
+            "kind": "image",
+            "label": {
+                "en-US": "Knob 1 icon",
+                "es-ES": "Icono de la rueda 1"
+            },
+            "width": 40
+        },
+        {
+            "default": "",
+            "group": "look",
+            "height": 40,
+            "key": "knob2Image",
+            "kind": "image",
+            "label": {
+                "en-US": "Knob 2 icon",
+                "es-ES": "Icono de la rueda 2"
+            },
+            "width": 40
+        },
+        {
+            "default": "",
+            "group": "look",
+            "height": 40,
+            "key": "knob3Image",
+            "kind": "image",
+            "label": {
+                "en-US": "Knob 3 icon",
+                "es-ES": "Icono de la rueda 3"
+            },
+            "width": 40
+        },
+        {
+            "default": "",
+            "group": "look",
+            "height": 40,
+            "key": "knob4Image",
+            "kind": "image",
+            "label": {
+                "en-US": "Knob 4 icon",
+                "es-ES": "Icono de la rueda 4"
+            },
+            "width": 40
+        },
+        {
+            "default": "",
+            "group": "look",
+            "height": 40,
+            "key": "knob1OffImage",
+            "kind": "image",
+            "label": {
+                "en-US": "Knob 1 icon while muted",
+                "es-ES": "Icono de la rueda 1 silenciada"
+            },
+            "width": 40
+        },
+        {
+            "default": "",
+            "group": "look",
+            "height": 40,
+            "key": "knob2OffImage",
+            "kind": "image",
+            "label": {
+                "en-US": "Knob 2 icon while muted",
+                "es-ES": "Icono de la rueda 2 silenciada"
+            },
+            "width": 40
+        },
+        {
+            "default": "",
+            "group": "look",
+            "height": 40,
+            "key": "knob3OffImage",
+            "kind": "image",
+            "label": {
+                "en-US": "Knob 3 icon while muted",
+                "es-ES": "Icono de la rueda 3 silenciada"
+            },
+            "width": 40
+        },
+        {
+            "default": "",
+            "group": "look",
+            "height": 40,
+            "key": "knob4OffImage",
+            "kind": "image",
+            "label": {
+                "en-US": "Knob 4 icon while muted",
+                "es-ES": "Icono de la rueda 4 silenciada"
+            },
+            "width": 40
+        },
+        {
+            "default": "",
+            "group": "look",
+            "hint": {
+                "en-US": "Up to 10 characters. Empty shows what it follows.",
+                "es-ES": "Hasta 10 caracteres. Vacío muestra lo que sigue."
+            },
+            "key": "knob1Name",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 1 name",
+                "es-ES": "Nombre de la rueda 1"
+            },
+            "maxLength": 10
+        },
+        {
+            "default": "",
+            "group": "look",
+            "hint": {
+                "en-US": "Up to 10 characters. Empty shows what it follows.",
+                "es-ES": "Hasta 10 caracteres. Vacío muestra lo que sigue."
+            },
+            "key": "knob2Name",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 2 name",
+                "es-ES": "Nombre de la rueda 2"
+            },
+            "maxLength": 10
+        },
+        {
+            "default": "",
+            "group": "look",
+            "hint": {
+                "en-US": "Up to 10 characters. Empty shows what it follows.",
+                "es-ES": "Hasta 10 caracteres. Vacío muestra lo que sigue."
+            },
+            "key": "knob3Name",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 3 name",
+                "es-ES": "Nombre de la rueda 3"
+            },
+            "maxLength": 10
+        },
+        {
+            "default": "",
+            "group": "look",
+            "hint": {
+                "en-US": "Up to 10 characters. Empty shows what it follows.",
+                "es-ES": "Hasta 10 caracteres. Vacío muestra lo que sigue."
+            },
+            "key": "knob4Name",
+            "kind": "text",
+            "label": {
+                "en-US": "Knob 4 name",
+                "es-ES": "Nombre de la rueda 4"
+            },
+            "maxLength": 10
+        },
+        {
+            "default": "solid",
+            "group": "look",
+            "key": "barFill",
+            "kind": "choice",
+            "label": {
+                "en-US": "Volume bars",
+                "es-ES": "Barras de volumen"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Solid",
+                        "es-ES": "Sólidas"
+                    },
+                    "value": "solid"
+                },
+                {
+                    "label": {
+                        "en-US": "Gradient, bar color to red",
+                        "es-ES": "Degradado, del color de la barra al rojo"
+                    },
+                    "value": "gradient"
+                }
+            ]
+        },
+        {
+            "default": "contain",
+            "group": "look",
+            "key": "knobImageFit",
+            "kind": "choice",
+            "label": {
+                "en-US": "Knob icon fit",
+                "es-ES": "Ajuste de los iconos"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Fill the space",
+                        "es-ES": "Llenar el espacio"
+                    },
+                    "value": "cover"
+                },
+                {
+                    "label": {
+                        "en-US": "Show it whole",
+                        "es-ES": "Mostrarla entera"
+                    },
+                    "value": "contain"
+                }
+            ]
+        },
+        {
+            "default": "plain",
+            "group": "look",
+            "key": "actionZoneStyle",
+            "kind": "choice",
+            "label": {
+                "en-US": "Button names",
+                "es-ES": "Nombres de los botones"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Plain",
+                        "es-ES": "Sencillos"
+                    },
+                    "value": "plain"
+                },
+                {
+                    "label": {
+                        "en-US": "On tiles",
+                        "es-ES": "En recuadros"
+                    },
+                    "value": "boxed"
+                },
+                {
+                    "label": {
+                        "en-US": "Under a line",
+                        "es-ES": "Bajo una línea"
+                    },
+                    "value": "bar"
+                }
+            ]
+        },
+        {
+            "default": "bar",
+            "group": "look",
+            "hint": {
+                "en-US": "What each channel plays now, beside its volume.",
+                "es-ES": "Lo que suena en cada canal, junto a su volumen."
+            },
+            "key": "meterStyle",
+            "kind": "choice",
+            "label": {
+                "en-US": "Level meters",
+                "es-ES": "Medidores de nivel"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Bar",
+                        "es-ES": "Barra"
+                    },
+                    "value": "bar"
+                },
+                {
+                    "label": {
+                        "en-US": "Segments",
+                        "es-ES": "Segmentos"
+                    },
+                    "value": "segments"
+                },
+                {
+                    "label": {
+                        "en-US": "Bar with peak",
+                        "es-ES": "Barra con pico"
+                    },
+                    "value": "peak"
+                },
+                {
+                    "label": {
+                        "en-US": "None",
+                        "es-ES": "Ninguno"
+                    },
+                    "value": "off"
+                }
+            ]
+        },
+        {
+            "default": "12",
+            "group": "deviceActions",
+            "key": "muteSelected",
+            "kind": "choice",
+            "label": {
+                "en-US": "\"Mute the selected knobs\" mutes",
+                "es-ES": "\"Silenciar las ruedas elegidas\" silencia"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "Knob 1",
+                        "es-ES": "Rueda 1"
+                    },
+                    "value": "1"
+                },
+                {
+                    "label": {
+                        "en-US": "Knob 2",
+                        "es-ES": "Rueda 2"
+                    },
+                    "value": "2"
+                },
+                {
+                    "label": {
+                        "en-US": "Knob 3",
+                        "es-ES": "Rueda 3"
+                    },
+                    "value": "3"
+                },
+                {
+                    "label": {
+                        "en-US": "Knob 4",
+                        "es-ES": "Rueda 4"
+                    },
+                    "value": "4"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 1 and 2",
+                        "es-ES": "Ruedas 1 y 2"
+                    },
+                    "value": "12"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 1 and 3",
+                        "es-ES": "Ruedas 1 y 3"
+                    },
+                    "value": "13"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 1 and 4",
+                        "es-ES": "Ruedas 1 y 4"
+                    },
+                    "value": "14"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 2 and 3",
+                        "es-ES": "Ruedas 2 y 3"
+                    },
+                    "value": "23"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 2 and 4",
+                        "es-ES": "Ruedas 2 y 4"
+                    },
+                    "value": "24"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 3 and 4",
+                        "es-ES": "Ruedas 3 y 4"
+                    },
+                    "value": "34"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 1, 2 and 3",
+                        "es-ES": "Ruedas 1, 2 y 3"
+                    },
+                    "value": "123"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 1, 2 and 4",
+                        "es-ES": "Ruedas 1, 2 y 4"
+                    },
+                    "value": "124"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 1, 3 and 4",
+                        "es-ES": "Ruedas 1, 3 y 4"
+                    },
+                    "value": "134"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 2, 3 and 4",
+                        "es-ES": "Ruedas 2, 3 y 4"
+                    },
+                    "value": "234"
+                },
+                {
+                    "label": {
+                        "en-US": "Knobs 1, 2, 3 and 4",
+                        "es-ES": "Ruedas 1, 2, 3 y 4"
+                    },
+                    "value": "1234"
+                }
+            ]
+        },
+        {
+            "default": 50,
+            "group": "deviceActions",
+            "hint": {
+                "en-US": "What \"to the preset volume\" sets a knob to.",
+                "es-ES": "Lo que pone en una rueda \"al volumen fijado\"."
+            },
+            "key": "presetVolume",
+            "kind": "range",
+            "label": {
+                "en-US": "Preset volume",
+                "es-ES": "Volumen fijado"
+            },
+            "max": 100,
+            "min": 0,
+            "step": 5,
+            "unit": "percent"
+        },
+        {
+            "default": "obs",
+            "group": "stream",
+            "key": "streamApp",
+            "kind": "choice",
+            "label": {
+                "en-US": "App",
+                "es-ES": "Aplicación"
+            },
+            "options": [
+                {
+                    "label": {
+                        "en-US": "OBS Studio",
+                        "es-ES": "OBS Studio"
+                    },
+                    "value": "obs"
+                },
+                {
+                    "label": {
+                        "en-US": "Streamlabs Desktop",
+                        "es-ES": "Streamlabs Desktop"
+                    },
+                    "value": "streamlabs"
+                }
+            ]
+        },
+        {
+            "default": "",
+            "group": "stream",
+            "hint": {
+                "en-US": "Empty: this computer, OBS on port 4455, Streamlabs on 59650.",
+                "es-ES": "Vacía: este equipo, OBS en el puerto 4455, Streamlabs en el 59650."
+            },
+            "key": "streamAddress",
+            "kind": "text",
+            "label": {
+                "en-US": "Address on this computer or network",
+                "es-ES": "Dirección en este equipo o la red"
+            },
+            "maxLength": 120
+        },
+        {
+            "default": "",
+            "group": "stream",
+            "hint": {
+                "en-US": "OBS: Tools > WebSocket Server Settings. Streamlabs: Settings > Remote Control, the API token.",
+                "es-ES": "OBS: Herramientas > Ajustes del servidor WebSocket. Streamlabs: Ajustes > Control remoto, el token."
+            },
+            "key": "streamSecret",
+            "kind": "text",
+            "label": {
+                "en-US": "Password or API token",
+                "es-ES": "Contraseña o token de la API"
+            },
+            "maxLength": 200,
+            "secret": true
+        },
+        {
+            "default": "",
+            "group": "stream",
+            "key": "streamScene1",
+            "kind": "text",
+            "label": {
+                "en-US": "Scene 1",
+                "es-ES": "Escena 1"
+            },
+            "maxLength": 100
+        },
+        {
+            "default": "",
+            "group": "stream",
+            "key": "streamScene2",
+            "kind": "text",
+            "label": {
+                "en-US": "Scene 2",
+                "es-ES": "Escena 2"
+            },
+            "maxLength": 100
+        },
+        {
+            "default": "",
+            "group": "stream",
+            "hint": {
+                "en-US": "As OBS or Streamlabs names it, like Mic/Aux.",
+                "es-ES": "Como la llama OBS o Streamlabs, por ejemplo Mic/Aux."
+            },
+            "key": "streamSource",
+            "kind": "text",
+            "label": {
+                "en-US": "Source to mute",
+                "es-ES": "Fuente que silenciar"
+            },
+            "maxLength": 100
         }
-      }
     ],
-    "win32-x64": [
-      {
-        "hint": {
-          "en-US": "Polaris sets up its driver for the Stream 100 (Windows asks once).",
-          "es-ES": "Polaris instala su driver para el Stream 100 (Windows pide permiso una vez)."
+    "statusTexts": {
+        "herculesApp": {
+            "en-US": "Close Hercules Stream Control to use the Stream 100 here. While it runs, it has the controller.",
+            "es-ES": "Cierra Hercules Stream Control para usar el Stream 100 aquí. Mientras está abierto, tiene el control."
         },
-        "key": "driver",
-        "label": {
-          "en-US": "Set up the driver",
-          "es-ES": "Configurar el driver"
+        "herculesDriver": {
+            "en-US": "The Stream 100 still has the Hercules driver. It works here once Polaris' driver is on it.",
+            "es-ES": "El Stream 100 aún tiene el driver de Hercules. Funciona aquí en cuanto tenga el driver de Polaris."
         },
-        "missing": {
-          "en-US": "Polaris' driver is not on the Stream 100 yet, so its knobs and buttons do nothing here.",
-          "es-ES": "El driver de Polaris aún no está en el Stream 100: sus ruedas y botones no hacen nada aquí."
+        "perAppNeedsMacos": {
+            "en-US": "Knobs for calls, music, games or the browser need macOS 14.2 or later. Whole output works here.",
+            "es-ES": "Las ruedas de llamadas, música, juegos o navegador piden macOS 14.2 o posterior. Toda la salida funciona."
         },
-        "restored": {
-          "en-US": "Another driver had taken the Stream 100. Polaris put its own back.",
-          "es-ES": "Otro driver se había quedado el Stream 100. Polaris ha vuelto a poner el suyo."
+        "perAppNotAllowed": {
+            "en-US": "Knobs for calls, music, games or the browser need Polaris to be allowed to record system audio.",
+            "es-ES": "Las ruedas de llamadas, música, juegos o navegador necesitan que Polaris pueda grabar el audio del sistema."
         }
-      }
-    ]
-  },
-  "schema": 1,
-  "settings": [
-    {
-      "default": true,
-      "key": "enabled",
-      "kind": "toggle",
-      "label": {
-        "en-US": "Use the Stream 100",
-        "es-ES": "Usar el Stream 100"
-      }
     },
-    {
-      "default": "calls",
-      "formerly": {
-        "2": "page2Knob1"
-      },
-      "group": "knobs",
-      "key": "knob1",
-      "kind": "choice",
-      "label": {
-        "en-US": "Knob 1",
-        "es-ES": "Rueda 1"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Calls",
-            "es-ES": "Llamadas"
-          },
-          "value": "calls"
-        },
-        {
-          "label": {
-            "en-US": "Music",
-            "es-ES": "Música"
-          },
-          "value": "music"
-        },
-        {
-          "label": {
-            "en-US": "Games",
-            "es-ES": "Juegos"
-          },
-          "value": "games"
-        },
-        {
-          "label": {
-            "en-US": "Browser",
-            "es-ES": "Navegador"
-          },
-          "value": "browser"
-        },
-        {
-          "label": {
-            "en-US": "System sounds",
-            "es-ES": "Sonidos del sistema"
-          },
-          "value": "system"
-        },
-        {
-          "label": {
-            "en-US": "Other apps",
-            "es-ES": "Otras apps"
-          },
-          "value": "other"
-        },
-        {
-          "label": {
-            "en-US": "Programs I pick",
-            "es-ES": "Programas que elijo"
-          },
-          "value": "apps"
-        },
-        {
-          "label": {
-            "en-US": "Whole output",
-            "es-ES": "Toda la salida"
-          },
-          "value": "output"
-        },
-        {
-          "label": {
-            "en-US": "Nothing",
-            "es-ES": "Nada"
-          },
-          "value": "none"
-        }
-      ],
-      "paged": true
-    },
-    {
-      "default": "music",
-      "formerly": {
-        "2": "page2Knob2"
-      },
-      "group": "knobs",
-      "key": "knob2",
-      "kind": "choice",
-      "label": {
-        "en-US": "Knob 2",
-        "es-ES": "Rueda 2"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Calls",
-            "es-ES": "Llamadas"
-          },
-          "value": "calls"
-        },
-        {
-          "label": {
-            "en-US": "Music",
-            "es-ES": "Música"
-          },
-          "value": "music"
-        },
-        {
-          "label": {
-            "en-US": "Games",
-            "es-ES": "Juegos"
-          },
-          "value": "games"
-        },
-        {
-          "label": {
-            "en-US": "Browser",
-            "es-ES": "Navegador"
-          },
-          "value": "browser"
-        },
-        {
-          "label": {
-            "en-US": "System sounds",
-            "es-ES": "Sonidos del sistema"
-          },
-          "value": "system"
-        },
-        {
-          "label": {
-            "en-US": "Other apps",
-            "es-ES": "Otras apps"
-          },
-          "value": "other"
-        },
-        {
-          "label": {
-            "en-US": "Programs I pick",
-            "es-ES": "Programas que elijo"
-          },
-          "value": "apps"
-        },
-        {
-          "label": {
-            "en-US": "Whole output",
-            "es-ES": "Toda la salida"
-          },
-          "value": "output"
-        },
-        {
-          "label": {
-            "en-US": "Nothing",
-            "es-ES": "Nada"
-          },
-          "value": "none"
-        }
-      ],
-      "paged": true
-    },
-    {
-      "default": "games",
-      "formerly": {
-        "2": "page2Knob3"
-      },
-      "group": "knobs",
-      "key": "knob3",
-      "kind": "choice",
-      "label": {
-        "en-US": "Knob 3",
-        "es-ES": "Rueda 3"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Calls",
-            "es-ES": "Llamadas"
-          },
-          "value": "calls"
-        },
-        {
-          "label": {
-            "en-US": "Music",
-            "es-ES": "Música"
-          },
-          "value": "music"
-        },
-        {
-          "label": {
-            "en-US": "Games",
-            "es-ES": "Juegos"
-          },
-          "value": "games"
-        },
-        {
-          "label": {
-            "en-US": "Browser",
-            "es-ES": "Navegador"
-          },
-          "value": "browser"
-        },
-        {
-          "label": {
-            "en-US": "System sounds",
-            "es-ES": "Sonidos del sistema"
-          },
-          "value": "system"
-        },
-        {
-          "label": {
-            "en-US": "Other apps",
-            "es-ES": "Otras apps"
-          },
-          "value": "other"
-        },
-        {
-          "label": {
-            "en-US": "Programs I pick",
-            "es-ES": "Programas que elijo"
-          },
-          "value": "apps"
-        },
-        {
-          "label": {
-            "en-US": "Whole output",
-            "es-ES": "Toda la salida"
-          },
-          "value": "output"
-        },
-        {
-          "label": {
-            "en-US": "Nothing",
-            "es-ES": "Nada"
-          },
-          "value": "none"
-        }
-      ],
-      "paged": true
-    },
-    {
-      "default": "output",
-      "formerly": {
-        "2": "page2Knob4"
-      },
-      "group": "knobs",
-      "key": "knob4",
-      "kind": "choice",
-      "label": {
-        "en-US": "Knob 4",
-        "es-ES": "Rueda 4"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Calls",
-            "es-ES": "Llamadas"
-          },
-          "value": "calls"
-        },
-        {
-          "label": {
-            "en-US": "Music",
-            "es-ES": "Música"
-          },
-          "value": "music"
-        },
-        {
-          "label": {
-            "en-US": "Games",
-            "es-ES": "Juegos"
-          },
-          "value": "games"
-        },
-        {
-          "label": {
-            "en-US": "Browser",
-            "es-ES": "Navegador"
-          },
-          "value": "browser"
-        },
-        {
-          "label": {
-            "en-US": "System sounds",
-            "es-ES": "Sonidos del sistema"
-          },
-          "value": "system"
-        },
-        {
-          "label": {
-            "en-US": "Other apps",
-            "es-ES": "Otras apps"
-          },
-          "value": "other"
-        },
-        {
-          "label": {
-            "en-US": "Programs I pick",
-            "es-ES": "Programas que elijo"
-          },
-          "value": "apps"
-        },
-        {
-          "label": {
-            "en-US": "Whole output",
-            "es-ES": "Toda la salida"
-          },
-          "value": "output"
-        },
-        {
-          "label": {
-            "en-US": "Nothing",
-            "es-ES": "Nada"
-          },
-          "value": "none"
-        }
-      ],
-      "paged": true
-    },
-    {
-      "default": null,
-      "formerly": {
-        "2": "page2Press1"
-      },
-      "group": "knobs",
-      "hint": {
-        "en-US": "Nothing mutes what the knob turns.",
-        "es-ES": "Nada silencia lo que mueve la rueda."
-      },
-      "key": "press1",
-      "kind": "action",
-      "label": {
-        "en-US": "Press knob 1",
-        "es-ES": "Pulsar rueda 1"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": null,
-      "formerly": {
-        "2": "page2Press2"
-      },
-      "group": "knobs",
-      "hint": {
-        "en-US": "Nothing mutes what the knob turns.",
-        "es-ES": "Nada silencia lo que mueve la rueda."
-      },
-      "key": "press2",
-      "kind": "action",
-      "label": {
-        "en-US": "Press knob 2",
-        "es-ES": "Pulsar rueda 2"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": null,
-      "formerly": {
-        "2": "page2Press3"
-      },
-      "group": "knobs",
-      "hint": {
-        "en-US": "Nothing mutes what the knob turns.",
-        "es-ES": "Nada silencia lo que mueve la rueda."
-      },
-      "key": "press3",
-      "kind": "action",
-      "label": {
-        "en-US": "Press knob 3",
-        "es-ES": "Pulsar rueda 3"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": null,
-      "formerly": {
-        "2": "page2Press4"
-      },
-      "group": "knobs",
-      "hint": {
-        "en-US": "Nothing mutes what the knob turns.",
-        "es-ES": "Nada silencia lo que mueve la rueda."
-      },
-      "key": "press4",
-      "kind": "action",
-      "label": {
-        "en-US": "Press knob 4",
-        "es-ES": "Pulsar rueda 4"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": "call.mic",
-      "formerly": {
-        "2": "page2Button1"
-      },
-      "group": "buttons",
-      "key": "button1",
-      "kind": "action",
-      "label": {
-        "en-US": "Button 1",
-        "es-ES": "Botón 1"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": "call.deafen",
-      "formerly": {
-        "2": "page2Button2"
-      },
-      "group": "buttons",
-      "key": "button2",
-      "kind": "action",
-      "label": {
-        "en-US": "Button 2",
-        "es-ES": "Botón 2"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": "call.camera",
-      "formerly": {
-        "2": "page2Button3"
-      },
-      "group": "buttons",
-      "key": "button3",
-      "kind": "action",
-      "label": {
-        "en-US": "Button 3",
-        "es-ES": "Botón 3"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": "call.hangup",
-      "formerly": {
-        "2": "page2Button4"
-      },
-      "group": "buttons",
-      "key": "button4",
-      "kind": "action",
-      "label": {
-        "en-US": "Button 4",
-        "es-ES": "Botón 4"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": null,
-      "group": "buttons",
-      "hint": {
-        "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
-        "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
-      },
-      "key": "hold1",
-      "kind": "action",
-      "label": {
-        "en-US": "Hold button 1",
-        "es-ES": "Mantener el botón 1"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": null,
-      "group": "buttons",
-      "hint": {
-        "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
-        "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
-      },
-      "key": "hold2",
-      "kind": "action",
-      "label": {
-        "en-US": "Hold button 2",
-        "es-ES": "Mantener el botón 2"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": null,
-      "group": "buttons",
-      "hint": {
-        "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
-        "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
-      },
-      "key": "hold3",
-      "kind": "action",
-      "label": {
-        "en-US": "Hold button 3",
-        "es-ES": "Mantener el botón 3"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": null,
-      "group": "buttons",
-      "hint": {
-        "en-US": "Runs when the button is held half a second. Nothing: holding it runs the button's own action.",
-        "es-ES": "Se ejecuta al mantener el botón medio segundo. Nada: mantenerlo hace lo mismo que pulsarlo."
-      },
-      "key": "hold4",
-      "kind": "action",
-      "label": {
-        "en-US": "Hold button 4",
-        "es-ES": "Mantener el botón 4"
-      },
-      "pageDefault": null,
-      "paged": true
-    },
-    {
-      "default": 2,
-      "group": "turning",
-      "key": "percentPerDetent",
-      "kind": "range",
-      "label": {
-        "en-US": "Volume per click",
-        "es-ES": "Volumen por paso"
-      },
-      "max": 10,
-      "min": 1,
-      "step": 1,
-      "unit": "percent"
-    },
-    {
-      "default": 3,
-      "group": "turning",
-      "key": "maxAcceleration",
-      "kind": "range",
-      "label": {
-        "en-US": "Speed-up on a fast turn",
-        "es-ES": "Aceleración al girar rápido"
-      },
-      "max": 5,
-      "min": 1,
-      "step": 1,
-      "unit": "times"
-    },
-    {
-      "default": 3,
-      "group": "turning",
-      "key": "deadBand",
-      "kind": "range",
-      "label": {
-        "en-US": "Ignore tiny movements",
-        "es-ES": "Ignorar movimientos mínimos"
-      },
-      "max": 24,
-      "min": 0,
-      "step": 1
-    },
-    {
-      "default": "polaris",
-      "group": "screen",
-      "hint": {
-        "en-US": "What the screen shows while this computer is locked, so nothing on it is read from the desk.",
-        "es-ES": "Lo que muestra la pantalla mientras el equipo está bloqueado, para que no se lea nada desde la mesa."
-      },
-      "key": "lockScreen",
-      "kind": "choice",
-      "label": {
-        "en-US": "When the computer is locked",
-        "es-ES": "Con el equipo bloqueado"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "The Polaris logo",
-            "es-ES": "El logo de Polaris"
-          },
-          "value": "polaris"
-        },
-        {
-          "label": {
-            "en-US": "My image",
-            "es-ES": "Mi imagen"
-          },
-          "value": "image"
-        },
-        {
-          "label": {
-            "en-US": "Keep showing the page",
-            "es-ES": "Seguir mostrando la página"
-          },
-          "value": "off"
-        }
-      ]
-    },
-    {
-      "default": "",
-      "group": "screen",
-      "height": 272,
-      "hint": {
-        "en-US": "Shown at 480 x 272 when \"My image\" is chosen.",
-        "es-ES": "Se muestra a 480 x 272 con \"Mi imagen\" elegida."
-      },
-      "key": "lockImage",
-      "kind": "image",
-      "label": {
-        "en-US": "Lock screen image",
-        "es-ES": "Imagen de bloqueo"
-      },
-      "width": 480
-    },
-    {
-      "default": "mixer",
-      "group": "screen",
-      "hint": {
-        "en-US": "With no call or nothing playing it shows the knobs. macOS does not let apps read what is playing.",
-        "es-ES": "Sin llamada o sin nada sonando muestra las ruedas. macOS no deja a las apps leer lo que suena."
-      },
-      "key": "display",
-      "kind": "choice",
-      "label": {
-        "en-US": "Screen shows",
-        "es-ES": "La pantalla muestra"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Volume of each knob",
-            "es-ES": "Volumen de cada rueda"
-          },
-          "value": "mixer"
-        },
-        {
-          "label": {
-            "en-US": "People in the call",
-            "es-ES": "Personas en la llamada"
-          },
-          "value": "call"
-        },
-        {
-          "label": {
-            "en-US": "What is playing",
-            "es-ES": "Lo que suena"
-          },
-          "value": "nowPlaying"
-        },
-        {
-          "label": {
-            "en-US": "Off",
-            "es-ES": "Apagada"
-          },
-          "value": "off"
-        }
-      ]
-    },
-    {
-      "default": 0,
-      "group": "screen",
-      "hint": {
-        "en-US": "Clock, CPU, memory, disk and Linux network until a control is touched. GPU load is left out: no light way to read it.",
-        "es-ES": "Hora, CPU, memoria, disco y red en Linux hasta tocar un control. Sin carga de GPU: no hay forma ligera de leerla."
-      },
-      "key": "idleAfter",
-      "kind": "range",
-      "label": {
-        "en-US": "Show this computer's stats after (seconds, 0 = never)",
-        "es-ES": "Mostrar datos del ordenador tras (segundos, 0 = nunca)"
-      },
-      "max": 600,
-      "min": 0,
-      "step": 5,
-      "unit": "seconds"
-    },
-    {
-      "default": 80,
-      "group": "screen",
-      "key": "brightness",
-      "kind": "range",
-      "label": {
-        "en-US": "Screen brightness",
-        "es-ES": "Brillo de la pantalla"
-      },
-      "max": 100,
-      "min": 10,
-      "step": 5,
-      "unit": "percent"
-    },
-    {
-      "default": "medium",
-      "group": "screen",
-      "key": "labelSize",
-      "kind": "choice",
-      "label": {
-        "en-US": "Knob name size",
-        "es-ES": "Tamaño del nombre de cada rueda"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Small",
-            "es-ES": "Pequeño"
-          },
-          "value": "small"
-        },
-        {
-          "label": {
-            "en-US": "Medium",
-            "es-ES": "Mediano"
-          },
-          "value": "medium"
-        },
-        {
-          "label": {
-            "en-US": "Large",
-            "es-ES": "Grande"
-          },
-          "value": "large"
-        }
-      ]
-    },
-    {
-      "default": "roboto",
-      "group": "screen",
-      "key": "screenFont",
-      "kind": "choice",
-      "label": {
-        "en-US": "Screen font",
-        "es-ES": "Tipo de letra de la pantalla"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Roboto (default)",
-            "es-ES": "Roboto (predeterminada)"
-          },
-          "value": "roboto"
-        },
-        {
-          "label": {
-            "en-US": "Atkinson Hyperlegible: easiest to read",
-            "es-ES": "Atkinson Hyperlegible: la más legible"
-          },
-          "value": "atkinson"
-        },
-        {
-          "label": {
-            "en-US": "Bebas Neue: narrow, long names fit",
-            "es-ES": "Bebas Neue: estrecha, caben nombres largos"
-          },
-          "value": "bebas"
-        },
-        {
-          "label": {
-            "en-US": "Share Tech Mono: fixed width",
-            "es-ES": "Share Tech Mono: ancho fijo"
-          },
-          "value": "shareTech"
-        }
-      ]
-    },
-    {
-      "default": "",
-      "formerly": {
-        "2": "page2Programs"
-      },
-      "group": "programs",
-      "hint": {
-        "en-US": "As 2: Brave Browser, Spotify; 4: VLC",
-        "es-ES": "Como 2: Brave Browser, Spotify; 4: VLC"
-      },
-      "key": "programs",
-      "kind": "text",
-      "label": {
-        "en-US": "Programs",
-        "es-ES": "Programas"
-      },
-      "maxLength": 200,
-      "paged": true
-    },
-    {
-      "default": "",
-      "fallback": "#101216",
-      "group": "look",
-      "key": "backgroundColor",
-      "kind": "color",
-      "label": {
-        "en-US": "Background color",
-        "es-ES": "Color de fondo"
-      }
-    },
-    {
-      "default": "",
-      "fallback": "#f0f2f5",
-      "group": "look",
-      "key": "textColor",
-      "kind": "color",
-      "label": {
-        "en-US": "Text color",
-        "es-ES": "Color del texto"
-      }
-    },
-    {
-      "default": "",
-      "fallback": "#4096ff",
-      "group": "look",
-      "key": "accentColor",
-      "kind": "color",
-      "label": {
-        "en-US": "Volume bar color",
-        "es-ES": "Color de la barra de volumen"
-      }
-    },
-    {
-      "default": "",
-      "group": "look",
-      "height": 272,
-      "hint": {
-        "en-US": "Drawn behind everything at 480 x 272, like Stream Control's background.",
-        "es-ES": "Se dibuja detrás de todo a 480 x 272, como el fondo de Stream Control."
-      },
-      "key": "backgroundImage",
-      "kind": "image",
-      "label": {
-        "en-US": "Background image",
-        "es-ES": "Imagen de fondo"
-      },
-      "width": 480
-    },
-    {
-      "default": "cover",
-      "group": "look",
-      "key": "backgroundFit",
-      "kind": "choice",
-      "label": {
-        "en-US": "Background image fit",
-        "es-ES": "Ajuste de la imagen de fondo"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Fill the space",
-            "es-ES": "Llenar el espacio"
-          },
-          "value": "cover"
-        },
-        {
-          "label": {
-            "en-US": "Show it whole",
-            "es-ES": "Mostrarla entera"
-          },
-          "value": "contain"
-        }
-      ]
-    },
-    {
-      "default": "",
-      "group": "look",
-      "height": 40,
-      "key": "knob1Image",
-      "kind": "image",
-      "label": {
-        "en-US": "Knob 1 icon",
-        "es-ES": "Icono de la rueda 1"
-      },
-      "width": 40
-    },
-    {
-      "default": "",
-      "group": "look",
-      "height": 40,
-      "key": "knob2Image",
-      "kind": "image",
-      "label": {
-        "en-US": "Knob 2 icon",
-        "es-ES": "Icono de la rueda 2"
-      },
-      "width": 40
-    },
-    {
-      "default": "",
-      "group": "look",
-      "height": 40,
-      "key": "knob3Image",
-      "kind": "image",
-      "label": {
-        "en-US": "Knob 3 icon",
-        "es-ES": "Icono de la rueda 3"
-      },
-      "width": 40
-    },
-    {
-      "default": "",
-      "group": "look",
-      "height": 40,
-      "key": "knob4Image",
-      "kind": "image",
-      "label": {
-        "en-US": "Knob 4 icon",
-        "es-ES": "Icono de la rueda 4"
-      },
-      "width": 40
-    },
-    {
-      "default": "",
-      "group": "look",
-      "height": 40,
-      "key": "knob1OffImage",
-      "kind": "image",
-      "label": {
-        "en-US": "Knob 1 icon while muted",
-        "es-ES": "Icono de la rueda 1 silenciada"
-      },
-      "width": 40
-    },
-    {
-      "default": "",
-      "group": "look",
-      "height": 40,
-      "key": "knob2OffImage",
-      "kind": "image",
-      "label": {
-        "en-US": "Knob 2 icon while muted",
-        "es-ES": "Icono de la rueda 2 silenciada"
-      },
-      "width": 40
-    },
-    {
-      "default": "",
-      "group": "look",
-      "height": 40,
-      "key": "knob3OffImage",
-      "kind": "image",
-      "label": {
-        "en-US": "Knob 3 icon while muted",
-        "es-ES": "Icono de la rueda 3 silenciada"
-      },
-      "width": 40
-    },
-    {
-      "default": "",
-      "group": "look",
-      "height": 40,
-      "key": "knob4OffImage",
-      "kind": "image",
-      "label": {
-        "en-US": "Knob 4 icon while muted",
-        "es-ES": "Icono de la rueda 4 silenciada"
-      },
-      "width": 40
-    },
-    {
-      "default": "",
-      "group": "look",
-      "hint": {
-        "en-US": "Up to 10 characters. Empty shows what it follows.",
-        "es-ES": "Hasta 10 caracteres. Vacío muestra lo que sigue."
-      },
-      "key": "knob1Name",
-      "kind": "text",
-      "label": {
-        "en-US": "Knob 1 name",
-        "es-ES": "Nombre de la rueda 1"
-      },
-      "maxLength": 10
-    },
-    {
-      "default": "",
-      "group": "look",
-      "hint": {
-        "en-US": "Up to 10 characters. Empty shows what it follows.",
-        "es-ES": "Hasta 10 caracteres. Vacío muestra lo que sigue."
-      },
-      "key": "knob2Name",
-      "kind": "text",
-      "label": {
-        "en-US": "Knob 2 name",
-        "es-ES": "Nombre de la rueda 2"
-      },
-      "maxLength": 10
-    },
-    {
-      "default": "",
-      "group": "look",
-      "hint": {
-        "en-US": "Up to 10 characters. Empty shows what it follows.",
-        "es-ES": "Hasta 10 caracteres. Vacío muestra lo que sigue."
-      },
-      "key": "knob3Name",
-      "kind": "text",
-      "label": {
-        "en-US": "Knob 3 name",
-        "es-ES": "Nombre de la rueda 3"
-      },
-      "maxLength": 10
-    },
-    {
-      "default": "",
-      "group": "look",
-      "hint": {
-        "en-US": "Up to 10 characters. Empty shows what it follows.",
-        "es-ES": "Hasta 10 caracteres. Vacío muestra lo que sigue."
-      },
-      "key": "knob4Name",
-      "kind": "text",
-      "label": {
-        "en-US": "Knob 4 name",
-        "es-ES": "Nombre de la rueda 4"
-      },
-      "maxLength": 10
-    },
-    {
-      "default": "solid",
-      "group": "look",
-      "key": "barFill",
-      "kind": "choice",
-      "label": {
-        "en-US": "Volume bars",
-        "es-ES": "Barras de volumen"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Solid",
-            "es-ES": "Sólidas"
-          },
-          "value": "solid"
-        },
-        {
-          "label": {
-            "en-US": "Gradient, bar color to red",
-            "es-ES": "Degradado, del color de la barra al rojo"
-          },
-          "value": "gradient"
-        }
-      ]
-    },
-    {
-      "default": "contain",
-      "group": "look",
-      "key": "knobImageFit",
-      "kind": "choice",
-      "label": {
-        "en-US": "Knob icon fit",
-        "es-ES": "Ajuste de los iconos"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Fill the space",
-            "es-ES": "Llenar el espacio"
-          },
-          "value": "cover"
-        },
-        {
-          "label": {
-            "en-US": "Show it whole",
-            "es-ES": "Mostrarla entera"
-          },
-          "value": "contain"
-        }
-      ]
-    },
-    {
-      "default": "plain",
-      "group": "look",
-      "key": "actionZoneStyle",
-      "kind": "choice",
-      "label": {
-        "en-US": "Button names",
-        "es-ES": "Nombres de los botones"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Plain",
-            "es-ES": "Sencillos"
-          },
-          "value": "plain"
-        },
-        {
-          "label": {
-            "en-US": "On tiles",
-            "es-ES": "En recuadros"
-          },
-          "value": "boxed"
-        },
-        {
-          "label": {
-            "en-US": "Under a line",
-            "es-ES": "Bajo una línea"
-          },
-          "value": "bar"
-        }
-      ]
-    },
-    {
-      "default": "bar",
-      "group": "look",
-      "hint": {
-        "en-US": "What each channel plays now, beside its volume.",
-        "es-ES": "Lo que suena en cada canal, junto a su volumen."
-      },
-      "key": "meterStyle",
-      "kind": "choice",
-      "label": {
-        "en-US": "Level meters",
-        "es-ES": "Medidores de nivel"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Bar",
-            "es-ES": "Barra"
-          },
-          "value": "bar"
-        },
-        {
-          "label": {
-            "en-US": "Segments",
-            "es-ES": "Segmentos"
-          },
-          "value": "segments"
-        },
-        {
-          "label": {
-            "en-US": "Bar with peak",
-            "es-ES": "Barra con pico"
-          },
-          "value": "peak"
-        },
-        {
-          "label": {
-            "en-US": "None",
-            "es-ES": "Ninguno"
-          },
-          "value": "off"
-        }
-      ]
-    },
-    {
-      "default": "12",
-      "group": "deviceActions",
-      "key": "muteSelected",
-      "kind": "choice",
-      "label": {
-        "en-US": "\"Mute the selected knobs\" mutes",
-        "es-ES": "\"Silenciar las ruedas elegidas\" silencia"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "Knob 1",
-            "es-ES": "Rueda 1"
-          },
-          "value": "1"
-        },
-        {
-          "label": {
-            "en-US": "Knob 2",
-            "es-ES": "Rueda 2"
-          },
-          "value": "2"
-        },
-        {
-          "label": {
-            "en-US": "Knob 3",
-            "es-ES": "Rueda 3"
-          },
-          "value": "3"
-        },
-        {
-          "label": {
-            "en-US": "Knob 4",
-            "es-ES": "Rueda 4"
-          },
-          "value": "4"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 1 and 2",
-            "es-ES": "Ruedas 1 y 2"
-          },
-          "value": "12"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 1 and 3",
-            "es-ES": "Ruedas 1 y 3"
-          },
-          "value": "13"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 1 and 4",
-            "es-ES": "Ruedas 1 y 4"
-          },
-          "value": "14"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 2 and 3",
-            "es-ES": "Ruedas 2 y 3"
-          },
-          "value": "23"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 2 and 4",
-            "es-ES": "Ruedas 2 y 4"
-          },
-          "value": "24"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 3 and 4",
-            "es-ES": "Ruedas 3 y 4"
-          },
-          "value": "34"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 1, 2 and 3",
-            "es-ES": "Ruedas 1, 2 y 3"
-          },
-          "value": "123"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 1, 2 and 4",
-            "es-ES": "Ruedas 1, 2 y 4"
-          },
-          "value": "124"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 1, 3 and 4",
-            "es-ES": "Ruedas 1, 3 y 4"
-          },
-          "value": "134"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 2, 3 and 4",
-            "es-ES": "Ruedas 2, 3 y 4"
-          },
-          "value": "234"
-        },
-        {
-          "label": {
-            "en-US": "Knobs 1, 2, 3 and 4",
-            "es-ES": "Ruedas 1, 2, 3 y 4"
-          },
-          "value": "1234"
-        }
-      ]
-    },
-    {
-      "default": 50,
-      "group": "deviceActions",
-      "hint": {
-        "en-US": "What \"to the preset volume\" sets a knob to.",
-        "es-ES": "Lo que pone en una rueda \"al volumen fijado\"."
-      },
-      "key": "presetVolume",
-      "kind": "range",
-      "label": {
-        "en-US": "Preset volume",
-        "es-ES": "Volumen fijado"
-      },
-      "max": 100,
-      "min": 0,
-      "step": 5,
-      "unit": "percent"
-    },
-    {
-      "default": "obs",
-      "group": "stream",
-      "key": "streamApp",
-      "kind": "choice",
-      "label": {
-        "en-US": "App",
-        "es-ES": "Aplicación"
-      },
-      "options": [
-        {
-          "label": {
-            "en-US": "OBS Studio",
-            "es-ES": "OBS Studio"
-          },
-          "value": "obs"
-        },
-        {
-          "label": {
-            "en-US": "Streamlabs Desktop",
-            "es-ES": "Streamlabs Desktop"
-          },
-          "value": "streamlabs"
-        }
-      ]
-    },
-    {
-      "default": "",
-      "group": "stream",
-      "hint": {
-        "en-US": "Empty: this computer, OBS on port 4455, Streamlabs on 59650.",
-        "es-ES": "Vacía: este equipo, OBS en el puerto 4455, Streamlabs en el 59650."
-      },
-      "key": "streamAddress",
-      "kind": "text",
-      "label": {
-        "en-US": "Address on this computer or network",
-        "es-ES": "Dirección en este equipo o la red"
-      },
-      "maxLength": 120
-    },
-    {
-      "default": "",
-      "group": "stream",
-      "hint": {
-        "en-US": "OBS: Tools > WebSocket Server Settings. Streamlabs: Settings > Remote Control, the API token.",
-        "es-ES": "OBS: Herramientas > Ajustes del servidor WebSocket. Streamlabs: Ajustes > Control remoto, el token."
-      },
-      "key": "streamSecret",
-      "kind": "text",
-      "label": {
-        "en-US": "Password or API token",
-        "es-ES": "Contraseña o token de la API"
-      },
-      "maxLength": 200,
-      "secret": true
-    },
-    {
-      "default": "",
-      "group": "stream",
-      "key": "streamScene1",
-      "kind": "text",
-      "label": {
-        "en-US": "Scene 1",
-        "es-ES": "Escena 1"
-      },
-      "maxLength": 100
-    },
-    {
-      "default": "",
-      "group": "stream",
-      "key": "streamScene2",
-      "kind": "text",
-      "label": {
-        "en-US": "Scene 2",
-        "es-ES": "Escena 2"
-      },
-      "maxLength": 100
-    },
-    {
-      "default": "",
-      "group": "stream",
-      "hint": {
-        "en-US": "As OBS or Streamlabs names it, like Mic/Aux.",
-        "es-ES": "Como la llama OBS o Streamlabs, por ejemplo Mic/Aux."
-      },
-      "key": "streamSource",
-      "kind": "text",
-      "label": {
-        "en-US": "Source to mute",
-        "es-ES": "Fuente que silenciar"
-      },
-      "maxLength": 100
-    }
-  ],
-  "statusTexts": {
-    "herculesApp": {
-      "en-US": "Close Hercules Stream Control to use the Stream 100 here. While it runs, it has the controller.",
-      "es-ES": "Cierra Hercules Stream Control para usar el Stream 100 aquí. Mientras está abierto, tiene el control."
-    },
-    "herculesDriver": {
-      "en-US": "The Stream 100 still has the Hercules driver. It works here once Polaris' driver is on it.",
-      "es-ES": "El Stream 100 aún tiene el driver de Hercules. Funciona aquí en cuanto tenga el driver de Polaris."
-    },
-    "perAppNeedsMacos": {
-      "en-US": "Knobs for calls, music, games or the browser need macOS 14.2 or later. Whole output works here.",
-      "es-ES": "Las ruedas de llamadas, música, juegos o navegador piden macOS 14.2 o posterior. Toda la salida funciona."
-    },
-    "perAppNotAllowed": {
-      "en-US": "Knobs for calls, music, games or the browser need Polaris to be allowed to record system audio.",
-      "es-ES": "Las ruedas de llamadas, música, juegos o navegador necesitan que Polaris pueda grabar el audio del sistema."
-    }
-  },
-  "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
-  "version": "0.1.45",
-  "view": "view/index.html"
+    "summary": "Knobs follow calls, music and games instead of one app each, and the lit buttons mute, deafen or hang up a Polaris call.",
+    "version": "0.1.45",
+    "view": "view/index.html"
 }
