@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+
+/**
+ * A file in the chat composer, before it is sent: dropped onto the box, opened
+ * in the same viewer a sent one opens in, read from this computer, and swapped
+ * for another in its place. Task comments use this composer too.
+ */
+
+import { MessagesWrapper } from "../setup/i18n";
+import { DEFAULT_CHAT_RULES } from "@polaris/core";
+import { Composer } from "@/app/(app)/chat/composer";
+import { pendingViewableAs } from "@/app/(app)/chat/attachment-viewer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+vi.mock("@/app/(app)/mention-actions", () => ({
+    searchMentionsAction: async () => ({ results: [] }),
+    resolveReferencesAction: async () => ({ labels: {} })
+}));
+vi.mock("@/app/(app)/chat/actions", () => ({ typingAction: async () => undefined }));
+// The viewer itself is Drive's and tested there; here it is enough to see what
+// it was handed.
+const opened: { name: string; url?: string; where?: string }[] = [];
+vi.mock("@/app/(app)/drive/file-viewer", () => ({
+    FileViewer: ({ target, urlFor }: { target: { name: string; locationLabel?: string } | null; urlFor: (t: unknown, i: boolean) => string }) => {
+        if (target) opened.push({ name: target.name, url: urlFor(target, true), where: target.locationLabel });
+        return target ? <div role="dialog">{target.name}</div> : null;
+    }
+}));
+vi.mock("next/dynamic", () => ({
+    default: (load: () => Promise<unknown>) => {
+        let Loaded: React.ComponentType<Record<string, unknown>> | null = null;
+        void load().then((component) => (Loaded = component as typeof Loaded));
+        return (props: Record<string, unknown>) => (Loaded ? <Loaded {...props} /> : null);
+    }
+}));
+
+if (!document.elementFromPoint) document.elementFromPoint = () => null;
+if (!Range.prototype.getClientRects) Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+if (!Range.prototype.getBoundingClientRect)
+    Range.prototype.getBoundingClientRect = () =>
+        ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }) as DOMRect;
+
+const made: string[] = [];
+const revoked: string[] = [];
+beforeEach(() => {
+    opened.length = 0;
+    made.length = 0;
+    revoked.length = 0;
+    URL.createObjectURL = () => {
+        const url = `blob:test/${made.length}`;
+        made.push(url);
+        return url;
+    };
+    URL.revokeObjectURL = (url: string) => void revoked.push(url);
+});
+afterEach(cleanup);
+
+function composer() {
+    const view = render(
+        <Composer channelId="c1" rules={DEFAULT_CHAT_RULES} disabled={false} placeholder="Message" onSend={() => undefined} />,
+        { wrapper: MessagesWrapper }
+    );
+    return view.container.querySelector("[data-chat-composer]") as HTMLElement;
+}
+
+/** A drag carrying files, the way a browser describes one. */
+function filesDrag(files: File[]) {
+    return { dataTransfer: { types: ["Files"], files, dropEffect: "none" } };
+}
+
+describe("files in the chat composer", () => {
+    it("takes files dropped on it and shows that it will while they are held over it", () => {
+        const box = composer();
+        const pdf = new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" });
+        fireEvent.dragEnter(box, filesDrag([pdf]));
+        expect(screen.getByRole("status").textContent).toBe("Drop to attach");
+        fireEvent.drop(box, filesDrag([pdf]));
+        expect(screen.queryByRole("status")).toBeNull();
+        expect(screen.getByText("invoice.pdf")).toBeTruthy();
+    });
+
+    it("leaves a drag of text to the editor", () => {
+        const box = composer();
+        fireEvent.dragEnter(box, { dataTransfer: { types: ["text/plain"], files: [] } });
+        expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("opens a staged document in the viewer, from this computer, and lets go of it after", async () => {
+        const box = composer();
+        fireEvent.drop(box, filesDrag([new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" })]));
+        fireEvent.click(screen.getByRole("button", { name: "Open invoice.pdf" }));
+        await screen.findByRole("dialog");
+        const last = opened.at(-1)!;
+        expect(last.name).toBe("invoice.pdf");
+        expect(last.url).toMatch(/^blob:test\//);
+        expect(last.where).toBe("Not sent yet");
+    });
+
+    it("replaces a staged file in its place", () => {
+        const box = composer();
+        fireEvent.drop(box, filesDrag([new File(["a"], "draft.txt", { type: "text/plain" })]));
+        const input = box.querySelector('li input[type="file"]') as HTMLInputElement;
+        const replacement = new File(["b"], "final.txt", { type: "text/plain" });
+        fireEvent.change(input, { target: { files: [replacement] } });
+        expect(screen.queryByText("draft.txt")).toBeNull();
+        expect(screen.getByText("final.txt")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Replace final.txt" })).toBeTruthy();
+    });
+});
+
+describe("what can be read before sending", () => {
+    it("is every document and recording, never what the composer draws itself", () => {
+        expect(pendingViewableAs("report.pdf", "application/pdf")).toBe("pdf");
+        expect(pendingViewableAs("memo.mp3", "audio/mpeg")).toBe("audio");
+        expect(pendingViewableAs("main.ts", "")).not.toBeNull();
+        expect(pendingViewableAs("photo.jpg", "image/jpeg")).toBeNull();
+        expect(pendingViewableAs("setup.zip", "application/zip")).toBeNull();
+    });
+});

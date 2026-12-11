@@ -820,7 +820,11 @@
         },
         "timeLeft": "Quedan {time}",
         "voiceViewOnce": "Enviar para oír una vez",
-        "voiceViewOnceOn": "Se oirá una vez"
+        "voiceViewOnceOn": "Se oirá una vez",
+        "replace": "Reemplazar",
+        "replaceNamed": "Reemplazar {name}",
+        "notSentYet": "Aún sin enviar",
+        "dropToAttach": "Suelta aquí"
     },
     "sidebar": {
         "listLoadFailed": "No se pudieron cargar tus conversaciones. Reintentando.",

@@ -39,6 +39,9 @@ import { MediaEditor, isEditorMedia } from "./media-editor";
 import { planMediaSend, type EditedMedia } from "./media-edit";
 import { useKeyboardDictates, usePhone } from "@/components/use-phone";
 import { AttachSheet } from "./attach-sheet";
+import { LocalFileViewer, pendingViewableAs } from "./attachment-viewer";
+import { FileDropOverlay, useFileDrop } from "@/components/file-drop";
+import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { watchKeyboard } from "@/lib/chat/keyboard-height";
 import { asksAnApp } from "@/lib/chat/chat-command";
 import { speechRecognizer, useDictation, usePrivateDictation } from "./use-dictation";
@@ -75,7 +78,7 @@ import {
     useVoiceRecording,
     type RecordedSound
 } from "./voice-recorder";
-import { BarChart3, CornerUpLeft, Eye, EyeOff, MapPin, MicOff, Paperclip, Plus, SendHorizontal, Square, Timer, Trash2, Video, X } from "lucide-react";
+import { BarChart3, CornerUpLeft, Eye, EyeOff, MapPin, MicOff, Paperclip, Plus, RefreshCw, SendHorizontal, Square, Timer, Trash2, Video, X } from "lucide-react";
 import {
     ProductMark,
     Button,
@@ -459,7 +462,6 @@ export function Composer({
     // Gone rather than disabled either way - a permanently dead button is a
     // promise the room cannot keep.
     const mayAttach = attachable && rules.maxAttachments > 0;
-    const [dragging, setDragging] = useState(false);
     // Whether this is something held in a hand, which is the only place a camera
     // button belongs: `capture` on a laptop opens the same file dialog as every
     // other picker, so the button would be a second paperclip wearing a camera.
@@ -1234,6 +1236,20 @@ export function Composer({
         return accepted.length;
     };
 
+    const { over: dropping, dropProps } = useFileDrop({
+        onFiles: (dropped) => void stage(dropped),
+        // Not off where files are not allowed: the drop still lands here, so
+        // the composer can say why it took nothing.
+        disabled
+    });
+
+    /** Swap one staged file for another, in its place and keeping its marks. */
+    const restage = (index: number, replacement: File): void => {
+        const [accepted] = admit([replacement], 1);
+        if (!accepted) return;
+        setFiles((current) => current.map((file, at) => (at === index ? accepted : file)));
+    };
+
     /** Take one staged file off the message. */
     const unstage = (index: number): void => {
         if (index < 0) return;
@@ -1404,24 +1420,13 @@ export function Composer({
                 event.preventDefault();
                 toggleDictation();
             }}
-            onDragOver={(event) => {
-                if (disabled) return;
-                event.preventDefault();
-                setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-                if (disabled) return;
-                event.preventDefault();
-                setDragging(false);
-                stage(event.dataTransfer.files);
-            }}
-            className={cn(
-                "shrink-0 transition-colors",
-                divided && "border-t border-border p-3",
-                dragging && "bg-primary/10"
-            )}
+            // Files only: a drag of selected text or a link goes on into the
+            // editor as it always did, and a drag that crosses the editor's own
+            // children does not flicker the overlay on and off.
+            {...dropProps}
+            className={cn("relative shrink-0 transition-colors", divided && "border-t border-border p-3")}
         >
+            <FileDropOverlay over={dropping} label={t("composer.dropToAttach")} />
             {!editing && (
                 <SavedDraftsBar
                     drafts={aside.drafts}
@@ -1568,6 +1573,7 @@ export function Composer({
                                 })
                             }
                             onRemove={() => unstage(index)}
+                            onReplace={(replacement) => restage(index, replacement)}
                         />
                     ))}
                     {kept.map((one, index) => (
@@ -2171,7 +2177,8 @@ function StagedFile({
     viewOnce,
     onViewOnce,
     onCover,
-    onRemove
+    onRemove,
+    onReplace
 }: {
     file: File;
     /** Whether this one has been marked to arrive covered. */
@@ -2182,9 +2189,15 @@ function StagedFile({
     onViewOnce: (seconds: number | null | undefined) => void;
     onCover: () => void;
     onRemove: () => void;
+    /** Put another file in this one's place. */
+    onReplace: (replacement: File) => void;
 }) {
     const t = useTranslations("chat");
     const [preview, setPreview] = useState<string | null>(null);
+    /** Whether a document, a sheet, a script or a recording is open in the
+     *  viewer - the same one it opens in once sent, read from this computer. */
+    const [reading, setReading] = useState(false);
+    const picker = useRef<HTMLInputElement | null>(null);
     /**
      * Whether this one is open in the viewer.
      *
@@ -2221,6 +2234,30 @@ function StagedFile({
         >
             <X className="size-3" />
         </tile.AttachmentAction>
+    );
+
+    /** Swapping a file for the right one, without losing its place or its marks. */
+    const replace = (
+        <>
+            <tile.AttachmentAction
+                aria-label={t("composer.replaceNamed", { name: file.name })}
+                title={t("composer.replace")}
+                onClick={() => picker.current?.click()}
+            >
+                <RefreshCw className="size-3" />
+            </tile.AttachmentAction>
+            <input
+                ref={picker}
+                type="file"
+                hidden
+                tabIndex={-1}
+                onChange={(event) => {
+                    const replacement = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (replacement) onReplace(replacement);
+                }}
+            />
+        </>
     );
 
     /**
@@ -2271,16 +2308,45 @@ function StagedFile({
     );
 
     if (!preview) {
-        return (
-            <li className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+        const readable = pendingViewableAs(file.name, type) !== null;
+        const label = (
+            <>
                 <Paperclip className="size-3 shrink-0 text-muted-foreground" />
-                <span className="max-w-[12rem] truncate" title={file.name}>
+                <span className="min-w-0 max-w-[12rem] truncate" title={file.name}>
                     {file.name}
                 </span>
-                <span className="text-muted-foreground">{readableSize(file.size)}</span>
+                <span className="shrink-0 text-muted-foreground">{readableSize(file.size)}</span>
+            </>
+        );
+        return (
+            <li className="flex min-w-0 max-w-full items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+                {readable ? (
+                    <button
+                        type="button"
+                        onClick={() => setReading(true)}
+                        aria-label={t("composer.openNamed", { name: file.name })}
+                        className="flex min-w-0 items-center gap-1 rounded hover:text-foreground hover:underline"
+                    >
+                        {label}
+                    </button>
+                ) : (
+                    label
+                )}
                 {viewOnceControl}
                 {!onceOn && cover}
+                {replace}
                 {remove}
+                {reading && (
+                    // The viewer's own words, asked for only once somebody opens
+                    // a file: most screens with a composer never draw it.
+                    <ClientMessages namespaces={["driveViewer"]} fallback={null}>
+                        <LocalFileViewer
+                            file={file}
+                            locationLabel={t("composer.notSentYet")}
+                            onClose={() => setReading(false)}
+                        />
+                    </ClientMessages>
+                )}
             </li>
         );
     }
@@ -2320,6 +2386,7 @@ function StagedFile({
             <tile.AttachmentCorner>
                 {viewOnceControl}
                 {!onceOn && cover}
+                {replace}
                 {remove}
             </tile.AttachmentCorner>
             {/* Nothing to forward and nothing to report: it is not on a message

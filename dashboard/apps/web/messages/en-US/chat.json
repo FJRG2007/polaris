@@ -820,7 +820,11 @@
         },
         "timeLeft": "{time} left",
         "voiceViewOnce": "Send to be heard once",
-        "voiceViewOnceOn": "Will be heard once"
+        "voiceViewOnceOn": "Will be heard once",
+        "replace": "Replace",
+        "replaceNamed": "Replace {name}",
+        "notSentYet": "Not sent yet",
+        "dropToAttach": "Drop to attach"
     },
     "sidebar": {
         "listLoadFailed": "Your conversations could not be loaded. Trying again.",

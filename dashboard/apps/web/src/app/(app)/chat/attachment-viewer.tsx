@@ -21,6 +21,7 @@
  */
 
 import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
 import { viewerKind } from "../drive/viewer/kind";
 import { extensionOf } from "../drive/file-categories";
 import type { ViewerKind, ViewerTarget } from "../drive/viewer/types";
@@ -37,6 +38,9 @@ export interface ViewedFile {
     readonly sentAt: string;
     /** A sealed file: the address of the clear bytes this page opened (the route holds only the sealed blob). */
     readonly openedUrl?: string;
+    /** Where the viewer says the file is. A file still in the composer is not
+     *  in the conversation yet, so it says so instead. */
+    readonly locationLabel?: string;
 }
 
 /** Extensions that are plainly text and have no highlighting worth doing, so
@@ -78,6 +82,16 @@ export function previewableAs(name: string, contentType: string): ViewerKind | n
     return base === "" || base.startsWith("text/") || TEXTUAL.has(base) ? "text" : null;
 }
 
+/**
+ * Whether a file still in a composer can be read before it is sent, and as
+ * what. Everything a sent one can, plus a recording: before sending there is
+ * no player on the message yet, so the viewer is the only place to hear it.
+ * Pictures and clips are not here - the composer already draws those.
+ */
+export function pendingViewableAs(name: string, contentType: string): ViewerKind | null {
+    return previewableAs(name, contentType) ?? (viewerKind(name) === "audio" ? "audio" : null);
+}
+
 /** Where a chat attachment's bytes are. The same address the chip links to, so
  *  what is read is what would have been saved. */
 function attachmentUrl(target: ViewerTarget, inline: boolean): string {
@@ -97,7 +111,7 @@ export function AttachmentViewer({ file, onClose }: { file: ViewedFile | null; o
                           name: file.name,
                           size: String(file.size),
                           modifiedAt: file.sentAt,
-                          locationLabel: "Sent in this conversation"
+                          locationLabel: file.locationLabel ?? "Sent in this conversation"
                       }
                     : null
             }
@@ -107,6 +121,49 @@ export function AttachmentViewer({ file, onClose }: { file: ViewedFile | null; o
             // to write: an attachment is the bytes that were sent, and a message
             // that quietly changed after it was read is not a message.
             readOnly
+        />
+    );
+}
+
+/**
+ * A file that is still on this computer, read in the same viewer a sent one
+ * opens in. The bytes are a blob address made when it opens and given back when
+ * it closes, so nothing is uploaded to look at it and nothing is held after.
+ */
+export function LocalFileViewer({
+    file,
+    locationLabel,
+    onClose
+}: {
+    file: File | null;
+    locationLabel: string;
+    onClose: () => void;
+}) {
+    const [url, setUrl] = useState<string | null>(null);
+    useEffect(() => {
+        if (!file) return;
+        const address = URL.createObjectURL(file);
+        setUrl(address);
+        return () => {
+            URL.revokeObjectURL(address);
+            setUrl(null);
+        };
+    }, [file]);
+    return (
+        <AttachmentViewer
+            file={
+                file && url
+                    ? {
+                          id: `local:${file.name}`,
+                          name: file.name,
+                          size: file.size,
+                          sentAt: new Date(file.lastModified || Date.now()).toISOString(),
+                          openedUrl: url,
+                          locationLabel
+                      }
+                    : null
+            }
+            onClose={onClose}
         />
     );
 }
