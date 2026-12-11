@@ -322,6 +322,7 @@
             "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again.",
             "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Check the port it is plugged into, then apply again.",
             "noDaemon": "This edition of Polaris cannot start containers, so it cannot run a controller. Add a controller you already have instead.",
+            "daemonAway": "The host service did not answer. Try again in a moment.",
             "noAvx": "This server's processor lacks AVX, which the controller's database needs. Add a controller that runs on another machine instead.",
             "portTaken": "Another program on this server already uses port 8443, 8080, 3478 or 10001, which the controller needs. Stop it, then try again.",
             "controllerRunning": "Polaris already runs a UniFi controller."
