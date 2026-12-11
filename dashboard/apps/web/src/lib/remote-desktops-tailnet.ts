@@ -39,7 +39,8 @@ import { shortHash, type ComposeSpec } from "@polaris/deploy";
 import { parseStatus } from "@/lib/tailscale/tailscale-model";
 
 /** The same check the path form makes (`model/networks.ts`), kept beside the one place the value becomes an argument. */
-const LOGIN_SERVER = /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/-]*)?$/;
+const LOGIN_SERVER =
+    /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::\d{1,5})?(?:\/[A-Za-z0-9._~\/-]*)?$/;
 
 const IMAGE = "tailscale/tailscale:stable";
 const STATE_VOLUME = "state";
@@ -55,7 +56,11 @@ export type TailnetSupport = "ready" | "limited" | "update";
  * `limited` with no daemon at all; `update` beside one too old to keep the
  * connector off the shared network. Pure over the capabilities.
  */
-export function tailnetSupportOf(capabilities: { deploy: boolean; privateNetworks: boolean; sealedNetworks?: boolean }): TailnetSupport {
+export function tailnetSupportOf(capabilities: {
+    deploy: boolean;
+    privateNetworks: boolean;
+    sealedNetworks?: boolean;
+}): TailnetSupport {
     if (!capabilities.deploy) return "limited";
     if (!capabilities.privateNetworks || !capabilities.sealedNetworks) return "update";
     return "ready";
@@ -66,7 +71,12 @@ export function tailnetSupport(): TailnetSupport {
 }
 
 /** The container, its project and its two networks, all derived from the path's id. Pure. */
-export function connectorNames(pathId: string): { project: string; service: string; sealed: string; egress: string } {
+export function connectorNames(pathId: string): {
+    project: string;
+    service: string;
+    sealed: string;
+    egress: string;
+} {
     const hash = shortHash(`remote-desktops-path:${pathId}`, 10);
     return {
         project: `polaris-rdnet-${hash}`,
@@ -105,7 +115,8 @@ export function connectorHostname(name: string): string {
 export function connectorSpec(pathId: string, settings: ConnectorSettings): ComposeSpec {
     // Checked again here, where it becomes an argument: a stored value that
     // could split into a second flag never reaches `tailscale up`.
-    if (settings.loginServer !== null && !LOGIN_SERVER.test(settings.loginServer)) throw new Error("invalid control server address");
+    if (settings.loginServer !== null && !LOGIN_SERVER.test(settings.loginServer))
+        throw new Error("invalid control server address");
     const names = connectorNames(pathId);
     const up = ["--accept-routes"];
     if (settings.loginServer) up.push(`--login-server=${settings.loginServer}`);
@@ -143,7 +154,15 @@ export function connectorSpec(pathId: string, settings: ConnectorSettings): Comp
 }
 
 /** Where a connector stands, as the Networks screen says it. */
-export type ConnectorState = "off" | "starting" | "needs-login" | "needs-approval" | "connected" | "stopped" | "limited" | "update";
+export type ConnectorState =
+    | "off"
+    | "starting"
+    | "needs-login"
+    | "needs-approval"
+    | "connected"
+    | "stopped"
+    | "limited"
+    | "update";
 
 export interface ConnectorStatus {
     readonly state: ConnectorState;
@@ -155,7 +174,9 @@ export interface ConnectorStatus {
     readonly peers: number | null;
 }
 
-const authUrlSchema = z.object({ BackendState: z.string().optional(), AuthURL: z.string().optional() }).passthrough();
+const authUrlSchema = z
+    .object({ BackendState: z.string().optional(), AuthURL: z.string().optional() })
+    .passthrough();
 
 /**
  * The login link in a status, for Tailscale's own servers or the path's control
@@ -197,7 +218,9 @@ export function connectorStateOf(raw: string, parsed: ConnectorState): Connector
         return parsed;
     }
     const status = authUrlSchema.safeParse(json);
-    return status.success && status.data.BackendState === "NeedsMachineAuth" ? "needs-approval" : parsed;
+    return status.success && status.data.BackendState === "NeedsMachineAuth"
+        ? "needs-approval"
+        : parsed;
 }
 
 /** Start (or restart with new settings) a path's connector. Idempotent. */
@@ -211,7 +234,10 @@ export async function startConnector(pathId: string, settings: ConnectorSettings
 }
 
 /** Where a path's connector stands. Never throws: a daemon that cannot be asked reads as off. */
-export async function connectorStatus(pathId: string, loginServer: string | null): Promise<ConnectorStatus> {
+export async function connectorStatus(
+    pathId: string,
+    loginServer: string | null
+): Promise<ConnectorStatus> {
     const blank = { loginUrl: null, host: null, tailnet: null, peers: 0 };
     const support = tailnetSupport();
     if (support !== "ready") return { state: support, ...blank };
@@ -231,7 +257,8 @@ export async function connectorStatus(pathId: string, loginServer: string | null
         const reading = connectorStateOf(result.output, status.state);
         return {
             state: reading,
-            loginUrl: reading === "needs-login" ? connectorLoginUrl(result.output, loginServer) : null,
+            loginUrl:
+                reading === "needs-login" ? connectorLoginUrl(result.output, loginServer) : null,
             host: status.host,
             tailnet: status.tailnet,
             peers: null
