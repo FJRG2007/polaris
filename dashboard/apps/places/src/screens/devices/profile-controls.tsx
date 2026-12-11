@@ -122,7 +122,7 @@ export function ProfileControls({
                                         {label}
                                     </dt>
                                     <dd
-                                        className="min-w-0 truncate text-right tabular-nums"
+                                        className="min-w-0 truncate text-end tabular-nums"
                                         title={value}
                                     >
                                         {value}
@@ -271,7 +271,7 @@ function TypedValue({
                 disabled={disabled}
                 aria-label={t("devicePanel.profile.number", { name: label })}
                 aria-invalid={trimmed !== "" && !valid}
-                className={cn("w-28", trimmed !== "" && !valid && "border-destructive")}
+                className={cn("w-28", trimmed !== "" && !valid && "border-danger-edge")}
                 onChange={(event) => setTyped(event.target.value)}
             />
             <Button
