@@ -4,15 +4,29 @@ name: README media
 # components (dashboard/scripts/readme-media): every scene, dark and light,
 # English and Spanish, desktop and phone, saved under docs/assets/media.
 #
-# By hand only. The pictures change when the interface does, and somebody should
-# look at them before they replace the ones in the README - so a run never pushes
-# to main. Run on a branch, it commits the new pictures to that branch. Run on
-# main, it puts them on a branch of their own and opens a pull request for them.
-# Either way they are also kept as an artifact, so a run whose push was refused
-# still has something to show.
+# The same pictures are the Marketplace's screenshots: every scene that names its
+# app is copied to that app's page (scripts/readme-media/marketplace-shots.mjs).
+#
+# Runs by hand, every week, and whenever a scene changes on main, so a new app's
+# scenes reach its page without anybody remembering to run it. The pictures
+# change when the interface does, and somebody should look at them before they
+# replace the ones in the README - so a run never pushes to main. Run on a
+# branch, it commits the new pictures to that branch. Run on main, it puts them
+# on a branch of their own and opens a pull request for them. Either way they
+# are also kept as an artifact, so a run whose push was refused still has
+# something to show.
 
 on:
   workflow_dispatch:
+  schedule:
+    # Mondays 04:17 UTC, off the hour most scheduled jobs pile onto.
+    - cron: "17 4 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/scripts/readme-media/scenes/**"
+      - "dashboard/scripts/readme-media/fixtures/**"
+      - "dashboard/scripts/readme-media/runtime/**"
 
 permissions:
   contents: write
@@ -90,14 +104,11 @@ jobs:
           DEFAULT: ${{ github.event.repository.default_branch }}
           RUN: ${{ github.run_number }}
         run: |
-          # The marketplace shows copies of some of these pictures, and a copy
-          # that drifts from its original fails the dashboard's tests: refresh
-          # every copy that has an original here.
-          for copy in dashboard/apps/web/public/marketplace/*; do
-            original="docs/assets/media/$(basename "$copy")"
-            [ -f "$original" ] && cp "$original" "$copy"
-          done
-          git add -A docs/assets/media dashboard/apps/web/public/marketplace
+          # The capture already copied every scene that names its app to the
+          # Marketplace and rewrote the index of which app shows which
+          # (scripts/readme-media/marketplace-shots.mjs).
+          git add -A docs/assets/media dashboard/apps/web/public/marketplace \
+            dashboard/apps/web/src/lib/apps/app-screenshots.generated.json
           if git diff --cached --quiet; then
             echo "The pictures are unchanged." >> "$GITHUB_STEP_SUMMARY"
             exit 0

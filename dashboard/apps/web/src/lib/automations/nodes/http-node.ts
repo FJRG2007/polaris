@@ -157,7 +157,7 @@ const lanDispatcher = new Agent({
 async function oneHop(
     url: string,
     init: RequestInit & { timeoutMs: number },
-    io: NodeIo
+    io: Pick<NodeIo, "allowLocalNetwork" | "signal">
 ): Promise<Response> {
     if (!localNetworkPolicy.allowed(io))
         return configuredRequest(url, init, { allowPrivate: false });
@@ -199,7 +199,7 @@ const KEPT_RESPONSE_HEADERS = [
     "x-request-id"
 ];
 
-interface Outgoing {
+export interface Outgoing {
     method: string;
     url: string;
     headers: Headers;
@@ -211,7 +211,8 @@ interface Outgoing {
 
 const CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "cookie"];
 
-async function send(request: Outgoing, io: NodeIo): Promise<{ response: Response; url: string }> {
+/** One request through the guarded fetch, redirects followed and each hop checked. Shared with automation packages. */
+export async function send(request: Outgoing, io: Pick<NodeIo, "allowLocalNetwork" | "signal">): Promise<{ response: Response; url: string }> {
     let { method, body } = request;
     let url = request.url;
     for (let hop = 0; hop <= L.httpRedirects; hop++) {
@@ -256,7 +257,7 @@ async function send(request: Outgoing, io: NodeIo): Promise<{ response: Response
     throw new StepError("tooManyRedirects");
 }
 
-async function readBody(response: Response, method: string): Promise<unknown> {
+export async function readBody(response: Response, method: string): Promise<unknown> {
     if (method === "HEAD" || !response.body) return null;
     const bytes = await readCapped(response as never, L.httpResponseBytes);
     if (!bytes) throw new StepError("responseTooLarge");
@@ -271,7 +272,7 @@ async function readBody(response: Response, method: string): Promise<unknown> {
     return textBody;
 }
 
-function keptHeaders(response: Response): Record<string, string> {
+export function keptHeaders(response: Response): Record<string, string> {
     const out: Record<string, string> = {};
     for (const name of KEPT_RESPONSE_HEADERS) {
         const value = response.headers.get(name);

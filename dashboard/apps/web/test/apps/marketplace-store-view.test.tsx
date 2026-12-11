@@ -18,6 +18,21 @@ vi.mock("@/lib/app-bundles/actions", () => ({
     changeAppBuildAction: vi.fn(async () => ({ rows: [] }))
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+// Every app ships captures now, so one is taken out here to keep the
+// placeholder an app without any falls back to under test.
+vi.mock("@/lib/apps/app-screenshots", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/apps/app-screenshots")>();
+    const bare = (id: string) => id === "translate";
+    return {
+        ...actual,
+        appScreenshots: (id: string, locale: string) => (bare(id) ? [] : actual.appScreenshots(id, locale)),
+        appPreview: (id: string, locale: string) => (bare(id) ? null : actual.appPreview(id, locale)),
+        hasScreenshots: (id: string) => !bare(id) && actual.hasScreenshots(id),
+        builtInScenes: (id: string) => (bare(id) ? [] : actual.builtInScenes(id)),
+        builtInPreview: (id: string, locale: string) => (bare(id) ? null : actual.builtInPreview(id, locale)),
+        builtInScreenshots: (id: string, locale: string) => (bare(id) ? [] : actual.builtInScreenshots(id, locale))
+    };
+});
 // The template dialog reaches Deploy's server actions; nothing here deploys.
 // The template form's login option reads the firewall's actions, which reach the server.
 vi.mock("@/app/(app)/apps/firewall/actions", () => ({

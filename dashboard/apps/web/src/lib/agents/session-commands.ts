@@ -1534,6 +1534,31 @@ export function queuePromptCommand(stateDir: string, text: string): string {
     ].join("\n");
 }
 
+/** The folder under the state dir Polaris's own agent reads steered messages
+ *  from (`native/main.ts`), one file each. */
+export const STEER_DIR = "steer";
+
+/**
+ * Hand Polaris's own agent a message for the turn it is running: written
+ * aside, then renamed into `STEER_DIR`, where the agent reads it before its
+ * next model call. Exits non-zero when no turn runs in the runner (no
+ * `turn.txt`), so the caller queues the message instead of leaving it unread.
+ */
+export function steerPromptCommand(stateDir: string, text: string): string {
+    const encoded = Buffer.from(text, "utf8").toString("base64");
+    return [
+        `${runnerIn(stateDir)} || exit ${NOT_QUEUED.interactive}`,
+        `[ -f "${stateDir}/turn.txt" ] || exit ${NOT_INTERRUPTED.noTurn}`,
+        `q="${stateDir}/${STEER_DIR}"`,
+        'mkdir -p "$q"',
+        'n="$(date +%s%N 2>/dev/null)"',
+        'case "$n" in *N|"") n="$(date +%s)000000000" ;; esac',
+        'n="$n-$$"',
+        `printf %s ${encoded} | base64 -d > "$q/.$n"`,
+        'mv "$q/.$n" "$q/$n"'
+    ].join("\n");
+}
+
 /**
  * Claude Code's Shift+Tab cycle over the modes Polaris offers: `default`, then
  * `acceptEdits`, then `plan`, then `bypassPermissions`, which is in the cycle

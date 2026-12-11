@@ -17,6 +17,7 @@ import {
     Sparkles,
     CircleStop,
     Clock,
+    Blocks,
     Code,
     Columns3,
     Ear,
@@ -253,7 +254,15 @@ const RUN_ERRORS = [
     "codeMemory",
     "codeOutput",
     "codeInput",
-    "codeLimited"
+    "codeLimited",
+    "packageMissing",
+    "connectionMissing",
+    "packageLimited",
+    "packageRefused",
+    "packageInput",
+    "packageHost",
+    "packageFailed",
+    "bodyTooLarge"
 ] as const;
 
 /** A stored error code in the reader's words. */
@@ -312,6 +321,7 @@ const NODE_KEYS = {
     "core.agentWork": "agentWork",
     "core.askAgent": "askAgent",
     "core.code": "code",
+    "core.package": "package",
     "core.aiWrite": "aiWrite",
     "core.aiAgent": "aiAgent",
     "core.aiDecide": "aiDecide",
@@ -330,6 +340,7 @@ const NODE_ICONS: Record<string, LucideIcon> = {
     "core.aiDecide": Split,
     "core.aiExtract": ScanText,
     "core.code": Code,
+    "core.package": Blocks,
     "core.manual": Hand,
     "core.schedule": Clock,
     "core.webhook": Webhook,

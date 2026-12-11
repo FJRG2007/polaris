@@ -26,6 +26,8 @@ const tour = tourScene(
 export const talk: SceneDefinition = {
     ...tour,
     id: "talk",
+    // Every beat is a call scene the chat's page already shows on its own.
+    app: undefined,
     // The chat's answers depend on the conversation open, which changes from
     // beat to beat: each one is asked for the route on screen when it is called.
     actions: (ctx: SceneContext) => {

@@ -1957,7 +1957,25 @@
             "asks": "The agent wants to use {tool}",
             "allow": "Allow",
             "always": "Always allow",
-            "deny": "Deny"
+            "deny": "Deny",
+            "kept": "{kept} of {total} changes kept",
+            "hunk": "Change {n}",
+            "keep": "Keep",
+            "reject": "Reject",
+            "keepAll": "Keep all",
+            "rejectAll": "Reject all",
+            "apply": "Apply kept changes"
+        },
+        "stopped": {
+            "steps": "Polar stopped at its step limit for one turn.",
+            "loop": "Polar stopped because it kept repeating the same step.",
+            "continue": "Continue"
+        },
+        "rewind": {
+            "action": "Rewind files",
+            "title": "Rewind files to before this message?",
+            "description": "Files Polar edited since this message go back to how they were. Changes made by commands stay.",
+            "confirm": "Rewind"
         },
         "signIn": "{agent} is not signed in on this account yet.",
         "openSettings": "Sign it in",
@@ -3138,6 +3156,13 @@
                 "draftIgnored": "Ollama has no speculative decoding, so a draft model is not used.",
                 "gpuLayersHint": "-1 puts as many as fit on the GPU.",
                 "trained": "The model was trained for {tokens, number} tokens."
+            },
+            "fitHint": {
+                "some": "With {context} context, {fitting} of {layers} layers fit on the GPU.",
+                "all": "With {context} context, all {layers} layers fit on the GPU.",
+                "none": "With {context} context, no layer fits on the GPU.",
+                "useContext": "Use {context} context",
+                "useLayers": "{count, plural, one {Use # layer} other {Use # layers}}"
             },
             "inference": {
                 "temperature": "Temperature",
@@ -4499,7 +4524,15 @@
                 "ollama": "Ollama",
                 "lmstudio": "LM Studio",
                 "vllm": "vLLM",
-                "llamacpp": "llama.cpp"
+                "llamacpp": "llama.cpp",
+                "jan": "Jan",
+                "gpt4all": "GPT4All",
+                "koboldcpp": "KoboldCpp",
+                "localai": "LocalAI",
+                "textgen": "text-generation-webui",
+                "tabbyapi": "TabbyAPI",
+                "aphrodite": "Aphrodite",
+                "sglang": "SGLang"
             },
             "settingsIntro": "Models installed and served on your own computers, used by Polar while they are online.",
             "settingsEmpty": "None of your computers serves models yet."

@@ -29,6 +29,7 @@ import * as path from "node:path";
 import type { LanguageModel } from "ai";
 import * as acp from "@agentclientprotocol/sdk";
 import { Readable, Writable } from "node:stream";
+import { STEER_METHOD } from "@/lib/agents/acp/client";
 import { discoverRules } from "@/lib/polar/native/rules";
 import { NativeSession } from "@/lib/polar/native/engine";
 import { transcriptDir } from "@/lib/polar/native/launch";
@@ -92,6 +93,12 @@ const promptBlock = z.discriminatedUnion("type", [
     z.object({ type: z.literal("image") }).passthrough(),
     z.object({ type: z.literal("audio") }).passthrough()
 ]);
+
+/** A `STEER_METHOD` request: a message for the running turn. */
+const steerParamsSchema = z.object({
+    sessionId: z.string().min(1).max(200),
+    prompt: z.array(z.unknown()).max(100)
+});
 
 /** The prompt as the one message the engine takes. A linked file is named for
  *  the model to Read; an embedded one is inlined; media is not offered
@@ -553,8 +560,17 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
                     mcpCapabilities: { http: false, sse: false }
                 },
                 authMethods: [],
-                agentInfo: { name: "polar", title: "Polar", version: "1" }
+                agentInfo: { name: "polar", title: "Polar", version: "1" },
+                // A message sent mid-turn joins it at the next step (`STEER_METHOD`).
+                _meta: { steering: { supported: true } }
             };
+        })
+        .onRequest(STEER_METHOD, steerParamsSchema, ({ params }) => {
+            const live = sessions.get(params.sessionId);
+            if (!live) throw acp.RequestError.sessionNotFound(params.sessionId);
+            const text = promptText(params.prompt);
+            // Idle, or nothing to say: the client sends it as a prompt instead.
+            return { outcome: text && live.turn && live.engine.steer(text) ? "injected" : "promptRequired" };
         })
         .onRequest(acp.methods.agent.session.new, async ({ params, client }) => {
             if (!path.isAbsolute(params.cwd)) throw acp.RequestError.invalidParams({ cwd: "must be absolute" });
@@ -615,10 +631,14 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
                     live.notice = null;
                     await live.notify({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `${notice}\n\n` } });
                 }
-                const result = await live.engine.turn(text, controller.signal);
+                let result = await live.engine.turn(text, controller.signal);
+                // A message steered in as the turn was ending gets its own turn.
+                for (let late = live.engine.takeLateSteers(); late && !result.interrupted; late = live.engine.takeLateSteers())
+                    result = await live.engine.turn(late, controller.signal);
                 await live.flushed();
                 if (result.interrupted) return { stopReason: "cancelled" };
-                return { stopReason: result.stepLimit ? "max_turn_requests" : "end_turn" };
+                // Why a turn stopped short reached the editor as its last words.
+                return { stopReason: result.stepLimit || result.loop ? "max_turn_requests" : "end_turn" };
             } catch (error) {
                 if (controller.signal.aborted) return { stopReason: "cancelled" };
                 // The model's refusal (a spent key, no model) is what the person needs to read.

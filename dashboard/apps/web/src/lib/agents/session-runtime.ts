@@ -1849,7 +1849,7 @@ export async function changeSessionEffort(
 
 /** Whether a session's turn takes a message mid-turn at all (`steerTurn`). */
 function steerable(placement: NonNullable<Awaited<ReturnType<typeof sessionPlacement>>>): boolean {
-    return !core.isSessionOver(placement.state) && acpProviders.usesAcp(placement);
+    return !core.isSessionOver(placement.state) && acpProviders.steersMidTurn(placement);
 }
 
 /** Whether `steerTurn` can deliver into this session, asked before work that
@@ -1862,13 +1862,24 @@ export async function canSteerTurn(sessionId: string): Promise<boolean> {
 /**
  * Deliver a message into the turn the agent is on, so it reads it at its next
  * step and answers without stopping (Claude Code's own behavior for a message
- * typed mid-turn). Only Chat can: the ACP steering extension or Codex's
- * `turn/steer`. A runner turn (`claude -p`) has no input to add to. False
- * whenever it was not delivered, so the caller queues it instead; never throws.
+ * typed mid-turn). Chat can, through the ACP steering extension or Codex's
+ * `turn/steer`, and so can Polaris's own agent in the runner, which reads the
+ * message from its state dir before its next step (`steerPromptCommand`).
+ * Another runner turn (`claude -p`) has no input to add to. False whenever it
+ * was not delivered, so the caller queues it instead; never throws.
  */
 export async function steerTurn(sessionId: string, text: string): Promise<boolean> {
     const placement = await sessionPlacement(sessionId).catch(() => null);
     if (!placement || !steerable(placement)) return false;
+    if (!acpProviders.usesAcp(placement)) {
+        const handed = await runInSession(sessionId, commands.steerPromptCommand(stateDirFor(placement), text)).catch(
+            (error: unknown) => {
+                console.error(`[agent-session] ${sessionId}: the message did not reach the running turn`, error);
+                return null;
+            }
+        );
+        return handed?.code === 0;
+    }
     return acpDrivers
         .acpDriver(sessionId, placement.cli)
         .steer(text)

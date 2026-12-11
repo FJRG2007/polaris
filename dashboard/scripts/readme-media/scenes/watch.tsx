@@ -64,6 +64,7 @@ function Overview({ servers, services }: { servers: WatchCard[]; services: Watch
 
 const watchStill = defineScene({
     id: "watch",
+    app: "watch",
     path: "/watch",
     api: (ctx) => ({ "GET /api/watch/containers": () => ({ containers: watchContainers(ctx) }) }),
     render: (ctx) => (
