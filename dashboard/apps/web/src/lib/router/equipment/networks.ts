@@ -394,6 +394,6 @@ const NETWORK_WRITABLE: Readonly<Record<string, readonly string[]>> = {
     "/interface/list/member": ["list", "interface"],
     "/ip/pool": ["name", "ranges"],
     "/ip/dhcp-server": ["name", "interface", "address-pool", "disabled"],
-    "/ip/dhcp-server/network": ["address", "gateway", "dns-server"],
+    "/ip/dhcp-server/network": ["address", "gateway", "dns-server", "dhcp-option"],
     "/ip/firewall/filter": FILTER_WRITABLE
 };
