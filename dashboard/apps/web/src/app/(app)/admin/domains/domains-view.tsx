@@ -461,7 +461,7 @@ export function AppDomains({
 
             {error ? <ErrorNote message={error} /> : null}
 
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3">
                 {saved && !changed ? (
                     <span className={cn(settingType.body, "text-success")}>{t("domains.saved")}</span>
                 ) : null}
@@ -601,7 +601,7 @@ function DashboardDomains({
                             </span>
                         ) : null}
                         {error ? <ErrorNote message={error} /> : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -844,7 +844,7 @@ export function DuckDns({
             ) : null}
             {error ? <ErrorNote message={error} /> : null}
 
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3">
                 {saved && !changed ? (
                     <span className={cn(settingType.body, "text-success")}>{t("domains.saved")}</span>
                 ) : null}
@@ -1123,7 +1123,7 @@ function NetworkExposure({ nonce }: { nonce: number }) {
 
             {error ? <ErrorNote message={error} /> : null}
 
-            <div className="flex items-center justify-end gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3">
                 {saved && !changed ? (
                     <span className={cn(settingType.body, "text-success")}>{t("domains.saved")}</span>
                 ) : null}

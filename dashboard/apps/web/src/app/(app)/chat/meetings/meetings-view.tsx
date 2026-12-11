@@ -476,7 +476,7 @@ export function MeetingsView() {
                                                     {stateBadge(state)}
                                                 </td>
                                                 <td className="px-3 py-2">
-                                                    <div className="flex items-center justify-end gap-1">
+                                                    <div className="flex flex-wrap items-center justify-end gap-1">
                                                         <Button
                                                             size="xs"
                                                             variant={state === "live" ? "primary" : "secondary"}

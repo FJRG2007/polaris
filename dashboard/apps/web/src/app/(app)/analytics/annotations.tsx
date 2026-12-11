@@ -163,7 +163,7 @@ export function Annotations({
                             onChange={(event) => setText(event.target.value)}
                         />
                         {failure ? <p className="text-xs text-danger">{failure}</p> : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" disabled={pending} onClick={() => setAdding(false)}>
                                 {t("annotations.cancel")}
                             </Button>

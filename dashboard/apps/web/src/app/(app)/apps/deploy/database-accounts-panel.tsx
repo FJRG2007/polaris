@@ -192,7 +192,7 @@ export function UsersSection({
                             {nameIssue ? <p className="text-xs text-danger">{nameIssue}</p> : null}
                         </div>
                         {createError ? <p className="text-sm text-danger" role="alert">{createError}</p> : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" disabled={pending} onClick={() => setAdding(false)}>
                                 {t("database.users.cancel")}
                             </Button>

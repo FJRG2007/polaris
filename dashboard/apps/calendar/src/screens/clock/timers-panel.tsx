@@ -785,7 +785,7 @@ function TimerDialog({
                         />
                     </label>
                     <SoundField value={sound} onChange={setSound} />
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
                         <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
                             {t("time.cancel")}
                         </Button>

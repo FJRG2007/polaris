@@ -2024,7 +2024,7 @@ function ArkPlayerRow({
                     </TagList>
                 </td>
                 <td className="px-3 py-2">
-                    <div className="flex justify-end gap-1">
+                    <div className="flex flex-wrap justify-end gap-1">
                         {/* The same verbs the right button offers, as icons - one list
                         so a verb added to either is in both. */}
                         {quick.map((item, index) =>

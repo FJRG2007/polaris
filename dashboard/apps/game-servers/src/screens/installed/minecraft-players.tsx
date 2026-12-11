@@ -1602,7 +1602,7 @@ function PlayerRow({
                     )}
                 </td>
                 <td className="px-3 py-2">
-                    <div className="flex justify-end gap-1">
+                    <div className="flex flex-wrap justify-end gap-1">
                         {/* The same verbs the right button offers, as icons. Both are
                         drawn from `quick` so a verb added to one is in the other. */}
                         {quick.map((entry, index) =>

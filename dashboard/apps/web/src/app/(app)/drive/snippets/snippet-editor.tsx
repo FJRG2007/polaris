@@ -260,7 +260,7 @@ export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
                             )}
                         </Button>
                     </div>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button asChild variant="secondary">
                             <Link href="/drive/snippets">{t("snippetEditor.backToSnippets")}</Link>
                         </Button>
@@ -408,7 +408,7 @@ export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
 
             {error ? <p className="text-sm text-danger">{error}</p> : null}
 
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
                 <Button asChild variant="secondary" type="button">
                     <Link href="/drive/snippets">{t("snippetEditor.cancel")}</Link>
                 </Button>

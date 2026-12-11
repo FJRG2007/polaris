@@ -303,7 +303,7 @@ export function FindATime({
                     )}
                 </div>
 
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button variant="ghost" onClick={() => onOpenChange(false)}>
                         {t("freeBusy.cancel")}
                     </Button>

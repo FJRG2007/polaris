@@ -230,7 +230,7 @@ export function DiffReview({
                                         if (event.key === "Escape") setOpen(null);
                                     }}
                                 />
-                                <div className="flex justify-end gap-2">
+                                <div className="flex flex-wrap justify-end gap-2">
                                     <Button size="sm" variant="ghost" className={TOUCH_TARGET} onClick={() => setOpen(null)}>
                                         {tcommon("actions.cancel")}
                                     </Button>

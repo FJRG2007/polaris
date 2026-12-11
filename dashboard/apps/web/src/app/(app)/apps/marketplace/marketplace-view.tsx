@@ -1158,7 +1158,7 @@ export function InstallWizard({ app, onClose }: { app: AppManifest; onClose: () 
                         </p>
                     )}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose} disabled={pending}>
                             {tcommon("actions.cancel")}
                         </Button>

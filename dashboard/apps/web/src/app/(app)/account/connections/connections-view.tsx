@@ -735,7 +735,7 @@ function DisconnectDialog({
                         {disconnectSays(account, providerName, t)}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button variant="ghost" onClick={onCancel}>
                         {tc("actions.cancel")}
                     </Button>

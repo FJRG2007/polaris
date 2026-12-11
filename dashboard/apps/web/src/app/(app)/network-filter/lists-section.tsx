@@ -457,7 +457,7 @@ function ListDialog({
                         }))}
                     />
                     {wrong ? <p className="text-xs text-danger">{t("validation.invalidUrl")}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {t("devices.cancel")}
                         </Button>

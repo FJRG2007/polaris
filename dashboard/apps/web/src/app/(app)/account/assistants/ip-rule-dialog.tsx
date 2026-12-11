@@ -220,7 +220,7 @@ export function IpRuleDialog({
                         />
                     </fieldset>
                 ) : null}
-                <div className="mt-4 flex justify-end gap-2">
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
                     <Button variant="ghost" onClick={onCancel}>
                         {tc("actions.cancel")}
                     </Button>

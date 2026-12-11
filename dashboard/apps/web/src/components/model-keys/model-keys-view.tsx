@@ -1434,7 +1434,7 @@ function KeyRow({
                 {row.lastUsedAt ? <RelativeTime iso={row.lastUsedAt} /> : t("modelKeys.never")}
             </td>
             <td className="px-3 py-2">
-                <div className="flex items-center justify-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1">
                     {onToggle ? (
                         <span
                             className="me-1 inline-flex"
@@ -2038,7 +2038,7 @@ function KeyDialog({
 
                         {error ? <p className="text-danger text-sm">{error}</p> : null}
 
-                        <div className="flex items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                             {entry?.createUrl && !existing ? (
                                 <a
                                     href={entry.createUrl}

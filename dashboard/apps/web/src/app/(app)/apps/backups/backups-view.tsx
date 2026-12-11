@@ -572,7 +572,7 @@ function ResourceLine({
                             : t("table.default")}
                     </td>
                     <td className="px-3 py-2.5">
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex flex-wrap items-center justify-end gap-1">
                             <Button
                                 size="icon"
                                 variant="ghost"

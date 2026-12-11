@@ -176,7 +176,7 @@ export function BadgesAdmin() {
                                 {t("admin.removeBody", { name: removing.name })}
                             </DialogDescription>
                         </DialogHeader>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="secondary" onClick={() => setRemoving(null)}>
                                 {t("admin.cancel")}
                             </Button>
@@ -295,7 +295,7 @@ function BadgeEditor({
                             ))}
                         </div>
                     </fieldset>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="secondary" onClick={onClose}>
                             {t("admin.cancel")}
                         </Button>

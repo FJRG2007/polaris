@@ -1154,7 +1154,7 @@ function CriminalIpDialog({ card, onClose }: IntegrationDialogProps) {
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
@@ -1277,7 +1277,7 @@ function LicensedFilterDialog({ card, onClose }: { card: IntegrationCard; onClos
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
@@ -1445,7 +1445,7 @@ function ApplePushDialog({ card, onClose }: { card: IntegrationCard; onClose: ()
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
@@ -1551,7 +1551,7 @@ function TenorDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
@@ -1697,7 +1697,7 @@ function SatelliteImageryDialog({ card, onClose }: IntegrationDialogProps) {
                     ) : null}
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {works ? t("integrations.satelliteImagery.done") : tc("actions.cancel")}
                         </Button>
@@ -1898,7 +1898,7 @@ function OAuthAppDialog({ card, onClose }: { card: IntegrationCard; onClose: () 
                     ) : null}
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
@@ -2003,7 +2003,7 @@ function SteamDialog({ card, onClose }: { card: IntegrationCard; onClose: () => 
                     <ConnectionPolicy card={card} slug={card.slug} name={card.name} />
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
@@ -2096,7 +2096,7 @@ function TunnelDialog({ card, onClose }: { card: IntegrationCard; onClose: () =>
                         ) : null}
                     </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
@@ -2493,7 +2493,7 @@ function DuckDnsDialog({ card, onClose }: { card: IntegrationCard; onClose: () =
                     ) : null}
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
@@ -2677,7 +2677,7 @@ function DymoDialog({ card, onClose }: { card: IntegrationCard; onClose: () => v
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>
@@ -2854,7 +2854,7 @@ function GitHubConnected({ card, onClose }: { card: IntegrationCard; onClose: ()
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {t("integrations.dialog.close")}
                         </Button>
@@ -3222,7 +3222,7 @@ function VirusTotalDialog({ card, onClose }: { card: IntegrationCard; onClose: (
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>

@@ -293,7 +293,7 @@ export function PhoneCard({
                             />
                             {duplicate ? <p className={settingType.error}>{t("phone.duplicate")}</p> : null}
                         </div>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" onClick={() => setAdding(null)}>
                                 {tc("actions.cancel")}
                             </Button>
@@ -591,7 +591,7 @@ function PasswordDialog({
                         />
                     </label>
                     <Feedback error={error} />
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
@@ -656,7 +656,7 @@ function RemovePhoneDialog({
                         <Input name="password" type="password" required autoFocus autoComplete="current-password" />
                     </label>
                     <Feedback error={error} />
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>

@@ -179,7 +179,7 @@ export function EnableTwoFactorDialog({
                             />
                         </label>
                         <Feedback error={error} />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -272,7 +272,7 @@ export function EnableTwoFactorDialog({
                             />
                         </label>
                         <Feedback error={error} />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -349,7 +349,7 @@ export function DisableTwoFactorDialog({
                         />
                     </label>
                     <Feedback error={error} />
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>

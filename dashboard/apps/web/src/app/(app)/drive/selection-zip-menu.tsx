@@ -166,7 +166,7 @@ export function SelectionZipMenu({
                             <Input name="password" type="password" autoComplete="new-password" />
                         </label>
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <div className="mt-2 flex justify-end gap-2">
+                        <div className="mt-2 flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {t("zip.cancel")}

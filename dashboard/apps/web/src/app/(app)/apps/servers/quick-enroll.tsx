@@ -211,7 +211,7 @@ export function QuickEnroll({
                     </span>
                 </p>
                 <EnrollmentProgress events={progress} />
-                <div className="mt-1 flex justify-end gap-2">
+                <div className="mt-1 flex flex-wrap justify-end gap-2">
                     <Button variant="ghost" onClick={onDone}>
                         {t("onboard.close")}
                     </Button>
@@ -313,7 +313,7 @@ export function QuickEnroll({
                     <p className="text-sm text-muted-foreground">{t("enroll.waiting")}</p>
                 )}
 
-                <div className="mt-1 flex justify-end gap-2">
+                <div className="mt-1 flex flex-wrap justify-end gap-2">
                     <Button variant="ghost" onClick={() => void discard()}>
                         {waitError && !stillUsable ? t("enroll.startOver") : t("enroll.cancel")}
                     </Button>

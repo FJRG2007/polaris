@@ -423,7 +423,7 @@ export function SessionsTable({
                             </>
                         )}
                         <td className="px-3 py-2">
-                            <div className="flex justify-end gap-1">
+                            <div className="flex flex-wrap justify-end gap-1">
                                 {activityHref ? (
                                     <ActivityLink
                                         href={activityHref(extension)}
@@ -589,7 +589,7 @@ export function SessionsTable({
                                     </>
                                 )}
                                 <td className="px-3 py-2">
-                                    <div className="flex justify-end gap-1">
+                                    <div className="flex flex-wrap justify-end gap-1">
                                         {activityHref ? (
                                             <ActivityLink
                                                 href={activityHref(session)}
@@ -856,7 +856,7 @@ export function SessionsTable({
                                     </>
                                 )}
                                 <td className="px-3 py-2">
-                                    <div className="flex justify-end gap-1">
+                                    <div className="flex flex-wrap justify-end gap-1">
                                         {/* Disconnecting is not signing out, so it
                                             is not a one-press twin of the button on
                                             the rows above. It leads to the screen

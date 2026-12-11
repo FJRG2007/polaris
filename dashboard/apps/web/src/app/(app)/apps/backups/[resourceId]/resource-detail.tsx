@@ -325,7 +325,7 @@ export function ResourceDetailView({ resourceId }: { resourceId: string }) {
                                       : t("detail.restoreReplace")}
                             </DialogDescription>
                         </DialogHeader>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button variant="ghost">{tcommon("actions.cancel")}</Button>
                             </DialogClose>

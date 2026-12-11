@@ -170,7 +170,7 @@ export function StoragePolicyCard({
                         {error}
                     </p>
                 ) : null}
-                <div className="flex items-center justify-end gap-3">
+                <div className="flex flex-wrap items-center justify-end gap-3">
                     {saved ? <span className={settingType.hint}>{t("adminSettings.storage.saved")}</span> : null}
                     <Button
                         size="sm"

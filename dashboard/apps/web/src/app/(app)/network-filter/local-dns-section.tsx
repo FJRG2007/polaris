@@ -251,7 +251,7 @@ function PairCard<T>({
                         {parsed.issue && issueText ? (
                             <span className="text-xs text-danger-ink">{issueText(parsed.issue)}</span>
                         ) : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                                 {t("devices.cancel")}
                             </Button>

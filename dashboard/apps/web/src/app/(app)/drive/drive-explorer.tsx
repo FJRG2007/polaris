@@ -1471,7 +1471,7 @@ export function DriveExplorer({
                             onChange={(event) => setNewFolderName(event.target.value)}
                             placeholder={t("explorer.newFolder.placeholder")}
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {t("explorer.cancel")}
@@ -1499,7 +1499,7 @@ export function DriveExplorer({
                             // i18n-ignore: an example file name
                             placeholder="Untitled.txt"
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {t("explorer.cancel")}
@@ -1543,7 +1543,7 @@ export function DriveExplorer({
                     <p id="drive-trash-ask-hint" className="text-xs text-muted-foreground">
                         {t("explorer.trash.dontAskAgainHint")}
                     </p>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             type="button"
                             variant="ghost"
@@ -1581,7 +1581,7 @@ export function DriveExplorer({
                                 : ""}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => setEmptyTarget(null)}>
                             {t("explorer.cancel")}
                         </Button>
@@ -1613,7 +1613,7 @@ export function DriveExplorer({
                                 : t("explorer.delete.bodyMany")}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             type="button"
                             variant="ghost"
@@ -1798,7 +1798,7 @@ function ScheduleDeleteDialog({
                     </label>
                     <p className="text-xs text-muted-foreground">{t("explorer.schedule.hint")}</p>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <DialogClose asChild>
                             <Button type="button" variant="ghost">
                                 {t("explorer.cancel")}

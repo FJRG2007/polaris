@@ -526,7 +526,7 @@ function HostAddDialog({
                             {error}
                         </p>
                     )}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
                             {t("hosts.cancel")}
                         </Button>
@@ -606,7 +606,7 @@ function HostEdit({ hosts, row, onDone }: { hosts: bridge.DesktopHosts; row: bri
                     {error}
                 </p>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="ghost" disabled={pending} onClick={() => onDone(false)}>
                     {t("hosts.cancel")}
                 </Button>

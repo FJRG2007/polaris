@@ -49,7 +49,7 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
                     <DialogTitle>{options?.title}</DialogTitle>
                     {options?.description ? <DialogDescription>{options.description}</DialogDescription> : null}
                 </DialogHeader>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     {options?.alert ? null : (
                         <Button variant="ghost" onClick={() => settle(false)}>
                             {options?.cancelLabel ?? tc("actions.cancel")}

@@ -355,7 +355,7 @@ function AddEmailDialog({
                         ) : null}
                     </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
@@ -427,7 +427,7 @@ function PromoteEmailDialog({
                         <Input name="password" type="password" required autoComplete="current-password" />
                     </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>

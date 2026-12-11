@@ -185,7 +185,7 @@ function AddLabelDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (
                             {problem}
                         </p>
                     ) : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" disabled={saving} onClick={() => onOpenChange(false)}>
                             {t("labels.cancel")}
                         </Button>

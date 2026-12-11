@@ -227,7 +227,7 @@ export function ReadingTracking({
                     {t("readings.offTitle", { measure: t(`readings.measures.${asking}`) })}
                 </p>
                 <p className="text-xs text-muted-foreground">{t("readings.offBody")}</p>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>
                         {t("common.cancel")}
                     </Button>

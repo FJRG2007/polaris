@@ -232,7 +232,7 @@ export function ServerGroups({
                             onChange={(event) => setDraftName(event.target.value)}
                         />
                         {error ? <p className="text-xs text-danger">{error}</p> : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" disabled={saving} onClick={() => setCreating(false)}>
                                 {tcommon("actions.cancel")}
                             </Button>

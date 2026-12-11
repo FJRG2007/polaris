@@ -291,7 +291,7 @@ export function ArchiveDialog({
                                     />
                                 </div>
                             ) : null}
-                            <div className="mt-1 flex justify-end gap-2">
+                            <div className="mt-1 flex flex-wrap justify-end gap-2">
                                 <DialogClose asChild>
                                     <Button type="button" variant="ghost">
                                         {t("archiveDialog.close")}

@@ -205,7 +205,7 @@ function SortDialog({
                         {t("sheetTools.smallestFirst")}
                     </label>
                     {problem ? <p className="text-[12px] text-danger">{problem}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="secondary" onClick={onClose}>
                             {t("sheetTools.cancel")}
                         </Button>
@@ -329,7 +329,7 @@ function FillDialog({
                         />
                     </label>
                     {problem ? <p className="text-[12px] text-danger">{problem}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="secondary" onClick={onClose}>
                             {t("sheetTools.cancel")}
                         </Button>

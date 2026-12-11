@@ -104,7 +104,7 @@ export default function AppError({
                                 <p className="text-sm text-muted-foreground">{t("pages.error.offlineBody")}</p>
                             </div>
                         </div>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="ghost" onClick={() => window.location.reload()}>
                                 {t("pages.error.reload")}
                             </Button>
@@ -151,7 +151,7 @@ export default function AppError({
                             {t("pages.error.reference", { digest: error.digest })}
                         </p>
                     ) : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         {staleBuild ? (
                             <Button onClick={reloadNow}>
                                 <RotateCcw className="size-4" /> {t("pages.error.reload")}

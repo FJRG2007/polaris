@@ -931,7 +931,7 @@ function ServerRow({
                         )}
                     </td>
                     <td className="px-3 py-2">
-                        <div className="flex justify-end gap-1">
+                        <div className="flex flex-wrap justify-end gap-1">
                             <IconButton
                                 label={
                                     server.favorite

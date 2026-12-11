@@ -192,7 +192,7 @@ function SheetDialog(props: { name: string; html: string; onClose: () => void })
                     <DialogTitle>{t("clock.sheet.frame", { name: props.name })}</DialogTitle>
                 </DialogHeader>
                 <iframe ref={frame} title={t("clock.sheet.frame", { name: props.name })} srcDoc={props.html} sandbox="allow-same-origin allow-modals" className="min-h-[60dvh] w-full flex-1 rounded-md border bg-white" />
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button type="button" variant="ghost" onClick={props.onClose}>{t("actions.close")}</Button>
                     <Button type="button" data-primary-action onClick={() => frame.current?.contentWindow?.print()}>
                         <Printer aria-hidden /> {t("clock.sheet.print")}

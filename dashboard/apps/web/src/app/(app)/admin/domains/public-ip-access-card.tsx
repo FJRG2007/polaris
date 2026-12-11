@@ -298,7 +298,7 @@ function AccessLinks({ view, onSaved }: { view: PublicIpAccessView; onSaved: (ne
                                     <CopyButton value={created} label={t("domains.publicIp.links.copy")} />
                                 </div>
                             </div>
-                            <div className="flex justify-end gap-2">
+                            <div className="flex flex-wrap justify-end gap-2">
                                 <Button type="button" onClick={() => changeOpen(false)}>
                                     {t("domains.publicIp.links.done")}
                                 </Button>

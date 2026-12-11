@@ -101,7 +101,7 @@ export function QueueItem({
                     }}
                     className="w-full resize-none rounded border border-border bg-field px-2 py-1 text-sm text-foreground"
                 />
-                <div className="flex justify-end gap-2 text-xs">
+                <div className="flex flex-wrap justify-end gap-2 text-xs">
                     <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => setDraft(null)}>
                         {labels.cancel}
                     </button>

@@ -197,7 +197,7 @@ export function KeysPanel() {
                         />
                         {pastedProblem && <p className="text-xs text-danger">{pastedProblem}</p>}
                         {error && <p className="text-xs text-danger" role="alert">{error}</p>}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" disabled={adding} onClick={() => setAddOpen(false)}>
                                 {t("keys.cancel")}
                             </Button>

@@ -335,7 +335,7 @@ export function SendsView() {
                             </p>
                         ) : null}
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -447,7 +447,7 @@ export function SendsView() {
                     />
                     <p className="text-xs text-muted-foreground">{t("sends.browserOnly")}</p>
                     {rulesError ? <p className="text-sm text-danger">{rulesError}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => setLimiting(null)}>
                             {t("sends.cancel")}
                         </Button>

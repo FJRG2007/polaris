@@ -294,7 +294,7 @@ export function ForumSettings({ channelId }: { channelId: string }) {
                             aria-label={t("forum.newTag")}
                             onChange={(event) => setNewTag(event.target.value)}
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" onClick={() => setAddingTag(false)}>
                                 {t("newChannel.cancel")}
                             </Button>

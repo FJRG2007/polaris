@@ -207,7 +207,7 @@ export function DeliveryDialog(props: {
                         </Field>
                     ) : null}
                     {problem && (name || street) ? <p className="text-sm text-danger" role="status">{problem}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="outline" onClick={props.onClose}>{t("actions.cancel")}</Button>
                         <Button type="submit" data-primary-action disabled={!ready} aria-disabled={!ready}>
                             <Bike aria-hidden />

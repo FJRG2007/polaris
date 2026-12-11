@@ -578,7 +578,7 @@ function RenameForm({
                 {t("renameHint", { days: FORMER_NAME_GRACE_DAYS })}
             </p>
             {error && <p className="text-xs text-danger-ink">{error}</p>}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
                 <Button
                     type="button"
                     size="sm"

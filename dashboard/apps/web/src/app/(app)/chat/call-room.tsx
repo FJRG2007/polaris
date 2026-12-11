@@ -742,7 +742,7 @@ export function CallRoom({
                 so they sit up here as icons and leave the bar at the bottom to
                 the controls that are. Always drawn, because the hand is
                 everybody's - a guest included. */}
-                <div className="flex shrink-0 items-center justify-end gap-1">
+                <div className="flex flex-wrap shrink-0 items-center justify-end gap-1">
                     {/* A hand stays up until it is put down, and everybody who
                     joins later sees it. The number says how many are up, on
                     the button that is about hands; the strip below says

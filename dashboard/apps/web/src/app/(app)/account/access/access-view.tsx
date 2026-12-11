@@ -323,7 +323,7 @@ function GroupDialog({
                     </label>
                     <AccessRulesEditor value={value} groups={[]} onChange={setValue} showGroups={false} />
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>

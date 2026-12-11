@@ -703,7 +703,7 @@ function CreateProjectButton() {
                             />
                         </label>
                         {error && <p className="text-sm text-danger">{error}</p>}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="ghost" onClick={() => setOpen(false)}>
                                 {t("projects.cancel")}
                             </Button>

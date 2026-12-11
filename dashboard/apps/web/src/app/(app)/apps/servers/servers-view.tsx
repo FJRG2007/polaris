@@ -404,7 +404,7 @@ export function ServersView({
                                                 </TagList>
                                             </td>
                                             <td className="px-3 py-2">
-                                                <div className="flex justify-end gap-1">
+                                                <div className="flex flex-wrap justify-end gap-1">
                                                     {server.hostId ? (
                                                         // A shell and its files both need the
                                                         // machine to answer, so neither is

@@ -376,7 +376,7 @@ function DecideCard({
 
                 {error ? <p className={settingType.error}>{error}</p> : null}
 
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button variant="outline" disabled={busy} onClick={() => void decide(false)}>
                         <X className="size-4" />
                         {t("scan.decide.refuse")}

@@ -1226,7 +1226,7 @@ export function AutomationEditor({
                         </ol>
 
                         {problem && <p className={settingType.error}>{problem}</p>}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button size="sm" variant="ghost" disabled={pending} onClick={onClose}>
                                 {t("automations.cancel")}
                             </Button>

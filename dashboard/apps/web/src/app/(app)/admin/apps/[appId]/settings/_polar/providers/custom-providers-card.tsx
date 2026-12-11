@@ -343,7 +343,7 @@ function AddProviderDialog({
                     {field("probe", false, "https://api.example.com/v1/models")}
                     {field("docsUrl", false, "https://docs.example.com")}
                     {refusal ? <p className={settingType.error}>{refusal}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {t("admin.providers.custom.dialog.cancel")}
                         </Button>

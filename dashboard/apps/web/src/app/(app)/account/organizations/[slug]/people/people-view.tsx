@@ -660,7 +660,7 @@ function InvitePerson({
                         <p className={cn(settingType.hint, "w-full")}>
                             {canInviteNewPeople ? t("people.invite.newPeople") : t("people.invite.existingOnly")}
                         </p>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" onClick={() => setInviting(false)}>
                                 {t("people.invite.cancel")}
                             </Button>

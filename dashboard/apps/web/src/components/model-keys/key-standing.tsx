@@ -255,7 +255,7 @@ export function KeyLimitsDialog({
                             {error}
                         </p>
                     ) : null}
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
                             {tcommon("actions.cancel")}
                         </Button>

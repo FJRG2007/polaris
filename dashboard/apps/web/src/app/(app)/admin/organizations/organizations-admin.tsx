@@ -413,7 +413,7 @@ function OrganizationPolicyForm({
                         </p>
                     )}
 
-                    <div className="flex items-center justify-end gap-3">
+                    <div className="flex flex-wrap items-center justify-end gap-3">
                         {saved && !changed && (
                             <span className={settingType.hint}>
                                 {t("organizations.policy.saved")}
