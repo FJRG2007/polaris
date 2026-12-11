@@ -79,9 +79,15 @@ function ExportMenu({
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => onExport("markdown")}>{t("export.markdown")}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onExport("json")}>{t("export.json")}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => onExport("csv")}>{t("export.csv")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onExport("markdown")}>
+                    {t("export.markdown")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onExport("json")}>
+                    {t("export.json")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onExport("csv")}>
+                    {t("export.csv")}
+                </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -273,7 +279,10 @@ export function OwnImagesView() {
             setMessage(
                 missing
                     ? { text: t("export.partial"), error: true }
-                    : { text: t(format === "markdown" ? "export.copied" : "export.saved"), error: false }
+                    : {
+                          text: t(format === "markdown" ? "export.copied" : "export.saved"),
+                          error: false
+                      }
             );
         } catch {
             setMessage({ text: t("errors.failed"), error: true });
@@ -322,7 +331,10 @@ export function OwnImagesView() {
                 ) : null}
                 {message && (
                     <p
-                        className={cn(settingType.small, message.error ? "text-danger-ink" : "text-muted-foreground")}
+                        className={cn(
+                            settingType.small,
+                            message.error ? "text-danger-ink" : "text-muted-foreground"
+                        )}
                         role="status"
                     >
                         {message.text}
@@ -361,9 +373,13 @@ export function OwnImagesView() {
                                               </span>
                                               <span
                                                   className={cn(settingType.hint, "block truncate")}
-                                                  title={[image.server, ...image.users].filter(Boolean).join(", ")}
+                                                  title={[image.server, ...image.users]
+                                                      .filter(Boolean)
+                                                      .join(", ")}
                                               >
-                                                  {image.server ? `${t("onServer", { server: image.server })} - ` : null}
+                                                  {image.server
+                                                      ? `${t("onServer", { server: image.server })} - `
+                                                      : null}
                                                   {image.users.length > 0
                                                       ? `${image.users.join(", ")} - `
                                                       : null}
@@ -376,9 +392,13 @@ export function OwnImagesView() {
                                           <div className="ms-auto flex shrink-0 items-center gap-1">
                                               {image.scan.state === "done" && (
                                                   <ExportMenu
-                                                      label={t("export.imageLabel", { image: image.ref })}
+                                                      label={t("export.imageLabel", {
+                                                          image: image.ref
+                                                      })}
                                                       busy={exportBusy === rowKey(image)}
-                                                      onExport={(format) => void runExport(image, format)}
+                                                      onExport={(format) =>
+                                                          void runExport(image, format)
+                                                      }
                                                   />
                                               )}
                                               <Button
@@ -393,7 +413,8 @@ export function OwnImagesView() {
                                                   size="xs"
                                                   variant="outline"
                                                   disabled={
-                                                      pending === rowKey(image) || scanBusy(image.scan)
+                                                      pending === rowKey(image) ||
+                                                      scanBusy(image.scan)
                                                   }
                                                   onClick={() => void scanAgain(image)}
                                               >

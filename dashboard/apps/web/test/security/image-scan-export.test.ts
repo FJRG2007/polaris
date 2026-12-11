@@ -62,9 +62,28 @@ const finding = (over: Partial<ImageFindingRow>): ImageFindingRow => ({
 });
 
 const FINDINGS = [
-    finding({ id: "a", severity: "medium", title: "CVE-0000-0003", location: "pkg-c 3.0", fixedIn: null }),
-    finding({ id: "b", severity: "critical", title: "CVE-0000-0001", location: "pkg-a 1.0", fixedIn: "1.1" }),
-    finding({ id: "c", severity: "high", title: "GHSA-xxxx|pipe", location: "pkg-b 2.0", fixedIn: "2.1", url: "https://example.test/adv" })
+    finding({
+        id: "a",
+        severity: "medium",
+        title: "CVE-0000-0003",
+        location: "pkg-c 3.0",
+        fixedIn: null
+    }),
+    finding({
+        id: "b",
+        severity: "critical",
+        title: "CVE-0000-0001",
+        location: "pkg-a 1.0",
+        fixedIn: "1.1"
+    }),
+    finding({
+        id: "c",
+        severity: "high",
+        title: "GHSA-xxxx|pipe",
+        location: "pkg-b 2.0",
+        fixedIn: "2.1",
+        url: "https://example.test/adv"
+    })
 ];
 
 const image = (over: Partial<ExportedImage> = {}): ExportedImage => ({
@@ -82,9 +101,9 @@ describe("describeFilters", () => {
     });
 
     it("lists the fix switch and the severities, most severe first", () => {
-        expect(describeFilters({ fixedOnly: true, severities: ["medium", "critical"] }, labels)).toBe(
-            "Filters: Has a fix, Critical, Medium."
-        );
+        expect(
+            describeFilters({ fixedOnly: true, severities: ["medium", "critical"] }, labels)
+        ).toBe("Filters: Has a fix, Critical, Medium.");
     });
 });
 
@@ -121,7 +140,11 @@ describe("scanMarkdown", () => {
     it("marks a clean image, an image the filters empty, and one with nothing to read", () => {
         const md = scanMarkdown(
             [
-                image({ ref: "clean:1", findings: [], scan: scan({ counts: { critical: 0, high: 0, medium: 0, low: 0 }, total: 0 }) }),
+                image({
+                    ref: "clean:1",
+                    findings: [],
+                    scan: scan({ counts: { critical: 0, high: 0, medium: 0, low: 0 }, total: 0 })
+                }),
                 image({ ref: "filtered:1", findings: [finding({ severity: "low" })] }),
                 image({ ref: "unread:1", server: "edge-1", findings: null }),
                 image({ ref: "queued:1", scan: scan({ state: "queued" }), findings: null })
@@ -130,8 +153,12 @@ describe("scanMarkdown", () => {
             labels,
             AT
         );
-        expect(md).toContain("## `clean:1`\n\nCritical 0, High 0, Medium 0, Low 0\n\nNo known vulnerabilities");
-        expect(md).toContain("## `filtered:1`\n\nCritical 1, High 1, Medium 1, Low 0\n\nNo findings match these filters.");
+        expect(md).toContain(
+            "## `clean:1`\n\nCritical 0, High 0, Medium 0, Low 0\n\nNo known vulnerabilities"
+        );
+        expect(md).toContain(
+            "## `filtered:1`\n\nCritical 1, High 1, Medium 1, Low 0\n\nNo findings match these filters."
+        );
         expect(md).toContain("## `unread:1` (On edge-1)\n\nNo findings.");
         expect(md).toContain("## `queued:1`\n\nNo findings.");
     });
@@ -139,7 +166,9 @@ describe("scanMarkdown", () => {
 
 describe("scanJson", () => {
     it("carries the time, the filters and per image the counts and kept findings", () => {
-        const body = JSON.parse(scanJson([image()], { fixedOnly: true, severities: ["high", "critical"] }, AT));
+        const body = JSON.parse(
+            scanJson([image()], { fixedOnly: true, severities: ["high", "critical"] }, AT)
+        );
         expect(body.exportedAt).toBe("2026-01-02T03:04:05.000Z");
         expect(body.filters).toEqual({ fixedOnly: true, severities: ["critical", "high"] });
         expect(body.images[0]).toMatchObject({
@@ -151,13 +180,29 @@ describe("scanJson", () => {
             counts: { critical: 1, high: 1, medium: 1, low: 0, total: 3 }
         });
         expect(body.images[0].findings).toEqual([
-            { vulnerability: "CVE-0000-0001", severity: "critical", package: "pkg-a", installed: "1.0", fixedIn: "1.1", url: null },
-            { vulnerability: "GHSA-xxxx|pipe", severity: "high", package: "pkg-b", installed: "2.0", fixedIn: "2.1", url: "https://example.test/adv" }
+            {
+                vulnerability: "CVE-0000-0001",
+                severity: "critical",
+                package: "pkg-a",
+                installed: "1.0",
+                fixedIn: "1.1",
+                url: null
+            },
+            {
+                vulnerability: "GHSA-xxxx|pipe",
+                severity: "high",
+                package: "pkg-b",
+                installed: "2.0",
+                fixedIn: "2.1",
+                url: "https://example.test/adv"
+            }
         ]);
     });
 
     it("gives null findings for a scan that has not finished", () => {
-        const body = JSON.parse(scanJson([image({ scan: scan({ state: "running" }) })], NO_FILTERS, AT));
+        const body = JSON.parse(
+            scanJson([image({ scan: scan({ state: "running" }) })], NO_FILTERS, AT)
+        );
         expect(body.images[0].findings).toBeNull();
     });
 });
@@ -174,16 +219,28 @@ describe("scanCsv", () => {
     });
 
     it("defuses a cell a spreadsheet would run", () => {
-        const csv = scanCsv([image({ findings: [finding({ title: "=HYPERLINK(1)" })] })], NO_FILTERS);
+        const csv = scanCsv(
+            [image({ findings: [finding({ title: "=HYPERLINK(1)" })] })],
+            NO_FILTERS
+        );
         expect(csv).toContain(`"'=HYPERLINK(1)"`);
     });
 });
 
 describe("exportFileName", () => {
     it("names the image, the day and the filters", () => {
-        expect(exportFileName("registry.example.test/fixture/web:latest", { fixedOnly: true, severities: ["high"] }, AT, "csv")).toBe(
+        expect(
+            exportFileName(
+                "registry.example.test/fixture/web:latest",
+                { fixedOnly: true, severities: ["high"] },
+                AT,
+                "csv"
+            )
+        ).toBe(
             "security-scans-registry-example-test-fixture-web-latest-2026-01-02-has-fix-high.csv"
         );
-        expect(exportFileName(null, NO_FILTERS, AT, "json")).toBe("security-scans-all-2026-01-02.json");
+        expect(exportFileName(null, NO_FILTERS, AT, "json")).toBe(
+            "security-scans-all-2026-01-02.json"
+        );
     });
 });

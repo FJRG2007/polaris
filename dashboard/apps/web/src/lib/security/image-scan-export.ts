@@ -113,7 +113,9 @@ function mdCode(value: string): string {
 
 /** The counts of a finished scan, e.g. "Critical 1, High 2, Medium 0, Low 0". Pure. */
 function countsLine(scan: ImageScanView, labels: ExportLabels): string {
-    return COUNTED.map((severity) => `${labels.severityName(severity)} ${scan.counts[severity]}`).join(", ");
+    return COUNTED.map(
+        (severity) => `${labels.severityName(severity)} ${scan.counts[severity]}`
+    ).join(", ");
 }
 
 /** The images as Markdown: a heading with the time and the filters, then per
