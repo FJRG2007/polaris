@@ -1779,6 +1779,8 @@
     },
     "visual": {
         "tool": "Drew a view",
+        "ask": "Ask Polar about this",
+        "askPrompt": "Tell me more about this: {name}",
         "drawing": "Drawing a view...",
         "copy": "Copy as text",
         "copied": "Copied",
@@ -1808,7 +1810,15 @@
             "stop": "Stop",
             "copy": "Copy translation",
             "copied": "Copied",
-            "alternatives": "Also"
+            "alternatives": "Also",
+            "edit": "Text to translate",
+            "from": "From",
+            "to": "To",
+            "swap": "Swap languages",
+            "search": "Search languages",
+            "noMatch": "No language matches",
+            "working": "Translating...",
+            "failed": "Could not translate. Edit the text to try again."
         },
         "weather": {
             "tool": "Checked the weather",
@@ -2736,7 +2746,8 @@
                 "helper": "Titles and suggestions",
                 "api": "Coding tools",
                 "voice": "Voice",
-                "translate": "Translation"
+                "translate": "Translation",
+                "widget": "Instant answers"
             },
             "unitemized": {
                 "own": "Your keys",

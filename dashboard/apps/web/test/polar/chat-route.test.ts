@@ -1316,3 +1316,55 @@ describe("questions and forms put to the person", () => {
         expect(response.status).toBe(400);
     });
 });
+
+// The fast path (`lib/polar/intents`): the reader's formats, the exchange
+// rates and the translation engines, without a database or the network.
+vi.mock("@/lib/display-prefs-service", () => ({
+    resolveDisplayPreferencesFor: async () => ({ language: "en-US", timeZone: "Europe/Madrid", temperature: "c" })
+}));
+vi.mock("@/lib/search/currency-rates", () => ({
+    currencyRates: async () => ({ base: "EUR", date: "2026-12-10", rates: { EUR: 1, USD: 1.08 } })
+}));
+vi.mock("@/lib/translate/server-engines", () => ({
+    serverEngineStatus: async () => ({ polar: false, deepl: true, google: false }),
+    serverTranslate: async (_engine: string, _user: string, texts: string[], _from: string | null, to: string) => ({
+        texts: texts.map((text) => `[${to}] ${text}`),
+        detected: "en"
+    })
+}));
+
+describe("questions a widget answers", () => {
+    const ask = (text: string) => body({ messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }] });
+
+    it.each([
+        ["a sum", "what is 15% of 200?", "calculator"],
+        ["a currency conversion", "100 usd in eur", "conversion"],
+        ["the time somewhere", "what time is it in Tokyo?", "time"],
+        ["a translation", "translate good morning to Spanish", "translate"]
+    ])("answers %s with no model call and no web tool", async (_label, question, intent) => {
+        const answer = await post(ask(question));
+        expect(answer.status).toBe(200);
+        const text = await answer.text();
+        expect(text).toContain('"toolName":"polar_show"');
+        expect(text).not.toMatch(/web_search|web_fetch|polar_weather/);
+        // No model was streamed from, and nothing was sent to one.
+        expect(state.prompts).toEqual([]);
+        for (const mock of state.models) expect(mock.doStreamCalls).toHaveLength(0);
+        const turn = savedTurn();
+        expect(turn.at(-1)?.parts.some((part) => part.type === "tool-polar_show")).toBe(true);
+        expect(state.recorded).toEqual([
+            expect.objectContaining({
+                provider: "polaris",
+                model: expect.stringMatching(new RegExp(`^intent:${intent}`)),
+                surface: "widget",
+                usage: expect.objectContaining({ inputTokens: 0, outputTokens: 0 })
+            })
+        ]);
+    });
+
+    it("keeps a question about code with the model", async () => {
+        const answer = await post(ask("translate this function to Python"));
+        expect(await answer.text()).toContain("Done.");
+        expect(state.prompts.length).toBeGreaterThan(0);
+    });
+});
