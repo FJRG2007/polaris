@@ -513,9 +513,18 @@ describe("sealed chat between two browsers", () => {
                     if (JSON.stringify(now) === JSON.stringify(before)) break;
                     before = now;
                 }
+                // The composer announces typing at most once every 2.5 s, and only on a keystroke:
+                // one burst of letters right after the previous case's send can fall inside that
+                // window (or its one signal can be lost) and never be announced. A person keeps
+                // typing, so the test does too, a letter at a time until the line shows.
                 await session.write(javier, "a draft nobody sends");
                 const saying = session.text("typing.typingOne").replace("{name}", "Javier");
-                await demo.getByText(saying, { exact: false }).first().waitFor({ state: "visible", timeout: 15_000 });
+                const line = demo.getByText(saying, { exact: false }).first();
+                for (let waited = 0; !(await line.isVisible()); waited += 500) {
+                    if (waited >= 15_000) throw new Error(`"${saying}" never showed on the other side`);
+                    await javier.keyboard.type(".");
+                    await demo.waitForTimeout(500);
+                }
                 expect(await places(), "rows moved when the other side started typing").toEqual(before);
                 await javier.keyboard.press("ControlOrMeta+A");
                 await javier.keyboard.press("Backspace");
