@@ -14,6 +14,8 @@ import { formatBytes } from "@polaris/core";
 import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { WanPanel } from "./wan-panel";
+import { NetworksPanel } from "./networks-panel";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
 import type { RosStatus } from "@/lib/router/equipment/routeros";
@@ -115,7 +117,12 @@ function EquipmentCard({
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const answer = await actions.readEquipmentAction({ id: item.id });
+            const response = await fetch(`/api/router/equipment/${encodeURIComponent(item.id)}`, {
+                cache: "no-store"
+            });
+            const answer = (await response.json()) as
+                | { error: string }
+                | { error?: undefined; reading: EquipmentReading; message: string | null };
             if (answer.error !== undefined) {
                 setMessage(answer.error);
                 return;
@@ -207,7 +214,16 @@ function EquipmentCard({
                     )
                 ) : reading.ok ? (
                     reading.reading.kind === "routeros" ? (
-                        <RouterStatusView status={reading.reading.status} t={t} />
+                        <>
+                            <RouterStatusView status={reading.reading.status} t={t} />
+                            <WanPanel routerId={item.id} status={reading.reading.status} />
+                            <NetworksPanel
+                                routerId={item.id}
+                                ports={reading.reading.status.ports
+                                    .filter((port) => !port.disabled)
+                                    .map((port) => port.name)}
+                            />
+                        </>
                     ) : (
                         <UnifiStatusView status={reading.reading.status} t={t} />
                     )
