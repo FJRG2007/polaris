@@ -28,7 +28,7 @@ const ROOTS = readdirSync(APPS)
 const SPINNER_ONLY =
     /(?:\?|return|&&)\s*\(\s*<(div|p|span|li)\b((?:[^>"{]|"[^"]*"|\{[^}]*\})*)>\s*<(?:Loader2|Spinner|Loader)\b[^>]*\/>\s*<\/\1>\s*\)/g;
 
-/** A labelled status icon, or an overlay on content already drawn. */
+/** A labeled status icon, or an overlay on content already drawn. */
 const EXEMPT = /aria-label|\babsolute\b/;
 
 function files(dir: string): string[] {
