@@ -39,6 +39,9 @@ import { MediaEditor, isEditorMedia } from "./media-editor";
 import { planMediaSend, type EditedMedia } from "./media-edit";
 import { useKeyboardDictates, usePhone } from "@/components/use-phone";
 import { AttachSheet } from "./attach-sheet";
+import { LocalFileViewer, pendingViewableAs } from "./attachment-viewer";
+import { FileDropOverlay, useFileDrop } from "@/components/file-drop";
+import { ClientMessages } from "@/components/i18n/client-namespaces";
 import { watchKeyboard } from "@/lib/chat/keyboard-height";
 import { asksAnApp } from "@/lib/chat/chat-command";
 import { speechRecognizer, useDictation, usePrivateDictation } from "./use-dictation";
@@ -75,15 +78,24 @@ import {
     useVoiceRecording,
     type RecordedSound
 } from "./voice-recorder";
-import { BarChart3, CornerUpLeft, Eye, EyeOff, MapPin, MicOff, Paperclip, Plus, SendHorizontal, Square, Timer, Trash2, Video, X } from "lucide-react";
 import {
-    ProductMark,
-    Button,
-    cn,
-    isDirty,
-    shortcutPressed,
-    useShortcutHint
-} from "@polaris/ui";
+    BarChart3,
+    CornerUpLeft,
+    Eye,
+    EyeOff,
+    MapPin,
+    MicOff,
+    Paperclip,
+    Plus,
+    RefreshCw,
+    SendHorizontal,
+    Square,
+    Timer,
+    Trash2,
+    Video,
+    X
+} from "lucide-react";
+import { ProductMark, Button, cn, isDirty, shortcutPressed, useShortcutHint } from "@polaris/ui";
 import {
     dictationEngine,
     privateDictation,
@@ -424,7 +436,9 @@ export function Composer({
     // before anything leaves, since the server cannot read a sealed message. A
     // rule that warns or reports holds the message until the writer chooses.
     const moderation = useSpaceModeration();
-    const [moderationHold, setModerationHold] = useState<{ text: string; verdict: Verdict } | null>(null);
+    const [moderationHold, setModerationHold] = useState<{ text: string; verdict: Verdict } | null>(
+        null
+    );
     const moderationAccepted = useRef<string | null>(null);
     /** What the editor draws and offers for `:`, kept to one object per list so
      *  the editor is not told the list changed on every keystroke. */
@@ -442,6 +456,8 @@ export function Composer({
     const scope = draftKey ?? (channelId ? `channel:${channelId}` : ownScope.current);
     const outgoing = useOutgoing(scope);
     const [picking, setPicking] = useState(false);
+    /** The staged file the picker is choosing a replacement for. */
+    const [replacing, setReplacing] = useState<number | null>(null);
     /** Photos and videos open in the editor, waiting for its Send. */
     const [inEditor, setInEditor] = useState<readonly File[]>([]);
     /** Whether the "when" dialog is open, and what the server said about the
@@ -459,7 +475,6 @@ export function Composer({
     // Gone rather than disabled either way - a permanently dead button is a
     // promise the room cannot keep.
     const mayAttach = attachable && rules.maxAttachments > 0;
-    const [dragging, setDragging] = useState(false);
     // Whether this is something held in a hand, which is the only place a camera
     // button belongs: `capture` on a laptop opens the same file dialog as every
     // other picker, so the button would be a second paperclip wearing a camera.
@@ -541,7 +556,6 @@ export function Composer({
         if (!kept) return;
         setBody(kept);
         emptyTheBox();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- the key, and only on the key
     }, [draftKey]);
 
     /**
@@ -573,7 +587,6 @@ export function Composer({
     useEffect(() => {
         setBody(editing?.body ?? (draftKey ? readDraft(draftKey) : ""));
         emptyTheBox();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately the id
     }, [editingId]);
 
     /**
@@ -813,7 +826,8 @@ export function Composer({
                   ])
                 : undefined);
         const at = one.at ?? new Date().toISOString();
-        if (!putOutgoing({ ...one, phase: "sending", error: undefined, items, staged, at, shapes })) return;
+        if (!putOutgoing({ ...one, phase: "sending", error: undefined, items, staged, at, shapes }))
+            return;
         if (!shapes && measuring) {
             void measuring.then((found) => settle((was) => ({ ...was, shapes: found })));
         }
@@ -884,7 +898,9 @@ export function Composer({
             settle((was) => {
                 // The files the sender stopped are out of the message for good.
                 const stopped = new Set(
-                    (was.items ?? []).flatMap((item, at) => (item.phase === "cancelled" ? [at] : []))
+                    (was.items ?? []).flatMap((item, at) =>
+                        item.phase === "cancelled" ? [at] : []
+                    )
                 );
                 const kept = withoutFiles(was, stopped);
                 return {
@@ -1092,7 +1108,10 @@ export function Composer({
         }
         // Scheduled is sent later by the server on this writer's behalf, so a rule
         // that would stop it now stops it here; one that only warns is not asked.
-        const verdict = checkMessage(moderation, { text, fileNames: files.map((file) => file.name) });
+        const verdict = checkMessage(moderation, {
+            text,
+            fileNames: files.map((file) => file.name)
+        });
         if (verdict?.action === "block") {
             setScheduleError(t("spaceModeration.blocked", { rule: verdict.rule.name }));
             return;
@@ -1232,6 +1251,38 @@ export function Composer({
         const accepted = admit(picked, rules.maxAttachments - files.length - kept.length);
         if (accepted.length > 0) setFiles((current) => [...current, ...accepted]);
         return accepted.length;
+    };
+
+    const { over: dropping, dropProps } = useFileDrop({
+        onFiles: (dropped) => void stage(dropped),
+        // Not off where files are not allowed: the drop still lands here, so
+        // the composer can say why it took nothing.
+        disabled
+    });
+
+    /** Swap one staged file for another, in its place and keeping its marks. */
+    const restage = (index: number, replacement: File): void => {
+        const [accepted] = admit([replacement], 1);
+        if (!accepted) return;
+        setFiles((current) => current.map((file, at) => (at === index ? accepted : file)));
+        if (!viewOnceable(typeOfFile(accepted.type, accepted.name))) {
+            setOnce((current) => {
+                if (!current.has(index)) return current;
+                const next = new Map(current);
+                next.delete(index);
+                return next;
+            });
+        }
+    };
+
+    /** Put the first pick in place of the staged file being replaced. */
+    const takeReplacement = async (index: number, picked: readonly PickedFile[]): Promise<void> => {
+        const { files: got, failed } = await asFiles(picked, {
+            unreachable: tFiles("files.fetchFailed")
+        });
+        if (failed.length > 0) setRefused(failed[0] ?? "");
+        const [replacement] = got;
+        if (replacement) restage(index, replacement);
     };
 
     /** Take one staged file off the message. */
@@ -1404,24 +1455,16 @@ export function Composer({
                 event.preventDefault();
                 toggleDictation();
             }}
-            onDragOver={(event) => {
-                if (disabled) return;
-                event.preventDefault();
-                setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-                if (disabled) return;
-                event.preventDefault();
-                setDragging(false);
-                stage(event.dataTransfer.files);
-            }}
+            // Files only: a drag of selected text or a link goes on into the
+            // editor as it always did, and a drag that crosses the editor's own
+            // children does not flicker the overlay on and off.
+            {...dropProps}
             className={cn(
-                "shrink-0 transition-colors",
-                divided && "border-t border-border p-3",
-                dragging && "bg-primary/10"
+                "relative shrink-0 transition-colors",
+                divided && "border-t border-border p-3"
             )}
         >
+            <FileDropOverlay over={dropping} label={t("composer.dropToAttach")} />
             {!editing && (
                 <SavedDraftsBar
                     drafts={aside.drafts}
@@ -1433,7 +1476,10 @@ export function Composer({
             {replyingTo && !editing && (
                 <div className="mb-2 flex items-center gap-2 rounded-md bg-muted px-2 py-1 text-xs">
                     <CornerUpLeft className="size-3 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground" title={t("composer.replyingTo")}>
+                    <span
+                        className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground"
+                        title={t("composer.replyingTo")}
+                    >
                         {t("composer.replyingTo")}
                     </span>
                     {/* A line Polaris wrote has nobody behind it to name. */}
@@ -1491,14 +1537,25 @@ export function Composer({
                 </p>
             )}
 
-            {moderationHold && moderationHold.text === (isBlankMarkdown(body) ? "" : body.trim()) ? (
+            {moderationHold &&
+            moderationHold.text === (isBlankMarkdown(body) ? "" : body.trim()) ? (
                 <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-xs">
                     <span className="min-w-0 flex-[1_1_16rem] text-warning">
-                        {t(moderationHold.verdict.action === "report" ? "spaceModeration.reportWarn" : "spaceModeration.warn", {
-                            rule: moderationHold.verdict.rule.name
-                        })}
+                        {t(
+                            moderationHold.verdict.action === "report"
+                                ? "spaceModeration.reportWarn"
+                                : "spaceModeration.warn",
+                            {
+                                rule: moderationHold.verdict.rule.name
+                            }
+                        )}
                     </span>
-                    <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setModerationHold(null)}>
+                    <Button
+                        className="ms-auto"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setModerationHold(null)}
+                    >
                         {t("spaceModeration.keepEditing")}
                     </Button>
                     <Button
@@ -1568,6 +1625,7 @@ export function Composer({
                                 })
                             }
                             onRemove={() => unstage(index)}
+                            onReplace={() => setReplacing(index)}
                         />
                     ))}
                     {kept.map((one, index) => (
@@ -1654,7 +1712,11 @@ export function Composer({
                                 type="button"
                                 aria-pressed={voiceOnce}
                                 aria-label={t("composer.voiceViewOnce")}
-                                title={voiceOnce ? t("composer.voiceViewOnceOn") : t("composer.voiceViewOnce")}
+                                title={
+                                    voiceOnce
+                                        ? t("composer.voiceViewOnceOn")
+                                        : t("composer.voiceViewOnce")
+                                }
                                 onClick={() => setVoiceOnce((now) => !now)}
                                 className={cn(
                                     "flex size-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors sm:size-6 sm:text-[0.6875rem]",
@@ -1740,7 +1802,11 @@ export function Composer({
                 // The text field taken again: the keyboard comes back in the
                 // panel's place, never on top of it.
                 onFocusCapture={(event) => {
-                    if (attaching && event.target instanceof HTMLElement && event.target.closest("[contenteditable=true]")) {
+                    if (
+                        attaching &&
+                        event.target instanceof HTMLElement &&
+                        event.target.closest("[contenteditable=true]")
+                    ) {
                         setAttaching(false);
                     }
                 }}
@@ -1829,7 +1895,8 @@ export function Composer({
                                     return;
                                 }
                                 // The keyboard goes down and the panel takes its place.
-                                if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                                if (document.activeElement instanceof HTMLElement)
+                                    document.activeElement.blur();
                                 setAttaching(true);
                             }}
                             aria-expanded={attaching}
@@ -2019,31 +2086,36 @@ export function Composer({
                                         onCancel={voice.cancel}
                                     />
                                 ) : (
-                                <SendButton
-                                    disabled={disabled || tooLong || (blank && files.length === 0)}
-                                    onSend={() => void submit(body)}
-                                    onSendOnce={
-                                        canViewOnce && !editing && files.length === 0 && kept.length === 0
-                                            ? () => void submit(body, undefined, true)
-                                            : undefined
-                                    }
-                                    onSchedule={
-                                        onSchedule
-                                            ? () => {
-                                                  setScheduleError("");
-                                                  setScheduling(true);
-                                              }
-                                            : undefined
-                                    }
-                                    onSaveDraft={draftKey ? putAside : undefined}
-                                    draftRefusal={
-                                        files.length > 0
-                                            ? "Drafts keep text only. Send or remove the files first."
-                                            : blank
-                                              ? "Write something first."
-                                              : undefined
-                                    }
-                                />
+                                    <SendButton
+                                        disabled={
+                                            disabled || tooLong || (blank && files.length === 0)
+                                        }
+                                        onSend={() => void submit(body)}
+                                        onSendOnce={
+                                            canViewOnce &&
+                                            !editing &&
+                                            files.length === 0 &&
+                                            kept.length === 0
+                                                ? () => void submit(body, undefined, true)
+                                                : undefined
+                                        }
+                                        onSchedule={
+                                            onSchedule
+                                                ? () => {
+                                                      setScheduleError("");
+                                                      setScheduling(true);
+                                                  }
+                                                : undefined
+                                        }
+                                        onSaveDraft={draftKey ? putAside : undefined}
+                                        draftRefusal={
+                                            files.length > 0
+                                                ? "Drafts keep text only. Send or remove the files first."
+                                                : blank
+                                                  ? "Write something first."
+                                                  : undefined
+                                        }
+                                    />
                                 )}
                             </>
                         )}
@@ -2073,7 +2145,6 @@ export function Composer({
                     onLocation={onLocation}
                 />
             )}
-
 
             {/* Mounted only while it is open, so the dialog reads the clock at
                 the moment it is asked rather than at the moment the composer was
@@ -2109,18 +2180,32 @@ export function Composer({
                     refused={refused}
                     captured={(file) => pickedFrom.current.get(file) ?? null}
                     onAdd={pickMedia}
-                    onRemove={(file) => setInEditor((current) => current.filter((one) => one !== file))}
+                    onRemove={(file) =>
+                        setInEditor((current) => current.filter((one) => one !== file))
+                    }
                     onClose={() => setInEditor([])}
                     onSend={sendEdited}
                 />
             )}
-
 
             {picking && (
                 <FilePickerDialog
                     title={t("composer.attachToThisMessage")}
                     onClose={() => setPicking(false)}
                     onPick={(picked) => void takePicked(picked)}
+                />
+            )}
+
+            {replacing !== null && (
+                <FilePickerDialog
+                    title={t("composer.replaceNamed", { name: files[replacing]?.name ?? "" })}
+                    multiple={false}
+                    onClose={() => setReplacing(null)}
+                    onPick={(picked) => {
+                        const index = replacing;
+                        setReplacing(null);
+                        void takeReplacement(index, picked);
+                    }}
                 />
             )}
 
@@ -2171,7 +2256,8 @@ function StagedFile({
     viewOnce,
     onViewOnce,
     onCover,
-    onRemove
+    onRemove,
+    onReplace
 }: {
     file: File;
     /** Whether this one has been marked to arrive covered. */
@@ -2182,9 +2268,14 @@ function StagedFile({
     onViewOnce: (seconds: number | null | undefined) => void;
     onCover: () => void;
     onRemove: () => void;
+    /** Choose another file to put in this one's place. */
+    onReplace: () => void;
 }) {
     const t = useTranslations("chat");
     const [preview, setPreview] = useState<string | null>(null);
+    /** Whether a document, a sheet, a script or a recording is open in the
+     *  viewer - the same one it opens in once sent, read from this computer. */
+    const [reading, setReading] = useState(false);
     /**
      * Whether this one is open in the viewer.
      *
@@ -2223,6 +2314,17 @@ function StagedFile({
         </tile.AttachmentAction>
     );
 
+    /** Swapping a file for the right one, without losing its place or its marks. */
+    const replace = (
+        <tile.AttachmentAction
+            aria-label={t("composer.replaceNamed", { name: file.name })}
+            title={t("composer.replace")}
+            onClick={onReplace}
+        >
+            <RefreshCw className="size-3" />
+        </tile.AttachmentAction>
+    );
+
     /**
      * Send it covered.
      *
@@ -2254,7 +2356,9 @@ function StagedFile({
                 type="button"
                 aria-pressed={onceOn}
                 aria-label={t("viewOnce.chooseNamed", { name: file.name })}
-                title={onceOn ? `${t("viewOnce.label")} - ${timerLabel(chosen)}` : t("viewOnce.label")}
+                title={
+                    onceOn ? `${t("viewOnce.label")} - ${timerLabel(chosen)}` : t("viewOnce.label")
+                }
                 className={cn(
                     "flex items-center gap-0.5 rounded p-0.5 transition-colors",
                     onceOn ? "text-primary" : "text-muted-foreground hover:text-foreground"
@@ -2271,16 +2375,45 @@ function StagedFile({
     );
 
     if (!preview) {
-        return (
-            <li className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+        const readable = pendingViewableAs(file.name, type) !== null;
+        const label = (
+            <>
                 <Paperclip className="size-3 shrink-0 text-muted-foreground" />
-                <span className="max-w-[12rem] truncate" title={file.name}>
+                <span className="min-w-0 max-w-[12rem] truncate" title={file.name}>
                     {file.name}
                 </span>
-                <span className="text-muted-foreground">{readableSize(file.size)}</span>
+                <span className="shrink-0 text-muted-foreground">{readableSize(file.size)}</span>
+            </>
+        );
+        return (
+            <li className="flex min-w-0 max-w-full items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+                {readable ? (
+                    <button
+                        type="button"
+                        onClick={() => setReading(true)}
+                        aria-label={t("composer.openNamed", { name: file.name })}
+                        className="flex min-w-0 items-center gap-1 rounded hover:text-foreground hover:underline"
+                    >
+                        {label}
+                    </button>
+                ) : (
+                    label
+                )}
                 {viewOnceControl}
                 {!onceOn && cover}
+                {replace}
                 {remove}
+                {reading && (
+                    // The viewer's own words, asked for only once somebody opens
+                    // a file: most screens with a composer never draw it.
+                    <ClientMessages namespaces={["driveViewer"]} fallback={null}>
+                        <LocalFileViewer
+                            file={file}
+                            locationLabel={t("composer.notSentYet")}
+                            onClose={() => setReading(false)}
+                        />
+                    </ClientMessages>
+                )}
             </li>
         );
     }
@@ -2320,6 +2453,7 @@ function StagedFile({
             <tile.AttachmentCorner>
                 {viewOnceControl}
                 {!onceOn && cover}
+                {replace}
                 {remove}
             </tile.AttachmentCorner>
             {/* Nothing to forward and nothing to report: it is not on a message

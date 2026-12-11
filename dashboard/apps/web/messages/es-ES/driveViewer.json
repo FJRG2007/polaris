@@ -216,5 +216,8 @@
         "fit": "Ajustar la imagen",
         "more": "Más",
         "close": "Cerrar"
+    },
+    "attachment": {
+        "sentHere": "Enviado en esta conversación"
     }
 }

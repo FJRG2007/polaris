@@ -454,7 +454,8 @@
         "open": "Open {name}",
         "retry": "Retry {name}",
         "uploaded": "{name} uploaded",
-        "uploading": "Uploading {name}"
+        "uploading": "Uploading {name}",
+        "notSentYet": "Not sent yet"
     },
     "suggestions": {
         "page": "What's on this page?",
