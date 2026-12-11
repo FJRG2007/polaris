@@ -63,7 +63,12 @@ type Row = {
     lastSeenAt: Date | null;
     createdAt: Date;
     user: { name: string | null };
-    apiKey: { scopes: string; clientName: string | null; clientOs: string | null; clientVersion: string | null };
+    apiKey: {
+        scopes: string;
+        clientName: string | null;
+        clientOs: string | null;
+        clientVersion: string | null;
+    };
 };
 
 /** Whether a key's stored scope list holds `terminal.control`. */
@@ -83,10 +88,15 @@ function holdsControl(scopes: string): boolean {
 async function holdingControl(userIds: readonly string[]): Promise<Set<string>> {
     const ids = [...new Set(userIds)];
     if (ids.length === 0) return new Set();
-    const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, isAdmin: true } });
+    const users = await prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, isAdmin: true }
+    });
     const held = await Promise.all(
         users.map(async (user) =>
-            user.isAdmin || hasPermission(await getUserPermissions(user.id), TERMINAL_CONTROL_SCOPE) ? user.id : null
+            user.isAdmin || hasPermission(await getUserPermissions(user.id), TERMINAL_CONTROL_SCOPE)
+                ? user.id
+                : null
         )
     );
     return new Set(held.filter((id): id is string => id !== null));
@@ -140,7 +150,9 @@ export async function adoptSignedInTerminals(userId: string, now = new Date()): 
     });
 }
 
-export async function listTerminals(userId: string): Promise<{ owned: TerminalView[]; shared: TerminalView[] }> {
+export async function listTerminals(
+    userId: string
+): Promise<{ owned: TerminalView[]; shared: TerminalView[] }> {
     await adoptSignedInTerminals(userId);
     const [owned, grants] = await Promise.all([
         prisma.terminalInstance.findMany({
@@ -160,11 +172,18 @@ export async function listTerminals(userId: string): Promise<{ owned: TerminalVi
                   select,
                   orderBy: { createdAt: "desc" }
               });
-    const holders = await holdingControl([...(owned.length > 0 ? [userId] : []), ...shared.map((row) => row.userId)]);
+    const holders = await holdingControl([
+        ...(owned.length > 0 ? [userId] : []),
+        ...shared.map((row) => row.userId)
+    ]);
     return {
         owned: owned.map((row) => view(row, "owner", holders.has(userId))),
         shared: shared.map((row) =>
-            view(row, grants.get(row.id) === "control" ? "control" : "view", holders.has(row.userId))
+            view(
+                row,
+                grants.get(row.id) === "control" ? "control" : "view",
+                holders.has(row.userId)
+            )
         )
     };
 }
@@ -174,7 +193,9 @@ export async function listTerminals(userId: string): Promise<{ owned: TerminalVi
  * and whose it is (the viewer ticket is written under them), or null once
  * it was signed out.
  */
-export async function linkedTerminal(id: string): Promise<{ view: TerminalView; ownerId: string } | null> {
+export async function linkedTerminal(
+    id: string
+): Promise<{ view: TerminalView; ownerId: string } | null> {
     const row = await prisma.terminalInstance.findFirst({
         where: { id, apiKey: liveKey },
         select
@@ -191,7 +212,10 @@ export async function terminalFor(userId: string, id: string): Promise<TerminalV
 }
 
 export async function renameTerminal(userId: string, id: string, label: string): Promise<boolean> {
-    const done = await prisma.terminalInstance.updateMany({ where: { id, userId }, data: { label } });
+    const done = await prisma.terminalInstance.updateMany({
+        where: { id, userId },
+        data: { label }
+    });
     return done.count === 1;
 }
 
@@ -201,7 +225,10 @@ export async function renameTerminal(userId: string, id: string, label: string):
  * check, within a minute, and it cannot come back without signing in again.
  */
 export async function revokeTerminal(userId: string, id: string): Promise<boolean> {
-    const row = await prisma.terminalInstance.findFirst({ where: { id, userId }, select: { apiKeyId: true } });
+    const row = await prisma.terminalInstance.findFirst({
+        where: { id, userId },
+        select: { apiKeyId: true }
+    });
     if (!row) return false;
     await revokeApiKey(userId, row.apiKeyId);
     await prisma.terminalInstance.deleteMany({ where: { id, userId } });

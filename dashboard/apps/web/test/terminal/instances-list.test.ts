@@ -84,7 +84,13 @@ vi.mock("@polaris/db", () => ({
             }
         },
         terminalInstance: {
-            createMany: async ({ data, skipDuplicates }: { data: { userId: string; apiKeyId: string }[]; skipDuplicates: boolean }) => {
+            createMany: async ({
+                data,
+                skipDuplicates
+            }: {
+                data: { userId: string; apiKeyId: string }[];
+                skipDuplicates: boolean;
+            }) => {
                 expect(skipDuplicates).toBe(true);
                 for (const one of data) {
                     if (instances.some((row) => row.apiKeyId === one.apiKeyId)) continue;
@@ -182,7 +188,9 @@ describe("listTerminals", () => {
             createdAt: new Date()
         });
         const { owned } = await listTerminals(ME);
-        expect(owned.map((one) => [one.id, one.name, one.online])).toEqual([["inst-relay", "reported-name", true]]);
+        expect(owned.map((one) => [one.id, one.name, one.online])).toEqual([
+            ["inst-relay", "reported-name", true]
+        ]);
         expect(instances).toHaveLength(1);
     });
 
