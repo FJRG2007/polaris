@@ -187,7 +187,7 @@ export const DropdownMenuSubTrigger = forwardRef<
             <RadixMenu.SubTrigger
                 ref={measured}
                 className={cn(
-                    "relative flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-[0.8125rem] outline-none [&_svg:not([class*=size-])]:size-4 [&_svg]:shrink-0 transition-colors duration-fast focus:bg-option-hover data-[state=open]:bg-option-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+                    "relative flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-[0.8125rem] outline-none [&_svg:not([class*=size-])]:size-4 [&_svg]:shrink-0 transition-colors duration-fast focus:bg-option-hover data-[state=open]:bg-option-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50", // enigma:allow-arbitrary-text-size - the app-wide 13px menu row size, shared by every menu
                     // A submenu whose options all do the same heavy thing is that
                     // thing, and the trigger is the only part of it anybody reads
                     // before deciding. Same red as an item, for the same reason.
