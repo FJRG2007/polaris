@@ -125,6 +125,8 @@ export interface PolarisDesktop {
     /** Keep this window out of screenshots and recordings while `on`, where the
      *  system allows it: a view-once file is on screen. */
     protectFromCapture(on: boolean): Promise<void>;
+    /** Finish signing in in the system browser (`main/browser-sign-in`). */
+    signInInBrowser(): Promise<boolean>;
     /** Take the system shortcuts (Windows key, Alt+Tab, Alt+F4, Print Screen)
      *  away from the system while this window is in front, for a remote desktop
      *  session. Absent on builds before it; `set` answers false where the
@@ -896,6 +898,7 @@ export const CHANNELS = {
     noticeAction: "desktop:notice-action",
     closeNotice: "desktop:close-notice",
     protectFromCapture: "desktop:protect-from-capture",
+    signInInBrowser: "desktop:sign-in-in-browser",
     keyboardCaptureSet: "desktop:keyboard-capture",
     keyboardCaptureKey: "desktop:keyboard-capture-key",
     keyboardCaptureRelease: "desktop:keyboard-capture-release",

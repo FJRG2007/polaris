@@ -33,7 +33,7 @@ import { useStepUpGate } from "@/components/use-step-up-gate";
 import { RelativeTime } from "@/components/relative-time";
 import type { PasskeyView } from "@/lib/passkey-directory";
 import { Feedback, type SettingLock } from "./setting-card";
-import { KeyRound, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Plus, ShieldCheck, Trash2, Usb } from "lucide-react";
 import { BrowserMark, SystemMark } from "@/components/client-marks";
 import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
 import { PASSKEY_NAME_MAX, passkeyNameKey, passkeyRelyingPartyId } from "@polaris/core";
@@ -225,9 +225,16 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                                     <tr key={passkey.id} className="border-t border-border">
                                         <td className="w-full max-w-0 px-3 py-2">
                                             <div className="flex items-center gap-3">
-                                                <KeyRound className="size-4 shrink-0 text-muted-foreground" />
+                                                {passkey.kind === "security-key" ? (
+                                                    <Usb className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                                                ) : (
+                                                    <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                                                )}
                                                 <div className="min-w-0">
                                                     <p className="truncate">{passkey.name}</p>
+                                                    <p className={cn(settingType.hint, "truncate")}>
+                                                        {t(passkey.kind === "security-key" ? "passkeys.kind.securityKey" : "passkeys.kind.passkey")}
+                                                    </p>
                                                     <p className={cn(settingType.hint, "truncate lg:hidden")}>
                                                         {t("passkeys.browserOn", { browser: passkey.browser, os: passkey.os })}
                                                     </p>
@@ -286,6 +293,16 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                 )}
                 {noneHere && (
                     <p className={settingType.hint}>{t("passkeys.noneHere", { host: here?.host ?? "" })}</p>
+                )}
+
+                {!passkeys.some((passkey) => passkey.kind === "security-key") && (
+                    <div className="flex items-start gap-3 rounded-lg border border-border p-3">
+                        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <div className="min-w-0">
+                            <p className={settingType.body}>{t("passkeys.hardware.title")}</p>
+                            <p className={settingType.hint}>{t("passkeys.hardware.body")}</p>
+                        </div>
+                    </div>
                 )}
 
                 <Feedback error={lock?.reason ?? (asking ? null : error)} />

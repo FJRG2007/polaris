@@ -12,6 +12,9 @@
  */
 
 import { KeyRound } from "lucide-react";
+import { desktopBridge } from "@/lib/desktop-bridge";
+import { DesktopBrowserSignIn } from "@/components/desktop-browser-sign-in";
+import { keyProblem } from "./key-problem";
 import { authClient, signOut } from "@/lib/auth-client";
 import { useEffect, useState, type FormEvent } from "react";
 import { rememberLocalPasskey } from "@/lib/local-passkeys";
@@ -28,12 +31,15 @@ export function SecurityKeyView({
     account,
     name,
     keys,
-    names
+    names,
+    published
 }: {
     account: string;
     name: string;
     keys: PasskeyDescriptor[];
     names: string[];
+    /** The host this Polaris is published at, where a passkey made in a browser answers. */
+    published: string | null;
 }) {
     const t = useTranslations("auth");
     const ts = useTranslations("accountSecurity");
@@ -45,8 +51,10 @@ export function SecurityKeyView({
     const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [added, setAdded] = useState(false);
+    const [inApp, setInApp] = useState(false);
 
     useEffect(() => {
+        setInApp(typeof desktopBridge()?.signInInBrowser === "function");
         setSupported(
             window.isSecureContext &&
                 typeof window.PublicKeyCredential === "function" &&
@@ -63,7 +71,8 @@ export function SecurityKeyView({
         const result = await signInWithPasskeys(allow);
         if (result.error) {
             setBusy(false);
-            setError(t("securityKey.notCompleted"));
+            const problem = keyProblem(result.error.reason, window.location.host, published);
+            setError("values" in problem ? t(problem.key, problem.values) : t(problem.key));
             return;
         }
         // A full load, so the dashboard is asked for with the new session's cookie.
@@ -85,14 +94,18 @@ export function SecurityKeyView({
             setError(proved.error);
             return;
         }
-        const result = await authClient.passkey.addPasskey({ name: trimmed, returnWebAuthnResponse: true });
+        const result = await authClient.passkey.addPasskey({
+            name: trimmed,
+            returnWebAuthnResponse: true
+        });
         setBusy(false);
         if (result?.error) {
             setError(passkeyProblem(ts, tv, result.error, t("securityKey.notCompleted")));
             return;
         }
-        const created = (result as { webauthn?: { response?: { id: string; authenticatorAttachment?: string } } })
-            .webauthn?.response;
+        const created = (
+            result as { webauthn?: { response?: { id: string; authenticatorAttachment?: string } } }
+        ).webauthn?.response;
         if (created) {
             rememberLocalPasskey(created);
             setAllow((current) => [...current, { id: created.id, transports: [] }]);
@@ -120,19 +133,31 @@ export function SecurityKeyView({
                     <p className="text-sm text-muted-foreground">
                         {t("securityKey.intro", { name, account })}
                     </p>
+                    <DesktopBrowserSignIn primary />
                     {supported === false ? (
                         <p className="text-sm text-danger">{t("securityKey.unsupported")}</p>
                     ) : hasKey ? (
                         <>
-                            {added ? <p className="text-sm text-success">{t("securityKey.added")}</p> : null}
-                            <Button onClick={() => void signIn()} disabled={busy || supported !== true}>
+                            {added ? (
+                                <p className="text-sm text-success">{t("securityKey.added")}</p>
+                            ) : null}
+                            <Button
+                                variant={inApp ? "secondary" : undefined}
+                                onClick={() => void signIn()}
+                                disabled={busy || supported !== true}
+                            >
                                 <KeyRound className="size-4 shrink-0" />
                                 {busy ? t("securityKey.signingIn") : t("securityKey.signIn")}
                             </Button>
-                            <p className="text-xs text-muted-foreground">{t("securityKey.signInHint")}</p>
+                            <p className="text-xs text-muted-foreground">
+                                {t("securityKey.signInHint")}
+                            </p>
                         </>
                     ) : (
-                        <form onSubmit={(event) => void register(event)} className="flex flex-col gap-3">
+                        <form
+                            onSubmit={(event) => void register(event)}
+                            className="flex flex-col gap-3"
+                        >
                             <p className="text-sm">{t("securityKey.none")}</p>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("securityKey.name")}
@@ -146,7 +171,12 @@ export function SecurityKeyView({
                             </label>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("securityKey.password")}
-                                <Input name="password" type="password" required autoComplete="current-password" />
+                                <Input
+                                    name="password"
+                                    type="password"
+                                    required
+                                    autoComplete="current-password"
+                                />
                             </label>
                             <Button
                                 type="submit"
@@ -154,7 +184,10 @@ export function SecurityKeyView({
                                 aria-disabled={!trimmed || taken}
                             >
                                 {busy ? (
-                                    <SlowSubmitLabel busyLabel={t("securityKey.adding")} protecting={protecting} />
+                                    <SlowSubmitLabel
+                                        busyLabel={t("securityKey.adding")}
+                                        protecting={protecting}
+                                    />
                                 ) : (
                                     t("securityKey.add")
                                 )}

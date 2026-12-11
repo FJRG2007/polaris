@@ -446,7 +446,15 @@
         "confirmDescription": "Añadir una llave de acceso añade una forma de entrar en tu cuenta, así que primero pide tu contraseña. Después te preguntará tu dispositivo.",
         "originUnknown": "Aún sin registrar",
         "firstSeen": "Visto al usarla",
-        "firstSeenHint": "No se registró nada al añadir esta llave. Es el navegador, sistema y dirección de su primer inicio de sesión después."
+        "firstSeenHint": "No se registró nada al añadir esta llave. Es el navegador, sistema y dirección de su primer inicio de sesión después.",
+        "kind": {
+            "securityKey": "Llave de seguridad física",
+            "passkey": "Llave en dispositivo o cuenta"
+        },
+        "hardware": {
+            "title": "Añade una llave de seguridad para la máxima protección",
+            "body": "Una llave física que conectas o acercas solo funciona cuando la tienes en la mano, y no se puede copiar ni sincronizar en otro sitio. Guarda una segunda en un lugar seguro como repuesto."
+        }
     },
     "emailLink": {
         "title": "Entrar con un enlace por correo",

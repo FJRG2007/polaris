@@ -31,6 +31,7 @@ import * as launcher from "./launcher";
 import { closeVoiceWidget, refreshVoiceWidget, setVoiceWidgetGame } from "./voice-widget";
 import { DEEP_LINK_SCHEME, deepLinkIn, readDeepLink } from "@/shared/deep-link";
 import { DeepLinks } from "./deep-links";
+import * as browserSignIn from "./browser-sign-in";
 import { registerMailHandler } from "./mail-handler";
 import { installContextMenu } from "./context-menu";
 import { mailtoIn, mailtoPath } from "@/shared/mailto";
@@ -109,6 +110,8 @@ let current: string | null = null;
 /** The updater, once it is watching: what "Check for updates" asks. */
 let updateWatch: FirstCheck | null = null;
 let main: BrowserWindow | null = null;
+/** The sign-in waiting in the system browser, if any (`browser-sign-in`). */
+let pendingSignIn: browserSignIn.BrowserSignIn | null = null;
 let connect: BrowserWindow | null = null;
 /** The settings laid over the Polaris window, when there is one to lay them on. */
 let sheet: LocalSheet | null = null;
@@ -240,6 +243,29 @@ async function confirmSwitch(origin: string): Promise<boolean> {
         detail: "A link asked to open a page there. Switching closes the Polaris windows open now."
     });
     return response === 0;
+}
+
+/** Send the sign-in to the system browser; the code comes back on polaris://signin. */
+async function signInInBrowser(): Promise<boolean> {
+    if (!current) return false;
+    pendingSignIn = browserSignIn.startBrowserSignIn(current);
+    openExternal(browserSignIn.browserSignInUrl(pendingSignIn));
+    return true;
+}
+
+/** A polaris://signin link: trade its code for the main window's own session,
+ *  only when it answers the sign-in this app started. Anything else is dropped. */
+function finishSignIn(link: browserSignIn.SignInLink): void {
+    const flow = pendingSignIn;
+    if (!browserSignIn.answers(flow, link) || !flow) return;
+    pendingSignIn = null;
+    if (!main || main.isDestroyed() || current !== flow.server) return;
+    const load = browserSignIn.exchangeLoad(flow, link);
+    void main.loadURL(load.url, {
+        postData: [{ type: "rawData", bytes: Buffer.from(load.body) }],
+        extraHeaders: "Content-Type: application/x-www-form-urlencoded\nX-Polaris-Desktop-Sign-In: 1"
+    });
+    showPolaris();
 }
 
 /** What a launch's arguments ask to open: a polaris:// page, or the composer for
@@ -1352,6 +1378,7 @@ function start(): void {
         }, server), 3_000).unref();
         registerIpc({
             server,
+            signInInBrowser,
             showPolaris,
             runningGame: () => games.running(),
             playingTrack: () => music.playing(),
@@ -1608,12 +1635,16 @@ function start(): void {
     });
 
     app.on("second-instance", (_event, argv) => {
+        const signIn = browserSignIn.signInLinkIn(argv);
+        if (signIn) return finishSignIn(signIn);
         const link = startedFor(argv);
         if (link) deepLinks.arrive(link);
         if (!link) showPolaris();
     });
     app.on("open-url", (event, url) => {
         event.preventDefault();
+        const signIn = browserSignIn.readSignInLink(url);
+        if (signIn) return finishSignIn(signIn);
         const mail = mailtoPath(url);
         const link = readDeepLink(url) ?? (mail ? { server: null, path: mail } : null);
         if (link) deepLinks.arrive(link);

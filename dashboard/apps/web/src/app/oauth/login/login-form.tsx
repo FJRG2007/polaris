@@ -18,6 +18,7 @@ import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { validationMessage } from "@/components/i18n/validation-message";
+import { DesktopBrowserSignIn } from "@/components/desktop-browser-sign-in";
 import { signInWithPasskeys, type PasskeyDescriptor, type PasskeySignInResult } from "@/lib/passkey-sign-in";
 import * as localPasskeys from "@/lib/local-passkeys";
 import {
@@ -55,7 +56,10 @@ const SESSION_NOTICES: Readonly<Record<string, NamespaceKey<"auth">>> = {
     // Said plainly, because whoever is reading it is either the owner - who
     // pressed this themselves and needs to know it worked - or somebody holding
     // their password, who learns only that it did not.
-    lockdown: "login.sessionNotices.lockdown"
+    lockdown: "login.sessionNotices.lockdown",
+    // The desktop app's sign-in through the browser came back with a code that
+    // was late, already used, or not this app's.
+    desktop: "login.sessionNotices.desktop"
 };
 
 /**
@@ -599,6 +603,7 @@ export function LoginForm({
                                     t("login.submit")
                                 )}
                             </Button>
+                            <DesktopBrowserSignIn />
                             {canSso ? (
                                 <Button
                                     type="button"

@@ -446,7 +446,15 @@
         "confirmDescription": "Adding a passkey adds a way into your account, so it asks for your password first. Your device will prompt you next.",
         "originUnknown": "Not recorded yet",
         "firstSeen": "First seen on use",
-        "firstSeenHint": "Nothing was recorded when this passkey was added. This is the browser, system and address of its first sign-in after that."
+        "firstSeenHint": "Nothing was recorded when this passkey was added. This is the browser, system and address of its first sign-in after that.",
+        "kind": {
+            "securityKey": "Physical security key",
+            "passkey": "Passkey on a device or account"
+        },
+        "hardware": {
+            "title": "Add a security key for the strongest protection",
+            "body": "A physical key you plug in or tap works only when it is in your hand, and cannot be copied or synced elsewhere. Keep a second one somewhere safe as a spare."
+        }
     },
     "emailLink": {
         "title": "Sign in with an emailed link",
