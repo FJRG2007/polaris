@@ -133,6 +133,10 @@ vi.mock("@polaris/db", () => {
     );
     return { prisma };
 });
+const forgetSubject = vi.fn(async (..._args: unknown[]) => undefined);
+vi.mock("@/lib/access/forget", () => ({
+    forgetSubject: (...args: unknown[]) => forgetSubject(...args)
+}));
 vi.mock("@polaris/auth", () => ({
     listUserEmails: (...args: unknown[]) => listUserEmails(...args)
 }));
@@ -302,6 +306,7 @@ describe("the list's own changes", () => {
         await rules.deleteRule("u1", MINE, copy);
         listed = await rules.listRules("u1", MINE);
         expect(listed.map((rule) => rule.id)).toEqual([b, a]);
+        expect(forgetSubject).toHaveBeenCalledWith("mail.filter", [copy]);
         expect(
             recordAudit.mock.calls.map((call) => (call[0] as { action: string }).action)
         ).toEqual([

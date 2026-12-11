@@ -1143,6 +1143,8 @@ export async function deleteRule(userId: string, accountId: string, ruleId: stri
     await ownedAccount(userId, accountId);
     const removed = await prisma.mailRule.deleteMany({ where: { id: ruleId, accountId } });
     if (removed.count === 0) return;
+    const { forgetSubject } = await import("@/lib/access/forget");
+    await forgetSubject("mail.filter", [ruleId]);
     await recordAudit({
         actorId: userId,
         action: "mail.filter.delete",
@@ -1153,24 +1155,33 @@ export async function deleteRule(userId: string, accountId: string, ruleId: stri
 }
 
 /** Reorder them. Rules are read top to bottom and one can stop the rest, so the
- *  order is the rule. */
+ *  order is the rule. Positions run across all of the owner's filters, so this
+ *  mailbox's are shuffled among the places they already hold and the rest of
+ *  the owner's list keeps its own. */
 export async function reorderRules(
     userId: string,
     accountId: string,
     orderedIds: readonly string[]
 ): Promise<void> {
     await ownedAccount(userId, accountId);
-    const mine = new Set(
-        (await prisma.mailRule.findMany({ where: { accountId }, select: { id: true } })).map(
-            (row) => row.id
-        )
+    const current = await prisma.mailRule.findMany({
+        where: { accountId, ownerId: userId, orgId: null },
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+        select: { id: true, position: true }
+    });
+    const held = new Set(current.map((row) => row.id));
+    const asked = [...new Set(orderedIds)].filter((id) => held.has(id));
+    const next = [...asked, ...current.map((row) => row.id).filter((id) => !asked.includes(id))];
+    const slots = current.map((row) => row.position);
+    const was = new Map(current.map((row) => [row.id, row.position]));
+    const changed = next.flatMap((id, index) =>
+        was.get(id) === slots[index] ? [] : [{ id, position: slots[index]! }]
     );
+    if (changed.length === 0) return;
     await prisma.$transaction(
-        orderedIds
-            .filter((id) => mine.has(id))
-            .map((id, index) =>
-                prisma.mailRule.update({ where: { id }, data: { position: index } })
-            )
+        changed.map((one) =>
+            prisma.mailRule.update({ where: { id: one.id }, data: { position: one.position } })
+        )
     );
     await recordAudit({
         actorId: userId,

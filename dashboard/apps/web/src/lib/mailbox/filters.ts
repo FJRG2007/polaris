@@ -22,6 +22,7 @@
  *   filter every time it is read, so nothing the recipient sends is trusted.
  */
 
+import { randomUUID } from "node:crypto";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { createLabel } from "./labels";
@@ -535,7 +536,10 @@ export async function importMailFilters(
             : Promise.resolve([] as { id: string; name: string; path: string }[])
     ]);
 
+    // A name to be made stands in as a placeholder id until the filters that
+    // point at it are known to be kept, so nothing is made for one left out.
     const labelIds = new Map<string, string>();
+    const newLabels = new Map<string, string>();
     for (const name of needs.labels) {
         const target = input.labels[key(name)] ?? { kind: "create" };
         if (target.kind === "skip") continue;
@@ -545,12 +549,18 @@ export async function importMailFilters(
             continue;
         }
         const same = labels.find((row) => key(row.name) === key(name));
-        labelIds.set(key(name), same ? same.id : await createLabel(actor.id, name.trim(), "#6366f1"));
+        if (same) {
+            labelIds.set(key(name), same.id);
+            continue;
+        }
+        const placeholder = randomUUID();
+        labelIds.set(key(name), placeholder);
+        newLabels.set(placeholder, name);
     }
 
     const folderIds = new Map<string, string>();
+    const newFolders = new Map<string, string>();
     if (single) {
-        const { createFolderNamed } = await import("./messages");
         for (const name of needs.folders) {
             const target = input.folders[key(name)] ?? { kind: "skip" };
             if (target.kind === "skip") continue;
@@ -561,19 +571,18 @@ export async function importMailFilters(
                 continue;
             }
             const same = folders.find((row) => key(row.name) === key(name) || key(row.path) === key(name));
-            folderIds.set(key(name), same ? same.id : await createFolderNamed(actor.id, single, name));
+            if (same) {
+                folderIds.set(key(name), same.id);
+                continue;
+            }
+            const placeholder = randomUUID();
+            folderIds.set(key(name), placeholder);
+            newFolders.set(placeholder, name);
         }
     }
 
-    const last = await prisma.mailRule.findFirst({
-        where: ownerWhere(actor, owner),
-        orderBy: { position: "desc" },
-        select: { position: true }
-    });
-    let position = (last?.position ?? -1) + 1;
     const skipped: { name: string; reason: string }[] = [];
-    let created = 0;
-    const named = input.scope.kind === "selected" ? input.scope.mailboxes : [];
+    const kept: { portable: core.MailFilterPortable; definition: core.MailFilterDefinition }[] = [];
     for (const portable of input.file.filters) {
         const definition = core.mailFilterFromPortable(portable, {
             folder: (name) => folderIds.get(key(name)),
@@ -584,18 +593,78 @@ export async function importMailFilters(
             skipped.push({ name: portable.name, reason: "Say what should happen" });
             continue;
         }
-        const row = await prisma.mailRule.create({
-            data: {
-                ...rowData(portable.name, portable.enabled, parsed.data),
-                ...scopeData(owner, input.scope),
-                ownerId: actor.id,
-                position,
-                mailboxes: { create: named.map((accountId) => ({ accountId })) }
-            },
-            select: { id: true }
+        // A file can carry a forward to anywhere: it is held to the same
+        // addresses as a filter written here.
+        const forwards = parsed.data.actions.filter((step) => step.kind === "forward");
+        if (forwards.length > 0) {
+            try {
+                await checkTargets(actor.id, single ?? "", { ...parsed.data, actions: forwards });
+            } catch (caught) {
+                if (!(caught instanceof MailRuleError)) throw caught;
+                skipped.push({ name: portable.name, reason: caught.message });
+                continue;
+            }
+        }
+        kept.push({ portable, definition: parsed.data });
+    }
+
+    const used = new Set(
+        kept.flatMap(({ definition }) =>
+            definition.actions.flatMap((step) =>
+                step.kind === "label" ? [step.label] : step.kind === "move" ? [step.folder] : []
+            )
+        )
+    );
+    const made = new Map<string, string>();
+    for (const [placeholder, name] of newLabels) {
+        if (used.has(placeholder)) made.set(placeholder, await createLabel(actor.id, name.trim(), "#6366f1"));
+    }
+    if (single && [...newFolders.keys()].some((placeholder) => used.has(placeholder))) {
+        const { createFolderNamed } = await import("./messages");
+        for (const [placeholder, name] of newFolders) {
+            if (used.has(placeholder)) made.set(placeholder, await createFolderNamed(actor.id, single, name));
+        }
+    }
+    const resolved = kept.map(({ portable, definition }) => ({
+        portable,
+        definition: {
+            ...definition,
+            actions: definition.actions.map((step) =>
+                step.kind === "label" && made.has(step.label)
+                    ? { ...step, label: made.get(step.label)! }
+                    : step.kind === "move" && made.has(step.folder)
+                      ? { ...step, folder: made.get(step.folder)! }
+                      : step
+            )
+        }
+    }));
+
+    const named = input.scope.kind === "selected" ? input.scope.mailboxes : [];
+    const rows = await prisma.$transaction(async (tx) => {
+        const last = await tx.mailRule.findFirst({
+            where: ownerWhere(actor, owner),
+            orderBy: { position: "desc" },
+            select: { position: true }
         });
-        position += 1;
-        created += 1;
+        const start = (last?.position ?? -1) + 1;
+        const out: { id: string }[] = [];
+        for (const [index, { portable, definition }] of resolved.entries()) {
+            out.push(
+                await tx.mailRule.create({
+                    data: {
+                        ...rowData(portable.name, portable.enabled, definition),
+                        ...scopeData(owner, input.scope),
+                        ownerId: actor.id,
+                        position: start + index,
+                        mailboxes: { create: named.map((accountId) => ({ accountId })) }
+                    },
+                    select: { id: true }
+                })
+            );
+        }
+        return out;
+    });
+    for (const row of rows) {
         await recordAudit({
             actorId: actor.id,
             action: "mail.filter.create",
@@ -604,7 +673,7 @@ export async function importMailFilters(
             metadata: { imported: true, scope: input.scope.kind, mailboxes: mailboxes.length }
         });
     }
-    return { created, skipped };
+    return { created: rows.length, skipped };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -624,9 +693,22 @@ async function privateAddresses(userId: string): Promise<string[]> {
     return [...mailboxes.map((row) => row.address), ...emails.map((entry) => entry.email)];
 }
 
-/** The copy of one person's filter that a share hands over, or null. */
-async function shareCopy(ownerId: string, row: Parameters<typeof definitionOf>[0] & { name: string; enabled: boolean }) {
+type ShareRow = Parameters<typeof definitionOf>[0] & { name: string; enabled: boolean };
+
+/** What a copy of one person's filter is built against: their names and the
+ *  addresses it must never quote. */
+async function shareContext(ownerId: string): Promise<{ names: core.MailFilterNames; addresses: string[] }> {
     const [names, addresses] = await Promise.all([namesFor(ownerId), privateAddresses(ownerId)]);
+    return { names, addresses };
+}
+
+/** The copy of one person's filter that a share hands over, or null. */
+async function shareCopy(
+    ownerId: string,
+    row: ShareRow,
+    context?: { names: core.MailFilterNames; addresses: string[] }
+) {
+    const { names, addresses } = context ?? (await shareContext(ownerId));
     return core.mailFilterShareCopy(
         { name: row.name, enabled: row.enabled, definition: definitionOf(row) },
         names,
@@ -662,10 +744,15 @@ export async function listSharedMailFilters(userId: string): Promise<SharedMailF
         orderBy: { createdAt: "desc" },
         select: { ...RULE_COLUMNS, ownerId: true, owner: { select: { name: true, username: true } } }
     });
+    const owners = [...new Set(rows.flatMap((row) => (row.ownerId && row.ownerId !== userId ? [row.ownerId] : [])))];
+    const contexts = new Map(
+        await Promise.all(owners.map(async (ownerId) => [ownerId, await shareContext(ownerId)] as const))
+    );
     const out: SharedMailFilter[] = [];
     for (const row of rows) {
-        if (!row.ownerId || row.ownerId === userId) continue;
-        const filter = await shareCopy(row.ownerId, row);
+        const context = row.ownerId ? contexts.get(row.ownerId) : undefined;
+        if (!row.ownerId || !context) continue;
+        const filter = await shareCopy(row.ownerId, row, context);
         if (!filter) continue;
         out.push({ id: row.id, from: row.owner?.name || `@${row.owner?.username ?? ""}`, filter });
     }

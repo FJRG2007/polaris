@@ -452,4 +452,74 @@ describe("importing a file", () => {
         ).rejects.toThrow("There are as many filters here as can be kept.");
         expect(db.mailRule.create).not.toHaveBeenCalled();
     });
+
+    it("skips a filter that forwards to an address not verified on the account, and makes nothing for it", async () => {
+        const file = core.mailFilterFileSchema.parse({
+            format: core.MAIL_FILTER_FILE_FORMAT,
+            version: 1,
+            filters: [
+                {
+                    name: "Send it out",
+                    enabled: true,
+                    definition: {
+                        ...definition([]),
+                        actions: [
+                            { id: "stp1", kind: "label", labelName: "Outgoing" },
+                            { id: "stp2", kind: "forward", to: "collector@example.test" }
+                        ]
+                    }
+                }
+            ]
+        });
+        const result = await filters.importMailFilters(actor, {
+            file,
+            scope: { kind: "all" },
+            folders: {},
+            labels: {}
+        });
+        expect(result).toEqual({
+            created: 0,
+            skipped: [
+                { name: "Send it out", reason: "Forward only to an address you have verified on your account." }
+            ]
+        });
+        expect(createLabel).not.toHaveBeenCalled();
+        expect(db.mailRule.create).not.toHaveBeenCalled();
+    });
+
+    it("writes the kept filters in one transaction, in order after the last", async () => {
+        const file = core.mailFilterFile(
+            ["One", "Two"].map((name) =>
+                core.mailFilterToPortable(
+                    { name, enabled: true, definition: definition([{ id: "stp1", kind: "star" }]) },
+                    { folderName: () => undefined, labelName: () => undefined }
+                )
+            )
+        );
+        const result = await filters.importMailFilters(actor, {
+            file,
+            scope: { kind: "all" },
+            folders: {},
+            labels: {}
+        });
+        expect(result.created).toBe(2);
+        expect(db.$transaction).toHaveBeenCalledTimes(1);
+        expect(db.mailRule.create.mock.calls.map((call) => call[0].data.position)).toEqual([5, 6]);
+    });
+});
+
+describe("the filters shared with somebody", () => {
+    it("reads each sender's names and addresses once, however many of their filters are shared", async () => {
+        const second = "00000000-0000-4000-8000-0000000000a2";
+        grants.set(RULE, "view");
+        grants.set(second, "view");
+        db.mailRule.findMany.mockResolvedValue([
+            { ...row({ ownerId: SENDER }), owner: { name: "Sender", username: "sender" } },
+            { ...row({ id: second, ownerId: SENDER }), owner: { name: "Sender", username: "sender" } }
+        ]);
+        const listed = await filters.listSharedMailFilters(ME);
+        expect(listed.map((one) => one.id)).toEqual([RULE, second]);
+        expect(db.mailLabel.findMany).toHaveBeenCalledTimes(1);
+        expect(db.mailAccount.findMany).toHaveBeenCalledTimes(1);
+    });
 });
