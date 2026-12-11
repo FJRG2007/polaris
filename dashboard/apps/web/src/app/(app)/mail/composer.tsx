@@ -26,6 +26,7 @@
  * and the missing attachment, which are the two mistakes everybody makes.
  */
 
+import { FileDropOverlay, useFileDrop } from "@/components/file-drop";
 import dynamic from "next/dynamic";
 import { saveFile, sendFile } from "@/components/transfers/move-file";
 import { isViewable } from "@/app/(app)/drive/viewer/kind";
@@ -591,6 +592,14 @@ export function Composer() {
      * guard every outside address goes through - the browser is not asked to
      * fetch a stranger's URL on the reader's behalf.
      */
+    // Files dropped anywhere on the window - the body included - are attached.
+    // Pictures too: a picture inlined as data is refused by mail servers, the
+    // same reason a pasted screenshot is attached (`onPasteFiles` below).
+    const { over: dropping, dropProps } = useFileDrop({
+        onFiles: (dropped) => void attach(dropped),
+        disabled: Boolean(queued) || posture === "minimized"
+    });
+
     const attachPicked = useCallback(
         async (picked: readonly PickedFile[]) => {
             const fromComputer = picked.filter((one) => one.kind === "upload");
@@ -866,11 +875,13 @@ export function Composer() {
                     shellClass
                 )}
                 ref={shell}
+                {...dropProps}
                 role="dialog"
                 aria-label={t("compose.title")}
                 aria-hidden={queued ? true : undefined}
                 inert={queued ? true : undefined}
             >
+                <FileDropOverlay over={dropping} label={t("compose.dropToAttach")} />
                 <header className="flex items-center gap-1 border-b border-border px-3 py-2">
                     {answerKind && answering && posture !== "minimized" ? (
                         <AnswerSwitch kind={answerKind} onSwitch={switchAnswer} />
