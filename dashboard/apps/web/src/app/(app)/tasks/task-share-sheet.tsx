@@ -20,10 +20,14 @@ import { Avatar } from "./pickers";
 import { runAction } from "@/lib/run-action";
 import { Button, Input, cn } from "@polaris/ui";
 import type { PersonRef } from "@/lib/tasks/facts";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
 import type { ChatChannelView } from "@/lib/chat/chat-service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { ShareConnector } from "@/lib/tasks/share-connectors";
+import { DiscordMark } from "@/components/brand-icons";
+import { SlackLogo } from "@/components/messaging-logos";
+import { WhatsAppLogo } from "@/app/oauth/2fa/whatsapp-logo";
+import { TelegramLogo } from "@/app/oauth/2fa/telegram-logo";
+import type { ShareConnector, SharePlatform } from "@/lib/tasks/share-connectors";
 import { Check, Hash, Loader2, MessageCircle, Search, Send, Share2, Users } from "lucide-react";
 import {
     listChannelsAction,
@@ -35,6 +39,14 @@ import { sendTaskToConnectorAction, taskShareConnectorsAction } from "./actions"
 
 /** The kinds of conversation a plain message with a link can be posted in. */
 const SENDABLE = new Set<ChatChannelView["kind"]>(["text", "dm", "group"]);
+
+/** Each messaging app drawn as its own platform's mark. */
+const PLATFORM_MARKS: Record<SharePlatform, ComponentType<{ className?: string }>> = {
+    telegram: TelegramLogo,
+    whatsapp: WhatsAppLogo,
+    discord: DiscordMark,
+    slack: SlackLogo
+};
 
 /** How many recent conversations the first row holds. */
 const RECENT = 8;
@@ -157,8 +169,12 @@ export function ShareTargets({
     currentUserId: string;
 }) {
     const t = useTranslations("tasksDetail");
-    /** Null while loading; empty when Chat is not this reader's to use. */
+    /** Null while loading; empty when Chat is not this reader's to use or they
+     *  have no conversation yet. */
     const [chats, setChats] = useState<ChatTarget[] | null>(null);
+    /** Whether Chat answered at all: a reader with no conversation can still
+     *  open one with an assignee or anybody found by name. */
+    const [chatAvailable, setChatAvailable] = useState(false);
     const [connectors, setConnectors] = useState<ShareConnector[]>([]);
     const [picks, setPicks] = useState<Pick[]>([]);
     const [query, setQuery] = useState("");
@@ -193,6 +209,7 @@ export function ShareTargets({
             ]);
             if (controller.signal.aborted) return;
             setChats(channels ? targetsOf(channels.channels) : []);
+            setChatAvailable(channels !== null);
             setConnectors(apps?.connectors ?? []);
         })();
         return () => controller.abort();
@@ -202,7 +219,7 @@ export function ShareTargets({
     // Conversations are matched here, from what the sheet already holds.
     useEffect(() => {
         const term = query.trim();
-        if (term.length < 2 || chats === null) {
+        if (term.length < 2 || !chatAvailable) {
             setFound([]);
             return;
         }
@@ -221,7 +238,7 @@ export function ShareTargets({
             stale = true;
             clearTimeout(timer);
         };
-    }, [query, chats, currentUserId]);
+    }, [query, chatAvailable, currentUserId]);
 
     const directWith = useMemo(() => {
         const byPerson = new Map<string, string>();
@@ -360,7 +377,7 @@ export function ShareTargets({
                             ))}
                         </Row>
                     )}
-                    {people.length > 0 && chats.length > 0 && (
+                    {people.length > 0 && chatAvailable && (
                         <Row title={t("share.sheet.assignees")}>
                             {people.map((person) => (
                                 <Tile
@@ -374,7 +391,7 @@ export function ShareTargets({
                             ))}
                         </Row>
                     )}
-                    {chats.length > 0 && (
+                    {chatAvailable && (
                         <div className="flex min-w-0 flex-col gap-1">
                             <div className="relative">
                                 <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -433,9 +450,7 @@ export function ShareTargets({
                                 setConnectorState({ sending: false, error: "", done: false });
                             }}
                         >
-                            <span className="flex size-10 items-center justify-center rounded-full bg-muted text-xs font-semibold uppercase text-muted-foreground">
-                                {app.platform.slice(0, 2)}
-                            </span>
+                            <PlatformMark platform={app.platform} />
                         </Tile>
                     ))}
                     {canSystemShare && (
@@ -450,6 +465,33 @@ export function ShareTargets({
                         </Tile>
                     )}
                 </Row>
+            )}
+
+            {(picks.length > 0 || connector) && (
+                <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                        value={note}
+                        placeholder={t("share.sheet.message")}
+                        aria-label={t("share.note")}
+                        maxLength={1000}
+                        onChange={(event) => setNote(event.target.value)}
+                        className="h-9 min-w-40 flex-1 text-sm"
+                    />
+                    {picks.length > 0 && (
+                        <Button
+                            size="sm"
+                            disabled={sending || !privateUrl}
+                            onClick={() => void send()}
+                        >
+                            {sending ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                                <Send className="size-3.5" />
+                            )}
+                            {t("share.sheet.send", { count: picks.length })}
+                        </Button>
+                    )}
+                </div>
             )}
 
             {connector && (
@@ -491,26 +533,6 @@ export function ShareTargets({
                 </div>
             )}
 
-            {picks.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <Input
-                        value={note}
-                        placeholder={t("share.sheet.message")}
-                        aria-label={t("share.note")}
-                        maxLength={1000}
-                        onChange={(event) => setNote(event.target.value)}
-                        className="h-9 min-w-40 flex-1 text-sm"
-                    />
-                    <Button size="sm" disabled={sending || !privateUrl} onClick={() => void send()}>
-                        {sending ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                        ) : (
-                            <Send className="size-3.5" />
-                        )}
-                        {t("share.sheet.send", { count: picks.length })}
-                    </Button>
-                </div>
-            )}
             {sent.length > 0 && (
                 <p className="text-xs text-muted-foreground">
                     {t("share.sentTo", { names: sent.join(", ") })}
@@ -522,6 +544,15 @@ export function ShareTargets({
                 </p>
             ))}
         </section>
+    );
+}
+
+function PlatformMark({ platform }: { platform: SharePlatform }) {
+    const Mark = PLATFORM_MARKS[platform];
+    return (
+        <span className="flex size-10 items-center justify-center rounded-full bg-muted text-foreground">
+            <Mark className="size-5" />
+        </span>
     );
 }
 

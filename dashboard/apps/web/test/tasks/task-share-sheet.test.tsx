@@ -149,6 +149,51 @@ describe("the task share sheet", () => {
         );
         expect(await screen.findByText("Sent with My bot")).toBeTruthy();
     });
+
+    it("offers the assignees and the people search to a Chat user with no conversation yet", async () => {
+        chat.listChannelsAction.mockResolvedValue({ channels: [] });
+        tasks.taskShareConnectorsAction.mockResolvedValue({ connectors: [] });
+        chat.openDirectAction.mockResolvedValue({ id: "c-dm" });
+        chat.sendAction.mockResolvedValue({ id: "m1" });
+
+        renderSheet();
+        fireEvent.click(await screen.findByRole("button", { name: "Example Assignee" }));
+        expect(screen.getByPlaceholderText("Search people or chats")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Send (1)" }));
+        await waitFor(() =>
+            expect(chat.sendAction).toHaveBeenCalledWith(
+                expect.objectContaining({ channelId: "c-dm", body: URL })
+            )
+        );
+        expect(chat.openDirectAction).toHaveBeenCalledWith({ userIds: ["u2"] });
+    });
+
+    it("shows the note it sends through a messaging app, with no chat picked", async () => {
+        chat.listChannelsAction.mockResolvedValue({ channels: [] });
+        tasks.taskShareConnectorsAction.mockResolvedValue({
+            connectors: [{ id: "a1", platform: "whatsapp", name: "My phone" }]
+        });
+        tasks.sendTaskToConnectorAction.mockResolvedValue({});
+
+        renderSheet();
+        const app = await screen.findByRole("button", { name: "My phone" });
+        expect(app.querySelector("svg")).toBeTruthy();
+        expect(screen.queryByPlaceholderText("Add a message (optional)")).toBeNull();
+        fireEvent.click(app);
+        fireEvent.change(screen.getByPlaceholderText("Add a message (optional)"), {
+            target: { value: "Look" }
+        });
+        expect(screen.queryByRole("button", { name: /^Send \(/ })).toBeNull();
+        fireEvent.change(screen.getByPlaceholderText("Phone number, username or chat ID"), {
+            target: { value: "12345" }
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Send with My phone" }));
+        await waitFor(() =>
+            expect(tasks.sendTaskToConnectorAction).toHaveBeenCalledWith(
+                expect.objectContaining({ peerId: "12345", note: "Look" })
+            )
+        );
+    });
 });
 
 describe("the text a messaging app carries", () => {
