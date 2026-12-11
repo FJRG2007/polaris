@@ -25,7 +25,12 @@ import { prisma } from "@polaris/db";
 import { getAuthMailStatus } from "@/lib/auth-mail";
 import { phoneCodeRoute } from "@/lib/messaging/code-senders";
 import { getSetting, setSetting } from "@/lib/setting-store";
-import { advancedProtectionEnrolled, advancedProtectionOwesKey, getUserSecurity, twoFactorEnabled } from "@polaris/auth";
+import {
+    advancedProtectionEnrolled,
+    advancedProtectionOwesKey,
+    getUserSecurity,
+    twoFactorEnabled
+} from "@polaris/auth";
 import {
     INSTANCE_SECURITY_DEFAULTS,
     INSTANCE_SECURITY_SETTING_KEY,
@@ -128,7 +133,10 @@ export async function owesPhone(
     if (!account) {
         const row = await prisma.user.findUnique({
             where: { id: userId },
-            select: { isAdmin: true, phones: { where: { verifiedAt: { not: null } }, select: { id: true }, take: 1 } }
+            select: {
+                isAdmin: true,
+                phones: { where: { verifiedAt: { not: null } }, select: { id: true }, take: 1 }
+            }
         });
         account = { isAdmin: row?.isAdmin === true, phoneVerified: (row?.phones.length ?? 0) > 0 };
     }
@@ -174,7 +182,8 @@ export async function owesPhishingResistantSignIn(
     if (scope === "off") return false;
     const admin =
         isAdmin ??
-        (await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }))?.isAdmin === true;
+        (await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }))
+            ?.isAdmin === true;
     if (!phishingResistantApplies(scope, admin)) return false;
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },

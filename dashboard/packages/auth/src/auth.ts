@@ -28,7 +28,15 @@ import { spendProvenPassword } from "./proven-password.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { advancedProtectionEnrolled, advancedProtectionOwesKey, ADVANCED_PROTECTION_MIN_PASSKEYS, emailLinkSignInAllowed, passwordConfirmed, removePasskeyAboveFloor, sessionOpenedWithPasskey } from "./security.js";
+import {
+    advancedProtectionEnrolled,
+    advancedProtectionOwesKey,
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
+    emailLinkSignInAllowed,
+    passwordConfirmed,
+    removePasskeyAboveFloor,
+    sessionOpenedWithPasskey
+} from "./security.js";
 import { newDeviceWaitMessage, sessionDeviceStanding } from "./devices.js";
 import { deviceAuthorization, twoFactor } from "better-auth/plugins";
 import { emailLinkPlugin, MAGIC_LINK_VERIFY_PATH } from "./email-link.js";
@@ -112,7 +120,10 @@ export const MIN_PASSWORD_LENGTH = 10;
  * assertion stamps the credential it used, so a passkey nobody recognizes can be
  * told apart from one that has simply been forgotten.
  */
-function passkeyPlugin(address: string, appOrigins: readonly string[] = []): BetterAuthPlugin | null {
+function passkeyPlugin(
+    address: string,
+    appOrigins: readonly string[] = []
+): BetterAuthPlugin | null {
     const rpID = passkeyRelyingPartyId(address);
     if (!rpID) return null;
     return passkey({
@@ -198,7 +209,11 @@ async function stampPasskeyUse(credentialId: string, origin: DeviceOrigin): Prom
  * overwritten - and `originSeenAt` marks the facts as first seen on use, so the
  * screen does not pass them off as the registration.
  */
-export async function backfillPasskeyOrigin(credentialId: string, origin: DeviceOrigin, at: Date): Promise<void> {
+export async function backfillPasskeyOrigin(
+    credentialId: string,
+    origin: DeviceOrigin,
+    at: Date
+): Promise<void> {
     if (!origin.userAgent) return;
     const { count } = await prisma.passkey.updateMany({
         where: { credentialID: credentialId, userAgent: null },
@@ -211,7 +226,10 @@ export async function backfillPasskeyOrigin(credentialId: string, origin: Device
     });
     // An address recorded at registration is kept; only a missing one is filled.
     if (count > 0 && origin.ip) {
-        await prisma.passkey.updateMany({ where: { credentialID: credentialId, ip: null }, data: { ip: origin.ip } });
+        await prisma.passkey.updateMany({
+            where: { credentialID: credentialId, ip: null },
+            data: { ip: origin.ip }
+        });
     }
 }
 
@@ -228,31 +246,40 @@ export async function backfillPasskeyOrigin(credentialId: string, origin: Device
 function twoFactorPlugin(options: AuthOptions): BetterAuthPlugin {
     const send = options.sendTwoFactorCode;
     if (!send) return describeTrustedDevices(gateOtherSignIns(twoFactor({ issuer: "Polaris" })));
-    return gateCodeSends(options, describeTrustedDevices(
-        gateOtherSignIns(
-            twoFactor({
-                issuer: "Polaris",
-                otpOptions: {
-                    period: TWO_FACTOR_CODE_TTL_MINUTES,
-                    allowedAttempts: TWO_FACTOR_CODE_ATTEMPTS,
-                    // The code is a short-lived, low-entropy secret; store it the
-                    // way any other one is rather than in the clear next to the
-                    // account it opens.
-                    storeOTP: "hashed",
-                    sendOTP: async ({ user, otp }, ctx) => {
-                        const requested = ctx?.headers?.get(TWO_FACTOR_METHOD_HEADER) ?? null;
-                        const result = await send({ userId: user.id, requested, code: otp, headers: ctx?.headers ?? undefined });
-                        // better-auth answers send-otp the same way whether or not
-                        // this callback managed anything, so a failure is only ever
-                        // recorded here. Telling the caller would say which methods
-                        // an account has, to somebody who has not finished proving
-                        // who they are.
-                        if (result.error) console.error("two-factor code not sent:", result.error);
+    return gateCodeSends(
+        options,
+        describeTrustedDevices(
+            gateOtherSignIns(
+                twoFactor({
+                    issuer: "Polaris",
+                    otpOptions: {
+                        period: TWO_FACTOR_CODE_TTL_MINUTES,
+                        allowedAttempts: TWO_FACTOR_CODE_ATTEMPTS,
+                        // The code is a short-lived, low-entropy secret; store it the
+                        // way any other one is rather than in the clear next to the
+                        // account it opens.
+                        storeOTP: "hashed",
+                        sendOTP: async ({ user, otp }, ctx) => {
+                            const requested = ctx?.headers?.get(TWO_FACTOR_METHOD_HEADER) ?? null;
+                            const result = await send({
+                                userId: user.id,
+                                requested,
+                                code: otp,
+                                headers: ctx?.headers ?? undefined
+                            });
+                            // better-auth answers send-otp the same way whether or not
+                            // this callback managed anything, so a failure is only ever
+                            // recorded here. Telling the caller would say which methods
+                            // an account has, to somebody who has not finished proving
+                            // who they are.
+                            if (result.error)
+                                console.error("two-factor code not sent:", result.error);
+                        }
                     }
-                }
-            })
+                })
+            )
         )
-    ));
+    );
 }
 
 /** The path a sent second-factor code is asked for on. */
@@ -673,9 +700,7 @@ function buildPlugins(options: AuthOptions, address: string): BetterAuthPlugin[]
     // Registered only when the app can send at all. Whether a channel is
     // nominated right now is the send callback's business.
     if (options.sendMail) {
-        plugins.push(
-            emailLinkPlugin({ allowed: emailLinkSignInAllowed, send: options.sendMail })
-        );
+        plugins.push(emailLinkPlugin({ allowed: emailLinkSignInAllowed, send: options.sendMail }));
     }
     // Last, so its hook sees the session every plugin before it settled on: a
     // sign-in the second factor is still holding has none, and the QR flow's
@@ -714,7 +739,10 @@ export interface AuthOptions {
      * which paths it guards; anything it passes on must go through `run`.
      * Absent, requests are served as they arrive.
      */
-    readonly credentialGuard?: (request: Request, run: (request: Request) => Promise<Response>) => Promise<Response>;
+    readonly credentialGuard?: (
+        request: Request,
+        run: (request: Request) => Promise<Response>
+    ) => Promise<Response>;
 
     /**
      * Origins a passkey ceremony may also report beyond this address's own: the
@@ -840,7 +868,9 @@ async function paddedFrom(began: number, floorMs: number): Promise<void> {
  * fallback had a record to try nor whether the address exists. A match is
  * never padded: whoever sent it already knows the password.
  */
-export function passwordHasher(options: Pick<AuthOptions, "passwordFallback" | "passwordCheckFloorMs">) {
+export function passwordHasher(
+    options: Pick<AuthOptions, "passwordFallback" | "passwordCheckFloorMs">
+) {
     const floor = () => {
         try {
             return options.passwordCheckFloorMs?.() ?? 0;
@@ -1312,7 +1342,10 @@ export async function refuseProtectedEndpoint(
             );
         }
     }
-    if (STEP_UP_ENDPOINTS.has(endpoint) && !(await deviceStepUpGranted(session.user.id, session.session.id))) {
+    if (
+        STEP_UP_ENDPOINTS.has(endpoint) &&
+        !(await deviceStepUpGranted(session.user.id, session.session.id))
+    ) {
         return refused(
             "Confirm it is you first. Open Polaris and try again from Sessions or Security.",
             "STEP_UP_REQUIRED"
@@ -1349,7 +1382,10 @@ export async function refuseProtectedEndpoint(
     // directly as well as on the screen that offers it. The count and the
     // removal have to be one step, or two removals at once both see a spare,
     // so this door removes it itself instead of handing it to better-auth.
-    if (endpoint === "/passkey/delete-passkey" && (await advancedProtectionEnrolled(session.user.id))) {
+    if (
+        endpoint === "/passkey/delete-passkey" &&
+        (await advancedProtectionEnrolled(session.user.id))
+    ) {
         return removeKeepingSpare(request, session.user.id);
     }
     return null;
@@ -1366,7 +1402,11 @@ async function removeKeepingSpare(request: Request, userId: string): Promise<Res
             .json()
             .catch(() => null)
     );
-    if (!body.success) return Response.json({ code: "VALIDATION_ERROR", message: "Invalid body." }, { status: 400 });
+    if (!body.success)
+        return Response.json(
+            { code: "VALIDATION_ERROR", message: "Invalid body." },
+            { status: 400 }
+        );
     switch (await removePasskeyAboveFloor(userId, body.data.id, ADVANCED_PROTECTION_MIN_PASSKEYS)) {
         case "removed":
             return Response.json({ status: true });
@@ -1376,10 +1416,16 @@ async function removeKeepingSpare(request: Request, userId: string): Promise<Res
                 "ADVANCED_PROTECTION_KEYS"
             );
         case "gone":
-            return Response.json({ code: "PASSKEY_NOT_FOUND", message: "Passkey not found" }, { status: 404 });
+            return Response.json(
+                { code: "PASSKEY_NOT_FOUND", message: "Passkey not found" },
+                { status: 404 }
+            );
         case "retry":
             return Response.json(
-                { code: "PASSKEY_REMOVAL_CONFLICT", message: "Another change to your passkeys got there first. Try again." },
+                {
+                    code: "PASSKEY_REMOVAL_CONFLICT",
+                    message: "Another change to your passkeys got there first. Try again."
+                },
                 { status: 409 }
             );
     }

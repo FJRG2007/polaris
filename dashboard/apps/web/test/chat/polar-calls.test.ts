@@ -39,29 +39,44 @@ vi.mock("@polaris/db", () => ({
         },
         chatMessage: {
             findUnique: async ({ where }: { where: { id: string } }) =>
-                where.id === "m1" ? { body: "Wants to tasks_create" } : {
-                id: "q1",
-                channelId: "c1",
-                authorId: "u1",
-                parentId: null,
-                replyToId: null,
-                body: "@polar make a task",
-                deletedAt: null
-            }
+                where.id === "m1"
+                    ? { body: "Wants to tasks_create" }
+                    : {
+                          id: "q1",
+                          channelId: "c1",
+                          authorId: "u1",
+                          parentId: null,
+                          replyToId: null,
+                          body: "@polar make a task",
+                          deletedAt: null
+                      }
         }
     }
 }));
 vi.mock("@/lib/mcp/acting-user", () => ({
-    actingUser: async (id: string) => ({ id, email: "", name: "Ana", isAdmin: false, sessionId: "" })
+    actingUser: async (id: string) => ({
+        id,
+        email: "",
+        name: "Ana",
+        isAdmin: false,
+        sessionId: ""
+    })
 }));
 vi.mock("@polaris/auth", () => ({ polarLockdownOn: async () => lockedDown }));
 vi.mock("@/lib/polar/tools", async () => {
     const { withheldUnderLockdown } = await import("@/lib/polar/lockdown");
     const offered = (off: { lockdown?: boolean } | null) =>
-        catalogue.filter(({ name, writes }) => off?.lockdown !== true || !withheldUnderLockdown({ name, readOnly: !writes }));
+        catalogue.filter(
+            ({ name, writes }) =>
+                off?.lockdown !== true || !withheldUnderLockdown({ name, readOnly: !writes })
+        );
     return {
         polarTools: async (_user: unknown, _code: unknown, off: { lockdown?: boolean } | null) => ({
-            catalog: offered(off).map(({ name, category }) => ({ name, category, description: `${name} tool` })),
+            catalog: offered(off).map(({ name, category }) => ({
+                name,
+                category,
+                description: `${name} tool`
+            })),
             tools: Object.fromEntries(
                 offered(off).map(({ name }) => [
                     name,
@@ -76,7 +91,10 @@ vi.mock("@/lib/polar/tools", async () => {
                 ])
             ),
             described: Object.fromEntries(
-                catalogue.map(({ name, category, writes }) => [name, { title: name, category, writes, destructive: false }])
+                catalogue.map(({ name, category, writes }) => [
+                    name,
+                    { title: name, category, writes, destructive: false }
+                ])
             ),
             approval: {}
         })
@@ -91,10 +109,16 @@ vi.mock("@/lib/chat/polar-mention", () => ({
         return "m1";
     }
 }));
-vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: Buffer.alloc(32, 7).toString("base64") }) }));
+vi.mock("@polaris/config", () => ({
+    loadEnv: () => ({ POLARIS_MASTER_KEY: Buffer.alloc(32, 7).toString("base64") })
+}));
 vi.mock("@/lib/chat/apps-off", () => {
     const refusal = (reason: string) =>
-        Object.assign(new Error(reason), { text: { key: reason === "sealed" ? "errors.sealedChatNoApps" : "errors.privateChatNoApps" } });
+        Object.assign(new Error(reason), {
+            text: {
+                key: reason === "sealed" ? "errors.sealedChatNoApps" : "errors.privateChatNoApps"
+            }
+        });
     return {
         appsOffIn: async (id: string) => appsOff.get(id) ?? null,
         appsOffError: refusal,
@@ -106,7 +130,8 @@ vi.mock("@/lib/chat/apps-off", () => {
 });
 vi.mock("@/lib/chat/access", async (original) => ({
     ...(await original<typeof import("@/lib/chat/access")>()),
-    channelAccess: async (_actor: unknown, id: string) => (postable.has(id) ? { channelId: id, mayPost: true } : null)
+    channelAccess: async (_actor: unknown, id: string) =>
+        postable.has(id) ? { channelId: id, mayPost: true } : null
 }));
 vi.mock("@/lib/chat/e2ee/sealed-polar", () => ({
     cancelSealedPolar: async (...args: unknown[]) => void sealedCalls.push({ kind: "cancel", args })
@@ -124,7 +149,14 @@ function pressed(userId: string, value = "call1") {
         updates,
         press: {
             user: { id: userId, isAdmin: false },
-            message: { id: "m1", channelId: "c1", replyToId: "q1", parentId: null, agent: "polar", authorLabel: "Polar" },
+            message: {
+                id: "m1",
+                channelId: "c1",
+                replyToId: "q1",
+                parentId: null,
+                agent: "polar",
+                authorLabel: "Polar"
+            },
             value,
             values: [],
             fields: {},
@@ -160,15 +192,27 @@ describe("the tools a mention offers", () => {
     it("runs reads, holds a change without running it, and offers nothing over secrets", async () => {
         const kit = await calls.mentionToolkit("u1");
         expect(kit).not.toBeNull();
-        const tools = kit!.tools as Record<string, { execute: (input: unknown) => Promise<{ text: string }> }>;
-        expect(Object.keys(tools).sort()).toEqual(["find_tools", "mail_send", "tasks_create", "tasks_list"]);
+        const tools = kit!.tools as Record<
+            string,
+            { execute: (input: unknown) => Promise<{ text: string }> }
+        >;
+        expect(Object.keys(tools).sort()).toEqual([
+            "find_tools",
+            "mail_send",
+            "tasks_create",
+            "tasks_list"
+        ]);
 
         await tools.tasks_list!.execute({});
         expect(ran).toEqual([{ tool: "tasks_list", input: {} }]);
 
         const waiting = await tools.tasks_create!.execute({ list: "Inbox" });
         expect(waiting.text).toContain("Not run yet");
-        expect(kit!.pending()).toEqual({ tool: "tasks_create", title: "tasks_create", input: { list: "Inbox" } });
+        expect(kit!.pending()).toEqual({
+            tool: "tasks_create",
+            title: "tasks_create",
+            input: { list: "Inbox" }
+        });
         // One change at a time: a second is refused, the first still waits.
         const second = await tools.mail_send!.execute({ to: "x" });
         expect(second.text).toContain("only one change");
@@ -197,12 +241,21 @@ describe("a mention under lockdown mode", () => {
 describe("a message Polar sends from a mention", () => {
     const send = async (conversationId: string) => {
         const kit = await calls.mentionToolkit("u1", { channelId: "c1" });
-        const tools = kit!.tools as Record<string, { execute: (input: unknown) => Promise<{ text: string }> }>;
+        const tools = kit!.tools as Record<
+            string,
+            { execute: (input: unknown) => Promise<{ text: string }> }
+        >;
         const answer = await tools.chat_send!.execute({ conversationId, body: "hola" });
         return { answer, pending: kit!.pending() };
     };
     beforeEach(() => void catalogue.push(entry("chat_send", "chat", true)));
-    afterEach(() => void catalogue.splice(catalogue.findIndex((item) => item.name === "chat_send"), 1));
+    afterEach(
+        () =>
+            void catalogue.splice(
+                catalogue.findIndex((item) => item.name === "chat_send"),
+                1
+            )
+    );
 
     it("is offered for this conversation", async () => {
         const { pending } = await send("c1");
@@ -229,18 +282,26 @@ describe("approving a change", () => {
     it("runs it as the asker, closes the offer without an edit, and answers in a new message (BUG-0079)", async () => {
         const { press, updates } = pressed("u1");
         await calls.approveCall(press as never);
-        expect(ran).toEqual([{ tool: "tasks_create", input: { list: "Inbox", name: "Fix staging" } }]);
+        expect(ran).toEqual([
+            { tool: "tasks_create", input: { list: "Inbox", name: "Fix staging" } }
+        ]);
         // The offer is settled in place, not an edit, and its buttons come off.
-        expect(updates).toEqual([{ body: "Wants to tasks_create\n\npolar.callApproved", components: [], edited: false }]);
+        expect(updates).toEqual([
+            { body: "Wants to tasks_create\n\npolar.callApproved", components: [], edited: false }
+        ]);
         // The follow-up is a new message: nothing is written over the offer.
         expect(answered[0]?.[1]).toBeNull();
-        expect(answered[0]?.[2]).toEqual([{ tool: "tasks_create", title: "tasks_create", ok: true, text: "tasks_create ran" }]);
+        expect(answered[0]?.[2]).toEqual([
+            { tool: "tasks_create", title: "tasks_create", ok: true, text: "tasks_create ran" }
+        ]);
     });
 
     it("runs nothing where advanced chat privacy was turned on since the offer (BUG-0079)", async () => {
         appsOff.set("c1", "shielded");
         const { press, updates } = pressed("u1");
-        await expect(calls.approveCall(press as never)).rejects.toMatchObject({ text: { key: "errors.privateChatNoApps" } });
+        await expect(calls.approveCall(press as never)).rejects.toMatchObject({
+            text: { key: "errors.privateChatNoApps" }
+        });
         expect(ran).toHaveLength(0);
         expect(updates).toHaveLength(0);
         expect(answered).toHaveLength(0);
@@ -288,7 +349,11 @@ describe("canceling a change", () => {
 describe("a change as it is shown", () => {
     it("names it and lists its fields, cut short", () => {
         const text = calls.describeCall(
-            { tool: "tasks_create", title: "Create task", input: { name: "a\nb", empty: "", long: "x".repeat(300) } },
+            {
+                tool: "tasks_create",
+                title: "Create task",
+                input: { name: "a\nb", empty: "", long: "x".repeat(300) }
+            },
             (title) => `**${title}**`
         );
         const lines = text.split("\n");
@@ -300,9 +365,22 @@ describe("a change as it is shown", () => {
 });
 
 describe("a change offered in a sealed conversation", () => {
-    const call = { tool: "tasks_create", title: "tasks_create", input: { list: "Inbox", name: "Fix staging" } };
+    const call = {
+        tool: "tasks_create",
+        title: "tasks_create",
+        input: { list: "Inbox", name: "Fix staging" }
+    };
     const earlier = [{ tool: "tasks_list", title: "tasks_list", ok: true, text: "3 tasks" }];
-    const hold = () => calls.holdCall({ id: "call1", ownerId: "u1", messageId: "m1", mentionId: "q1", call, done: earlier, sealed: true });
+    const hold = () =>
+        calls.holdCall({
+            id: "call1",
+            ownerId: "u1",
+            messageId: "m1",
+            mentionId: "q1",
+            call,
+            done: earlier,
+            sealed: true
+        });
 
     it("is kept with no word of it in the clear, and opens back whole", async () => {
         await hold();
@@ -311,25 +389,43 @@ describe("a change offered in a sealed conversation", () => {
         const stored = JSON.stringify(kept);
         expect(stored).not.toContain("Fix staging");
         expect(stored).not.toContain("3 tasks");
-        expect(calls.openHeld(kept as never)).toEqual({ input: call.input, done: earlier, sealed: true });
+        expect(calls.openHeld(kept as never)).toEqual({
+            input: call.input,
+            done: earlier,
+            sealed: true
+        });
         // Plain rows read as before.
-        expect(calls.openHeld({ id: "x", input: { a: 1 }, done: [] })).toEqual({ input: { a: 1 }, done: [], sealed: false });
+        expect(calls.openHeld({ id: "x", input: { a: 1 }, done: [] })).toEqual({
+            input: { a: 1 },
+            done: [],
+            sealed: false
+        });
     });
 
     it("does not open on another row", async () => {
         await hold();
-        expect(calls.openHeld({ ...(created[0] as { input: unknown; done: unknown }), id: "call2" })).toBeNull();
+        expect(
+            calls.openHeld({ ...(created[0] as { input: unknown; done: unknown }), id: "call2" })
+        ).toBeNull();
         const done = created[0]!.done as { sealed: { ciphertext: string } };
         const bytes = Buffer.from(done.sealed.ciphertext, "base64");
         bytes[0] = bytes[0]! ^ 1;
-        expect(calls.openHeld({ id: "call1", input: {}, done: { sealed: { ...done.sealed, ciphertext: bytes.toString("base64") } } })).toBeNull();
+        expect(
+            calls.openHeld({
+                id: "call1",
+                input: {},
+                done: { sealed: { ...done.sealed, ciphertext: bytes.toString("base64") } }
+            })
+        ).toBeNull();
     });
 
     it("never runs on approval: Polar does not act in a sealed conversation (BUG-0079)", async () => {
         await hold();
         row = { ...row, ...created[0], createdAt: new Date() };
         const { press, updates } = pressed("u1");
-        await expect(calls.approveCall(press as never)).rejects.toMatchObject({ text: { key: "errors.sealedChatNoApps" } });
+        await expect(calls.approveCall(press as never)).rejects.toMatchObject({
+            text: { key: "errors.sealedChatNoApps" }
+        });
         expect(ran).toHaveLength(0);
         expect(updates).toHaveLength(0);
         expect(answered).toHaveLength(0);
@@ -337,9 +433,17 @@ describe("a change offered in a sealed conversation", () => {
 
     it("runs nothing when the kept change no longer opens", async () => {
         await hold();
-        row = { ...row, ...created[0], id: "call1", done: { sealed: { ciphertext: "AAAA", nonce: "AAAA", keyId: "x" } }, createdAt: new Date() };
+        row = {
+            ...row,
+            ...created[0],
+            id: "call1",
+            done: { sealed: { ciphertext: "AAAA", nonce: "AAAA", keyId: "x" } },
+            createdAt: new Date()
+        };
         const { press } = pressed("u1");
-        await expect(calls.approveCall(press as never)).rejects.toMatchObject({ text: { key: "errors.componentGone" } });
+        await expect(calls.approveCall(press as never)).rejects.toMatchObject({
+            text: { key: "errors.componentGone" }
+        });
         expect(ran).toHaveLength(0);
     });
 
@@ -350,6 +454,8 @@ describe("a change offered in a sealed conversation", () => {
         await calls.cancelCall(press as never);
         expect(ran).toHaveLength(0);
         expect(updates).toEqual([]);
-        expect(sealedCalls).toEqual([{ kind: "cancel", args: ["c1", "m1", "polar.callCancelled"] }]);
+        expect(sealedCalls).toEqual([
+            { kind: "cancel", args: ["c1", "m1", "polar.callCancelled"] }
+        ]);
     });
 });

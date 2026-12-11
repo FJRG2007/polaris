@@ -77,18 +77,20 @@ async function connectedSignIns(userId: string): Promise<ConnectedSignIn[]> {
     );
     // A typed name is not an account anybody signed in to, so it is not offered
     // as a way in - a switch beside it would be one that can never turn on.
-    return linked.filter((account) => account.method !== "manual").map((account) => {
-        const provider = findConnectionProvider(account.provider);
-        return {
-            id: account.id,
-            provider: account.provider,
-            providerName: provider?.name ?? account.provider,
-            label: account.label,
-            signInEnabled: account.signInEnabled,
-            allowedHere: allowed.get(account.provider) ?? false,
-            warning: provider?.signInWarning
-        };
-    });
+    return linked
+        .filter((account) => account.method !== "manual")
+        .map((account) => {
+            const provider = findConnectionProvider(account.provider);
+            return {
+                id: account.id,
+                provider: account.provider,
+                providerName: provider?.name ?? account.provider,
+                label: account.label,
+                signInEnabled: account.signInEnabled,
+                allowedHere: allowed.get(account.provider) ?? false,
+                warning: provider?.signInWarning
+            };
+        });
 }
 
 /** Each page's heading, by the keys it reads in `accountSecurity`. */
@@ -170,8 +172,12 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
     return (
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t(HEADINGS[part].title)}</h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t(HEADINGS[part].intro)}</p>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t(HEADINGS[part].title)}
+                </h1>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t(HEADINGS[part].intro)}
+                </p>
             </div>
             <Messages namespaces={["accountSecurity", "validation"]}>
                 <SecurityView

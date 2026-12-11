@@ -16,7 +16,10 @@ function stubActions(): Record<string, unknown> {
     return new Proxy({}, { get: (_, key) => (key === "then" ? undefined : async () => ({})) });
 }
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }), usePathname: () => "/" }));
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ refresh: () => {}, push: () => {} }),
+    usePathname: () => "/"
+}));
 vi.mock("../../src/app/(app)/account/security/actions", () => stubActions());
 vi.mock("../../src/app/(app)/account/security/two-factor-actions", () => stubActions());
 vi.mock("../../src/app/(app)/account/security/passkey-actions", () => stubActions());
@@ -41,7 +44,13 @@ function render(part: Part): string {
                 idleLockMinutes={15}
                 bindSessionsToClient={false}
                 pinSessionsToAddress="none"
-                standing={{ lockedDown: false, lockdownSince: null, lockdownNote: "", closure: null, daysLeft: 0 }}
+                standing={{
+                    lockedDown: false,
+                    lockdownSince: null,
+                    lockdownNote: "",
+                    closure: null,
+                    daysLeft: 0
+                }}
                 sessionMaxMinutes={60}
                 requireLoginApproval={false}
                 emailLinkSignIn={false}
@@ -60,7 +69,13 @@ function render(part: Part): string {
                 connections={[]}
                 connectionChallenge={{ enabled: false, enforced: false }}
                 otherSessions={0}
-                advanced={{ enrolled: false, polarLockdown: false, passkeySession: false, minPasskeys: 2, recommendations: [] }}
+                advanced={{
+                    enrolled: false,
+                    polarLockdown: false,
+                    passkeySession: false,
+                    minPasskeys: 2,
+                    recommendations: []
+                }}
                 successor={null}
             />
         )

@@ -77,7 +77,10 @@ export function AdvancedCard({
             <CardBody className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-start gap-3">
                     <ShieldCheck
-                        className={cn("mt-0.5 size-4 shrink-0", enrolled ? "text-success" : "text-muted-foreground")}
+                        className={cn(
+                            "mt-0.5 size-4 shrink-0",
+                            enrolled ? "text-success" : "text-muted-foreground"
+                        )}
                     />
                     <div className="min-w-0 flex-1 basis-64">
                         <h2 className="text-sm font-medium">
@@ -103,15 +106,28 @@ export function AdvancedCard({
                     ))}
                 </ul>
                 {short ? (
-                    <p className={cn(settingType.small, "rounded-md bg-muted px-3 py-2 text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.small,
+                            "rounded-md bg-muted px-3 py-2 text-muted-foreground"
+                        )}
+                    >
                         {t("advanced.needsKeys", { count: minPasskeys })}{" "}
-                        <Link href="/account/security/passkeys" className="underline underline-offset-2">
+                        <Link
+                            href="/account/security/passkeys"
+                            className="underline underline-offset-2"
+                        >
                             {t("advanced.addPasskey")}
                         </Link>
                     </p>
                 ) : null}
                 {leaveHeld ? (
-                    <p className={cn(settingType.small, "rounded-md bg-muted px-3 py-2 text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.small,
+                            "rounded-md bg-muted px-3 py-2 text-muted-foreground"
+                        )}
+                    >
                         {t("advanced.leaveNeedsPasskey")}
                     </p>
                 ) : null}
@@ -150,12 +166,28 @@ function wording(asking: Asking): {
 } {
     if (asking.kind === "advanced") {
         return asking.on
-            ? { title: "advanced.confirm.enrollTitle", description: "advanced.confirm.enrollDescription", confirm: "advanced.enroll" }
-            : { title: "advanced.confirm.leaveTitle", description: "advanced.confirm.leaveDescription", confirm: "advanced.leave" };
+            ? {
+                  title: "advanced.confirm.enrollTitle",
+                  description: "advanced.confirm.enrollDescription",
+                  confirm: "advanced.enroll"
+              }
+            : {
+                  title: "advanced.confirm.leaveTitle",
+                  description: "advanced.confirm.leaveDescription",
+                  confirm: "advanced.leave"
+              };
     }
     return asking.on
-        ? { title: "polarLockdown.confirm.onTitle", description: "polarLockdown.confirm.onDescription", confirm: "polarLockdown.confirm.on" }
-        : { title: "polarLockdown.confirm.offTitle", description: "polarLockdown.confirm.offDescription", confirm: "polarLockdown.confirm.off" };
+        ? {
+              title: "polarLockdown.confirm.onTitle",
+              description: "polarLockdown.confirm.onDescription",
+              confirm: "polarLockdown.confirm.on"
+          }
+        : {
+              title: "polarLockdown.confirm.offTitle",
+              description: "polarLockdown.confirm.offDescription",
+              confirm: "polarLockdown.confirm.off"
+          };
 }
 
 function ProveDialog({
@@ -188,7 +220,9 @@ function ProveDialog({
         const sent = await stepUpProofToSend(proof, () => setProtecting(true));
         const input = { on: asking.on, proof: sent };
         const result =
-            asking.kind === "advanced" ? await setAdvancedProtectionAction(input) : await setPolarLockdownAction(input);
+            asking.kind === "advanced"
+                ? await setAdvancedProtectionAction(input)
+                : await setPolarLockdownAction(input);
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -234,7 +268,11 @@ function ProveDialog({
                     <Button variant="ghost" onClick={onClose}>
                         {tc("actions.cancel")}
                     </Button>
-                    <Button variant="primary" disabled={busy || proof === null} onClick={() => void confirm()}>
+                    <Button
+                        variant="primary"
+                        disabled={busy || proof === null}
+                        onClick={() => void confirm()}
+                    >
                         {busy && <Loader2 className="size-4 animate-spin" />}
                         {busy && words ? (
                             <SlowSubmitLabel busyLabel={t(words.confirm)} protecting={protecting} />

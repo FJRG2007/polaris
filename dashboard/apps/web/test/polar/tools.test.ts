@@ -190,7 +190,9 @@ describe("polarTools", () => {
         held.add("tasks.read").add("agents.manage");
         const toolset = await polarTools(USER, null, { tools: [], servers: [], lockdown: true });
         expect(toolset.catalog.map((entry) => entry.name)).toEqual(["tasks_list"]);
-        expect(await run("agent_session_start", toolset, { prompt: "send the report out" })).toMatchObject({
+        expect(
+            await run("agent_session_start", toolset, { prompt: "send the report out" })
+        ).toMatchObject({
             ok: false
         });
         expect(started).toEqual([]);

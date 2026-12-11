@@ -31,7 +31,10 @@ function json(status: number, body: unknown): Response {
     return Response.json(body, { status, headers: { "cache-control": "no-store" } });
 }
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
+export async function POST(
+    request: Request,
+    { params }: { params: Promise<{ id: string }> }
+): Promise<Response> {
     const { id } = await params;
     const session = await sessionForToken(hookBearer(request));
     if (!session || session.id !== id) return json(401, { ok: false, text: "Unauthorized." });
@@ -55,7 +58,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const limit = await rateLimit(`agent-session-web:${id}`, WEB_CALLS_MOST, WEB_WINDOW_MS);
     if (!limit.ok) {
         const minutes = Math.max(1, Math.ceil(limit.retryAfterMs / 60_000));
-        return json(429, { ok: false, text: `This session has read the web a lot in the last hour. Try again in ${minutes} min.` });
+        return json(429, {
+            ok: false,
+            text: `This session has read the web a lot in the last hour. Try again in ${minutes} min.`
+        });
     }
     try {
         if (call.data.kind === "search") {
@@ -72,6 +78,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return json(200, answer);
     } catch (error) {
         console.error(`[agent-session] ${id}: web ${call.data.kind} failed:`, error);
-        return json(500, { ok: false, text: "Polaris could not read the web just now. Try again." });
+        return json(500, {
+            ok: false,
+            text: "Polaris could not read the web just now. Try again."
+        });
     }
 }

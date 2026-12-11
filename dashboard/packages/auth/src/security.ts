@@ -280,7 +280,9 @@ export async function emailForUsername(username: string): Promise<string | null>
  * before that check existed are kept as they were typed.
  */
 export async function emailForPhone(phone: string, e164: string | null): Promise<string | null> {
-    const spellings = [...new Set([phone, e164].filter((value): value is string => Boolean(value)))];
+    const spellings = [
+        ...new Set([phone, e164].filter((value): value is string => Boolean(value)))
+    ];
     if (spellings.length === 0) return null;
     const rows = await prisma.userPhone.findMany({
         where: { phone: { in: spellings }, verifiedAt: { not: null } },
@@ -333,7 +335,10 @@ export async function advancedProtectionEnrolled(userId: string): Promise<boolea
  * other than a passkey. Sessions already open when the owner enrolled keep
  * working - enrolling is never what signs somebody out of their own devices.
  */
-export async function advancedProtectionOwesKey(userId: string, sessionId: string): Promise<boolean> {
+export async function advancedProtectionOwesKey(
+    userId: string,
+    sessionId: string
+): Promise<boolean> {
     const row = await prisma.userSecurity.findUnique({
         where: { userId },
         select: { advancedProtectionAt: true }
@@ -383,10 +388,13 @@ export async function removePasskeyAboveFloor(
                     select: { credentialID: true }
                 });
                 if (!passkey) return "gone" as const;
-                if ((await tx.passkey.count({ where: { userId } })) <= floor) return "floor" as const;
+                if ((await tx.passkey.count({ where: { userId } })) <= floor)
+                    return "floor" as const;
                 const removed = await tx.passkey.deleteMany({ where: { id: passkeyId, userId } });
                 if (removed.count === 0) return "gone" as const;
-                await tx.vaultPasskey.deleteMany({ where: { userId, credentialId: passkey.credentialID } });
+                await tx.vaultPasskey.deleteMany({
+                    where: { userId, credentialId: passkey.credentialID }
+                });
                 return "removed" as const;
             },
             { isolationLevel: "Serializable" }
@@ -708,7 +716,11 @@ export async function verifySecurityAnswers(
     for (const [index, row] of rows.entries()) {
         // Verify every answer rather than short-circuiting, so the time taken
         // does not reveal which answer was the wrong one.
-        const match = await verifySecret(auth, row.answerHash, normalizeAnswer(answers[index] ?? ""));
+        const match = await verifySecret(
+            auth,
+            row.answerHash,
+            normalizeAnswer(answers[index] ?? "")
+        );
         if (!match) allMatch = false;
     }
     return allMatch;
@@ -734,13 +746,19 @@ export async function verifySecurityAnswersAnyOrder(
     answers: readonly string[]
 ): Promise<boolean> {
     const rows = userId
-        ? await prisma.securityQuestion.findMany({ where: { userId }, select: { answerHash: true } })
+        ? await prisma.securityQuestion.findMany({
+              where: { userId },
+              select: { answerHash: true }
+          })
         : [];
     const hashes =
         rows.length > 0
             ? rows.map((row) => row.answerHash)
             : Array.from({ length: answers.length }, () => null);
-    const dummy = await (unmatchableHash ??= hashSecret(auth, `unmatchable:${crypto.randomUUID()}`));
+    const dummy = await (unmatchableHash ??= hashSecret(
+        auth,
+        `unmatchable:${crypto.randomUUID()}`
+    ));
     const typed = answers.map(normalizeAnswer);
     const matches: boolean[][] = [];
     for (const hash of hashes) {

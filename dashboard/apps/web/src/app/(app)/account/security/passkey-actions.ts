@@ -20,7 +20,12 @@ import { recordAudit } from "@/lib/audit-service";
 import { newDeviceRefusal } from "@/lib/device-grace";
 import { getTranslations } from "@/lib/i18n/request";
 import { localized } from "./action-messages";
-import { ADVANCED_PROTECTION_MIN_PASSKEYS, advancedProtectionEnrolled, confirmAccountPassword, removePasskeyAboveFloor } from "@polaris/auth";
+import {
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
+    advancedProtectionEnrolled,
+    confirmAccountPassword,
+    removePasskeyAboveFloor
+} from "@polaris/auth";
 import { withPasswordOrProof } from "@/lib/chat/e2ee/opaque-password";
 import { listUserPasskeys, type PasskeyView } from "@/lib/passkey-directory";
 import { announceNewPasskey } from "@/lib/passkey-announce";
@@ -63,7 +68,9 @@ export async function notePasskeyAddedAction(): Promise<void> {
     await announceNewPasskey(user.id);
 }
 
-export async function removePasskeyAction(passkeyId: unknown): Promise<{ error?: string; stepUp?: boolean }> {
+export async function removePasskeyAction(
+    passkeyId: unknown
+): Promise<{ error?: string; stepUp?: boolean }> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -96,7 +103,9 @@ export async function removePasskeyAction(passkeyId: unknown): Promise<{ error?:
         if (outcome === "floor")
             return {
                 error: advanced
-                    ? t("errors.advancedProtectionKeys", { count: ADVANCED_PROTECTION_MIN_PASSKEYS })
+                    ? t("errors.advancedProtectionKeys", {
+                          count: ADVANCED_PROTECTION_MIN_PASSKEYS
+                      })
                     : t("errors.lastRequiredPasskey")
             };
         if (outcome === "retry") return { error: t("errors.passkeyRetry") };

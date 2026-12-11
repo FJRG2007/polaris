@@ -61,7 +61,9 @@ export async function setAdvancedProtectionAction(input: unknown): Promise<Actio
     await setAdvancedProtection(user.id, parsed.data.on);
     await recordAudit({
         actorId: user.id,
-        action: parsed.data.on ? "account.advanced-protection.enrolled" : "account.advanced-protection.left",
+        action: parsed.data.on
+            ? "account.advanced-protection.enrolled"
+            : "account.advanced-protection.left",
         targetType: "user",
         targetId: user.id
     });

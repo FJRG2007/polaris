@@ -118,7 +118,12 @@ import {
     type PolarHelper
 } from "@/lib/polar/helper-model";
 import { fenceSummary, splitAtCompaction } from "@/lib/polar/compaction";
-import { noteNoFinalAnswer, noteToolMarkup, toolMarkupIn, turnSignals } from "@/lib/polar/automatic";
+import {
+    noteNoFinalAnswer,
+    noteToolMarkup,
+    toolMarkupIn,
+    turnSignals
+} from "@/lib/polar/automatic";
 import { compressForChat } from "@/lib/polar/quality/summarizer";
 import {
     answerUsage,
@@ -227,7 +232,10 @@ const bodySchema = z.object({
 /** Whether a message carries an image file. */
 function sendsImageFiles(message: UIMessage | undefined): boolean {
     return !!message?.parts.some(
-        (part) => part.type === "file" && typeof part.mediaType === "string" && part.mediaType.startsWith("image/")
+        (part) =>
+            part.type === "file" &&
+            typeof part.mediaType === "string" &&
+            part.mediaType.startsWith("image/")
     );
 }
 
@@ -289,7 +297,9 @@ export async function POST(request: Request): Promise<Response> {
 
     const access = await polarAccessFor(user.id);
     // The person's plugins hear the message; they never hold the turn up.
-    void dispatchPluginEvent(user.id, "message.sent", { threadId: body.data.threadId }).catch(() => undefined);
+    void dispatchPluginEvent(user.id, "message.sent", { threadId: body.data.threadId }).catch(
+        () => undefined
+    );
     // The chat's custom agent (`lib/polar/agents`): the one it was started with,
     // read again on every turn so an edit to the agent reaches it at once.
     const agent = await polarThreadAgent(user.id, body.data.threadId, body.data.agentId, org);
@@ -332,9 +342,10 @@ export async function POST(request: Request): Promise<Response> {
         ...(body.data.connectors && !lockedDown ? connectorSet.catalog : [])
     ].filter((entry) => !off.has(entry.name));
     // The connector tools this turn offers, for the system prompt's naming.
-    const offeredConnectors = body.data.connectors && !lockedDown
-        ? Object.keys(connectorSet.tools).filter((name) => !off.has(name))
-        : [];
+    const offeredConnectors =
+        body.data.connectors && !lockedDown
+            ? Object.keys(connectorSet.tools).filter((name) => !off.has(name))
+            : [];
     // Known to the check even while memory is off, so an older turn that used
     // them still reads as valid.
     const memoryTools = polarMemoryTools(user.id, body.data.threadId);
@@ -354,7 +365,8 @@ export async function POST(request: Request): Promise<Response> {
     // offered only where this person may open a terminal at all. Kept from
     // subagents, which would run them out of the person's sight. Never under
     // lockdown mode: a command on a server reaches any host it likes.
-    const mayRunCommands = !lockedDown && (await sessionCan(user, "deploy.manage").catch(() => false));
+    const mayRunCommands =
+        !lockedDown && (await sessionCan(user, "deploy.manage").catch(() => false));
     const serverTools = await polarServerTools(user, body.data.server);
     const checked = await safeValidateUIMessages({
         messages: body.data.messages,
@@ -503,7 +515,10 @@ export async function POST(request: Request): Promise<Response> {
     // read again from the request on every turn, never stored.
     // A person's own skill keeps its name; a built-in of the same name steps aside.
     const skills = chatSkills(
-        [...savedSkills, ...builtinSkills.filter((skill) => !savedSkills.some((own) => own.name === skill.name))],
+        [
+            ...savedSkills,
+            ...builtinSkills.filter((skill) => !savedSkills.some((own) => own.name === skill.name))
+        ],
         temporary ? readTrialSkill(body.data.trialSkill) : null
     );
     // A person's own skill keeps its name; Enigma's of the same name steps aside.
@@ -529,7 +544,8 @@ export async function POST(request: Request): Promise<Response> {
     // Reading a repository is reading the web, under the same switch. Always
     // registered; sent while the page shared or the conversation names one.
     const repoOffered =
-        web && (Boolean(body.data.code?.repo) || aboutRepository(body.data.context?.site?.url, messages));
+        web &&
+        (Boolean(body.data.code?.repo) || aboutRepository(body.data.context?.site?.url, messages));
     // The person's own browser, under the same switch: one tool, in every
     // turn, so Polar never answers that it has no way to scroll a page. With
     // no extension connected it answers with the step that connects one.
@@ -537,20 +553,29 @@ export async function POST(request: Request): Promise<Response> {
     // The agent's allow / ask / deny rules (`lib/polar/agents/chat-permissions`):
     // a tool it denies whole is not offered, a denied call is refused.
     const agentRules = agent?.permission ?? [];
-    const tools = withAgentRules({
-        ...screenTools,
-        ...Object.fromEntries(Object.entries(toolset.tools).filter(([name]) => !off.has(name))),
-        ...(remembers ? memoryTools : {}),
-        ...visualTools,
-        ...webTools,
-        // The forecast is fetched from outside the instance: the web switch.
-        ...(web ? weatherTools : {}),
-        ...(web ? repoTools : {}),
-        ...(web ? browserTools : {}),
-        ...Object.fromEntries(offeredConnectors.map((name) => [name, connectorSet.tools[name]!])),
-        ...(lockedDown ? {} : Object.fromEntries(Object.entries(customSet.tools).filter(([name]) => !off.has(name)))),
-        ...skillTools
-    }, agentRules);
+    const tools = withAgentRules(
+        {
+            ...screenTools,
+            ...Object.fromEntries(Object.entries(toolset.tools).filter(([name]) => !off.has(name))),
+            ...(remembers ? memoryTools : {}),
+            ...visualTools,
+            ...webTools,
+            // The forecast is fetched from outside the instance: the web switch.
+            ...(web ? weatherTools : {}),
+            ...(web ? repoTools : {}),
+            ...(web ? browserTools : {}),
+            ...Object.fromEntries(
+                offeredConnectors.map((name) => [name, connectorSet.tools[name]!])
+            ),
+            ...(lockedDown
+                ? {}
+                : Object.fromEntries(
+                      Object.entries(customSet.tools).filter(([name]) => !off.has(name))
+                  )),
+            ...skillTools
+        },
+        agentRules
+    );
     // Subagents (`lib/polar/subagents`): a child run of this loop with a subset
     // of `tools` above. Foreground ones stop with this turn; `parentStop` is
     // tied to the run's own stop switch once the run exists.
@@ -644,18 +669,17 @@ export async function POST(request: Request): Promise<Response> {
         )
     );
     const activeFor = (found: ReadonlySet<string>) =>
-        activeToolNames(
-            catalog,
-            always,
-            boundedLoad(found, used)
-        ) as (keyof typeof tools & string)[];
+        activeToolNames(catalog, always, boundedLoad(found, used)) as (keyof typeof tools &
+            string)[];
     // A tool that throws is told apart from the provider failing (`tool-failure.ts`).
     // The person's own hooks (`user-hooks/chat.ts`): the account's and the
     // chat's project's. Unreadable is none; a hook never stops a turn by failing.
-    const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch((error: unknown) => {
-        console.error("polar: could not read the hooks", error);
-        return null;
-    });
+    const hooks = await chatHooks(user.id, body.data.threadId, resolved.model).catch(
+        (error: unknown) => {
+            console.error("polar: could not read the hooks", error);
+            return null;
+        }
+    );
     const turnTools = withTaggedToolErrors(
         withChatHooks(
             {
@@ -692,10 +716,16 @@ export async function POST(request: Request): Promise<Response> {
     const asked = messages.at(-1)?.role === "user" ? firstText(messages.at(-1)) : null;
     const submitted =
         hooks && asked !== null
-            ? await hooks.run("UserPromptSubmit", { prompt: asked }, request.signal).catch(() => NO_OUTCOME)
+            ? await hooks
+                  .run("UserPromptSubmit", { prompt: asked }, request.signal)
+                  .catch(() => NO_OUTCOME)
             : NO_OUTCOME;
     if (submitted.blocked !== null) {
-        return refusedTurn(messages, { code: "hook_blocked", reason: submitted.blocked.slice(0, 2_000) }, save);
+        return refusedTurn(
+            messages,
+            { code: "hook_blocked", reason: submitted.blocked.slice(0, 2_000) },
+            save
+        );
     }
 
     // A file the model cannot read is sent as its text; one with no text to
@@ -726,12 +756,17 @@ export async function POST(request: Request): Promise<Response> {
     // answered as interrupted: the SDK and every provider refuse it otherwise,
     // on this turn and every later one (`tool-pairing.ts`).
     // Compressed first when the person turned that on (`quality/summarizer.ts`).
-    const modelMessages = await compressForChat(user.id, withPairedToolCalls(
-        await convertToModelMessages(
-            withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
-            { tools: subagentTasks.taskToolStandIn() }
-        )
-    ), resolved, request.signal);
+    const modelMessages = await compressForChat(
+        user.id,
+        withPairedToolCalls(
+            await convertToModelMessages(
+                withScreenNotes(withoutEarlierReasoning(withoutFailures(sendable))),
+                { tools: subagentTasks.taskToolStandIn() }
+            )
+        ),
+        resolved,
+        request.signal
+    );
     const run = beginPolarRun(
         user.id,
         body.data.threadId,
@@ -839,7 +874,8 @@ export async function POST(request: Request): Promise<Response> {
         // How many steps were refused before the answer, for "answered by X
         // after N fallbacks" under it (`router/headers.ts` on the API).
         const fallbackAttempts = resolved.routed?.passedOver().length ?? 0;
-        const trail = fallbackAttempts > 0 ? { fallbackAttempts, routedVia: answered.option.name } : {};
+        const trail =
+            fallbackAttempts > 0 ? { fallbackAttempts, routedVia: answered.option.name } : {};
         return answered.option === resolved.option
             ? trail
             : {
@@ -848,7 +884,10 @@ export async function POST(request: Request): Promise<Response> {
                   provider: answered.option.providerName,
                   standInFor: resolved.option.name,
                   // Which model it was, for the composer to move to (`choiceAfterAnswer`).
-                  answeredWith: { provider: answered.option.provider, model: answered.option.model },
+                  answeredWith: {
+                      provider: answered.option.provider,
+                      model: answered.option.model
+                  },
                   ...(passedOver.length > 0 ? { passedOver } : {})
               };
     };
@@ -868,7 +907,8 @@ export async function POST(request: Request): Promise<Response> {
         if (subscription) return JSON.stringify({ code: "subscription", reason: subscription });
         // A model on the person's own computer, in words about that server.
         const local = localFailureOf(error);
-        if (local) return JSON.stringify({ code: "local", reason: local.reason, server: local.server });
+        if (local)
+            return JSON.stringify({ code: "local", reason: local.reason, server: local.server });
         // Named for what happened: the model that last answered, else the
         // last one refused, with every refusal listed when the turn asked
         // more than one. Automatic tries that provider last for a few
@@ -876,7 +916,9 @@ export async function POST(request: Request): Promise<Response> {
         const { option, credential, tried } = failedTurn(resolved);
         const failure = classifyProviderFailure(error);
         rememberRefusal(user.id, option.provider, failure.kind);
-        console.warn(failureLogLine("a turn", `${option.providerName} (${option.model})`, failure, error));
+        console.warn(
+            failureLogLine("a turn", `${option.providerName} (${option.model})`, failure, error)
+        );
         // The provider's own sentence, on the reader's own key only.
         const said = credential.source === "own" ? providerSaid(error) : null;
         return encodePolarFailure({
@@ -971,7 +1013,9 @@ export async function POST(request: Request): Promise<Response> {
             inputTokens: spent.inputTokens + extra.inputTokens,
             outputTokens: spent.outputTokens + extra.outputTokens,
             costUsd:
-                spent.costUsd === null || extra.costUsd === null ? spent.costUsd : spent.costUsd + extra.costUsd
+                spent.costUsd === null || extra.costUsd === null
+                    ? spent.costUsd
+                    : spent.costUsd + extra.costUsd
         };
         const metadata = (held.messageMetadata ?? {}) as Record<string, unknown>;
         return { ...held, messageMetadata: { ...metadata, usage: spent } };
@@ -986,9 +1030,14 @@ export async function POST(request: Request): Promise<Response> {
         // A turn that continues an answer keeps that answer's id.
         generateId,
         execute: ({ writer }) => {
-            const answered = answer.pipeThrough(finalAnswer(finalAnswerStep, countFinalStep)).pipeThrough(failureIntoAnswer());
+            const answered = answer
+                .pipeThrough(finalAnswer(finalAnswerStep, countFinalStep))
+                .pipeThrough(failureIntoAnswer());
             // The counter over the composer reads the prompt's budget from here.
-            const told = TASK_TOOL in taskTools ? answered.pipeThrough(withBudgetPart(agentBudget)) : answered;
+            const told =
+                TASK_TOOL in taskTools
+                    ? answered.pipeThrough(withBudgetPart(agentBudget))
+                    : answered;
             writer.merge(
                 activeGoal
                     ? told.pipeThrough(
@@ -1053,7 +1102,9 @@ export async function POST(request: Request): Promise<Response> {
                     userId: user.id,
                     threadId: body.data.threadId,
                     parts: responseMessage.parts
-                }).catch((error: unknown) => console.error("polar: could not record the turn's tools", error));
+                }).catch((error: unknown) =>
+                    console.error("polar: could not record the turn's tools", error)
+                );
             // The small jobs run behind the reply on the helper model the
             // person picked (`helper-model.ts`): a new thread's title once the
             // first answer is in, and the suggested next message after every

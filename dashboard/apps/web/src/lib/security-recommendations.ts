@@ -13,12 +13,7 @@ export const STALE_SESSION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type RecommendationKind =
-    | "stale-sessions"
-    | "second-factor"
-    | "passkey"
-    | "backup-codes"
-    | "successor"
-    | "advanced";
+    "stale-sessions" | "second-factor" | "passkey" | "backup-codes" | "successor" | "advanced";
 
 export interface Recommendation {
     kind: RecommendationKind;
@@ -46,7 +41,8 @@ export function securityRecommendations(input: RecommendationInput): Recommendat
     const list: Recommendation[] = [];
     const stale = input.sessions.filter(
         (session) =>
-            !session.current && now - new Date(session.lastSeenAt).getTime() >= STALE_SESSION_DAYS * DAY_MS
+            !session.current &&
+            now - new Date(session.lastSeenAt).getTime() >= STALE_SESSION_DAYS * DAY_MS
     ).length;
     if (stale > 0) list.push({ kind: "stale-sessions", href: "/account/sessions", count: stale });
     if (!input.twoFactorEnabled && input.passkeys === 0) {

@@ -41,23 +41,38 @@ describe("security recommendations", () => {
     });
 
     it("ask for a passkey and a second step on an account with neither", () => {
-        const kinds = securityRecommendations({ ...KEPT, passkeys: 0, twoFactorEnabled: false, advancedEnrolled: false }).map(
-            (item) => item.kind
-        );
+        const kinds = securityRecommendations({
+            ...KEPT,
+            passkeys: 0,
+            twoFactorEnabled: false,
+            advancedEnrolled: false
+        }).map((item) => item.kind);
         expect(kinds).toEqual(["second-factor", "passkey"]);
     });
 
     it("ask for new backup codes only when the second step is on and they are spent", () => {
-        expect(securityRecommendations({ ...KEPT, backupCodesRemaining: 0 }).map((item) => item.kind)).toEqual(["backup-codes"]);
-        expect(securityRecommendations({ ...KEPT, twoFactorEnabled: false, backupCodesRemaining: 0 })).toEqual([]);
+        expect(
+            securityRecommendations({ ...KEPT, backupCodesRemaining: 0 }).map((item) => item.kind)
+        ).toEqual(["backup-codes"]);
+        expect(
+            securityRecommendations({ ...KEPT, twoFactorEnabled: false, backupCodesRemaining: 0 })
+        ).toEqual([]);
     });
 
     it("suggest advanced protection only once the account has the passkeys it needs", () => {
-        expect(securityRecommendations({ ...KEPT, advancedEnrolled: false }).map((item) => item.kind)).toEqual(["advanced"]);
-        expect(securityRecommendations({ ...KEPT, advancedEnrolled: false, passkeys: 1 }).map((item) => item.kind)).toEqual([]);
+        expect(
+            securityRecommendations({ ...KEPT, advancedEnrolled: false }).map((item) => item.kind)
+        ).toEqual(["advanced"]);
+        expect(
+            securityRecommendations({ ...KEPT, advancedEnrolled: false, passkeys: 1 }).map(
+                (item) => item.kind
+            )
+        ).toEqual([]);
     });
 
     it("suggest a successor while none is named", () => {
-        expect(securityRecommendations({ ...KEPT, hasSuccessor: false }).map((item) => item.kind)).toEqual(["successor"]);
+        expect(
+            securityRecommendations({ ...KEPT, hasSuccessor: false }).map((item) => item.kind)
+        ).toEqual(["successor"]);
     });
 });

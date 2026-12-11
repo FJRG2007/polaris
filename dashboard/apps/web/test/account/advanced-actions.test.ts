@@ -15,7 +15,9 @@ const sessionOpenedWithPasskey = vi.fn(async () => false);
 const passkeyCount = vi.fn(async () => 2);
 
 vi.mock("@polaris/db", () => ({ prisma: { passkey: { count: passkeyCount } } }));
-vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: "user-1", sessionId: "session-1" }) }));
+vi.mock("@/lib/session", () => ({
+    requireUser: async () => ({ id: "user-1", sessionId: "session-1" })
+}));
 vi.mock("@/lib/device-grace", () => ({ newDeviceRefusal: async () => null }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn(async () => undefined) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -27,7 +29,11 @@ vi.mock("@/lib/step-up", async (original) => ({
     ...(await original<typeof import("@/lib/step-up")>()),
     proveStepUp
 }));
-vi.mock("@/lib/step-up-grant", () => ({ grantStepUp: vi.fn(), stepUpRemainingMs: vi.fn(), STEP_UP_PURPOSES: [] }));
+vi.mock("@/lib/step-up-grant", () => ({
+    grantStepUp: vi.fn(),
+    stepUpRemainingMs: vi.fn(),
+    STEP_UP_PURPOSES: []
+}));
 vi.mock("@/lib/auth", () => ({ auth: {} }));
 vi.mock("@polaris/auth", () => ({
     ADVANCED_PROTECTION_MIN_PASSKEYS: 2,
@@ -36,7 +42,8 @@ vi.mock("@polaris/auth", () => ({
     setPolarLockdown: vi.fn()
 }));
 
-const { setAdvancedProtectionAction } = await import("../../src/app/(app)/account/security/advanced-actions");
+const { setAdvancedProtectionAction } =
+    await import("../../src/app/(app)/account/security/advanced-actions");
 
 const proof = { proof: "email", code: "123456" };
 

@@ -61,28 +61,56 @@ const state = {
     hold: null as null | Promise<void>
 };
 
-vi.mock("@/lib/polar/skills/store", () => ({ enabledSkills: async () => [], agentSkills: async () => [] }));
+vi.mock("@/lib/polar/skills/store", () => ({
+    enabledSkills: async () => [],
+    agentSkills: async () => []
+}));
 vi.mock("@/lib/polar/skills/override-store", () => ({
-    effectiveUpstreamSkills: async (_userId: string, enigma: readonly unknown[]) => ({ builtins: [], enigma: [...enigma] })
+    effectiveUpstreamSkills: async (_userId: string, enigma: readonly unknown[]) => ({
+        builtins: [],
+        enigma: [...enigma]
+    })
 }));
 vi.mock("@/lib/agents/agent-defaults-service", () => ({
-    ownEnigma: async () => ({ own: {}, resolved: { enabled: state.enigma, skillsOff: ["ci-policy"] } })
+    ownEnigma: async () => ({
+        own: {},
+        resolved: { enabled: state.enigma, skillsOff: ["ci-policy"] }
+    })
 }));
 vi.mock("@/lib/polar/skills/enigma-catalogue", () => ({
     enigmaCatalogue: async () => ({
         version: "1.0.0",
         available: true,
         commands: [
-            { name: "recap", description: "Sum up.", argumentHint: null, instructions: "Sum up: $ARGUMENTS", chat: true },
-            { name: "gate", description: "Gate.", argumentHint: null, instructions: "Run it.", chat: false }
+            {
+                name: "recap",
+                description: "Sum up.",
+                argumentHint: null,
+                instructions: "Sum up: $ARGUMENTS",
+                chat: true
+            },
+            {
+                name: "gate",
+                description: "Gate.",
+                argumentHint: null,
+                instructions: "Run it.",
+                chat: false
+            }
         ],
         skills: [
-            { name: "git-policy", description: "Commits and branches.", instructions: "Commit small." },
+            {
+                name: "git-policy",
+                description: "Commits and branches.",
+                instructions: "Commit small."
+            },
             { name: "ci-policy", description: "Pipelines.", instructions: "Cache by hash." }
         ]
     })
 }));
-vi.mock("@/lib/polar/agents/store", () => ({ polarThreadAgent: async () => null, listAgents: async () => [] }));
+vi.mock("@/lib/polar/agents/store", () => ({
+    polarThreadAgent: async () => null,
+    listAgents: async () => []
+}));
 vi.mock("@/lib/polar/subagents/store", () => ({ takeFinishedBackground: async () => [] }));
 vi.mock("@/lib/polar/agents/defaults", () => ({ polarAgentDefault: async () => null }));
 // A model picked by hand reads the person's routing (`pinnedFallsBack`); the
@@ -150,7 +178,12 @@ vi.mock("@/lib/api-session", () => ({
 vi.mock("@/lib/github-access", () => ({ githubTokenForUser: async () => null }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: !state.limited }) }));
 vi.mock("@/lib/polar/attachments", () => ({
-    inlinePolarFiles: async (_user: string, messages: unknown, _option: unknown, out: { name: string; reason: string }[]) => {
+    inlinePolarFiles: async (
+        _user: string,
+        messages: unknown,
+        _option: unknown,
+        out: { name: string; reason: string }[]
+    ) => {
         if (state.unreadable) out.push({ name: state.unreadable, reason: "type" });
         return messages;
     }
@@ -246,10 +279,9 @@ async function routed(answering: MockLanguageModelV4) {
     });
     return wrapLanguageModel({
         model: overloaded,
-        middleware: routeMiddleware(
-            [step(overloaded, "mistral"), step(answering, "openrouter")],
-            { sleep: async () => undefined }
-        )
+        middleware: routeMiddleware([step(overloaded, "mistral"), step(answering, "openrouter")], {
+            sleep: async () => undefined
+        })
     });
 }
 
@@ -334,8 +366,18 @@ vi.mock("@/lib/polar/tools", () => ({
         },
         approval: { delete_task: "user-approval", mail_send: "user-approval" },
         described: {
-            read_tasks: { title: "List tasks", category: "polaris", writes: false, destructive: false },
-            mail_send: { title: "Send an email", category: "polaris", writes: true, destructive: false }
+            read_tasks: {
+                title: "List tasks",
+                category: "polaris",
+                writes: false,
+                destructive: false
+            },
+            mail_send: {
+                title: "Send an email",
+                category: "polaris",
+                writes: true,
+                destructive: false
+            }
         },
         // Core tools, so every turn sends them whatever the screen.
         catalog: [
@@ -971,7 +1013,9 @@ describe("Polar on the web", () => {
     });
 
     it("offers no tool that sends anything out under lockdown mode", async () => {
-        const mailLoaded = JSON.parse(JSON.stringify(LOADED).replaceAll('"delete_task"', '"mail_send"'));
+        const mailLoaded = JSON.parse(
+            JSON.stringify(LOADED).replaceAll('"delete_task"', '"mail_send"')
+        );
         expect(await offered(body({ messages: mailLoaded }))).toContain("mail_send");
         state.models = [];
         state.lockdown = true;
@@ -986,7 +1030,9 @@ describe("Polar on the web", () => {
         expect(await offered(body({ messages: LOADED, server }))).toContain("run_server_command");
         state.models = [];
         state.lockdown = true;
-        expect(await offered(body({ messages: LOADED, server }))).not.toContain("run_server_command");
+        expect(await offered(body({ messages: LOADED, server }))).not.toContain(
+            "run_server_command"
+        );
     });
 
     it("offers no web tool for a turn the person switched it off for", async () => {
@@ -1171,14 +1217,22 @@ describe("answers that outlive their screen", () => {
 });
 
 describe("questions and forms put to the person", () => {
-    const question = { questions: [{ question: "Which one?", options: [{ label: "A" }, { label: "B" }] }] };
+    const question = {
+        questions: [{ question: "Which one?", options: [{ label: "A" }, { label: "B" }] }]
+    };
     const form = { fields: [{ id: "name", type: "text", label: "Name", required: true }] };
     const drawn = {
         id: "a0",
         role: "assistant",
         parts: [
             { type: "step-start" },
-            { type: "tool-polar_form", toolCallId: "f1", state: "output-available", input: form, output: { ok: true } }
+            {
+                type: "tool-polar_form",
+                toolCallId: "f1",
+                state: "output-available",
+                input: form,
+                output: { ok: true }
+            }
         ]
     };
 
@@ -1187,7 +1241,11 @@ describe("questions and forms put to the person", () => {
         await (await post(body())).text();
         const answer = savedTurn(state.saved.length - 1).at(-1)!;
         expect(answer.parts).toContainEqual(
-            expect.objectContaining({ type: "tool-polar_ask", state: "input-available", input: question })
+            expect.objectContaining({
+                type: "tool-polar_ask",
+                state: "input-available",
+                input: question
+            })
         );
     });
 
@@ -1202,7 +1260,12 @@ describe("questions and forms put to the person", () => {
                             role: "assistant",
                             parts: [
                                 { type: "step-start" },
-                                { type: "tool-polar_ask", toolCallId: "q1", state: "input-available", input: question }
+                                {
+                                    type: "tool-polar_ask",
+                                    toolCallId: "q1",
+                                    state: "input-available",
+                                    input: question
+                                }
                             ]
                         },
                         { id: "u1", role: "user", parts: [{ type: "text", text: "Never mind" }] }
