@@ -649,6 +649,7 @@
         "web/src/app/(app)/admin/safety/safety-view.tsx",
         "web/src/app/(app)/admin/security/actions.ts",
         "web/src/app/(app)/admin/security/page.tsx",
+        "web/src/app/(app)/admin/responsibility-note.tsx",
         "game-servers/src/screens/admin/player-addresses-card.tsx",
         "game-servers/src/screens/admin/player-addresses-actions.ts",
         "game-servers/src/routes/apps/games/admin/page.tsx",
