@@ -8,9 +8,10 @@
  * the processor for each frame the dialog changes, so every key typed into a
  * dialog waits on it (`perf.log`: `compositing=disabled_software` at start,
  * slow inputs whose time was spent waiting for the frame). The main process
- * reads the state once at start and hands it to the dashboard's preload as an
- * argument; the preload marks the page's root, and the dashboard's stylesheet
- * drops the blur under that mark.
+ * hands the state to the dashboard's preload as an argument when the window is
+ * made, and sends it again on every load and whenever Chromium's answer changes
+ * (a late `gpu-info-update`, a GPU process that died); the preload marks the
+ * page's root, and the dashboard's stylesheet drops the blur under that mark.
  */
 
 /** The window argument that carries it into the preload. */

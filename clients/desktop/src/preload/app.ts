@@ -10,7 +10,7 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 import { followTitleBarColors } from "@/shared/title-bar";
 import { reportTextSize } from "./text-size";
-import { markSoftwareCompositing } from "./compositing";
+import { followSoftwareCompositing, markSoftwareCompositing } from "./compositing";
 import { watchPagePerformance } from "./perf-watch";
 import { holdOutsideLinks } from "./outside-links";
 import { readLinkNotice, showLinkNotice } from "./link-notice";
@@ -371,6 +371,7 @@ contextBridge.exposeInMainWorld("polarisDesktop", bridge);
 followTitleBarColors((colors) => void ipcRenderer.invoke(CHANNELS.titleBarColors, colors));
 reportTextSize((raw) => void ipcRenderer.invoke(CHANNELS.textSizeSeen, raw));
 markSoftwareCompositing(process.argv);
+followSoftwareCompositing((heard) => ipcRenderer.on(CHANNELS.softwareCompositing, (_event, value: unknown) => heard(value)));
 watchPagePerformance((report) => ipcRenderer.send(CHANNELS.perfReport, report), {
     expose: (name, api) => contextBridge.exposeInMainWorld(name, api),
     run: (source) => webFrame.executeJavaScript(source)

@@ -34,6 +34,7 @@ import {
     BrowserWindow,
     WebContentsView,
     nativeTheme,
+    webContents,
     type BrowserWindowConstructorOptions,
     type WebContents,
     type WebPreferences
@@ -103,6 +104,27 @@ function softwareCompositing(): boolean {
     }
 }
 
+let drawnInSoftware: boolean | null = null;
+
+/** Tells every Polaris window when the run moves to or off software compositing (a GPU process that died, a late answer). */
+function followSoftwareCompositing(): void {
+    if (drawnInSoftware !== null) return;
+    drawnInSoftware = softwareCompositing();
+    const check = () => {
+        const now = softwareCompositing();
+        if (now === drawnInSoftware) return;
+        drawnInSoftware = now;
+        for (const [id, kind] of kinds) {
+            const contents = kind === "polaris" ? webContents.fromId(id) : undefined;
+            if (contents && !contents.isDestroyed()) contents.send(CHANNELS.softwareCompositing, now);
+        }
+    };
+    app.on("gpu-info-update", check);
+    app.on("child-process-gone", (_event, details) => {
+        if (details.type === "GPU") check();
+    });
+}
+
 function polarisPreferences(): WebPreferences {
     const extra = softwareCompositing() ? [SOFTWARE_COMPOSITING_ARGUMENT] : [];
     // A call keeps running behind a full-screen game, which is when a window is hidden.
@@ -119,6 +141,11 @@ function register(contents: WebContents, kind: WindowKind): void {
     kinds.set(id, kind);
     contents.once("destroyed", () => kinds.delete(id));
     contents.on("will-attach-webview", (event) => event.preventDefault());
+    if (kind !== "polaris") return;
+    followSoftwareCompositing();
+    contents.on("dom-ready", () => {
+        if (!contents.isDestroyed()) contents.send(CHANNELS.softwareCompositing, softwareCompositing());
+    });
 }
 
 /** Shows a window, in front on the installer's first run (`window-front.ts`). */
