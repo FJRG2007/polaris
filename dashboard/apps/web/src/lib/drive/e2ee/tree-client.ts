@@ -365,7 +365,7 @@ export async function uploadFile(
             driveKeys.nameTag(parentKey, name),
             driveKeys.signDriveRecord(session.signingKey, "version", versionRecord({ id, versionId }, file.size, manifest, wrapped))
         ]);
-        const answer = await post<{ id: string; }>({
+        const commit = () => post<{ id: string; }>({
             op: "create-file",
             id,
             parentId,
@@ -378,9 +378,17 @@ export async function uploadFile(
             nameTag: toText(tag),
             signature: toText(signature)
         });
+        const unanswered = (error: string | null) => error === "offline" || error === "failed";
+        let answer = await commit();
+        // The same commit again: the server may still be joining the blocks, and one already in answers with its id.
+        for (let attempt = 1; !answer.data && unanswered(answer.error) && attempt < BLOCK_TRIES && !signal.aborted; attempt++) {
+            await pause(1000 * 2 ** (attempt - 1), signal);
+            await backOnline(signal);
+            answer = await commit();
+        }
         if (!answer.data) {
             // The blob is dropped by a refused commit; blocks of one that never assembled go here.
-            await dropUpload(blobId);
+            if (!unanswered(answer.error)) await dropUpload(blobId);
             const error = writeError(answer.error);
             transfer.failed({ problem: "refused" });
             return { error };

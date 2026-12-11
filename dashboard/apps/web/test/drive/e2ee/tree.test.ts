@@ -19,6 +19,8 @@ type Row = Record<string, unknown> & { id: string; userId: string; parentId: str
 const fake = vi.hoisted(() => ({
     nodes: new Map<string, Record<string, unknown>>(),
     blobs: new Map<string, Uint8Array>(),
+    times: new Map<string, Date>(),
+    hold: null as null | { reached: () => void; release: Promise<void> },
     account: { state: "on" } as null | { state: string },
     sent: [] as string[]
 }));
@@ -102,17 +104,33 @@ vi.mock("@/lib/personal-drive", () => ({
         },
         writeStream: async (path: string, body: ReadableStream<Uint8Array>) => {
             fake.blobs.set(path, await collect(body));
+            fake.times.set(path, new Date());
             return { kind: "file" };
         },
         readStream: async (path: string, range?: { start: number; end: number }) => {
+            const hold = fake.hold;
+            if (hold) {
+                fake.hold = null;
+                hold.reached();
+                await hold.release;
+            }
             const blob = fake.blobs.get(path);
             if (!blob) throw new Error("missing");
             return new Response(range ? blob.slice(range.start, range.end + 1) : blob).body!;
         },
-        list: async (path: string) => {
-            const inside = [...fake.blobs.entries()].filter(([at]) => at.startsWith(`${path}/`) && !at.slice(path.length + 1).includes("/"));
-            if (inside.length === 0) throw new Error("missing");
-            return { entries: inside.map(([at, blob]) => ({ name: at.slice(path.length + 1), path: at, kind: "file", size: BigInt(blob.length), modifiedAt: new Date() })) };
+        // Two entries a page, and a folder dated 1970 as S3 and Dropbox list one.
+        list: async (path: string, options?: { cursor?: string }) => {
+            const under = [...fake.blobs.entries()].filter(([at]) => at.startsWith(`${path}/`));
+            if (under.length === 0) throw new Error("missing");
+            const folders = [...new Set(under.flatMap(([at]) => (at.slice(path.length + 1).includes("/") ? [at.slice(path.length + 1).split("/")[0]!] : [])))];
+            const entries = [
+                ...folders.map((name) => ({ name, path: `${path}/${name}`, kind: "dir", size: 0n, modifiedAt: new Date(0) })),
+                ...under
+                    .filter(([at]) => !at.slice(path.length + 1).includes("/"))
+                    .map(([at, blob]) => ({ name: at.slice(path.length + 1), path: at, kind: "file", size: BigInt(blob.length), modifiedAt: fake.times.get(at) ?? new Date() }))
+            ];
+            const from = Number(options?.cursor ?? 0);
+            return { entries: entries.slice(from, from + 2), nextCursor: from + 2 < entries.length ? String(from + 2) : undefined };
         },
         delete: async (path: string) => {
             fake.blobs.delete(path);
@@ -170,6 +188,8 @@ describe("encrypted Drive tree", () => {
     beforeEach(() => {
         fake.nodes.clear();
         fake.blobs.clear();
+        fake.times.clear();
+        fake.hold = null;
         fake.account = { state: "on" };
         fake.sent = [];
         routes.failBlocks = 0;
@@ -323,6 +343,48 @@ describe("encrypted Drive tree", () => {
         expect(await present.json()).toEqual({ present: [1] });
         expect((await DELETE(new Request(`http://polaris.test/api/drive/e2ee/blob?upload=${id}`, { method: "DELETE" }))).status).toBe(204);
         expect(fake.blobs.size).toBe(0);
+    });
+
+    it("sweeps only uploads whose newest block is a week old, never one still being sent", async () => {
+        const size = 9 * 1024 * 1024;
+        const put = (id: string, block: number) =>
+            PUT(new Request(`http://polaris.test/api/drive/e2ee/blob?id=${id}&size=${size}&block=${block}`, { method: "PUT", body: new Uint8Array(nodes.blockBytes(size, block)!), duplex: "half" } as RequestInit));
+        const running = "0193b1d2-0000-7000-8000-0000000000e1";
+        const abandoned = "0193b1d2-0000-7000-8000-0000000000e2";
+        const started = "0193b1d2-0000-7000-8000-0000000000e3";
+        expect((await put(running, 1)).status).toBe(201);
+        expect((await put(running, 2)).status).toBe(201);
+        expect((await put(abandoned, 1)).status).toBe(201);
+        const old = new Date(Date.now() - nodes.PARTS_KEPT_MS - 60_000);
+        fake.times.set(`${nodes.PARTS_DIR}/${abandoned}/1`, old);
+        // The running upload's block 0 sent again after an error, and another upload starting.
+        expect((await put(running, 0)).status).toBe(201);
+        expect((await put(started, 0)).status).toBe(201);
+        const left = [...fake.blobs.keys()].filter((path) => path.startsWith(`${nodes.PARTS_DIR}/`));
+        expect(left.filter((path) => path.includes(running))).toHaveLength(3);
+        expect(left.filter((path) => path.includes(started))).toHaveLength(1);
+        expect(left.filter((path) => path.includes(abandoned))).toEqual([]);
+    });
+
+    it("joins a commit sent again while the first is still joining, and a drop waits for the join", async () => {
+        const blobId = "0193b1d2-0000-7000-8000-0000000000f1";
+        const size = 9 * 1024 * 1024;
+        for (const block of [0, 1, 2]) {
+            const answer = await PUT(new Request(`http://polaris.test/api/drive/e2ee/blob?id=${blobId}&size=${size}&block=${block}`, { method: "PUT", body: new Uint8Array(nodes.blockBytes(size, block)!), duplex: "half" } as RequestInit));
+            expect(answer.status).toBe(201);
+        }
+        const input = { id: "0193b1d2-0000-7000-8000-0000000000f2", parentId: "root", keyVersion: 1, wrappedKey: new Uint8Array(61), metadata: new Uint8Array(93), nameTag: new Uint8Array(32), signature: new Uint8Array(64), versionId: blobId, blobId, sealedSize: size };
+        let release!: () => void;
+        const reading = new Promise<void>((reached) => (fake.hold = { reached, release: new Promise((done) => (release = done)) }));
+        const first = nodes.createFile(USER, input);
+        await reading;
+        const again = nodes.createFile(USER, input);
+        const dropped = nodes.dropParts(USER, blobId);
+        release();
+        await dropped;
+        expect([await first, await again].sort()).toEqual(["created", "exists"]);
+        expect(fake.blobs.get(nodes.blobPath(blobId))?.length).toBe(size);
+        expect([...fake.blobs.keys()].filter((path) => path.includes("/parts/"))).toEqual([]);
     });
 
     it("drops the blocks of an upload that was stopped", async () => {

@@ -97,6 +97,7 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
     const [failed, setFailed] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
+    const uploading = useRef(false);
     const [dialog, setDialog] = useState<NameDialog | null>(null);
     const [draft, setDraft] = useState("");
     const [moving, setMoving] = useState<tree.SealedEntry | null>(null);
@@ -182,30 +183,35 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
 
     const upload = async (files: readonly File[]) => {
         const open = session.current;
-        if (!open || files.length === 0) return;
+        if (!open || files.length === 0 || uploading.current) return;
+        uploading.current = true;
         const folderId = here.id;
-        setNotice(null);
-        // The names this folder already holds answer the clash before any request.
-        const taken = new Set((entries ?? []).flatMap((entry) => (entry.name ? [normalizeName(entry.name)] : [])));
-        for (const file of files) {
-            const name = tree.freeName(file.name, taken);
-            if (name !== file.name) {
-                const keep = await confirm({
-                    title: t("encrypted.clashTitle", { name: file.name }),
-                    description: t("encrypted.clashHint", { name }),
-                    confirmLabel: t("encrypted.keepBoth")
-                });
-                if (!keep) continue;
+        try {
+            setNotice(null);
+            // The names this folder already holds answer the clash before any request.
+            const taken = new Set((entries ?? []).flatMap((entry) => (entry.name ? [normalizeName(entry.name)] : [])));
+            for (const file of files) {
+                const name = tree.freeName(file.name, taken);
+                if (name !== file.name) {
+                    const keep = await confirm({
+                        title: t("encrypted.clashTitle", { name: file.name }),
+                        description: t("encrypted.clashHint", { name }),
+                        confirmLabel: t("encrypted.keepBoth")
+                    });
+                    if (!keep) continue;
+                }
+                taken.add(normalizeName(name));
+                setBusy(t("encrypted.sealing", { name }));
+                const result = await tree.uploadFile(open, folderId, file, { name });
+                if ("error" in result) {
+                    if (result.error !== "stopped") setNotice(writeMessage(result.error, name));
+                    break;
+                }
             }
-            taken.add(normalizeName(name));
-            setBusy(t("encrypted.sealing", { name }));
-            const result = await tree.uploadFile(open, folderId, file, { name });
-            if ("error" in result) {
-                if (result.error !== "stopped") setNotice(writeMessage(result.error, name));
-                break;
-            }
+        } finally {
+            setBusy(null);
+            uploading.current = false;
         }
-        setBusy(null);
         await load(folderId);
     };
 
@@ -351,7 +357,7 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
     const problem = dialog ? nameProblem(draft) : null;
     const rootName = t("encrypted.title");
     const ready = session.current !== null && busy === null;
-    const canDrop = write && !refusal && session.current !== null;
+    const canDrop = write && !refusal && ready;
 
     return (
         <section

@@ -15,7 +15,7 @@ import { prisma } from "@polaris/db";
 import { NODES_PAGE } from "./schemas";
 import { driveE2eeServed } from "./service";
 import { POLARIS_DIR } from "@/lib/system-paths";
-import type { StorageDriver } from "@polaris/storage";
+import type { StatEntry, StorageDriver } from "@polaris/storage";
 import { personalDriveDriver } from "@/lib/personal-drive";
 import { chunksInSealed, MANIFEST_BLOCK_BYTES } from "@polaris/chat-crypto/drive-content";
 
@@ -148,9 +148,10 @@ export async function createFile(userId: string, input: NodeInput & { versionId:
     // The same commit sent again after its answer was lost.
     if ((await prisma.driveE2eeNode.count({ where: { id: input.id, userId, blobId: input.blobId } })) > 0) return "exists";
     if ((await prisma.driveE2eeNode.count({ where: { blobId: input.blobId } })) > 0) return "blob-taken";
-    let size = await blobSize(userId, input.blobId);
+    const joining = assembling.get(assemblyKey(userId, input.blobId));
+    let size = joining ? null : await blobSize(userId, input.blobId);
     // Sent in 4 MiB blocks: joined into one blob now that every block is in.
-    if (size === null && (await withDrive(userId, (driver) => assembleBlob(driver, input.blobId, input.sealedSize)))) size = input.sealedSize;
+    if (size === null && (await joinBlocks(userId, input.blobId, input.sealedSize))) size = input.sealedSize;
     if (size !== input.sealedSize) return "no-blob";
     const result = await insertNode(userId, { ...input, kind: "file", sealedSize: BigInt(input.sealedSize) });
     // A blob that will never be committed is opaque bytes taking space: gone now, not at a sweep.
@@ -338,13 +339,20 @@ export function blockBytes(size: number, index: number): number | null {
     return Math.min(MANIFEST_BLOCK_BYTES, size - index * MANIFEST_BLOCK_BYTES);
 }
 
-/** A folder's entries, or null where there is no such folder. */
-async function listOf(driver: StorageDriver, path: string) {
+/** Every entry of a folder, across all of its pages, or null where there is no such folder. */
+async function listOf(driver: StorageDriver, path: string): Promise<{ entries: StatEntry[] } | null> {
+    const entries: StatEntry[] = [];
+    let cursor: string | undefined;
     try {
-        return await driver.list(path);
+        do {
+            const page = await driver.list(path, cursor ? { cursor } : undefined);
+            entries.push(...page.entries);
+            cursor = page.nextCursor;
+        } while (cursor);
     } catch {
         return null;
     }
+    return { entries };
 }
 
 const partsPath = (blobId: string) => `${PARTS_DIR}/${blobId}`;
@@ -368,7 +376,7 @@ export async function writeBlock(userId: string, blobId: string, declared: numbe
         const already = await driver.stat(path).catch(() => null);
         if (already?.kind === "file" && Number(already.size) === expected) return "exists";
         if (already) await driver.delete(path, { recursive: false }).catch(() => undefined);
-        if (index === 0) await sweepStaleParts(driver);
+        if (index === 0) await sweepStaleParts(driver, userId, blobId);
         await driver.mkdir(partsPath(blobId));
         return writeCounted(driver, path, expected, body);
     });
@@ -392,7 +400,21 @@ async function presentIn(driver: StorageDriver, blobId: string, declared: number
 
 /** Forget an upload that was stopped: its blocks are opaque bytes nothing will commit. */
 export async function dropParts(userId: string, blobId: string): Promise<void> {
+    await assembling.get(assemblyKey(userId, blobId))?.catch(() => false);
     await withDrive(userId, (driver) => driver.delete(partsPath(blobId), { recursive: true }).catch(() => undefined));
+}
+
+/** Joins running in this process, by account and blob: a commit sent again waits on the first, and a drop waits for it to end. */
+const assembling = new Map<string, Promise<boolean>>();
+const assemblyKey = (userId: string, blobId: string) => `${userId}/${blobId}`;
+
+function joinBlocks(userId: string, blobId: string, declared: number): Promise<boolean> {
+    const key = assemblyKey(userId, blobId);
+    const running = assembling.get(key);
+    if (running) return running;
+    const job = withDrive(userId, (driver) => assembleBlob(driver, blobId, declared)).finally(() => assembling.delete(key));
+    assembling.set(key, job);
+    return job;
 }
 
 /**
@@ -435,12 +457,20 @@ async function assembleBlob(driver: StorageDriver, blobId: string, declared: num
     return true;
 }
 
-/** Uploads abandoned for a week: removed when the next one starts, so they never pile up. */
-async function sweepStaleParts(driver: StorageDriver): Promise<void> {
+/**
+ * Uploads abandoned for a week: removed when the next one starts, so they
+ * never pile up. Judged by the newest block written, since a folder's own
+ * time is not kept by every storage (S3 and Dropbox list it as 1970).
+ */
+async function sweepStaleParts(driver: StorageDriver, userId: string, current: string): Promise<void> {
     const listed = await listOf(driver, PARTS_DIR);
     const cutoff = Date.now() - PARTS_KEPT_MS;
     for (const entry of listed?.entries ?? []) {
-        if (entry.kind === "dir" && entry.modifiedAt.getTime() < cutoff) await driver.delete(`${PARTS_DIR}/${entry.name}`, { recursive: true }).catch(() => undefined);
+        if (entry.kind !== "dir" || entry.name === current || assembling.has(assemblyKey(userId, entry.name))) continue;
+        const parts = await listOf(driver, partsPath(entry.name));
+        if (!parts) continue;
+        const newest = parts.entries.reduce((latest, part) => Math.max(latest, part.modifiedAt.getTime()), entry.modifiedAt.getTime());
+        if (newest < cutoff) await driver.delete(partsPath(entry.name), { recursive: true }).catch(() => undefined);
     }
 }
 /**
