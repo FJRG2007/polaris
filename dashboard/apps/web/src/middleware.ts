@@ -28,8 +28,13 @@
  */
 
 import { NextResponse, type NextRequest } from "next/server";
-import { cookieTransport, readWireCookies, wireCookies } from "@polaris/core/host-cookies";
-import { BROWSER_MARK_COOKIE, BROWSER_MARK_MAX_AGE_S, newBrowserMark, readBrowserMark } from "@/lib/device-sessions/browser-mark";
+import { cookieStem, cookieTransport, readWireCookies, wireCookieName, wireCookies } from "@polaris/core/host-cookies";
+import {
+    BROWSER_MARK_COOKIE,
+    BROWSER_MARK_MAX_AGE_S,
+    heldBrowserMark,
+    newBrowserMark
+} from "@/lib/device-sessions/browser-mark";
 import { cspNonce, strictCsp } from "@/lib/integrity/csp";
 import { API_HOST_HEADER, apiCorsHeaders, isApiHostPath } from "@/lib/api-host";
 import enAuth from "../messages/en-US/auth.json";
@@ -207,15 +212,20 @@ async function askGate(
 function pass(request: NextRequest): NextResponse {
     const headers = new Headers(request.headers);
     const read = readWireCookies(request.headers.get("cookie"));
+    const transport = cookieTransport(
+        request.headers,
+        /^(1|true)$/i.test(process.env.POLARIS_SECURE_COOKIES ?? ""),
+        request.url
+    );
     // The browser's mark (lib/device-sessions/browser-mark): minted on the first
-    // screen a browser loads without one, and handed to this request as well, so
-    // the session guard records it on the very request that set it.
-    const minted = heldBrowserMark(read.header) ? null : newBrowserMark();
-    const header = minted ? withBrowserMark(read.header, minted) : read.header;
-    if (read.changed || minted) {
-        if (header) headers.set("cookie", header);
-        else headers.delete("cookie");
-    }
+    // screen a browser loads without one under a name only this host can set,
+    // and handed to this request as well, so the session guard records it on
+    // the very request that set it. It is handed on under that same name, which
+    // is the only one `heldBrowserMark` believes.
+    const held = heldBrowserMark(request.headers.get("cookie"), transport);
+    const mark = held ?? newBrowserMark();
+    const minted = held ? null : mark;
+    headers.set("cookie", withBrowserMark(read.header, wireCookieName(BROWSER_MARK_COOKIE, transport), mark));
     headers.set(PATH_HEADER, request.nextUrl.pathname);
     // The strict script policy, report-only (lib/integrity/csp). On the request
     // too, which is where Next.js reads the nonce it puts on its own scripts.
@@ -224,11 +234,6 @@ function pass(request: NextRequest): NextResponse {
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("Content-Security-Policy-Report-Only", policy);
     if (minted) {
-        const transport = cookieTransport(
-            request.headers,
-            /^(1|true)$/i.test(process.env.POLARIS_SECURE_COOKIES ?? ""),
-            request.url
-        );
         const cookie = {
             name: BROWSER_MARK_COOKIE,
             value: minted,
@@ -239,22 +244,13 @@ function pass(request: NextRequest): NextResponse {
     return response;
 }
 
-/** The header with any mark it carried replaced by this one. */
-function withBrowserMark(header: string | null, mark: string): string {
+/** The header with any mark it carried replaced by this one, under this name. */
+function withBrowserMark(header: string | null, name: string, mark: string): string {
     const others = (header ?? "")
         .split(";")
         .map((part) => part.trim())
-        .filter((part) => part !== "" && part.slice(0, part.indexOf("=")).trim() !== BROWSER_MARK_COOKIE);
-    return [...others, `${BROWSER_MARK_COOKIE}=${mark}`].join("; ");
-}
-
-/** The mark a translated Cookie header already carries, or null. */
-function heldBrowserMark(header: string | null): string | null {
-    for (const part of (header ?? "").split(";")) {
-        const eq = part.indexOf("=");
-        if (eq > 0 && part.slice(0, eq).trim() === BROWSER_MARK_COOKIE) return readBrowserMark(part.slice(eq + 1).trim());
-    }
-    return null;
+        .filter((part) => part !== "" && cookieStem(part.slice(0, part.indexOf("=")).trim()) !== BROWSER_MARK_COOKIE);
+    return [...others, `${name}=${mark}`].join("; ");
 }
 
 /**

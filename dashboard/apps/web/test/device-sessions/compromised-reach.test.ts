@@ -28,7 +28,9 @@ let states: State[] = [];
 let sessions: { id: string; userId: string }[] = [];
 const auditRows: { actorId: string; action: string; metadata: string }[] = [];
 const notices: { userId: string; event: string; title: string; body: string; href: string }[] = [];
-const orgAudits: { orgId?: string }[] = [];
+const orgAudits: { actorId?: string; action?: string; orgId?: string; at: Date }[] = [];
+const scheduled: Promise<unknown>[] = [];
+let clock = new Date("2026-01-01T12:00:00Z");
 
 type Where = Record<string, unknown>;
 
@@ -84,7 +86,18 @@ vi.mock("@polaris/db", () => ({
             create: async ({ data }: { data: { actorId: string; action: string; metadata: string } }) => {
                 auditRows.push(data);
                 return data;
-            }
+            },
+            findMany: async ({ where }: { where: { actorId: string; action: string; orgId: { in: string[] }; at: { gte: Date } } }) =>
+                orgAudits
+                    .filter(
+                        (row) =>
+                            row.actorId === where.actorId &&
+                            row.action === where.action &&
+                            !!row.orgId &&
+                            where.orgId.in.includes(row.orgId) &&
+                            row.at >= where.at.gte
+                    )
+                    .map((row) => ({ orgId: row.orgId }))
         },
         organizationMember: {
             findMany: async ({ where }: { where: Where }) => {
@@ -112,8 +125,16 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 vi.mock("@/lib/audit-service", () => ({
-    recordAudit: async (event: { orgId?: string }) => void orgAudits.push(event)
+    recordAudit: async (event: { actorId?: string; action?: string; orgId?: string }) => void orgAudits.push({ ...event, at: clock })
 }));
+vi.mock("next/server", () => ({
+    after: (task: () => unknown) => void scheduled.push(new Promise((settle) => setTimeout(settle, 0)).then(task))
+}));
+
+/** Run what the response left for after it. */
+async function drain(): Promise<void> {
+    while (scheduled.length > 0) await Promise.all(scheduled.splice(0));
+}
 vi.mock("@/lib/notifications/notice-words", () => ({
     wordsFor: async () => (key: string, values?: Record<string, unknown>) => `${key}${values ? JSON.stringify(values) : ""}`
 }));
@@ -150,6 +171,8 @@ beforeEach(() => {
     notices.length = 0;
     orgAudits.length = 0;
     revokes.length = 0;
+    scheduled.length = 0;
+    clock = new Date("2026-01-01T12:00:00Z");
 });
 
 describe("lostDeviceMarks", () => {
@@ -216,8 +239,10 @@ describe("signOutOtherAccounts", () => {
 
 describe("reachOrganizations", () => {
     it("tells the owners and admins of the reporter's organizations only, naming the member to them", async () => {
-        const result = await reach.reachOrganizations(REPORTER);
+        const result = await reach.reachOrganizations(REPORTER, { now: clock });
         expect(result.orgsNotified).toBe(1);
+        expect(notices).toEqual([]);
+        await drain();
         const told = notices.map((notice) => notice.userId);
         expect(told).toEqual([ORG_ADMIN]);
         expect(told).not.toContain(STRANGER_ADMIN);
@@ -229,8 +254,28 @@ describe("reachOrganizations", () => {
         expect(orgAudits.map((event) => event.orgId).sort()).toEqual(["org-a", "org-b"]);
     });
 
+    it("tells an organization once a day per member, however often the press is made", async () => {
+        await reach.reachOrganizations(REPORTER, { now: clock });
+        await drain();
+        expect(notices).toHaveLength(1);
+
+        clock = new Date(clock.getTime() + 60 * 60 * 1000);
+        const again = await reach.reachOrganizations(REPORTER, { now: clock });
+        await drain();
+        expect(again.orgsNotified).toBe(0);
+        expect(notices).toHaveLength(1);
+        expect(orgAudits).toHaveLength(2);
+
+        clock = new Date(clock.getTime() + 24 * 60 * 60 * 1000);
+        const nextDay = await reach.reachOrganizations(REPORTER, { now: clock });
+        await drain();
+        expect(nextDay.orgsNotified).toBe(1);
+        expect(notices).toHaveLength(2);
+    });
+
     it("tells nobody and writes no history when the press ended nothing, still listing what to review", async () => {
         const result = await reach.reachOrganizations(REPORTER, { tell: false });
+        await drain();
         expect(result.orgsNotified).toBe(0);
         expect(notices).toEqual([]);
         expect(orgAudits).toEqual([]);

@@ -208,7 +208,7 @@ describe("a request on the API hostname", () => {
             })
         );
         expect(response.status).toBe(200);
-        expect(response.headers.get("x-middleware-request-cookie")).toBe(`polaris.session_token=abc; polaris.browser_mark=${"m".repeat(43)}`);
+        expect(response.headers.get("x-middleware-request-cookie")).toBe(`polaris.session_token=abc; __Host-polaris.browser_mark=${"m".repeat(43)}`);
         expect(response.headers.get("x-middleware-request-x-polaris-path")).toBe("/admin");
         expect(response.headers.get("access-control-allow-origin")).toBeNull();
     });

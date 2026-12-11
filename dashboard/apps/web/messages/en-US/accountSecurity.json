@@ -292,7 +292,7 @@
                 "passkeysKept": "{count, plural, one {1 passkey kept, because this account must keep one} other {# passkeys kept, because this account must keep one}}",
                 "sealed": "{count, plural, =0 {No other encrypted chat devices} one {1 encrypted chat device removed} other {# encrypted chat devices removed}}",
                 "otherAccounts": "{count, plural, =0 {No other account was signed in on it} one {1 other account signed out there} other {# other accounts signed out there}}",
-                "unrecognized": "Other accounts not used on it since this update cannot be recognized, so they were not reached. Neither are other accounts' app sign-ins on it (command line, terminal, Stream Deck, TV): their owners end those from their own sessions page.",
+                "unrecognized": "Some other accounts on it may not have been reached. Their owners can sign out there from their own sessions page.",
                 "orgsNotified": "{count, plural, =0 {No organization admins to tell} one {Admins of 1 organization told} other {Admins of # organizations told}}"
             },
             "next": "Next, change your password, and if it was saved on that device, the passwords in your vault.",

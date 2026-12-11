@@ -8,12 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const SECRET = "fixture-auth-secret-0123456789abcdef";
 let cookie: string | undefined;
+let proto = "https";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: SECRET }) }));
+vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: SECRET, POLARIS_SECURE_COOKIES: false }) }));
 vi.mock("next/headers", () => ({
-    cookies: async () => ({ get: (name: string) => (name === "polaris.browser_mark" && cookie ? { value: cookie } : undefined) }),
-    headers: async () => new Headers()
+    headers: async () => new Headers({ "x-forwarded-proto": proto, ...(cookie === undefined ? {} : { cookie }) })
 }));
 
 const { changedMarks, deviceMark, deviceKeyFor, requestDeviceMarks } = await import("@/lib/device-sessions/device-key");
@@ -23,6 +23,7 @@ const DEVICE = "d".repeat(64);
 
 beforeEach(() => {
     cookie = undefined;
+    proto = "https";
 });
 
 describe("deviceMark", () => {
@@ -42,7 +43,7 @@ describe("deviceMark", () => {
 
 describe("requestDeviceMarks", () => {
     it("reads the browser's cookie and the desktop's id", async () => {
-        cookie = MARK;
+        cookie = `__Host-polaris.browser_mark=${MARK}`;
         expect(await requestDeviceMarks(DEVICE)).toEqual({
             browserMark: deviceMark("browser", MARK),
             machineMark: deviceMark("machine", DEVICE)
@@ -51,8 +52,21 @@ describe("requestDeviceMarks", () => {
 
     it("carries nothing for a missing or forged cookie and no device", async () => {
         expect(await requestDeviceMarks(null)).toEqual({ browserMark: null, machineMark: null });
-        cookie = "forged";
+        cookie = "__Host-polaris.browser_mark=forged";
         expect(await requestDeviceMarks(null)).toEqual({ browserMark: null, machineMark: null });
+    });
+
+    it("over HTTPS believes only the __Host- name, which a sibling host cannot set", async () => {
+        cookie = `polaris.browser_mark=${MARK}`;
+        expect((await requestDeviceMarks(null)).browserMark).toBeNull();
+        cookie = `polaris.browser_mark=${"B".repeat(43)}; __Host-polaris.browser_mark=${MARK}`;
+        expect((await requestDeviceMarks(null)).browserMark).toBe(deviceMark("browser", MARK));
+    });
+
+    it("over plain HTTP reads the bare name, the only one there is", async () => {
+        proto = "http";
+        cookie = `polaris.browser_mark=${MARK}`;
+        expect((await requestDeviceMarks(null)).browserMark).toBe(deviceMark("browser", MARK));
     });
 });
 

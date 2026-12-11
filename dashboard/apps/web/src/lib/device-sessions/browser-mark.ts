@@ -12,6 +12,8 @@
  * Edge-safe: the middleware imports it, so nothing here may use Node's crypto.
  */
 
+import { HOST_PREFIX, SECURE_PREFIX, cookieStem, type CookieTransport } from "@polaris/core/host-cookies";
+
 /** The cookie's stem (`@polaris/core/host-cookies` puts it on the wire). */
 export const BROWSER_MARK_COOKIE = "polaris.browser_mark";
 
@@ -32,4 +34,32 @@ export function newBrowserMark(): string {
 /** The mark a value is, or null when it is not one this module made. */
 export function readBrowserMark(value: string | null | undefined): string | null {
     return value && BROWSER_MARK_PATTERN.test(value) ? value : null;
+}
+
+function prefixRank(name: string): number {
+    const lower = name.toLowerCase();
+    if (lower.startsWith(HOST_PREFIX.toLowerCase())) return 3;
+    if (lower.startsWith(SECURE_PREFIX.toLowerCase())) return 2;
+    return 1;
+}
+
+/**
+ * The mark a raw Cookie header carries under a name only this host can have set
+ * on this transport, or null. Over HTTPS that is the `__Host-` name alone: a
+ * sibling host can plant any other, and the mark is new, so there is no old name
+ * to carry over. The strongest name wins.
+ */
+export function heldBrowserMark(header: string | null | undefined, transport: CookieTransport): string | null {
+    const required = transport.https ? 3 : transport.secureFallback ? 2 : 1;
+    let best: { rank: number; mark: string } | null = null;
+    for (const part of (header ?? "").split(";")) {
+        const eq = part.indexOf("=");
+        if (eq <= 0) continue;
+        const name = part.slice(0, eq).trim();
+        if (cookieStem(name) !== BROWSER_MARK_COOKIE) continue;
+        const rank = prefixRank(name);
+        const mark = readBrowserMark(part.slice(eq + 1).trim());
+        if (mark && rank >= required && (!best || rank > best.rank)) best = { rank, mark };
+    }
+    return best?.mark ?? null;
 }

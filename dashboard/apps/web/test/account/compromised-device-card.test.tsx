@@ -90,7 +90,7 @@ describe("the lost-or-compromised-device card", () => {
         expect(screen.getByText("2 sessions signed out")).toBeTruthy();
         expect(screen.getByText("1 other account signed out there")).toBeTruthy();
         expect(screen.getByText("Admins of 1 organization told")).toBeTruthy();
-        expect(screen.getByText(/Other accounts not used on it since this update cannot be recognized/)).toBeTruthy();
+        expect(screen.getByText(/Some other accounts on it may not have been reached/)).toBeTruthy();
         // Tokens and secrets are reviewed by the reporter, never acted on here.
         expect(screen.getByText("Deploy token")).toBeTruthy();
         expect(screen.getByText("Marketing site - Acme Inc")).toBeTruthy();

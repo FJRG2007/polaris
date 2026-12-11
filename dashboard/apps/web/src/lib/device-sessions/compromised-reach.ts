@@ -15,7 +15,8 @@
  * The account is told it was signed out there and why, never by whom.
  *
  * **Organizations.** Their owners and administrators are told a member reported
- * a device lost. Tokens Polaris does not record the origin of are listed for the
+ * a device lost, at most once a day per member and organization, after the
+ * response has gone. Tokens Polaris does not record the origin of are listed for the
  * reporter to review, never revoked on a guess, and the organization secrets the
  * reporter can read are listed with where to rotate them, never rotated here.
  *
@@ -23,6 +24,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { after } from "next/server";
 import { createGate } from "@/lib/concurrency-gate";
 import { recordAudit } from "@/lib/audit-service";
 import { notify } from "@/lib/notifications/dispatch";
@@ -35,6 +37,9 @@ const ORG_LIMIT = 100;
 const LIST_LIMIT = 100;
 /** At most this many administrators are told per organization, the longest-standing first. */
 const ORG_ADMIN_LIMIT = 200;
+/** An organization told about a member's lost device is not told again by the same member for this long. */
+const ORG_NOTICE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const ORG_NOTICE_ACTION = "org.member.device-lost";
 /** How many organizations, and how many notices, are worked on at once. */
 const orgGate = createGate(4);
 const noticeGate = createGate(8);
@@ -191,12 +196,9 @@ async function organizationsOf(userId: string) {
     return [...orgs.values()].slice(0, ORG_LIMIT);
 }
 
-/** Tell one organization's owner and administrators. Whether anybody was told. */
-async function tellOrganization(
-    userId: string,
-    member: string,
-    org: { id: string; name: string; slug: string; ownerId: string }
-): Promise<boolean> {
+/** Record the notice in one organization's history and return who is to be told:
+ *  its owner and administrators, never the reporter. */
+async function audienceOf(userId: string, org: { id: string; ownerId: string }): Promise<string[]> {
     const admins = await prisma.organizationMember.findMany({
         where: { orgId: org.id, role: { in: ORG_ADMIN_ROLES }, userId: { not: userId } },
         select: { userId: true },
@@ -208,12 +210,20 @@ async function tellOrganization(
     told.delete(userId);
     await recordAudit({
         actorId: userId,
-        action: "org.member.device-lost",
+        action: ORG_NOTICE_ACTION,
         orgId: org.id,
         metadata: { notified: told.size }
     });
+    return [...told];
+}
+
+async function sendOrgNotices(
+    audience: readonly string[],
+    member: string,
+    org: { name: string; slug: string }
+): Promise<void> {
     await Promise.all(
-        [...told].map((admin) =>
+        audience.map((admin) =>
             noticeGate.run(async () => {
                 const t = await wordsFor(admin, "notices");
                 await notify({
@@ -226,18 +236,33 @@ async function tellOrganization(
             }).catch((caught: unknown) => console.error("polaris: an organization's lost-device notice could not be sent:", caught))
         )
     );
-    return told.size > 0;
+}
+
+/** The organizations among these the member already told about a lost device lately. */
+async function toldLately(userId: string, orgIds: readonly string[], now: Date): Promise<Set<string>> {
+    const rows = await prisma.auditLog.findMany({
+        where: {
+            actorId: userId,
+            action: ORG_NOTICE_ACTION,
+            orgId: { in: [...orgIds] },
+            at: { gte: new Date(now.getTime() - ORG_NOTICE_COOLDOWN_MS) }
+        },
+        select: { orgId: true },
+        take: ORG_LIMIT
+    });
+    return new Set(rows.flatMap((row) => (row.orgId ? [row.orgId] : [])));
 }
 
 /**
  * List the reporter's organization tokens and secrets and, with `tell`, tell
  * each organization's owner and administrators. A press that ended nothing on
  * the device (it was already signed out, or the same press made again) tells
- * nobody a second time.
+ * nobody a second time, and an organization told by this member within the
+ * cooldown is not told again. The notices go out after the response.
  */
 export async function reachOrganizations(
     userId: string,
-    { tell = true }: { tell?: boolean } = {}
+    { tell = true, now = new Date() }: { tell?: boolean; now?: Date } = {}
 ): Promise<OrganizationsReach> {
     const orgs = await organizationsOf(userId);
     if (orgs.length === 0) return { orgsNotified: 0, orgTokens: [], orgSecrets: [] };
@@ -246,17 +271,32 @@ export async function reachOrganizations(
 
     let orgsNotified = 0;
     if (tell) {
-        const reporter = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+        const [reporter, lately] = await Promise.all([
+            prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
+            toldLately(userId, orgIds, now)
+        ]);
         const member = reporter?.name || reporter?.email || "";
-        const told = await Promise.all(
-            orgs.map((org) =>
-                orgGate.run(() => tellOrganization(userId, member, org)).catch((caught: unknown) => {
-                    console.error("polaris: an organization could not be told about a lost device:", caught);
-                    return false;
-                })
-            )
+        const audiences = await Promise.all(
+            orgs
+                .filter((org) => !lately.has(org.id))
+                .map((org) =>
+                    orgGate
+                        .run(async () => ({ org, audience: await audienceOf(userId, org) }))
+                        .catch((caught: unknown) => {
+                            console.error("polaris: an organization could not be told about a lost device:", caught);
+                            return { org, audience: [] as string[] };
+                        })
+                )
         );
-        orgsNotified = told.filter(Boolean).length;
+        const told = audiences.filter((entry) => entry.audience.length > 0);
+        orgsNotified = told.length;
+        if (told.length > 0) {
+            after(() =>
+                Promise.all(told.map(({ org, audience }) => orgGate.run(() => sendOrgNotices(audience, member, org)))).catch(
+                    (caught: unknown) => console.error("polaris: a lost device's organization notices could not be sent:", caught)
+                )
+            );
+        }
     }
 
     const [tokens, projects] = await Promise.all([

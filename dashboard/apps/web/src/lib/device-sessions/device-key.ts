@@ -9,9 +9,10 @@
 
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { createHash, createHmac } from "node:crypto";
-import { BROWSER_MARK_COOKIE, readBrowserMark } from "@/lib/device-sessions/browser-mark";
+import { cookieTransport } from "@polaris/core/host-cookies";
+import { heldBrowserMark } from "@/lib/device-sessions/browser-mark";
 import { DEVICE_ID_HEADER, DEVICE_NAME_HEADER, readDeviceId, readDeviceName } from "@polaris/core";
 
 /** The per-account key for a claimed device id, or null when there is no
@@ -81,7 +82,8 @@ export function changedMarks(held: Partial<DeviceMarks>, presented: DeviceMarks)
  *  claimed id. Nulls for what it does not carry, and outside a request. */
 export async function requestDeviceMarks(deviceId: string | null): Promise<DeviceMarks> {
     try {
-        const browser = readBrowserMark((await cookies()).get(BROWSER_MARK_COOKIE)?.value);
+        const sent = await headers();
+        const browser = heldBrowserMark(sent.get("cookie"), cookieTransport(sent, loadEnv().POLARIS_SECURE_COOKIES));
         const machine = readDeviceId(deviceId);
         return {
             browserMark: browser ? deviceMark("browser", browser) : null,
