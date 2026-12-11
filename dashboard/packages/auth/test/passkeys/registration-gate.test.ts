@@ -134,6 +134,65 @@ describe("an instance that requires passkeys or security keys", () => {
         expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/generate-register-options"))).toBeNull();
     });
 
+    it("lets a session that spent a backup code register a new key while the others are lost", async () => {
+        requireKeys("everyone");
+        readyToRegister();
+        passkey.count.mockResolvedValue(2);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "password",
+            keyRecoveryAt: new Date(Date.now() - 60_000)
+        });
+        expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/generate-register-options"))).toBeNull();
+        const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/two-factor/disable"));
+        expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
+    });
+
+    it("closes that way again once the backup code's window has passed", async () => {
+        requireKeys("everyone");
+        readyToRegister();
+        passkey.count.mockResolvedValue(2);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "password",
+            keyRecoveryAt: new Date(Date.now() - 20 * 60_000)
+        });
+        const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/generate-register-options"));
+        expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
+    });
+
+    it("leaves a session approved by a key-signed device alone", async () => {
+        requireKeys("everyone");
+        readyToRegister();
+        passkey.count.mockResolvedValue(1);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "qr-code",
+            keyVouched: true
+        });
+        expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/revoke-sessions"))).toBeNull();
+    });
+
+    it("still holds a scanned-code session nobody with a key vouched for", async () => {
+        requireKeys("everyone");
+        passkey.count.mockResolvedValue(1);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "qr-code",
+            keyVouched: false
+        });
+        const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/revoke-sessions"));
+        expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
+    });
+
     it("covers only administrators when it is set to administrators", async () => {
         requireKeys("admins");
         sessionState.findUnique.mockResolvedValue({ approval: "approved", lockedAt: null, stepUp: null, signInMethod: "password" });

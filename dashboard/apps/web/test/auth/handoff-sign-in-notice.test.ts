@@ -184,3 +184,53 @@ describe("a session that is not provably a continuation", () => {
         );
     });
 });
+
+describe("a session let in by scanning or typing the sign-in code", () => {
+    const SCANNED = {
+        method: "qr-code",
+        secondFactor: null,
+        authorizedBy: { sessionId: "phone-1", device: "Safari on iOS" }
+    };
+
+    function written() {
+        return db.sessionState.updateMany.mock.calls[0]![0].data;
+    }
+
+    it("counts as a key sign-in when the approving session signed in with one", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue(SCANNED);
+        db.sessionState.findFirst.mockResolvedValue({ signInMethod: "passkey", keyVouched: false });
+        await guardSession(input);
+        expect(written()).toMatchObject({ signInMethod: "qr-code", keyVouched: true });
+    });
+
+    it("carries the vouch along a chain of approvals rooted in a key", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue(SCANNED);
+        db.sessionState.findFirst.mockResolvedValue({ signInMethod: "qr-code", keyVouched: true });
+        await guardSession(input);
+        expect(written().keyVouched).toBe(true);
+    });
+
+    it("does not count when the approving session signed in some other way", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue(SCANNED);
+        db.sessionState.findFirst.mockResolvedValue({ signInMethod: "password", keyVouched: false });
+        await guardSession(input);
+        expect(written().keyVouched).toBe(false);
+    });
+
+    it("does not count when the approving session is gone or another account's", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue(SCANNED);
+        db.sessionState.findFirst.mockResolvedValue(null);
+        await guardSession(input);
+        expect(written().keyVouched).toBe(false);
+        const asked = db.sessionState.findFirst.mock.calls.map(([query]) => query.where);
+        expect(asked).toContainEqual(
+            expect.objectContaining({ sessionId: "phone-1", userId: "user-1", approval: "approved" })
+        );
+    });
+
+    it("never vouches for a sign-in nobody approved", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue({ method: "password", secondFactor: null, authorizedBy: null });
+        await guardSession(input);
+        expect(written().keyVouched).toBe(false);
+    });
+});

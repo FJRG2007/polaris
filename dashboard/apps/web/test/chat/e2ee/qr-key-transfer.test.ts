@@ -112,6 +112,7 @@ vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
 vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: "ES" }) }));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example.com" }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true, retryAfterMs: 0 }) }));
+vi.mock("@/lib/instance-security", () => ({ owesPhishingResistantSignIn: async () => false }));
 vi.mock("@/lib/chat/spam-restriction", () => ({
     spamRestrictionFor: async () => null,
     restrictionHoursLeft: () => 0

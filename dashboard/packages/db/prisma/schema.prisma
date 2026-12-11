@@ -2256,6 +2256,15 @@ model SessionState {
     // become "nothing let this in" the moment that laptop goes.
     authorizedBySessionId String?  @db.Uuid
     authorizedByDevice    String?
+    // Whether the session that let this one in had itself signed in with a
+    // passkey or a security key (or was let in by one that had). Settled when
+    // this row is written, so an instance that requires a key accepts a device
+    // approved from a key-signed session even after that session signs out.
+    keyVouched            Boolean   @default(false)
+    // When a backup code was spent here because the account's key was not to
+    // hand. Opens one thing for a short while: registering a new key from this
+    // session. Cleared once that key is added.
+    keyRecoveryAt         DateTime?
     // When the account was told that this session's browser holds its end-to-end
     // key: by an alert on the bell, or by "It's mine" on the notice. Read when the
     // same session asks for the key again (its storage cleared, a rotation it

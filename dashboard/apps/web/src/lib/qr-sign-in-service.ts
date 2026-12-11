@@ -33,6 +33,7 @@ import { setOwnedCookie } from "@/lib/host-cookies";
 import { recordAudit } from "@/lib/audit-service";
 import { appBaseUrl } from "@/lib/domain-service";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { owesPhishingResistantSignIn } from "@/lib/instance-security";
 import { sessionDeviceLabels } from "@/lib/session-device";
 import { restrictionHoursLeft, spamRestrictionFor } from "@/lib/chat/spam-restriction";
 import { describeDevice, QR_SIGN_IN_PATH, type QrSignInDecision } from "@polaris/core";
@@ -395,6 +396,12 @@ export async function decideSignInCode(
             return { error: (await readerWords("api"))("refusals.qrSignIn.pinFirst") };
         }
         if (!(await verifyQuickPin(auth, userId, decision.pin))) return { error: (await readerWords("accountSecurity"))("known.wrongPin") };
+        // Under an instance that requires a key, what this approval lets in
+        // counts as a key sign-in (`keyVouchedBy` in session-guard), so it is only
+        // given by a session that meets the requirement itself.
+        if (await owesPhishingResistantSignIn(userId, bySessionId)) {
+            return { error: (await readerWords("api"))("refusals.qrSignIn.keyFirst") };
+        }
         // Linking a device is reaching further, so an account restricted for
         // spam waits (ledger row 24). Signing in on the device itself with the
         // password is untouched: nobody is locked out of their own account.

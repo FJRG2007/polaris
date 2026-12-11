@@ -13,6 +13,8 @@
  */
 
 import { prisma } from "@polaris/db";
+import { auth } from "@/lib/auth";
+import { advancedProtectionEnrolled, backupCodesRemaining, keyRecoveryOpen } from "@polaris/auth";
 import { redirect } from "next/navigation";
 import { resolveSession } from "@/lib/session";
 import { SecurityKeyView } from "./security-key-view";
@@ -28,14 +30,19 @@ export default async function SecurityKeyPage() {
     // Nothing owed is also how a finished sign-in leaves this page.
     if (!(await owesPhishingResistantSignIn(session.id, session.sessionId))) redirect("/");
 
-    const [keys, addresses] = await Promise.all([
+    const [keys, addresses, advanced, recovering] = await Promise.all([
         prisma.passkey.findMany({
             where: { userId: session.id },
             select: { credentialID: true, transports: true, name: true },
             orderBy: { createdAt: "asc" }
         }),
-        instanceAddresses().catch(() => [] as string[])
+        instanceAddresses().catch(() => [] as string[]),
+        advancedProtectionEnrolled(session.id),
+        keyRecoveryOpen(session.sessionId)
     ]);
+    // A backup code is the way back in only where it is accepted: not under
+    // advanced protection, and only for an account that has codes left.
+    const backupCodes = advanced ? 0 : ((await backupCodesRemaining(auth, session.id)) ?? 0);
     const published = addresses[0] ? new URL(addresses[0]).host : null;
     return (
         // Account > Security's words, for the refusals a registration can answer with.
@@ -49,6 +56,8 @@ export default async function SecurityKeyPage() {
                 }))}
                 names={keys.map((key) => key.name ?? "")}
                 published={published}
+                backupCodes={backupCodes}
+                recovering={recovering}
             />
         </Messages>
     );

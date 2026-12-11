@@ -33,9 +33,10 @@ import {
     advancedProtectionOwesKey,
     ADVANCED_PROTECTION_MIN_PASSKEYS,
     emailLinkSignInAllowed,
+    keyRecoveryOpen,
     passwordConfirmed,
     removePasskeyAboveFloor,
-    sessionOpenedWithPasskey
+    sessionMeetsKeyRequirement
 } from "./security.js";
 import { newDeviceWaitMessage, sessionDeviceStanding } from "./devices.js";
 import { deviceAuthorization, twoFactor } from "better-auth/plugins";
@@ -1249,7 +1250,7 @@ async function owesKeySignIn(userId: string, sessionId: string): Promise<boolean
     if (scope === "off") return false;
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } });
     if (!phishingResistantApplies(scope, user?.isAdmin === true)) return false;
-    return !(await sessionOpenedWithPasskey(sessionId));
+    return !(await sessionMeetsKeyRequirement(sessionId));
 }
 
 /**
@@ -1331,12 +1332,15 @@ export async function refuseProtectedEndpoint(
     // the security-key screen, and these doors are held the same, or a phished
     // password could remove the keys, disarm the second factor or end the real
     // sessions from behind the screen. The one thing such a session may do is
-    // register the account's first key, which is what that screen offers.
+    // register a key: the account's first, or a new one after a backup code
+    // was spent here because the others are lost - which is what that screen
+    // offers.
     if (await owesKeySignIn(session.user.id, session.session.id)) {
-        const firstKey =
+        const mayRegister =
             NEEDS_PASSWORD.has(endpoint) &&
-            (await prisma.passkey.count({ where: { userId: session.user.id } })) === 0;
-        if (!firstKey) {
+            ((await prisma.passkey.count({ where: { userId: session.user.id } })) === 0 ||
+                (await keyRecoveryOpen(session.session.id)));
+        if (!mayRegister) {
             return refused(
                 "This Polaris requires signing in with a passkey or security key. Sign in with one first.",
                 "KEY_SIGN_IN_REQUIRED"

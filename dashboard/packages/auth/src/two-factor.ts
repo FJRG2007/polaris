@@ -25,6 +25,10 @@ interface TwoFactorEndpoints {
     /** Server-only in better-auth: it has no route and no client method, so the
      *  decrypted codes can only ever be reached from trusted server code. */
     viewBackupCodes(input: { body: { userId: string } }): Promise<{ backupCodes?: string[] }>;
+    verifyBackupCode(input: {
+        body: { code: string; disableSession: boolean };
+        headers: Headers;
+    }): Promise<unknown>;
 }
 
 /**
@@ -76,6 +80,26 @@ export async function backupCodesRemaining(auth: Auth, userId: string): Promise<
         // Thrown for an account with no two-factor row, which is not a failure -
         // it is what "no codes" looks like from here.
         return null;
+    }
+}
+
+/**
+ * Spend one of the signed-in account's backup codes. better-auth strikes it off
+ * the stored set in one compare-and-set write, so a code is good once however
+ * many requests race for it; no new session is issued (`disableSession`). A
+ * session-bound check has no lockout of its own, so callers rate-limit it.
+ */
+export async function spendBackupCodeForSession(
+    auth: Auth,
+    headers: Headers,
+    code: string
+): Promise<boolean> {
+    const api = auth.api as unknown as TwoFactorEndpoints;
+    try {
+        await api.verifyBackupCode({ body: { code, disableSession: true }, headers });
+        return true;
+    } catch {
+        return false;
     }
 }
 

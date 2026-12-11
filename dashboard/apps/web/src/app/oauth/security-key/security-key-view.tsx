@@ -9,6 +9,11 @@
  * since the session was still opened with something a look-alike site can
  * collect. Cross-platform keys (YubiKey, SoloKey, Titan) and the device's own
  * passkeys are both offered: nothing here narrows the authenticator.
+ *
+ * Two other ways through. A device already signed in with a key can approve
+ * this one with the short sign-in code, which counts as a key sign-in. And a
+ * two-factor backup code, as a last resort, lets this session register a new
+ * key of its own - it never lets the session in by itself.
  */
 
 import { KeyRound } from "lucide-react";
@@ -21,7 +26,12 @@ import { rememberLocalPasskey } from "@/lib/local-passkeys";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PASSKEY_NAME_MAX, passkeyRelyingPartyId } from "@polaris/core";
 import { passkeyProblem } from "@/app/(app)/account/security/known-sentences";
-import { confirmPasswordForKeyAction, noteKeyAddedAction } from "./actions";
+import { QrSignInPanel } from "../login/qr-panel";
+import {
+    confirmPasswordForKeyAction,
+    noteKeyAddedAction,
+    spendBackupCodeForKeyAction
+} from "./actions";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { gatePasswordToSend } from "@/lib/password-proof-client";
 import { signInWithPasskeys, type PasskeyDescriptor } from "@/lib/passkey-sign-in";
@@ -32,7 +42,9 @@ export function SecurityKeyView({
     name,
     keys,
     names,
-    published
+    published,
+    backupCodes,
+    recovering
 }: {
     account: string;
     name: string;
@@ -40,6 +52,10 @@ export function SecurityKeyView({
     names: string[];
     /** The host this Polaris is published at, where a passkey made in a browser answers. */
     published: string | null;
+    /** Backup codes the account has left; 0 when none can be used here. */
+    backupCodes: number;
+    /** A backup code was spent on this session and the way to a new key is open. */
+    recovering: boolean;
 }) {
     const t = useTranslations("auth");
     const ts = useTranslations("accountSecurity");
@@ -52,6 +68,9 @@ export function SecurityKeyView({
     const [error, setError] = useState<string | null>(null);
     const [added, setAdded] = useState(false);
     const [inApp, setInApp] = useState(false);
+    const [other, setOther] = useState<"device" | "backup" | null>(null);
+    const [recovery, setRecovery] = useState(recovering);
+    const [backupCode, setBackupCode] = useState("");
 
     useEffect(() => {
         setInApp(typeof desktopBridge()?.signInInBrowser === "function");
@@ -114,6 +133,24 @@ export function SecurityKeyView({
         setAdded(true);
     }
 
+    async function spendBackupCode(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!backupCode.trim()) return;
+        setBusy(true);
+        setError(null);
+        const result = await spendBackupCodeForKeyAction(backupCode).catch(() => ({
+            error: t("securityKey.backup.failed")
+        }));
+        setBusy(false);
+        if (result.error) {
+            setError(result.error);
+            return;
+        }
+        setBackupCode("");
+        setOther(null);
+        setRecovery(true);
+    }
+
     async function onSignOut() {
         setError(null);
         const refused = await signOut();
@@ -121,6 +158,8 @@ export function SecurityKeyView({
     }
 
     const hasKey = allow.length > 0;
+    // After a backup code, this session registers its own key before anything else.
+    const registering = !hasKey || (recovery && !added);
 
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
@@ -136,7 +175,7 @@ export function SecurityKeyView({
                     <DesktopBrowserSignIn primary />
                     {supported === false ? (
                         <p className="text-sm text-danger">{t("securityKey.unsupported")}</p>
-                    ) : hasKey ? (
+                    ) : !registering ? (
                         <>
                             {added ? (
                                 <p className="text-sm text-success">{t("securityKey.added")}</p>
@@ -158,7 +197,9 @@ export function SecurityKeyView({
                             onSubmit={(event) => void register(event)}
                             className="flex flex-col gap-3"
                         >
-                            <p className="text-sm">{t("securityKey.none")}</p>
+                            <p className="text-sm">
+                                {hasKey ? t("securityKey.backup.register") : t("securityKey.none")}
+                            </p>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("securityKey.name")}
                                 <Input
@@ -194,6 +235,70 @@ export function SecurityKeyView({
                             </Button>
                         </form>
                     )}
+                    {supported !== null && !registering ? (
+                        <div className="flex flex-col gap-3 border-t border-border pt-3">
+                            {other === "device" ? (
+                                <QrSignInPanel
+                                    stacked
+                                    title={t("securityKey.device.title")}
+                                    hint={t("securityKey.device.hint")}
+                                />
+                            ) : other === "backup" ? (
+                                <form
+                                    onSubmit={(event) => void spendBackupCode(event)}
+                                    className="flex flex-col gap-3"
+                                >
+                                    <p className="text-sm">{t("securityKey.backup.intro")}</p>
+                                    <label className="flex flex-col gap-1 text-sm">
+                                        {t("securityKey.backup.label")}
+                                        <Input
+                                            value={backupCode}
+                                            maxLength={64}
+                                            autoComplete="one-time-code"
+                                            autoCapitalize="none"
+                                            spellCheck={false}
+                                            className="font-mono"
+                                            onChange={(event) => setBackupCode(event.target.value)}
+                                        />
+                                    </label>
+                                    <Button
+                                        type="submit"
+                                        variant="secondary"
+                                        disabled={busy}
+                                        aria-disabled={!backupCode.trim()}
+                                    >
+                                        {busy ? t("securityKey.backup.checking") : t("securityKey.backup.submit")}
+                                    </Button>
+                                </form>
+                            ) : null}
+                            <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
+                                {other !== "device" ? (
+                                    <button
+                                        type="button"
+                                        className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                                        onClick={() => {
+                                            setError(null);
+                                            setOther("device");
+                                        }}
+                                    >
+                                        {t("securityKey.device.open")}
+                                    </button>
+                                ) : null}
+                                {supported && backupCodes > 0 && other !== "backup" ? (
+                                    <button
+                                        type="button"
+                                        className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                                        onClick={() => {
+                                            setError(null);
+                                            setOther("backup");
+                                        }}
+                                    >
+                                        {t("securityKey.backup.open")}
+                                    </button>
+                                ) : null}
+                            </div>
+                        </div>
+                    ) : null}
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
                     <button
                         type="button"
