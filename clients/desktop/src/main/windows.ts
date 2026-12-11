@@ -26,6 +26,7 @@ import { createPresenter, launchedByInstaller } from "./window-front";
 import { hideFromSharing } from "./screen-share";
 import { CHANNELS, SEASON_ARGUMENT, TEXT_SIZE_ARGUMENT, VERSION_ARGUMENT } from "@/shared/bridge";
 import { defaultTitleBarColors, foreignPageCss, overlayHeight } from "@/shared/title-bar";
+import { isSoftwareCompositing, SOFTWARE_COMPOSITING_ARGUMENT } from "@/shared/compositing";
 import { openExternal } from "./open-external";
 import { isServerUrl, mainFrameStep, needsForeignTitleBar, openVerdict, popupChrome } from "./navigation";
 import {
@@ -93,9 +94,19 @@ function localPreferences(): WebPreferences {
     return preferences("local.js", { additionalArguments: [`${TEXT_SIZE_ARGUMENT}${textSize()}`, ...extra] });
 }
 
+/** Whether this run draws its windows without the graphics card (`shared/compositing.ts`). */
+function softwareCompositing(): boolean {
+    try {
+        return isSoftwareCompositing(app.getGPUFeatureStatus());
+    } catch {
+        return false;
+    }
+}
+
 function polarisPreferences(): WebPreferences {
+    const extra = softwareCompositing() ? [SOFTWARE_COMPOSITING_ARGUMENT] : [];
     // A call keeps running behind a full-screen game, which is when a window is hidden.
-    return preferences("app.js", { backgroundThrottling: false, additionalArguments: [`${VERSION_ARGUMENT}${app.getVersion()}`] });
+    return preferences("app.js", { backgroundThrottling: false, additionalArguments: [`${VERSION_ARGUMENT}${app.getVersion()}`, ...extra] });
 }
 
 /** A page window's: no preload, so no bridge of any kind. */

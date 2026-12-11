@@ -22,6 +22,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { win32 } from "node:path";
 import * as icons from "./launcher-icons";
+import { processQueue } from "./process-queue";
 import { canonicalGameName, isGenericGameName } from "@polaris/core/generic-game-names";
 
 /** Every path here is a Windows path from a store or the registry, whatever machine runs the code. */
@@ -67,6 +68,9 @@ const DRIVES = "CDEFGHIJKLMNOPQRSTUVWXYZ";
 /** The longest a registry or PowerShell read may take, and how much it may print. */
 const COMMAND_MS = 15_000;
 const COMMAND_BYTES = 4 * 1024 * 1024;
+/** Programs a listing runs at once (`process-queue.ts`). */
+const COMMANDS_AT_ONCE = 2;
+const commands = processQueue(COMMANDS_AT_ONCE);
 
 const ID = /^[A-Za-z0-9._-]{1,200}$/;
 const AUMID = /^[A-Za-z0-9._-]{1,200}![A-Za-z0-9._-]{1,200}$/;
@@ -188,7 +192,7 @@ function inside(root: string, relative: string): string | null {
 
 /** A program's output, or null when it failed, timed out or said too much. */
 function run(file: string, args: readonly string[]): Promise<string | null> {
-    return new Promise((resolve) => {
+    return commands(() => new Promise<string | null>((resolve) => {
         try {
             execFile(file, args, { timeout: COMMAND_MS, maxBuffer: COMMAND_BYTES, windowsHide: true, encoding: "utf8" }, (error, stdout) =>
                 resolve(error ? null : stdout)
@@ -196,7 +200,7 @@ function run(file: string, args: readonly string[]): Promise<string | null> {
         } catch {
             resolve(null);
         }
-    });
+    }));
 }
 
 /** One key of `reg query` output: its full path and its values by lower-cased name. */
