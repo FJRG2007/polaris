@@ -301,6 +301,13 @@ focus by itself: `listenForTitles`/`TitleTooltips`
 the element, and draws Polaris's own box instead - the browser's grey one is
 unstyled in Electron and does not match the theme anywhere.
 
+- **A moved title only shows when it adds something.** `needsTooltip` (same
+  file) compares it against the element's own rendered text and, when they
+  match, shows the box only once that text is actually cut off - in the
+  element, in one of its boxes, or in a wrapper that holds nothing else -
+  measured fresh on every hover or focus so a resize is taken into account.
+  A title that says more than the visible text, or names an icon with no
+  visible text of its own, always shows.
 - **Nothing shares this across apps**, because the apps that need it do not
   share a root layout: the web app's `app/layout.tsx`, the public site's
   `SiteShell`, each of the extension's four entrypoints (styled from

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     adoptTitle,
     listenForTitles,
+    needsTooltip,
     placeTooltip,
     titledFrom,
     TITLE_ATTRIBUTE,
@@ -174,5 +175,54 @@ describe("title tooltips", () => {
         a.removeAttribute("title");
         await Promise.resolve();
         expect(a.getAttribute("aria-label")).toBe("Save");
+    });
+
+    it("shows a title that repeats visible text only while that text is cut off", () => {
+        document.body.innerHTML = `<span id="name" class="truncate" title="Quarterly report">Quarterly report</span><button id="icon" title="Delete"><svg></svg></button><button id="more" title="Removes it for good">Delete</button><p id="clamp"><span id="inner" title="Long note">Long note</span></p>`;
+        const name = document.getElementById("name")!;
+        const width = (element: Element, scroll: number, client: number) => {
+            Object.defineProperty(element, "scrollWidth", { configurable: true, value: scroll });
+            Object.defineProperty(element, "clientWidth", { configurable: true, value: client });
+        };
+        // Fits: nothing to add.
+        width(name, 120, 120);
+        expect(needsTooltip(name, "Quarterly report")).toBe(false);
+        // An icon's name and a title that says more always show.
+        expect(needsTooltip(document.getElementById("icon")!, "Delete")).toBe(true);
+        expect(needsTooltip(document.getElementById("more")!, "Removes it for good")).toBe(true);
+        // A wrapper that holds only this text and clips it counts.
+        const inner = document.getElementById("inner")!;
+        expect(needsTooltip(inner, "Long note")).toBe(false);
+        width(document.getElementById("clamp")!, 300, 80);
+        expect(needsTooltip(inner, "Long note")).toBe(true);
+
+        stop = listenForTitles(document);
+        const hover = () => {
+            name.dispatchEvent(new Event("pointerover", { bubbles: true }));
+            vi.advanceTimersByTime(TITLE_DELAY_MS);
+            const tip = document.querySelector<HTMLElement>('[role="tooltip"]');
+            const shown = tip && !tip.hidden ? tip.textContent : null;
+            name.dispatchEvent(new Event("pointerout", { bubbles: true }));
+            return shown;
+        };
+        expect(hover()).toBeNull();
+        // Made narrower (a resize): measured again on the next hover.
+        width(name, 120, 60);
+        expect(hover()).toBe("Quarterly report");
+        width(name, 120, 120);
+        expect(hover()).toBeNull();
+        // The text stays reachable for a screen reader either way.
+        expect(name.textContent).toBe("Quarterly report");
+    });
+
+    it("shows an icon's title when its label is hidden at this width", () => {
+        document.body.innerHTML = `<button id="fields" title="Fields"><svg></svg><span class="hidden sm:inline">Fields</span></button>`;
+        const button = document.getElementById("fields")!;
+        const drawn = (text: string) =>
+            Object.defineProperty(button, "innerText", { configurable: true, value: text });
+        drawn("");
+        expect(needsTooltip(button, "Fields")).toBe(true);
+        drawn("Fields");
+        expect(needsTooltip(button, "Fields")).toBe(false);
     });
 });
