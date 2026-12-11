@@ -651,7 +651,7 @@ async function syncAccount(
         // The same devices another of this house's connections holds: moved onto
         // this one, or left with the other while it still works.
         const held = await handover.claimTwins(installedAppId, accountId, listed, refused !== null);
-        await markReturned(installedAppId, accountId, view.connection, listed);
+        await markReturned(installedAppId, accountId, view.connection, listed, refused !== null);
         const vendor = view.brand.toLowerCase();
         // What each litter box said last time, so what has just started needing
         // somebody (a full bin, a fault) is told once rather than every minute.
@@ -759,10 +759,11 @@ async function markReturned(
     installedAppId: string,
     accountId: string,
     connection: string,
-    listed: readonly string[]
+    listed: readonly string[],
+    refused: boolean
 ): Promise<void> {
     if (listed.length === 0) return;
-    const sharing = handover.connectionsSharingIds(connection);
+    const sharing = refused ? [] : handover.connectionsSharingIds(connection);
     const back = await prisma.placeDevice.findMany({
         where: {
             installedAppId,
