@@ -17,6 +17,7 @@ import { Archive, ArchiveRestore, CalendarClock, LayoutGrid, ListFilter, Message
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { RelativeTime } from "@/components/relative-time";
+import { CodeScreenHeader } from "@/components/polar/session-lifecycle/code-screen-header";
 import { TagEditor } from "@/components/polar/session-lifecycle/tag-editor";
 import { SendToSessionDialog } from "@/components/polar/session-lifecycle/send-dialog";
 import { useSessionTagList } from "@/components/polar/session-lifecycle/use-session-tags";
@@ -157,28 +158,20 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
 
     return (
         <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
-            <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                    <ListFilter className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <h1 className="truncate text-[1.0625rem] font-semibold leading-tight tracking-tight">
-                        {t("sessionLifecycle.sessions.title")}
-                    </h1>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-1">
-                    <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
-                        <Link href="/polar/board" prefetch={false}>
-                            <LayoutGrid className="size-4" aria-hidden />
-                            {t("history.openBoard")}
-                        </Link>
-                    </ui.Button>
-                    <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
-                        <Link href="/polar/scheduled" prefetch={false}>
-                            <CalendarClock className="size-4" aria-hidden />
-                            {t("sessionLifecycle.scheduled.short")}
-                        </Link>
-                    </ui.Button>
-                </div>
-            </header>
+            <CodeScreenHeader icon={<ListFilter />} title={t("sessionLifecycle.sessions.title")}>
+                <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
+                    <Link href="/polar/board" prefetch={false}>
+                        <LayoutGrid className="size-4" aria-hidden />
+                        {t("history.openBoard")}
+                    </Link>
+                </ui.Button>
+                <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
+                    <Link href="/polar/scheduled" prefetch={false}>
+                        <CalendarClock className="size-4" aria-hidden />
+                        {t("sessionLifecycle.scheduled.short")}
+                    </Link>
+                </ui.Button>
+            </CodeScreenHeader>
 
             <div className="flex min-w-0 flex-col gap-2">
                 <ui.SegmentedControl<SessionListView>
@@ -191,13 +184,14 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
                     aria-label={t("sessionLifecycle.sessions.viewLabel")}
                     className="self-start"
                 />
-                <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_minmax(0,12rem)] [@media(pointer:coarse)]:[&_button]:min-h-11">
+                <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_minmax(0,12rem)] [@media(pointer:coarse)]:[&_button]:min-h-11">
                     <ui.Input
                         value={typed}
                         onChange={(event) => setTyped(event.target.value)}
                         placeholder={t("sessionLifecycle.sessions.search")}
                         aria-label={t("sessionLifecycle.sessions.search")}
                         maxLength={100}
+                        className="col-span-2 sm:col-span-1"
                     />
                     <ui.Select
                         value={filters.status}
@@ -266,205 +260,205 @@ export function SessionsScreen({ canManage, initialView = "active" }: { canManag
                                     className="truncate text-[0.875rem] font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     title={row.title}
                                 >
-                                    {row.title}
-                                </Link>
-                                <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                                    <ui.Badge variant={rowTone(row)}>
-                                        {row.failed ? t("sessionLifecycle.status.failed") : row.stateLabel}
-                                    </ui.Badge>
-                                    {row.repo ? (
-                                        <span className="max-w-[14rem] truncate" title={row.repo}>
-                                            {row.repo}
-                                        </span>
-                                    ) : null}
-                                    <RelativeTime iso={row.createdAt} />
-                                    {row.tags.map((tag) => (
-                                        <button
-                                            key={tag}
-                                            type="button"
-                                            onClick={() => setFilters((current) => ({ ...current, tag }))}
-                                            className="max-w-[10rem] truncate rounded border border-border px-1 text-[0.6875rem] hover:text-foreground"
-                                            title={t("sessionLifecycle.tags.filterBy", { tag })}
-                                        >
-                                            {tag}
-                                        </button>
-                                    ))}
-                                </div>
+                                {row.title}
+                            </Link>
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                <ui.Badge variant={rowTone(row)}>
+                                    {row.failed ? t("sessionLifecycle.status.failed") : row.stateLabel}
+                                </ui.Badge>
+                                {row.repo ? (
+                                    <span className="max-w-[14rem] truncate" title={row.repo}>
+                                        {row.repo}
+                                    </span>
+                                ) : null}
+                                <RelativeTime iso={row.createdAt} />
+                                {row.tags.map((tag) => (
+                                    <button
+                                        key={tag}
+                                        type="button"
+                                        onClick={() => setFilters((current) => ({ ...current, tag }))}
+                                        className="max-w-[10rem] truncate rounded border border-border px-1 text-[0.6875rem] hover:text-foreground"
+                                        title={t("sessionLifecycle.tags.filterBy", { tag })}
+                                    >
+                                        {tag}
+                                    </button>
+                                ))}
                             </div>
-                            {canManage ? (
-                                <div className="flex shrink-0 items-center gap-1">
+                        </div>
+                        {canManage ? (
+                            <div className="-ms-1.5 flex shrink-0 items-center gap-1 sm:ms-0">
+                                <ui.Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className="[@media(pointer:coarse)]:size-11"
+                                    onClick={() => setTagging(row)}
+                                    aria-label={t("sessionLifecycle.tags.edit")}
+                                    title={t("sessionLifecycle.tags.edit")}
+                                >
+                                    <Tags className="size-4" aria-hidden />
+                                </ui.Button>
+                                <ui.Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className="[@media(pointer:coarse)]:size-11"
+                                    onClick={() => setSending(row)}
+                                    aria-label={t("sessionLifecycle.send.title")}
+                                    title={t("sessionLifecycle.send.title")}
+                                >
+                                    <MessageSquare className="size-4" aria-hidden />
+                                </ui.Button>
+                                {row.archived ? (
                                     <ui.Button
                                         variant="ghost"
                                         size="icon-sm"
                                         className="[@media(pointer:coarse)]:size-11"
-                                        onClick={() => setTagging(row)}
-                                        aria-label={t("sessionLifecycle.tags.edit")}
-                                        title={t("sessionLifecycle.tags.edit")}
+                                        onClick={() => void archive(row, false)}
+                                        aria-label={t("sessionLifecycle.archive.unarchive")}
+                                        title={t("sessionLifecycle.archive.unarchive")}
                                     >
-                                        <Tags className="size-4" aria-hidden />
+                                        <ArchiveRestore className="size-4" aria-hidden />
                                     </ui.Button>
+                                ) : (
                                     <ui.Button
                                         variant="ghost"
                                         size="icon-sm"
                                         className="[@media(pointer:coarse)]:size-11"
-                                        onClick={() => setSending(row)}
-                                        aria-label={t("sessionLifecycle.send.title")}
-                                        title={t("sessionLifecycle.send.title")}
+                                        onClick={() => void archive(row, true)}
+                                        disabled={row.live}
+                                        aria-label={row.live ? t("sessionLifecycle.archive.live") : t("sessionLifecycle.archive.archive")}
+                                        title={row.live ? t("sessionLifecycle.archive.live") : t("sessionLifecycle.archive.archive")}
                                     >
-                                        <MessageSquare className="size-4" aria-hidden />
+                                        <Archive className="size-4" aria-hidden />
                                     </ui.Button>
-                                    {row.archived ? (
-                                        <ui.Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            className="[@media(pointer:coarse)]:size-11"
-                                            onClick={() => void archive(row, false)}
-                                            aria-label={t("sessionLifecycle.archive.unarchive")}
-                                            title={t("sessionLifecycle.archive.unarchive")}
-                                        >
-                                            <ArchiveRestore className="size-4" aria-hidden />
-                                        </ui.Button>
-                                    ) : (
-                                        <ui.Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            className="[@media(pointer:coarse)]:size-11"
-                                            onClick={() => void archive(row, true)}
-                                            disabled={row.live}
-                                            aria-label={row.live ? t("sessionLifecycle.archive.live") : t("sessionLifecycle.archive.archive")}
-                                            title={row.live ? t("sessionLifecycle.archive.live") : t("sessionLifecycle.archive.archive")}
-                                        >
-                                            <Archive className="size-4" aria-hidden />
-                                        </ui.Button>
-                                    )}
-                                </div>
-                            ) : null}
-                        </li>
-                    ))}
-                </ul>
-            )}
-            {next ? (
-                <ui.Button variant="ghost" size="sm" className="self-center" disabled={loadingMore} onClick={() => void loadMore()}>
-                    {t("history.more")}
-                </ui.Button>
-            ) : null}
+                                )}
+                            </div>
+                        ) : null}
+                    </li>
+                ))}
+            </ul>
+        )}
+        {next ? (
+            <ui.Button variant="ghost" size="sm" className="self-center" disabled={loadingMore} onClick={() => void loadMore()}>
+                {t("history.more")}
+            </ui.Button>
+        ) : null}
 
-            {tagging ? (
-                <ui.Dialog open onOpenChange={(open) => (open ? undefined : setTagging(null))}>
-                    <ui.DialogContent className="sm:max-w-md">
-                        <ui.DialogHeader>
-                            <ui.DialogTitle>{t("sessionLifecycle.tags.edit")}</ui.DialogTitle>
-                            <ui.DialogDescription className="truncate" title={tagging.title}>
-                                {tagging.title}
-                            </ui.DialogDescription>
-                        </ui.DialogHeader>
-                        <TagEditor
-                            sessionId={tagging.id}
-                            tags={tagging.tags}
-                            onChange={(next) => {
-                                setTagging({ ...tagging, tags: next });
-                                setRows((current) => current?.map((row) => (row.id === tagging.id ? { ...row, tags: next } : row)) ?? current);
-                                reloadTags();
-                            }}
-                        />
-                    </ui.DialogContent>
-                </ui.Dialog>
-            ) : null}
-            {sending ? (
-                <SendToSessionDialog open onOpenChange={(open) => (open ? undefined : setSending(null))} from={null} to={sending.id} />
-            ) : null}
-            {renaming ? (
-                <RenameTagDialog
-                    tag={renaming}
-                    onClose={() => setRenaming(null)}
-                    onRenamed={(to) => {
-                        setRenaming(null);
-                        reloadTags();
-                        setFilters((current) => ({ ...current, tag: to }));
-                    }}
-                />
-            ) : null}
-            {deletingTag ? (
-                <ui.ConfirmDeleteDialog
-                    open
-                    onOpenChange={(open) => (open ? undefined : setDeletingTag(null))}
-                    name={deletingTag}
-                    requireTyping={false}
-                    kind={t("sessionLifecycle.tags.kind")}
-                    title={t("sessionLifecycle.tags.deleteTitle")}
-                    question={t("sessionLifecycle.tags.deleteQuestion", { tag: deletingTag })}
-                    confirmLabel={t("sessionLifecycle.tags.deleteConfirm")}
-                    onConfirm={async () => {
-                        const tag = deletingTag;
-                        setDeletingTag(null);
-                        try {
-                            await postLifecycle("/api/polar/code/tags", { action: "delete", tag });
+        {tagging ? (
+            <ui.Dialog open onOpenChange={(open) => (open ? undefined : setTagging(null))}>
+                <ui.DialogContent className="sm:max-w-md">
+                    <ui.DialogHeader>
+                        <ui.DialogTitle>{t("sessionLifecycle.tags.edit")}</ui.DialogTitle>
+                        <ui.DialogDescription className="truncate" title={tagging.title}>
+                            {tagging.title}
+                        </ui.DialogDescription>
+                    </ui.DialogHeader>
+                    <TagEditor
+                        sessionId={tagging.id}
+                        tags={tagging.tags}
+                        onChange={(next) => {
+                            setTagging({ ...tagging, tags: next });
+                            setRows((current) => current?.map((row) => (row.id === tagging.id ? { ...row, tags: next } : row)) ?? current);
                             reloadTags();
-                            setFilters((current) => ({ ...current, tag: null }));
-                        } catch {
-                            toast.show({ title: t("sessionLifecycle.errors.failed") });
-                        }
-                    }}
-                />
-            ) : null}
-        </div>
-    );
+                        }}
+                    />
+                </ui.DialogContent>
+            </ui.Dialog>
+        ) : null}
+        {sending ? (
+            <SendToSessionDialog open onOpenChange={(open) => (open ? undefined : setSending(null))} from={null} to={sending.id} />
+        ) : null}
+        {renaming ? (
+            <RenameTagDialog
+                tag={renaming}
+                onClose={() => setRenaming(null)}
+                onRenamed={(to) => {
+                    setRenaming(null);
+                    reloadTags();
+                    setFilters((current) => ({ ...current, tag: to }));
+                }}
+            />
+        ) : null}
+        {deletingTag ? (
+            <ui.ConfirmDeleteDialog
+                open
+                onOpenChange={(open) => (open ? undefined : setDeletingTag(null))}
+                name={deletingTag}
+                requireTyping={false}
+                kind={t("sessionLifecycle.tags.kind")}
+                title={t("sessionLifecycle.tags.deleteTitle")}
+                question={t("sessionLifecycle.tags.deleteQuestion", { tag: deletingTag })}
+                confirmLabel={t("sessionLifecycle.tags.deleteConfirm")}
+                onConfirm={async () => {
+                    const tag = deletingTag;
+                    setDeletingTag(null);
+                    try {
+                        await postLifecycle("/api/polar/code/tags", { action: "delete", tag });
+                        reloadTags();
+                        setFilters((current) => ({ ...current, tag: null }));
+                    } catch {
+                        toast.show({ title: t("sessionLifecycle.errors.failed") });
+                    }
+                }}
+            />
+        ) : null}
+    </div>
+);
 }
 
 function RenameTagDialog({ tag, onClose, onRenamed }: { tag: string; onClose: () => void; onRenamed: (to: string) => void }) {
-    const t = useTranslations("polar");
-    const [to, setTo] = useState(tag);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const parsed = sessionTagSchema.safeParse(to);
-    const save = async () => {
-        if (!parsed.success) {
-            setError(t("sessionLifecycle.errors.tagInvalid"));
-            return;
-        }
-        setBusy(true);
-        try {
-            const answer = await postLifecycle<{ changed?: number; error?: string }>("/api/polar/code/tags", {
-                action: "rename",
-                from: tag,
-                to: parsed.data
-            });
-            if (answer.error) setError(answer.error);
-            else onRenamed(parsed.data);
-        } catch {
-            setError(t("sessionLifecycle.errors.failed"));
-        } finally {
-            setBusy(false);
-        }
-    };
-    return (
-        <ui.Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-            <ui.DialogContent className="sm:max-w-md">
-                <ui.DialogHeader>
-                    <ui.DialogTitle>{t("sessionLifecycle.tags.renameTitle")}</ui.DialogTitle>
-                    <ui.DialogDescription>{t("sessionLifecycle.tags.renameHint", { tag })}</ui.DialogDescription>
-                </ui.DialogHeader>
-                <ui.Input
-                    value={to}
-                    onChange={(event) => setTo(event.target.value)}
-                    aria-label={t("sessionLifecycle.tags.newName")}
-                    maxLength={64}
-                    disabled={busy}
-                />
-                {error ? (
-                    <p role="alert" className="text-xs text-danger-ink">
-                        {error}
-                    </p>
-                ) : null}
-                <ui.DialogFooter>
-                    <ui.Button variant="ghost" onClick={onClose} disabled={busy}>
-                        {t("sessionLifecycle.cancel")}
-                    </ui.Button>
-                    <ui.Button onClick={() => void save()} disabled={busy || !parsed.success}>
-                        {t("sessionLifecycle.tags.rename")}
-                    </ui.Button>
-                </ui.DialogFooter>
-            </ui.DialogContent>
-        </ui.Dialog>
-    );
+const t = useTranslations("polar");
+const [to, setTo] = useState(tag);
+const [busy, setBusy] = useState(false);
+const [error, setError] = useState<string | null>(null);
+const parsed = sessionTagSchema.safeParse(to);
+const save = async () => {
+    if (!parsed.success) {
+        setError(t("sessionLifecycle.errors.tagInvalid"));
+        return;
+    }
+    setBusy(true);
+    try {
+        const answer = await postLifecycle<{ changed?: number; error?: string }>("/api/polar/code/tags", {
+            action: "rename",
+            from: tag,
+            to: parsed.data
+        });
+        if (answer.error) setError(answer.error);
+        else onRenamed(parsed.data);
+    } catch {
+        setError(t("sessionLifecycle.errors.failed"));
+    } finally {
+        setBusy(false);
+    }
+};
+return (
+    <ui.Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+        <ui.DialogContent className="sm:max-w-md">
+            <ui.DialogHeader>
+                <ui.DialogTitle>{t("sessionLifecycle.tags.renameTitle")}</ui.DialogTitle>
+                <ui.DialogDescription>{t("sessionLifecycle.tags.renameHint", { tag })}</ui.DialogDescription>
+            </ui.DialogHeader>
+            <ui.Input
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+                aria-label={t("sessionLifecycle.tags.newName")}
+                maxLength={64}
+                disabled={busy}
+            />
+            {error ? (
+                <p role="alert" className="text-xs text-danger-ink">
+                    {error}
+                </p>
+            ) : null}
+            <ui.DialogFooter>
+                <ui.Button variant="ghost" onClick={onClose} disabled={busy}>
+                    {t("sessionLifecycle.cancel")}
+                </ui.Button>
+                <ui.Button onClick={() => void save()} disabled={busy || !parsed.success}>
+                    {t("sessionLifecycle.tags.rename")}
+                </ui.Button>
+            </ui.DialogFooter>
+        </ui.DialogContent>
+    </ui.Dialog>
+);
 }

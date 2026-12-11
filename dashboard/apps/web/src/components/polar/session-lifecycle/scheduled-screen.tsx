@@ -11,7 +11,7 @@
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { AGENT_CLIS } from "@polaris/core";
-import { CalendarClock, History, ListFilter, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, History, LayoutGrid, ListFilter, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useDisplayFormat } from "@/components/display-format";
@@ -19,6 +19,7 @@ import { relativeTime } from "@/lib/relative-time";
 import { PagedPicker } from "@/components/paged-picker";
 import { boardOptionsAction } from "@/app/(app)/polar/board/actions";
 import { CronScheduleField, browserTimeZone } from "@/components/cron-schedule-field";
+import { CodeScreenHeader } from "@/components/polar/session-lifecycle/code-screen-header";
 import { SessionPicker } from "@/components/polar/session-lifecycle/session-picker";
 import { postLifecycle, readLifecycle } from "@/components/polar/session-lifecycle/lifecycle-client";
 import {
@@ -178,32 +179,30 @@ export function ScheduledScreen() {
               : t("sessionLifecycle.scheduled.newWorkspace", { agent: agentLabel(row.cli) });
 
     return (
-        <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-4">
-            <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                    <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <h1 className="truncate text-[1.0625rem] font-semibold leading-tight tracking-tight">
-                        {t("sessionLifecycle.scheduled.title")}
-                    </h1>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                    <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
-                        <Link href="/polar/sessions" prefetch={false}>
-                            <ListFilter className="size-4" aria-hidden />
-                            {t("sessionLifecycle.sessions.short")}
-                        </Link>
-                    </ui.Button>
-                    <ui.Button
-                        size="sm"
-                        className="[@media(pointer:coarse)]:h-11"
-                        onClick={() => setDraft(blankDraft(agents[0]?.id ?? "claude"))}
-                        disabled={rows === null}
-                    >
-                        <Plus className="size-4" aria-hidden />
-                        {t("sessionLifecycle.scheduled.new")}
-                    </ui.Button>
-                </div>
-            </header>
+        <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
+            <CodeScreenHeader icon={<CalendarClock />} title={t("sessionLifecycle.scheduled.title")}>
+                <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
+                    <Link href="/polar/sessions" prefetch={false}>
+                        <ListFilter className="size-4" aria-hidden />
+                        {t("sessionLifecycle.sessions.short")}
+                    </Link>
+                </ui.Button>
+                <ui.Button asChild variant="ghost" size="sm" className="[@media(pointer:coarse)]:h-11">
+                    <Link href="/polar/board" prefetch={false}>
+                        <LayoutGrid className="size-4" aria-hidden />
+                        {t("history.openBoard")}
+                    </Link>
+                </ui.Button>
+                <ui.Button
+                    size="sm"
+                    className="[@media(pointer:coarse)]:h-11"
+                    onClick={() => setDraft(blankDraft(agents[0]?.id ?? "claude"))}
+                    disabled={rows === null}
+                >
+                    <Plus className="size-4" aria-hidden />
+                    {t("sessionLifecycle.scheduled.new")}
+                </ui.Button>
+            </CodeScreenHeader>
             <p className="text-[0.8125rem] text-muted-foreground">{t("sessionLifecycle.scheduled.intro")}</p>
 
             {failed && rows === null ? (
