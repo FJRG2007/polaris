@@ -508,6 +508,27 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "account.session.sharedDevice",
+        group: "security",
+        label: "A device you share was reported lost",
+        description: "Someone else signed in on a device you also use reported it lost, and you were signed out there.",
+        // The account did nothing, and a session it may still be relying on is
+        // gone: it is told why, and never by whom.
+        level: "warning",
+        target: "/account/sessions",
+        critical: true,
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "org.member.deviceLost",
+        group: "security",
+        label: "A member reported a lost device",
+        description: "A member of an organization you run reported a device lost. Review the keys and secrets they can reach.",
+        level: "warning",
+        target: "/account/organizations/[slug]/people",
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "admin.safety.case",
         group: "system",
         label: "Something needs an administrator",

@@ -154,7 +154,13 @@ export function CompromisedDeviceCard({
                                     <li>{t("sessions.compromised.result.passkeysKept", { count: outcome.passkeysKept })}</li>
                                 ) : null}
                                 <li>{t("sessions.compromised.result.sealed", { count: outcome.sealedRetired })}</li>
+                                <li>{t("sessions.compromised.result.otherAccounts", { count: outcome.otherAccounts })}</li>
+                                <li>{t("sessions.compromised.result.orgsNotified", { count: outcome.orgsNotified })}</li>
                             </ul>
+                            <p className={cn(settingType.small, "text-muted-foreground")}>
+                                {t("sessions.compromised.result.unrecognized")}
+                            </p>
+                            <CompromiseReview outcome={outcome} />
                             <p className={cn(settingType.body, "text-muted-foreground")}>
                                 {t("sessions.compromised.next")}
                             </p>
@@ -211,6 +217,7 @@ export function CompromisedDeviceCard({
                                     <li>{t("sessions.compromised.what.signOut")}</li>
                                     <li>{t("sessions.compromised.what.trusted")}</li>
                                     <li>{t("sessions.compromised.what.sealed")}</li>
+                                    <li>{t("sessions.compromised.what.reach")}</li>
                                     <li>{t("sessions.compromised.what.limit")}</li>
                                 </ul>
                             </div>
@@ -244,5 +251,75 @@ export function CompromisedDeviceCard({
                 </DialogContent>
             </Dialog>
         </Card>
+    );
+}
+
+/** What the press listed rather than acted on: each row opens where it is handled. */
+function CompromiseReview({ outcome }: { outcome: CompromiseOutcome }) {
+    const t = useTranslations("accountSecurity");
+    if (outcome.orgTokens.length === 0 && outcome.orgSecrets.length === 0 && outcome.shareLinks === 0) return null;
+    const row = "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1";
+    return (
+        <div className={cn(settingType.body, "flex flex-col gap-3")}>
+            <p className="font-medium">{t("sessions.compromised.review.title")}</p>
+            <div className="flex max-h-64 flex-col gap-3 overflow-y-auto overscroll-contain">
+                {outcome.orgTokens.length > 0 ? (
+                    <div className="flex flex-col gap-1">
+                        <p className="text-muted-foreground">{t("sessions.compromised.review.tokens")}</p>
+                        <ul className="flex flex-col gap-1">
+                            {outcome.orgTokens.map((token) => (
+                                <li key={token.id} className={row}>
+                                    <span className="flex min-w-0 flex-col">
+                                        <span className="truncate font-medium" title={token.name}>
+                                            {token.name} <span className="font-mono text-muted-foreground">{token.prefix}</span>
+                                        </span>
+                                        <span className={cn(settingType.small, "truncate text-muted-foreground")} title={`${token.projectName} - ${token.orgName}`}>
+                                            {token.projectName} - {token.orgName}
+                                        </span>
+                                    </span>
+                                    <Button asChild size="sm" variant="outline">
+                                        <Link href={`/apps/deploy/${token.projectId}/settings/tokens`}>
+                                            {t("sessions.compromised.review.revoke")}
+                                        </Link>
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ) : null}
+                {outcome.orgSecrets.length > 0 ? (
+                    <div className="flex flex-col gap-1">
+                        <p className="text-muted-foreground">{t("sessions.compromised.review.secrets")}</p>
+                        <ul className="flex flex-col gap-1">
+                            {outcome.orgSecrets.map((project) => (
+                                <li key={project.projectId} className={row}>
+                                    <span className="flex min-w-0 flex-col">
+                                        <span className="truncate font-medium" title={project.projectName}>
+                                            {project.projectName}
+                                        </span>
+                                        <span className={cn(settingType.small, "truncate text-muted-foreground")} title={project.orgName}>
+                                            {project.orgName} - {t("sessions.compromised.review.secretCount", { count: project.count })}
+                                        </span>
+                                    </span>
+                                    <Button asChild size="sm" variant="outline">
+                                        <Link href={`/apps/deploy/${project.projectId}`}>{t("sessions.compromised.review.rotate")}</Link>
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ) : null}
+                {outcome.shareLinks > 0 ? (
+                    <div className={row}>
+                        <p className="min-w-0 text-muted-foreground">
+                            {t("sessions.compromised.review.shareLinks", { count: outcome.shareLinks })}
+                        </p>
+                        <Button asChild size="sm" variant="outline">
+                            <Link href="/drive/shared-links">{t("sessions.compromised.review.openLinks")}</Link>
+                        </Button>
+                    </div>
+                ) : null}
+            </div>
+        </div>
     );
 }

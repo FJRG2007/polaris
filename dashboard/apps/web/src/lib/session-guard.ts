@@ -24,7 +24,14 @@ import { recordAudit } from "@/lib/audit-service";
 import { recordEndedSession, type EndedReason } from "@/lib/ended-sessions";
 import { sessionClient } from "@/lib/session-device";
 import { followClientVersion } from "@/lib/session-client-version";
-import { deviceKeyFor, isDeviceBlocked, requestDeviceClaim } from "@/lib/device-sessions/device-key";
+import {
+    changedMarks,
+    deviceKeyFor,
+    isDeviceBlocked,
+    requestDeviceClaim,
+    requestDeviceMarks,
+    type DeviceMarks
+} from "@/lib/device-sessions/device-key";
 import { restoreAccount } from "@/lib/account-lifecycle";
 import { notifySessionCompromised } from "@/lib/notifications/session-breach";
 import {
@@ -447,6 +454,17 @@ export async function guardSession({
             })
             .catch((error: unknown) => console.error("polaris: could not record the device:", error));
     }
+    // Which browser and computer the session lives in (`device-key`
+    // `requestDeviceMarks`): what lets a device reported lost on another
+    // account reach this session, and only on that device. Follows the last
+    // one presented, never cleared by a request that carries none.
+    const marks = await requestDeviceMarks(device.id);
+    const markChanges = state ? changedMarks(state, marks) : null;
+    if (markChanges) {
+        await prisma.sessionState
+            .update({ where: { sessionId }, data: markChanges })
+            .catch((error: unknown) => console.error("polaris: could not record the device marks:", error));
+    }
 
     // 2. Somebody else holding this session.
     //
@@ -587,6 +605,7 @@ export async function guardSession({
                 twoFactorEnabled: record.twoFactorEnabled === true,
                 deviceKey: claimedKey,
                 deviceName: claimedKey ? device.name : null,
+                marks,
                 vpnExitIp: ownExit ? (ip ?? null) : null
             });
             if (created.approval === "pending") return { ok: false, redirect: "/oauth/pending" };
@@ -849,6 +868,8 @@ async function createSessionState(input: {
     /** The device the session runs on, when its client claimed one. */
     deviceKey?: string | null;
     deviceName?: string | null;
+    /** The browser and computer it lives in (`requestDeviceMarks`). */
+    marks?: DeviceMarks;
     /** The exit of the account's own VPN the session was opened on, if any. */
     vpnExitIp?: string | null;
 }): Promise<{ approval: string; stepUp: boolean }> {
@@ -896,7 +917,9 @@ async function createSessionState(input: {
                 userAgentPlatform: userAgentPlatform ?? null,
                 host: host ?? null,
                 deviceKey: input.deviceKey ?? null,
-                deviceName: input.deviceName ?? null
+                deviceName: input.deviceName ?? null,
+                browserMark: input.marks?.browserMark ?? null,
+                machineMark: input.marks?.machineMark ?? null
             }
         });
     } catch {

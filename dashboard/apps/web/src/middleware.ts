@@ -28,7 +28,8 @@
  */
 
 import { NextResponse, type NextRequest } from "next/server";
-import { readWireCookies } from "@polaris/core/host-cookies";
+import { cookieTransport, readWireCookies, wireCookies } from "@polaris/core/host-cookies";
+import { BROWSER_MARK_COOKIE, BROWSER_MARK_MAX_AGE_S, newBrowserMark, readBrowserMark } from "@/lib/device-sessions/browser-mark";
 import { cspNonce, strictCsp } from "@/lib/integrity/csp";
 import { API_HOST_HEADER, apiCorsHeaders, isApiHostPath } from "@/lib/api-host";
 import enAuth from "../messages/en-US/auth.json";
@@ -206,8 +207,13 @@ async function askGate(
 function pass(request: NextRequest): NextResponse {
     const headers = new Headers(request.headers);
     const read = readWireCookies(request.headers.get("cookie"));
-    if (read.changed) {
-        if (read.header) headers.set("cookie", read.header);
+    // The browser's mark (lib/device-sessions/browser-mark): minted on the first
+    // screen a browser loads without one, and handed to this request as well, so
+    // the session guard records it on the very request that set it.
+    const minted = heldBrowserMark(read.header) ? null : newBrowserMark();
+    const header = minted ? withBrowserMark(read.header, minted) : read.header;
+    if (read.changed || minted) {
+        if (header) headers.set("cookie", header);
         else headers.delete("cookie");
     }
     headers.set(PATH_HEADER, request.nextUrl.pathname);
@@ -217,7 +223,38 @@ function pass(request: NextRequest): NextResponse {
     headers.set("content-security-policy-report-only", policy);
     const response = NextResponse.next({ request: { headers } });
     response.headers.set("Content-Security-Policy-Report-Only", policy);
+    if (minted) {
+        const transport = cookieTransport(
+            request.headers,
+            /^(1|true)$/i.test(process.env.POLARIS_SECURE_COOKIES ?? ""),
+            request.url
+        );
+        const cookie = {
+            name: BROWSER_MARK_COOKIE,
+            value: minted,
+            options: { httpOnly: true, sameSite: "lax" as const, path: "/", maxAge: BROWSER_MARK_MAX_AGE_S }
+        };
+        for (const wire of wireCookies(cookie, transport)) response.cookies.set(wire.name, wire.value, wire.options);
+    }
     return response;
+}
+
+/** The header with any mark it carried replaced by this one. */
+function withBrowserMark(header: string | null, mark: string): string {
+    const others = (header ?? "")
+        .split(";")
+        .map((part) => part.trim())
+        .filter((part) => part !== "" && part.slice(0, part.indexOf("=")).trim() !== BROWSER_MARK_COOKIE);
+    return [...others, `${BROWSER_MARK_COOKIE}=${mark}`].join("; ");
+}
+
+/** The mark a translated Cookie header already carries, or null. */
+function heldBrowserMark(header: string | null): string | null {
+    for (const part of (header ?? "").split(";")) {
+        const eq = part.indexOf("=");
+        if (eq > 0 && part.slice(0, eq).trim() === BROWSER_MARK_COOKIE) return readBrowserMark(part.slice(eq + 1).trim());
+    }
+    return null;
 }
 
 /**

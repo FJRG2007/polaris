@@ -275,7 +275,8 @@
                 "signOut": "Everything signed in on it is signed out, and it is blocked when it identifies itself.",
                 "trusted": "Every remembered browser is forgotten, so the next sign-in asks for your second step again.",
                 "sealed": "Your other encrypted chat devices are taken out of every conversation. {surface, select, app {This app stays} other {This browser stays}}, and the rest rejoin when they open a chat.",
-                "limit": "Anything the device already opened stays readable on it. Change your password so whoever has it cannot sign back in."
+                "limit": "Anything the device already opened stays readable on it. Change your password so whoever has it cannot sign back in.",
+                "reach": "Other accounts signed in on it are signed out there, and the admins of your organizations are told."
             },
             "passkeys": "Also remove the passkeys that were created on it",
             "confirm": "Secure my account",
@@ -289,12 +290,25 @@
                 "trusted": "{count, plural, =0 {No remembered browsers to forget} one {1 remembered browser forgotten} other {# remembered browsers forgotten}}",
                 "passkeys": "{count, plural, =0 {No passkeys removed} one {1 passkey removed} other {# passkeys removed}}",
                 "passkeysKept": "{count, plural, one {1 passkey kept, because this account must keep one} other {# passkeys kept, because this account must keep one}}",
-                "sealed": "{count, plural, =0 {No other encrypted chat devices} one {1 encrypted chat device removed} other {# encrypted chat devices removed}}"
+                "sealed": "{count, plural, =0 {No other encrypted chat devices} one {1 encrypted chat device removed} other {# encrypted chat devices removed}}",
+                "otherAccounts": "{count, plural, =0 {No other account was signed in on it} one {1 other account signed out there} other {# other accounts signed out there}}",
+                "unrecognized": "Other accounts not used on it since this update cannot be recognized, so they were not reached.",
+                "orgsNotified": "{count, plural, =0 {No organization admins to tell} one {Admins of 1 organization told} other {Admins of # organizations told}}"
             },
             "next": "Next, change your password, and if it was saved on that device, the passwords in your vault.",
             "changePassword": "Change password",
             "close": "Close",
-            "rotateKeys": "Rotate my keys"
+            "rotateKeys": "Rotate my keys",
+            "review": {
+                "title": "Review",
+                "tokens": "Organization tokens you made. Polaris cannot tell which device made them, so none were revoked.",
+                "secrets": "Organization secrets you can read. Rotate the ones that device could have seen.",
+                "secretCount": "{count, plural, one {1 secret} other {# secrets}}",
+                "shareLinks": "{count, plural, one {1 share link is open} other {# share links are open}}. None were removed.",
+                "openLinks": "Review links",
+                "rotate": "Rotate",
+                "revoke": "Review"
+            }
         }
     },
     "stepUp": {

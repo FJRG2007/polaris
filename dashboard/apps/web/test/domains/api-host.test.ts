@@ -204,11 +204,11 @@ describe("a request on the API hostname", () => {
     it("leaves the dashboard's own requests as they were", () => {
         const response = middleware(
             new NextRequest("https://polaris.example.com/admin", {
-                headers: { cookie: "polaris.session_token=abc" }
+                headers: { cookie: `polaris.session_token=abc; __Host-polaris.browser_mark=${"m".repeat(43)}` }
             })
         );
         expect(response.status).toBe(200);
-        expect(response.headers.get("x-middleware-request-cookie")).toBe("polaris.session_token=abc");
+        expect(response.headers.get("x-middleware-request-cookie")).toBe(`polaris.session_token=abc; polaris.browser_mark=${"m".repeat(43)}`);
         expect(response.headers.get("x-middleware-request-x-polaris-path")).toBe("/admin");
         expect(response.headers.get("access-control-allow-origin")).toBeNull();
     });
