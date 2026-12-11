@@ -424,6 +424,7 @@
                 "provider_busy": "{provider} está saturado ahora. Reintenta en un momento.",
                 "provider_down": "{provider} tiene problemas. Reintenta en unos minutos.",
                 "provider_model": "{provider} no ofrece este modelo a tu clave. Elige otro en los ajustes de Polar.",
+                "provider_content": "{provider} rechazó esta pregunta por su contenido. Tu clave está bien. Reformúlala o elige otro modelo.",
                 "subscription": "Tu suscripción de Claude no pudo responder. Abre Polar para ver por qué.",
                 "local": "El modelo de tu ordenador no respondió. Comprueba que está en marcha."
             },

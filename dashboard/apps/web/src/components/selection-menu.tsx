@@ -54,7 +54,6 @@ import {
     type SelectionToTranslate
 } from "@/components/text-translation/selection-translation";
 
-
 interface OpenMenu {
     readonly x: number;
     readonly y: number;
@@ -260,7 +259,8 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
 
     const pasteHere = async (plain: boolean) => {
         const opened = menu;
-        if (opened?.found.field) await menuPaste.paste(opened.found.field, { plain, restore: () => restore(opened) });
+        if (opened?.found.field)
+            await menuPaste.paste(opened.found.field, { plain, restore: () => restore(opened) });
     };
 
     // A right-click on a row opens its three-dot menu (`@polaris/ui` row-context-menu).
@@ -382,9 +382,7 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
                                 {t("selectionMenu.openLink")}
                             </DropdownMenuItem>
                         ) : null}
-                        <DropdownMenuItem
-                            onSelect={() => void openLink(link.href)}
-                        >
+                        <DropdownMenuItem onSelect={() => void openLink(link.href)}>
                             <ExternalLink />
                             {desktopBridge() && link.internal
                                 ? t("selectionMenu.openNewWindow")

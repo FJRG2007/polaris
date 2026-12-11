@@ -13,7 +13,16 @@
 import type { RdpSettings } from "../model/session-options";
 import { keyFor, type CapturedKey } from "./keyboard-capture";
 
-export type Failure = "unreachable" | "closed" | "notFound" | "refused" | "tls" | "securityLayer" | "stalled" | "lost" | "expired";
+export type Failure =
+    | "unreachable"
+    | "closed"
+    | "notFound"
+    | "refused"
+    | "tls"
+    | "securityLayer"
+    | "stalled"
+    | "lost"
+    | "expired";
 
 /** The failures that mean the computer was not reached from the server: worth a try from this device's app. */
 export const OUT_OF_REACH: readonly Failure[] = ["unreachable", "closed", "notFound"];
@@ -30,7 +39,13 @@ export interface Engine {
     /** Text typed as characters, whatever the remote layout: a phone keyboard and Paste. */
     sendText(text: string): void;
     /** A mouse action at a point on the page, with the desktop drawn `zoom` times larger. */
-    pointer(kind: "move" | "down" | "up", clientX: number, clientY: number, button: number, zoom: number): void;
+    pointer(
+        kind: "move" | "down" | "up",
+        clientX: number,
+        clientY: number,
+        button: number,
+        zoom: number
+    ): void;
     /** A scroll at a point on the page; positive `dy` scrolls the content down. */
     wheel(clientX: number, clientY: number, dx: number, dy: number, zoom: number): void;
     /** Puts what the computer last copied on this device's clipboard. Call it inside the tap. */
@@ -41,7 +56,8 @@ export interface Engine {
 }
 
 /** A phone or tablet: no hover, a finger. */
-export const coarsePointer = () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
+export const coarsePointer = () =>
+    typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
 /**
  * Writes text to the clipboard. iOS only allows it inside the tap that asked
@@ -74,10 +90,27 @@ export async function writeClipboard(text: string): Promise<boolean> {
 }
 
 const mouseEvent = (kind: "move" | "down" | "up", x: number, y: number, button: number) =>
-    new MouseEvent(`mouse${kind}`, { clientX: x, clientY: y, button, buttons: kind === "down" ? (button === 2 ? 2 : 1) : 0, bubbles: true, cancelable: true, composed: true });
+    new MouseEvent(`mouse${kind}`, {
+        clientX: x,
+        clientY: y,
+        button,
+        buttons: kind === "down" ? (button === 2 ? 2 : 1) : 0,
+        bubbles: true,
+        cancelable: true,
+        composed: true
+    });
 
 const wheelEvent = (x: number, y: number, dx: number, dy: number) =>
-    new WheelEvent("wheel", { clientX: x, clientY: y, deltaX: dx, deltaY: dy, deltaMode: 0, bubbles: true, cancelable: true, composed: true });
+    new WheelEvent("wheel", {
+        clientX: x,
+        clientY: y,
+        deltaX: dx,
+        deltaY: dy,
+        deltaMode: 0,
+        bubbles: true,
+        cancelable: true,
+        composed: true
+    });
 
 /** Keysym for one character (X11: Latin-1 as is, the rest as 0x01000000 + code point). */
 const keysymOf = (char: string) => {
@@ -117,7 +150,8 @@ export function gatewayUrl(path: string, location: { protocol: string; host: str
 interface IronError {
     kind(): number;
     backtrace?(): string;
-    rdcleanpathDetails?(): { wsaErrorCode?: number; tlsAlertCode?: number; httpStatusCode?: number } | undefined;
+    rdcleanpathDetails?():
+        { wsaErrorCode?: number; tlsAlertCode?: number; httpStatusCode?: number } | undefined;
 }
 
 /**
@@ -157,14 +191,20 @@ export function rdpDetail(error: unknown): string | null {
     const iron = error as IronError & { message?: unknown };
     let text: string | null = null;
     try {
-        text = typeof iron.backtrace === "function" ? iron.backtrace() : typeof iron.message === "string" ? iron.message : String(error);
+        text =
+            typeof iron.backtrace === "function"
+                ? iron.backtrace()
+                : typeof iron.message === "string"
+                  ? iron.message
+                  : String(error);
     } catch {
         text = null;
     }
     // The codes the gateway sent back, so the sentence on screen says which failure it was.
     let codes = "";
     try {
-        const details = typeof iron.rdcleanpathDetails === "function" ? iron.rdcleanpathDetails() : undefined;
+        const details =
+            typeof iron.rdcleanpathDetails === "function" ? iron.rdcleanpathDetails() : undefined;
         const named = [
             details?.wsaErrorCode !== undefined ? `network ${details.wsaErrorCode}` : "",
             details?.httpStatusCode !== undefined ? `status ${details.httpStatusCode}` : "",
@@ -181,12 +221,17 @@ export function rdpDetail(error: unknown): string | null {
 }
 
 export async function openRdp(options: EngineOptions, events: EngineEvents): Promise<Engine> {
-    const [rdp] = await Promise.all([import("@devolutions/iron-remote-desktop-rdp"), import("@devolutions/iron-remote-desktop")]);
+    const [rdp] = await Promise.all([
+        import("@devolutions/iron-remote-desktop-rdp"),
+        import("@devolutions/iron-remote-desktop")
+    ]);
     const { Backend, init, displayControl } = rdp;
     // Not every IronRDP build has a sound channel or a layout setting: use them only when this one does.
     const optional = rdp as unknown as Record<string, unknown>;
     await init("WARN");
-    const element = document.createElement("iron-remote-desktop") as HTMLElement & { module: unknown };
+    const element = document.createElement("iron-remote-desktop") as HTMLElement & {
+        module: unknown;
+    };
     element.setAttribute("scale", "fit");
     element.setAttribute("flexcenter", "true");
     element.style.width = "100%";
@@ -194,9 +239,17 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
     element.module = Backend;
     type UserInteraction = import("@devolutions/iron-remote-desktop").UserInteraction;
     const ready = new Promise<UserInteraction>((resolve) => {
-        element.addEventListener("ready", (event) => resolve((event as CustomEvent<{ irgUserInteraction: UserInteraction }>).detail.irgUserInteraction), {
-            once: true
-        });
+        element.addEventListener(
+            "ready",
+            (event) =>
+                resolve(
+                    (event as CustomEvent<{ irgUserInteraction: UserInteraction }>).detail
+                        .irgUserInteraction
+                ),
+            {
+                once: true
+            }
+        );
     });
     options.container.appendChild(element);
     const ui = await ready;
@@ -217,13 +270,23 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
     const extend = builder as unknown as Record<string, unknown>;
     if (options.session.audioGain !== null) {
         const audio = optional.audioPlayback;
-        if (typeof audio === "function") builder = builder.withExtension((audio as (gain: number) => never)(options.session.audioGain));
+        if (typeof audio === "function")
+            builder = builder.withExtension(
+                (audio as (gain: number) => never)(options.session.audioGain)
+            );
         else unavailable.push("audio");
     }
     if (options.session.keyboardLayout !== 0) {
         const layout = optional.keyboardLayout;
-        if (typeof layout === "function") builder = builder.withExtension((layout as (id: number) => never)(options.session.keyboardLayout));
-        else if (typeof extend.withKeyboardLayout === "function") builder = (extend.withKeyboardLayout as (id: number) => typeof builder).call(builder, options.session.keyboardLayout);
+        if (typeof layout === "function")
+            builder = builder.withExtension(
+                (layout as (id: number) => never)(options.session.keyboardLayout)
+            );
+        else if (typeof extend.withKeyboardLayout === "function")
+            builder = (extend.withKeyboardLayout as (id: number) => typeof builder).call(
+                builder,
+                options.session.keyboardLayout
+            );
         else unavailable.push("keyboardLayout");
     }
     try {
@@ -232,7 +295,8 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
         events.connected();
         void session.run().then(
             () => events.ended(null),
-            (error: unknown) => (ending ? events.ended(null) : events.ended(rdpFailure(error), rdpDetail(error)))
+            (error: unknown) =>
+                ending ? events.ended(null) : events.ended(rdpFailure(error), rdpDetail(error))
         );
     } catch (error) {
         element.remove();
@@ -258,7 +322,10 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
      * and the real getter is back before anything else runs.
      */
     const asFocused = (run: () => void) => {
-        Object.defineProperty(document, "activeElement", { configurable: true, get: () => element });
+        Object.defineProperty(document, "activeElement", {
+            configurable: true,
+            get: () => element
+        });
         try {
             run();
         } finally {
@@ -266,7 +333,15 @@ export async function openRdp(options: EngineOptions, events: EngineEvents): Pro
         }
     };
     const key = (down: boolean, code: string, name: string) =>
-        target().dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code, key: name, bubbles: true, cancelable: true, composed: true }));
+        target().dispatchEvent(
+            new KeyboardEvent(down ? "keydown" : "keyup", {
+                code,
+                key: name,
+                bubbles: true,
+                cancelable: true,
+                composed: true
+            })
+        );
     // On a phone the clipboard is written only from the Copy button, inside the tap, which is all iOS allows.
     const manualClipboard = options.session.clipboard && coarsePointer();
     if (manualClipboard) ui.setEnableAutoClipboard(false);
