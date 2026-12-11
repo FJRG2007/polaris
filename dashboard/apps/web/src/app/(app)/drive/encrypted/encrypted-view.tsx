@@ -23,7 +23,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { FileViewer, viewerKind, type ViewerTarget } from "../file-viewer";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
-import { ChevronRight, File, Folder, FolderInput, FolderPlus, Lock, MoreHorizontal, Upload } from "lucide-react";
+import {
+    ChevronRight,
+    File,
+    Folder,
+    FolderInput,
+    FolderPlus,
+    Lock,
+    MoreHorizontal,
+    Upload
+} from "lucide-react";
 import {
     cn,
     Button,
@@ -42,7 +51,7 @@ import {
     Skeleton
 } from "@polaris/ui";
 
-type Crumb = { readonly id: string; readonly name: string; };
+type Crumb = { readonly id: string; readonly name: string };
 type Refusal = tree.SessionRefusal;
 /** The message key of each refused write. */
 const WRITE_MESSAGES = {
@@ -63,7 +72,8 @@ const WRITE_MESSAGES = {
 /** What a drag of one of these rows carries: the node id, never its name. */
 const DRAG_TYPE = "application/x-polaris-sealed-node";
 
-type NameDialog = { readonly mode: "folder"; } | { readonly mode: "rename"; readonly entry: tree.SealedEntry; };
+type NameDialog =
+    { readonly mode: "folder" } | { readonly mode: "rename"; readonly entry: tree.SealedEntry };
 
 /**
  * Whether the Drive viewer can draw a file from its bytes alone. Slides are
@@ -78,15 +88,33 @@ export function previewable(name: string): boolean {
 export function nameProblem(name: string): "empty" | "invalid" | null {
     const trimmed = name.trim();
     if (!trimmed) return "empty";
-    if (trimmed === "." || trimmed === ".." || /[/\\\u0000-\u001f]/.test(trimmed) || trimmed.length > 255) return "invalid";
+    if (
+        trimmed === "." ||
+        trimmed === ".." ||
+        /[/\\\u0000-\u001f]/.test(trimmed) ||
+        trimmed.length > 255
+    )
+        return "invalid";
     return null;
 }
 
 /** The folder ids an address names, root first; anything that is not an id is dropped. */
 export function pathIds(path: string): string[] {
-    return path.split("/").filter((part) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(part));
+    return path
+        .split("/")
+        .filter((part) =>
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(part)
+        );
 }
-export function EncryptedView({ write, path = "", onPathChange }: { write: boolean; path?: string; onPathChange?: (path: string) => void; }) {
+export function EncryptedView({
+    write,
+    path = "",
+    onPathChange
+}: {
+    write: boolean;
+    path?: string;
+    onPathChange?: (path: string) => void;
+}) {
     const t = useTranslations("drive");
     const [confirm, confirmDialog] = useConfirm();
     const session = useRef<tree.DriveSession | null>(null);
@@ -103,7 +131,7 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
     const [moving, setMoving] = useState<tree.SealedEntry | null>(null);
     const [dropping, setDropping] = useState(false);
     const [dropOn, setDropOn] = useState<string | null>(null);
-    const [viewing, setViewing] = useState<{ url: string; target: ViewerTarget; } | null>(null);
+    const [viewing, setViewing] = useState<{ url: string; target: ViewerTarget } | null>(null);
     const [chooseFiles, chooser] = useChooseFiles();
     const here = trail[trail.length - 1]!;
     const initialPath = useRef(path);
@@ -179,7 +207,9 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
     };
 
     const writeMessage = (error: tree.WriteError | "stopped", name?: string) =>
-        error === "name-taken" ? t("encrypted.errors.nameTaken", { name: name ?? "" }) : t(`encrypted.errors.${WRITE_MESSAGES[error]}`);
+        error === "name-taken"
+            ? t("encrypted.errors.nameTaken", { name: name ?? "" })
+            : t(`encrypted.errors.${WRITE_MESSAGES[error]}`);
 
     const upload = async (files: readonly File[]) => {
         const open = session.current;
@@ -189,7 +219,9 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
         try {
             setNotice(null);
             // The names this folder already holds answer the clash before any request.
-            const taken = new Set((entries ?? []).flatMap((entry) => (entry.name ? [normalizeName(entry.name)] : [])));
+            const taken = new Set(
+                (entries ?? []).flatMap((entry) => (entry.name ? [normalizeName(entry.name)] : []))
+            );
             for (const file of files) {
                 const name = tree.freeName(file.name, taken);
                 if (name !== file.name) {
@@ -250,7 +282,14 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
         if (!entry.name || !previewable(entry.name)) return download(entry);
         const opened = await decrypt(entry);
         if (!opened) return;
-        setViewing({ url: URL.createObjectURL(opened), target: { path: entry.id, name: entry.name, size: entry.size === null ? undefined : String(entry.size) } });
+        setViewing({
+            url: URL.createObjectURL(opened),
+            target: {
+                path: entry.id,
+                name: entry.name,
+                size: entry.size === null ? undefined : String(entry.size)
+            }
+        });
     };
 
     const closePreview = () => {
@@ -264,7 +303,12 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
         const open = session.current;
         if (!open) return;
         const ok = await confirm({
-            title: t(entry.kind === "folder" ? "encrypted.deleteFolderTitle" : "encrypted.deleteFileTitle", { name: entry.name ?? t("encrypted.unreadable") }),
+            title: t(
+                entry.kind === "folder"
+                    ? "encrypted.deleteFolderTitle"
+                    : "encrypted.deleteFileTitle",
+                { name: entry.name ?? t("encrypted.unreadable") }
+            ),
             description: t("encrypted.deleteHint"),
             confirmLabel: t("encrypted.delete"),
             danger: true
@@ -287,18 +331,29 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
      * Move an item into a folder whose key is open. A name already there is
      * asked about, and kept both under the next free name when agreed.
      */
-    const moveInto = async (entry: tree.SealedEntry, targetId: string, targetName: string): Promise<boolean> => {
+    const moveInto = async (
+        entry: tree.SealedEntry,
+        targetId: string,
+        targetName: string
+    ): Promise<boolean> => {
         const open = session.current;
         if (!open || !entry.name || targetId === entry.parentId) return false;
         setNotice(null);
         const before = entries;
         // Gone from this folder at once; put back if the move is refused.
-        if (entry.parentId === here.id) setEntries((list) => list?.filter((item) => item.id !== entry.id) ?? list);
+        if (entry.parentId === here.id)
+            setEntries((list) => list?.filter((item) => item.id !== entry.id) ?? list);
         setBusy(t("encrypted.moving", { name: entry.name, folder: targetName }));
         let result = await tree.moveNode(open, entry, targetId);
         if ("error" in result && result.error === "name-taken") {
             const listed = await tree.listFolder(open, targetId);
-            const taken = new Set("entries" in listed ? listed.entries.flatMap((item) => (item.name ? [normalizeName(item.name)] : [])) : []);
+            const taken = new Set(
+                "entries" in listed
+                    ? listed.entries.flatMap((item) =>
+                          item.name ? [normalizeName(item.name)] : []
+                      )
+                    : []
+            );
             const name = tree.freeName(entry.name, taken);
             setBusy(null);
             const keep = await confirm({
@@ -344,7 +399,10 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
             return;
         }
         setBusy(t("encrypted.saving"));
-        const result = dialog.mode === "folder" ? await tree.createFolder(open, here.id, name) : await tree.renameNode(open, dialog.entry, name);
+        const result =
+            dialog.mode === "folder"
+                ? await tree.createFolder(open, here.id, name)
+                : await tree.renameNode(open, dialog.entry, name);
         setBusy(null);
         if ("error" in result) {
             setNotice(writeMessage(result.error, name));
@@ -362,7 +420,10 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
     return (
         <section
             aria-labelledby="encrypted-files-title"
-            className={cn("relative flex min-w-0 flex-col gap-4 rounded-md", dropping && "outline-2 outline-dashed outline-primary")}
+            className={cn(
+                "relative flex min-w-0 flex-col gap-4 rounded-md",
+                dropping && "outline-2 outline-dashed outline-primary"
+            )}
             onDragOver={(event) => {
                 if (!canDrop || !event.dataTransfer.types.includes("Files")) return;
                 event.preventDefault();
@@ -381,7 +442,10 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
         >
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-1">
-                    <h2 id="encrypted-files-title" className="flex items-center gap-2 text-base font-semibold">
+                    <h2
+                        id="encrypted-files-title"
+                        className="flex items-center gap-2 text-base font-semibold"
+                    >
                         <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                         {rootName}
                     </h2>
@@ -401,7 +465,15 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                             <FolderPlus aria-hidden />
                             {t("encrypted.newFolder")}
                         </Button>
-                        <Button size="sm" disabled={!ready} onClick={() => void chooseFiles({ multiple: true, onFailed: setNotice }).then(upload)}>
+                        <Button
+                            size="sm"
+                            disabled={!ready}
+                            onClick={() =>
+                                void chooseFiles({ multiple: true, onFailed: setNotice }).then(
+                                    upload
+                                )
+                            }
+                        >
                             <Upload aria-hidden />
                             {t("encrypted.upload")}
                         </Button>
@@ -412,13 +484,27 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
             {refusal ? (
                 <EmptyState
                     icon={<Lock aria-hidden />}
-                    title={t(`encrypted.refusals.${refusal === "no-drive-key" ? "noDriveKey" : refusal === "not-on" ? "notOn" : refusal}.title`)}
-                    description={t(`encrypted.refusals.${refusal === "no-drive-key" ? "noDriveKey" : refusal === "not-on" ? "notOn" : refusal}.hint`)}
+                    title={t(
+                        `encrypted.refusals.${refusal === "no-drive-key" ? "noDriveKey" : refusal === "not-on" ? "notOn" : refusal}.title`
+                    )}
+                    description={t(
+                        `encrypted.refusals.${refusal === "no-drive-key" ? "noDriveKey" : refusal === "not-on" ? "notOn" : refusal}.hint`
+                    )}
                     action={
                         refusal === "unavailable" ? undefined : (
                             <Button asChild size="sm" variant="secondary">
-                                <Link href={refusal === "locked" ? "/account/security" : "/drive/settings"}>
-                                    {t(refusal === "locked" ? "encrypted.refusals.locked.action" : "encrypted.openSettings")}
+                                <Link
+                                    href={
+                                        refusal === "locked"
+                                            ? "/account/security"
+                                            : "/drive/settings"
+                                    }
+                                >
+                                    {t(
+                                        refusal === "locked"
+                                            ? "encrypted.refusals.locked.action"
+                                            : "encrypted.openSettings"
+                                    )}
                                 </Link>
                             </Button>
                         )
@@ -426,19 +512,36 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                 />
             ) : (
                 <>
-                    <nav aria-label={t("encrypted.trail")} className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
+                    <nav
+                        aria-label={t("encrypted.trail")}
+                        className="flex min-w-0 flex-wrap items-center gap-1 text-sm"
+                    >
                         {trail.map((crumb, index) => {
                             const last = index === trail.length - 1;
                             const label = index === 0 ? rootName : crumb.name;
                             return (
                                 <span key={crumb.id} className="flex min-w-0 items-center gap-1">
-                                    {index > 0 ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : null}
+                                    {index > 0 ? (
+                                        <ChevronRight
+                                            className="size-3.5 shrink-0 text-muted-foreground"
+                                            aria-hidden
+                                        />
+                                    ) : null}
                                     {last ? (
-                                        <span className="truncate font-medium" aria-current="page" title={label}>
+                                        <span
+                                            className="truncate font-medium"
+                                            aria-current="page"
+                                            title={label}
+                                        >
                                             {label}
                                         </span>
                                     ) : (
-                                        <button type="button" className="truncate text-muted-foreground hover:text-foreground" title={label} onClick={() => go(trail.slice(0, index + 1))}>
+                                        <button
+                                            type="button"
+                                            className="truncate text-muted-foreground hover:text-foreground"
+                                            title={label}
+                                            onClick={() => go(trail.slice(0, index + 1))}
+                                        >
                                             {label}
                                         </button>
                                     )}
@@ -461,7 +564,11 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                             title={t("encrypted.errors.listFailed")}
                             description={t("encrypted.errors.listFailedHint")}
                             action={
-                                <Button size="sm" variant="secondary" onClick={() => void load(here.id)}>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => void load(here.id)}
+                                >
                                     {t("encrypted.retry")}
                                 </Button>
                             }
@@ -473,7 +580,11 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                             ))}
                         </div>
                     ) : entries.length === 0 ? (
-                        <EmptyState icon={<Folder aria-hidden />} title={t("encrypted.empty")} description={write ? t("encrypted.emptyHint") : undefined} />
+                        <EmptyState
+                            icon={<Folder aria-hidden />}
+                            title={t("encrypted.empty")}
+                            description={write ? t("encrypted.emptyHint") : undefined}
+                        />
                     ) : (
                         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
                             {entries.map((entry) => (
@@ -482,7 +593,11 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                                     entry={entry}
                                     write={write}
                                     target={dropOn === entry.id}
-                                    onOpen={() => void (entry.kind === "folder" ? enter(entry) : preview(entry))}
+                                    onOpen={() =>
+                                        void (entry.kind === "folder"
+                                            ? enter(entry)
+                                            : preview(entry))
+                                    }
                                     onDownload={() => void download(entry)}
                                     onRename={() => {
                                         setDraft(entry.name ?? "");
@@ -490,7 +605,14 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                                     }}
                                     onMove={() => setMoving(entry)}
                                     onDelete={() => void remove(entry)}
-                                    onDragTarget={(over) => setDropOn(over ? entry.id : (current) => (current === entry.id ? null : current))}
+                                    onDragTarget={(over) =>
+                                        setDropOn(
+                                            over
+                                                ? entry.id
+                                                : (current) =>
+                                                      current === entry.id ? null : current
+                                        )
+                                    }
                                     onDropNode={(draggedId) => {
                                         setDropOn(null);
                                         void dropOnFolder(entry, draggedId);
@@ -501,7 +623,10 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                     )}
                 </>
             )}
-            <Dialog open={dialog !== null} onOpenChange={(open) => (open ? undefined : setDialog(null))}>
+            <Dialog
+                open={dialog !== null}
+                onOpenChange={(open) => (open ? undefined : setDialog(null))}
+            >
                 <DialogContent className="max-w-md">
                     <form
                         className="flex flex-col gap-4"
@@ -511,7 +636,13 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                         }}
                     >
                         <DialogHeader>
-                            <DialogTitle>{t(dialog?.mode === "rename" ? "encrypted.renameTitle" : "encrypted.newFolderTitle")}</DialogTitle>
+                            <DialogTitle>
+                                {t(
+                                    dialog?.mode === "rename"
+                                        ? "encrypted.renameTitle"
+                                        : "encrypted.newFolderTitle"
+                                )}
+                            </DialogTitle>
                         </DialogHeader>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="encrypted-name" className="text-sm font-medium">
@@ -523,7 +654,9 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                                 value={draft}
                                 maxLength={255}
                                 aria-invalid={problem === "invalid"}
-                                aria-describedby={problem === "invalid" ? "encrypted-name-problem" : undefined}
+                                aria-describedby={
+                                    problem === "invalid" ? "encrypted-name-problem" : undefined
+                                }
                                 onChange={(event) => setDraft(event.target.value)}
                             />
                             {problem === "invalid" ? (
@@ -533,11 +666,23 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                             ) : null}
                         </div>
                         <DialogFooter>
-                            <Button type="button" variant="secondary" onClick={() => setDialog(null)}>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={() => setDialog(null)}
+                            >
                                 {t("encrypted.cancel")}
                             </Button>
-                            <Button type="submit" aria-disabled={problem !== null || busy !== null} disabled={busy !== null}>
-                                {t(dialog?.mode === "rename" ? "encrypted.rename" : "encrypted.create")}
+                            <Button
+                                type="submit"
+                                aria-disabled={problem !== null || busy !== null}
+                                disabled={busy !== null}
+                            >
+                                {t(
+                                    dialog?.mode === "rename"
+                                        ? "encrypted.rename"
+                                        : "encrypted.create"
+                                )}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -556,7 +701,12 @@ export function EncryptedView({ write, path = "", onPathChange }: { write: boole
                     }}
                 />
             ) : null}
-            <FileViewer target={viewing?.target ?? null} onOpenChange={(open) => (open ? undefined : closePreview())} urlFor={() => viewing?.url ?? ""} readOnly />
+            <FileViewer
+                target={viewing?.target ?? null}
+                onOpenChange={(open) => (open ? undefined : closePreview())}
+                urlFor={() => viewing?.url ?? ""}
+                readOnly
+            />
             {confirmDialog}
         </section>
     );
@@ -592,7 +742,10 @@ function MoveDialog({
         void tree.listFolder(session, here.id).then((result) => {
             if (gone) return;
             if ("error" in result) setFailed(true);
-            else setFolders(result.entries.filter((item) => item.kind === "folder" && item.name !== null));
+            else
+                setFolders(
+                    result.entries.filter((item) => item.kind === "folder" && item.name !== null)
+                );
         });
         return () => {
             gone = true;
@@ -614,16 +767,31 @@ function MoveDialog({
         <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{t("encrypted.moveTitle", { name: entry.name ?? "" })}</DialogTitle>
+                    <DialogTitle>
+                        {t("encrypted.moveTitle", { name: entry.name ?? "" })}
+                    </DialogTitle>
                     <DialogDescription>{t("encrypted.moveHint")}</DialogDescription>
                 </DialogHeader>
-                <nav aria-label={t("encrypted.trail")} className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
+                <nav
+                    aria-label={t("encrypted.trail")}
+                    className="flex min-w-0 flex-wrap items-center gap-1 text-sm"
+                >
                     {trail.map((crumb, index) => (
                         <span key={crumb.id} className="flex min-w-0 items-center gap-1">
-                            {index > 0 ? <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : null}
+                            {index > 0 ? (
+                                <ChevronRight
+                                    className="size-3.5 shrink-0 text-muted-foreground"
+                                    aria-hidden
+                                />
+                            ) : null}
                             <button
                                 type="button"
-                                className={cn("truncate", index === trail.length - 1 ? "font-medium" : "text-muted-foreground hover:text-foreground")}
+                                className={cn(
+                                    "truncate",
+                                    index === trail.length - 1
+                                        ? "font-medium"
+                                        : "text-muted-foreground hover:text-foreground"
+                                )}
                                 title={crumb.name}
                                 onClick={() => setTrail(trail.slice(0, index + 1))}
                             >
@@ -644,7 +812,9 @@ function MoveDialog({
                             ))}
                         </div>
                     ) : folders.length === 0 ? (
-                        <p className="p-3 text-sm text-muted-foreground">{t("encrypted.noFolders")}</p>
+                        <p className="p-3 text-sm text-muted-foreground">
+                            {t("encrypted.noFolders")}
+                        </p>
                     ) : (
                         <ul className="flex flex-col">
                             {folders.map((folder) => (
@@ -656,21 +826,37 @@ function MoveDialog({
                                         className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted disabled:opacity-50"
                                         onClick={() => void enter(folder)}
                                     >
-                                        <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                                        <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-                                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                                        <Folder
+                                            className="size-4 shrink-0 text-muted-foreground"
+                                            aria-hidden
+                                        />
+                                        <span className="min-w-0 flex-1 truncate">
+                                            {folder.name}
+                                        </span>
+                                        <ChevronRight
+                                            className="size-3.5 shrink-0 text-muted-foreground"
+                                            aria-hidden
+                                        />
                                     </button>
                                 </li>
                             ))}
                         </ul>
                     )}
                 </div>
-                {inside || same ? <p className="text-sm text-muted-foreground">{t(inside ? "encrypted.moveIntoItself" : "encrypted.moveSameFolder")}</p> : null}
+                {inside || same ? (
+                    <p className="text-sm text-muted-foreground">
+                        {t(inside ? "encrypted.moveIntoItself" : "encrypted.moveSameFolder")}
+                    </p>
+                ) : null}
                 <DialogFooter>
                     <Button type="button" variant="secondary" onClick={onClose}>
                         {t("encrypted.cancel")}
                     </Button>
-                    <Button type="button" disabled={inside || same} onClick={() => onMove(here.id, here.name)}>
+                    <Button
+                        type="button"
+                        disabled={inside || same}
+                        onClick={() => onMove(here.id, here.name)}
+                    >
                         <FolderInput aria-hidden />
                         {t("encrypted.moveHere")}
                     </Button>
@@ -743,19 +929,39 @@ function EntryRow({
             >
                 {readable ? label : <span className="italic text-muted-foreground">{label}</span>}
             </button>
-            <span className="hidden shrink-0 text-sm tabular-nums text-muted-foreground sm:inline">{entry.kind === "file" && entry.size !== null ? formatBytes(entry.size) : ""}</span>
-            <span className="hidden shrink-0 text-sm text-muted-foreground md:inline">{entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleDateString() : ""}</span>
+            <span className="hidden shrink-0 text-sm tabular-nums text-muted-foreground sm:inline">
+                {entry.kind === "file" && entry.size !== null ? formatBytes(entry.size) : ""}
+            </span>
+            <span className="hidden shrink-0 text-sm text-muted-foreground md:inline">
+                {entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleDateString() : ""}
+            </span>
             {!write && !(entry.kind === "file" && readable) ? null : (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button size="icon" variant="ghost" aria-label={t("encrypted.actionsFor", { name: label })}>
+                        <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={t("encrypted.actionsFor", { name: label })}
+                        >
                             <MoreHorizontal aria-hidden />
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        {entry.kind === "file" && readable ? <DropdownMenuItem onSelect={onDownload}>{t("encrypted.download")}</DropdownMenuItem> : null}
-                        {write && readable ? <DropdownMenuItem onSelect={onRename}>{t("encrypted.rename")}</DropdownMenuItem> : null}
-                        {write && readable ? <DropdownMenuItem onSelect={onMove}>{t("encrypted.move")}</DropdownMenuItem> : null}
+                        {entry.kind === "file" && readable ? (
+                            <DropdownMenuItem onSelect={onDownload}>
+                                {t("encrypted.download")}
+                            </DropdownMenuItem>
+                        ) : null}
+                        {write && readable ? (
+                            <DropdownMenuItem onSelect={onRename}>
+                                {t("encrypted.rename")}
+                            </DropdownMenuItem>
+                        ) : null}
+                        {write && readable ? (
+                            <DropdownMenuItem onSelect={onMove}>
+                                {t("encrypted.move")}
+                            </DropdownMenuItem>
+                        ) : null}
                         {write ? (
                             <DropdownMenuItem variant="danger" onSelect={onDelete}>
                                 {t("encrypted.delete")}

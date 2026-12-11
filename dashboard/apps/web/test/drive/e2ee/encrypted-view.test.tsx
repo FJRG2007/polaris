@@ -33,18 +33,25 @@ const entry = (id: string, name: string | null, kind: "folder" | "file", parentI
 vi.mock("@/lib/drive/e2ee/tree-client", () => ({
     openSession: async () => fake.session,
     closeSession: () => undefined,
-    listFolder: async (_session: unknown, parentId: string) => ({ entries: fake.lists.get(parentId) ?? [] }),
+    listFolder: async (_session: unknown, parentId: string) => ({
+        entries: fake.lists.get(parentId) ?? []
+    }),
     openFolder: async () => new Uint8Array(32),
     openPath: async () => fake.restored,
     freeName: (name: string) => name,
     moveNode: async (_session: unknown, entry: { id: string }, parentId: string) => {
         fake.moves.push([entry.id, parentId]);
-        for (const [folder, items] of fake.lists) fake.lists.set(folder, items.filter((item) => (item as { id: string }).id !== entry.id));
+        for (const [folder, items] of fake.lists)
+            fake.lists.set(
+                folder,
+                items.filter((item) => (item as { id: string }).id !== entry.id)
+            );
         return { id: entry.id };
     }
 }));
 
-const { EncryptedView, nameProblem, pathIds, previewable } = await import("@/app/(app)/drive/encrypted/encrypted-view");
+const { EncryptedView, nameProblem, pathIds, previewable } =
+    await import("@/app/(app)/drive/encrypted/encrypted-view");
 
 async function show(write = true) {
     render(
@@ -68,13 +75,17 @@ describe("encrypted files screen", () => {
         await show();
         expect(screen.getByRole("heading", { name: "Encrypted files" })).toBeTruthy();
         expect(screen.getByText("Encryption is off")).toBeTruthy();
-        expect(screen.getByRole("link", { name: "Open Drive settings" }).getAttribute("href")).toBe("/drive/settings");
+        expect(screen.getByRole("link", { name: "Open Drive settings" }).getAttribute("href")).toBe(
+            "/drive/settings"
+        );
     });
 
     it("sends a locked browser to security settings", async () => {
         fake.session = "locked";
         await show();
-        expect(screen.getByRole("link", { name: "Open security settings" }).getAttribute("href")).toBe("/account/security");
+        expect(
+            screen.getByRole("link", { name: "Open security settings" }).getAttribute("href")
+        ).toBe("/account/security");
     });
 
     it("lists a folder, opens a child folder, and marks an item that did not open", async () => {
@@ -113,7 +124,10 @@ describe("encrypted files screen", () => {
 
     it("moves a row dropped on a folder into it, and names the folder opened by id only", async () => {
         fake.session = { folderKeys: new Map() };
-        fake.lists.set("root", [entry("f1", "Taxes", "folder"), entry("d1", "receipt.pdf", "file")]);
+        fake.lists.set("root", [
+            entry("f1", "Taxes", "folder"),
+            entry("d1", "receipt.pdf", "file")
+        ]);
         const onPathChange = vi.fn();
         render(
             <MessagesWrapper>

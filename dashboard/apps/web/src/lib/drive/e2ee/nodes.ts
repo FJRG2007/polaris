@@ -77,7 +77,10 @@ export async function writeRefusal(userId: string, create: boolean): Promise<Wri
     const served = await driveE2eeServed();
     if (served === "off") return "unavailable";
     if (create && served === "held") return "held";
-    const account = await prisma.driveE2eeAccount.findUnique({ where: { userId }, select: { state: true } });
+    const account = await prisma.driveE2eeAccount.findUnique({
+        where: { userId },
+        select: { state: true }
+    });
     if (!account) return "no-drive-key";
     const state = policy.accountStateFrom(account.state);
     return state === "migrating" || state === "on" ? null : "not-on";
@@ -88,7 +91,11 @@ function toRow(row: { kind: string } & Omit<NodeRow, "kind">): NodeRow {
 }
 
 /** One page of a folder's children, in a stable order; `after` is the last id of the page before. */
-export async function listNodes(userId: string, parentId: string, after?: string): Promise<{ nodes: NodeRow[]; next: string | null }> {
+export async function listNodes(
+    userId: string,
+    parentId: string,
+    after?: string
+): Promise<{ nodes: NodeRow[]; next: string | null }> {
     const rows = await prisma.driveE2eeNode.findMany({
         where: { userId, parentId, ...(after ? { id: { gt: after } } : {}) },
         select: NODE_SELECT,
@@ -100,14 +107,20 @@ export async function listNodes(userId: string, parentId: string, after?: string
 }
 
 export async function getNode(userId: string, id: string): Promise<NodeRow | null> {
-    const row = await prisma.driveE2eeNode.findFirst({ where: { id, userId }, select: NODE_SELECT });
+    const row = await prisma.driveE2eeNode.findFirst({
+        where: { id, userId },
+        select: NODE_SELECT
+    });
     return row && toRow(row);
 }
 
 /** Whether `parentId` is the root or one of this account's folders. */
 async function folderExists(userId: string, parentId: string): Promise<boolean> {
     if (parentId === ROOT) return true;
-    return (await prisma.driveE2eeNode.count({ where: { id: parentId, userId, kind: "folder" } })) === 1;
+    return (
+        (await prisma.driveE2eeNode.count({ where: { id: parentId, userId, kind: "folder" } })) ===
+        1
+    );
 }
 
 /** The ids from `id` up to the root, nearest first, bounded; null when the chain is broken or too deep. */
@@ -117,14 +130,18 @@ async function ancestry(userId: string, id: string): Promise<string[] | null> {
     while (at !== ROOT) {
         if (chain.length >= MAX_DEPTH || chain.includes(at)) return null;
         chain.push(at);
-        const row = await prisma.driveE2eeNode.findFirst({ where: { id: at, userId }, select: { parentId: true } });
+        const row = await prisma.driveE2eeNode.findFirst({
+            where: { id: at, userId },
+            select: { parentId: true }
+        });
         if (!row) return null;
         at = row.parentId;
     }
     return chain;
 }
 
-const isUniqueViolation = (caught: unknown) => (caught as { code?: string } | null)?.code === "P2002";
+const isUniqueViolation = (caught: unknown) =>
+    (caught as { code?: string } | null)?.code === "P2002";
 
 export interface NodeInput {
     readonly id: string;
@@ -136,24 +153,39 @@ export interface NodeInput {
     readonly signature: Uint8Array;
 }
 
-export type CreateResult = "created" | "exists" | "name-taken" | "no-parent" | "too-deep" | "no-blob" | "blob-taken";
+export type CreateResult =
+    "created" | "exists" | "name-taken" | "no-parent" | "too-deep" | "no-blob" | "blob-taken";
 
 export async function createFolder(userId: string, input: NodeInput): Promise<CreateResult> {
     return insertNode(userId, { ...input, kind: "folder" });
 }
 
 /** Commit an uploaded blob as a file: the blob must be on the drive, at exactly the size declared, and nobody else's. */
-export async function createFile(userId: string, input: NodeInput & { versionId: string; blobId: string; sealedSize: number }): Promise<CreateResult> {
+export async function createFile(
+    userId: string,
+    input: NodeInput & { versionId: string; blobId: string; sealedSize: number }
+): Promise<CreateResult> {
     if (chunksInSealed(input.sealedSize) === null) return "no-blob";
     // The same commit sent again after its answer was lost.
-    if ((await prisma.driveE2eeNode.count({ where: { id: input.id, userId, blobId: input.blobId } })) > 0) return "exists";
-    if ((await prisma.driveE2eeNode.count({ where: { blobId: input.blobId } })) > 0) return "blob-taken";
+    if (
+        (await prisma.driveE2eeNode.count({
+            where: { id: input.id, userId, blobId: input.blobId }
+        })) > 0
+    )
+        return "exists";
+    if ((await prisma.driveE2eeNode.count({ where: { blobId: input.blobId } })) > 0)
+        return "blob-taken";
     const joining = assembling.get(assemblyKey(userId, input.blobId));
     let size = joining ? null : await blobSize(userId, input.blobId);
     // Sent in 4 MiB blocks: joined into one blob now that every block is in.
-    if (size === null && (await joinBlocks(userId, input.blobId, input.sealedSize))) size = input.sealedSize;
+    if (size === null && (await joinBlocks(userId, input.blobId, input.sealedSize)))
+        size = input.sealedSize;
     if (size !== input.sealedSize) return "no-blob";
-    const result = await insertNode(userId, { ...input, kind: "file", sealedSize: BigInt(input.sealedSize) });
+    const result = await insertNode(userId, {
+        ...input,
+        kind: "file",
+        sealedSize: BigInt(input.sealedSize)
+    });
     // A blob that will never be committed is opaque bytes taking space: gone now, not at a sweep.
     if (result !== "created" && result !== "exists") await removeBlobs(userId, [input.blobId]);
     return result;
@@ -161,7 +193,12 @@ export async function createFile(userId: string, input: NodeInput & { versionId:
 
 async function insertNode(
     userId: string,
-    input: NodeInput & { kind: "folder" | "file"; versionId?: string; blobId?: string; sealedSize?: bigint }
+    input: NodeInput & {
+        kind: "folder" | "file";
+        versionId?: string;
+        blobId?: string;
+        sealedSize?: bigint;
+    }
 ): Promise<CreateResult> {
     if (!(await folderExists(userId, input.parentId))) return "no-parent";
     if (input.parentId !== ROOT) {
@@ -175,7 +212,9 @@ async function insertNode(
     } catch (caught) {
         if (!isUniqueViolation(caught)) throw caught;
         // The id or the name: an id retried after a lost answer is not a clash of names.
-        return (await prisma.driveE2eeNode.count({ where: { id: input.id } })) > 0 ? "exists" : "name-taken";
+        return (await prisma.driveE2eeNode.count({ where: { id: input.id } })) > 0
+            ? "exists"
+            : "name-taken";
     }
 }
 
@@ -186,10 +225,14 @@ export type UpdateResult = "updated" | "not-found" | "name-taken" | "no-parent" 
  * the node's key rewrapped under it. A folder cannot move into its own subtree.
  */
 export async function updateNode(userId: string, input: NodeInput): Promise<UpdateResult> {
-    const node = await prisma.driveE2eeNode.findFirst({ where: { id: input.id, userId }, select: { parentId: true } });
+    const node = await prisma.driveE2eeNode.findFirst({
+        where: { id: input.id, userId },
+        select: { parentId: true }
+    });
     if (!node) return "not-found";
     if (input.parentId !== node.parentId) {
-        if (input.parentId === input.id || !(await folderExists(userId, input.parentId))) return "no-parent";
+        if (input.parentId === input.id || !(await folderExists(userId, input.parentId)))
+            return "no-parent";
         if (input.parentId !== ROOT) {
             const chain = await ancestry(userId, input.parentId);
             if (!chain) return "no-parent";
@@ -199,7 +242,14 @@ export async function updateNode(userId: string, input: NodeInput): Promise<Upda
     try {
         const moved = await prisma.driveE2eeNode.updateMany({
             where: { id: input.id, userId },
-            data: { parentId: input.parentId, keyVersion: input.keyVersion, wrappedKey: input.wrappedKey, metadata: input.metadata, nameTag: input.nameTag, signature: input.signature }
+            data: {
+                parentId: input.parentId,
+                keyVersion: input.keyVersion,
+                wrappedKey: input.wrappedKey,
+                metadata: input.metadata,
+                nameTag: input.nameTag,
+                signature: input.signature
+            }
         });
         return moved.count === 1 ? "updated" : "not-found";
     } catch (caught) {
@@ -217,7 +267,10 @@ export type DeleteResult = "deleted" | "not-found" | "too-big";
  * be a file that no longer opens.
  */
 export async function deleteNode(userId: string, id: string): Promise<DeleteResult> {
-    const root = await prisma.driveE2eeNode.findFirst({ where: { id, userId }, select: { id: true, kind: true, blobId: true } });
+    const root = await prisma.driveE2eeNode.findFirst({
+        where: { id, userId },
+        select: { id: true, kind: true, blobId: true }
+    });
     if (!root) return "not-found";
     const ids = [root.id];
     const blobs = root.blobId ? [root.blobId] : [];
@@ -241,7 +294,10 @@ export async function deleteNode(userId: string, id: string): Promise<DeleteResu
 }
 
 /** Run `work` against this account's drive and give the session back after. */
-async function withDrive<T>(userId: string, work: (driver: StorageDriver) => Promise<T>): Promise<T> {
+async function withDrive<T>(
+    userId: string,
+    work: (driver: StorageDriver) => Promise<T>
+): Promise<T> {
     const driver = await personalDriveDriver(userId);
     try {
         return await work(driver);
@@ -277,7 +333,12 @@ async function removeBlobs(userId: string, blobIds: ReadonlyArray<string>): Prom
 export type BlobWriteResult = "written" | "exists" | "too-big" | "short";
 
 /** Write `body` to `path`, never more bytes than declared; a body that ends short or runs long leaves nothing behind. */
-async function writeCounted(driver: StorageDriver, path: string, declared: number, body: ReadableStream<Uint8Array>): Promise<BlobWriteResult> {
+async function writeCounted(
+    driver: StorageDriver,
+    path: string,
+    declared: number,
+    body: ReadableStream<Uint8Array>
+): Promise<BlobWriteResult> {
     let seen = 0;
     let over = false;
     const counted = body.pipeThrough(
@@ -318,7 +379,12 @@ const exists = (driver: StorageDriver, path: string) =>
  * and never more bytes than declared. A body that ends short or runs long
  * leaves nothing behind.
  */
-export async function writeBlob(userId: string, blobId: string, declared: number, body: ReadableStream<Uint8Array>): Promise<BlobWriteResult> {
+export async function writeBlob(
+    userId: string,
+    blobId: string,
+    declared: number,
+    body: ReadableStream<Uint8Array>
+): Promise<BlobWriteResult> {
     if ((await prisma.driveE2eeNode.count({ where: { blobId } })) > 0) return "exists";
     return withDrive(userId, async (driver) => {
         const path = blobPath(blobId);
@@ -340,7 +406,10 @@ export function blockBytes(size: number, index: number): number | null {
 }
 
 /** Every entry of a folder, across all of its pages, or null where there is no such folder. */
-async function listOf(driver: StorageDriver, path: string): Promise<{ entries: StatEntry[] } | null> {
+async function listOf(
+    driver: StorageDriver,
+    path: string
+): Promise<{ entries: StatEntry[] } | null> {
     const entries: StatEntry[] = [];
     let cursor: string | undefined;
     try {
@@ -366,7 +435,13 @@ export type BlockWriteResult = BlobWriteResult | "invalid";
  * "exists", so a retry after a lost answer costs nothing; one that ended short
  * leaves nothing, so the retry writes it whole.
  */
-export async function writeBlock(userId: string, blobId: string, declared: number, index: number, body: ReadableStream<Uint8Array>): Promise<BlockWriteResult> {
+export async function writeBlock(
+    userId: string,
+    blobId: string,
+    declared: number,
+    index: number,
+    body: ReadableStream<Uint8Array>
+): Promise<BlockWriteResult> {
     const expected = blockBytes(declared, index);
     if (expected === null) return "invalid";
     if ((await prisma.driveE2eeNode.count({ where: { blobId } })) > 0) return "exists";
@@ -383,17 +458,27 @@ export async function writeBlock(userId: string, blobId: string, declared: numbe
 }
 
 /** Which blocks of an upload are already in at their full size: what a resumed upload skips. */
-export async function blocksPresent(userId: string, blobId: string, declared: number): Promise<number[]> {
+export async function blocksPresent(
+    userId: string,
+    blobId: string,
+    declared: number
+): Promise<number[]> {
     return withDrive(userId, (driver) => presentIn(driver, blobId, declared));
 }
 
-async function presentIn(driver: StorageDriver, blobId: string, declared: number): Promise<number[]> {
+async function presentIn(
+    driver: StorageDriver,
+    blobId: string,
+    declared: number
+): Promise<number[]> {
     const listed = await listOf(driver, partsPath(blobId));
     if (!listed) return [];
     return listed.entries
         .flatMap((entry) => {
             const index = /^\d+$/.test(entry.name) ? Number(entry.name) : -1;
-            return entry.kind === "file" && blockBytes(declared, index) === Number(entry.size) ? [index] : [];
+            return entry.kind === "file" && blockBytes(declared, index) === Number(entry.size)
+                ? [index]
+                : [];
         })
         .sort((a, b) => a - b);
 }
@@ -401,7 +486,9 @@ async function presentIn(driver: StorageDriver, blobId: string, declared: number
 /** Forget an upload that was stopped: its blocks are opaque bytes nothing will commit. */
 export async function dropParts(userId: string, blobId: string): Promise<void> {
     await assembling.get(assemblyKey(userId, blobId))?.catch(() => false);
-    await withDrive(userId, (driver) => driver.delete(partsPath(blobId), { recursive: true }).catch(() => undefined));
+    await withDrive(userId, (driver) =>
+        driver.delete(partsPath(blobId), { recursive: true }).catch(() => undefined)
+    );
 }
 
 /** Joins running in this process, by account and blob: a commit sent again waits on the first, and a drop waits for it to end. */
@@ -412,7 +499,9 @@ function joinBlocks(userId: string, blobId: string, declared: number): Promise<b
     const key = assemblyKey(userId, blobId);
     const running = assembling.get(key);
     if (running) return running;
-    const job = withDrive(userId, (driver) => assembleBlob(driver, blobId, declared)).finally(() => assembling.delete(key));
+    const job = withDrive(userId, (driver) => assembleBlob(driver, blobId, declared)).finally(() =>
+        assembling.delete(key)
+    );
     assembling.set(key, job);
     return job;
 }
@@ -421,7 +510,11 @@ function joinBlocks(userId: string, blobId: string, declared: number): Promise<b
  * Join an upload's blocks into its blob, in order, then remove them. False
  * while any block is missing or the wrong size, or a blob is already there.
  */
-async function assembleBlob(driver: StorageDriver, blobId: string, declared: number): Promise<boolean> {
+async function assembleBlob(
+    driver: StorageDriver,
+    blobId: string,
+    declared: number
+): Promise<boolean> {
     const count = blockCount(declared);
     const present = await presentIn(driver, blobId, declared);
     if (present.length !== count || present.some((index, at) => index !== at)) return false;
@@ -453,7 +546,11 @@ async function assembleBlob(driver: StorageDriver, blobId: string, declared: num
     });
     await driver.mkdir(`${BLOB_DIR}/${blobId.slice(0, 2)}`);
     if ((await writeCounted(driver, path, declared, joined)) !== "written") return false;
-    await driver.delete(partsPath(blobId), { recursive: true }).catch((error: unknown) => console.error("drive e2ee: upload blocks left behind:", blobId, error));
+    await driver
+        .delete(partsPath(blobId), { recursive: true })
+        .catch((error: unknown) =>
+            console.error("drive e2ee: upload blocks left behind:", blobId, error)
+        );
     return true;
 }
 
@@ -462,15 +559,28 @@ async function assembleBlob(driver: StorageDriver, blobId: string, declared: num
  * never pile up. Judged by the newest block written, since a folder's own
  * time is not kept by every storage (S3 and Dropbox list it as 1970).
  */
-async function sweepStaleParts(driver: StorageDriver, userId: string, current: string): Promise<void> {
+async function sweepStaleParts(
+    driver: StorageDriver,
+    userId: string,
+    current: string
+): Promise<void> {
     const listed = await listOf(driver, PARTS_DIR);
     const cutoff = Date.now() - PARTS_KEPT_MS;
     for (const entry of listed?.entries ?? []) {
-        if (entry.kind !== "dir" || entry.name === current || assembling.has(assemblyKey(userId, entry.name))) continue;
+        if (
+            entry.kind !== "dir" ||
+            entry.name === current ||
+            assembling.has(assemblyKey(userId, entry.name))
+        )
+            continue;
         const parts = await listOf(driver, partsPath(entry.name));
         if (!parts) continue;
-        const newest = parts.entries.reduce((latest, part) => Math.max(latest, part.modifiedAt.getTime()), entry.modifiedAt.getTime());
-        if (newest < cutoff) await driver.delete(partsPath(entry.name), { recursive: true }).catch(() => undefined);
+        const newest = parts.entries.reduce(
+            (latest, part) => Math.max(latest, part.modifiedAt.getTime()),
+            entry.modifiedAt.getTime()
+        );
+        if (newest < cutoff)
+            await driver.delete(partsPath(entry.name), { recursive: true }).catch(() => undefined);
     }
 }
 /**
@@ -481,8 +591,18 @@ export async function openBlob(
     userId: string,
     nodeId: string,
     range: { start: number; end: number } | null
-): Promise<{ stream: ReadableStream<Uint8Array>; size: number; start: number; end: number; ranged: boolean; driver: StorageDriver } | null> {
-    const node = await prisma.driveE2eeNode.findFirst({ where: { id: nodeId, userId, kind: "file" }, select: { blobId: true, sealedSize: true } });
+): Promise<{
+    stream: ReadableStream<Uint8Array>;
+    size: number;
+    start: number;
+    end: number;
+    ranged: boolean;
+    driver: StorageDriver;
+} | null> {
+    const node = await prisma.driveE2eeNode.findFirst({
+        where: { id: nodeId, userId, kind: "file" },
+        select: { blobId: true, sealedSize: true }
+    });
     if (!node?.blobId || node.sealedSize === null) return null;
     const size = Number(node.sealedSize);
     const driver = await personalDriveDriver(userId);
@@ -490,7 +610,10 @@ export async function openBlob(
         if (range && driver.capabilities.randomRead) {
             const end = Math.min(range.end, size - 1);
             if (range.start > end) throw new RangeError("Range outside the blob");
-            const stream = await driver.readStream(blobPath(node.blobId), { start: range.start, end });
+            const stream = await driver.readStream(blobPath(node.blobId), {
+                start: range.start,
+                end
+            });
             return { stream, size, start: range.start, end, ranged: true, driver };
         }
         const stream = await driver.readStream(blobPath(node.blobId));

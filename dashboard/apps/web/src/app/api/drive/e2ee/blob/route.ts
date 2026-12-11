@@ -24,7 +24,11 @@ const RANGE = /^bytes=(\d+)-(\d*)$/;
 const NO_STORE = { "cache-control": "no-store" } as const;
 
 const sealedSize = z.coerce.number().int().min(49).max(SEALED_MAX_BYTES);
-const putQuery = z.object({ id: z.string().uuid(), size: sealedSize, block: z.coerce.number().int().min(0).optional() });
+const putQuery = z.object({
+    id: z.string().uuid(),
+    size: sealedSize,
+    block: z.coerce.number().int().min(0).optional()
+});
 const getQuery = z.object({ node: z.string().uuid() });
 const uploadQuery = z.object({ upload: z.string().uuid(), size: sealedSize });
 const dropQuery = z.object({ upload: z.string().uuid() });
@@ -32,7 +36,9 @@ const dropQuery = z.object({ upload: z.string().uuid() });
 /** The query's values, with a parameter that is absent left out rather than sent as null. */
 function queryOf(request: Request, names: ReadonlyArray<string>): Record<string, string> {
     const params = new URL(request.url).searchParams;
-    return Object.fromEntries(names.flatMap((name) => (params.has(name) ? [[name, params.get(name)!]] : [])));
+    return Object.fromEntries(
+        names.flatMap((name) => (params.has(name) ? [[name, params.get(name)!]] : []))
+    );
 }
 
 function answer(body: string, status: number): Response {
@@ -50,7 +56,10 @@ export async function PUT(request: Request): Promise<Response> {
     if (refusal) return answer(refusal, 409);
     const { id, size, block } = query.data;
     try {
-        const result = block === undefined ? await nodes.writeBlob(user.id, id, size, request.body) : await nodes.writeBlock(user.id, id, size, block, request.body);
+        const result =
+            block === undefined
+                ? await nodes.writeBlob(user.id, id, size, request.body)
+                : await nodes.writeBlock(user.id, id, size, block, request.body);
         if (result === "written") return answer("", 201);
         if (result === "invalid") return answer("Invalid", 400);
         // A block retried after its answer was lost is already in: done, not a clash.
@@ -76,7 +85,9 @@ export async function GET(request: Request): Promise<Response> {
     const query = getQuery.safeParse({ node: new URL(request.url).searchParams.get("node") });
     if (!query.success) return answer("Invalid", 400);
     const match = RANGE.exec(request.headers.get("range") ?? "");
-    const range = match ? { start: Number(match[1]), end: match[2] ? Number(match[2]) : Number.MAX_SAFE_INTEGER } : null;
+    const range = match
+        ? { start: Number(match[1]), end: match[2] ? Number(match[2]) : Number.MAX_SAFE_INTEGER }
+        : null;
     let opened;
     try {
         opened = await nodes.openBlob(user.id, query.data.node, range);
@@ -95,7 +106,10 @@ export async function GET(request: Request): Promise<Response> {
     });
     const partial = opened.ranged;
     if (partial) headers.set("content-range", `bytes ${opened.start}-${opened.end}/${opened.size}`);
-    return new Response(pipeThenDispose(opened.stream, opened.driver), { status: partial ? 206 : 200, headers });
+    return new Response(pipeThenDispose(opened.stream, opened.driver), {
+        status: partial ? 206 : 200,
+        headers
+    });
 }
 
 export async function DELETE(request: Request): Promise<Response> {

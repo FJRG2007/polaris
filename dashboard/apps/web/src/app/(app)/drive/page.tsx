@@ -164,7 +164,11 @@ export default async function DrivePage({
     const [abilities, preferences, serverFolders] = await Promise.all([
         connectionId === ENCRYPTED_SOURCE
             ? // The encrypted tree is this account's alone: what it may do there is its Drive permission.
-              sessionCan(user, "drive.write").then((write) => ({ read: true, write, remove: write }))
+              sessionCan(user, "drive.write").then((write) => ({
+                  read: true,
+                  write,
+                  remove: write
+              }))
             : connectionId
               ? driveAbilities(user.id, connectionId, path)
               : { read: true, write: false, remove: false },

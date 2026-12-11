@@ -71,7 +71,12 @@ async function post<T>(body: DriveE2eeBody): Promise<{ data: T | null; error: st
             body: JSON.stringify(body)
         });
         const data = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
-        return response.ok ? { data, error: null } : { data: null, error: data?.error ?? (response.status === 404 ? "not-found" : "failed") };
+        return response.ok
+            ? { data, error: null }
+            : {
+                  data: null,
+                  error: data?.error ?? (response.status === 404 ? "not-found" : "failed")
+              };
     } catch {
         return { data: null, error: "offline" };
     }
@@ -91,11 +96,29 @@ export interface SealedEntry {
     readonly node: NodeView;
 }
 
-const folderRecord = (node: { id: string; parentId: string; keyVersion: number }, wrappedKey: Uint8Array) => [node.id, node.parentId, node.keyVersion, wrappedKey];
-const versionRecord = (node: { id: string; versionId: string }, size: number, manifest: Uint8Array, wrappedKey: Uint8Array) => [node.id, node.versionId, size, manifest, wrappedKey];
+const folderRecord = (
+    node: { id: string; parentId: string; keyVersion: number },
+    wrappedKey: Uint8Array
+) => [node.id, node.parentId, node.keyVersion, wrappedKey];
+const versionRecord = (
+    node: { id: string; versionId: string },
+    size: number,
+    manifest: Uint8Array,
+    wrappedKey: Uint8Array
+) => [node.id, node.versionId, size, manifest, wrappedKey];
 
 async function openEntry(parentKey: Uint8Array, node: NodeView): Promise<SealedEntry> {
-    const unreadable: SealedEntry = { id: node.id, parentId: node.parentId, kind: node.kind, name: null, size: null, mimeType: null, modifiedAt: null, metadata: null, node };
+    const unreadable: SealedEntry = {
+        id: node.id,
+        parentId: node.parentId,
+        kind: node.kind,
+        name: null,
+        size: null,
+        mimeType: null,
+        modifiedAt: null,
+        metadata: null,
+        node
+    };
     try {
         const metadata = await driveKeys.openMetadata(parentKey, node.id, fromText(node.metadata));
         return {
@@ -122,7 +145,11 @@ export async function listFolder(session: DriveSession, parentId: string): Promi
     // Bounded: a folder of a million items is listed a thousand at a time, and
     // fifty pages is past anything a screen shows.
     for (let page = 0; page < 50; page++) {
-        const answer = await post<{ nodes: NodeView[]; next: string | null }>({ op: "nodes", parentId, ...(after ? { after } : {}) });
+        const answer = await post<{ nodes: NodeView[]; next: string | null }>({
+            op: "nodes",
+            parentId,
+            ...(after ? { after } : {})
+        });
         if (!answer.data) return { error: answer.error === "offline" ? "offline" : "failed" };
         views.push(...answer.data.nodes);
         if (!answer.data.next) break;
@@ -134,20 +161,38 @@ export async function listFolder(session: DriveSession, parentId: string): Promi
 
 export function sortEntries(entries: SealedEntry[]): SealedEntry[] {
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-    return entries.sort((a, b) => (a.kind === b.kind ? collator.compare(a.name ?? "", b.name ?? "") : a.kind === "folder" ? -1 : 1));
+    return entries.sort((a, b) =>
+        a.kind === b.kind
+            ? collator.compare(a.name ?? "", b.name ?? "")
+            : a.kind === "folder"
+              ? -1
+              : 1
+    );
 }
 
 /** A child folder's key, unwrapped from its parent's and checked against the writer's signature. Null when it does not open. */
-export async function openFolder(session: DriveSession, entry: SealedEntry): Promise<Uint8Array | null> {
+export async function openFolder(
+    session: DriveSession,
+    entry: SealedEntry
+): Promise<Uint8Array | null> {
     const known = session.folderKeys.get(entry.id);
     if (known) return known;
     const parentKey = session.folderKeys.get(entry.parentId);
     if (!parentKey || entry.kind !== "folder") return null;
     const wrapped = fromText(entry.node.wrappedKey);
-    const signed = await driveKeys.verifyDriveRecord(session.signPublicKey, fromText(entry.node.signature), "folder", folderRecord(entry.node, wrapped));
+    const signed = await driveKeys.verifyDriveRecord(
+        session.signPublicKey,
+        fromText(entry.node.signature),
+        "folder",
+        folderRecord(entry.node, wrapped)
+    );
     if (!signed) return null;
     try {
-        const key = await driveKeys.unwrapFolderKey(parentKey, wrapped, { nodeId: entry.id, parentId: entry.parentId, keyVersion: entry.node.keyVersion });
+        const key = await driveKeys.unwrapFolderKey(parentKey, wrapped, {
+            nodeId: entry.id,
+            parentId: entry.parentId,
+            keyVersion: entry.node.keyVersion
+        });
         session.folderKeys.set(entry.id, key);
         return key;
     } catch {
@@ -155,20 +200,48 @@ export async function openFolder(session: DriveSession, entry: SealedEntry): Pro
     }
 }
 
-export type WriteError = "name-taken" | "locked" | "no-parent" | "cycle" | "tampered" | "held" | "not-on" | "too-big" | "too-deep" | "offline" | "failed";
+export type WriteError =
+    | "name-taken"
+    | "locked"
+    | "no-parent"
+    | "cycle"
+    | "tampered"
+    | "held"
+    | "not-on"
+    | "too-big"
+    | "too-deep"
+    | "offline"
+    | "failed";
 
 function writeError(error: string | null): WriteError {
-    const known: ReadonlyArray<WriteError> = ["name-taken", "no-parent", "cycle", "held", "not-on", "too-big", "too-deep", "offline"];
+    const known: ReadonlyArray<WriteError> = [
+        "name-taken",
+        "no-parent",
+        "cycle",
+        "held",
+        "not-on",
+        "too-big",
+        "too-deep",
+        "offline"
+    ];
     return known.includes(error as WriteError) ? (error as WriteError) : "failed";
 }
 
-export async function createFolder(session: DriveSession, parentId: string, name: string): Promise<{ id: string } | { error: WriteError }> {
+export async function createFolder(
+    session: DriveSession,
+    parentId: string,
+    name: string
+): Promise<{ id: string } | { error: WriteError }> {
     const parentKey = session.folderKeys.get(parentId);
     if (!parentKey) return { error: "locked" };
     const id = crypto.randomUUID();
     const folderKey = driveKeys.generateFolderKey();
     const node = { id, parentId, keyVersion: FIRST_KEY_VERSION };
-    const wrapped = await driveKeys.wrapFolderKey(parentKey, folderKey, { nodeId: id, parentId, keyVersion: FIRST_KEY_VERSION });
+    const wrapped = await driveKeys.wrapFolderKey(parentKey, folderKey, {
+        nodeId: id,
+        parentId,
+        keyVersion: FIRST_KEY_VERSION
+    });
     const [metadata, tag, signature] = await Promise.all([
         driveKeys.sealMetadata(parentKey, id, { name, modifiedAt: Date.now() }),
         driveKeys.nameTag(parentKey, name),
@@ -213,7 +286,8 @@ const PARALLEL_BLOCKS = 3;
 const BLOCK_TRIES = 5;
 
 /** Statuses a block is worth sending again after: the server or the way to it, never the request. */
-const retryable = (status: number) => status === 0 || status === 408 || status === 429 || status >= 500;
+const retryable = (status: number) =>
+    status === 0 || status === 408 || status === 429 || status >= 500;
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
     return new Promise((resolve) => {
@@ -233,7 +307,10 @@ function backOnline(signal: AbortSignal): Promise<void> {
 }
 
 class BlockRefused extends Error {
-    constructor(public readonly status: number, public readonly body: string) {
+    constructor(
+        public readonly status: number,
+        public readonly body: string
+    ) {
         super("Block refused");
     }
 }
@@ -249,8 +326,8 @@ export async function uploadFile(
     session: DriveSession,
     parentId: string,
     file: File,
-    options: { signal?: AbortSignal; name?: string; } = {}
-): Promise<{ id: string; } | { error: WriteError | "stopped"; }> {
+    options: { signal?: AbortSignal; name?: string } = {}
+): Promise<{ id: string } | { error: WriteError | "stopped" }> {
     const name = options.name ?? file.name;
     const parentKey = session.folderKeys.get(parentId);
     if (!parentKey) return { error: "locked" };
@@ -262,25 +339,39 @@ export async function uploadFile(
     const signal = stop.signal;
     options.signal?.addEventListener("abort", () => stop.abort(), { once: true });
     if (options.signal?.aborted) stop.abort();
-    const transfer = beginTransfer({ name, way: "up", total: sealedSize, stop: () => stop.abort() });
+    const transfer = beginTransfer({
+        name,
+        way: "up",
+        total: sealedSize,
+        stop: () => stop.abort()
+    });
     const sent = new Map<number, number>();
-    const report = () => transfer.moved([...sent.values()].reduce((sum, bytes) => sum + bytes, 0), sealedSize);
-    const blockUrl = (index: number) => `${BLOB_ROUTE}?id=${blobId}&size=${sealedSize}&block=${index}`;
+    const report = () =>
+        transfer.moved(
+            [...sent.values()].reduce((sum, bytes) => sum + bytes, 0),
+            sealedSize
+        );
+    const blockUrl = (index: number) =>
+        `${BLOB_ROUTE}?id=${blobId}&size=${sealedSize}&block=${index}`;
 
     const sendBlock = async (index: number, bytes: Uint8Array): Promise<void> => {
         for (let attempt = 1; ; attempt++) {
             await backOnline(signal);
             if (signal.aborted) return;
-            const answer = await sendFile(blockUrl(index), new Blob([bytes as Uint8Array<ArrayBuffer>]), {
-                method: "PUT",
-                name,
-                listed: false,
-                signal,
-                onProgress: (moved) => {
-                    sent.set(index, moved);
-                    report();
+            const answer = await sendFile(
+                blockUrl(index),
+                new Blob([bytes as Uint8Array<ArrayBuffer>]),
+                {
+                    method: "PUT",
+                    name,
+                    listed: false,
+                    signal,
+                    onProgress: (moved) => {
+                        sent.set(index, moved);
+                        report();
+                    }
                 }
-            });
+            );
             if (answer.ok) {
                 sent.set(index, bytes.length);
                 report();
@@ -288,7 +379,8 @@ export async function uploadFile(
             }
             if (answer.problem === "stopped" || signal.aborted) return;
             sent.set(index, 0);
-            if (!retryable(answer.status) || attempt >= BLOCK_TRIES) throw new BlockRefused(answer.status, answer.body);
+            if (!retryable(answer.status) || attempt >= BLOCK_TRIES)
+                throw new BlockRefused(answer.status, answer.body);
             // 1, 2, 4, 8 seconds: long enough for a restarted server, short enough to watch.
             await pause(1000 * 2 ** (attempt - 1), signal);
         }
@@ -311,7 +403,12 @@ export async function uploadFile(
     };
 
     try {
-        const sealer = await content.createContentSealer(contentKey, { nodeId: id, versionId }, file.size, session.padding);
+        const sealer = await content.createContentSealer(
+            contentKey,
+            { nodeId: id, versionId },
+            file.size,
+            session.padding
+        );
         const hasher = content.createManifestHasher();
         let block = new Uint8Array(BLOCK_BYTES);
         let filled = 0;
@@ -321,7 +418,7 @@ export async function uploadFile(
             for (const chunk of chunks) {
                 await hasher.push(chunk);
                 total += chunk.length;
-                for (let at = 0; at < chunk.length; ) {
+                for (let at = 0; at < chunk.length;) {
                     const take = Math.min(BLOCK_BYTES - filled, chunk.length - at);
                     block.set(chunk.subarray(at, at + take), filled);
                     filled += take;
@@ -337,7 +434,11 @@ export async function uploadFile(
         await keep([sealer.header()]);
         for (let at = 0; at < file.size; at += READ_STEP) {
             if (signal.aborted) break;
-            await keep(await sealer.push(new Uint8Array(await file.slice(at, at + READ_STEP).arrayBuffer())));
+            await keep(
+                await sealer.push(
+                    new Uint8Array(await file.slice(at, at + READ_STEP).arrayBuffer())
+                )
+            );
         }
         if (!signal.aborted) {
             await keep(await sealer.finish());
@@ -353,7 +454,11 @@ export async function uploadFile(
         if (total !== sealedSize) throw new Error("Sealed size differs from the size declared");
         transfer.processing();
         const manifest = await hasher.finish();
-        const wrapped = await driveKeys.wrapContentKey(parentKey, contentKey, { nodeId: id, versionId, keyVersion: FIRST_KEY_VERSION });
+        const wrapped = await driveKeys.wrapContentKey(parentKey, contentKey, {
+            nodeId: id,
+            versionId,
+            keyVersion: FIRST_KEY_VERSION
+        });
         const [metadata, tag, signature] = await Promise.all([
             driveKeys.sealMetadata(parentKey, id, {
                 name,
@@ -363,25 +468,34 @@ export async function uploadFile(
                 manifest: toText(manifest)
             }),
             driveKeys.nameTag(parentKey, name),
-            driveKeys.signDriveRecord(session.signingKey, "version", versionRecord({ id, versionId }, file.size, manifest, wrapped))
+            driveKeys.signDriveRecord(
+                session.signingKey,
+                "version",
+                versionRecord({ id, versionId }, file.size, manifest, wrapped)
+            )
         ]);
-        const commit = () => post<{ id: string; }>({
-            op: "create-file",
-            id,
-            parentId,
-            versionId,
-            blobId,
-            sealedSize,
-            keyVersion: FIRST_KEY_VERSION,
-            wrappedKey: toText(wrapped),
-            metadata: toText(metadata),
-            nameTag: toText(tag),
-            signature: toText(signature)
-        });
+        const commit = () =>
+            post<{ id: string }>({
+                op: "create-file",
+                id,
+                parentId,
+                versionId,
+                blobId,
+                sealedSize,
+                keyVersion: FIRST_KEY_VERSION,
+                wrappedKey: toText(wrapped),
+                metadata: toText(metadata),
+                nameTag: toText(tag),
+                signature: toText(signature)
+            });
         const unanswered = (error: string | null) => error === "offline" || error === "failed";
         let answer = await commit();
         // The same commit again: the server may still be joining the blocks, and one already in answers with its id.
-        for (let attempt = 1; !answer.data && unanswered(answer.error) && attempt < BLOCK_TRIES && !signal.aborted; attempt++) {
+        for (
+            let attempt = 1;
+            !answer.data && unanswered(answer.error) && attempt < BLOCK_TRIES && !signal.aborted;
+            attempt++
+        ) {
             await pause(1000 * 2 ** (attempt - 1), signal);
             await backOnline(signal);
             answer = await commit();
@@ -400,7 +514,13 @@ export async function uploadFile(
         await Promise.allSettled(inFlight);
         await dropUpload(blobId);
         const refused = error instanceof BlockRefused ? error : null;
-        const reason: WriteError = refused ? (refused.status === 413 ? "too-big" : refused.status === 0 ? "offline" : writeError(refused.body)) : "failed";
+        const reason: WriteError = refused
+            ? refused.status === 413
+                ? "too-big"
+                : refused.status === 0
+                  ? "offline"
+                  : writeError(refused.body)
+            : "failed";
         transfer.failed({ problem: reason === "offline" ? "dropped" : "refused" });
         return { error: reason };
     } finally {
@@ -410,7 +530,10 @@ export async function uploadFile(
 
 /** Drop the blocks of an upload that will not be committed. Best effort: what is left is swept after a week. */
 async function dropUpload(blobId: string): Promise<void> {
-    await fetch(`${BLOB_ROUTE}?upload=${blobId}`, { method: "DELETE", credentials: "same-origin" }).catch(() => undefined);
+    await fetch(`${BLOB_ROUTE}?upload=${blobId}`, {
+        method: "DELETE",
+        credentials: "same-origin"
+    }).catch(() => undefined);
 }
 export type OpenError = "locked" | "tampered" | "offline" | "failed";
 
@@ -420,21 +543,40 @@ export type OpenError = "locked" | "tampered" | "offline" | "failed";
  * manifest before anything is handed over, so a swapped or truncated blob is
  * refused rather than saved.
  */
-export async function openFile(session: DriveSession, entry: SealedEntry, options: { signal?: AbortSignal } = {}): Promise<Blob | { error: OpenError }> {
+export async function openFile(
+    session: DriveSession,
+    entry: SealedEntry,
+    options: { signal?: AbortSignal } = {}
+): Promise<Blob | { error: OpenError }> {
     const parentKey = session.folderKeys.get(entry.parentId);
     const { versionId, sealedSize } = entry.node;
-    if (!parentKey || entry.kind !== "file" || !versionId || sealedSize === null || entry.size === null) return { error: "locked" };
+    if (
+        !parentKey ||
+        entry.kind !== "file" ||
+        !versionId ||
+        sealedSize === null ||
+        entry.size === null
+    )
+        return { error: "locked" };
     let contentKey: Uint8Array;
     const wrapped = fromText(entry.node.wrappedKey);
     try {
-        contentKey = await driveKeys.unwrapContentKey(parentKey, wrapped, { nodeId: entry.id, versionId, keyVersion: entry.node.keyVersion });
+        contentKey = await driveKeys.unwrapContentKey(parentKey, wrapped, {
+            nodeId: entry.id,
+            versionId,
+            keyVersion: entry.node.keyVersion
+        });
     } catch {
         return { error: "tampered" };
     }
     try {
         let response: Response;
         try {
-            response = await fetch(`${BLOB_ROUTE}?node=${entry.id}`, { credentials: "same-origin", cache: "no-store", signal: options.signal });
+            response = await fetch(`${BLOB_ROUTE}?node=${entry.id}`, {
+                credentials: "same-origin",
+                cache: "no-store",
+                signal: options.signal
+            });
         } catch {
             return { error: "offline" };
         }
@@ -449,7 +591,12 @@ export async function openFile(session: DriveSession, entry: SealedEntry, option
         const drain = async (final: boolean) => {
             if (!opener) {
                 if (pending.length < content.CONTENT_HEADER_BYTES) return;
-                opener = await content.createContentOpener(contentKey, { nodeId: entry.id, versionId }, pending.subarray(0, content.CONTENT_HEADER_BYTES), sealedSize);
+                opener = await content.createContentOpener(
+                    contentKey,
+                    { nodeId: entry.id, versionId },
+                    pending.subarray(0, content.CONTENT_HEADER_BYTES),
+                    sealedSize
+                );
                 pending = pending.slice(content.CONTENT_HEADER_BYTES);
             }
             // Open whole sealed chunks; the short last one only once the stream ended.
@@ -480,7 +627,8 @@ export async function openFile(session: DriveSession, entry: SealedEntry, option
             if (options.signal?.aborted) return { error: "failed" };
             return { error: error instanceof content.ContentOpenError ? "tampered" : "failed" };
         }
-        if (!opener || chunk !== (opener as { chunks: number }).chunks) return { error: "tampered" };
+        if (!opener || chunk !== (opener as { chunks: number }).chunks)
+            return { error: "tampered" };
         const manifest = await hasher.finish();
         const signed = await driveKeys.verifyDriveRecord(
             session.signPublicKey,
@@ -490,21 +638,29 @@ export async function openFile(session: DriveSession, entry: SealedEntry, option
         );
         if (!signed) return { error: "tampered" };
         // The padding is zeros past the clear size the signed record names.
-        return new Blob(clear, { type: entry.mimeType ?? "application/octet-stream" }).slice(0, entry.size, entry.mimeType ?? "application/octet-stream");
+        return new Blob(clear, { type: entry.mimeType ?? "application/octet-stream" }).slice(
+            0,
+            entry.size,
+            entry.mimeType ?? "application/octet-stream"
+        );
     } finally {
         contentKey.fill(0);
     }
 }
 
 /** Rename in place: the name sealed again and a new tag; the node's key, record and other facts are untouched. */
-export async function renameNode(session: DriveSession, entry: SealedEntry, name: string): Promise<{ id: string; } | { error: WriteError; }> {
+export async function renameNode(
+    session: DriveSession,
+    entry: SealedEntry,
+    name: string
+): Promise<{ id: string } | { error: WriteError }> {
     const parentKey = session.folderKeys.get(entry.parentId);
     if (!parentKey) return { error: "locked" };
     const [metadata, tag] = await Promise.all([
         driveKeys.sealMetadata(parentKey, entry.id, { ...knownFacts(entry), name }),
         driveKeys.nameTag(parentKey, name)
     ]);
-    const answer = await post<{ id: string; }>({
+    const answer = await post<{ id: string }>({
         op: "update-node",
         id: entry.id,
         parentId: entry.parentId,
@@ -541,7 +697,11 @@ async function manifestOf(entry: SealedEntry, signal?: AbortSignal): Promise<Uin
         }
     }
     try {
-        const response = await fetch(`${BLOB_ROUTE}?node=${entry.id}`, { credentials: "same-origin", cache: "no-store", signal });
+        const response = await fetch(`${BLOB_ROUTE}?node=${entry.id}`, {
+            credentials: "same-origin",
+            cache: "no-store",
+            signal
+        });
         if (!response.ok || !response.body) return null;
         const hasher = content.createManifestHasher();
         const reader = response.body.getReader();
@@ -563,7 +723,12 @@ async function manifestOf(entry: SealedEntry, signal?: AbortSignal): Promise<Uin
  * the server swapped is refused, never signed over. `name` moves it under
  * another name, for a clash the person chose to keep both of.
  */
-export async function moveNode(session: DriveSession, entry: SealedEntry, parentId: string, options: { name?: string; signal?: AbortSignal; } = {}): Promise<{ id: string; } | { error: WriteError; }> {
+export async function moveNode(
+    session: DriveSession,
+    entry: SealedEntry,
+    parentId: string,
+    options: { name?: string; signal?: AbortSignal } = {}
+): Promise<{ id: string } | { error: WriteError }> {
     if (parentId === entry.parentId && !options.name) return { id: entry.id };
     if (parentId === entry.id) return { error: "no-parent" };
     const fromKey = session.folderKeys.get(entry.parentId);
@@ -576,32 +741,60 @@ export async function moveNode(session: DriveSession, entry: SealedEntry, parent
     if (entry.kind === "folder") {
         const folderKey = await openFolder(session, entry);
         if (!folderKey) return { error: "tampered" };
-        wrapped = await driveKeys.wrapFolderKey(toKey, folderKey, { nodeId: entry.id, parentId, keyVersion });
-        signature = await driveKeys.signDriveRecord(session.signingKey, "folder", folderRecord({ id: entry.id, parentId, keyVersion }, wrapped));
+        wrapped = await driveKeys.wrapFolderKey(toKey, folderKey, {
+            nodeId: entry.id,
+            parentId,
+            keyVersion
+        });
+        signature = await driveKeys.signDriveRecord(
+            session.signingKey,
+            "folder",
+            folderRecord({ id: entry.id, parentId, keyVersion }, wrapped)
+        );
     } else {
         const versionId = entry.node.versionId;
         if (!versionId || entry.size === null) return { error: "locked" };
         const manifest = await manifestOf(entry, options.signal);
         if (!manifest) return { error: "offline" };
         const oldWrapped = fromText(entry.node.wrappedKey);
-        const signed = await driveKeys.verifyDriveRecord(session.signPublicKey, fromText(entry.node.signature), "version", versionRecord({ id: entry.id, versionId }, entry.size, manifest, oldWrapped));
+        const signed = await driveKeys.verifyDriveRecord(
+            session.signPublicKey,
+            fromText(entry.node.signature),
+            "version",
+            versionRecord({ id: entry.id, versionId }, entry.size, manifest, oldWrapped)
+        );
         if (!signed) return { error: "tampered" };
         let contentKey: Uint8Array;
         try {
-            contentKey = await driveKeys.unwrapContentKey(fromKey, oldWrapped, { nodeId: entry.id, versionId, keyVersion });
+            contentKey = await driveKeys.unwrapContentKey(fromKey, oldWrapped, {
+                nodeId: entry.id,
+                versionId,
+                keyVersion
+            });
         } catch {
             return { error: "tampered" };
         }
         try {
-            wrapped = await driveKeys.wrapContentKey(toKey, contentKey, { nodeId: entry.id, versionId, keyVersion });
+            wrapped = await driveKeys.wrapContentKey(toKey, contentKey, {
+                nodeId: entry.id,
+                versionId,
+                keyVersion
+            });
         } finally {
             contentKey.fill(0);
         }
-        signature = await driveKeys.signDriveRecord(session.signingKey, "version", versionRecord({ id: entry.id, versionId }, entry.size, manifest, wrapped));
+        signature = await driveKeys.signDriveRecord(
+            session.signingKey,
+            "version",
+            versionRecord({ id: entry.id, versionId }, entry.size, manifest, wrapped)
+        );
         Object.assign(facts, { manifest: toText(manifest) });
     }
-    const [metadata, tag] = await Promise.all([driveKeys.sealMetadata(toKey, entry.id, facts), driveKeys.nameTag(toKey, facts.name)]);
-    const answer = await post<{ id: string; }>({
+    const [metadata, tag] = await Promise.all([
+        driveKeys.sealMetadata(toKey, entry.id, facts),
+        driveKeys.nameTag(toKey, facts.name)
+    ]);
+    const answer = await post<{ id: string }>({
         op: "update-node",
         id: entry.id,
         parentId,
@@ -614,7 +807,10 @@ export async function moveNode(session: DriveSession, entry: SealedEntry, parent
     return answer.data ? { id: entry.id } : { error: writeError(answer.error) };
 }
 /** Delete a node and, for a folder, everything in it. */
-export async function deleteNode(session: DriveSession, entry: SealedEntry): Promise<true | { error: WriteError }> {
+export async function deleteNode(
+    session: DriveSession,
+    entry: SealedEntry
+): Promise<true | { error: WriteError }> {
     const answer = await post<{ deleted: true }>({ op: "delete-node", id: entry.id });
     if (!answer.data) return { error: writeError(answer.error) };
     const key = session.folderKeys.get(entry.id);
@@ -634,7 +830,10 @@ const PATH_MAX = 64;
  * key; the trail stops at the first that does not, so a stale or forged link
  * opens as far as it is true.
  */
-export async function openPath(session: DriveSession, ids: ReadonlyArray<string>): Promise<{ id: string; name: string }[]> {
+export async function openPath(
+    session: DriveSession,
+    ids: ReadonlyArray<string>
+): Promise<{ id: string; name: string }[]> {
     const trail: { id: string; name: string }[] = [];
     let parent = ROOT_NODE_ID;
     for (const id of ids.slice(0, PATH_MAX)) {

@@ -32,7 +32,10 @@ export function useEncryptedLocation(): boolean {
             .catch(() => null)
             .then((state) => {
                 if (gone) return;
-                const next = state !== null && state.served !== "off" && (state.state === "on" || state.state === "migrating");
+                const next =
+                    state !== null &&
+                    state.served !== "off" &&
+                    (state.state === "on" || state.state === "migrating");
                 setOn(next);
                 try {
                     if (next) sessionStorage.setItem(KEY, "1");
