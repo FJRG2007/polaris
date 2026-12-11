@@ -112,7 +112,7 @@ export async function saveAutoUpdateAction(
     const previous = await getAutoUpdatePolicy();
     const turningOff = previous.mode !== "off" && policy.mode === "off";
     if (turningOff) {
-        if (!acceptRisk) return { error: (await getTranslations("admin"))("settings.security.errors.riskNotAccepted") };
+        if (!acceptRisk) return { error: (await getTranslations("admin"))("settings.autoUpdate.riskNotAccepted") };
         const unproved = await stepUpRefusal(user, "lower-security");
         if (unproved) return unproved;
     }

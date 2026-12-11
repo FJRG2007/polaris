@@ -4453,7 +4453,8 @@
                 "accept": "I accept the risk",
                 "keep": "Keep them on",
                 "confirm": "Turn them off"
-            }
+            },
+            "riskNotAccepted": "Accept the risk before turning automatic updates off."
         }
     },
     "storage": {

@@ -146,7 +146,7 @@ describe("lowering how updates install asks for a second factor", () => {
 describe("turning automatic updates off", () => {
     it("is refused without the risk accepted", async () => {
         const result = await saveAutoUpdateAction({ mode: "off", at: "04:00" });
-        expect(result.error).toBe("settings.security.errors.riskNotAccepted");
+        expect(result.error).toBe("settings.autoUpdate.riskNotAccepted");
         expect(saveAutoUpdatePolicy).not.toHaveBeenCalled();
     });
 

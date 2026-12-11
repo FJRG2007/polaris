@@ -21,7 +21,7 @@
  */
 
 /** When the wording last changed. Bumped by hand, with the change. */
-export const LEGAL_UPDATED = "2026-08-11";
+export const LEGAL_UPDATED = "2026-12-11";
 
 export interface LegalSection {
     heading: string;
