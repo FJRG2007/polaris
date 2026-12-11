@@ -9,6 +9,11 @@
  * The network a computer is reached through is chosen here from the paths
  * everybody it is shared with may travel (an organization's or everyone's,
  * never one person's), and an edited computer can be checked on the spot.
+ *
+ * Editing also offers this editor's own way in - a personal path only they
+ * travel, saved through the same action as `RouteDialog` (route-dialog.tsx).
+ * It is tracked apart from the rest of the draft, so either half can be dirty
+ * without the other and each is only sent when it changed.
  */
 
 import { ReachNote } from "./reach-note";
