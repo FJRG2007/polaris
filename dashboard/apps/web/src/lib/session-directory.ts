@@ -15,7 +15,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@polaris/db";
 import { cookies } from "next/headers";
 import { recordAudit } from "@/lib/audit-service";
-import { revokeCliSessions } from "@/lib/cli/sessions";
+import { revokeAllDeviceSessions } from "@/lib/device-sessions/sessions";
 import { revokeExtensionSessions } from "@/lib/extension/sessions";
 import { networkPublicIp } from "@/lib/network-service";
 import { sessionClient, sessionDevice } from "@/lib/session-device";
@@ -120,6 +120,10 @@ export interface SessionView {
     /** What the account's own rule decides for this session, so a row can say
      *  what "whatever the account says" currently amounts to. */
     pinnedByRule: boolean;
+    /** The device Polaris Desktop says this session runs on, per account, and
+     *  the computer's name it reported. Null for browsers and older apps. */
+    deviceKey: string | null;
+    deviceName: string | null;
 }
 
 /** One line describing where a sign-in came from, for a notification body. */
@@ -225,6 +229,8 @@ function toSessionView(
         createdAt: row.createdAt.toISOString(),
         expiresAt: row.expiresAt.toISOString(),
         pinToAddress: row.state?.pinToAddress ?? null,
+        deviceKey: row.state?.deviceKey ?? null,
+        deviceName: row.state?.deviceName ?? null,
         pinnedByRule: addressPinned(
             { bindClient: true, pinScope, pinThisSession: null },
             { os: client.os, browser: client.browser, ip, handheld: isHandheld(client.os) }
@@ -239,7 +245,7 @@ function toSessionView(
  * answers on several names and the cookie is host-only, so the same person is
  * usually signed in more than once and every one of those is theirs to see.
  *
- * `currentSessionId` only decides which row is labelled, so an administrator
+ * `currentSessionId` only decides which row is labeled, so an administrator
  * reading somebody else's list passes their own and gets no match, which is
  * exactly right - none of those sessions is the one they are reading from.
  */
@@ -485,7 +491,13 @@ export async function revokeDeviceSessions(
             reason: `Everything open on ${detail.device.device}.`
         });
     }
+    if (count > 0) await retireEndedDevices(userId);
     return { count, endedCurrent: ids.includes(currentSessionId) };
+}
+
+/** Ended sessions take their sealed-chat devices and key requests with them (`device-handover.ts`). */
+async function retireEndedDevices(userId: string): Promise<void> {
+    await import("@/lib/chat/e2ee/device-handover").then((handover) => handover.sessionsEnded(userId)).catch(() => undefined);
 }
 
 /** End one of the caller's own sessions. */
@@ -503,6 +515,7 @@ export async function revokeUserSession(userId: string, sessionId: string): Prom
             count: result.count,
             reason: `${sessionName(sessionId)} was ended from your sessions list.`
         });
+        await retireEndedDevices(userId);
     }
 }
 
@@ -518,7 +531,9 @@ export async function revokeOtherSessions(
     // left behind would be the device the press was meant to reach.
     // And every CLI sign-in, which is this account signed in from a terminal.
     const count =
-        result.count + (await revokeExtensionSessions(userId)) + (await revokeCliSessions(userId));
+        result.count +
+        (await revokeExtensionSessions(userId)) +
+        (await revokeAllDeviceSessions(userId));
     if (count > 0) {
         await recordAudit({
             actorId: userId,
@@ -530,6 +545,7 @@ export async function revokeOtherSessions(
             count,
             reason: "Everything signed in to your account except the device this was done from."
         });
+        await retireEndedDevices(userId);
     }
     return count;
 }
@@ -604,7 +620,7 @@ export async function decideLoginApproval(
                 lastSeenAt: new Date(),
                 // Who let it in, kept on the session rather than only in the log:
                 // the list of what is signed in is where somebody notices a device
-                // they do not recognise, and "and this one was let in by the
+                // they do not recognize, and "and this one was let in by the
                 // laptop I lost" is the answer they need in the same place.
                 ...(await approver(userId, bySessionId))
             }
@@ -613,6 +629,7 @@ export async function decideLoginApproval(
         // is announced - the alert raised when it was created said it was waiting.
         await notifySessionOpened({
             userId,
+            sessionId,
             origin: describeOrigin(
                 state.ip,
                 state.country,

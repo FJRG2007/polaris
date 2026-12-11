@@ -23,8 +23,10 @@ const SCREEN_ROWS = 200;
 const EXPORT_ROWS = 10_000;
 
 const querySchema = z.object({
-    subject: z.enum(core.GRANT_SUBJECTS),
-    subjectId: z.string().uuid(),
+    // Polaris's own subjects, or one an installed app declared (BUG-0230).
+    subject: z.string().max(96).refine((value) => core.isGrantSubject(value)),
+    // A service id, or an external analytics site (`<owner id>:<random>`).
+    subjectId: z.string().regex(/^[0-9a-f-]{36}(:[0-9a-f]{12})?$/i),
     grant: z.string().uuid().optional(),
     outcome: z.enum(GRANT_USE_OUTCOMES).optional(),
     from: z.string().datetime().optional(),

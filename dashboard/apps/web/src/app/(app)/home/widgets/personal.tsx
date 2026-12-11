@@ -13,7 +13,7 @@
 
 import Link from "next/link";
 import { AppLogo, Button, cn } from "@polaris/ui";
-import { POLARIS_APPS } from "@/lib/apps";
+import { appOwningPath, POLARIS_APPS } from "@/lib/apps";
 import { useEffect, useState } from "react";
 import { shortcutIcon } from "../shortcut-icons";
 import { RelativeTime } from "@/components/relative-time";
@@ -92,7 +92,7 @@ export function ShortcutsWidget({
                             onClick={() => onRemove(shortcut.href)}
                             title={t("shortcuts.unpin", { name: shortcut.label })}
                             aria-label={t("shortcuts.unpin", { name: shortcut.label })}
-                            className="absolute right-1 top-1 grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                            className="absolute end-1 top-1 grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
                         >
                             <X className="size-3.5" aria-hidden="true" />
                         </button>
@@ -140,9 +140,18 @@ export function RecentWidget() {
                     key={place.href}
                     href={place.href}
                     icon={
-                        <Clock
-                            className="size-4 shrink-0 text-muted-foreground"
-                            aria-hidden="true"
+                        // The app the page sits in, by its logo; the clock for a
+                        // page no app owns, or an app with no logo of its own.
+                        <AppLogo
+                            appId={appOwningPath(place.href.split(/[?#]/)[0]!)?.id ?? ""}
+                            size={16}
+                            className="shrink-0"
+                            fallback={
+                                <Clock
+                                    className="size-4 shrink-0 text-muted-foreground"
+                                    aria-hidden="true"
+                                />
+                            }
                         />
                     }
                     label={place.label}
@@ -176,7 +185,10 @@ export function NotificationsWidget() {
             {feed.items.slice(0, ROWS).map((item) => (
                 <WidgetRow
                     key={item.id}
-                    href={item.href ?? "/account/notifications"}
+                    // The notice itself, opened in the history - its whole
+                    // message and details, with "Open ..." to the record - not
+                    // the record's page, which may not say why it was raised.
+                    href={`/account/notifications?notice=${encodeURIComponent(item.id)}`}
                     icon={
                         <span
                             className={cn(

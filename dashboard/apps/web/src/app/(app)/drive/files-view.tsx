@@ -14,6 +14,7 @@
  */
 
 import Link from "next/link";
+import { useMenuPaste } from "@/lib/context-menu/use-menu-paste";
 import type { DriveEntry, ListingFailure } from "./types";
 import { originalFolder, type TrashRow } from "./trash/trash-listing";
 import { FolderTree } from "./folder-tree";
@@ -33,7 +34,7 @@ import { PhotoGrid, type PhotoGridHandle } from "./photo-grid";
 import { ViewerStepper, useSwipeToStep } from "./viewer-stepper";
 import { isMediaFolder, fileSteps, steppedFile } from "@/lib/drive-media";
 import { rememberViewMode, rememberedViewMode, type DriveViewMode } from "./view-mode";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import * as flying from "@polaris/ui/image-flight";
 import { useDriveInsights } from "./use-drive-insights";
 import { SelectionZipMenu } from "./selection-zip-menu";
@@ -52,7 +53,8 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { matchesStructured, NAME_SEARCH, parseSearch, PATH_SEARCH } from "./search-query";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { UserProfileDialog } from "@/components/user-profile-dialog";
-import { FilePreview, isViewable, type ViewerTarget } from "./file-viewer";
+import { driveByteUrl, FilePreview, isViewable, viewerKind, type ViewerTarget } from "./file-viewer";
+import { LARGEST as PRELOAD_LARGEST, preloadPicture } from "@/lib/drive/picture-cache";
 import * as targetRules from "./menu-targets";
 import { plainTap } from "@/lib/plain-tap";
 import { filesToItems, gatherDropItems, type UploadItem } from "@/lib/drop-items";
@@ -154,6 +156,7 @@ import {
     X,
     type LucideIcon
 } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How many folders deep a path is; 0 for the root. Used to hide the crumbs
  *  above a folder that was shared, which lead somewhere the viewer is refused. */
@@ -495,6 +498,7 @@ export function FilesView({
     const tc = useTranslations("common");
     const tFiles = useTranslations("components");
     const toast = useToast();
+    const menuPaste = useMenuPaste((title) => toast.show({ title }));
     const inTrash = trash !== undefined;
     const [picking, setPicking] = useState(false);
     const [query, setQuery] = useState("");
@@ -712,8 +716,8 @@ export function FilesView({
     function holdInClipboard(items: DriveEntry[], mode: "copy" | "cut") {
         setClipboard({ entries: items, mode });
         explorerIsNewest.current = true;
-        if (!navigator.clipboard) return;
-        navigator.clipboard.writeText(items.map((item) => item.name).join("\n")).then(
+        // Silent: the names are a courtesy for other apps; the copy itself is Polaris's own.
+        writeClipboardText(items.map((item) => item.name).join("\n"), { silent: true }).then(
             () => {
                 explorerIsNewest.current = false;
             },
@@ -1056,6 +1060,13 @@ export function FilesView({
     // on the system clipboard, the browser's paste keys paste the explorer's own
     // clipboard instead. Stands down where the shortcuts above do, and where the
     // person may not write.
+    /** The background menu's Paste with nothing in the explorer's clipboard: the
+     *  upload Ctrl+V does with a copied picture. */
+    async function pastePictures() {
+        const files = await menuPaste.pictures();
+        if (files && abilities.write && !inTrash) onUpload(pastedItems(files, t("filesView.pastedImage"), new Date()));
+    }
+
     useEffect(() => {
         function onPaste(event: ClipboardEvent) {
             const fromKeys = pasteFromKeys.current;
@@ -1255,7 +1266,7 @@ export function FilesView({
     const searchError = useMemo(() => parseSearch(query).error, [query]);
 
     // Items marked for a cut are shown dimmed until pasted, the way a file
-    // manager greys a cut selection so it is obvious what will move.
+    // manager grays a cut selection so it is obvious what will move.
     const cutPaths = useMemo(
         () =>
             clipboard?.mode === "cut"
@@ -1595,7 +1606,7 @@ export function FilesView({
                 ) : null}
                 <ContextMenuItem
                     onSelect={() =>
-                        void navigator.clipboard.writeText(
+                        void writeClipboardText(
                             targets.map((item) => item.path).join("\n")
                         )
                     }
@@ -1678,7 +1689,7 @@ export function FilesView({
                             </ContextMenuSubTrigger>
                             <ContextMenuSubContent>
                                 {onDelete ? (
-                                    <ContextMenuItem onSelect={() => onDelete(targets)}>
+                                    <ContextMenuItem variant="danger" onSelect={() => onDelete(targets)}>
                                         <Trash2 className="size-4" />
                                         {t("filesView.menu.trash")}
                                         <ShortcutHint id="drive.delete" />
@@ -1812,8 +1823,8 @@ export function FilesView({
      * landed on the one thing that had to be instant: opening one.
      *
      * A page at a time, grown as the end of it comes into view. Not the row
-     * virtualiser the list uses, because a tile's height depends on how its name
-     * wraps and a virtualiser that guesses that wrong leaves gaps - and this is
+     * virtualizer the list uses, because a tile's height depends on how its name
+     * wraps and a virtualizer that guesses that wrong leaves gaps - and this is
      * the whole of the problem either way: what is bounded is how much exists.
      */
     const GRID_PAGE = 60;
@@ -1870,12 +1881,34 @@ export function FilesView({
     function stepViewer(by: -1 | 1) {
         const next = viewerTarget ? steppedFile(visible, viewerTarget.path, by) : null;
         if (!next) return;
+        stepDirection.current = by;
         const index = visible.indexOf(next);
         cursorRef.current = index;
         lastIndex.current = index;
         openViewer(next);
     }
     const viewerSwipe = useSwipeToStep(viewerTarget?.name ?? "", stepViewer);
+
+    /** Which way the preview last stepped, so reading ahead goes that way. */
+    const stepDirection = useRef<-1 | 1>(1);
+    // The pictures a step or three away, fetched while this one is looked at,
+    // so arrowing through photos on a slow line lands on bytes already here.
+    // Three ahead in the direction of travel and one behind.
+    const viewerPath = viewerTarget?.path ?? null;
+    useEffect(() => {
+        if (!viewerPath || viewerKind(viewerPath) !== "image") return;
+        const index = visible.findIndex((entry) => entry.path === viewerPath);
+        if (index < 0) return;
+        const by = stepDirection.current;
+        for (const offset of [by, 2 * by, 3 * by, -by]) {
+            const entry = visible[index + offset];
+            if (!entry || entry.kind !== "file" || viewerKind(entry.name) !== "image") continue;
+            if (Number(entry.size) > PRELOAD_LARGEST) continue;
+            preloadPicture(
+                driveByteUrl({ connectionId, path: entry.path, name: entry.name }, true)
+            );
+        }
+    }, [viewerPath, visible, connectionId]);
 
     // A different folder, a search, or a switch away from the grid all start it
     // again: what was shown for the last set of files says nothing about this one.
@@ -2128,10 +2161,10 @@ export function FilesView({
     return (
         <>
             {viewerTarget ? (
-                <div className="flex min-w-0 flex-1 flex-col lg:pr-72">
+                <div className="flex min-w-0 flex-1 flex-col lg:pe-72">
                     <div className="mb-3 flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
-                            <Button size="sm" variant="ghost" onClick={closeViewer}>
+                            <Button data-swipe-back size="sm" variant="ghost" onClick={closeViewer}>
                                 <ChevronLeft className="size-4" />
                                 {t("filesView.viewer.back")}
                             </Button>
@@ -2193,7 +2226,7 @@ export function FilesView({
             <div
                 className={cn(
                     "flex min-w-0 flex-1 flex-col",
-                    !inTrash && selectedEntries.length === 1 && "lg:pr-72",
+                    !inTrash && selectedEntries.length === 1 && "lg:pe-72",
                     viewerTarget && "hidden"
                 )}
             >
@@ -2222,8 +2255,13 @@ export function FilesView({
                 ) : (
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted-foreground">
+                            {/* The crumb one up from here is where a swipe back
+                                goes on a phone (useSwipeBack). */}
                             <Link
                                 href={href(connectionId, rootPath)}
+                                data-swipe-back={
+                                    segments.length === depthOf(rootPath) + 1 ? "" : undefined
+                                }
                                 {...segmentDropProps(rootPath)}
                                 className={cn(
                                     "rounded px-1 py-0.5 hover:text-foreground",
@@ -2255,6 +2293,12 @@ export function FilesView({
                                             <ContextMenuTrigger asChild>
                                                 <Link
                                                     href={href(connectionId, target)}
+                                                    data-swipe-back={
+                                                        depthOf(rootPath) + index + 2 ===
+                                                        segments.length
+                                                            ? ""
+                                                            : undefined
+                                                    }
                                                     {...segmentDropProps(target)}
                                                     className={cn(
                                                         "truncate rounded px-1 py-0.5 hover:text-foreground",
@@ -2408,7 +2452,6 @@ export function FilesView({
                             </DropdownMenu>
                             {picking ? (
                                 <FilePickerDialog
-                                    initialTab="upload"
                                     title={t("filesView.uploadHere")}
                                     onPick={(picked) => void uploadPicked(picked)}
                                     onClose={() => setPicking(false)}
@@ -2444,14 +2487,14 @@ export function FilesView({
 
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                     <div className="relative min-w-[12rem] flex-1">
-                        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             data-tour="drive.search"
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
                             placeholder={t("filesView.search.placeholder")}
                             title={t("filesView.search.help")}
-                            className={cn("pl-8 pr-9", searchError && "border-danger")}
+                            className={cn("ps-8 pe-9", searchError && "border-danger")}
                         />
                         {inTrash ? null : (
                             <button
@@ -2468,7 +2511,7 @@ export function FilesView({
                                         : t("filesView.search.current")
                                 }
                                 className={cn(
-                                    "absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 transition-colors hover:bg-muted",
+                                    "absolute end-1.5 top-1/2 -translate-y-1/2 rounded p-1 transition-colors hover:bg-muted",
                                     searchScope === "recursive"
                                         ? "text-primary"
                                         : "text-muted-foreground"
@@ -2517,7 +2560,7 @@ export function FilesView({
                                     >
                                         {sortLabel(t, key)}
                                         {sortKey === key ? (
-                                            <span className="ml-auto pl-6 text-[0.6875rem] text-foreground-subtle">
+                                            <span className="ms-auto ps-6 text-[0.6875rem] text-foreground-subtle">
                                                 {sortDir === "asc"
                                                     ? t("filesView.sort.ascending")
                                                     : t("filesView.sort.descending")}
@@ -2697,10 +2740,10 @@ export function FilesView({
                 >
                     {selectedEntries.length > 0 ? (
                         <>
-                            <span className="shrink-0 font-medium">
+                            <span className="min-w-0 max-w-full shrink-0 truncate font-medium" title={t("filesView.tally.selected", { count: selectedEntries.length })}>
                                 {t("filesView.tally.selected", { count: selectedEntries.length })}
                             </span>
-                            <div className="ml-auto flex items-center gap-1">
+                            <div className="ms-auto flex items-center gap-1">
                                 {trash ? (
                                     <>
                                         {trash.onRestore ? (
@@ -2861,7 +2904,7 @@ export function FilesView({
                             ) : (
                                 <div>
                                     {viewMode === "list" ? (
-                                        <div className="flex h-9 items-center border-b border-border text-left text-xs font-medium text-muted-foreground">
+                                        <div className="flex h-9 items-center border-b border-border text-start text-xs font-medium text-muted-foreground">
                                             <div className="flex w-9 shrink-0 items-center justify-center">
                                                 <label className="flex cursor-pointer items-center">
                                                     <Checkbox
@@ -3154,7 +3197,7 @@ export function FilesView({
                                             >
                                                 {marqueeRect ? (
                                                     <div
-                                                        className="pointer-events-none absolute left-0 right-0 z-10 rounded-sm border border-primary/60 bg-primary/10"
+                                                        className="pointer-events-none absolute start-0 end-0 z-10 rounded-sm border border-primary/60 bg-primary/10"
                                                         style={{
                                                             top: `${marqueeRect.top}px`,
                                                             height: `${marqueeRect.height}px`
@@ -3640,7 +3683,17 @@ export function FilesView({
                                           })
                                         : t("filesView.menu.paste")}
                                 </ContextMenuItem>
-                            ) : null}
+                            ) : (
+                                // What the paste keys do here with nothing cut or
+                                // copied in the explorer: upload a copied picture.
+                                <ContextMenuItem
+                                    disabled={!abilities.write || uploading || !!menuPaste.blockedHint}
+                                    onSelect={() => void pastePictures()}
+                                >
+                                    <ClipboardPaste className="size-4" />
+                                    {t("filesView.menu.paste")}
+                                </ContextMenuItem>
+                            )}
                         </ContextMenuContent>
                     )}
                 </ContextMenu>
@@ -3648,7 +3701,7 @@ export function FilesView({
             {!inTrash && selectedEntries.length === 1 && selectedEntries[0] ? (
                 // Fixed to the viewport, not stuck inside the scrolling content:
                 // its top is the connection strip above the shell plus the header.
-                <aside className="fixed right-0 top-[calc(var(--connection-banner-height,0px)+var(--header-height))] bottom-0 z-30 hidden w-72 flex-col gap-4 overflow-auto overscroll-contain border-l border-border bg-surface/40 p-4 lg:flex">
+                <aside className="fixed end-[var(--safe-end)] top-[calc(var(--connection-banner-height,0px)+var(--header-safe-top)+var(--header-height))] bottom-[var(--safe-bottom)] z-30 hidden w-72 flex-col gap-4 overflow-auto overscroll-contain border-s border-border bg-surface/40 p-4 lg:flex">
                     <div className="flex flex-col items-center gap-2 text-center">
                         {/* The file, not a mark standing for its type. This panel
                             exists to answer "which one is this", and for a
@@ -3676,7 +3729,7 @@ export function FilesView({
                     <dl className="flex flex-col gap-2 text-xs">
                         <div className="flex justify-between gap-2">
                             <dt className="text-muted-foreground">{t("filesView.panel.type")}</dt>
-                            <dd className="truncate text-right">
+                            <dd className="truncate text-end">
                                 {selectedEntries[0].kind === "dir"
                                     ? t("filesView.panel.folder")
                                     : extensionOf(selectedEntries[0].name)
@@ -3690,13 +3743,13 @@ export function FilesView({
                         </div>
                         <div className="flex justify-between gap-2">
                             <dt className="text-muted-foreground">{t("filesView.panel.size")}</dt>
-                            <dd className="text-right" title={sizeTitle(selectedEntries[0])}>
+                            <dd className="text-end" title={sizeTitle(selectedEntries[0])}>
                                 {sizeLabel(selectedEntries[0])}
                             </dd>
                         </div>
                         <div className="flex justify-between gap-2">
                             <dt className="text-muted-foreground">{t("filesView.panel.owner")}</dt>
-                            <dd className="truncate text-right">
+                            <dd className="truncate text-end">
                                 {selectedEntries[0].owner ?? t("filesView.panel.unknown")}
                             </dd>
                         </div>
@@ -3750,7 +3803,7 @@ export function FilesView({
                             variant="ghost"
                             onClick={() =>
                                 selectedEntries[0] &&
-                                void navigator.clipboard.writeText(selectedEntries[0].path)
+                                void writeClipboardText(selectedEntries[0].path)
                             }
                         >
                             <ClipboardCopy className="size-4" />
@@ -4043,7 +4096,7 @@ export function FilesView({
                                     ? sizeLabel(detailsTarget)
                                     : t("filesView.details.bytes", {
                                           size: formatBytes(BigInt(detailsTarget.size)),
-                                          bytes: Number(detailsTarget.size).toLocaleString()
+                                          bytes: Number(detailsTarget.size).toLocaleString(format.numberLocale)
                                       })}
                             </dd>
                             <dt className="text-muted-foreground">

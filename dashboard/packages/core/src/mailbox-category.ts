@@ -43,7 +43,7 @@
  * Which set of rules decided a message's category.
  *
  * Stored beside the answer, and the reason is the whole difference between a
- * categoriser that improves and one that only improves for mail that has not
+ * categorizer that improves and one that only improves for mail that has not
  * arrived yet. A category is decided once, as a message lands, and written to
  * the row - so every rule added afterwards was invisible on every message
  * already in the mailbox, for ever. A Stripe notice that a trial was ending sat
@@ -55,7 +55,7 @@
  * nothing fetched and nobody asked to resync. Leaving it alone is what makes a
  * new rule apply to tomorrow's mail and no further.
  */
-export const MAIL_CATEGORY_VERSION = 7;
+export const MAIL_CATEGORY_VERSION = 8;
 
 export const MAIL_CATEGORIES = [
     "primary",
@@ -88,7 +88,7 @@ export const MAIL_CATEGORY_NOTES: Readonly<Record<MailCategory, string>> = {
         "Codes, sign-in links, password notices - and anything else about the safety of an account you have. The codes stop working long before they stop taking up room; the alerts are the ones worth reading first."
 };
 
-/** What the categoriser reads. Everything is already on the row: no message body
+/** What the categorizer reads. Everything is already on the row: no message body
  *  is fetched to decide this. */
 export interface CategorisableMessage {
     readonly subject: string;
@@ -566,7 +566,7 @@ const BILLING_WORDS: readonly string[] = [
  * question, so it stayed behind.
  *
  * These are matched against the subject and the snippet, which is everything the
- * categoriser gets - it never opens the body. That is why "invoice" and "total"
+ * categorizer gets - it never opens the body. That is why "invoice" and "total"
  * are not enough on their own and this list exists: a Steam receipt says
  * `Invoice`, `VAT` and `Total` in its body and, in the line anybody sees, only
  * "Thank you for your recent transaction". Written against what a receipt says
@@ -652,7 +652,110 @@ const PAYMENT_SETTLED: readonly RegExp[] = [
 ];
 
 /**
- * Credit being arranged: a loan, a mortgage, a purchase paid in instalments.
+ * A charge that did not go through, said the way processors actually say it.
+ *
+ * "Payment failed" and "card declined" were the only two forms this knew, and
+ * neither is how the commonest one is written. Stripe sends it on the
+ * merchant's behalf as
+ *
+ *     €180.00 payment to Example Merchant, Limited was unsuccessful
+ *
+ * with the amount, the payee and the outcome in one line and a preview that is
+ * often empty or cut before "subscription" is reached - so it landed in
+ * Primary. The noun and the outcome are matched as a pair with a bounded gap,
+ * like `PAYMENT_SETTLED`, because the middle is the merchant's name. This is a
+ * demand rather than a record (the money is still owed), so it is asked with
+ * the billing words, ahead of any offer the message is wrapped in.
+ */
+const PAYMENT_FAILED: readonly RegExp[] = [
+    // English
+    /\b(?:payment|charge|transaction|renewal)\b.{0,60}?\b(?:unsuccessful|failed|declined|rejected|was not successful|did not go through|didn't go through|could not be (?:processed|completed))\b/,
+    /\b(?:unsuccessful|failed|declined|rejected) (?:payment|charge|transaction|renewal)\b/,
+    /\b(?:unable|could not|couldn't|cannot|can't|were not able) (?:to )?(?:charge|bill|collect (?:the |your )?payment|process (?:the |your )?payment)\b/,
+    /\bupdate (?:your )?(?:payment|billing|card) (?:method|details|information|info)\b/,
+    /\bpayment (?:reminder|overdue|is overdue|is due)\b/,
+    /\boverdue (?:invoice|payment|balance)\b/,
+    // Spanish
+    /\b(?:pago|cobro|cargo|renovacion)\b.{0,60}?\b(?:rechazad[oa]|fallid[oa]|denegad[oa]|ha fallado|no se ha (?:podido|completado|realizado)|no ha sido (?:aceptad[oa]|procesad[oa]|posible)|sin exito)\b/,
+    /\bno (?:hemos podido|pudimos|se ha podido|se pudo) (?:cobrar|cargar|procesar (?:tu|el|su) pago|realizar el (?:cargo|cobro|pago))\b/,
+    /\btarjeta\b.{0,30}?\b(?:rechazada|denegada)\b/,
+    /\bactualiza(?:r)? (?:tu|su|el) (?:metodo|medio|forma) de pago\b/,
+    /\brecordatorio de pago\b/,
+    // Portuguese
+    /\bpagamento\b.{0,60}?\b(?:recusado|falhou|nao (?:foi|pode ser) (?:processado|aprovado|concluido))\b/,
+    /\bfalha no pagamento\b/,
+    // French
+    /\b(?:paiement|prelevement)\b.{0,60}?\b(?:refuse|echoue|rejete|n'a pas pu)\b/,
+    /\bechec (?:du|de) (?:paiement|prelevement)\b/,
+    // German
+    /\b(?:zahlung|abbuchung|lastschrift)\b.{0,60}?\b(?:fehlgeschlagen|abgelehnt|zuruckgewiesen|nicht moglich)\b/,
+    // Italian
+    /\bpagamento\b.{0,60}?\b(?:non riuscito|rifiutato|fallito|non andato a buon fine)\b/
+];
+
+/**
+ * An exact amount of money beside the word for what happened to it.
+ *
+ * "€180.00 payment to", "Refund of $12.50", "Cargo de 9,99 €" - the one shape a
+ * receipt or a charge notice has whatever the merchant calls it. Cents are
+ * required on purpose: a newsletter writes "$600M in payments" and "€5 billion
+ * in refunds", and a bill writes the exact amount. Asked with the purchase
+ * words, below the offer, so "Save $10.00 on your next payment" stays an advert.
+ */
+const AMOUNT = /(?:[€$£¥₹]\s?\d{1,3}(?:[.,\s]?\d{3})*[.,]\d{2}(?!\d)|\b\d{1,3}(?:[.,\s]?\d{3})*[.,]\d{2}\s?(?:[€$£¥₹]|(?:eur|usd|gbp|chf|mxn|brl)\b)|\b(?:eur|usd|gbp|chf|mxn|brl)\s?\d{1,3}(?:[.,\s]?\d{3})*[.,]\d{2}(?!\d))/.source;
+const MONEY_EVENT = /\b(?:payment|charge|charged|paid|refund|refunded|receipt|pago|pagado|cargo|cobro|cobrado|reembolso|reembolsado|paiement|remboursement|zahlung|erstattung|pagamento|rimborso|addebito)\b/.source;
+const AMOUNT_CHARGED = new RegExp(`${AMOUNT}.{0,40}?${MONEY_EVENT}|${MONEY_EVENT}.{0,40}?${AMOUNT}`);
+
+/**
+ * The last four digits of the card something was charged to.
+ *
+ * "Your Visa ending in 4242", "tarjeta terminada en 4242": nothing but a charge,
+ * a refund or a failed attempt names the card it was made on.
+ */
+const CARD_ENDING =
+    /\b(?:card|visa|mastercard|amex|american express|discover|maestro|tarjeta|carte|karte|kreditkarte|cartao|carta)\b.{0,30}?\b(?:ending|ends|terminad[ao]|acabad[ao]|termina|terminant|endet|terminante|final)\b.{0,12}?\b\d{4}\b/;
+
+/**
+ * Who sends mail about money and nothing else.
+ *
+ * Gmail's Purchases and Apple Mail's Transactions both lean on knowing the
+ * sender: a payment processor writes on behalf of thousands of merchants, so the
+ * merchant's name is in the display name and tells nothing, and the domain is
+ * the one constant. Matched on the domain and any parent of it. Only ever used
+ * for mail that is not bulk and not selling anything - every one of these also
+ * runs a newsletter, and that arrives with a List-Unsubscribe header.
+ */
+const PAYMENT_SENDER_DOMAINS: readonly string[] = [
+    "stripe.com",
+    "paypal.com",
+    "paddle.com",
+    "paddle.net",
+    "lemonsqueezy.com",
+    "braintreepayments.com",
+    "braintreegateway.com",
+    "adyen.com",
+    "squareup.com",
+    "chargebee.com",
+    "recurly.com",
+    "fastspring.com",
+    "gumroad.com",
+    "2checkout.com",
+    "xsolla.com",
+    "mollie.com",
+    "klarna.com",
+    "afterpay.com",
+    "sumup.com"
+];
+
+/**
+ * The mailbox names a sender reserves for money, with or without a tag after a
+ * plus: `receipts+acct_...@`, `failed-payments+acct_...@`, `billing@`,
+ * `facturacion@`. Under the same guard as the domains above.
+ */
+const PAYMENT_SENDER_LOCAL =
+    /^(?:receipts?|invoices?|invoice\+statements|billing|payments?|failed-payments|payment-failed|refunds?|facturas?|facturacion|recibos?|pagos?|cobros?|rechnung(?:en)?|fatturazione|faturamento)(?:[+._-]|$)/;
+/**
+ * Credit being arranged: a loan, a mortgage, a purchase paid in installments.
  *
  * This is money about to move in the plainest sense - an approved application
  * is a schedule of payments that starts next month - and none of it says so in
@@ -706,7 +809,7 @@ const FINANCING: readonly RegExp[] = [
  *
  * The strong patterns above answer "was credit applied for, approved or
  * refused". They say nothing about the mail that comes AFTER that - the survey
- * about the purchase it paid for, the note about the instalment plan, the
+ * about the purchase it paid for, the note about the installment plan, the
  * lender writing about the arrangement itself:
  *
  *     Financiación Ejemplobank en BAZAR. Tu opinión es muy importante para nosotros
@@ -786,13 +889,13 @@ const FINANCING_NOUNS: readonly RegExp[] = [
  * otherwise slip past `PROMOTION_WORDS` and be read as somebody's own credit.
  *
  * Deliberately not added to the promotion words themselves: "sin intereses" is
- * also how a real instalment receipt describes what was charged, and a receipt
+ * also how a real installment receipt describes what was charged, and a receipt
  * that landed in Promotions would be the worse mistake of the two.
  *
  * Six languages, the same six the nouns above are written in, and that pairing
  * is the point: a guard that stops at Spanish and English leaves "paiement en 3
  * fois sans frais" and "Ratenzahlung ab 0 Euro - jetzt entdecken" with no offer
- * word to be recognised by, and an advert nothing recognises is read as
+ * word to be recognized by, and an advert nothing recognizes is read as
  * somebody's own credit. The nouns and the guard travel together or the guard
  * is not one.
  */
@@ -980,6 +1083,7 @@ export function categoriseMail(message: CategorisableMessage): MailCategory {
     const transactional = UPDATE_WORDS.some((word) => words.includes(word));
     const billed =
         BILLING_WORDS.some((word) => words.includes(word)) ||
+        PAYMENT_FAILED.some((pattern) => pattern.test(words)) ||
         FINANCING.some((pattern) => pattern.test(words));
     // Money that already moved. Asked AFTER the parcel, because the two lists
     // overlap on exactly one word and it is the commonest one: "your order" and
@@ -987,7 +1091,15 @@ export function categoriseMail(message: CategorisableMessage): MailCategory {
     // has shipped" is a parcel however it starts.
     const purchased =
         PURCHASE_WORDS.some((word) => words.includes(word)) ||
-        PAYMENT_SETTLED.some((pattern) => pattern.test(words));
+        PAYMENT_SETTLED.some((pattern) => pattern.test(words)) ||
+        AMOUNT_CHARGED.test(words) ||
+        CARD_ENDING.test(words);
+    // A sender that only ever writes about money, writing one-to-one. Asked of
+    // mail that is neither bulk nor selling anything: a processor's newsletter
+    // carries a List-Unsubscribe and stays where bulk mail goes.
+    const paymentSender =
+        PAYMENT_SENDER_DOMAINS.some((one) => domain === one || domain.endsWith(`.${one}`)) ||
+        PAYMENT_SENDER_LOCAL.test(localPartOf(message.fromAddress));
     // Credit somebody already has, and the two things that decide whether the
     // word is theirs: an advert's own language, and a survey about a purchase.
     const aboutPurchase = PURCHASE_NOUNS.test(words);
@@ -1013,6 +1125,7 @@ export function categoriseMail(message: CategorisableMessage): MailCategory {
     if (billed) return "billing";
     if (transactional && !promotional) return "updates";
     if (purchased && !promotional) return "billing";
+    if (paymentSender && !bulk && !promotional) return "billing";
     // Credit the reader has rather than credit being sold, and the survey that
     // follows a purchase. Both sit here, under the offer: a lender advertising
     // is still an advert, and a campaign that asks for an opinion on its way to
@@ -1032,7 +1145,7 @@ export function categoriseMail(message: CategorisableMessage): MailCategory {
     if (transactional) return "updates";
     if (purchased) return "billing";
 
-    // Not bulk, nothing recognised - somebody wrote this.
+    // Not bulk, nothing recognized - somebody wrote this.
     return "primary";
 }
 
@@ -1060,6 +1173,12 @@ function domainOf(address: string): string {
         .trim()
         .toLowerCase()
         .replace(/\.$/, "");
+}
+
+/** The part of an address before the last `@`, lower case. */
+function localPartOf(address: string): string {
+    const at = address.lastIndexOf("@");
+    return at < 0 ? "" : address.slice(0, at).trim().toLowerCase();
 }
 
 /** Accents off, one space between words, lower case - so one entry in a list

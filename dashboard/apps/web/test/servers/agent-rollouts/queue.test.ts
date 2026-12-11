@@ -2,7 +2,7 @@
  * The offline queue's rules: commands go out oldest first, expired ones are
  * retired instead of delivered, a delivery cut off mid-way is retried a bounded
  * number of times, the queue per server is bounded, and only a waiting command
- * can be cancelled.
+ * can be canceled.
  */
 
 import { describe, expect, it } from "vitest";
@@ -61,7 +61,7 @@ describe("drainOrder", () => {
         expect(abandon.map((entry) => entry.id)).toEqual(["spent"]);
     });
 
-    it("never touches finished or cancelled commands", () => {
+    it("never touches finished or canceled commands", () => {
         const result = queue.drainOrder(
             [row("done", { status: "done" }), row("gone", { status: "cancelled" })],
             now
@@ -70,7 +70,7 @@ describe("drainOrder", () => {
     });
 });
 
-describe("limits and cancelling", () => {
+describe("limits and canceling", () => {
     it("bounds the queue per server", () => {
         expect(queue.hasRoom(queue.QUEUE_LIMIT - 1)).toBe(true);
         expect(queue.hasRoom(queue.QUEUE_LIMIT)).toBe(false);

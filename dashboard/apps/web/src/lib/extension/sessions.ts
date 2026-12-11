@@ -40,6 +40,11 @@ import { notifySessionsClosed } from "@/lib/notifications/session-events";
 import { addressPinned, describeClient, isHandheld, type AddressPinScope } from "@polaris/core";
 import { AUTHORIZATION_POLL_MS, AUTHORIZATION_TTL_MS, newUserCode } from "@/lib/device-code";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { isDeviceBlocked } from "@/lib/device-sessions/device-key";
+
+/** How long a connection of the same browser on the same system has to have
+ *  gone unused before a new one retires it as a reinstall's leftover. */
+const LEFTOVER_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** What the extension is handed when it asks. */
 export interface OpenedConnection {
@@ -93,6 +98,13 @@ export interface ExtensionSessionView {
     readonly pinToAddress: boolean | null;
     /** What the account's rule says for it, which is what null means. */
     readonly pinnedByRule: boolean;
+    /** The browser session that approved it - a tab the extension opened in
+     *  its own browser - so the sessions screen can place it beside that
+     *  browser (`groupByDevice`). Null when nobody recorded one. */
+    readonly approvedBySessionId: string | null;
+    /** The device key Polaris Desktop on the same computer proved it shares
+     *  (`lib/device-sessions/device-pairing`), or null when nothing did. */
+    readonly deviceKey: string | null;
 }
 
 /** The connection behind a token on a request. */
@@ -310,6 +322,30 @@ export async function claimExtensionConnection(
         data: { extensionSessionId: session.id }
     });
 
+    // What a reinstall left behind: earlier connections of this browser on this
+    // system that nothing has used for a month (see `withoutReinstalls`). Their
+    // install is gone with the token it held, so ending them takes nothing that
+    // works; a recent one is only folded out of the list, never ended, because a
+    // second profile of the same browser looks exactly like it.
+    const leftovers = await prisma.extensionSession.findMany({
+        where: {
+            userId: account.id,
+            id: { not: session.id },
+            revokedAt: null,
+            browser: client.browser,
+            os: client.os,
+            lastSeenAt: { lt: new Date(now.getTime() - LEFTOVER_IDLE_MS) }
+        },
+        select: { id: true }
+    });
+    if (leftovers.length > 0) {
+        await endConnections(
+            account.id,
+            leftovers.map((leftover) => leftover.id),
+            now
+        );
+    }
+
     // Spent: an approval is good for exactly one collection.
     await prisma.extensionAuthorization.deleteMany({ where: { id: row.id } });
 
@@ -349,6 +385,7 @@ export async function readExtensionToken(
             ip: true,
             revokedAt: true,
             pinToAddress: true,
+            deviceKey: true,
             user: {
                 select: {
                     bannedAt: true,
@@ -359,6 +396,9 @@ export async function readExtensionToken(
         }
     });
     if (!row || row.revokedAt || row.user.bannedAt || row.user.disabledAt) return null;
+    // A connection proven to run on a computer the account blocked is refused
+    // with it - the block names the machine, and this is on that machine.
+    if (await isDeviceBlocked(row.userId, row.deviceKey)) return null;
 
     // The address lock, judged the way a session's is: against where it was last
     // seen, and only where both ends name an address. A request with nothing to
@@ -426,10 +466,12 @@ export async function listExtensionSessions(userId: string): Promise<ExtensionSe
             createdAt: true,
             lastSeenAt: true,
             pinToAddress: true,
+            approvedBySessionId: true,
+            deviceKey: true,
             _count: { select: { vaultDevices: true } }
         }
     });
-    return rows.map((row) => {
+    const views = rows.map((row) => {
         // Read again from the name rather than taken as stored, so a row written
         // with the user agent's guess (Brave reads as Chrome) shows what the
         // extension said.
@@ -449,12 +491,46 @@ export async function listExtensionSessions(userId: string): Promise<ExtensionSe
             lastSeenAt: row.lastSeenAt.toISOString(),
             vaultClients: row._count.vaultDevices,
             pinToAddress: row.pinToAddress ?? null,
+            approvedBySessionId: row.approvedBySessionId,
+            deviceKey: row.deviceKey,
             pinnedByRule: isPinned(
                 { os: client.os, pinToAddress: null },
                 security?.pinSessionsToAddress
             )
         };
     });
+    return withoutReinstalls(views);
+}
+
+/**
+ * The connections left once an install's earlier lives are folded into its
+ * latest one.
+ *
+ * Why one browser showed as several rows: a connection is keyed by the id the
+ * extension keeps in its own storage, and that storage goes with the extension -
+ * removing and adding it again, loading a fresh build or clearing the browser's
+ * data mints a new id, so the next connection is a new row while the last one
+ * stays live with a token nobody holds any more. An earlier connection of the
+ * same browser on the same system that has not been heard from since a newer one
+ * was made is that leftover, and is not listed. One still in use - a second
+ * profile, say - is heard from again and comes back on its own, so nothing that
+ * works is hidden for long, and nothing is revoked here.
+ */
+export function withoutReinstalls<
+    T extends {
+        readonly browser: string;
+        readonly os: string;
+        readonly createdAt: string;
+        readonly lastSeenAt: string;
+    }
+>(rows: readonly T[]): T[] {
+    const newest = new Map<string, number>();
+    const twin = (row: T) => JSON.stringify([row.browser, row.os]);
+    for (const row of rows) {
+        const made = Date.parse(row.createdAt);
+        newest.set(twin(row), Math.max(newest.get(twin(row)) ?? 0, made));
+    }
+    return rows.filter((row) => (newest.get(twin(row)) ?? 0) <= Date.parse(row.lastSeenAt));
 }
 
 /**
@@ -542,16 +618,6 @@ async function endConnections(
     now = new Date()
 ): Promise<void> {
     if (ids.length === 0) return;
-    const devices = await prisma.vaultDevice.findMany({
-        where: { extensionSessionId: { in: [...ids] } },
-        select: { id: true }
-    });
-    if (devices.length > 0) {
-        await prisma.vaultRefreshToken.updateMany({
-            where: { deviceId: { in: devices.map((device) => device.id) }, revokedAt: null },
-            data: { revokedAt: now }
-        });
-    }
     // One write per row: the token goes with it, and a hash nothing can present
     // again is one less way for a revoked connection to come back.
     for (const id of ids) {
@@ -559,6 +625,24 @@ async function endConnections(
             where: { id, userId, revokedAt: null },
             data: { revokedAt: now, tokenHash: `revoked:${id}` }
         });
+    }
+    const devices = await prisma.vaultDevice.findMany({
+        where: { extensionSessionId: { in: [...ids] } },
+        select: { id: true, identifier: true }
+    });
+    if (devices.length > 0) {
+        await prisma.vaultRefreshToken.updateMany({
+            where: { deviceId: { in: devices.map((device) => device.id) }, revokedAt: null },
+            data: { revokedAt: now }
+        });
+        // The account credential each of those clients was handed with its
+        // approval is an API key of its own, which no token sweep reaches
+        // (VULN-0041).
+        const { revokeClientKeys } = await import("@/lib/vault/client-key");
+        await revokeClientKeys(
+            userId,
+            devices.map((device) => device.identifier)
+        );
     }
 }
 

@@ -4,7 +4,7 @@
  * Reading a conversation used to be silent on the wire, and two screens were
  * wrong because of it: the unread count on whatever else that person had open,
  * which stayed up until the page was reloaded, and the ticks under the other
- * person's messages, which stayed grey until something else reloaded them.
+ * person's messages, which stayed gray until something else reloaded them.
  *
  * The moments are the second half. The membership row is monotonic - it says how
  * far somebody has got now - so it can say whether a message has been read and
@@ -80,10 +80,24 @@ vi.mock("@/lib/chat/live", () => ({
 
 vi.mock("@/lib/privacy-service", () => ({
     receiptsBetween: async () => receiptsAllowed,
-    receiptsAmong: async (_viewer: unknown, ids: readonly string[]) =>
-        new Set(receiptsAllowed ? ids.filter((id) => !hidden.has(id)) : []),
+    // The conversation's own rule wins, as `privacy-service` does it.
+    receiptsAmong: async (_viewer: unknown, ids: readonly string[], rule = "follow") =>
+        rule === "on"
+            ? new Set(ids)
+            : rule === "off"
+              ? new Set<string>()
+              : new Set(receiptsAllowed ? ids.filter((id) => !hidden.has(id)) : []),
     maySee: async () => true,
     allowedBy: async () => new Set<string>()
+}));
+
+/** The conversation's own read-receipts rule. */
+let chatRule: "follow" | "on" | "off" = "follow";
+vi.mock("@/lib/chat/vanish", () => ({
+    expiryForChannel: async () => null,
+    chatPrivacyOf: async () => ({ receipts: chatRule, typing: "follow" }),
+    chatPrivacyIn: async (ids: readonly string[]) =>
+        new Map(ids.map((id) => [id, { receipts: chatRule, typing: "follow" }]))
 }));
 
 vi.mock("@polaris/db", () => ({
@@ -92,7 +106,18 @@ vi.mock("@polaris/db", () => ({
         chatChannelMember: {
             findUnique: async () => mark,
             findFirst: async () => others[0] ?? null,
-            findMany: async ({ take }: { take?: number }) => others.slice(0, take),
+            findMany: async ({
+                take,
+                where
+            }: {
+                take?: number;
+                where: { channelId: string | { in: string[] } };
+            }) =>
+                others.slice(0, take).map((row) => ({
+                    ...row,
+                    channelId:
+                        typeof where.channelId === "string" ? where.channelId : where.channelId.in[0]
+                })),
             upsert: async () => undefined,
             updateMany: async () => undefined
         },
@@ -144,6 +169,7 @@ function message(id: string, authorId: string | null, minutes: number): MessageR
 
 beforeEach(() => {
     kind = "dm";
+    chatRule = "follow";
     receiptsAllowed = true;
     hidden = new Set();
     announced = [];
@@ -211,9 +237,16 @@ describe("the ticks, asked for on their own", () => {
         expect(marks).toEqual({ m2: "read" });
     });
 
-    it("answers nothing where there are no ticks to show", async () => {
+    it("shows delivered at most where read receipts are withheld", async () => {
         receiptsAllowed = false;
-        expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({});
+        // Read, but the setting keeps that back: only the arrival shows.
+        others = [
+            { userId: "grace", lastReadAt: messages[2]!.createdAt, lastDeliveredAt: messages[2]!.createdAt }
+        ];
+        expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({ m2: "delivered" });
+        // Not on their device yet: one tick.
+        others = [{ userId: "grace", lastReadAt: null, lastDeliveredAt: null }];
+        expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({ m2: "sent" });
     });
 
     it("asks nothing at all for an empty list", async () => {
@@ -234,7 +267,23 @@ describe("the three moments", () => {
             deliveredAt: delivered.toISOString(),
             readAt: read.toISOString(),
             state: "read",
-            readers: null
+            readers: null,
+            readHidden: false
+        });
+    });
+
+    it("keep the read moment back where read receipts are withheld", async () => {
+        receiptsAllowed = false;
+        const delivered = new Date("2026-08-17T10:05:00Z");
+        messages[1] = { ...messages[1]!, deliveredAt: delivered, readAt: new Date("2026-08-17T10:06:00Z") };
+        others = [
+            { userId: "grace", lastReadAt: messages[1]!.createdAt, lastDeliveredAt: delivered }
+        ];
+        expect(await deliveryOf(ada, "m2")).toMatchObject({
+            deliveredAt: delivered.toISOString(),
+            readAt: null,
+            state: "delivered",
+            readHidden: true
         });
     });
 
@@ -289,10 +338,16 @@ describe("in a group", () => {
         expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({ m2: "read" });
     });
 
-    it("shows nothing to a reader who withholds their own", async () => {
+    it("shows a reader who withholds their own the arrivals and no reads", async () => {
         receiptsAllowed = false;
-        expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({});
-        expect(await deliveryOf(ada, "m2")).toBeNull();
+        others[0]!.lastReadAt = at(2);
+        others[0]!.lastDeliveredAt = at(2);
+        others[1]!.lastReadAt = at(2);
+        others[1]!.lastDeliveredAt = at(2);
+        expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({ m2: "delivered" });
+        const delivery = await deliveryOf(ada, "m2");
+        expect(delivery?.state).toBe("delivered");
+        expect(delivery?.readers?.map((reader) => reader.state)).toEqual(["unknown", "unknown"]);
     });
 
     it("lists who has read it, read first", async () => {
@@ -322,5 +377,35 @@ describe("in a group", () => {
         expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({});
         await markRead(ada, { channelId: "c1", messageId: "m3" });
         expect(announced.at(-1)?.audience).toEqual(["ada"]);
+    });
+});
+
+describe("the conversation's own rule", () => {
+    it("on: shows the ticks and tells the other person even when an account says nobody", async () => {
+        receiptsAllowed = false;
+        chatRule = "on";
+        others = [{ userId: "grace", lastReadAt: messages[1]!.createdAt, lastDeliveredAt: null }];
+        expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({ m2: "read" });
+        await markRead(ada, { channelId: "c1", messageId: "m3" });
+        expect(announced.at(-1)?.audience).toEqual(["ada", "grace"]);
+    });
+
+    it("off: hides them for everybody even when both accounts allow them", async () => {
+        chatRule = "off";
+        others = [{ userId: "grace", lastReadAt: messages[1]!.createdAt, lastDeliveredAt: null }];
+        expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({});
+        expect(await deliveryOf(ada, "m2")).toBeNull();
+        await markRead(ada, { channelId: "c1", messageId: "m3" });
+        expect(announced.at(-1)?.audience).toEqual(["ada"]);
+    });
+
+    it("off in a group: no member's ticks reach anybody", async () => {
+        kind = "group";
+        chatRule = "off";
+        others = [
+            { userId: "grace", lastReadAt: messages[1]!.createdAt, lastDeliveredAt: null },
+            { userId: "linus", lastReadAt: messages[1]!.createdAt, lastDeliveredAt: null }
+        ];
+        expect(await receiptsFor(ada, "c1", ["m2"])).toEqual({});
     });
 });

@@ -72,7 +72,7 @@ describe("frame requests to the relay", () => {
         // Asked again at once, by a tile or by the check: answered here.
         expect(await snapshot(ENDPOINT, "cam1", "sub", { width: 320 })).toBeNull();
         expect(await frameOrReason(ENDPOINT, "cam1", "sub")).toEqual({
-            reason: "The camera is not sending a picture."
+            reason: "The camera is not sending video."
         });
         expect(fetched).toHaveBeenCalledTimes(1);
 
@@ -82,7 +82,7 @@ describe("frame requests to the relay", () => {
         expect(fetched).toHaveBeenCalledTimes(2);
     });
 
-    it("let a caller who leaves go without cancelling the request for the rest", async () => {
+    it("let a caller who leaves go without canceling the request for the rest", async () => {
         vi.stubGlobal("fetch", silentRelay());
         const leaving = new AbortController();
         const asked = snapshot(ENDPOINT, "cam1", "sub", { signal: leaving.signal });

@@ -6,10 +6,16 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const dropped = { snapshots: 0, mail: 0 };
+const dropped = { snapshots: 0, mail: 0, chat: 0, writes: 0 };
 vi.mock("@/lib/snapshot-cache", () => ({ dropAllSnapshots: () => void (dropped.snapshots += 1) }));
 vi.mock("@/lib/mailbox/mail-cache", () => ({
     dropMailCache: async () => void (dropped.mail += 1)
+}));
+vi.mock("@/lib/chat/offline/chat-cache", () => ({
+    dropChatStore: async () => void (dropped.chat += 1)
+}));
+vi.mock("@/lib/offline/app-writes", () => ({
+    dropOfflineStore: async () => void (dropped.writes += 1)
 }));
 
 const {
@@ -48,6 +54,8 @@ beforeEach(() => {
     Object.defineProperty(window, "localStorage", { value: memoryStorage(), configurable: true });
     dropped.snapshots = 0;
     dropped.mail = 0;
+    dropped.chat = 0;
+    dropped.writes = 0;
     assign.mockReset();
     Object.defineProperty(window, "location", {
         value: { ...window.location, assign },
@@ -79,7 +87,7 @@ describe("forgetAccountTraces", () => {
         seedTraces();
         await forgetAccountTraces();
         expect(storedKeys()).toEqual(["polaris.theme", "polaris.mic.device"]);
-        expect(dropped).toEqual({ snapshots: 1, mail: 1 });
+        expect(dropped).toEqual({ snapshots: 1, mail: 1, chat: 1, writes: 1 });
     });
 });
 
@@ -146,5 +154,32 @@ describe("leaveAccount", () => {
         expect(window.localStorage.getItem(ACCOUNT_MARKER_KEY)).toBe("");
         expect(window.localStorage.getItem("polaris.place.drive")).toBeNull();
         expect(assign).toHaveBeenCalledWith("/oauth/login");
+    });
+});
+
+describe("the last place in each app", () => {
+    it("survives switching to another account and back", async () => {
+        const { readPlace, rememberPlace } = await import("@/lib/last-place");
+        reconcileAccount("ana");
+        rememberPlace("tasks", "/tasks/l/ana-list");
+        reconcileAccount("ben");
+        expect(readPlace("tasks", "/tasks")).toBeNull();
+        rememberPlace("tasks", "/tasks/l/ben-list");
+        reconcileAccount("ana");
+        expect(readPlace("tasks", "/tasks")).toBe("/tasks/l/ana-list");
+    });
+
+    it("goes with the account when it signs out, and every one with sign out of all", async () => {
+        const { rememberPlace } = await import("@/lib/last-place");
+        reconcileAccount("ben");
+        rememberPlace("tasks", "/tasks/l/ben-list");
+        reconcileAccount("ana");
+        rememberPlace("tasks", "/tasks/l/ana-list");
+        await leaveAccount("/oauth/login", "this");
+        expect(storedKeys().filter((key) => key.startsWith("polaris.places."))).toEqual([
+            "polaris.places.ben.tasks"
+        ]);
+        await leaveAccount("/oauth/login", "all");
+        expect(storedKeys().filter((key) => key.startsWith("polaris.places."))).toEqual([]);
     });
 });

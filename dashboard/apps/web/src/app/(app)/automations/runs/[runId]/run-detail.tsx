@@ -9,6 +9,7 @@
 import Link from "next/link";
 import { took } from "../runs-view";
 import { AlarmEpisodeCard } from "./alarm-episode";
+import { rememberAppEvents, rememberAppSteps } from "../../app-step-words";
 import { JsonView } from "@/components/json-view";
 import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
@@ -56,6 +57,11 @@ export function RunDetailView({ runId }: { runId: string }) {
         polls.run(runId)
     );
     const run = data?.run;
+    // The run's own app steps and events, named as their manifests word them.
+    if (data && "appWords" in data) {
+        rememberAppSteps(data.appWords.steps);
+        rememberAppEvents(data.appWords.events);
+    }
 
     // A run still going is refetched until it ends.
     const going = !!run && !core.runFinished(run.status);
@@ -66,7 +72,7 @@ export function RunDetailView({ runId }: { runId: string }) {
 
     return (
         <div className="space-y-4">
-            <Link
+            <Link data-swipe-back
                 href="/automations/runs"
                 className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -81,7 +87,7 @@ export function RunDetailView({ runId }: { runId: string }) {
             ) : !run ? (
                 <>
                     <Skeleton className="h-7 w-64" />
-                    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
                         <Skeleton className="h-[28rem] w-full" />
                         <RowsSkeleton rows={5} />
                     </div>
@@ -217,7 +223,7 @@ function Loaded({ run, onChanged }: { run: RunDetail; onChanged: () => void }) {
             <div className="flex flex-col gap-4">
                 {run.error ? <p className="text-sm text-danger">{words(run.error)}</p> : null}
                 {run.canSeeData && run.episode ? <AlarmEpisodeCard episode={run.episode} /> : null}
-                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
                     <div className="h-[60vh] min-h-[22rem] min-w-0">
                         {graph ? (
                             <CanvasBoard
@@ -318,7 +324,7 @@ function StepItem({
         >
             <button
                 type="button"
-                className="flex w-full min-w-0 items-center gap-2 p-3 text-left"
+                className="flex w-full min-w-0 items-center gap-2 p-3 text-start"
                 aria-expanded={open}
                 onClick={() => setOpen(!open)}
             >
@@ -363,7 +369,7 @@ function StepItem({
                 <div className="space-y-2 border-t border-border p-3">
                     {showData ? (
                         <>
-                            {node && NOTICE_NODES.has(node.type) ? (
+                            {node && isNoticeNode(node.type) ? (
                                 <NoticeReport output={step.output} />
                             ) : null}
                             <DataBlock title={t("runView.input")} value={step.input} />
@@ -394,8 +400,14 @@ export function DataBlock({ title, value }: { title: string; value: unknown }) {
     );
 }
 
-/** The nodes whose output is an automation notice's report (`lib/automations/notice.ts`). */
-const NOTICE_NODES = new Set(["core.notify", "home.action.notify"]);
+/**
+ * Whether a node's output is an automation notice's report
+ * (`lib/automations/notice.ts`): Polaris's own Notify, or an app's node its
+ * manifest marks as one.
+ */
+function isNoticeNode(type: string): boolean {
+    return type === "core.notify" || core.appNode(type)?.notice === true;
+}
 const NOTICE_CHANNELS = [
     "bell",
     "email",

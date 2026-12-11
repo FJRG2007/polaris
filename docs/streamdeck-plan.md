@@ -9,7 +9,7 @@ credential and draws what it is told.
 
 - **Home Assistant plugin** (Elgato Marketplace, Christoph Giesche): any service
   on key press, long press, touch tap or dial turn; keys show live entity state
-  with icons and colours that follow it; templated titles; global display themes.
+  with icons and colors that follow it; templated titles; global display themes.
   Setup is a base URL and a long-lived token. The token paste is the part not to
   copy: Polaris already has a device sign-in.
 - **Elgato Stream Deck SDK** (docs.elgato.com/streamdeck/sdk): TypeScript on
@@ -45,7 +45,7 @@ The key is stored in the plugin's global settings, never in a key's own settings
 
 ### Polaris side
 
-- `GET /api/deck/actions`: the catalogue of what this person can put on a key,
+- `GET /api/deck/actions`: the catalog of what this person can put on a key,
   already filtered by permission and by which apps are installed. Each entry:
   id, kind (`run`, `toggle`, `state`, `dial`), label, icon, the options it takes
   (validated with Zod), and whether it has live state.
@@ -70,7 +70,7 @@ The key is stored in the plugin's global settings, never in a key's own settings
 | Timers  | start/pause/reset a countdown or stopwatch kept in the plugin, or one of the account's Calendar timers or the focus cycle kept in Polaris (+1 min, skip the phase; live from Calendar) | set the time, or move a Polaris timer by minutes |
 | Polaris | notification count; open a Polaris page                                                                                                                                                | -                                                |
 
-Each key draws a rendered SVG (state colour, icon, short value) so the look does
+Each key draws a rendered SVG (state color, icon, short value) so the look does
 not depend on bundled per-state images.
 
 ### Repository
@@ -90,7 +90,7 @@ Maker Console. Until then the plugin installs from the Downloads page.
 
 ## Phases
 
-1. Polaris API (catalogue, run, live state), `streamdeck` key kind on the device
+1. Polaris API (catalog, run, live state), `streamdeck` key kind on the device
    grant, Downloads section.
 2. The plugin: connect, chat, calls, status, watch, places, timers; keys and dials.
 3. CI pack and release.

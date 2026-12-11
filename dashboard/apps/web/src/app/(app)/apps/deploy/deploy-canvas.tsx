@@ -66,6 +66,7 @@ import {
     type ServiceView
 } from "./deploy-view";
 import {
+    ProductMark,
     Button,
     ConfirmDeleteDialog,
     ContextMenu,
@@ -195,8 +196,8 @@ function parseLayout(raw: string): Layout {
     }
 }
 
-/** Seed a position for any node missing one, placed near the centre of the
- *  existing cluster (or the board centre when empty) and spiralled out to the
+/** Seed a position for any node missing one, placed near the center of the
+ *  existing cluster (or the board center when empty) and spiralled out to the
  *  nearest free slot so a new service never lands on top of another. */
 function withSeededPositions(
     nodes: CanvasNode[],
@@ -505,7 +506,7 @@ export function DeployCanvas({
             .filter((point): point is Point => Boolean(point));
         if (points.length === 0) return;
         framedFor.current = environment.id;
-        // Centred on the services, unless they spread wider than the frame - then the
+        // Centered on the services, unless they spread wider than the frame - then the
         // first one is put against the edge, so a phone opens on a whole card instead
         // of on the gap between two halves.
         const offset = (low: number, high: number, frame: number, extentOf: number): number =>
@@ -1344,7 +1345,7 @@ export function DeployCanvas({
                                                                 )
                                                             }
                                                         >
-                                                            <HardDrive className="size-4" />{" "}
+                                                            <ProductMark app="drive" />{" "}
                                                             {t("canvas.viewInDrive")}
                                                         </ContextMenuItem>
                                                         {canManage && (

@@ -10,19 +10,21 @@
  * sphere behind the front cap, so a turn slides it round the head. The North
  * Star hangs in the sky, outside the body, and stays put while the bear moves.
  *
- * Every path and colour is made once; a frame allocates nothing it keeps.
+ * Every path and color is made once; a frame allocates nothing it keeps.
  */
 
+import type { Season } from "@polaris/core";
+import { drawAccessory } from "./avatar-accessories";
 import type { AvatarPose } from "./avatar-engine";
 
 /* The canvas is drawn larger than the avatar's layout box, so a hop can
    leave the box without being clipped. */
 export const OVERSCAN = 1.5;
-/** The body's centre sits this fraction of the box below the canvas centre:
+/** The body's center sits this fraction of the box below the canvas center:
     hops need the room above, not below. */
 export const RISE = 0.1;
 
-// Polar's identity colours, fixed in every theme like a logo's.
+// Polar's identity colors, fixed in every theme like a logo's.
 const VIOLET = "#7E4FEE";
 const FUR = "#F4F6FB";
 const INK = "#161A24";
@@ -41,9 +43,9 @@ const EARS = [
 ];
 const EAR_R = at64(7.5);
 const EAR_INNER_R = at64(3.8);
-/* the bear's feet, below the body box's centre: squash keeps them down */
+/* the bear's feet, below the body box's center: squash keeps them down */
 const FEET = HEAD.y + HEAD.ry - 50;
-/* the face's centre in body units, and its features around it */
+/* the face's center in body units, and its features around it */
 const FACE_Y = HEAD.y;
 const EYE_X = at64(8.5);
 const EYE_Y = at64(35) - FACE_Y;
@@ -69,7 +71,7 @@ const LY = -Math.cos(LIGHT);
 /* Radius of the sphere the face is drawn on, in body units. */
 const FACE_R = 30;
 
-/* ---- colour: the fur's shades, made once ---- */
+/* ---- color: the fur's shades, made once ---- */
 
 function hexHsl(hex: string): [number, number, number] {
     const n = Number.parseInt(hex.slice(1), 16);
@@ -89,7 +91,7 @@ function hexHsl(hex: string): [number, number, number] {
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const css = ([h, s, l]: [number, number, number]) =>
     `hsl(${h.toFixed(1)} ${(s * 100).toFixed(1)}% ${(l * 100).toFixed(1)}%)`;
-/** A colour `dl` lighter (negative darker) and `ds` more saturated, as hsl numbers. */
+/** A color `dl` lighter (negative darker) and `ds` more saturated, as hsl numbers. */
 function shade(hex: string, dl: number, ds = 0): [number, number, number] {
     const [h, s, l] = hexHsl(hex);
     return [h, clamp01(s + ds + (dl < 0 ? -dl * 0.25 : 0)), clamp01(l + dl)];
@@ -108,7 +110,7 @@ const PAL = {
     dark: css(FAR),
     capTop: css(shade(FUR, 0.035 * HIGHLIGHT)),
     capBottom: css(shade(FUR, -0.035 * SHADOW)),
-    /* the far slices' colours by draw order; the near ones take the lit gradient */
+    /* the far slices' colors by draw order; the near ones take the lit gradient */
     mix: Array.from({ length: SLICES }, (_, j) => {
         const t = j / (SLICES - 1);
         return t > 0.6 ? "" : mix(FAR, NEAR, t / 0.6);
@@ -131,7 +133,7 @@ function getPaths(): Paths {
         body.moveTo(ear.x + EAR_R, ear.y);
         body.arc(ear.x, ear.y, EAR_R, 0, Math.PI * 2);
     }
-    /* the star around its own centre, so it can twinkle and turn in place */
+    /* the star around its own center, so it can twinkle and turn in place */
     const s = (v: number) => (v * K).toFixed(3);
     const star = new Path2D(
         `M0 ${s(-5)} Q0 0 ${s(5)} 0 Q0 0 0 ${s(5)} Q0 0 ${s(-5)} 0 Q0 0 0 ${s(-5)} Z`
@@ -211,15 +213,17 @@ const easeInOut = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p 
 
 /**
  * Draw one frame. `box` is the avatar's layout size in CSS px; the canvas is
- * `box * OVERSCAN` square at `dpr`, with the body's centre `RISE * box` below
- * its middle. `seconds` drives only the star.
+ * `box * OVERSCAN` square at `dpr`, with the body's center `RISE * box` below
+ * its middle. `seconds` drives only the star. `accessory` is the season's hat,
+ * worn on the head and moving with it.
  */
 export function drawAvatar(
     ctx: CanvasRenderingContext2D,
     box: number,
     dpr: number,
     pose: AvatarPose,
-    seconds: number
+    seconds: number,
+    accessory: Season | null = null
 ): void {
     const full = box * OVERSCAN;
     const S = box / 100;
@@ -255,7 +259,7 @@ export function drawAvatar(
     const cyf = floor(cy0);
     const cpf = floor(cp0);
 
-    /* body space: the box centre plus the pose's offset, roll and squash,
+    /* body space: the box center plus the pose's offset, roll and squash,
        scaled about the feet so a landing keeps them on the ground */
     const rc = Math.cos(pose.roll);
     const rs = Math.sin(pose.roll);
@@ -327,14 +331,13 @@ export function drawAvatar(
     const fm3 = cpf * sf;
     const fe = zf * sy * HALF_DEPTH - 50 * fm0;
     const ffo = -zf * cyf * sp * HALF_DEPTH - 50 * fm1 - 50 * fm3;
-    ctx.setTransform(
-        ba * fm0 + bc * fm1,
-        bb * fm0 + bd * fm1,
-        bc * fm3,
-        bd * fm3,
-        ba * fe + bc * ffo + be,
-        bb * fe + bd * ffo + bf
-    );
+    const capA = ba * fm0 + bc * fm1;
+    const capB = bb * fm0 + bd * fm1;
+    const capC = bc * fm3;
+    const capD = bd * fm3;
+    const capE = ba * fe + bc * ffo + be;
+    const capF = bb * fe + bd * ffo + bf;
+    ctx.setTransform(capA, capB, capC, capD, capE, capF);
     ctx.globalAlpha = 0.14;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4;
@@ -354,6 +357,12 @@ export function drawAvatar(
         drawFace(ctx, pose);
     }
     ctx.restore();
+    if (accessory) {
+        ctx.save();
+        ctx.setTransform(capA, capB, capC, capD, capE, capF);
+        drawAccessory(ctx, accessory);
+        ctx.restore();
+    }
 }
 
 /* place a feature on the sphere: skipped once it has gone round the side */

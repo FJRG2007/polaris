@@ -60,7 +60,17 @@ let listed: DeviceView[] = [];
 let answer: (value: { device?: DeviceView; error?: string }) => void = () => undefined;
 const pressed: [string, string][] = [];
 
+vi.mock("next/navigation", async (original) => ({
+    ...(await original<typeof import("next/navigation")>()),
+    useRouter: () => ({ push: () => undefined, replace: () => undefined, refresh: () => undefined })
+}));
+
 vi.mock("@polaris-app/places/src/screens/actions", () => ({
+    listRoomsAction: async () => ({ rooms: [] }),
+    listPlaceHardwareAction: async () => ({ hardware: [] }),
+    readingHistoryAction: async (input: { measure: string; range: string }) => ({
+        history: { ...input, from: 0, to: 0, points: [], stats: null }
+    }),
     listDevicesAction: async () => ({ devices: listed, accounts: [ACCOUNT] }),
     syncDevicesAction: async () => ({}),
     deviceHistoryAction: async () => ({ events: [] }),
@@ -134,8 +144,8 @@ describe("a switch on a device row", () => {
         fireEvent.click(toggle);
         expect(pressed).toEqual([["device-1", "turn-off"]]);
         await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("false"));
-        // Not pressed twice while the first is in flight.
-        expect(toggle.hasAttribute("disabled")).toBe(true);
+        // Not a lock: a later press wins, so it stays pressable while in flight.
+        expect(toggle.hasAttribute("disabled")).toBe(false);
 
         await act(async () => answer({ error: "Tuya refused the request." }));
         await waitFor(() =>

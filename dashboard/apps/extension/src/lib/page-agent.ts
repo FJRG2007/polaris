@@ -475,7 +475,7 @@ export function selectRef(refs: RefTable, ref: string, value: string): ActOutcom
  *  model called it. */
 export interface Risk {
     readonly risky: boolean;
-    /** The element as the person would recognise it. */
+    /** The element as the person would recognize it. */
     readonly name: string;
 }
 

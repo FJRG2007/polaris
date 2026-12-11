@@ -1,4 +1,6 @@
 import { defineConfig } from "wxt";
+import { searchStyles } from "./scripts/search-styles.mjs";
+import { wasmAssets } from "../../packages/core-rs/scripts/wasm-assets.mjs";
 
 /**
  * What the extension asks the browser for, and deliberately does not.
@@ -29,6 +31,24 @@ import { defineConfig } from "wxt";
 export default defineConfig({
     srcDir: "src",
     modules: ["@wxt-dev/module-react"],
+    // The on-page launcher's stylesheet, the dashboard's own (scripts/search-styles.mjs).
+    vite: () => ({ plugins: [searchStyles()] }),
+    hooks: {
+        /**
+         * The Rust core's WebAssembly binding, under `core-rs/` with the
+         * manifest that names it (packages/core-rs/scripts/wasm-assets.mjs). It
+         * compiles under the extension pages' policy below on manifest v3 and
+         * under Firefox's default on v2. A build without it (no Rust toolchain)
+         * still works, the facades answering with TypeScript; extension.yml
+         * builds it first and checks the packaged copy loads.
+         */
+        "build:publicAssets": (_wxt, files) => {
+            const assets = wasmAssets();
+            if (!assets) return;
+            for (const file of assets.files) files.push({ absoluteSrc: file.src, relativeDest: `core-rs/${file.name}` });
+            files.push({ relativeDest: "core-rs/manifest.json", contents: `${JSON.stringify(assets.manifest)}\n` });
+        }
+    },
     /**
      * One name per browser, with no version in it.
      *
@@ -90,6 +110,10 @@ export default defineConfig({
             "contextMenus",
             "proxy",
             "privacy",
+            // Handing Polaris Desktop on the same computer a pairing nonce
+            // (`src/lib/device-pairing.ts`), so the sessions screen can show
+            // this browser under that computer by proof rather than by address.
+            "nativeMessaging",
             ...(browser === "firefox" ? [] : ["tabGroups", "webRequest", "webRequestAuthProvider"])
         ],
         // Filling from the keyboard, without going through the toolbar. The
@@ -161,8 +185,22 @@ export default defineConfig({
                   }
               }
             : { optional_permissions: ["https://*/*", "http://*/*"] }),
+        /**
+         * On the toolbar from the moment it is installed, on Firefox: without
+         * `default_area` the button goes into the extensions panel and somebody
+         * has to find it there and pin it. Read once, at the first install, and
+         * remembered by add-on id, so it never moves a button somebody has
+         * placed. Chromium has no such key: it pins a new extension itself from
+         * version 157, and the popup shows how to pin it where it did not
+         * (`src/lib/toolbar-pin.ts`). Firefox's build is manifest v2, so the
+         * key is `browser_action`, which WXT fills in with the popup and keeps
+         * this in; an `action` key here would be dropped.
+         */
         ...(browser === "firefox"
-            ? { browser_specific_settings: { gecko: { id: "vault@polaris.local" } } }
+            ? {
+                  browser_action: { default_area: "navbar" as const },
+                  browser_specific_settings: { gecko: { id: "vault@polaris.local" } }
+              }
             : {})
     })
 });

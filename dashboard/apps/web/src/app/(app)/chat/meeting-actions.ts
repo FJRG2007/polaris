@@ -26,6 +26,8 @@ import * as room from "@/lib/chat/meeting-chat";
 import * as calls from "@/lib/chat/call-server";
 import { callsOutsideNow } from "@/lib/backup-access/service";
 import { mayRing } from "@/lib/privacy-service";
+import { postNotice } from "@/lib/chat/notices";
+import { silencedCallDue } from "@/lib/chat/missed-call";
 import { presenceFor } from "@/lib/presence-service";
 import { requirePermission } from "@/lib/session";
 import { publishChatChange } from "@/lib/chat/live";
@@ -37,6 +39,7 @@ import { createNotification } from "@/lib/notification-service";
 import { callModerationSchema } from "@/lib/chat/voice-moderation";
 import type { MeetingView, VoicePresence } from "@/lib/chat/meetings";
 import { MAX_MEETING_LINE, MAX_MEETING_TITLE } from "@/lib/chat/meeting-limits";
+import { meetingListQuerySchema } from "@/lib/chat/meeting-list";
 import {
     MOST_EMAILS,
     MOST_INVITED,
@@ -45,6 +48,7 @@ import {
 } from "@/lib/chat/meeting-invites";
 import { GUEST_COOKIE, GUEST_COOKIE_MAX_AGE, resolveSeat } from "@/lib/chat/meeting-seat";
 import { rememberDecline } from "@/lib/chat/declined-calls";
+import { callE2eeRefusal, callEncrypted } from "@/lib/chat/call-e2ee";
 
 /**
  * Whether this account may be in a call at all.
@@ -112,6 +116,12 @@ export async function startCallAction(
      */
     const other = await chat.directCounterpart(user.id, channelId);
     if (other && !(await mayRing({ id: user.id, isAdmin: user.isAdmin }, other))) {
+        // Silenced rather than lost (ledger row 10): no ring, but a line in the
+        // conversation says they tried. At most one per caller and conversation
+        // in a window, so pressing the button repeatedly cannot fill it.
+        if (silencedCallDue(user.id, channelId)) {
+            await postNotice(channelId, "silencedCall", { subjectId: user.id });
+        }
         return { error: (await getTranslations("chat"))("errors.noCallsFromYou") };
     }
     const result = await guard(() =>
@@ -159,7 +169,9 @@ export async function inviteToCallAction(
             { id: user.id, name: user.name },
             parsed.data.meetingId,
             parsed.data.userIds,
-            (channelId, userIds) => chat.addChannelMembers({ id: user.id }, channelId, userIds),
+            async (channelId, userIds) => {
+                await chat.addChannelMembers({ id: user.id }, channelId, userIds);
+            },
             (userIds, kept) => chat.openDirect({ id: user.id }, userIds, "", kept)
         )
     );
@@ -307,8 +319,19 @@ export async function ownVoiceAction(
  * guest waiting to be let in, and said nothing to either of them.
  */
 export async function callTokenAction(
-    meetingId: string
-): Promise<{ url?: string; token?: string; waiting?: boolean; error?: string }> {
+    meetingId: string,
+    /** The call-encryption version the browser speaks; absent from every client older than it. */
+    e2eeVersion?: number
+): Promise<{
+    url?: string;
+    token?: string;
+    waiting?: boolean;
+    error?: string;
+    /** Whether this call is end-to-end encrypted: every call but a stage's. */
+    e2ee?: boolean;
+    /** The conversation the call is in, whose MLS group the call key is bound to. */
+    channelId?: string | null;
+}> {
     const seat = await resolveSeat(meetingId);
     if (!seat) return { error: (await getTranslations("chat"))("errors.notInCall") };
     if (seat.admission !== "admitted") return { waiting: true };
@@ -321,8 +344,16 @@ export async function callTokenAction(
     const within = await guard(() => meetings.requireWithinLimit(seat));
     if (within.error) return { error: within.error };
 
+    // An encrypted call is never handed to a browser that would send into it
+    // in the clear: every client from before call encryption asks without a
+    // version, and is told to update instead of being let in unencrypted.
+    const facts = await meetings.callEncryptionFacts(meetingId);
+    if (callE2eeRefusal(facts.stage, e2eeVersion)) {
+        return { error: (await getTranslations("chat"))("errors.callNeedsUpdate") };
+    }
+
     const token = await calls.joinToken(endpoint, meetingId, seat.participantId);
-    return { url: endpoint.url, token };
+    return { url: endpoint.url, token, e2ee: callEncrypted(facts.stage), channelId: facts.channelId };
 }
 
 /**
@@ -565,9 +596,16 @@ async function tellInvited(
 }
 
 /** The meetings this account is hosting or has been asked to. */
-export async function listMeetingsAction(): Promise<{ meetings: meetings.MeetingSummary[] }> {
+export async function listMeetingsAction(
+    input: unknown = {}
+): Promise<{ meetings: meetings.MeetingSummary[] }> {
     const user = await requirePermission("chat.use");
-    return { meetings: await meetings.listMeetings({ id: user.id }) };
+    // A query that does not parse reads as no query, rather than as an error a
+    // list on a timer would have nowhere to show.
+    const query = meetingListQuerySchema.safeParse(input);
+    return {
+        meetings: await meetings.listMeetings({ id: user.id }, query.success ? query.data : {})
+    };
 }
 
 /**
@@ -725,15 +763,28 @@ export async function transferHostAction(
     );
 }
 
-/** Show somebody out of a meeting. */
+/**
+ * Show somebody out of a meeting.
+ *
+ * The seat is refused here, and the media server is told to drop the
+ * connection too: the seat is only what Polaris believes, and a browser that
+ * ignores the roster would otherwise keep hearing and sending (VULN-0039). When
+ * the media server does not confirm it, the host is told so rather than shown a
+ * removal that has not happened yet.
+ */
 export async function removeFromMeetingAction(
     meetingId: string,
     participantId: string
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; warning?: string }> {
     const user = await requirePermission("chat.use");
-    return guard(() =>
+    const removed = await guard(() =>
         meetings.removeFromMeeting({ id: user.id }, String(meetingId), String(participantId))
     );
+    if (removed.error) return { error: removed.error };
+    const enforced = await calls.applyToSeat(String(meetingId), String(participantId), {
+        kind: "remove"
+    });
+    return enforced ? {} : { warning: moderation.REMOVAL_NOT_ENFORCED };
 }
 
 /** End a meeting for everybody, and shut its link. */

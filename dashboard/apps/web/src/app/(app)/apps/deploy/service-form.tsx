@@ -9,6 +9,7 @@
 
 import { ServerPicker } from "@/components/server-picker";
 import * as deployActions from "./actions";
+import { LoginOnCreate, type LoginOnCreateValue } from "./service-login";
 import { ChevronRight, Loader2 } from "lucide-react";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { Button, Input } from "@polaris/ui";
@@ -94,6 +95,7 @@ export function NewTemplateForm({
     const [query, setQuery] = useState("");
     const { servers, serverId, setServerId } = useDeployServers(environmentId);
     const [error, setError] = useState<string | null>(null);
+    const [login, setLogin] = useState<LoginOnCreateValue>(null);
     const [pending, startTransition] = useTransition();
 
     function submit() {
@@ -101,6 +103,7 @@ export function NewTemplateForm({
         setError(null);
         startTransition(async () => {
             const result = await deployActions.createApplicationAction({
+                login: login ?? undefined,
                 environmentId,
                 name: name.trim() || picked.name,
                 templateId: picked.id,
@@ -150,7 +153,7 @@ export function NewTemplateForm({
                                 setPicked(template);
                                 setName(template.name);
                             }}
-                            className="group flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-muted"
+                            className="group flex items-center gap-3 rounded-lg px-3 py-2.5 text-start transition-colors hover:bg-muted"
                         >
                             <span className="min-w-0 flex-1">
                                 <span className="block text-sm font-medium text-foreground">
@@ -159,7 +162,7 @@ export function NewTemplateForm({
                                         const extra = templateExtra(template);
                                         if (!extra) return null;
                                         return (
-                                            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                                            <span className="ms-1.5 text-xs font-normal text-muted-foreground">
                                                 {"engine" in extra
                                                     ? t("view.template.withEngine", {
                                                           engine: extra.engine
@@ -216,12 +219,13 @@ export function NewTemplateForm({
                 {picked.secrets.length > 0 && t("view.template.secrets")}
                 {picked.prepare?.length ? t("view.template.setup") : ""}
             </p>
+            <LoginOnCreate environmentId={environmentId} value={login} onChange={setLogin} />
             {error && <p className="text-sm text-danger">{error}</p>}
             <div className="flex justify-end gap-2">
                 {!initial && (
                     <Button
                         variant="ghost"
-                        className="mr-auto"
+                        className="me-auto"
                         onClick={() => setPicked(null)}
                         disabled={pending}
                     >

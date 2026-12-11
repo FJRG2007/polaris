@@ -9,7 +9,7 @@
  *
  * The row that has been asked once and is still arriving is the only one that
  * gets any emphasis. It is also the only one this screen can do anything more
- * about - a list that ignored an unsubscribe is not going to honour a second
+ * about - a list that ignored an unsubscribe is not going to honor a second
  * one, so what it offers there is the block, which does not depend on the
  * sender's cooperation.
  */
@@ -84,7 +84,7 @@ export function SubscriptionsView({
                     <div className="mt-4 flex flex-wrap items-center gap-2">
                         <div className="relative min-w-0 flex-1">
                             <Search
-                                className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 shrink-0 -translate-y-1/2 text-foreground-subtle"
+                                className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 shrink-0 -translate-y-1/2 text-foreground-subtle"
                                 aria-hidden
                             />
                             <Input
@@ -92,7 +92,7 @@ export function SubscriptionsView({
                                 onChange={(event) => setQuery(event.target.value)}
                                 placeholder={t("subscriptions.find")}
                                 aria-label={t("subscriptions.find")}
-                                className="pl-8"
+                                className="ps-8"
                             />
                         </div>
                         {ignored > 0 ? (
@@ -144,7 +144,7 @@ function Row({
     subscription: MailSubscriptionView;
     /** The mailbox this sender writes to, or "" where there is only one. */
     mailbox: string;
-    /** That mailbox's own colour, the same one the rail and every merged list
+    /** That mailbox's own color, the same one the rail and every merged list
      *  draw it with. */
     colour: string;
     format: ReturnType<typeof useDisplayFormat>;

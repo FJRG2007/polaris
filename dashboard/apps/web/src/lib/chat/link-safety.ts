@@ -37,8 +37,12 @@ import { knownReputation, rememberReputation, type Verdict } from "@/lib/reputat
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
 import { takeServedLookup } from "@/lib/integrations/provider-pause";
 import { resetLookupBudget } from "@/lib/reputation-budget";
+import { coalescer } from "@/lib/coalesce";
 
-export const LINK_SAFETY_PROVIDERS = ["virustotal", "dymo"] as const;
+/** In the order they are asked and listed: Dymo first, since it reads the page
+ *  itself and answers from one call, and a flag from it means VirusTotal is not
+ *  asked at all. */
+export const LINK_SAFETY_PROVIDERS = ["dymo", "virustotal"] as const;
 export type LinkSafetyProvider = (typeof LINK_SAFETY_PROVIDERS)[number];
 
 const linkSafetySettingsSchema = z.object({
@@ -93,7 +97,7 @@ const CHAT_SHARE = 0.5;
 /** Forget what was spent. For the tests. */
 export function resetLinkSafetyBudget(): void {
     resetLookupBudget();
-    inFlight.clear();
+    inFlight.forget();
 }
 
 /** Host endings that only resolve inside somebody's own network. */
@@ -124,14 +128,10 @@ export function lookupAddress(url: string): string {
 
 /** The same question asked twice at once is asked once: two messages posted
  *  together with one link share the lookup. */
-const inFlight = new Map<string, Promise<Verdict | null>>();
+const inFlight = coalescer<Verdict | null>();
 
 function once(key: string, work: () => Promise<Verdict | null>): Promise<Verdict | null> {
-    const running = inFlight.get(key);
-    if (running) return running;
-    const started = work().finally(() => inFlight.delete(key));
-    inFlight.set(key, started);
-    return started;
+    return inFlight.run(key, work);
 }
 
 /** What VirusTotal says about the host, cached under the same entry the mail
@@ -188,15 +188,18 @@ export interface FlaggedLink {
 
 /**
  * The providers that will be asked: chosen for chat by the administrator, and
- * switched on with a key in Integrations. Asked in that order so turning a
- * provider off stops it counting at once, and so the usual case - nothing on -
- * is one settings read.
+ * switched on with a key in Integrations. Asked in `LINK_SAFETY_PROVIDERS`'s
+ * order whatever order a saved setting lists them in, so a setting saved before
+ * Dymo went first asks it first too; checked one by one so turning a provider
+ * off stops it counting at once, and so the usual case - nothing on - is one
+ * settings read.
  */
 async function activeProviders(): Promise<LinkSafetyProvider[]> {
     const settings = await linkSafetySettings();
     if (!settings.enabled) return [];
     const active: LinkSafetyProvider[] = [];
-    for (const provider of settings.providers) {
+    for (const provider of LINK_SAFETY_PROVIDERS) {
+        if (!settings.providers.includes(provider)) continue;
         if (await providerConfigured(provider)) active.push(provider);
     }
     return active;

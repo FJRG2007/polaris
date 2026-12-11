@@ -26,7 +26,8 @@
  * Client-safe: no server module is imported, so the screens read it directly.
  */
 
-import { PERMISSIONS, impliedBy, type Permission } from "@polaris/core";
+import { z } from "zod";
+import { PERMISSIONS, impliedBy, isAppScopedPermission, isKnownPermission, knownPermissions, type Permission } from "@polaris/core";
 
 /**
  * The headings scopes and tools are grouped under, in the order they are
@@ -72,6 +73,7 @@ export const PERMISSION_CATEGORIES: Readonly<Record<Permission, McpCategory>> = 
     "crm.use": "productivity",
     "translate.use": "productivity",
     "automations.use": "productivity",
+    "alerts.topics": "productivity",
     "automations.secrets": "productivity",
     "status.manage": "development",
     "chat.use": "chat",
@@ -84,6 +86,8 @@ export const PERMISSION_CATEGORIES: Readonly<Record<Permission, McpCategory>> = 
     "arcade.calls": "chat",
     "polar.use": "polaris",
     "polar.spend": "polaris",
+    "polar.servers": "polaris",
+    "terminal.control": "development",
     "deploy.read": "development",
     "deploy.manage": "development",
     "games.read": "games",
@@ -92,6 +96,7 @@ export const PERMISSION_CATEGORIES: Readonly<Record<Permission, McpCategory>> = 
     "games.manage": "games",
     "agents.read": "development",
     "agents.manage": "development",
+    "agents.environments": "development",
     "home.read": "home",
     "home.control": "home",
     "home.manage": "home",
@@ -129,6 +134,13 @@ interface ScopeRule {
  * grants under one word.
  */
 export const MCP_ONLY_SCOPES = {
+    // Orchestration. Narrower than managing agents: a coordinator may plan the
+    // run it coordinates and talk to its own workers, and a worker may only
+    // report on the task it was dispatched on - neither may start a session of
+    // its own choosing. A session's token is handed exactly one of these by
+    // what it is in a run; a person's key holds them only if ticked.
+    "agents.coordinate": { requires: "agents.manage", category: "development", sensitive: true },
+    "agents.report": { requires: "agents.read", category: "development" },
     "mail.read": { requires: "mail.use", category: "mail" },
     // Sending is its own grant: an assistant that writes to people outside
     // Polaris in the person's name is a different decision from one that reads.
@@ -193,7 +205,7 @@ export type McpOnlyScope = keyof typeof MCP_ONLY_SCOPES;
 export type McpScope = Permission | McpOnlyScope;
 
 /**
- * Scopes that are honoured for the grants that hold them but never offered
+ * Scopes that are honored for the grants that hold them but never offered
  * again, each with what replaced it. `calendar.use` was the one calendar scope
  * before reading and changing were split; a grant that holds it keeps reading
  * its upcoming events, and an app that still asks for it by name is offered
@@ -220,11 +232,27 @@ export const MCP_SCOPES: readonly McpScope[] = PERMISSIONS.flatMap((permission) 
 const KNOWN = new Set<string>(MCP_SCOPES);
 const ORDER = new Map<string, number>(MCP_SCOPES.map((scope, index) => [scope, index]));
 
+/** The permissions installed apps registered from their manifests, offered as scopes after the built-in ones. */
+function appScopes(): McpScope[] {
+    return knownPermissions().filter((permission) => !KNOWN.has(permission));
+}
+
+/** Every scope this Polaris offers now: the built-in ones and each installed app's own permissions. */
+export function offeredMcpScopes(): McpScope[] {
+    const apps = appScopes();
+    return apps.length === 0 ? [...MCP_SCOPES] : [...MCP_SCOPES, ...apps];
+}
+
 /** Whether a string is a scope this Polaris knows. Stored grants are read
  *  through this, so a scope that no longer exists is ignored, not trusted. */
 export function isMcpScope(value: string): value is McpScope {
-    return KNOWN.has(value);
+    return KNOWN.has(value) || (isAppScopedPermission(value) && isKnownPermission(value));
 }
+
+/** A list of scopes as a request sends them: each one this Polaris offers now. */
+export const mcpScopeListSchema = z
+    .array(z.string().refine((value): value is McpScope => isMcpScope(value), "unknown scope"))
+    .max(MCP_SCOPES.length + 512);
 
 /** Whether a scope is a finer cut rather than a permission. */
 export function isMcpOnlyScope(value: string): value is McpOnlyScope {
@@ -250,7 +278,8 @@ export function isSensitiveScope(scope: McpScope): boolean {
 
 /** The heading a scope is grouped under. */
 export function scopeCategory(scope: McpScope): McpCategory {
-    return isMcpOnlyScope(scope) ? MCP_ONLY_SCOPES[scope].category : PERMISSION_CATEGORIES[scope];
+    // An app's own permission is filed under productivity, where the apps' scopes are.
+    return isMcpOnlyScope(scope) ? MCP_ONLY_SCOPES[scope].category : (PERMISSION_CATEGORIES[scope] ?? "productivity");
 }
 
 /** Scopes sorted into their categories, the categories in `MCP_CATEGORIES`'
@@ -273,7 +302,7 @@ export function isLegacyScope(scope: McpScope): boolean {
 /** Put scopes in the table's order, once each. */
 export function orderScopes(scopes: Iterable<McpScope>): McpScope[] {
     return [...new Set(scopes)].sort(
-        (left, right) => (ORDER.get(left) ?? 0) - (ORDER.get(right) ?? 0)
+        (left, right) => (ORDER.get(left) ?? ORDER.size) - (ORDER.get(right) ?? ORDER.size)
     );
 }
 

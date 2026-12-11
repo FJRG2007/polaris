@@ -33,7 +33,9 @@ import {
 } from "@/app/(app)/apps/installed/[id]/tabs";
 import { runAction } from "@/lib/run-action";
 import { soundGain } from "@/lib/notification-sound";
+import { anotherClientSounds, thisClientRings } from "@/lib/notifications/sounding-client";
 import { GameLogo } from "@/components/game-logo";
+import { HeaderPortal } from "@/components/header-portal";
 import { relativeTime } from "@/lib/relative-time";
 import { IntegrationLogo } from "@/components/logos";
 import { TpLinkMark } from "@/components/brand-icons";
@@ -52,12 +54,27 @@ import { mergeUnchanged } from "@/lib/structural-merge";
 import { refreshAppFavorites } from "@/components/use-app-favorites";
 import { useKeptSnapshot, useLiveRead } from "@/components/use-live-resource";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
+// Host API 1.2 `offline`: an app's action kept on this device while Polaris
+// cannot be reached, and made when it answers.
+import {
+    attemptAppAction,
+    discardAppAction,
+    keepAppAction,
+    retryAppAction,
+    useKeptAppActions
+} from "@/lib/offline/app-action-writes";
 
 const FilePickerDialog = dynamic(
     () =>
         import("@/components/file-picker/file-picker-dialog").then(
             (module) => module.FilePickerDialog
         ),
+    { ssr: false }
+);
+
+/** The crop dialog every picture upload goes through: framing, resize, WebP. */
+const ImageCropDialog = dynamic(
+    () => import("@/components/image-cropper").then((module) => module.ImageCropDialog),
     { ssr: false }
 );
 
@@ -118,6 +135,10 @@ const ChooseFilesDialog = dynamic(
     { ssr: false }
 );
 
+const TransferDialog = dynamic(
+    () => import("@/components/transfer/transfer-dialog").then((module) => module.TransferDialog),
+    { ssr: false }
+);
 const ShareDialog = dynamic(
     () => import("@/components/access/share-dialog").then((module) => module.ShareDialog),
     { ssr: false }
@@ -130,11 +151,37 @@ const GameInviteDialog = dynamic(
         import("@/components/arcade/game-invite-dialog").then((module) => module.GameInviteDialog),
     { ssr: false }
 );
-/** The Games library's rooms: open one, join by code, the public list. */
+/** A game's rooms, on its own page: open one, join by code, its public list. */
 const GameRooms = dynamic(
     () => import("@/components/arcade/game-rooms").then((module) => module.GameRooms),
     { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> }
 );
+/** The ports the game servers answer on, for the app's settings page: the
+ *  port policy, the host ranges and the reachability of every server. It reads
+ *  the edge and the hosts, which only that page should pay for. */
+const GamePortsCard = dynamic(
+    () =>
+        Promise.all([
+            import("@/app/(app)/admin/domains/game-ports-card"),
+            import("@/components/i18n/client-namespaces")
+        ]).then(([module, i18n]) => {
+            const Card = module.GamePortsCard;
+            return function GamePortsCardWithWords(props: ComponentProps<typeof Card>) {
+                return (
+                    <i18n.ClientMessages
+                        namespaces={["admin"]}
+                        fallback={<Skeleton className="h-48 w-full" />}
+                    >
+                        <Card {...props} />
+                    </i18n.ClientMessages>
+                );
+            };
+        }),
+    { ssr: false }
+);
+/** How many public rooms each game has open, for the library's cards. */
+const publicRoomCounts = () =>
+    import("@/app/(app)/chat/room-actions").then((module) => module.publicRoomCounts());
 const gameInviteAccess = () =>
     import("@/app/(app)/chat/activity-card-actions").then((module) => module.gameInviteAccess());
 
@@ -184,8 +231,32 @@ const MetricsHistory = dynamic(
     { ssr: false }
 ) as typeof import("@/components/metrics-history").MetricsHistory;
 
+/** A line of code painted by the dashboard's highlighter. */
+const CodeLine = dynamic(
+    () => import("@/components/json-view").then((module) => module.CodeLine),
+    { ssr: false }
+);
+
+/** A read-only block of code painted by the same highlighter, with its copy button. */
+const CodeView = dynamic(
+    () => import("@/components/json-view").then((module) => module.CodeView),
+    { ssr: false }
+);
+
+/** An editable block of code painted by the same highlighter. */
+const CodeEditor = dynamic(
+    () => import("@/components/json-view").then((module) => module.CodeEditor),
+    { ssr: false }
+);
+
 const LogViewer = dynamic(
     () => import("@/components/log-viewer").then((module) => module.LogViewer),
+    { ssr: false }
+);
+
+/** The dashboard's one terminal surface, for a console an app streams into. */
+const TerminalView = dynamic(
+    () => import("@/app/(app)/apps/deploy/terminal-view").then((module) => module.TerminalView),
     { ssr: false }
 );
 
@@ -233,9 +304,11 @@ const shareInstallAction = (...args: Parameters<AccessActions["shareInstallActio
 
 export const clientHost = {
     accessShareDialog: { ShareDialog },
+    transferDialog: { TransferDialog },
     accountInput: { AccountInput },
+    adminGamePorts: { GamePortsCard },
     arcadeInvite: { GameInviteDialog, gameInviteAccess },
-    arcadeRooms: { GameRooms },
+    arcadeRooms: { GameRooms, publicRoomCounts },
     appAppsInstalledIdAccessActions: {
         installAccessAction,
         revokeInstallAccessAction,
@@ -260,11 +333,23 @@ export const clientHost = {
     displayFormat: { useDisplayFormat },
     filePicker: { ChooseFilesDialog, FilePickerDialog, useChooseFiles },
     gameLogo: { GameLogo },
+    headerPortal: { HeaderPortal },
     i18nProvider: { useClient, useLocale },
+    imageCropper: { ImageCropDialog },
+    jsonView: { CodeLine, CodeView, CodeEditor },
     logViewer: { LogViewer },
+    terminalView: { TerminalView },
     logos: { IntegrationLogo },
     mediaPlayer: { MediaPlayer },
     notificationSound: { soundGain },
+    soundingClient: { anotherClientSounds, thisClientRings },
+    offline: {
+        attempt: attemptAppAction,
+        keep: keepAppAction,
+        useKept: useKeptAppActions,
+        retry: retryAppAction,
+        discard: discardAppAction
+    },
     pagedPicker: { PagedPicker },
     qrCode: { QRCodeSVG },
     appUrl: { useAppUrl },

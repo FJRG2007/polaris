@@ -186,7 +186,7 @@ export interface PageFields extends FoundFields {
     readonly profile: Readonly<Record<ProfilePart, number | null>>;
     /** What the username box above is asking for, where it says: an email, a
      *  phone number, or a handle. Null for a box that says nothing a rule
-     *  recognises, which on a sign-up is most often an email. */
+     *  recognizes, which on a sign-up is most often an email. */
     readonly usernameAsks: "email" | "phone" | "username" | null;
     readonly purpose: FormPurpose;
 }
@@ -202,7 +202,12 @@ export const PROFILE_PARTS = [
     "city",
     "state",
     "postalCode",
-    "country"
+    "country",
+    "streetType",
+    "streetName",
+    "houseNumber",
+    "floor",
+    "door"
 ] as const;
 
 export type ProfilePart = (typeof PROFILE_PARTS)[number];
@@ -225,13 +230,32 @@ const PROFILE_TOKENS: Readonly<Record<string, ProfilePart>> = {
     "country-name": "country"
 };
 
+/** A box or dropdown asking for the street type alone ("Tipo de vía"). */
+export const STREET_TYPE_WORDS = /tipo de v[ií]a|tipo de calle|street.?type|road.?type|street.?suffix|type de voie/i;
+
+/** A box asking for the street's name alone - never somebody's name. */
+const STREET_NAME_WORDS = /street.?name|nombre de (?:la )?(?:v[ií]a|calle)|stra(?:ss|ß)en.?name|nom de (?:la )?(?:voie|rue)/i;
+
+/** A box asking for the house number alone. "Número" on its own counts, which
+ *  is why `NOT_A_HOUSE` is asked too: a phone, document or card number is not. */
+const HOUSE_NUMBER_WORDS =
+    /house.?(?:number|no\b)|street.?(?:number|no\b)|building.?number|hausnummer|num[ée]ro de (?:rue|voie)|n[uú]mero de (?:la )?(?:calle|v[ií]a|portal|casa)|\bportal\b|\bn[uú]mero\b|\bn[uú]m\b|\bn[º°]/i;
+const NOT_A_HOUSE =
+    /tel[eé]f|phone|m[oó]vil|mobile|fax|document|dni|\bnie\b|pasaporte|passport|tarjeta|card|cuenta|account|pedido|order|cliente|customer|seguridad social|ident|cup[oó]n|coupon|socio|member|licen/i;
+
 /** The words each part tends to carry, in the order they are tried: the second
  *  address line before the first, because "address line 2" says "address". */
 const PROFILE_WORDS: readonly (readonly [ProfilePart, RegExp])[] = [
     ["email", /e-?mail|correo/i],
     ["phone", /phone|tel[eé]fono|\btel\b|m[oó]vil|mobile|celular/i],
     ["postalCode", /\bzip|postal|post.?code|\bcp\b/i],
-    ["address2", /address.?(?:line)?.?2|\bapt\b|apartment|suite|piso|puerta|bloque/i],
+    ["streetType", STREET_TYPE_WORDS],
+    ["houseNumber", HOUSE_NUMBER_WORDS],
+    ["streetName", STREET_NAME_WORDS],
+    // One box for both is the second address line, which holds them together.
+    ["address2", /address.?(?:line)?.?2|\bapt\b|apartment|suite|piso.{0,3}(?:y|\/|,).{0,3}puerta|floor.{0,3}(?:and|\/|,).{0,3}door|bloque/i],
+    ["floor", /\bpiso\b|\bfloor\b|\bplanta\b|[ée]tage|\bstockwerk\b/i],
+    ["door", /\bpuerta\b|\bdoor\b|\bletra\b|\bporte\b/i],
     ["address1", /address|street|direcci[oó]n|\bcalle\b|domicilio/i],
     ["city", /\bcity\b|\btown\b|ciudad|localidad|municipio|poblaci[oó]n/i],
     ["state", /\bstate\b|province|county|region|provincia|estado|regi[oó]n/i],
@@ -239,6 +263,11 @@ const PROFILE_WORDS: readonly (readonly [ProfilePart, RegExp])[] = [
     ["company", /company|empresa|organi[sz]ation|organizaci[oó]n|business name/i],
     ["username", /user.?name|usuario|nick|handle|\balias\b/i]
 ];
+
+/** A country or place that is somebody's birth or nationality, not where they
+ *  live: those are personal details (`lib/person.ts`), never the address. */
+const NOT_THE_ADDRESS =
+    /nacimiento|birth|naissance|geburt|nascita|nascimento|nacionalidad|nationality|citizenship|nationalit|staatsangeh|cittadinanza/i;
 
 /** No box for any part, which is a page before anything has been read. */
 export function emptyProfile(): Record<ProfilePart, number | null> {
@@ -267,7 +296,7 @@ export function placePart(field: FieldFacts | undefined): PlacePart | null {
         const part = PROFILE_TOKENS[token];
         return part === "country" || part === "state" ? part : null;
     }
-    if (NOT_A_LOGIN.test(field.words)) return null;
+    if (NOT_A_LOGIN.test(field.words) || NOT_THE_ADDRESS.test(field.words)) return null;
     for (const [part, words] of PROFILE_WORDS) {
         if (part !== "country" && part !== "state") continue;
         if (words.test(field.words)) return part;
@@ -283,8 +312,13 @@ export function profilePart(field: FieldFacts | undefined): ProfilePart | null {
     if (token !== "" && token !== "off") return PROFILE_TOKENS[token] ?? null;
     if (NOT_A_LOGIN.test(field.words)) return null;
     if (field.type === "email") return "email";
+    if (NOT_THE_ADDRESS.test(field.words)) return null;
     if (field.type === "tel") return "phone";
-    for (const [part, words] of PROFILE_WORDS) if (words.test(field.words)) return part;
+    for (const [part, words] of PROFILE_WORDS) {
+        if (!words.test(field.words)) continue;
+        if (part === "houseNumber" && NOT_A_HOUSE.test(field.words)) continue;
+        return part;
+    }
     return null;
 }
 
@@ -340,7 +374,7 @@ export function readForm(fields: readonly FieldFacts[]): PageFields {
         first === undefined
             ? []
             : passwords.filter((index) => fields[index]?.form === fields[first]?.form);
-    // A lone password nobody labelled, in a form whose button says "Create
+    // A lone password nobody labeled, in a form whose button says "Create
     // account", is one being invented: read as the current one, the sign-up got
     // the login menu and no generator.
     const said = first === undefined ? "" : (fields[first]?.formWords ?? "");
@@ -375,11 +409,11 @@ export function readForm(fields: readonly FieldFacts[]): PageFields {
                       : usable.indexOf(index) < usable.indexOf(anchor);
               });
 
-    // The code box first, so a box labelled "login code" is not then read as the
+    // The code box first, so a box labeled "login code" is not then read as the
     // username because it says "login".
     const single = usable.find((index) => isOneTimeCode(fields[index]));
     const named = candidates.find((index) => index !== single && isUsername(fields[index])) ?? null;
-    // A sign-in whose username box says nothing a rule recognises - `j_id7`, a
+    // A sign-in whose username box says nothing a rule recognizes - `j_id7`, a
     // bare "ID" - is still the box right before the password: the last plain text
     // box ahead of it in the same form, which is where every manager settles it.
     const username =
@@ -482,9 +516,19 @@ function nameKind(field: FieldFacts | undefined): NameKind | null {
     if (token === "name") return "full";
     if (token === "given-name") return "given";
     if (token === "additional-name") return "middle";
-    if (token === "family-name") return "family";
+    if (token === "family-name") {
+        // Spanish forms often mark both surname boxes `family-name`; the label
+        // says which half each one is.
+        if (FIRST_SURNAME_WORDS.test(field.words)) return "firstSurname";
+        if (SECOND_SURNAME_WORDS.test(field.words)) return "secondSurname";
+        return "family";
+    }
     if (token !== "" && token !== "off") return null;
-    if (NOT_A_LOGIN.test(field.words) || /user|login|company|empresa/i.test(field.words))
+    if (
+        NOT_A_LOGIN.test(field.words) ||
+        STREET_NAME_WORDS.test(field.words) ||
+        /user|login|company|empresa/i.test(field.words)
+    )
         return null;
     if (MIDDLE_WORDS.test(field.words)) return "middle";
     if (FIRST_SURNAME_WORDS.test(field.words)) return "firstSurname";
@@ -532,7 +576,7 @@ function splitCode(
     return settle() ?? [];
 }
 
-/** What one password box says about itself, before its neighbours are counted. */
+/** What one password box says about itself, before its neighbors are counted. */
 function roleOf(field: FieldFacts | undefined): PasswordRole {
     if (!field) return "unknown";
     const token = tokenOf(field);
@@ -593,7 +637,7 @@ export function isUsername(field: FieldFacts | undefined): boolean {
     return IDENTIFIER.test(field.words) || field.type === "email";
 }
 
-/** Whether a box nobody labelled could be the username, by elimination: a plain
+/** Whether a box nobody labeled could be the username, by elimination: a plain
  *  text box that is not a search, a code, a name or an address. */
 function mightBeUsername(field: FieldFacts | undefined): boolean {
     if (!field) return false;

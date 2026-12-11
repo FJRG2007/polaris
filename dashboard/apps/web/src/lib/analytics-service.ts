@@ -12,8 +12,13 @@
  * through `recordVisit` so they cannot drift into counting differently.
  */
 
+import { recordRejection } from "@/lib/analytics-rejections";
 import { prisma } from "@polaris/db";
+import type { WebVitalsInput } from "@polaris/core";
+import { forgetSubject } from "@/lib/access/forget";
+import { sessionWhere } from "@/lib/analytics-reports";
 import { randomBytes } from "node:crypto";
+import { countryForIp } from "@/lib/analytics-geoip";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import {
     ANALYTICS_DEFAULTS,
@@ -25,7 +30,12 @@ import {
     resolveCountry,
     visitDay,
     visitSessionId,
+    analyticsSiteSettingsSchema,
+    visitIpIgnored,
+    visitPathMatches,
     type AnalyticsSettings,
+    type AnalyticsSiteSettings,
+    type VisitFilter,
     type VisitDimension,
     type VisitEventRow,
     type VisitRange,
@@ -42,7 +52,13 @@ const SALT_KEY = "analytics.salt";
  *  matches what people mean by "one sitting". */
 export const SESSION_IDLE_MS = 30 * 60 * 1000;
 
-export type AnalyticsScopeType = "polaris" | "application";
+/**
+ * `external` is a site that is not served from here at all - somebody's blog on
+ * another host, measured with the tracker alone. Its scope id is
+ * `<creator's user id>:<random>`, which is what makes the creator its owner
+ * without a column of its own (see `externalSiteOwner`).
+ */
+export type AnalyticsScopeType = "polaris" | "application" | "external";
 
 export interface AnalyticsSiteView {
     readonly id: string;
@@ -52,6 +68,8 @@ export interface AnalyticsSiteView {
     readonly hostnames: readonly string[];
     readonly publicKey: string;
     readonly trackerEnabled: boolean;
+    /** What this site never records. */
+    readonly rules: AnalyticsSiteSettings;
 }
 
 // --- settings ---------------------------------------------------------------
@@ -125,6 +143,39 @@ export async function getAnalyticsSiteByKey(publicKey: string): Promise<Analytic
     return site ? toSiteView(site) : null;
 }
 
+/** What a site ignores, read on every recorded visit and so held briefly. */
+const rulesCache = new Map<string, { at: number; rules: AnalyticsSiteSettings }>();
+const RULES_TTL_MS = 30_000;
+
+async function siteRules(siteId: string): Promise<AnalyticsSiteSettings> {
+    const cached = rulesCache.get(siteId);
+    if (cached && Date.now() - cached.at < RULES_TTL_MS) return cached.rules;
+    const site = await prisma.analyticsSite.findUnique({
+        where: { id: siteId },
+        select: { excludedPaths: true, ignoredIps: true }
+    });
+    const rules = readRules(site);
+    if (rulesCache.size > 5000) rulesCache.clear();
+    rulesCache.set(siteId, { at: Date.now(), rules });
+    return rules;
+}
+
+function readRules(site: { excludedPaths: string; ignoredIps: string } | null): AnalyticsSiteSettings {
+    const parsed = analyticsSiteSettingsSchema.safeParse({
+        excludedPaths: safeJson(site?.excludedPaths ?? "[]"),
+        ignoredIps: safeJson(site?.ignoredIps ?? "[]")
+    });
+    return parsed.success ? parsed.data : { excludedPaths: [], ignoredIps: [] };
+}
+
+export async function setSiteRules(siteId: string, rules: AnalyticsSiteSettings): Promise<void> {
+    await prisma.analyticsSite.update({
+        where: { id: siteId },
+        data: { excludedPaths: JSON.stringify(rules.excludedPaths), ignoredIps: JSON.stringify(rules.ignoredIps) }
+    });
+    rulesCache.delete(siteId);
+}
+
 export async function setTrackerEnabled(siteId: string, enabled: boolean): Promise<void> {
     await prisma.analyticsSite.update({ where: { id: siteId }, data: { trackerEnabled: enabled } });
 }
@@ -145,17 +196,144 @@ function toSiteView(site: {
     hostnames: string;
     publicKey: string;
     trackerEnabled: boolean;
+    excludedPaths?: string;
+    ignoredIps?: string;
 }): AnalyticsSiteView {
     const hostnames = safeJson(site.hostnames);
     return {
         id: site.id,
-        scopeType: site.scopeType === "polaris" ? "polaris" : "application",
+        scopeType: site.scopeType === "polaris" ? "polaris" : site.scopeType === "external" ? "external" : "application",
         scopeId: site.scopeId,
         name: site.name,
         hostnames: Array.isArray(hostnames) ? hostnames.filter((entry): entry is string => typeof entry === "string") : [],
         publicKey: site.publicKey,
-        trackerEnabled: site.trackerEnabled
+        trackerEnabled: site.trackerEnabled,
+        rules: readRules({ excludedPaths: site.excludedPaths ?? "[]", ignoredIps: site.ignoredIps ?? "[]" })
     };
+}
+
+// --- sites that are not served here -------------------------------------------
+
+/** The account an external site's scope id names as its owner, or null. */
+export function externalSiteOwner(scopeId: string): string | null {
+    const match = /^([0-9a-f-]{36}):[0-9a-f]{12}$/i.exec(scopeId);
+    return match ? match[1]!.toLowerCase() : null;
+}
+
+/** How many external sites one account may hold. A backstop, not a plan limit. */
+export const EXTERNAL_SITE_CAP = 200;
+
+/**
+ * A site somebody runs elsewhere. Created with the tracker already accepting
+ * beats, since the tracker is the only way such a site is ever measured - a
+ * switch that has to be found and turned on before the first visit counts is
+ * exactly the step a guided setup exists to remove.
+ *
+ * The hostname is kept for the screen and for telling the site's own links from
+ * referrals; it is never matched against the edge log, which only ever routes
+ * domains attached to a deployed service.
+ */
+export async function createExternalSite(
+    ownerId: string,
+    name: string,
+    hostname: string
+): Promise<AnalyticsSiteView | null> {
+    const held = await prisma.analyticsSite.count({
+        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } }
+    });
+    if (held >= EXTERNAL_SITE_CAP) return null;
+    const created = await prisma.analyticsSite.create({
+        data: {
+            scopeType: "external",
+            scopeId: `${ownerId}:${randomBytes(6).toString("hex")}`,
+            name,
+            hostnames: JSON.stringify(hostname ? [hostname] : []),
+            publicKey: randomBytes(16).toString("hex"),
+            trackerEnabled: true
+        }
+    });
+    return toSiteView(created);
+}
+
+/** An external site by its scope id, or null. Never creates one. */
+/**
+ * The record Polaris's own numbers live under, or null until somebody first
+ * opened them. Polaris itself and a site run elsewhere are shared under their
+ * record's id - a grant names a uuid, and neither has a service to name.
+ */
+export async function polarisSiteRecordId(): Promise<string | null> {
+    const row = await prisma.analyticsSite.findUnique({
+        where: { scopeType_scopeId: { scopeType: "polaris", scopeId: "" } },
+        select: { id: true }
+    });
+    return row?.id ?? null;
+}
+
+/** Whether these held grants include Polaris's own numbers. */
+export async function holdsPolarisSite(held: ReadonlySet<string>): Promise<boolean> {
+    if (held.size === 0) return false;
+    const id = await polarisSiteRecordId();
+    return id !== null && held.has(id);
+}
+
+/** A site by its record id, for a public link that names it. */
+export async function findSiteById(id: string): Promise<AnalyticsSiteView | null> {
+    const row = await prisma.analyticsSite.findUnique({ where: { id } });
+    return row ? toSiteView(row) : null;
+}
+
+export async function findExternalSite(scopeId: string): Promise<AnalyticsSiteView | null> {
+    const row = await prisma.analyticsSite.findUnique({
+        where: { scopeType_scopeId: { scopeType: "external", scopeId } }
+    });
+    return row ? toSiteView(row) : null;
+}
+
+/** Rename an external site or change its address. Services follow their own. */
+export async function updateExternalSite(siteId: string, name: string, hostname: string): Promise<void> {
+    await prisma.analyticsSite.update({
+        where: { id: siteId },
+        data: { name, hostnames: JSON.stringify(hostname ? [hostname] : []) }
+    });
+}
+
+/** Remove an external site and, by cascade, everything it recorded. */
+export async function deleteExternalSite(siteId: string): Promise<void> {
+    const { count } = await prisma.analyticsSite.deleteMany({ where: { id: siteId, scopeType: "external" } });
+    // Shared under its record's id: nobody keeps a grant on a site that is gone.
+    if (count > 0) await forgetSubject("analytics.site", siteId);
+}
+
+/** The external sites an account owns, newest first, bounded. */
+export async function ownedExternalSites(ownerId: string): Promise<{ scopeId: string; name: string }[]> {
+    return prisma.analyticsSite.findMany({
+        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } },
+        orderBy: { createdAt: "desc" },
+        take: EXTERNAL_SITE_CAP,
+        select: { scopeId: true, name: true }
+    });
+}
+
+/**
+ * The first thing a site recorded, for the "check the installation" step: the
+ * oldest event, and whether any of it came from the tracker rather than the edge
+ * log (the tracker is the only source that sets a screen or a language, or that
+ * sends a custom event).
+ */
+export async function firstRecorded(siteId: string): Promise<{ at: string; path: string; tracker: boolean } | null> {
+    const [first, tracked] = await Promise.all([
+        prisma.analyticsEvent.findFirst({
+            where: { siteId },
+            orderBy: { at: "asc" },
+            select: { at: true, path: true }
+        }),
+        prisma.analyticsSession.findFirst({
+            where: { siteId, OR: [{ screen: { not: null } }, { language: { not: null } }] },
+            select: { id: true }
+        })
+    ]);
+    if (!first) return null;
+    return { at: first.at.toISOString(), path: first.path, tracker: tracked !== null };
 }
 
 // --- recording --------------------------------------------------------------
@@ -180,6 +358,25 @@ export interface VisitInput {
     readonly countryHeader?: string | null;
     /** Milliseconds the visitor spent, when the source can measure it. */
     readonly durationMs?: number | null;
+    /** The site's own id for this visitor, from `polaris.identify()`. */
+    readonly distinctId?: string | null;
+    /** What `polaris.identify()` said about the visitor. */
+    readonly data?: Record<string, unknown> | null;
+    /** How far down the page being left was scrolled, 0-100, on a leave beat. */
+    readonly scroll?: number | null;
+}
+
+/** Whether this site ignores this visit: an excluded page or an ignored address.
+ *  Counted as turned away, so the site's screen can say why it is missing. */
+async function ignored(input: VisitInput, path: string): Promise<boolean> {
+    const rules = await siteRules(input.siteId);
+    if (rules.ignoredIps.length && visitIpIgnored(rules.ignoredIps, input.ip)) {
+        recordRejection(input.siteId, "ip", input.at);
+        return true;
+    }
+    if (!rules.excludedPaths.some((pattern) => visitPathMatches(pattern, path))) return false;
+    recordRejection(input.siteId, "path", input.at);
+    return true;
 }
 
 /**
@@ -193,9 +390,13 @@ export interface VisitInput {
 export async function recordVisit(input: VisitInput): Promise<void> {
     const settings = await getAnalyticsSettings();
     const agent = parseVisitAgent(input.userAgent);
-    if (agent.device === "bot" && !settings.countBots) return;
+    if (agent.device === "bot" && !settings.countBots) {
+        recordRejection(input.siteId, "bot", input.at);
+        return;
+    }
 
     const [path, query] = splitUrl(input.url);
+    if (await ignored(input, path)) return;
     const source = parseVisitSource(input.referrer ?? null, query, input.self ?? null);
     const salt = await dailySalt(input.at);
     const sessionId = await visitSessionId({
@@ -207,7 +408,10 @@ export async function recordVisit(input: VisitInput): Promise<void> {
 
     const at = new Date(input.at);
     const kind = input.kind ?? "pageview";
-    const country = resolveCountry(input.countryHeader ?? null, input.timezone ?? null);
+    // The proxy's own header when there is one, then the address, then - for a
+    // tracker visit on a server that has no geo database yet - the time zone.
+    const country =
+        resolveCountry(input.countryHeader ?? null, null) ?? countryForIp(input.ip) ?? resolveCountry(null, input.timezone ?? null);
     // A duration beat says the visit lasted this long from its start, which is a
     // better last-seen than "now" for a tab that was closed a while ago.
     const lastSeen = input.durationMs && input.durationMs > 0 ? new Date(input.at) : at;
@@ -219,7 +423,9 @@ export async function recordVisit(input: VisitInput): Promise<void> {
         // unknown one and never the other way round.
         ...(country ? { country } : {}),
         ...(input.language ? { language: input.language } : {}),
-        ...(input.screen ? { screen: input.screen } : {})
+        ...(input.screen ? { screen: input.screen } : {}),
+        ...(input.distinctId ? { distinctId: input.distinctId } : {}),
+        ...(input.data ? { data: JSON.stringify(input.data) } : {})
     };
 
     await prisma.analyticsSession.upsert({
@@ -240,7 +446,13 @@ export async function recordVisit(input: VisitInput): Promise<void> {
             referrerKind: source.kind,
             referrerSource: source.source,
             campaign: source.campaign,
-            medium: source.medium
+            medium: source.medium,
+            term: source.term ?? null,
+            content: source.content ?? null,
+            browserVersion: agent.browserVersion ?? null,
+            osVersion: agent.osVersion ?? null,
+            distinctId: input.distinctId ?? null,
+            data: input.data ? JSON.stringify(input.data) : null
         },
         update: {
             ...common,
@@ -278,6 +490,76 @@ export async function recordVisitLeave(input: VisitInput): Promise<void> {
         where: { id: sessionId, siteId: input.siteId },
         data: { lastSeenAt: new Date(input.at) }
     });
+
+    // The scroll depth and time of the view being left: the latest view of that
+    // page in this visit that has none yet, so a repeated beat fills nothing twice.
+    const engagedMs = input.durationMs && input.durationMs > 0 ? Math.min(input.durationMs, 86_400_000) : null;
+    const scrollPct = typeof input.scroll === "number" ? Math.max(0, Math.min(100, Math.round(input.scroll))) : null;
+    if (engagedMs === null && scrollPct === null) return;
+    const [path] = splitUrl(input.url);
+    const view = await prisma.analyticsEvent.findFirst({
+        where: { sessionId, siteId: input.siteId, kind: "pageview", path: groupVisitPath(path), engagedMs: null, scrollPct: null },
+        orderBy: { at: "desc" },
+        select: { id: true }
+    });
+    if (view) await prisma.analyticsEvent.updateMany({ where: { id: view.id }, data: { engagedMs, scrollPct } });
+}
+
+/**
+ * Keep the Core Web Vitals the tracker measured on the page being left.
+ *
+ * Starts no visit: vitals without a recorded view are a page nobody counted
+ * (an excluded page, an ignored address, a bot), and keeping them would rate a
+ * page the totals say was never seen.
+ */
+export async function recordVisitVitals(input: VisitInput, vitals: WebVitalsInput): Promise<void> {
+    const [path] = splitUrl(input.url);
+    if (await ignored(input, path)) return;
+    const salt = await dailySalt(input.at);
+    const sessionId = await visitSessionId({
+        salt,
+        siteId: input.siteId,
+        ip: input.ip,
+        userAgent: input.userAgent ?? ""
+    });
+    const session = await prisma.analyticsSession.findFirst({
+        where: { id: sessionId, siteId: input.siteId },
+        select: { id: true }
+    });
+    if (!session) return;
+    await prisma.analyticsVital.create({
+        data: {
+            siteId: input.siteId,
+            sessionId,
+            at: new Date(input.at),
+            path: groupVisitPath(path),
+            lcp: vitals.lcp ?? null,
+            inp: vitals.inp ?? null,
+            cls: vitals.cls ?? null,
+            fcp: vitals.fcp ?? null,
+            ttfb: vitals.ttfb ?? null
+        }
+    });
+}
+
+/** Name the visit, from `polaris.identify()`. Writes no event and starts no visit:
+ *  an identity on its own is not a visit to anything. */
+export async function recordVisitIdentify(input: VisitInput): Promise<void> {
+    if (!input.distinctId && !input.data) return;
+    const salt = await dailySalt(input.at);
+    const sessionId = await visitSessionId({
+        salt,
+        siteId: input.siteId,
+        ip: input.ip,
+        userAgent: input.userAgent ?? ""
+    });
+    await prisma.analyticsSession.updateMany({
+        where: { id: sessionId, siteId: input.siteId },
+        data: {
+            ...(input.distinctId ? { distinctId: input.distinctId } : {}),
+            ...(input.data ? { data: JSON.stringify(input.data) } : {})
+        }
+    });
 }
 
 // --- reading ----------------------------------------------------------------
@@ -294,12 +576,15 @@ export interface AnalyticsView extends VisitReport {
     /** The dimensions this source cannot answer, so the screen can say why a panel is
      *  empty instead of implying nobody used a screen size all quarter. */
     readonly unavailable: readonly VisitDimension[];
+    /** Filters were asked for over a window only the daily totals answer, which
+     *  cannot be narrowed - so these numbers are unfiltered and the screen says so. */
+    readonly filtersIgnored: boolean;
 }
 
 /**
  * Longest window still answered from the per-visit rows.
  *
- * Past this the daily totals are read instead. Not an optimisation - a year of raw
+ * Past this the daily totals are read instead. Not an optimization - a year of raw
  * requests on a busy service is millions of rows, and loading them to draw twelve
  * bars would take the process down. It is also why the rollup exists.
  */
@@ -310,45 +595,87 @@ const RAW_MAX_MS = 31 * 86_400_000;
 const RAW_EVENT_CAP = 200_000;
 
 /** What only the per-visit rows can answer. */
-const RAW_ONLY: readonly VisitDimension[] = ["entry", "exit", "campaign", "language", "screen", "ip"];
+const RAW_ONLY: readonly VisitDimension[] = [
+    "entry",
+    "exit",
+    "campaign",
+    "term",
+    "content",
+    "browserVersion",
+    "osVersion",
+    "language",
+    "screen",
+    "ip"
+];
 
 export async function readAnalytics(
     site: AnalyticsSiteView,
     range: VisitRange,
-    now = Date.now()
+    now = Date.now(),
+    filters: readonly VisitFilter[] = []
 ): Promise<AnalyticsView> {
     const spec = VISIT_RANGE_SPEC[range];
     const from = now - spec.ms;
+    const narrow = sessionWhere(filters);
     const online = await prisma.analyticsSession.count({
-        where: { siteId: site.id, lastSeenAt: { gte: new Date(now - 5 * 60 * 1000) } }
+        where: { siteId: site.id, lastSeenAt: { gte: new Date(now - 5 * 60 * 1000) }, ...narrow }
     });
 
     if (spec.ms > RAW_MAX_MS) {
         const report = await reportFromDays(site.id, from, now, spec.buckets);
-        return { ...report, site, from, to: now, online, source: "daily", unavailable: RAW_ONLY };
+        return {
+            ...report,
+            site,
+            from,
+            to: now,
+            online,
+            source: "daily",
+            unavailable: RAW_ONLY,
+            filtersIgnored: filters.length > 0
+        };
     }
 
+    const report = await rawVisitReport(site.id, from, now, filters, { buckets: spec.buckets });
+    return { ...report, site, from, to: now, online, source: "raw", unavailable: [], filtersIgnored: false };
+}
+
+/**
+ * The report read from the raw rows of one window: the sessions seen in it and
+ * at most `RAW_EVENT_CAP` of its events. The overview and the paged rankings
+ * (`analytics-lists.ts`) both read through here, so they cannot count apart.
+ */
+export async function rawVisitReport(
+    siteId: string,
+    from: number,
+    to: number,
+    filters: readonly VisitFilter[],
+    shape: { buckets: number; limit?: number }
+): Promise<VisitReport> {
+    const narrow = sessionWhere(filters);
     const [sessions, events] = await Promise.all([
         prisma.analyticsSession.findMany({
-            where: { siteId: site.id, lastSeenAt: { gte: new Date(from) } },
+            where: { siteId, lastSeenAt: { gte: new Date(from) }, ...narrow },
             orderBy: { startedAt: "asc" }
         }),
         prisma.analyticsEvent.findMany({
-            where: { siteId: site.id, at: { gte: new Date(from), lt: new Date(now) } },
+            where: {
+                siteId,
+                at: { gte: new Date(from), lt: new Date(to) },
+                ...(filters.length ? { session: { is: narrow } } : {})
+            },
             orderBy: { at: "asc" },
             take: RAW_EVENT_CAP,
             select: { sessionId: true, at: true, kind: true, name: true, path: true }
         })
     ]);
-
-    const report = reportVisits({
+    return reportVisits({
         sessions: sessions.map(toSessionRow),
         events: events.map(toEventRow),
         from,
-        to: now,
-        buckets: spec.buckets
+        to,
+        buckets: shape.buckets,
+        ...(shape.limit ? { limit: shape.limit } : {})
     });
-    return { ...report, site, from, to: now, online, source: "raw", unavailable: [] };
 }
 
 /**
@@ -420,8 +747,12 @@ async function reportFromDays(siteId: string, from: number, to: number, buckets:
             referrer: rank("referrer"),
             channel: rank("channel"),
             campaign: empty,
+            term: empty,
+            content: empty,
             browser: rank("browser"),
+            browserVersion: empty,
             os: rank("os"),
+            osVersion: empty,
             device: rank("device"),
             country: rank("country"),
             language: empty,
@@ -434,9 +765,17 @@ async function reportFromDays(siteId: string, from: number, to: number, buckets:
 
 /** The most recent visits, for the live list. Sessions rather than events: the
  *  question this answers is "who is here", not "what was fetched". */
-export async function recentVisits(siteId: string, limit = 25) {
+export async function recentVisits(
+    siteId: string,
+    limit = 25,
+    options: { filters?: readonly VisitFilter[]; before?: Date | null } = {}
+) {
     const sessions = await prisma.analyticsSession.findMany({
-        where: { siteId },
+        where: {
+            siteId,
+            ...(options.before ? { lastSeenAt: { lt: options.before } } : {}),
+            ...sessionWhere(options.filters ?? [])
+        },
         orderBy: { lastSeenAt: "desc" },
         take: Math.min(limit, 200)
     });
@@ -461,6 +800,7 @@ export async function recentVisits(siteId: string, limit = 25) {
         language: session.language,
         referrerKind: session.referrerKind,
         referrerSource: session.referrerSource,
+        distinctId: session.distinctId,
         views: session.views,
         startedAt: session.startedAt.toISOString(),
         lastSeenAt: session.lastSeenAt.toISOString(),
@@ -485,6 +825,10 @@ function toSessionRow(session: {
     referrerSource: string | null;
     campaign: string | null;
     medium: string | null;
+    term: string | null;
+    content: string | null;
+    browserVersion: string | null;
+    osVersion: string | null;
 }): VisitSessionRow {
     return {
         id: session.id,
@@ -501,7 +845,11 @@ function toSessionRow(session: {
         referrerKind: session.referrerKind,
         referrerSource: session.referrerSource,
         campaign: session.campaign,
-        medium: session.medium
+        medium: session.medium,
+        term: session.term,
+        content: session.content,
+        browserVersion: session.browserVersion,
+        osVersion: session.osVersion
     };
 }
 

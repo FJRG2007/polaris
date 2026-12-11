@@ -29,7 +29,8 @@ import {
     DialogTitle,
     Select,
     Skeleton,
-    cn
+    cn,
+    useResetOnOpen
 } from "@polaris/ui";
 
 function VoteMark({ vote, label }: { vote: Vote | undefined; label: string }) {
@@ -58,6 +59,9 @@ export function ProposalDetail({ proposalId }: { proposalId: string }) {
     const [editing, setEditing] = useState(false);
     const [choosing, setChoosing] = useState<string | null>(null);
     const [calendarId, setCalendarId] = useState("");
+    useResetOnOpen(choosing !== null, () => {
+        setCalendarId("");
+    });
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const read = useCachedRead<ProposalView>(
@@ -260,7 +264,7 @@ export function ProposalDetail({ proposalId }: { proposalId: string }) {
                 <table className="w-full min-w-[32rem] text-[13px]">
                     <thead>
                         <tr className="border-b border-border">
-                            <th className="px-3 py-2 text-left">{t("proposals.person")}</th>
+                            <th className="px-3 py-2 text-start">{t("proposals.person")}</th>
                             {proposal.dates.map((date) => (
                                 <th
                                     key={date.id}

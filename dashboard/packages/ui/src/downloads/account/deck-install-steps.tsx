@@ -41,7 +41,7 @@ export const HOST_LABELS: Readonly<Record<DeckHost, string>> = {
 
 /**
  * Each app's own mark, the way the extension's picker shows each browser's.
- * Elgato's is Simple Icons' single-colour glyph, drawn in the text colour so it
+ * Elgato's is Simple Icons' single-colour glyph, drawn in the text color so it
  * reads on both themes; OpenDeck and Companion publish only their app icons,
  * taken from their repositories (nekename/OpenDeck, bitfocus/companion).
  */
@@ -156,7 +156,7 @@ export function DeckInstallSteps({
             {host === "streamdeck" ? (
                 <>
                     <DeckCommand repo={repo} />
-                    <ol className="ml-5 flex list-decimal flex-col gap-4 text-sm leading-relaxed marker:text-muted-foreground">
+                    <ol className="ms-5 flex list-decimal flex-col gap-4 text-sm leading-relaxed marker:text-muted-foreground">
                         <li className="flex flex-col gap-2">
                             {t("downloads.streamdeck.install.orFile")}
                             {pluginFile}
@@ -174,7 +174,7 @@ export function DeckInstallSteps({
             ) : null}
 
             {host === "opendeck" ? (
-                <ol className="ml-5 flex list-decimal flex-col gap-4 text-sm leading-relaxed marker:text-muted-foreground">
+                <ol className="ms-5 flex list-decimal flex-col gap-4 text-sm leading-relaxed marker:text-muted-foreground">
                     <li>
                         {t.rich("downloads.streamdeck.install.node", {
                             link: (chunks) => (
@@ -200,7 +200,7 @@ export function DeckInstallSteps({
             ) : null}
 
             {host === "companion" ? (
-                <ol className="ml-5 flex list-decimal flex-col gap-4 text-sm leading-relaxed marker:text-muted-foreground">
+                <ol className="ms-5 flex list-decimal flex-col gap-4 text-sm leading-relaxed marker:text-muted-foreground">
                     <li className="flex flex-col gap-2">
                         {t("downloads.streamdeck.install.downloadModule")}
                         {moduleFile}

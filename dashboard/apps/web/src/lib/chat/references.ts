@@ -26,7 +26,9 @@
  * Server-only.
  */
 
+import { AUTHOR_SELECT, authorNameOf } from "./author-name";
 import { prisma } from "@polaris/db";
+import { selfConversationName } from "./self-name";
 import { plainExcerpt } from "@/components/rich-text/excerpt";
 import { ageClearedWhere } from "./age-gate";
 import { reachableChannelIds, type ChatActor } from "./access";
@@ -111,7 +113,7 @@ let remembered: { at: number; url: string | null } | null = null;
 /**
  * The address this deployment answers on, cheaply.
  *
- * Needed only to recognise a full `https://` address written into a body -
+ * Needed only to recognize a full `https://` address written into a body -
  * anything composed here was folded to a `polaris:` address when it was pasted.
  * Worth caching hard, because working it out reads settings and can reach for
  * DNS, and this sits on the path that draws every page of every conversation.
@@ -199,10 +201,11 @@ export async function resolveChatReferences(
                   id: true,
                   body: true,
                   kind: true,
-                  authorId: true,
+                  ...AUTHOR_SELECT,
                   channelId: true,
                   deletedAt: true,
                   createdAt: true,
+                  expiresAt: true,
                   _count: { select: { attachments: true } }
               }
           })
@@ -214,7 +217,7 @@ export async function resolveChatReferences(
         found.map((row) => row.channelId)
     );
     const messages = found.filter((row) =>
-        history.isReadable(floors.get(row.channelId), row.createdAt)
+        history.isReadable(floors.get(row.channelId), row.createdAt, row.expiresAt)
     );
 
     const reachable = await reachableChannelIds(actor);
@@ -264,6 +267,12 @@ export async function resolveChatReferences(
     ]);
 
     const byId = new Map(channels.map((channel) => [channel.id, channel]));
+    // The conversation with yourself is named for you, in your language - read
+    // only when a room on this page has nobody else in it.
+    const lonely = channels.some(
+        (channel) => !channel.name && channel.members.every((member) => member.userId === actor.id)
+    );
+    const selfName = lonely ? await selfConversationName(actor.id) : "";
     const authorNames = new Map(authors.map((author) => [author.id, author.name]));
     const resolved = new Map<string, ChatReferenceView>();
 
@@ -279,7 +288,7 @@ export async function resolveChatReferences(
             reachable: true,
             // A direct message and a group have no name of their own - they are
             // called after who is in them, the same way the rail draws them.
-            name: channel.name || nameOfRoom(channel.members, actor.id),
+            name: channel.name || nameOfRoom(channel.members, actor.id, selfName),
             spaceId: channel.spaceId ?? "",
             spaceName: channel.space?.name ?? "",
             channelKind: channel.kind,
@@ -305,12 +314,12 @@ export async function resolveChatReferences(
             kind: "message",
             id,
             reachable: true,
-            name: channel ? channel.name || nameOfRoom(channel.members, actor.id) : "",
+            name: channel ? channel.name || nameOfRoom(channel.members, actor.id, selfName) : "",
             spaceId: channel?.spaceId ?? "",
             spaceName: channel?.space?.name ?? "",
             channelKind: channel?.kind ?? "",
             channelId: message.channelId,
-            authorName: message.authorId ? (authorNames.get(message.authorId) ?? "") : "",
+            authorName: authorNameOf(message, authorNames) ?? "",
             excerpt: message.kind === "system" ? "" : plainExcerpt(message.body, EXCERPT),
             attachments: message._count.attachments,
             at: message.createdAt.toISOString()
@@ -347,10 +356,11 @@ export async function resolveChatReferences(
  *  the row it points at. */
 function nameOfRoom(
     members: readonly { userId: string; user: { name: string } }[],
-    readerId: string
+    readerId: string,
+    selfName: string
 ): string {
     const others = members
         .filter((member) => member.userId !== readerId)
         .map((member) => member.user.name);
-    return others.length > 0 ? others.join(", ") : "Just you";
+    return others.length > 0 ? others.join(", ") : selfName;
 }

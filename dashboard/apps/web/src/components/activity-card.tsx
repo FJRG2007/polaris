@@ -19,19 +19,20 @@
  */
 
 import Link from "next/link";
-import { Button, cn } from "@polaris/ui";
+import { Button, cn, ProgressBar } from "@polaris/ui";
 import * as core from "@polaris/core";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { useNow } from "@/components/presence";
+import { lastSeenLine } from "@/components/last-seen";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useSessionScope } from "@/components/session-scope";
 import { ListenAlongButton } from "@/components/listen-along-button";
-import { Gamepad2, Pickaxe } from "lucide-react";
+import { AppWindow, Gamepad2, Pickaxe } from "lucide-react";
 import { SpotifyMark } from "@/components/brand-icons";
 import { GameLogo } from "@/components/game-logo";
 import { usePresence, type PresenceOf } from "@/components/presence-store";
-import { isLastfmKey, spotifySearchUrl } from "@/lib/connections/spotify-search";
+import { isLastfmKey, isSearchOnlyKey, spotifySearchUrl } from "@/lib/connections/spotify-search";
 
 /** The icon a source is drawn with where there is no art. */
 const SOURCE_ICONS: Record<
@@ -43,19 +44,69 @@ const SOURCE_ICONS: Record<
     minecraft: Pickaxe
 };
 
+/** The glyph for an activity: software from a game library is not a gamepad. */
+function iconOf(activity: Pick<core.ActivityView, "source" | "kind">) {
+    return activity.kind === "app" ? AppWindow : SOURCE_ICONS[activity.source];
+}
+
 /** The game's own mark, when the activity names a game in the catalog. */
 function gameOf(activity: Pick<core.ActivityView, "gameId">): core.GameDefinition | null {
     return activity.gameId ? (core.findGame(activity.gameId) ?? null) : null;
 }
 
-/** "Playing Minecraft", "Listening to <track>", in the reader's language. */
+/**
+ * The small mark in front of a one-line activity: the game's picture this server
+ * keeps for it, the catalog game's own mark, or the source's glyph - never an
+ * empty gap, and never a broken image when a picture fails to load.
+ */
+export function ActivityMark({
+    activity,
+    className
+}: {
+    activity: Pick<core.ActivityView, "source" | "gameId" | "imageUrl" | "kind">;
+    className?: string;
+}) {
+    const [broken, setBroken] = useState(false);
+    const Icon = iconOf(activity);
+    const game = gameOf(activity);
+    // A row draws the game, not a track's album cover or a server's icon.
+    const picture = activity.source === "game" && activity.imageUrl && !broken ? activity.imageUrl : null;
+    if (picture)
+        return (
+            // Served by this server at a fixed 128px: nothing to optimize.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+                src={picture}
+                alt=""
+                aria-hidden
+                loading="lazy"
+                className={cn("size-3.5 shrink-0 rounded-[3px] object-cover", className)}
+                onError={() => setBroken(true)}
+            />
+        );
+    if (game) return <GameLogo game={game} className={cn("size-3", className)} />;
+    return <Icon className={cn("size-3 shrink-0", className)} aria-hidden />;
+}
+
+/** The activity a row's line is about, when the line is one (`presenceLine`):
+ *  nothing when they said something themselves, so the mark never sits in
+ *  front of a status somebody typed. */
+export function presenceActivity(
+    where: PresenceOf | null | undefined
+): core.ActivityView | null {
+    if (where?.note?.trim()) return null;
+    return where?.activity?.[0] ?? null;
+}
+
+/** "Playing Minecraft", "Using Wallpaper Engine", "Listening to <track>", in
+ *  the reader's language. */
 export function activityLine(
-    activity: Pick<core.ActivityView, "source" | "name">,
+    activity: Pick<core.ActivityView, "source" | "name" | "kind">,
     t: NamespaceTranslator<"components">
 ): string {
-    return activity.source === "spotify"
-        ? t("activity.short.listening", { name: activity.name })
-        : t("activity.short.playing", { name: activity.name });
+    if (activity.source === "spotify") return t("activity.short.listening", { name: activity.name });
+    if (activity.kind === "app") return t("activity.short.using", { name: activity.name });
+    return t("activity.short.playing", { name: activity.name });
 }
 
 /** The small heading over a card. */
@@ -65,6 +116,7 @@ function heading(activity: core.ActivityView, t: NamespaceTranslator<"components
         return t("activity.heading.music");
     if (activity.source === "spotify") return t("activity.heading.spotify");
     if (activity.source === "minecraft") return t("activity.heading.minecraft");
+    if (activity.kind === "app") return t("activity.heading.using");
     return t("activity.heading.playing");
 }
 
@@ -75,12 +127,15 @@ function heading(activity: core.ActivityView, t: NamespaceTranslator<"components
  */
 export function presenceLine(
     where: PresenceOf | null | undefined,
-    t: NamespaceTranslator<"components">
+    t: NamespaceTranslator<"components">,
+    format?: core.DisplayFormat
 ): string {
     const said = where?.note?.trim();
     if (said) return said;
     const first = where?.activity?.[0];
-    return first ? activityLine(first, t) : "";
+    if (first) return activityLine(first, t);
+    // Offline: when they were last here, if they and the reader allow it.
+    return format ? lastSeenLine(where, t, format) : "";
 }
 
 /** What one person is doing, as one short line with its icon. Nothing when
@@ -95,8 +150,6 @@ export function ActivityLine({
     const t = useTranslations("components");
     const first = usePresence(personId)?.activity?.[0];
     if (!first) return null;
-    const Icon = SOURCE_ICONS[first.source];
-    const game = gameOf(first);
     const line = activityLine(first, t);
     return (
         <span
@@ -106,11 +159,7 @@ export function ActivityLine({
             )}
             title={line}
         >
-            {game ? (
-                <GameLogo game={game} className="size-3" />
-            ) : (
-                <Icon className="size-3 shrink-0" aria-hidden />
-            )}
+            <ActivityMark activity={first} />
             <span className="min-w-0 truncate">{line}</span>
         </span>
     );
@@ -144,7 +193,7 @@ export function ActivityCards({
                     activity={one}
                     actions={
                         one.source === "spotify" && personId && personId !== viewer ? (
-                            isLastfmKey(one.key) ? (
+                            isSearchOnlyKey(one.key) ? (
                                 <OpenInSpotify activity={one} />
                             ) : (
                                 <ListenAlongButton hostId={personId} />
@@ -207,34 +256,52 @@ export function ActivityCard({
     actions?: ReactNode;
 }) {
     const t = useTranslations("components");
-    const Icon = SOURCE_ICONS[activity.source];
+    const Icon = iconOf(activity);
     const game = gameOf(activity);
     // A picture that did not load - a server with no icon, a stopped one - is
     // replaced by the game's mark rather than left as a broken image.
-    const [broken, setBroken] = useState(false);
-    const picture = activity.imageUrl && !broken ? activity.imageUrl : null;
+    // Remembered per address, so the next song's cover is tried afresh, and a
+    // skeleton stands in until the one being fetched has arrived.
+    const [broken, setBroken] = useState<string | null>(null);
+    const [loaded, setLoaded] = useState<string | null>(null);
+    const picture = activity.imageUrl && activity.imageUrl !== broken ? activity.imageUrl : null;
     return (
         <section
             aria-label={activityLine(activity, t)}
-            className="w-full rounded-md bg-muted/40 px-3 py-2.5 text-left"
+            className="w-full rounded-md bg-muted/40 px-3 py-2.5 text-start"
         >
             <p className="text-[0.6875rem] font-medium uppercase tracking-[0.04em] text-foreground-subtle">
                 {heading(activity, t)}
             </p>
             <div className="mt-2 flex items-center gap-3">
                 <span className="relative size-14 shrink-0">
-                    <span className="flex size-full items-center justify-center overflow-hidden rounded-md bg-muted">
+                    <span
+                        className={cn(
+                            "flex size-full items-center justify-center overflow-hidden rounded-md bg-muted",
+                            picture && loaded !== picture && "animate-pulse"
+                        )}
+                    >
                         {picture ? (
-                            // A picture from the music service's CDN or the
-                            // server's own icon, at the size it was handed:
-                            // there is no second copy to optimize.
+                            // A picture from the music service's CDN, the
+                            // server's own icon, or the game's store art this
+                            // server keeps: no second copy to optimize.
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
                                 src={picture}
                                 alt=""
-                                className="size-full object-cover [image-rendering:pixelated]"
+                                className={cn(
+                                    "size-full object-cover",
+                                    loaded !== picture && "opacity-0",
+                                    // A server's 64px icon is pixel art; box art is not.
+                                    activity.source === "minecraft" && "[image-rendering:pixelated]"
+                                )}
                                 referrerPolicy="no-referrer"
-                                onError={() => setBroken(true)}
+                                // A cached image can finish before React listens.
+                                ref={(el) => {
+                                    if (el?.complete && el.naturalWidth > 0) setLoaded(picture);
+                                }}
+                                onLoad={() => setLoaded(picture)}
+                                onError={() => setBroken(picture)}
                             />
                         ) : game ? (
                             <GameLogo game={game} className="size-10" />
@@ -245,7 +312,7 @@ export function ActivityCard({
                     {/* The game, small in the corner, when the big picture is
                         the server's own rather than the game's. */}
                     {picture && game ? (
-                        <span className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-md bg-card p-0.5 shadow-sm ring-1 ring-border">
+                        <span className="absolute -bottom-1 -end-1 flex size-6 items-center justify-center rounded-md bg-card p-0.5 shadow-sm ring-1 ring-border">
                             <GameLogo game={game} className="size-full" />
                         </span>
                     ) : null}
@@ -283,7 +350,11 @@ export function ActivityCard({
                                 : activity.state}
                         </span>
                     ) : null}
-                    {activity.endsAt ? null : <Elapsed startedAt={activity.startedAt} />}
+                    {activity.endsAt ? null : activity.idle ? (
+                        <span className="text-muted-foreground">{t("activity.idle")}</span>
+                    ) : (
+                        <Elapsed startedAt={activity.startedAt} />
+                    )}
                 </span>
             </div>
             {activity.endsAt ? <TrackBar activity={activity} /> : null}
@@ -315,16 +386,16 @@ function TrackBar({ activity }: { activity: core.ActivityView }) {
     const share = progress.totalMs > 0 ? (progress.elapsedMs / progress.totalMs) * 100 : 0;
     return (
         <div className="mt-2">
-            <div
-                className="h-1 w-full overflow-hidden rounded-full bg-border"
-                role="progressbar"
+            <ProgressBar
+                className="h-1 bg-border"
                 aria-label={t("activity.trackPosition")}
                 aria-valuemin={0}
                 aria-valuemax={Math.round(progress.totalMs / 1000)}
                 aria-valuenow={Math.round(progress.elapsedMs / 1000)}
-            >
-                <div className="h-full rounded-full bg-foreground" style={{ width: `${share}%` }} />
-            </div>
+                value={share}
+                tone="foreground"
+                animated={false}
+            />
             <div className="mt-1 flex justify-between text-[0.6875rem] tabular-nums text-muted-foreground">
                 <span>{core.formatElapsed(progress.elapsedMs)}</span>
                 <span>{core.formatElapsed(progress.totalMs)}</span>

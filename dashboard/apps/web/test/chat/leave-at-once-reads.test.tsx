@@ -63,6 +63,34 @@ let loaded = true;
 let landRead: (() => void) | null = null;
 const markRead = vi.fn(async () => ({}));
 const markChannelsRead = vi.fn(async () => ({}));
+// The read from the screen goes out through `read-marks` (a plain request, not
+// an action); what is pinned here is the screen deciding to send it.
+// The pages are read through a route now; here they answer from the actions' mock.
+vi.mock("@/app/(app)/chat/message-reads", async () => {
+    const actions = await import("@/app/(app)/chat/actions");
+    const read = actions as unknown as {
+        readChannelAction: (channelId: string, before?: string, proof?: string | null) => Promise<unknown>;
+        readSinceAction: (channelId: string, after: string | null, proof?: string | null) => Promise<unknown>;
+    };
+    return {
+        readNewestPage: (channelId: string, proof?: string | null) => read.readChannelAction(channelId, undefined, proof),
+        readOlderPage: (channelId: string, before: string, proof?: string | null) =>
+            read.readChannelAction(channelId, before, proof),
+        readSincePage: (channelId: string, after: string, proof?: string | null) =>
+            read.readSinceAction(channelId, after, proof)
+    };
+});
+
+// Leaving sends its read mark as a request (`chat-signals`), not an action.
+vi.mock("@/app/(app)/chat/chat-signals", () => ({
+    sendTyping: () => undefined,
+    markChannelsRead: (input: unknown) => markChannelsRead(input)
+}));
+
+vi.mock("@/lib/chat/read-marks", async (original) => ({
+    ...(await original<typeof import("@/lib/chat/read-marks")>()),
+    markRead: (channelId: string, messageId: string) => markRead({ channelId, messageId })
+}));
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
@@ -78,6 +106,8 @@ vi.mock("@/app/(app)/chat/lock-actions", () => ({
 }));
 vi.mock("@/components/step-up-dialog", () => ({ StepUpDialog: () => null }));
 vi.mock("@/app/(app)/chat/actions", () => ({
+    // Jumping to a message out of the window asks for the page around it.
+    readAroundAction: async () => ({ error: "" }),
     listScheduledAction: async () => ({ scheduled: [] }),
     readChannelAction: () =>
         new Promise((resolve) => {
@@ -85,8 +115,6 @@ vi.mock("@/app/(app)/chat/actions", () => ({
                 resolve({ page: { messages: opened, olderThan: null, newerThan: null } });
         }),
     readSinceAction: async () => ({ page: { messages: [] } }),
-    markReadAction: (input: unknown) => markRead(input),
-    markChannelsReadAction: (input: unknown) => markChannelsRead(input),
     receiptsAction: async () => ({ receipts: {} }),
     readThreadAction: async () => ({ messages: [] }),
     profileAction: async () => ({}),

@@ -19,9 +19,23 @@
 
 import { useState, type FormEvent } from "react";
 import { CodeInput, isWholeCode } from "@/components/code-input";
-import { SECURITY_QUESTION_COUNT } from "@polaris/core";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from "@polaris/ui";
-import { changePasswordAction, recoverPasswordAction } from "./actions";
+import type { StepUpChoice } from "@/lib/step-up";
+import { StepUpFields } from "@/components/step-up-fields";
+import { SECURITY_QUESTION_COUNT, type StepUpProofInput } from "@polaris/core";
+import {
+    Button,
+    cn,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    settingType,
+    useResetOnOpen
+} from "@polaris/ui";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { changePasswordAction, changePasswordOpaqueAction, recoverPasswordAction, sendRecoveryCodeAction } from "./actions";
 import { passwordWouldOpenVault, SAME_AS_VAULT } from "@/lib/vault/would-open";
 import { Feedback } from "./setting-card";
 import { knownMessage, questionLabel } from "./known-sentences";
@@ -38,8 +52,42 @@ export function ChangePasswordDialog({
     const tv = useTranslations("validation");
     const tc = useTranslations("common");
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [done, setDone] = useState<string | null>(null);
+
+    /**
+     * Over OPAQUE when the account can (docs/chat-e2ee-phase1.md, "Password flows
+     * over OPAQUE"): neither password leaves this browser. Null means "use the
+     * old action" - the account has not moved yet, or the worker or the network
+     * failed before anything was committed.
+     */
+    async function changeOverOpaque(current: string, next: string): Promise<{ error?: string } | null> {
+        const flows = await import("@/lib/chat/e2ee/password-flows-client").catch(() => null);
+        if (!flows) return null;
+        const identity = await flows.opaquePasswordReady();
+        if (!identity) return null;
+        setProtecting(true);
+        try {
+            const proof = await flows.provePassword(current);
+            // A wrong current password is known here already: no new password
+            // is registered for it, and the server still spends the proof.
+            if (!proof.finishLoginRequest) return await changePasswordOpaqueAction({ proof });
+            const set = await flows.prepareNewPassword(next, identity);
+            const result = await changePasswordOpaqueAction({ proof, set });
+            if (!result.error) flows.resealAfterNewPassword(next);
+            return result;
+        } catch (caught) {
+            const problem = caught instanceof Error && caught.name === "PasswordRuleError"
+                ? (caught as Error & { problem?: string }).problem
+                : null;
+            if (problem === "identity") return { error: tv("passwordIdentity") };
+            if (problem === "breached") return { error: tv("passwordBreached") };
+            if (problem === "length")
+                return { error: next.length < 10 ? t("password.minimum") : t("password.tooLong") };
+            return null;
+        }
+    }
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -56,7 +104,9 @@ export function ChangePasswordDialog({
             setError(knownMessage(t, tv, SAME_AS_VAULT));
             return;
         }
-        const result = await changePasswordAction(String(form.get("currentPassword") ?? ""), next);
+        const current = String(form.get("currentPassword") ?? "");
+        setProtecting(false);
+        const result = (await changeOverOpaque(current, next)) ?? (await changePasswordAction(current, next));
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -84,21 +134,21 @@ export function ChangePasswordDialog({
                 {done ? (
                     <div className="flex flex-col gap-3">
                         <Feedback ok={done} />
-                        <Button onClick={() => onOpenChange(false)} className="ml-auto">
+                        <Button onClick={() => onOpenChange(false)} className="ms-auto">
                             {t("dialog.done")}
                         </Button>
                     </div>
                 ) : (
                     <form onSubmit={onSubmit} className="flex flex-col gap-3">
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("dialog.currentPassword")}
                             <Input name="currentPassword" type="password" required autoComplete="current-password" />
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("password.new")}
                             <Input name="newPassword" type="password" required autoComplete="new-password" />
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("password.confirm")}
                             <Input name="confirmPassword" type="password" required autoComplete="new-password" />
                         </label>
@@ -108,7 +158,11 @@ export function ChangePasswordDialog({
                                 {tc("actions.cancel")}
                             </Button>
                             <Button type="submit" disabled={busy}>
-                                {busy ? t("password.changing") : t("password.changeTitle")}
+                                {busy ? (
+                                    <SlowSubmitLabel busyLabel={t("password.changing")} protecting={protecting} />
+                                ) : (
+                                    t("password.changeTitle")
+                                )}
                             </Button>
                         </div>
                     </form>
@@ -122,22 +176,37 @@ export function RecoverPasswordDialog({
     open,
     onOpenChange,
     questions,
-    canUseAuthenticator
+    canUseAuthenticator,
+    codeChannels
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     questions: string[];
     canUseAuthenticator: boolean;
+    /** Where a code can be sent to go with the answers. The answers alone never
+     *  set a password, so without one of these they are not offered. */
+    codeChannels: StepUpChoice[];
 }) {
     const t = useTranslations("accountSecurity");
     const tv = useTranslations("validation");
     const tc = useTranslations("common");
-    const hasQuestions = questions.length === SECURITY_QUESTION_COUNT;
+    const hasQuestions = questions.length === SECURITY_QUESTION_COUNT && codeChannels.length > 0;
     const [method, setMethod] = useState<"questions" | "totp">(hasQuestions ? "questions" : "totp");
     const [answers, setAnswers] = useState<string[]>(() => questions.map(() => ""));
     const [totpCode, setTotpCode] = useState("");
+    const [sentProof, setSentProof] = useState<StepUpProofInput | null>(null);
+    const sentCode =
+        sentProof && sentProof.proof !== "password" && sentProof.proof !== "totp"
+            ? { method: sentProof.proof, code: sentProof.code }
+            : undefined;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setAnswers(() => questions.map(() => ""));
+        setTotpCode("");
+        setSentProof(null);
+        setError(null);
+    });
     const [done, setDone] = useState<string | null>(null);
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -158,7 +227,8 @@ export function RecoverPasswordDialog({
         const result = await recoverPasswordAction({
             newPassword: next,
             answers: method === "questions" ? answers : [],
-            totpCode: method === "totp" ? totpCode : undefined
+            totpCode: method === "totp" ? totpCode : undefined,
+            code: method === "questions" ? sentCode : undefined
         });
         setBusy(false);
         if (result.error) {
@@ -187,11 +257,11 @@ export function RecoverPasswordDialog({
                 </DialogHeader>
 
                 {!hasQuestions && !canUseAuthenticator ? (
-                    <p className="text-sm text-muted-foreground">{t("password.noWayToVerify")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("password.noWayToVerify")}</p>
                 ) : done ? (
                     <div className="flex flex-col gap-3">
                         <Feedback ok={done} />
-                        <Button onClick={() => onOpenChange(false)} className="ml-auto">
+                        <Button onClick={() => onOpenChange(false)} className="ms-auto">
                             {t("dialog.done")}
                         </Button>
                     </div>
@@ -218,7 +288,7 @@ export function RecoverPasswordDialog({
 
                         {method === "questions" && hasQuestions
                             ? questions.map((question, index) => (
-                                  <label key={question} className="flex flex-col gap-1 text-sm">
+                                  <label key={question} className={cn(settingType.body, "flex flex-col gap-1")}>
                                       {questionLabel(t, question)}
                                       <Input
                                           value={answers[index] ?? ""}
@@ -236,8 +306,18 @@ export function RecoverPasswordDialog({
                               ))
                             : null}
 
+                        {method === "questions" && hasQuestions ? (
+                            <StepUpFields
+                                open={open}
+                                purpose="password-recovery"
+                                offered={codeChannels}
+                                sendCode={sendRecoveryCodeAction}
+                                onChange={setSentProof}
+                            />
+                        ) : null}
+
                         {method === "totp" && canUseAuthenticator ? (
-                            <label className="flex flex-col gap-1 text-sm">
+                            <label className={cn(settingType.body, "flex flex-col gap-1")}>
                                 {t("password.authenticatorCode")}
                                 <CodeInput
                                     name="totpCode"
@@ -248,11 +328,11 @@ export function RecoverPasswordDialog({
                             </label>
                         ) : null}
 
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("password.new")}
                             <Input name="newPassword" type="password" required autoComplete="new-password" />
                         </label>
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("password.confirm")}
                             <Input name="confirmPassword" type="password" required autoComplete="new-password" />
                         </label>
@@ -263,7 +343,11 @@ export function RecoverPasswordDialog({
                             </Button>
                             <Button
                                 type="submit"
-                                disabled={busy || (method === "totp" && !isWholeCode(totpCode))}
+                                disabled={
+                                    busy ||
+                                    (method === "totp" && !isWholeCode(totpCode)) ||
+                                    (method === "questions" && !sentCode)
+                                }
                             >
                                 {busy ? tc("actions.saving") : t("password.setButton")}
                             </Button>

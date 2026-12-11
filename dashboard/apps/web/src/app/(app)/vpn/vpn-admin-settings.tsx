@@ -1,15 +1,17 @@
 "use client";
 
-/** The VPN's settings: the machines people connect through, and who may use them. */
+/** The VPN's settings: the machines people connect through, and each person's limits.
+ *  Who has the VPN at all is `vpn.use`, set under Management > Users. */
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { NodePlaceDialog } from "./node-place-dialog";
 import { NodeReachStatus } from "./node-reach-status";
-import { countryName } from "./world-map";
+import { countryName } from "@/components/map/country-name";
 import { dropServerOptions, ServerPicker } from "@/components/server-picker";
 import { useVpnRead } from "./use-vpn-read";
 import * as actions from "./connect-actions";
+import { setVpnMeshAction } from "./actions";
 import { VpnOverviewSection } from "./overview";
 import { useState, useTransition } from "react";
 import { MapPin, Pencil, Plus, Trash2 } from "lucide-react";
@@ -209,27 +211,24 @@ export function VpnAdminSettings() {
                         <h2 className="text-sm font-medium">{t("people.title")}</h2>
                         <p className="text-xs text-muted-foreground">{t("people.hint")}</p>
                     </div>
-                    <ui.Button size="sm" variant="secondary" onClick={() => setAccessDialog("new")}>
-                        <Plus />
-                        {t("people.add")}
-                    </ui.Button>
-                </div>
-                <div className="flex min-w-0 items-center justify-between gap-3">
-                    <div className="min-w-0">
-                        <p className="text-sm font-medium">{t("people.open")}</p>
-                        <p className="text-xs text-muted-foreground">
-                            {t("people.openHint", { count: DEFAULT_DEVICE_LIMIT })}
-                        </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <ui.Button size="sm" variant="ghost" asChild>
+                            <Link href="/admin/users">{t("people.manage")}</Link>
+                        </ui.Button>
+                        <ui.Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setAccessDialog("new")}
+                        >
+                            <Plus />
+                            {t("people.add")}
+                        </ui.Button>
                     </div>
-                    <ui.Switch
-                        aria-label={t("people.open")}
-                        checked={data?.open ?? false}
-                        disabled={data === null || pending}
-                        onChange={(open) => run(() => actions.setVpnOpenAccessAction(open))}
-                    />
                 </div>
                 {data?.access.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("people.empty")}</p>
+                    <p className="text-sm text-muted-foreground">
+                        {t("people.empty", { count: DEFAULT_DEVICE_LIMIT })}
+                    </p>
                 ) : null}
                 <ul className="flex flex-col gap-2">
                     {data?.access.map((row) => (
@@ -257,6 +256,11 @@ export function VpnAdminSettings() {
                             {row.suspended ? (
                                 <ui.Badge variant="warning">{t("people.suspended")}</ui.Badge>
                             ) : null}
+                            {row.holdsVpn ? null : (
+                                <ui.Badge variant="neutral" title={t("people.noVpnHint")}>
+                                    {t("people.noVpn")}
+                                </ui.Badge>
+                            )}
                             <ui.Button
                                 size="icon"
                                 variant="ghost"
@@ -281,11 +285,19 @@ export function VpnAdminSettings() {
                 </ul>
             </section>
             <section className="flex min-w-0 flex-col gap-2">
-                <div className="min-w-0">
-                    <h2 className="text-sm font-medium">{t("mesh.title")}</h2>
-                    <p className="text-xs text-muted-foreground">{t("mesh.hint")}</p>
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <h2 className="text-sm font-medium">{t("mesh.title")}</h2>
+                        <p className="text-xs text-muted-foreground">{t("mesh.hint")}</p>
+                    </div>
+                    <ui.Switch
+                        aria-label={t("mesh.title")}
+                        checked={data?.mesh ?? false}
+                        disabled={data === null || pending}
+                        onChange={(on) => run(() => setVpnMeshAction(on))}
+                    />
                 </div>
-                <VpnOverviewSection isAdmin />
+                {data?.mesh ? <VpnOverviewSection isAdmin /> : null}
             </section>
             {nodeDialog ? (
                 <NodeDialog

@@ -35,6 +35,8 @@ vi.mock("@/components/use-live-resource", () => ({
         refresh: () => {}
     })
 }));
+// The offline replay is a server action; the explorer only imports it.
+vi.mock("../../src/app/(app)/drive/offline-actions", () => ({ replayDriveChangeAction: async () => ({}) }));
 vi.mock("../../src/app/(app)/drive/actions", () => ({}));
 // Saving "don't ask again" is a server action file that reaches the session
 // as it is imported; nothing here answers that question.
@@ -123,7 +125,7 @@ describe("a Drive source whose machine is down", () => {
         expect(markup).not.toContain("files-view");
     });
 
-    it("names the address it dialled", () => {
+    it("names the address it dialed", () => {
         // The reason on its own cannot be acted on: "does not resolve" is a
         // different afternoon depending on whether the address is a public name,
         // a machine name only the office knows, or an IP that has since moved.

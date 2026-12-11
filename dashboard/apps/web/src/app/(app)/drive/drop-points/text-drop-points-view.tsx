@@ -25,6 +25,7 @@ import {
     revealTextRequestLinkAction,
     revokeTextRequestAction
 } from "./text-request-actions";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface TextDropPointRow {
     id: string;
@@ -117,7 +118,7 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
             });
             return;
         }
-        await navigator.clipboard.writeText(result.url);
+        await writeClipboardText(result.url);
         setCopied(row.id);
         window.setTimeout(() => setCopied(null), 2000);
     }
@@ -205,7 +206,7 @@ export function TextDropPointsView({ requests }: { requests: TextDropPointRow[] 
                 aria-label={t("textList.tableLabel")}
             >
                 <table className="w-full min-w-[32rem] text-sm">
-                    <thead className="bg-surface/60 text-left text-xs text-muted-foreground">
+                    <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
                         <tr>
                             <th className="w-10 px-3 py-2">
                                 <Checkbox

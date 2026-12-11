@@ -34,11 +34,11 @@ had.
 ## The fix
 
 `link-card.tsx` listens for `message` events from the iframe's own
-`contentWindow` while playing, and `playerFailed` in `embeds.ts` recognises
+`contentWindow` while playing, and `playerFailed` in `embeds.ts` recognizes
 TikTok's `onPlayerError` shape and its two retryable codes - 2001 (TikTok
 failed to serve the video) and 3001 (the video failed to play) - while
 leaving a missing video (1001) or a refused autoplay (3002) alone, since
-loading those again changes nothing. A recognised failure bumps `attempt`,
+loading those again changes nothing. A recognized failure bumps `attempt`,
 which is the iframe's React `key`, so a fresh element with the same address
 loads in place of the stuck one - and only once, since the retry listener
 only runs while `attempt` is still 0.

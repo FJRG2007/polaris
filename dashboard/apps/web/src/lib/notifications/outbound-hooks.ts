@@ -215,7 +215,7 @@ export function signPayload(secret: string, timestamp: number, body: string): st
     return `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
 }
 
-/** A fresh signing secret: 32 random bytes, prefixed so it is recognisable. */
+/** A fresh signing secret: 32 random bytes, prefixed so it is recognizable. */
 export function newSigningSecret(): string {
     return `whsec_${randomBytes(32).toString("base64url")}`;
 }
@@ -641,6 +641,11 @@ export async function attemptDelivery(
     return "failed";
 }
 
+/** Where a "switched off" notice opens: the webhook list with that hook marked. */
+export function disabledWebhookHref(hookId: string): string {
+    return `/automations/webhooks?webhook=${encodeURIComponent(hookId)}`;
+}
+
 /** One more delivery ran out of attempts. The fifth in a row switches it off. */
 async function countFailure(hookId: string, userId: string, name: string): Promise<void> {
     const updated = await prisma.outboundWebhook.update({
@@ -667,7 +672,9 @@ async function countFailure(hookId: string, userId: string, name: string): Promi
             event: "webhook.disabled",
             title: t("webhooks.disabledTitle", { name }),
             body: t("webhooks.disabledBody"),
-            href: "/automations/webhooks"
+            // The list with this hook marked: its switch and delivery log are on its row.
+            href: disabledWebhookHref(hookId),
+            metadata: { webhookId: hookId }
         });
     } catch (error) {
         console.error("polaris: could not announce a switched-off webhook:", error);

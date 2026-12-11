@@ -20,11 +20,14 @@
 
 import { z } from "zod";
 import { createHash } from "node:crypto";
+import { scanParamHeaders } from "@/lib/polar/connectors/param-headers";
 
 export const CONNECTOR_TRANSPORTS = ["http", "sse"] as const;
 export type ConnectorTransport = (typeof CONNECTOR_TRANSPORTS)[number];
 
-export const CONNECTOR_AUTHS = ["none", "bearer", "oauth"] as const;
+/** `headers`: fixed request headers a server asks for in place of a token
+ *  (Booking.com's partner pair, for one). */
+export const CONNECTOR_AUTHS = ["none", "bearer", "oauth", "headers"] as const;
 export type ConnectorAuth = (typeof CONNECTOR_AUTHS)[number];
 
 export const TOOL_POLICIES = ["allow", "ask", "block"] as const;
@@ -68,6 +71,49 @@ export function canonicalServerUrl(raw: string, insecure = false): string | null
     return text.length <= 2048 ? text : null;
 }
 
+/** Most custom headers one connector sends. */
+export const HEADER_LIMIT = 8;
+/** One header value, in characters. */
+export const HEADER_VALUE_MAX = 2048;
+
+/**
+ * Header names a connector may never set itself: the ones the transport, the
+ * token or the MCP session own, and the ones that would change what the
+ * request is rather than who sends it.
+ */
+const RESERVED_HEADER = /^(authorization|proxy-.*|host|cookie|set-cookie|content-.*|connection|keep-alive|transfer-encoding|te|trailer|upgrade|accept|accept-encoding|expect|origin|referer|mcp-session-id|mcp-protocol-version|last-event-id)$/;
+
+/** An RFC 9110 field name: a token, kept short. */
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9a-z-]{1,64}$/;
+
+export const headerNameSchema = z
+    .string()
+    .trim()
+    .toLowerCase()
+    .pipe(
+        z
+            .string()
+            .regex(HEADER_NAME, "header_name")
+            .refine((name) => !RESERVED_HEADER.test(name), "header_reserved")
+    );
+
+export const headerValueSchema = z
+    .string()
+    .trim()
+    .min(1)
+    .max(HEADER_VALUE_MAX)
+    // Tab is legal in a field value, but nothing anybody types needs it.
+    .refine((value) => !/[\u0000-\u001f\u007f]/.test(value), "header_value");
+
+export const connectorHeadersSchema = z
+    .array(z.object({ name: headerNameSchema, value: headerValueSchema }))
+    .min(1)
+    .max(HEADER_LIMIT)
+    .refine(
+        (headers) => new Set(headers.map((header) => header.name)).size === headers.length,
+        "header_duplicate"
+    );
+
 export const connectorInputSchema = z
     .object({
         name: z.string().transform(normalizeConnectorName).pipe(z.string().min(1).max(40)),
@@ -78,9 +124,16 @@ export const connectorInputSchema = z
         token: z.string().trim().max(4096).optional(),
         /** A client registered by hand, for a server with no registration. */
         clientId: z.string().trim().max(512).optional(),
-        clientSecret: z.string().trim().max(4096).optional()
+        clientSecret: z.string().trim().max(4096).optional(),
+        /** The headers, for `headers`. Stored with the secret, never shown again. */
+        headers: connectorHeadersSchema.optional(),
+        /** The catalog entry this was added from (`catalog.ts`), if any. */
+        catalogId: z.string().trim().max(64).optional()
     })
     .superRefine((value, context) => {
+        if (value.auth === "headers" && !value.headers) {
+            context.addIssue({ code: "custom", path: ["headers"], message: "required" });
+        }
         if (value.auth === "bearer" && !value.token) {
             context.addIssue({ code: "custom", path: ["token"], message: "required" });
         }
@@ -89,6 +142,27 @@ export const connectorInputSchema = z
         }
     });
 export type ConnectorInput = z.infer<typeof connectorInputSchema>;
+
+/**
+ * The headers a request to a connector carries for who sends it: the token as
+ * `Authorization: Bearer`, the stored headers for `headers`, nothing for
+ * `none`. The stored names were checked when they were saved; a reserved one
+ * that reads back anyway (an older rule, a hand-edited row) is left out.
+ */
+export function connectorRequestHeaders(
+    auth: ConnectorAuth,
+    credentials: { bearer?: string | null; headers?: Readonly<Record<string, string>> | null }
+): Record<string, string> {
+    if (auth === "headers") {
+        const sent: Record<string, string> = {};
+        for (const [name, value] of Object.entries(credentials.headers ?? {}).slice(0, HEADER_LIMIT)) {
+            if (headerNameSchema.safeParse(name).success && headerValueSchema.safeParse(value).success)
+                sent[name] = value;
+        }
+        return sent;
+    }
+    return credentials.bearer ? { authorization: `Bearer ${credentials.bearer}` } : {};
+}
 
 export const toolPolicySchema = z.enum(TOOL_POLICIES);
 
@@ -152,9 +226,13 @@ const listedToolSchema = z.object({
 /**
  * A server's tool list as Polar keeps it: each entry checked, its text cut to
  * size, a schema too big or not an object left out with its tool, and no
- * name twice.
+ * name twice. Over Streamable HTTP a tool whose `x-mcp-header` marks break
+ * the spec's rules is left out too, as the spec requires (`param-headers.ts`).
  */
-export function toCachedTools(listed: readonly unknown[]): CachedTool[] {
+export function toCachedTools(
+    listed: readonly unknown[],
+    transport: ConnectorTransport = "http"
+): CachedTool[] {
     const tools: CachedTool[] = [];
     const seen = new Set<string>();
     for (const entry of listed) {
@@ -163,6 +241,13 @@ export function toCachedTools(listed: readonly unknown[]): CachedTool[] {
         if (!parsed.success || seen.has(parsed.data.name)) continue;
         const schema = parsed.data.inputSchema ?? { type: "object" };
         if (schema.type !== "object" || JSON.stringify(schema).length > SCHEMA_MAX) continue;
+        if (transport === "http") {
+            const scan = scanParamHeaders(schema);
+            if (!scan.valid) {
+                console.warn(`polar: connector tool "${parsed.data.name}" left out: ${scan.reason}`);
+                continue;
+            }
+        }
         seen.add(parsed.data.name);
         const readOnly = parsed.data.annotations?.readOnlyHint === true;
         tools.push({
@@ -236,32 +321,110 @@ export function isConnectorToolName(name: string): boolean {
  * call to this tool before it leaves the deployment.
  */
 export function inputFits(schema: Record<string, unknown>, input: unknown): boolean {
-    if (!input || typeof input !== "object" || Array.isArray(input)) return false;
+    return inputProblems(schema, input).length === 0;
+}
+
+/** A string that is JSON of the given kind, parsed; undefined when it is not. */
+function parsedAs(text: string, kind: "object" | "array"): unknown {
+    const trimmed = text.trim();
+    if (!trimmed.startsWith(kind === "object" ? "{" : "[")) return undefined;
+    try {
+        const value: unknown = JSON.parse(trimmed);
+        return typeMatches(kind, value) ? value : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** One field's value in the type its schema states, when it is plainly that
+ *  value written as text; otherwise the value unchanged. */
+function coerceField(type: unknown, value: unknown): unknown {
+    if (typeof value !== "string" || typeof type !== "string") return value;
+    if (type === "object" || type === "array") return parsedAs(value, type) ?? value;
+    if (type === "boolean") {
+        const word = value.trim().toLowerCase();
+        return word === "true" ? true : word === "false" ? false : value;
+    }
+    if (type === "number" || type === "integer") {
+        const trimmed = value.trim();
+        if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return value;
+        const number = Number(trimmed);
+        return typeMatches(type, number) ? number : value;
+    }
+    return value;
+}
+
+/**
+ * The input with the slips every model makes put right, the way the field's
+ * own schema says it should read: the whole input sent as a JSON string, and
+ * an object, array, boolean or number sent as text ("{\"limit\": 10}", "true",
+ * "5"). Only a field whose schema names one type is touched, and only when the
+ * text is exactly that value, so nothing is guessed. Any MCP server's tools,
+ * with nothing to configure. Pure.
+ */
+export function coerceInput(schema: Record<string, unknown>, input: unknown): unknown {
+    const whole = typeof input === "string" ? parsedAs(input, "object") : input;
+    if (!whole || typeof whole !== "object" || Array.isArray(whole)) return input;
+    const properties = (schema.properties ?? {}) as Record<string, { type?: unknown }>;
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(whole as Record<string, unknown>)) {
+        out[key] = properties[key] ? coerceField(properties[key].type, value) : value;
+    }
+    return out;
+}
+
+/** Most problems one refusal names, so a wild call cannot write an essay back. */
+const PROBLEMS_MOST = 10;
+
+/**
+ * What is wrong with a call's input, by `inputFits`'s rules, one sentence per
+ * field, in words the model can act on: the field missing and the type it
+ * wants, the field of the wrong type, the field this tool does not take. Empty
+ * when it fits. The field names are the tool's own schema's, never the input's
+ * values, so nothing the model wrote is echoed back.
+ */
+export function inputProblems(schema: Record<string, unknown>, input: unknown): string[] {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+        return ["The input has to be a JSON object of named fields."];
+    }
     let size: number;
     try {
         size = JSON.stringify(input).length;
     } catch {
-        return false;
+        return ["The input could not be read as JSON."];
     }
-    if (size > INPUT_MAX) return false;
+    if (size > INPUT_MAX) return [`The input is larger than ${INPUT_MAX} characters.`];
     const values = input as Record<string, unknown>;
     const properties = (schema.properties ?? {}) as Record<string, { type?: unknown }>;
     const required = Array.isArray(schema.required) ? schema.required : [];
+    const typeOf = (key: string) => {
+        const type = properties[key]?.type;
+        const types = (Array.isArray(type) ? type : [type]).filter((one) => typeof one === "string");
+        return types.length > 0 ? ` (${types.join(" or ")})` : "";
+    };
+    const problems: string[] = [];
     for (const key of required) {
-        if (typeof key === "string" && !(key in values)) return false;
+        if (typeof key === "string" && !(key in values)) {
+            problems.push(`Missing required field "${key}"${typeOf(key)}.`);
+        }
     }
     for (const [key, value] of Object.entries(values)) {
         const described = properties[key];
         if (!described) {
-            if (schema.additionalProperties === false) return false;
+            if (schema.additionalProperties === false) {
+                problems.push(`"${key.slice(0, 64)}" is not a field of this tool.`);
+            }
             continue;
         }
         const types = Array.isArray(described.type) ? described.type : [described.type];
         if (described.type !== undefined && !types.some((type) => typeMatches(type, value))) {
-            return false;
+            problems.push(`Field "${key}" has to be${typeOf(key).replace(/[()]/g, "")}.`);
         }
     }
-    return true;
+    if (problems.length === 0) return problems;
+    const fields = Object.keys(properties).slice(0, 40);
+    const named = fields.length > 0 ? [`Its fields are: ${fields.join(", ")}.`] : [];
+    return [...problems.slice(0, PROBLEMS_MOST), ...named];
 }
 
 function typeMatches(type: unknown, value: unknown): boolean {
@@ -305,6 +468,11 @@ export function connectorOutputText(result: unknown): { text: string; isError: b
         if (part.type === "text" && typeof part.text === "string") pieces.push(part.text);
         else if (part.type === "resource_link" && typeof part.uri === "string") {
             pieces.push(`[${part.type}: ${part.uri}]`);
+        } else if (part.type === "resource" && part.resource && typeof part.resource === "object") {
+            // An embedded resource: its text when it has one, else its address.
+            const resource = part.resource as { uri?: unknown; text?: unknown };
+            if (typeof resource.text === "string") pieces.push(resource.text);
+            else pieces.push(`[resource${typeof resource.uri === "string" ? `: ${resource.uri}` : ""}]`);
         } else pieces.push(`[${part.type}]`);
     }
     if (pieces.length === 0 && parsed.data.structuredContent !== undefined) {

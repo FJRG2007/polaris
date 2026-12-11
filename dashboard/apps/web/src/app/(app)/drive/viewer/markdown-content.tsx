@@ -18,8 +18,9 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createPortal } from "react-dom";
 import { CopyButton } from "@/components/copy-button";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
-/** Where a "Copied" acknowledgement is showing, in container coordinates. */
+/** Where a "Copied" acknowledgment is showing, in container coordinates. */
 interface Acknowledgement {
     top: number;
     left: number;
@@ -44,7 +45,7 @@ export function MarkdownContent({ html, className }: { html: string; className?:
         const created: { node: HTMLElement; code: string }[] = [];
         for (const block of root.querySelectorAll<HTMLElement>(".code-block")) {
             const node = document.createElement("span");
-            node.className = "copy-host absolute right-2 top-2 transition-opacity";
+            node.className = "copy-host absolute end-2 top-2 transition-opacity";
             block.append(node);
             created.push({ node, code: block.textContent ?? "" });
         }
@@ -57,15 +58,14 @@ export function MarkdownContent({ html, className }: { html: string; className?:
     }, [html]);
 
     /**
-     * Inline code copies on click. The acknowledgement waits for the write, for
+     * Inline code copies on click. The acknowledgment waits for the write, for
      * the same reason the button's check mark does: a "Copied" over a copy that
      * never happened sends someone off to paste the wrong thing.
      */
     function copyInline(event: React.MouseEvent<HTMLDivElement>) {
         const code = (event.target as HTMLElement).closest<HTMLElement>("code.copy-inline");
-        if (!code || !navigator.clipboard) return;
-        void navigator.clipboard
-            .writeText(code.textContent ?? "")
+        if (!code) return;
+        void writeClipboardText(code.textContent ?? "")
             .then(() => {
                 setCopied({ top: code.offsetTop, left: code.offsetLeft });
                 if (timer.current) clearTimeout(timer.current);

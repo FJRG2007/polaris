@@ -99,6 +99,10 @@
         "dnsBlocker": {
             "label": "Filtro de red",
             "description": "Las consultas de las últimas 24 horas en tu red y cuántas se han bloqueado."
+        },
+        "mail": {
+            "label": "Correo",
+            "description": "Lo que tienes sin leer en tus bandejas, lo último primero."
         }
     },
     "picker": {
@@ -206,11 +210,11 @@
         "remove": "Quitar tarjeta",
         "gone": "La app de esta tarjeta no está disponible ahora mismo.",
         "readFailed": "No se ha podido leer esta tarjeta. Lo volverá a intentar.",
+        "denied": "Ya no tienes acceso a lo que muestra esta tarjeta.",
         "cannotDo": "No se ha podido hacer.",
         "empty": "Todavía no hay nada que mostrar.",
         "pick": "Elegir qué mostrar",
-        "increase": "Subir {label} en {name}",
-        "decrease": "Bajar {label} en {name}"
+        "setting": "{label} en {name}"
     },
     "dnsBlocker": {
         "unavailable": "No se ha podido leer Filtro de red ahora mismo.",
@@ -226,5 +230,13 @@
         "blocked": "Bloqueadas",
         "share": "Parte bloqueada",
         "permitted": "Permitidas"
+    },
+    "mail": {
+        "unavailable": "No se ha podido leer tu correo ahora mismo.",
+        "empty": "No tienes nada sin leer.",
+        "open": "Abrir Correo",
+        "unread": "<big>{count}</big><rest> sin leer</rest>",
+        "noSubject": "(sin asunto)",
+        "unknownSender": "Sin remitente"
     }
 }

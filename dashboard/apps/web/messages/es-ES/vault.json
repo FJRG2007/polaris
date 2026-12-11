@@ -186,7 +186,8 @@
             "name": "Nombre",
             "contact": "Cómo contactar",
             "address": "Dirección",
-            "numbers": "Documentos"
+            "numbers": "Documentos",
+            "person": "Datos personales"
         },
         "fields": {
             "title": "Título",
@@ -222,7 +223,43 @@
         "searchRegion": "Buscar región",
         "noRegion": "Nada con ese nombre",
         "pickRegion": "Elige una",
-        "useTyped": "Usar \"{typed}\""
+        "useTyped": "Usar \"{typed}\"",
+        "street": {
+            "type": "Tipo de vía",
+            "pickType": "Elige un tipo",
+            "searchType": "Buscar tipos",
+            "noType": "Ningún tipo así",
+            "name": "Nombre de vía",
+            "number": "Número",
+            "floor": "Piso",
+            "door": "Puerta"
+        },
+        "contacts": {
+            "addEmail": "Añadir correo",
+            "addPhone": "Añadir teléfono",
+            "primary": "Principal",
+            "makePrimary": "Hacer principal",
+            "remove": "Quitar",
+            "invalidEmail": "Eso no parece un correo electrónico.",
+            "invalidPhone": "Eso no parece un número de teléfono."
+        },
+        "person": {
+            "nationalId": "Documento",
+            "nationalIdHint": "DNI, NIE, documento nacional",
+            "birthDate": "Nacimiento",
+            "birthCountry": "País nacimiento",
+            "nationality": "Nacionalidad",
+            "maritalStatus": "Estado civil",
+            "statusNone": "Ninguno",
+            "statuses": {
+                "single": "Soltero/a",
+                "married": "Casado/a",
+                "partnership": "Pareja de hecho",
+                "divorced": "Divorciado",
+                "separated": "Separado/a",
+                "widowed": "Viudo/a"
+            }
+        }
     },
     "item": {
         "expiry": {
@@ -518,7 +555,16 @@
         "leave": "Salir",
         "theWholeVault": "La bóveda entera",
         "nothingToPick": "No hay colecciones que elegir. Crea una primero.",
-        "readOnly": "Solo lectura"
+        "readOnly": "Solo lectura",
+        "addMember": "Añadir miembro",
+        "cancel": "Cancelar",
+        "invalidEmail": "Escribe un email válido.",
+        "columns": {
+            "name": "Nombre",
+            "member": "Miembro",
+            "access": "Acceso",
+            "actions": "Acciones"
+        }
     },
     "settings": {
         "pbkdf2": "PBKDF2: funciona en todas partes",
@@ -526,7 +572,7 @@
         "tooShort": "Usa al menos {count} caracteres.",
         "samePassword": "Esa es tu contraseña de Polaris. Si son la misma, quien conozca una tendrá también la bóveda.",
         "deleteBody": "Todos sus elementos se van con ella y nadie (ni siquiera un administrador) puede recuperarlos. Exporta primero si quieres conservar algo.",
-        "iconsBody": "{surface, select, app {Los elementos pueden mostrar el icono del sitio web al que pertenecen. Viene desactivado porque no es solo una preferencia: esta app pide el icono a ese sitio, así que el sitio que recibe la petición sabe que alguien con una bóveda de Polaris tiene cuenta allí. Nunca pasa por Polaris ni por un servicio de iconos: cualquiera de los dos recibiría todos los dominios de una bóveda que nadie debería poder leer.} other {Los elementos pueden mostrar el icono del sitio web al que pertenecen. Viene desactivado porque no es solo una preferencia: este navegador pide el icono a ese sitio, así que el sitio que recibe la petición sabe que alguien con una bóveda de Polaris tiene cuenta allí. Nunca pasa por Polaris ni por un servicio de iconos: cualquiera de los dos recibiría todos los dominios de una bóveda que nadie debería poder leer.}}",
+        "iconsBody": "Los inicios de sesión muestran el logo de su sitio web. Polaris lo obtiene por ti, así que el sitio nunca ve tu navegador y ningún servicio de iconos ve tu lista. Desactívalo para que los sitios de tu bóveda no lleguen ni al servidor.",
         "appsBody": "Cierra la sesión de todas las apps sin cambiar tu contraseña. Cada una te la volverá a pedir.",
         "timeoutBody": "{surface, select, app {Tu clave la guarda esta app, nunca el servidor. Esto es cuánto tiempo puede conservarla mientras no usas la bóveda.} other {Tu clave la guarda este navegador, nunca el servidor. Esto es cuánto tiempo puede conservarla mientras no usas la bóveda.}}",
         "timeoutNote": "{surface, select, app {Cualquier opción salvo la primera guarda la clave en el almacenamiento de esta ventana, que se borra al cerrarla. Nunca se escribe en el disco ni se envía a ninguna parte.} other {Cualquier opción salvo la primera guarda la clave en el almacenamiento de esta pestaña, que se borra al cerrarla. Nunca se escribe en el disco ni se envía a ninguna parte.}}",
@@ -547,9 +593,9 @@
         "kdfLabel": "Cómo se deriva la clave",
         "kdfHint": "Cambiarlo vuelve a derivar tu clave, así que se hace junto con la contraseña.",
         "changeIt": "Cambiarla",
-        "icons": "Iconos web",
-        "iconsLabel": "Cargar iconos web",
-        "iconsSwitch": "{surface, select, app {Obtener los iconos de los sitios web en esta app} other {Obtener los iconos de los sitios web en este navegador}}",
+        "icons": "Logos web",
+        "iconsLabel": "Mostrar logos web",
+        "iconsSwitch": "Mostrar logos web en este dispositivo",
         "apps": "Apps conectadas",
         "appsSignedOut": "Se ha cerrado la sesión de todas las apps.",
         "signOutAll": "Desconectarlas todas",
@@ -625,7 +671,9 @@
         "whereItOpensHint": "Se comprueba al abrirlo, desde Polaris y desde cualquier app Bitwarden.",
         "saveRules": "Guardar",
         "browserOnly": "Si pide cuenta o personas concretas, solo se abre en su página web. Las apps de Bitwarden se rechazan.",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "newSend": "Nuevo envío",
+        "newTitle": "Nuevo envío"
     },
     "port": {
         "exportBody": "El archivo contendrá todas las contraseñas en texto plano. Guárdalo donde guardarías las propias contraseñas y elimínalo cuando termines.",
@@ -656,7 +704,9 @@
         "format": "Formato",
         "emptyFile": "Ese archivo no tenía nada.",
         "import": "Importar",
-        "file": "El archivo que importar"
+        "file": "El archivo que importar",
+        "drop": "Suelta aquí una exportación o pulsa para elegirla",
+        "dropFormats": "JSON, CSV o XML"
     },
     "folders": {
         "intro": "Solo tuyas. Los nombres se cifran con todo lo demás, así que nadie más puede leerlos.",
@@ -682,7 +732,11 @@
         "label": "Autenticador",
         "unreadable": "No se puede leer esa clave.",
         "copy": "Copiar el código",
-        "copyLabel": "Copiar el código del autenticador"
+        "copyLabel": "Copiar el código del autenticador",
+        "showKey": "Ver clave",
+        "hideKey": "Ocultar clave",
+        "keyLabel": "Clave",
+        "keyHint": "Escanéala o escríbela en otra app de autenticación."
     },
     "qr": {
         "intro": "{surface, select, app {Apunta la cámara al cuadrado que muestra el sitio, pega una captura con Ctrl+V o elige la imagen. Nada de ello sale de esta app.} other {Apunta la cámara al cuadrado que muestra el sitio, pega una captura con Ctrl+V o elige la imagen. Nada de ello sale de este navegador.}}",
@@ -705,6 +759,9 @@
         "failed": "No se pudo usar la llave de acceso. Prueba otra vez o usa tu contraseña maestra.",
         "wrong": "Esa llave no está configurada para esta bóveda. Prueba con otra o usa tu contraseña maestra.",
         "stale": "Hay que volver a activar esta llave. Abre con tu contraseña maestra y actívala en los ajustes de la bóveda.",
+        "notInApp": "Las llaves guardadas en un navegador no llegan a esta app. Abre con tu contraseña maestra y elige Usar en esta app en los ajustes de la bóveda.",
+        "useInApp": "Usar en esta app",
+        "useInAppHint": "Permite que esta llave abra la bóveda en esta app.",
         "toggle": "Abrir la bóveda con {name}",
         "turnedOn": "{name} ya abre esta bóveda.",
         "turnedOff": "{name} ya no abre esta bóveda.",

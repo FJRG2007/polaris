@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * The Limits screen: every dimension is labelled before the usage arrives, with a
+ * The Limits screen: every dimension is labeled before the usage arrives, with a
  * skeleton only where the numbers go; once read, each row says what is in use
  * against its cap. An administrator of this Polaris gets a field per row and a
  * Save that stays off until something changed; anybody else reads the same rows

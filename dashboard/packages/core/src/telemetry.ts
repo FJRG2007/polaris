@@ -10,7 +10,7 @@
  * Everything in this file is pure: parsing an envelope, reading an event out of
  * it, and deciding which existing issue it is another instance of. That last one
  * is the whole product - a thousand copies of one crash is a number, and a
- * thousand separate crashes is a screen nobody can read - and it is a judgement
+ * thousand separate crashes is a screen nobody can read - and it is a judgment
  * call that has to be stable across releases, so it is decided here where it can
  * be stated and tested rather than inside a query.
  *
@@ -23,7 +23,7 @@
 import { ipAllowed, isPrivateIp } from "./cidr.js";
 import { userAgentAllowed } from "./user-agent.js";
 
-/** How severe the reporter said it was. Anything unrecognised reads as "error",
+/** How severe the reporter said it was. Anything unrecognized reads as "error",
  *  which is what an unlabelled crash is. */
 export const TELEMETRY_LEVELS = ["fatal", "error", "warning", "info", "debug"] as const;
 
@@ -148,6 +148,11 @@ export interface CapturedEvent {
     /** Who hit it, as a label and never as an identity: whatever the reporter
      *  chose to send. It is shown, never matched on. */
     readonly user: string | null;
+    /** Who hit it, as something to count distinct people by and never to show:
+     *  the reporter's `user.id`, else its `user.email`, else its
+     *  `user.ip_address`. Hashed before it is stored. Null when the event names
+     *  nobody. */
+    readonly userKey: string | null;
     readonly tags: Readonly<Record<string, string>>;
     readonly frames: readonly StackFrame[];
     readonly breadcrumbs: readonly Breadcrumb[];
@@ -630,6 +635,7 @@ export function readEvent(payload: unknown, now: Date): CapturedEvent | null {
         // address on its own: an IP with nothing beside it identifies somebody
         // who never agreed to be identified here.
         user: asString(user.username ?? user.email ?? user.id, MAX_TAG) || null,
+        userKey: userKeyOf(user),
         tags: tagsOf(event.tags),
         frames,
         breadcrumbs: breadcrumbsOf(event.breadcrumbs),
@@ -647,6 +653,24 @@ export function readEvent(payload: unknown, now: Date): CapturedEvent | null {
     };
 
     return { ...read, fingerprint: fingerprintOf(read, event.fingerprint) };
+}
+
+/**
+ * The identity an event's user context counts as, for "how many people hit
+ * this": the id the application gave them, else their email, else their
+ * address. Typed so `7` and `"7"` are the same person, and so an id never
+ * collides with an email or an address that happens to spell the same thing.
+ */
+export function userKeyOf(user: Record<string, unknown>): string | null {
+    const id = asString(user.id, MAX_TAG).trim();
+    if (id) return `id:${id}`;
+    const email = asString(user.email, MAX_TAG).trim().toLowerCase();
+    if (email) return `email:${email}`;
+    const ip = asString(user.ip_address, 60).trim();
+    // "{{auto}}" is the SDKs' request for the server to fill in the address,
+    // not an address, and counting it would make every browser one person.
+    if (ip && ip !== "{{auto}}") return `ip:${ip}`;
+    return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -885,7 +909,7 @@ export function fingerprintOf(
 }
 
 /** What an issue is called in a list: the class and the first line of what it
- *  said, which together are what somebody recognises it by. */
+ *  said, which together are what somebody recognizes it by. */
 export function titleOf(event: Pick<CapturedEvent, "type" | "value">): string {
     const line = event.value.split("\n")[0]?.trim() ?? "";
     if (!event.type) return line.slice(0, MAX_TITLE) || "Unknown error";
@@ -918,7 +942,7 @@ export const TELEMETRY_REPORTERS = ["internal", "listed", "anywhere"] as const;
 
 export type TelemetryReporters = (typeof TELEMETRY_REPORTERS)[number];
 
-/** Anything unrecognised reads as the strictest of the three rather than the
+/** Anything unrecognized reads as the strictest of the three rather than the
  *  loosest: a column that has been edited by hand must not widen a project. */
 export function readReporters(value: unknown): TelemetryReporters {
     const said = typeof value === "string" ? value.trim() : "";

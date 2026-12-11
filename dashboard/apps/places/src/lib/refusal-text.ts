@@ -52,6 +52,9 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ["Choose who to tell", "refusals.chooseWho"],
     ["Alert not found", "refusals.alertGone"],
     ["Camera not found", "refusals.cameraGone"],
+    ["UPS not found", "refusals.upsGone"],
+    ["NAS not found", "refusals.nasGone"],
+    ["That device is no longer connected", "refusals.deviceDisconnected"],
     ["The camera would not take the password Polaris has for it", "refusals.tapoPassword"],
     ["The camera has paused sign-ins for a while. Try again later", "refusals.tapoLocked"],
     ["Could not reach the camera", "refusals.tapoUnreachable"],
@@ -260,6 +263,16 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
         "refusals.tuyaKeys"
     ],
     ["Tuya refused the request.", "refusals.tuyaRefused"],
+    [
+        "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.",
+        "refusals.tuyaLapsed"
+    ],
+    // The same refusal as it was worded before (`TUYA_LAPSED_BEFORE`), still
+    // stored on an account that lapsed under it until its next check.
+    [
+        "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period (the trial lasts about six months, so this comes back) - or connect the Smart Life app instead, which needs no subscription.",
+        "refusals.tuyaLapsed"
+    ],
     ["That connection is missing its sign-in", "refusals.noSignIn"],
     [
         "Tuya no longer accepts this sign-in. Scan a new code from the app.",

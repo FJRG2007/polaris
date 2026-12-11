@@ -12,6 +12,7 @@
  * on and cannot read is worse than not being offered it.
  */
 
+import { appOwningPath } from "@/lib/apps";
 import type { Permission } from "@polaris/core";
 import type { OverviewWidgetId, OverviewWidgetSize } from "@polaris/core";
 import {
@@ -24,6 +25,7 @@ import {
     HardDrive,
     LayoutGrid,
     ListTodo,
+    Mail,
     Rocket,
     ScrollText,
     ShieldBan,
@@ -138,6 +140,15 @@ export const OVERVIEW_WIDGETS: readonly OverviewWidgetEntry[] = [
         local: true
     },
     {
+        id: "mail",
+        label: "Mail", // i18n-ignore
+        description: "What is unread in your inboxes, newest first.", // i18n-ignore
+        icon: Mail,
+        permission: "mail.use",
+        href: "/mail",
+        sizes: ALL_SIZES
+    },
+    {
         id: "recent",
         label: "Recently visited", // i18n-ignore
         description: "Where you have been in Polaris, on this device.", // i18n-ignore
@@ -170,7 +181,7 @@ export const OVERVIEW_WIDGETS: readonly OverviewWidgetEntry[] = [
         description: "How full each connected device is.", // i18n-ignore
         icon: HardDrive,
         permission: "drive.read",
-        href: "/drive/overview",
+        href: "/drive",
         // Somebody who lives in their files is in Drive, not on its usage screen.
         paths: ["/drive"],
         sizes: ALL_SIZES
@@ -247,6 +258,13 @@ export function overviewWidget(id: OverviewWidgetId): OverviewWidgetEntry {
     return BY_ID.get(id)!;
 }
 
+/** The app a card is a window onto, by its own screen; null for a card of
+ *  no app (the pinned links, the launcher, the account's pages). */
+export function overviewWidgetApp(id: OverviewWidgetId): string | null {
+    const href = overviewWidget(id).href;
+    return href ? (appOwningPath(href)?.id ?? null) : null;
+}
+
 /** Whether a stored size is one this card is legible at, for a layout written
  *  before the card's sizes were narrowed (or written by hand). */
 export function overviewSize(id: OverviewWidgetId, size: OverviewWidgetSize): OverviewWidgetSize {
@@ -263,7 +281,7 @@ export interface OverviewAccessInput {
 }
 
 /**
- * The cards this account may see, in catalogue order.
+ * The cards this account may see, in catalog order.
  *
  * Both tests have to pass and they answer different questions: the permission is
  * whether this account is allowed to know, the feature is whether there is

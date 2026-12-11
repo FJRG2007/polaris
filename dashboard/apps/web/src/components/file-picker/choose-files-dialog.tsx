@@ -25,7 +25,9 @@ export function ChooseFilesDialog({
     onDrive,
     accept,
     multiple = false,
-    title
+    title,
+    local = false,
+    folders = false
 }: {
     onFiles: (files: File[]) => void;
     onClose: () => void;
@@ -36,6 +38,10 @@ export function ChooseFilesDialog({
     accept?: string;
     multiple?: boolean;
     title?: string;
+    /** What is chosen is read here and kept on this computer, never uploaded. */
+    local?: boolean;
+    /** The Upload tab also takes a whole folder off this computer. */
+    folders?: boolean;
 }) {
     const t = useTranslations("components");
     const [fetching, setFetching] = useState(false);
@@ -83,7 +89,7 @@ export function ChooseFilesDialog({
         return (
             <Dialog open onOpenChange={(next) => (next ? undefined : stop())}>
                 <DialogContent className="max-w-sm">
-                    <div role="status" className="flex items-center gap-2 pr-8 text-[13px]">
+                    <div role="status" className="flex items-center gap-2 pe-8 text-[13px]">
                         <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
                         <span className="min-w-0 truncate">{t("files.fetching")}</span>
                     </div>
@@ -97,6 +103,8 @@ export function ChooseFilesDialog({
             accept={accept}
             multiple={multiple}
             title={title}
+            local={local}
+            folders={folders}
             onClose={() => {
                 if (!busy.current) onClose();
             }}

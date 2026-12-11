@@ -27,6 +27,7 @@ import { randomBytes } from "node:crypto";
 import { automationRunner, mayAllowLocalNetwork } from "./runner";
 import { serverNode } from "./node-registry";
 import { readSecretForRun } from "./secrets";
+import { callsBackIntoChain } from "./calls";
 import {
     StepError,
     StepRefusal,
@@ -106,7 +107,7 @@ function uniqueViolation(error: unknown): boolean {
  * Start (or queue, skip, hold back) one run for a firing, by the automation's
  * mode and rate limit. Idempotent on the firing key.
  *
- * Callers serialise admission across processes through the intake lease
+ * Callers serialize admission across processes through the intake lease
  * (`outbox.ts`), so "single" means single.
  */
 export async function startRun(firing: Firing): Promise<StartedRun | null> {
@@ -300,12 +301,12 @@ async function promoteQueued(automationId: string): Promise<string | null> {
 }
 
 // ---------------------------------------------------------------------------
-// Cancelling
+// Canceling
 // ---------------------------------------------------------------------------
 
 /**
  * Stop a run. Its Finally lane runs only when the automation ticked "also when
- * cancelled": a cancel is a decision to stop doing things.
+ * canceled": a cancel is a decision to stop doing things.
  */
 export async function cancelRun(runId: string, reason = "cancelled"): Promise<boolean> {
     const run = await prisma.automationRun.findUnique({
@@ -1048,7 +1049,7 @@ async function executeStep(
 
 /** A failure the node may try again: the network, a timeout, a busy or broken receiver. */
 export function retryable(code: string): boolean {
-    if (code === "timeout" || code === "unreachable") return true;
+    if (code === "timeout" || code === "unreachable" || code === "packageLimited") return true;
     const status = /^httpStatus:(\d{3})$/.exec(code);
     if (!status) return false;
     const value = Number(status[1]);
@@ -1561,6 +1562,7 @@ async function callAutomation(
             ? target.orgId === run.automation.orgId
             : !target.orgId && target.userId === run.automation.userId);
     if (!target || !sameShelf) throw new StepRefusal("callForbidden");
+    if (await callsBackIntoChain(run, target.id)) throw new StepRefusal("callLoop");
     if (run.depth + 1 > L.depth) throw new StepRefusal("loop");
     if (!target.enabled || !target.publishedVersionId) throw new StepError("callOff");
     const graph = await loadGraph(target.publishedVersionId);

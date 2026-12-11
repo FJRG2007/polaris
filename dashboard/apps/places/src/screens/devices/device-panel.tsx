@@ -9,6 +9,10 @@
  * about anything in a building is always "is this normal". The history is last
  * and is the longest, since it is the one people read rather than glance at.
  *
+ * A device that reads the room - a dehumidifier, a purifier, an air conditioner,
+ * a sensor - is usually left on, so its readings move above the month of use.
+ * That order is `deviceSectionOrder`, never this file.
+ *
  * The chart counts uses rather than openings on the sensor: an unlock followed by
  * the door swinging is one person arriving, and counting both would double every
  * quiet week.
@@ -39,6 +43,11 @@ import { LightControls } from "./light-controls";
 import { ApplianceControls } from "./appliance-controls";
 import { LitterControls } from "./litter-controls";
 import { SwitchSettings } from "./switch-settings";
+import { DeviceReadings, deviceMeasures } from "./device-readings";
+import { deviceSectionOrder } from "../../lib/reading-kinds";
+import Link from "next/link";
+import { automationHref, networksFor } from "../../lib/device-list";
+import type { AccountNetwork } from "../../lib/network-details";
 import {
     Badge,
     Button,
@@ -46,6 +55,7 @@ import {
     DialogContent,
     DialogTitle,
     EmptyState,
+    LanDetails,
     Skeleton,
     TimeSeriesChart,
     cn
@@ -71,6 +81,7 @@ import {
     Palette,
     Pencil,
     Share2,
+    Workflow,
     Plug,
     Power,
     PowerOff,
@@ -138,23 +149,23 @@ export function DeviceIcon({ kind, className }: { kind: string; className?: stri
     return <Icon className={className} />;
 }
 
-/** A tone as a chip's colours, for anything else that reads in the same tones -
- *  an automation's last run. The colours themselves live with the rule pieces,
+/** A tone as a chip's colors, for anything else that reads in the same tones -
+ *  an automation's last run. The colors themselves live with the rule pieces,
  *  so a device state and a run outcome never disagree about what jammed looks
  *  like. */
 export function toneClass(tone: kinds.DeviceTone): string {
     return ruleToneClass(tone);
 }
 
-/** A device nobody can reach has no state worth colouring: whatever it was doing
+/** A device nobody can reach has no state worth coloring: whatever it was doing
  *  when it last answered is not what it is doing now. */
 export function stateClass(device: DeviceView): string {
     if (!device.online) return toneClass("muted");
     return toneClass(kinds.DEVICE_STATE_TONES[device.state]);
 }
 
-/** How the state reads on the badge. Deliberately not a colour on its own: a
- *  colour is the glance and the word is the answer. */
+/** How the state reads on the badge. Deliberately not a color on its own: a
+ *  color is the glance and the word is the answer. */
 function StatePill({ device }: { device: DeviceView }) {
     const t = usePlacesT();
     return (
@@ -191,7 +202,7 @@ export function DeviceControls({
     const canControl = resident || lent.includes("operate");
     if (kinds.deviceKind(device.kind) === "light" && device.light) {
         // The switch as any light has it, with what this one also dims, warms
-        // and colours beneath it.
+        // and colors beneath it.
         return (
             <div className={cn("flex min-w-0 flex-col gap-3", className)}>
                 <DeviceControls
@@ -336,6 +347,9 @@ export function DevicePanel({
     device,
     canControl,
     canManage,
+    placeId,
+    networks = [],
+    devices = [],
     onClose,
     onAct,
     onEdit
@@ -343,6 +357,12 @@ export function DevicePanel({
     device: DeviceView | null;
     canControl: boolean;
     canManage: boolean;
+    /** The place on screen, for a device not placed in one of its own. */
+    placeId?: string;
+    /** The connected accounts' addresses, for whoever manages them. */
+    networks?: readonly AccountNetwork[];
+    /** The other devices, to tell an account's own address from a hub's. */
+    devices?: readonly DeviceView[];
     onClose: () => void;
     onAct: (device: DeviceView, action: DeviceAction, command?: DeviceCommand) => Promise<void>;
     onEdit: (device: DeviceView) => void;
@@ -357,6 +377,15 @@ export function DevicePanel({
     const [sharing, setSharing] = useState(false);
     const [error, setError] = useState("");
     const deviceId = device?.id ?? null;
+    const lan = device ? networksFor(device, networks, devices) : null;
+    const automationPlace = device?.placeId ?? placeId;
+    const automation =
+        device && canManage && automationPlace
+            ? automationHref(
+                  { type: "device", key: `device:${device.id}`, device },
+                  automationPlace
+              )
+            : null;
 
     const load = useCallback(async () => {
         if (!deviceId) return;
@@ -379,6 +408,14 @@ export function DevicePanel({
         setError("");
         void load();
     }, [deviceId, load]);
+
+    /** Readings above the month of use for a device that reads the room. */
+    const order = useMemo(() => {
+        if (!device) return [];
+        const off = device.readingsOff ?? [];
+        const shown = deviceMeasures(device).filter((measure) => !off.includes(measure));
+        return deviceSectionOrder(device.kind, shown);
+    }, [device]);
 
     const days = useMemo(
         () => kinds.bucketUsage(used ?? [], format.preferences.timeZone, kinds.USAGE_DAYS),
@@ -407,7 +444,7 @@ export function DevicePanel({
             <DialogContent className="flex max-h-[92vh] w-[min(46rem,96vw)] max-w-[min(46rem,96vw)] flex-col gap-0 overflow-hidden p-0">
                 {device && (
                     <>
-                        <header className="flex flex-wrap items-center gap-3 border-b border-border py-3 pl-5 pr-14">
+                        <header className="flex flex-wrap items-center gap-3 border-b border-border py-3 ps-5 pe-14">
                             <DialogTitle className="text-sm font-medium">{device.name}</DialogTitle>
                             <StatePill device={device} />
                             <FilterChip air={device.air} />
@@ -417,7 +454,20 @@ export function DevicePanel({
                                 </span>
                             )}
                             {canManage && (
-                                <div className="ml-auto flex items-center gap-1">
+                                <div className="ms-auto flex items-center gap-1">
+                                    {automation && (
+                                        <Button
+                                            asChild
+                                            size="sm"
+                                            variant="ghost"
+                                            aria-label={t("devicesView.createAutomation")}
+                                            title={t("devicesView.createAutomation")}
+                                        >
+                                            <Link href={automation}>
+                                                <Workflow className="size-4" />
+                                            </Link>
+                                        </Button>
+                                    )}
                                     {/* Lending one door is the thing people came
                                         to a connected lock for. It sits beside
                                         Edit rather than inside it: taking a key
@@ -459,119 +509,190 @@ export function DevicePanel({
                         />
 
                         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain p-5">
-                            <section className="flex flex-col gap-3">
-                                <DeviceControls
-                                    device={device}
-                                    canControl={canControl}
-                                    busy={busy}
-                                    onAct={(action, command) => void act(action, command)}
-                                    detailed
-                                />
-                                <p className="text-xs text-foreground-subtle">
-                                    {[
-                                        device.zone,
-                                        device.model,
-                                        device.firmware &&
-                                            t("devicePanel.firmware", { version: device.firmware }),
-                                        device.batteryPercent !== null &&
-                                            `${t("devicePanel.battery", {
-                                                percent: device.batteryPercent
-                                            })} (${t("devicePanel.batteryLine", {
-                                                percent: batteryLine(device)
-                                            })})`,
-                                        device.stateAt &&
-                                            t("devicePanel.readAt", {
-                                                time: format.time(device.stateAt)
-                                            })
-                                    ]
-                                        .filter(Boolean)
-                                        .join(" - ")}
-                                </p>
-                                {/* Whether it answers here or only through its
-                                    maker, for a make reached both ways. */}
-                                {device.reach && (
-                                    <p className="text-xs text-foreground-subtle">
-                                        {kinds.reachText(device.reach, t)}
-                                    </p>
-                                )}
-                                {batteryLow(device) && (
-                                    <p className="flex items-center gap-1.5 text-xs text-danger">
-                                        <BatteryLow className="size-3.5 shrink-0" />
-                                        {t("devicePanel.batteryLow")}
-                                    </p>
-                                )}
-                                {error && (
-                                    <p
-                                        role="alert"
-                                        className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
-                                    >
-                                        {error}
-                                    </p>
-                                )}
-                            </section>
-
-                            <AutoOffShortcut
-                                key={device.id}
-                                device={device}
-                                canManage={canManage}
-                                canControl={canControl}
-                            />
-
-                            <section className="flex flex-col gap-2 border-t border-border pt-4">
-                                <h3 className="text-sm font-medium">{t("devicePanel.used")}</h3>
-                                {used === null ? (
-                                    <Skeleton className="h-32 w-full" />
-                                ) : (
-                                    <TimeSeriesChart
-                                        label={t("devicePanel.usage", { days: kinds.USAGE_DAYS })}
-                                        points={days.map((day) => ({ t: day.t, v: day.count }))}
-                                        from={days[0]?.t ?? Date.now()}
-                                        to={days[days.length - 1]?.t ?? Date.now()}
-                                        summary="sum"
-                                        formatTime={(at) => format.date(at)}
-                                        format={(value) => String(Math.round(value))}
-                                    />
-                                )}
-                            </section>
-
-                            <section className="flex flex-col gap-2 border-t border-border pt-4">
-                                <h3 className="text-sm font-medium">{t("devicePanel.history")}</h3>
-                                {events === null ? (
-                                    <div className="flex flex-col gap-2">
-                                        <Skeleton className="h-6 w-full" />
-                                        <Skeleton className="h-6 w-4/5" />
-                                        <Skeleton className="h-6 w-3/5" />
-                                    </div>
-                                ) : events.length === 0 ? (
-                                    <EmptyState
-                                        title={t("devicePanel.emptyTitle")}
-                                        description={t("devicePanel.emptyBody")}
-                                    />
-                                ) : (
-                                    <ul className="divide-y divide-border rounded-lg border border-border">
-                                        {events.map((event) => (
-                                            <li
-                                                key={event.id}
-                                                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3 py-2"
+                            {order.map((section) => {
+                                switch (section) {
+                                    case "controls":
+                                        return (
+                                            <section key={section} className="flex flex-col gap-3">
+                                                <DeviceControls
+                                                    device={device}
+                                                    canControl={canControl}
+                                                    busy={busy}
+                                                    onAct={(action, command) =>
+                                                        void act(action, command)
+                                                    }
+                                                    detailed
+                                                />
+                                                <p className="text-xs text-foreground-subtle">
+                                                    {[
+                                                        device.zone,
+                                                        device.model,
+                                                        device.firmware &&
+                                                            t("devicePanel.firmware", {
+                                                                version: device.firmware
+                                                            }),
+                                                        device.batteryPercent !== null &&
+                                                            `${t("devicePanel.battery", {
+                                                                percent: device.batteryPercent
+                                                            })} (${t("devicePanel.batteryLine", {
+                                                                percent: batteryLine(device)
+                                                            })})`,
+                                                        device.stateAt &&
+                                                            t("devicePanel.readAt", {
+                                                                time: format.time(device.stateAt)
+                                                            })
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(" - ")}
+                                                </p>
+                                                {/* Whether it answers here or only through its
+                                                    maker, for a make reached both ways. */}
+                                                {device.reach && (
+                                                    <p className="text-xs text-foreground-subtle">
+                                                        {kinds.reachText(device.reach, t)}
+                                                    </p>
+                                                )}
+                                                {lan && lan.networks.length > 0 && (
+                                                    <div className="flex min-w-0 flex-col gap-1">
+                                                        {lan.networks.map((network) => (
+                                                            <LanDetails
+                                                                key={network.id}
+                                                                details={network.details}
+                                                                labels={{
+                                                                    address: t("network.address"),
+                                                                    mac: t("network.mac")
+                                                                }}
+                                                            />
+                                                        ))}
+                                                        {lan.shared && (
+                                                            <p className="text-xs text-foreground-subtle">
+                                                                {t("devicesView.sharedAddress", {
+                                                                    account:
+                                                                        lan.networks[0]?.label ?? ""
+                                                                })}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )}
+                                                {batteryLow(device) && (
+                                                    <p className="flex items-center gap-1.5 text-xs text-danger">
+                                                        <BatteryLow className="size-3.5 shrink-0" />
+                                                        {t("devicePanel.batteryLow")}
+                                                    </p>
+                                                )}
+                                                {error && (
+                                                    <p
+                                                        role="alert"
+                                                        className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                                                    >
+                                                        {error}
+                                                    </p>
+                                                )}
+                                            </section>
+                                        );
+                                    case "auto-off":
+                                        return (
+                                            <AutoOffShortcut
+                                                key={`${section}:${device.id}`}
+                                                device={device}
+                                                canManage={canManage}
+                                                canControl={canControl}
+                                            />
+                                        );
+                                    case "used":
+                                        return (
+                                            <section
+                                                key={section}
+                                                className="flex flex-col gap-2 border-t border-border pt-4"
                                             >
-                                                <span
-                                                    className={cn(
-                                                        "text-sm",
-                                                        event.outcome === "ok" ? "" : "text-danger"
-                                                    )}
-                                                >
-                                                    {kinds.describeEvent(event, t, (note) =>
-                                                        placesRefusalText(t, note)
-                                                    )}
-                                                </span>
-                                                <span className="text-xs tabular-nums text-foreground-subtle">
-                                                    {format.dateTime(event.at)}
-                                                </span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                            </section>
+                                                <h3 className="text-sm font-medium">
+                                                    {t("devicePanel.used")}
+                                                </h3>
+                                                {used === null ? (
+                                                    <Skeleton className="h-32 w-full" />
+                                                ) : (
+                                                    <TimeSeriesChart
+                                                        label={t("devicePanel.usage", {
+                                                            days: kinds.USAGE_DAYS
+                                                        })}
+                                                        points={days.map((day) => ({
+                                                            t: day.t,
+                                                            v: day.count
+                                                        }))}
+                                                        from={days[0]?.t ?? Date.now()}
+                                                        to={days[days.length - 1]?.t ?? Date.now()}
+                                                        summary="sum"
+                                                        formatTime={(at) => format.date(at)}
+                                                        format={(value) =>
+                                                            String(Math.round(value))
+                                                        }
+                                                    />
+                                                )}
+                                            </section>
+                                        );
+                                    case "readings":
+                                        return (
+                                            <DeviceReadings
+                                                key={`${section}:${device.id}`}
+                                                device={device}
+                                            />
+                                        );
+                                    case "history":
+                                        return (
+                                            <section
+                                                key={section}
+                                                className="flex flex-col gap-2 border-t border-border pt-4"
+                                            >
+                                                <h3 className="text-sm font-medium">
+                                                    {t("devicePanel.history")}
+                                                </h3>
+                                                {events === null ? (
+                                                    <div className="flex flex-col gap-2">
+                                                        <Skeleton className="h-6 w-full" />
+                                                        <Skeleton className="h-6 w-4/5" />
+                                                        <Skeleton className="h-6 w-3/5" />
+                                                    </div>
+                                                ) : events.length === 0 ? (
+                                                    <EmptyState
+                                                        title={t("devicePanel.emptyTitle")}
+                                                        description={t("devicePanel.emptyBody")}
+                                                    />
+                                                ) : (
+                                                    <ul className="divide-y divide-border rounded-lg border border-border">
+                                                        {events.map((event) => (
+                                                            <li
+                                                                key={event.id}
+                                                                className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3 py-2"
+                                                            >
+                                                                <span
+                                                                    className={cn(
+                                                                        "text-sm",
+                                                                        event.outcome === "ok"
+                                                                            ? ""
+                                                                            : "text-danger"
+                                                                    )}
+                                                                >
+                                                                    {kinds.describeEvent(
+                                                                        event,
+                                                                        t,
+                                                                        (note) =>
+                                                                            placesRefusalText(
+                                                                                t,
+                                                                                note
+                                                                            )
+                                                                    )}
+                                                                </span>
+                                                                <span className="text-xs tabular-nums text-foreground-subtle">
+                                                                    {format.dateTime(event.at)}
+                                                                </span>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                )}
+                                            </section>
+                                        );
+                                }
+                            })}
                         </div>
                     </>
                 )}

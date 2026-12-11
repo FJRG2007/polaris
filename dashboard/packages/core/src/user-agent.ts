@@ -8,7 +8,7 @@
  *
  * Both inputs are the caller's to write, so this is a label and never an input
  * to a decision. The reading is coarse for the same reason: a claim is worth
- * repeating at the resolution somebody can recognise their own device by, and no
+ * repeating at the resolution somebody can recognize their own device by, and no
  * finer.
  *
  * The user-agent on its own cannot name a Chromium browser that rebadges Chrome.
@@ -35,7 +35,7 @@ export interface ClientReading {
     browserVersion: string | null;
     os: string;
     /** The operating system's version, where the claim carries one. Null on
-     *  Linux, which names no version, and on anything unrecognised. */
+     *  Linux, which names no version, and on anything unrecognized. */
     osVersion: string | null;
     /** "Brave on Windows" - the single string a table cell or a card shows. */
     label: string;
@@ -172,9 +172,25 @@ function desktopFromUserAgent(userAgent: string): { name: string; version: strin
     return version ? { name: POLARIS_DESKTOP, version } : null;
 }
 
+/** What the Polaris phone app is called wherever a device list names it. */
+export const POLARIS_MOBILE = "Polaris Mobile";
+
+/**
+ * The Polaris phone app's own claim: the system WebView's user-agent with
+ * `PolarisMobile/<version>` appended (`mobile/android` AppAgent). Without it a
+ * sign-in from the app reads as "Android WebView", which is the engine and not
+ * anything its owner installed.
+ */
+const MOBILE_APP = /\bPolarisMobile\/(\d{1,4}(?:\.\d{1,4}){0,2})\b/;
+
+function mobileFromUserAgent(userAgent: string): { name: string; version: string | null } | null {
+    const version = userAgent.match(MOBILE_APP)?.[1];
+    return version ? { name: POLARIS_MOBILE, version } : null;
+}
+
 function browserFromUserAgent(userAgent: string): { name: string; version: string | null } {
-    const desktop = desktopFromUserAgent(userAgent);
-    if (desktop) return desktop;
+    const app = desktopFromUserAgent(userAgent) ?? mobileFromUserAgent(userAgent);
+    if (app) return app;
     for (const entry of BROWSERS) {
         if (!entry.test.test(userAgent)) continue;
         return { name: entry.name, version: userAgent.match(entry.version)?.[1] ?? null };
@@ -272,9 +288,11 @@ export function describeClient(
     }
 
     const claimed = browserFromUserAgent(userAgent);
-    // The desktop app's hints name only the Chromium it embeds, so its own
-    // token wins over them the way a rebadged browser's hints win elsewhere.
-    const hinted = claimed.name === POLARIS_DESKTOP ? null : brandFromHints(brands);
+    // The apps' hints name only the engine they embed (Chromium, Android
+    // WebView), so their own token wins over them the way a rebadged browser's
+    // hints win elsewhere.
+    const hinted =
+        claimed.name === POLARIS_DESKTOP || claimed.name === POLARIS_MOBILE ? null : brandFromHints(brands);
     // The hints name the browser; the user-agent is the fallback. A rebadged
     // Chromium sends both, and its own `Brave/` token does not exist - so where
     // the hints named it and gave no number, the user-agent's Chrome version is
@@ -337,6 +355,63 @@ export function describeDevice(
     platform?: string | null
 ): string {
     return describeClient(userAgent, brands, platform).label;
+}
+
+/**
+ * The program family behind an API call, for a usage table: "curl", "Python
+ * requests", "Chrome". A family and not the user-agent itself, so a version bump
+ * does not split one caller into many rows and the stored value says nothing a
+ * header did not already say in fewer words.
+ *
+ * Tools and libraries are read first - most of them write a single
+ * `name/version` token - and only then the browsers, which every library that
+ * imitates one also names. The order follows the HTTP-client tables of
+ * ua-parser-js and Cloudflare's user-agent breakdown.
+ */
+const CLIENT_FAMILIES: readonly { readonly test: RegExp; readonly name: string }[] = [
+    { test: /^curl\//i, name: "curl" },
+    { test: /^Wget\//i, name: "Wget" },
+    { test: /^HTTPie\//i, name: "HTTPie" },
+    { test: /^PostmanRuntime\//i, name: "Postman" },
+    { test: /^insomnia\//i, name: "Insomnia" },
+    { test: /^Bruno\//i, name: "Bruno" },
+    { test: /\bPowerShell\//i, name: "PowerShell" },
+    { test: /^python-requests\//i, name: "Python requests" },
+    { test: /^python-httpx\//i, name: "Python httpx" },
+    { test: /^Python\/[\d.]+ aiohttp\//i, name: "Python aiohttp" },
+    { test: /^Python-urllib\//i, name: "Python urllib" },
+    { test: /^(?:Anthropic|OpenAI)\/(?:Python|JS)\b/i, name: "AI SDK" },
+    { test: /^axios\//i, name: "axios" },
+    { test: /^node-fetch\b/i, name: "node-fetch" },
+    { test: /^got\b/i, name: "got" },
+    { test: /^(?:undici|node)\b/i, name: "Node.js" },
+    { test: /^Deno\//i, name: "Deno" },
+    { test: /^Bun\//i, name: "Bun" },
+    { test: /^Go-http-client\//i, name: "Go" },
+    { test: /^okhttp\//i, name: "OkHttp" },
+    { test: /^(?:Java|Apache-HttpClient)\//i, name: "Java" },
+    { test: /^Ruby\b|^Faraday\b/i, name: "Ruby" },
+    { test: /^reqwest\b|^hyper\//i, name: "Rust" },
+    { test: /^Dart\//i, name: "Dart" },
+    { test: /^GuzzleHttp\//i, name: "PHP Guzzle" },
+    { test: /^libwww-perl\//i, name: "Perl" },
+    { test: /^GitHub-Hookshot\//i, name: "GitHub" },
+    { test: /\bclaude-code\//i, name: "Claude Code" },
+    { test: /\bmcp-remote\b|\bModelContextProtocol\b/i, name: "MCP client" }
+];
+
+/** What `clientFamily` answers when the call sent no user-agent at all. */
+export const NO_CLIENT = "";
+/** What `clientFamily` answers for a user-agent it cannot place. */
+export const OTHER_CLIENT = "(other)";
+
+export function clientFamily(userAgent: string | null | undefined): string {
+    const agent = userAgent?.trim();
+    if (!agent) return NO_CLIENT;
+    for (const entry of CLIENT_FAMILIES) if (entry.test.test(agent)) return entry.name;
+    if (!/^Mozilla\//.test(agent)) return OTHER_CLIENT;
+    const browser = browserFromUserAgent(agent).name;
+    return browser === "Browser" ? OTHER_CLIENT : browser;
 }
 
 // ---------------------------------------------------------------------------

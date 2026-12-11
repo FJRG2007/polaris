@@ -23,7 +23,7 @@ import type { SessionUser } from "@/lib/session";
 import { GrantError } from "@/lib/access/grants";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 import { mayEditShelf as mayEditAutomationShelf } from "@/lib/automations/runner";
-import { memberOrgIds, orgCan, resolveOrgAccess } from "@/lib/orgs/org-service";
+import { memberOrgIds } from "@/lib/orgs/org-service";
 import {
     requireNote as requireNoteOnShelf,
     requireSpace as requireNoteSpace
@@ -32,6 +32,7 @@ import { requireShareable as requireOfficeShareable } from "@/lib/office/documen
 import { requireSpace as requireChatSpace, requireChannel } from "@/lib/chat/access";
 import { requireSpace as requireTaskSpace, requireFolder, requireTask } from "@/lib/tasks/access";
 import { domainOwner, lendableServer } from "@/lib/machines/machine-access";
+import { appShareResolver, appSubjectIdValid } from "@/lib/access/app-subjects";
 import { MailAccessError, ownedAccount as ownedMailbox } from "@/lib/mailbox/access";
 
 /**
@@ -47,6 +48,13 @@ export async function requireMayShare(
     subject: core.GrantSubject,
     subjectId: string
 ): Promise<void> {
+    // A subject an installed app declared is the app's to decide (BUG-0230).
+    if (!core.isCoreGrantSubject(subject)) {
+        const resolver = await appShareResolver(subject);
+        if (!resolver || !appSubjectIdValid(resolver, subjectId) || !(await resolver.mayShare(user, subjectId)))
+            throw new GrantError("You cannot share that");
+        return;
+    }
     const actor = { id: user.id, isAdmin: user.isAdmin };
     switch (subject) {
         case "chat.space":
@@ -131,63 +139,6 @@ export async function requireMayShare(
             if (!alarm) throw new GrantError("You cannot share that");
             return;
         }
-        case "calendar.calendar": {
-            // A calendar's owner hands it to a role; the people and teams it
-            // is shared with are kept, and shared, by the Calendar itself.
-            const calendar = await prisma.calendar.findFirst({
-                where: { id: subjectId, ownerId: user.id, trashedAt: null },
-                select: { id: true }
-            });
-            if (!calendar) throw new GrantError("You cannot share that");
-            return;
-        }
-        case "calendar.booking": {
-            // A booking page's owner chooses its co-hosts.
-            const page = await prisma.calendarBookingPage.findFirst({
-                where: { id: subjectId, ownerId: user.id },
-                select: { id: true }
-            });
-            if (!page) throw new GrantError("You cannot share that");
-            return;
-        }
-        case "crm.record": {
-            // Whoever may change a record where it lives may show it to
-            // somebody else: its owner on a personal shelf, a role that edits
-            // that kind of record on an organization's.
-            const [kind, id] = subjectId.split(":");
-            const delegate =
-                kind === "companies"
-                    ? prisma.crmCompany
-                    : kind === "people"
-                      ? prisma.crmPerson
-                      : kind === "opportunities"
-                        ? prisma.crmOpportunity
-                        : null;
-            const row =
-                delegate && id && /^[0-9a-f-]{36}$/i.test(id)
-                    ? await (
-                          delegate as unknown as {
-                              findFirst(args: unknown): Promise<{
-                                  orgId: string | null;
-                                  userId: string | null;
-                              } | null>;
-                          }
-                      ).findFirst({
-                          where: { id, deletedAt: null },
-                          select: { orgId: true, userId: true }
-                      })
-                    : null;
-            if (!row) throw new GrantError("You cannot share that");
-            if (row.orgId) {
-                const access = await resolveOrgAccess(user, row.orgId);
-                if (!orgCan(access, `crm.${kind}.edit` as core.OrgPermission)) {
-                    throw new GrantError("You cannot share that");
-                }
-            } else if (row.userId !== user.id) {
-                throw new GrantError("You cannot share that");
-            }
-            return;
-        }
         case "automation.automation": {
             // Whoever may change automations on its shelf decides who else
             // may look at one.
@@ -208,11 +159,27 @@ export async function requireMayShare(
                 throw new GrantError("You cannot share that");
             }
             return;
+        case "terminal.instance": {
+            // Only whoever signed the terminal in shares it.
+            const row = await prisma.terminalInstance.findUnique({ where: { id: subjectId }, select: { userId: true } });
+            if (!row || row.userId !== user.id) throw new GrantError("You cannot share that");
+            return;
+        }
         case "agents.session": {
             // Whoever reaches it as its owner - the repository's, or whoever
             // started a workspace - lets somebody else read it.
             const { getSession } = await import("@/lib/agents/session-service");
             if (!(await getSession(subjectId, user.id)))
+                throw new GrantError("You cannot share that");
+            return;
+        }
+        case "agents.artifact": {
+            // A file a session delivered goes out with whoever may read that
+            // session: its owner, or somebody it was shown to.
+            const { artifactDetail } = await import("@/lib/agents/session-artifacts");
+            const { getSession } = await import("@/lib/agents/session-service");
+            const detail = await artifactDetail(subjectId);
+            if (!detail || !(await getSession(detail.sessionId, user.id)))
                 throw new GrantError("You cannot share that");
             return;
         }
@@ -266,6 +233,28 @@ export async function requireMayShare(
             return;
         }
         case "analytics.site": {
+            // Polaris itself and a site run elsewhere are shared under their
+            // site record's id; a service under its own.
+            const record = /^[0-9a-f-]{36}$/i.test(subjectId)
+                ? await prisma.analyticsSite.findUnique({
+                      where: { id: subjectId },
+                      select: { scopeType: true, scopeId: true }
+                  })
+                : null;
+            // Polaris's own traffic is handed out by an operator only.
+            if (record?.scopeType === "polaris") {
+                const { userHasManage } = await import("@/lib/session");
+                if (!user.isAdmin && !(await userHasManage(user, "system.manage"))) throw new GrantError("You cannot share that");
+                return;
+            }
+            // A site run elsewhere is shared by whoever added it, or an administrator.
+            if (record?.scopeType === "external") {
+                const { externalSiteOwner } = await import("@/lib/analytics-service");
+                if (externalSiteOwner(record.scopeId) !== user.id.toLowerCase() && !user.isAdmin)
+                    throw new GrantError("You cannot share that");
+                return;
+            }
+            if (record) throw new GrantError("You cannot share that");
             // Whoever may configure a service decides who else reads its numbers.
             const configurable = await requireApplicationAccess(
                 subjectId,
@@ -276,40 +265,6 @@ export async function requireMayShare(
                 () => false
             );
             if (!configurable) throw new GrantError("You cannot share that");
-            return;
-        }
-        case "crm.dashboard": {
-            // Whoever may change dashboards where it lives may show one to
-            // somebody else: its owner on a personal shelf, a role that edits
-            // some kind of record on an organization's.
-            const row = /^[0-9a-f-]{36}$/i.test(subjectId)
-                ? await prisma.crmDashboard.findFirst({
-                      where: { id: subjectId },
-                      select: { orgId: true, userId: true }
-                  })
-                : null;
-            if (!row) throw new GrantError("You cannot share that");
-            if (row.orgId) {
-                const access = await resolveOrgAccess(user, row.orgId);
-                const edits = ["companies", "people", "opportunities"].some((kind) =>
-                    orgCan(access, `crm.${kind}.edit` as core.OrgPermission)
-                );
-                if (!edits) throw new GrantError("You cannot share that");
-            } else if (row.userId !== user.id) {
-                throw new GrantError("You cannot share that");
-            }
-            return;
-        }
-        case "status.page": {
-            // Whoever runs status pages decides who else keeps one up to date.
-            if (!(await sessionCan(user, "status.manage"))) {
-                throw new GrantError("You cannot share that");
-            }
-            const page = await prisma.statusPage.findUnique({
-                where: { id: subjectId },
-                select: { id: true }
-            });
-            if (!page) throw new GrantError("You cannot share that");
             return;
         }
         case "watch.connectivity":
@@ -352,10 +307,14 @@ export async function shareCandidates(
 ): Promise<GrantCandidate[]> {
     const orgIds = await owningOrgIds(user, subject, subjectId);
     if (orgIds.length === 0) return [];
+    return groupCandidates(orgIds);
+}
 
+/** Every team and role of these organizations, as a picker lists them. */
+export async function groupCandidates(orgIds: readonly string[]): Promise<GrantCandidate[]> {
     const [teams, roles] = await Promise.all([
         prisma.team.findMany({
-            where: { orgId: { in: orgIds } },
+            where: { orgId: { in: [...orgIds] } },
             orderBy: [{ org: { name: "asc" } }, { name: "asc" }],
             select: {
                 id: true,
@@ -365,7 +324,7 @@ export async function shareCandidates(
             }
         }),
         prisma.orgRole.findMany({
-            where: { orgId: { in: orgIds } },
+            where: { orgId: { in: [...orgIds] } },
             orderBy: [{ org: { name: "asc" } }, { name: "asc" }],
             select: { id: true, name: true, description: true, org: { select: { name: true } } }
         })
@@ -471,8 +430,13 @@ async function ownerOrgOf(subject: core.GrantSubject, subjectId: string): Promis
                     select: { orgId: true }
                 })
             );
-        default:
-            return null;
+        default: {
+            // An app's own subject: its app says which organization owns it.
+            if (core.isCoreGrantSubject(subject)) return null;
+            const resolver = await appShareResolver(subject);
+            if (!resolver?.ownerOrg || !appSubjectIdValid(resolver, subjectId)) return null;
+            return resolver.ownerOrg(subjectId);
+        }
     }
 }
 
@@ -577,18 +541,6 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
             return "/watch/connectivity";
         case "watch.alarm":
             return "/watch/alarms";
-        case "status.page":
-            return `/status-pages/${subjectId}`;
-        case "calendar.calendar":
-            return "/calendar";
-        case "calendar.booking":
-            return `/calendar/booking/${subjectId}`;
-        case "crm.record": {
-            const [kind, id] = subjectId.split(":");
-            return `/crm/${kind}/${encodeURIComponent(id ?? "")}`;
-        }
-        case "crm.dashboard":
-            return "/crm/dashboards";
         case "note.note":
             return `/notes?note=${encodeURIComponent(subjectId)}`;
         case "backup.plan":
@@ -600,13 +552,18 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
         case "mail.mailbox":
             return `/mail/shared/${subjectId}`;
         case "agents.session":
-            return `/apps/agents/sessions/${subjectId}`;
+            return `/polar?session=${subjectId}`;
+        case "terminal.instance":
+            return `/account/terminals?open=${encodeURIComponent(subjectId)}`;
+        case "agents.artifact":
+            return `/polar/artifacts/${subjectId}`;
         case "dns.filter":
             return "/network-filter";
         case "telemetry.project":
-            return `/apps/telemetry?project=${encodeURIComponent(subjectId)}`;
+            return `/telemetry/${encodeURIComponent(subjectId)}`;
         case "analytics.site":
-            return `/apps/analytics?scope=application&id=${encodeURIComponent(subjectId)}`;
+            // A service or a site record: the route tells them apart.
+            return `/analytics/shared/${encodeURIComponent(subjectId)}`;
         case "automation.automation":
             return `/automations/${subjectId}`;
         case "office.document":
@@ -616,4 +573,11 @@ export function subjectHref(subject: core.GrantSubject, subjectId: string): stri
         default:
             return subject.startsWith("place.") ? "/places" : null;
     }
+}
+
+/** `subjectHref`, and for a subject an installed app declared, where its app
+ *  says it opens (BUG-0230). */
+export async function shareHref(subject: core.GrantSubject, subjectId: string): Promise<string | null> {
+    if (core.isCoreGrantSubject(subject)) return subjectHref(subject, subjectId);
+    return (await appShareResolver(subject))?.href?.(subjectId) ?? null;
 }

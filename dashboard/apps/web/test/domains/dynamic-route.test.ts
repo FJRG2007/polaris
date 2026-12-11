@@ -173,7 +173,7 @@ describe("a route with injection protection", () => {
 
         expect(config).toContain("polaris-waf-guard");
         expect(config).toContain("X-Polaris-Waf");
-        // Beside the path, not in it: the app is still dialled directly.
+        // Beside the path, not in it: the app is still dialed directly.
         expect(config).toContain('url: "http://10.0.0.7:8123"');
         expect(config).not.toContain("X-Polaris-Origin");
     });
@@ -206,6 +206,34 @@ describe("names in a deploy zone with nothing on them", () => {
         // The dot is a regex metacharacter and a backslash is a YAML escape, so the
         // literal dot is written as a class instead of being escaped.
         expect(config).not.toContain("\\.");
+    });
+
+    it("serves the page over plain HTTP where no trusted certificate covers the zone", () => {
+        const config = zoned();
+
+        expect(config).toContain("    polaris-vacant-http:");
+        expect(config).not.toContain("polaris-vacant-http-secure:");
+    });
+
+    it("redirects plain HTTP onto https, permanently, once a trusted wildcard covers the zone", () => {
+        const config = renderDynamicConfig([], {
+            vacantZones: ["plr.example.com", "old.example.com"],
+            vacantSecureZones: ["plr.example.com"],
+            vacantAvailable: true
+        });
+        const block = (name: string) =>
+            config.slice(config.indexOf(`    ${name}:`)).split("\n").slice(0, 7).join("\n");
+
+        const secure = block("polaris-vacant-http-secure");
+        expect(secure).toContain("[.]plr[.]example[.]com");
+        expect(secure).not.toContain("old[.]example");
+        expect(secure).toContain("entryPoints: [web]");
+        expect(secure).toContain("middlewares: [polaris-redirect-https]");
+        // The uncovered zone keeps the page over HTTP rather than a warning interstitial.
+        const plain = block("polaris-vacant-http");
+        expect(plain).toContain("old[.]example[.]com");
+        expect(plain).not.toContain("plr[.]example");
+        expect(config).toMatch(/polaris-redirect-https:\n\s+redirectScheme:\n\s+scheme: https\n\s+permanent: true/);
     });
 
     it("ranks below every app router, which Traefik would otherwise order by length", () => {
@@ -281,6 +309,25 @@ describe("an app whose container is not answering", () => {
         expect(config).toContain("polaris-vacant-errors");
         expect(config).toContain('status: ["502", "504"]');
         expect(config).toContain('query: "/__polaris/vacant/down"');
+    });
+
+    it("fetches the page from the listener the probe found, not the proxy an obfuscated route dials", () => {
+        // The error page's sub-request carries the signed origin the route stamped, and
+        // the proxy reads that as app traffic - dialing the stopped app a second time.
+        const config = renderDynamicConfig([route({ emailObfuscation: true })], {
+            vacantAvailable: true,
+            vacantUpstream: "http://polaris-edge-guard:8080"
+        });
+        const vacant = config.slice(config.indexOf("    polaris-vacant:\n      loadBalancer"));
+
+        expect(vacant.split("\n")[3]).toContain('url: "http://polaris-edge-guard:8080"');
+    });
+
+    it("falls back to the proxy listener for a guard that serves the page only there", () => {
+        const config = renderDynamicConfig([route()], { vacantAvailable: true });
+        const vacant = config.slice(config.indexOf("    polaris-vacant:\n      loadBalancer"));
+
+        expect(vacant.split("\n")[3]).toContain('url: "http://polaris-edge-guard:8081"');
     });
 
     it("leaves the app's own errors alone", () => {

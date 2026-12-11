@@ -16,6 +16,7 @@
 import * as engine from "../engine";
 import { unwrap } from "./cached-read";
 import * as model from "./editor-model";
+import * as offline from "./offline-calls";
 import { ZonePicker } from "./zone-picker";
 import { LocationLine, WebLink } from "./contact-links";
 import { ZoneComparison } from "./clock/zone-compare";
@@ -56,6 +57,7 @@ import {
     Video
 } from "lucide-react";
 import {
+    ProductMark,
     Badge,
     Button,
     cn,
@@ -71,6 +73,7 @@ import {
     DateInput,
     Checkbox
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export type EditorTarget =
     | { readonly kind: "open"; readonly objectId: string; readonly recurrenceKey: string | null }
@@ -203,21 +206,44 @@ export function EventEditor({
         }
         setBusy(true);
         try {
-            await unwrap(
-                () =>
-                    eventActions.saveEventAction({
-                        objectId: detail?.objectId ?? null,
-                        recurrenceKey: detail?.recurrenceKey ?? null,
-                        scope,
-                        version: detail?.version ?? null,
-                        zone,
-                        event: model.inputOf(form)
-                    }),
+            const objectId = detail?.objectId ?? null;
+            const uid = objectId ? null : offline.newEventUid();
+            const target = objectId ?? `new:${uid}`;
+            const answer = await offline.sendOrKeep(
+                eventActions.saveEventAction,
+                {
+                    objectId,
+                    uid,
+                    recurrenceKey: detail?.recurrenceKey ?? null,
+                    scope,
+                    version: detail?.version ?? null,
+                    zone,
+                    event: model.inputOf(form)
+                },
+                {
+                    target,
+                    // A whole event: a later save of it replaces one still waiting.
+                    replace: true,
+                    meta: {
+                        op: "save",
+                        objectId,
+                        summary: form.summary,
+                        occurrence:
+                            scope === "all" && !repeating
+                                ? offline.keptOccurrence(target, form, zone)
+                                : null
+                    }
+                },
                 t("screen.failed")
             );
             toast.show({
                 key: "calendar-saved",
-                title: isNew ? t("editor.created") : t("editor.saved")
+                title:
+                    answer === offline.KEPT
+                        ? t("offline.kept")
+                        : isNew
+                          ? t("editor.created")
+                          : t("editor.saved")
             });
             onChanged();
             onClose();
@@ -257,17 +283,26 @@ export function EventEditor({
         }
         setBusy(true);
         try {
-            await unwrap(
-                () =>
-                    eventActions.deleteEventAction({
+            const answer = await offline.sendOrKeep(
+                eventActions.deleteEventAction,
+                { objectId: detail.objectId, recurrenceKey: detail.recurrenceKey, scope, zone },
+                {
+                    target: detail.objectId,
+                    meta: {
+                        op: "delete",
                         objectId: detail.objectId,
-                        recurrenceKey: detail.recurrenceKey,
+                        recurrenceKey: detail.recurrenceKey ?? "",
                         scope,
-                        zone
-                    }),
+                        start: detail.recurrenceKey ?? "",
+                        summary: detail.event.summary
+                    }
+                },
                 t("screen.failed")
             );
-            toast.show({ key: "calendar-deleted", title: t("editor.deleted") });
+            toast.show({
+                key: "calendar-deleted",
+                title: answer === offline.KEPT ? t("offline.kept") : t("editor.deleted")
+            });
             onChanged();
             onClose();
         } catch (caught) {
@@ -326,7 +361,7 @@ export function EventEditor({
                     aria-describedby={undefined}
                     className="flex max-h-[92vh] w-full max-w-3xl flex-col gap-0 p-0 max-sm:inset-0 max-sm:h-[100dvh] max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none"
                 >
-                    <div className="flex items-center gap-2 border-b border-border px-5 py-3 pr-14">
+                    <div className="flex items-center gap-2 border-b border-border px-5 py-3 pe-14">
                         <DialogTitle className="min-w-0 flex-1 truncate">{title}</DialogTitle>
                         {detail?.pending ? (
                             <Badge variant="warning" title={t("editor.pendingHint")}>
@@ -421,7 +456,7 @@ export function EventEditor({
                                     />
                                 </div>
                             ) : null}
-                            <div className="ml-auto flex items-center gap-2">
+                            <div className="ms-auto flex items-center gap-2">
                                 <Button
                                     variant="ghost"
                                     onClick={() => void close()}
@@ -453,9 +488,10 @@ export function EventEditor({
 function CopyLink({ objectId, label }: { objectId: string; label: string }) {
     const [copied, setCopied] = useState(false);
     const t = useCalendarT();
+    const appUrl = hostUi.appUrl.useAppUrl();
     const copy = async () => {
         try {
-            await navigator.clipboard.writeText(`${window.location.origin}${eventPath(objectId)}`);
+            await writeClipboardText(`${appUrl}${eventPath(objectId)}`);
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
         } catch {
@@ -597,7 +633,7 @@ function EditForm({
                 onChange={(event) => set({ summary: event.target.value })}
             />
 
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
                 <div className="flex min-w-0 flex-col gap-4">
                     <section className="flex flex-col gap-2" aria-labelledby={`${ids}-when`}>
                         <GroupHeading>
@@ -629,7 +665,7 @@ function EditForm({
                                 </Button>
                             ) : null}
                         </div>
-                        <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             <FieldRow
                                 label={t("editor.starts")}
                                 htmlFor={`${ids}-start`}
@@ -791,11 +827,11 @@ function EditForm({
                         <div className="relative">
                             <MapPin
                                 aria-hidden
-                                className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtle"
+                                className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtle"
                             />
                             <Input
                                 id={`${ids}-location`}
-                                className="pl-8"
+                                className="ps-8"
                                 value={form.location}
                                 maxLength={1000}
                                 onChange={(event) => set({ location: event.target.value })}
@@ -1339,13 +1375,13 @@ function ConferenceField({
                 <div className="relative min-w-0 flex-1">
                     <Video
                         aria-hidden
-                        className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtle"
+                        className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtle"
                     />
                     <Input
                         id={id}
                         type="url"
                         inputMode="url"
-                        className="pl-8"
+                        className="ps-8"
                         placeholder="https://"
                         value={value}
                         onChange={(event) => onChange(event.target.value)}
@@ -1358,7 +1394,7 @@ function ConferenceField({
                         aria-disabled={busy}
                         onClick={() => void create()}
                     >
-                        <Video />
+                        <ProductMark app="chat" />
                         {busy ? t("editor.addingMeeting") : t("editor.addMeeting")}
                     </Button>
                 ) : null}

@@ -22,7 +22,8 @@ import * as ciphers from "@/lib/vault/ciphers";
 import * as folders from "@/lib/vault/folders";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/session";
-import { verifyAccountPassword } from "@polaris/auth";
+import { getUserSecurity, verifyAccountPassword } from "@polaris/auth";
+import { withPasswordOrProof } from "@/lib/chat/e2ee/opaque-password";
 import { sharingBaseUrl } from "@/lib/domain-service";
 import * as accessLog from "@/lib/vault/access-log";
 import type { ItemUseEntry } from "@/lib/vault/item-uses";
@@ -47,6 +48,9 @@ export interface VaultState {
     /** Passkeys that can unlock it, each with its wrapped key. Optional so a
      *  state built before passkeys existed still reads as "none". */
     passkeys?: VaultPasskeyEntry[];
+    /** Ask for one of those passkeys as soon as the lock screen opens, when this
+     *  browser has used it before. The account's own choice; on by default. */
+    autoPasskey?: boolean;
 }
 
 /** Whether there is a vault, and what the browser needs to open it. */
@@ -64,6 +68,10 @@ export async function vaultStateAction(): Promise<VaultState> {
             unlockTimeout: core.DEFAULT_VAULT_UNLOCK_TIMEOUT
         };
     }
+    const [passkeys, security] = await Promise.all([
+        listVaultPasskeys(user.id),
+        getUserSecurity(user.id)
+    ]);
     return {
         exists: true,
         kdf: {
@@ -77,7 +85,8 @@ export async function vaultStateAction(): Promise<VaultState> {
         publicKey: row.publicKey,
         email: user.email,
         unlockTimeout: row.unlockTimeout,
-        passkeys: await listVaultPasskeys(user.id)
+        passkeys,
+        autoPasskey: security.autoPasskey
     };
 }
 
@@ -102,9 +111,13 @@ export async function setUnlockTimeoutAction(minutes: number): Promise<{ error?:
  * place that comparison can happen, since the master password never arrives
  * here - so this is what makes that comparison something more than a suggestion
  * the client could skip.
+ *
+ * It arrives typed or as an OPAQUE proof (`passwordToSend`); a proof runs the
+ * same check on its one-use stand-in, and one that does not check out is a wrong
+ * password.
  */
-async function accountPasswordOk(userId: string, password: string): Promise<boolean> {
-    return verifyAccountPassword(auth, userId, password);
+async function accountPasswordOk(userId: string, given: unknown): Promise<boolean> {
+    return (await withPasswordOrProof(userId, given, (password) => verifyAccountPassword(auth, userId, password))) ?? false;
 }
 
 export async function createAccountVaultAction(input: unknown): Promise<{ error?: string }> {

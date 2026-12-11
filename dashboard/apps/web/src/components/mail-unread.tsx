@@ -188,7 +188,7 @@ async function announceArrivals(
     for (const arrival of answer.named) {
         await notifyDesktop({
             // Says it is mail: a bare name over a subject read as a chat message
-            // or anything else, and the system's notice centre gives no other clue.
+            // or anything else, and the system's notice center gives no other clue.
             // The sender is the title and "Email" the line under it where the
             // notice draws one; the sentence where it does not.
             title: clipped(arrival.from),
@@ -237,8 +237,13 @@ export async function noticeMailFrame(
     t: NamespaceTranslator<"components">
 ): Promise<void> {
     // The desktop app, when it is the one the server elected, draws mail notices
-    // instead of the browser - never both - and this tab keeps its cursor level.
-    if (tabIsWatched() || anotherClientSounds()) return catchUp(cursor);
+    // instead of the browser - never both - and the tab holding the connection
+    // keeps the device's cursor level. Only that one: every tab is handed the
+    // same frame, and each asking the server for the same cursor was one
+    // request per open tab per frame for a value the shared cursor already
+    // carries to the others.
+    if (tabIsWatched()) return catchUp(cursor);
+    if (anotherClientSounds()) return owner ? catchUp(cursor) : undefined;
     if (owner) return announceArrivals(cursor, t);
 }
 
@@ -357,6 +362,12 @@ export function MailUnreadProvider({
             // gone, so it is treated as one. The first opening is not: that
             // would announce what was waiting before the page was opened.
             if (kind === "ready" && !cursor.current) return;
+            // Mail's badge cleared on another screen: a recount, and nothing
+            // to announce - no mail arrived.
+            if (kind === "badge") {
+                recount();
+                return;
+            }
             // A queued message changing state does not change what is unread.
             if (kind !== "mail" && kind !== "ready") return;
             if (timer.current) clearTimeout(timer.current);

@@ -18,8 +18,10 @@ import * as core from "@polaris/core";
 import { Trash2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
 import { useState, useTransition } from "react";
-import { Badge, Button, Card, CardBody, isDirty, Select } from "@polaris/ui";
+import { Badge, Button, Card, CardBody, Input, isDirty, Select } from "@polaris/ui";
 import { ModelFallbackList } from "@/components/model-fallback-list";
+import { ReviewFields } from "@/components/agents/review-fields";
+import { ReviewOutputFields } from "@/components/agents/review-output-fields";
 import { ModelPicker, type PickerModel } from "@/components/model-picker";
 import type { AgentDefaultsView } from "@/lib/agents/agent-defaults-service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -60,6 +62,7 @@ export function emptyTier(scope: string): AgentDefaultsView {
         poolId: null,
         poolName: null,
         enigma: core.INHERIT_ENIGMA,
+        review: core.INHERIT_REVIEW,
         model: null,
         fallback: null,
         effort: null,
@@ -80,11 +83,13 @@ export interface AgentDefaultsCardProps {
     /** What an inherited value falls through to right now, so the option can say
      *  what it means. */
     inherited: AgentPolicy;
+    /** What each automatic-review setting falls through to right now. */
+    inheritedReview: core.ResolvedReview;
     /** Named in the copy, so it is clear which screen the fallback comes from. */
     inheritedFrom: string;
     pools: Array<{ id: string; name: string }>;
     providers: string[];
-    /** The catalogue, read through this screen's own permission - the same
+    /** The catalog, read through this screen's own permission - the same
      *  reason `save` is a prop. */
     loadModels: () => Promise<PickerModel[]>;
     /** Stores it. Different screens store to different places, and this is the
@@ -105,7 +110,12 @@ function storedOf(tier: AgentDefaultsView) {
         poolId: tier.poolId,
         model: tier.model,
         fallback: tier.fallback,
-        enigma: tier.enigma,
+        enigma: {
+            ...tier.enigma,
+            skillsOff: tier.enigma.skillsOff ? [...tier.enigma.skillsOff] : null,
+            subagentModels: tier.enigma.subagentModels ?? null
+        },
+        review: tier.review,
         effort: tier.effort,
         push: tier.push,
         shell: tier.shell,
@@ -121,6 +131,7 @@ export function AgentDefaultsCard({
     tier,
     title,
     inherited,
+    inheritedReview,
     inheritedFrom,
     pools,
     providers,
@@ -192,7 +203,7 @@ export function AgentDefaultsCard({
                     {t("defaultsCard.intro", { from: inheritedFrom })}
                 </p>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Field label={t("defaultsCard.publicRepos")}>
                         <BoolSelect
                             value={tier.publicRepos}
@@ -250,7 +261,7 @@ export function AgentDefaultsCard({
                     />
                 </Field>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {/* The rest of Enigma. The gate above is the field with a
                         minutes-per-run cost on it and keeps its own place; these
                         two are what an operator changes when they are debugging
@@ -296,9 +307,51 @@ export function AgentDefaultsCard({
                             ]}
                         />
                     </Field>
+                    <Field
+                        label={t("defaultsCard.subagents")}
+                        hint={t("defaultsCard.subagentsHint")}
+                    >
+                        <Select
+                            value={tier.enigma.subagentModels?.mode ?? INHERIT}
+                            onValueChange={(next) =>
+                                setEnigma(
+                                    "subagentModels",
+                                    next === INHERIT
+                                        ? null
+                                        : {
+                                              mode: next === "one" ? "one" : "task",
+                                              model: next === "one" ? (tier.enigma.subagentModels?.model ?? "") : ""
+                                          }
+                                )
+                            }
+                            options={[
+                                { value: INHERIT, label: t("defaultsCard.inherit") },
+                                { value: "task", label: t("defaultsCard.subagentsTask") },
+                                { value: "one", label: t("defaultsCard.subagentsOne") }
+                            ]}
+                        />
+                    </Field>
+                    {tier.enigma.subagentModels?.mode === "one" ? (
+                        <Field
+                            label={t("defaultsCard.subagentModel")}
+                            hint={t("defaultsCard.subagentModelHint")}
+                        >
+                            <Input
+                                value={tier.enigma.subagentModels.model}
+                                maxLength={100}
+                                aria-label={t("defaultsCard.subagentModel")}
+                                onChange={(event) =>
+                                    setEnigma("subagentModels", {
+                                        mode: "one",
+                                        model: event.target.value.trim()
+                                    })
+                                }
+                            />
+                        </Field>
+                    ) : null}
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Field label={t("repos.runsOn")}>
                         <Select
                             value={tier.execution ?? INHERIT}
@@ -395,6 +448,23 @@ export function AgentDefaultsCard({
                         />
                     </Field>
                 </div>
+
+                <section className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+                    <div className="min-w-0">
+                        <p className="text-sm font-medium">{t("review.title")}</p>
+                        <p className="text-xs text-muted-foreground">{t("review.intro")}</p>
+                    </div>
+                    <ReviewFields
+                        value={tier.review}
+                        inherited={inheritedReview}
+                        onChange={(next) => set("review", next)}
+                    />
+                    <ReviewOutputFields
+                        value={tier.review}
+                        inherited={inheritedReview}
+                        onChange={(next) => set("review", next)}
+                    />
+                </section>
 
                 <div className="flex items-center justify-end gap-3">
                     {saved ? (

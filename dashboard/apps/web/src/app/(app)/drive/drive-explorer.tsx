@@ -55,7 +55,7 @@ import { RequestDialog, type RequestTarget } from "./request-dialog";
 import { ConnectionDialog, EditConnectionDialog } from "./connection-dialog";
 import { AccessDialog, UnlockPanel, type AccessTarget } from "./access-dialog";
 import { PeopleShareDialog, type PeopleShareTarget } from "./people-share-dialog";
-import { useCallback, useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 import {
     abortPrefetchesOutside,
     dropDriveSnapshots,
@@ -99,12 +99,17 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    ProgressBar,
     Skeleton,
     cn,
     Checkbox,
-    DateInput
+    DateInput,
+    useResetOnOpen
 } from "@polaris/ui";
 import * as polls from "./drive-reads";
+import { canKeepForLater } from "@/lib/offline/try-now";
+import { KeptDriveChanges } from "./kept-changes";
+import { keepDriveChange, useDriveChanges, withDriveChanges, type DriveChange } from "./offline-changes";
 
 /** How often the machines behind the sources are re-checked. One short-lived
  *  socket per source, and a device going down is worth noticing while the
@@ -159,7 +164,9 @@ export function DriveExplorer({
     path,
     notice,
     abilities,
-    confirmTrash: askBeforeTrash
+    confirmTrash: askBeforeTrash,
+    serverFolders = false,
+    share
 }: {
     connections: ConnectionSummary[];
     connectionId: string | null;
@@ -173,6 +180,11 @@ export function DriveExplorer({
     /** Whether moving something to the bin asks first. The reader turns it off
      *  from the question itself and back on in Drive > Settings. */
     confirmTrash: boolean;
+    /** Whether "Local folder" is offered: a folder of the server's own disk is
+     *  only for somebody who manages servers. */
+    serverFolders?: boolean;
+    /** The name of an item in this folder to open Share on once it is listed. */
+    share?: string;
 }) {
     const router = useRouter();
     const t = useTranslations("drive");
@@ -186,6 +198,13 @@ export function DriveExplorer({
     const conflicts = useConflictPrompt();
 
     const [entries, setEntries] = useState<DriveEntry[]>([]);
+    /** Changes made here while Polaris could not be reached, and the folder
+     *  drawn as it will be once they are made. */
+    const driveChanges = useDriveChanges(connectionId ?? null);
+    const shownEntries = useMemo(
+        () => (connectionId ? withDriveChanges(entries, connectionId, path, driveChanges) : entries),
+        [entries, connectionId, path, driveChanges]
+    );
     const [loading, setLoading] = useState(false);
     /** Why the listing did not arrive, as the panel draws it: the sentence, what
      *  to do about it, and - for somebody who administers this connection - what
@@ -196,8 +215,14 @@ export function DriveExplorer({
     const [accessTarget, setAccessTarget] = useState<AccessTarget | null>(null);
     const [newFolderOpen, setNewFolderOpen] = useState(false);
     const [newFolderName, setNewFolderName] = useState("");
+    useResetOnOpen(newFolderOpen, () => {
+        setNewFolderName("");
+    });
     const [newFileOpen, setNewFileOpen] = useState(false);
     const [newFileName, setNewFileName] = useState("Untitled.txt");
+    useResetOnOpen(newFileOpen, () => {
+        setNewFileName("Untitled.txt");
+    });
     const [deleteTargets, setDeleteTargets] = useState<DriveEntry[] | null>(null);
     const [confirmTrash, setConfirmTrash] = useState(askBeforeTrash);
     const [stopAsking, setStopAsking] = useState(false);
@@ -211,6 +236,15 @@ export function DriveExplorer({
     const [editConn, setEditConn] = useState<ConnectionSummary | null>(null);
     const [shareTargets, setShareTargets] = useState<ShareTarget[] | null>(null);
     const [peopleTarget, setPeopleTarget] = useState<PeopleShareTarget | null>(null);
+    // Share asked for from the launcher: opened once, when the item is listed.
+    const shareAsked = useRef<string | null>(null);
+    useEffect(() => {
+        if (!share || !connectionId || shareAsked.current === `${connectionId}:${path}:${share}`) return;
+        const entry = entries.find((one) => one.name === share);
+        if (!entry) return;
+        shareAsked.current = `${connectionId}:${path}:${share}`;
+        setPeopleTarget({ connectionId, path: entry.path, name: entry.name, isDir: entry.kind === "dir" });
+    }, [share, connectionId, path, entries]);
     // What is being handed over, if anything. One item, because the dialog
     // names it and an offer of "seven things" is not something to answer.
     const [sending, setSending] = useState<{ path: string; name: string } | null>(null);
@@ -256,6 +290,20 @@ export function DriveExplorer({
     useEffect(() => {
         if (notice) setOpError(notice);
     }, [notice]);
+
+    /**
+     * Ask for a change, or keep it on this device when Polaris cannot be
+     * reached - it is made when Polaris answers (`offline-changes`). Anything
+     * else that goes wrong is left to the caller, as before.
+     */
+    async function orKeep<T extends object>(change: DriveChange, ask: () => Promise<T>): Promise<T | object> {
+        try {
+            return await ask();
+        } catch (caught) {
+            if (canKeepForLater(caught) && (await keepDriveChange(change))) return {};
+            throw caught;
+        }
+    }
 
     /** Run a mutating operation in the background: shows in the operations panel,
      * keeps the dashboard usable (a transition), and refreshes the listing after.
@@ -359,11 +407,14 @@ export function DriveExplorer({
         (id: string | null): string | null => {
             if (!id || !reachability) return null;
             const status = reachability.find((entry) => entry.id === id);
-            return status?.state === "down" ? (status.detail ?? t("explorer.noAnswer")) : null;
+            if (status?.state !== "down") return null;
+            if (status.cause === "sharing-off") return t("explorer.shareSharingOff");
+            if (status.cause === "host-down") return t("explorer.shareHostDown");
+            return status.detail ?? t("explorer.noAnswer");
         },
         [reachability, t]
     );
-    /** Where Polaris dialled for the source being looked at. The reason on its own
+    /** Where Polaris dialed for the source being looked at. The reason on its own
      *  is not something anybody can act on: what has to be fixed depends on which
      *  address was tried. */
     const downEndpoint =
@@ -439,7 +490,8 @@ export function DriveExplorer({
                         hint: typeof body.hint === "string" ? body.hint : null,
                         detail: typeof body.detail === "string" ? body.detail : null,
                         retryable: body.retryable !== false,
-                        noRoot: body.noRoot === true
+                        noRoot: body.noRoot === true,
+                        notConfirmed: notConfirmedOf(body.notConfirmed, connectionId)
                     });
                 } else {
                     // Keep the current array (no re-render) when nothing actually
@@ -453,7 +505,13 @@ export function DriveExplorer({
                 // The request itself never landed - the tab went offline, or the
                 // dashboard was restarting under it. Nothing was learned about
                 // the device, so the offer is simply to ask again.
-                if (!signal.aborted) {
+                // The folder as it was last read, when this tab has it: still
+                // there to look at and to rename, move or delete in.
+                const kept = signal.aborted ? null : readListing(connectionId, path, true);
+                if (kept) {
+                    setEntries(kept);
+                    setOpError(t("explorer.unreachable"));
+                } else if (!signal.aborted) {
                     setError({
                         reason: t("explorer.unreachable"),
                         hint: t("explorer.unreachableHint"),
@@ -518,7 +576,7 @@ export function DriveExplorer({
     /**
      * Ask about every name an upload would take that is already taken - the items
      * landing in the folder, then the files inside any folder being merged - and
-     * work out what to send. Null when the person cancelled or a check failed.
+     * work out what to send. Null when the person canceled or a check failed.
      */
     async function planUpload(items: UploadItem[]): Promise<PlannedUpload[] | null> {
         if (!connectionId) return null;
@@ -593,7 +651,7 @@ export function DriveExplorer({
     /**
      * Send one planned upload. A 409 is a name somebody took after the check -
      * the person is asked again and the file re-sent their way. False when they
-     * cancelled, which stops the rest of the upload too.
+     * canceled, which stops the rest of the upload too.
      */
     async function sendUpload(step: PlannedUpload, batch: boolean): Promise<boolean> {
         if (!connectionId) return false;
@@ -639,7 +697,9 @@ export function DriveExplorer({
         setNewFolderOpen(false);
         setNewFolderName("");
         runOp(t("explorer.ops.creating", { name }), () =>
-            driveActions.mkdirAction(connectionId, path, name)
+            orKeep({ op: "mkdir", connectionId, path, name }, () =>
+                driveActions.mkdirAction(connectionId, path, name)
+            )
         );
     }
 
@@ -654,8 +714,14 @@ export function DriveExplorer({
         );
         setOpError(null);
         startTransition(async () => {
-            const result = await driveActions.renameAction(connectionId, entry.path, to);
-            if (result?.error) setOpError(result.error);
+            try {
+                const result = await orKeep({ op: "rename", connectionId, from: entry.path, to }, () =>
+                    driveActions.renameAction(connectionId, entry.path, to)
+                );
+                if ("error" in result && result.error) setOpError(String(result.error));
+            } catch {
+                setOpError(t("explorer.opFailed", { label: nextName }));
+            }
             void load();
         });
     }
@@ -780,9 +846,11 @@ export function DriveExplorer({
         if (!connectionId) return {};
         let mode = first;
         for (let round = 0; round < 3; round++) {
-            const result =
+            const result: { error?: string; conflict?: ClashView } =
                 kind === "move"
-                    ? await driveActions.moveIntoAction(connectionId, entry.path, dest, mode)
+                    ? await orKeep({ op: "move", connectionId, from: entry.path, dest }, () =>
+                          driveActions.moveIntoAction(connectionId, entry.path, dest, mode)
+                      )
                     : await driveActions.copyAction(connectionId, entry.path, dest, mode);
             if (!result.conflict) return result;
             const answers = await conflicts.ask({ clashes: [result.conflict], batch, late: true });
@@ -849,11 +917,30 @@ export function DriveExplorer({
     async function startJob(kind: "trash" | "delete", targets: DriveEntry[]) {
         if (!connectionId) return;
         setOpError(null);
-        const result = await driveActions.startDriveJobAction(
-            connectionId,
-            kind,
-            targets.map((entry) => entry.path)
-        );
+        let result: Awaited<ReturnType<typeof driveActions.startDriveJobAction>>;
+        try {
+            result = await driveActions.startDriveJobAction(
+                connectionId,
+                kind,
+                targets.map((entry) => entry.path)
+            );
+        } catch (caught) {
+            // To the bin is kept for when Polaris answers; deleting for good is
+            // not something to do later on its own, so it is put back and said.
+            const kept =
+                kind === "trash" && canKeepForLater(caught)
+                    ? (
+                          await Promise.all(
+                              targets.map((entry) => keepDriveChange({ op: "trash", connectionId, path: entry.path }))
+                          )
+                      ).every(Boolean)
+                    : false;
+            if (!kept) {
+                setOpError(t("explorer.unreachable"));
+                void load();
+            }
+            return;
+        }
         if (result.error) {
             setOpError(result.error);
             dropDriveSnapshots();
@@ -893,7 +980,7 @@ export function DriveExplorer({
                                 <RefreshCw className={cn("size-4", rechecking && "animate-spin")} />
                             </Button>
                         ) : null}
-                        <ConnectionDialog />
+                        <ConnectionDialog serverFolders={serverFolders} />
                     </div>
                 </div>
                 <nav className="flex flex-col gap-1">
@@ -1067,7 +1154,7 @@ export function DriveExplorer({
                         path={path}
                         segments={segments}
                         rootPath={selectedConnection?.rootPath ?? ""}
-                        entries={entries}
+                        entries={shownEntries}
                         loading={loading}
                         error={error}
                         onRetry={() => void load(true)}
@@ -1207,7 +1294,7 @@ export function DriveExplorer({
             </section>
 
             {ops.length > 0 || jobs.length > 0 ? (
-                <div className="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-3 rounded-lg border border-border-strong bg-elevated p-3 shadow-popover">
+                <div className="fixed bottom-[calc(1rem+var(--safe-bottom))] end-[calc(1rem+var(--safe-end))] z-50 flex w-80 flex-col gap-3 rounded-lg border border-border-strong bg-elevated p-3 shadow-popover">
                     <p className="text-xs font-medium text-muted-foreground">
                         {t("explorer.background")}
                     </p>
@@ -1243,21 +1330,15 @@ export function DriveExplorer({
                             {/* A bar with a number beside it. A spinner on its own
                                 is indistinguishable from a hang, which is why
                                 people press the button a second time. */}
-                            <div
-                                role="progressbar"
+                            <ProgressBar
                                 aria-label={job.label}
                                 aria-valuemin={0}
                                 aria-valuemax={job.total}
                                 aria-valuenow={job.done}
-                                className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-                            >
-                                <div
-                                    className="h-full rounded-full bg-primary transition-[width] duration-500"
-                                    style={{
-                                        width: `${Math.round(driveJobFraction(job) * 100)}%`
-                                    }}
-                                />
-                            </div>
+                                className="h-1.5"
+                                value={driveJobFraction(job) * 100}
+                                fillClassName="duration-500"
+                            />
                             <p className="text-xs text-muted-foreground">
                                 {driveJobSummary({ ...job, startedAt: job.startedAt }, tick)}
                             </p>
@@ -1267,8 +1348,9 @@ export function DriveExplorer({
                 </div>
             ) : null}
 
+            <KeptDriveChanges changes={driveChanges} />
             {opError ? (
-                <div className="fixed bottom-4 right-4 z-50 flex w-80 items-start gap-2 rounded-lg border border-danger-edge bg-danger-soft p-3 text-sm text-danger-ink shadow-popover">
+                <div className="fixed bottom-[calc(1rem+var(--safe-bottom))] end-[calc(1rem+var(--safe-end))] z-50 flex w-80 items-start gap-2 rounded-lg border border-danger-edge bg-danger-soft p-3 text-sm text-danger-ink shadow-popover">
                     <Info className="mt-0.5 size-4 shrink-0" />
                     <span className="min-w-0 flex-1 break-words">{opError}</span>
                     <button
@@ -1695,7 +1777,7 @@ function UnreachableServer({
 }: {
     name: string;
     detail: string;
-    /** Where Polaris dialled, as `host:port`. Null for a source whose address
+    /** Where Polaris dialed, as `host:port`. Null for a source whose address
      *  could not be worked out at all. */
     endpoint: string | null;
     /** This machine's own page, when the source is a registered server. Null for
@@ -1782,7 +1864,7 @@ function UnreachableServer({
                             ? t("explorer.down.localBody", { name })
                             : t("explorer.down.body", { detail })}
                     </p>
-                    {/* The address it dialled, which is what turns a reason into
+                    {/* The address it dialed, which is what turns a reason into
                         something somebody can act on: "that address does not
                         resolve" is a different afternoon depending on whether it
                         is a public name, a machine name only the office knows, or
@@ -1960,4 +2042,31 @@ function UnasSmbSetup({ connectionId, onSaved }: { connectionId: string; onSaved
             </CardBody>
         </Card>
     );
+}
+
+/** The listing's "a different device answers there", read back from the body.
+ *  Absent when it is not that, or not in the shape the route writes. */
+function notConfirmedOf(raw: unknown, connectionId: string): ListingFailure["notConfirmed"] {
+    if (!raw || typeof raw !== "object") return undefined;
+    const said = raw as {
+        canConfirm?: unknown;
+        device?: unknown;
+        address?: unknown;
+        admins?: unknown;
+        unverified?: unknown;
+    };
+    const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+    if (said.canConfirm === true) {
+        return {
+            canConfirm: true,
+            connectionId,
+            device: text(said.device),
+            address: text(said.address),
+            unverified: said.unverified === true
+        };
+    }
+    const admins = Array.isArray(said.admins)
+        ? said.admins.filter((name): name is string => typeof name === "string" && name.length > 0)
+        : [];
+    return { canConfirm: false, admins };
 }

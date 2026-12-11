@@ -34,8 +34,10 @@ import {
     DialogTitle,
     Input,
     Textarea,
-    Checkbox
+    Checkbox,
+    useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** Split a comma or space separated field into its entries. */
 function entries(value: string): string[] {
@@ -56,6 +58,13 @@ export function NewTextDropPointButton() {
     const [requireLogin, setRequireLogin] = useState(false);
     const [allowSealed, setAllowSealed] = useState(false);
     const [advanced, setAdvanced] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
+    useResetOnOpen(open, () => {
+        setError(null);
+        setUrl(null);
+        setRequireLogin(false);
+        setAllowSealed(false);
+        setAdvanced(EMPTY_LINK_ADVANCED);
+    });
 
     function reset(): void {
         setUrl(null);
@@ -142,7 +151,7 @@ export function NewTextDropPointButton() {
                                     title={t("newText.copyTheLink")}
                                     aria-label={t("newText.copyTheLink")}
                                     onClick={async () => {
-                                        await navigator.clipboard.writeText(url);
+                                        await writeClipboardText(url);
                                         setCopied(true);
                                     }}
                                 >

@@ -79,7 +79,8 @@ import {
     Switch,
     cn,
     useRowSelection,
-    TagList
+    TagList,
+    useOptimisticToggle
 } from "@polaris/ui";
 import {
     Backpack,
@@ -109,6 +110,8 @@ import {
 } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
 import * as view from "../../lib/minecraft/players-view";
+import Link from "next/link";
+import { addressShown, type AddressWhere } from "../../lib/minecraft/address-label";
 
 const { relativeTime } = hostUi.relativeTime;
 const { useConfirm } = hostUi.confirmDialog;
@@ -116,6 +119,7 @@ const { ToolbarSwitch } = hostUi.toolbarSwitch;
 const { useDisplayFormat } = hostUi.displayFormat;
 const { writeSnapshot } = hostUi.snapshotCache;
 const { useKeptSnapshot } = hostUi.liveRead;
+const { Avatar } = hostUi.avatar;
 
 /** Nobody known to be idle: the screen before the first answer about it. */
 const NOBODY_IDLE: Readonly<Record<string, number>> = {};
@@ -208,6 +212,16 @@ export function MinecraftPlayers({
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
     const [note, setNote] = useState<string | null>(null);
+    const [binding, setBinding] = useOptimisticToggle(
+        access?.bindAddresses ?? true,
+        async (enabled) => {
+            setError(null);
+            const result = await actions.setAddressBindingAction(installedAppId, enabled);
+            if (!result.error) onChanged();
+            return result;
+        },
+        { onRefused: setError }
+    );
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<Filter>("all");
     /** Rows drawn so far: a server of thousands draws a screenful, then more. */
@@ -258,6 +272,11 @@ export function MinecraftPlayers({
     const target = acting?.player ?? null;
     const bedrock = status?.edition === "bedrock";
     const edition = access?.edition ?? status?.edition ?? "java";
+    const locale = hostUi.i18nProvider.useLocale();
+    const where = useMemo<AddressWhere>(
+        () => ({ countries: access?.countries, locale }),
+        [access?.countries, locale]
+    );
     const known = useMemo(
         () => foldPlayers(status, roster, access, sessions, now, seen, passwords ?? []),
         [status, roster, access, sessions, now, seen, passwords]
@@ -585,42 +604,56 @@ export function MinecraftPlayers({
     /**
      * Tie somebody to a Polaris account - following its sign-ins, or only as who
      * they are, in which case the address and note typed with it are saved too.
+     * A link that went through closes the dialog here, and whether the account
+     * was told is said on the page: the form stays open only for what refused it.
      */
-    function linkPlayer(input: {
+    async function linkPlayer(input: {
         username: string;
         userId: string;
         followSignIns: boolean;
         address?: string;
         note?: string;
-    }): void {
+    }): Promise<void> {
         setFormError(null);
-        startTransition(async () => {
-            const result = await actions.linkPlayerAccountAction({
+        // The address first, so the notice the account gets says where it may
+        // join from.
+        if (!input.followSignIns && input.address) {
+            const saved = await actions.grantPlayerAccessAction({
                 installedAppId,
                 username: input.username,
-                userId: input.userId,
-                followSignIns: input.followSignIns
+                address: input.address,
+                ...(input.note ? { note: input.note } : {})
             });
-            if (result.error) {
-                setFormError(result.error);
+            if (saved.error) {
+                setFormError(saved.error);
                 return;
             }
-            if (!input.followSignIns && input.address) {
-                const saved = await actions.grantPlayerAccessAction({
-                    installedAppId,
-                    username: input.username,
-                    address: input.address,
-                    ...(input.note ? { note: input.note } : {})
-                });
-                if (saved.error) {
-                    setFormError(saved.error);
-                    onChanged();
-                    return;
-                }
-            }
-            setActing(null);
-            onChanged();
+        }
+        const result = await actions.linkPlayerAccountAction({
+            installedAppId,
+            username: input.username,
+            userId: input.userId,
+            followSignIns: input.followSignIns
         });
+        onChanged();
+        if (result.error) {
+            setFormError(result.error);
+            return;
+        }
+        linked(input.username, result.told ?? null);
+    }
+
+    /** A player tied to an account: the dialog is done, and the page says who
+     *  heard about it. */
+    function linked(player: string, told: "chat" | "notification" | null): void {
+        setActing(null);
+        setNote(
+            told === "chat"
+                ? t("players.invitedPlayerInChat", { player })
+                : told === "notification"
+                  ? t("players.notifiedPlayer", { player })
+                  : null
+        );
     }
 
     /** Register somebody, or save a change to somebody already registered. Both are
@@ -703,10 +736,13 @@ export function MinecraftPlayers({
                                     <span className="font-medium">{refusal.player}</span>
                                     <span className="text-muted-foreground">
                                         {from
-                                            ? t("playersTab.arrivedFrom", { address: from })
+                                            ? t("playersTab.arrivedFrom", { address: addressShown(from, (ref) => t("playersTab.addressRef", { ref }), where) })
                                             : t("playersTab.arrivedFromAnAddressThe")}
                                         {" - "}
                                         {format.dateTime(refusal.at)}
+                                        {refusal.count > 1
+                                            ? ` (${t("playersTab.refusedTimes", { count: refusal.count })})`
+                                            : null}
                                     </span>
                                     {canManage && from && (
                                         <Button
@@ -731,7 +767,7 @@ export function MinecraftPlayers({
                                         <Button
                                             size="sm"
                                             variant="ghost"
-                                            className="ml-auto"
+                                            className="ms-auto"
                                             disabled={pending}
                                             aria-label={t("playersTab.dismissRefusal")}
                                             title={t("playersTab.dismissRefusal")}
@@ -779,13 +815,9 @@ export function MinecraftPlayers({
                                     : t("playersTab.addressNotChecked")}
                             </span>
                             <Switch
-                                checked={access?.bindAddresses ?? true}
-                                onChange={(enabled) =>
-                                    run(() =>
-                                        actions.setAddressBindingAction(installedAppId, enabled)
-                                    )
-                                }
-                                disabled={pending || access === null || !access.addressesAvailable}
+                                checked={binding}
+                                onChange={setBinding}
+                                disabled={access === null || !access.addressesAvailable}
                                 aria-label={t("playersTab.checkEachPlayerSAddress")}
                             />
                         </div>
@@ -862,14 +894,18 @@ export function MinecraftPlayers({
 
             <PlayersTable
                 columns={[
-                    { label: t("playersTab.player") },
+                    // The column that gives: the name truncates, everything else
+                    // keeps its width. The floor under it is the shared one.
+                    { label: t("playersTab.player"), className: "w-full max-w-0" },
                     // Left out entirely on Bedrock rather than drawn empty: it has
                     // no way to be asked what level somebody is on, and a column of
-                    // dashes reads as a server where nobody has levelled.
+                    // dashes reads as a server where nobody has leveled.
                     ...(bedrock ? [] : [{ label: t("playersTab.level") }]),
                     { label: t("playersTab.status") },
                     { label: t("playersTab.standing") },
-                    { label: t("playersTab.address"), className: "hidden md:table-cell" }
+                    // Its own column only where there is room beside the badges;
+                    // below that the addresses are folded under the name.
+                    { label: t("playersTab.address"), className: "hidden 2xl:table-cell" }
                 ]}
                 search={query}
                 onSearch={setQuery}
@@ -987,6 +1023,7 @@ export function MinecraftPlayers({
                     <PlayerRow
                         key={player.name.toLowerCase()}
                         player={player}
+                        where={where}
                         mode={modes[player.name] ?? null}
                         chosen={selection.isChosen(player.name)}
                         // Right-clicking a row that is one of several chosen
@@ -1066,6 +1103,7 @@ export function MinecraftPlayers({
                               }
                             : null
                     }
+                    where={where}
                     onLink={linkPlayer}
                     onInvite={async (input) => {
                         const result = await actions.invitePlayerAccountAction({
@@ -1073,6 +1111,7 @@ export function MinecraftPlayers({
                             ...input
                         });
                         if (!result.error) onChanged();
+                        if (result.linked) linked(input.username, result.told ?? null);
                         return result;
                     }}
                     onUnlink={(username) => {
@@ -1231,6 +1270,7 @@ export function MinecraftPlayers({
 
 function PlayerRow({
     player,
+    where,
     mode,
     chosen,
     bulk,
@@ -1256,6 +1296,8 @@ function PlayerRow({
     onRevoke
 }: {
     player: PlayerEntry;
+    /** What a reference to one of their addresses reads as. */
+    where: AddressWhere;
     /** The game mode they were last read in, while they are on. */
     mode: string | null;
     /** Whether the row is one of those chosen. */
@@ -1268,7 +1310,7 @@ function PlayerRow({
     onPress: (event: MouseEvent<HTMLTableRowElement>) => void;
     onBox: (event: MouseEvent) => void;
     /** Whether the server has been asked yet who is on it. Before that nobody is
-     *  offline - they are simply not known about, and a grey "Offline" against a
+     *  offline - they are simply not known about, and a gray "Offline" against a
      *  name that is playing is worse than saying nothing. */
     read: boolean;
     bedrock: boolean;
@@ -1312,6 +1354,10 @@ function PlayerRow({
     // is not answering. Registering and unregistering are Polaris' own and do.
     const live = answering && !pending;
     const format = useDisplayFormat();
+    const addressLabel = (address: string) =>
+        addressShown(address, (ref) => t("playersTab.addressRef", { ref }), where);
+    // The Address column's contents on one line, for the widths that fold it away.
+    const shownAddresses = player.addresses.map(addressLabel).join(", ");
 
     // Everything this row can do, in one list: the icons at its end, and the
     // longer set behind the `...`. The right button gets both, which is what
@@ -1371,10 +1417,12 @@ function PlayerRow({
                         onChange={() => undefined}
                     />
                 </td>
-                <td className="px-3 py-2">
-                    <p className="flex items-center gap-1.5 truncate font-medium" title={name}>
+                <td className="w-full max-w-0 px-3 py-2">
+                    <p className="flex min-w-0 items-center gap-1.5 font-medium" title={name}>
                         {player.operator && <Crown className="size-3.5 shrink-0 text-warning" />}
-                        {name}
+                        <span data-row-name="" className="min-w-0 truncate">
+                            {name}
+                        </span>
                     </p>
                     {(player.note ?? player.banReason) && (
                         <p
@@ -1382,6 +1430,14 @@ function PlayerRow({
                             title={schemaText(player.banReason ?? player.note ?? undefined)}
                         >
                             {schemaText(player.banReason ?? player.note ?? undefined)}
+                        </p>
+                    )}
+                    {player.addresses.length > 0 && (
+                        <p
+                            className="truncate text-xs text-muted-foreground 2xl:hidden"
+                            title={shownAddresses}
+                        >
+                            {shownAddresses}
                         </p>
                     )}
                 </td>
@@ -1430,14 +1486,40 @@ function PlayerRow({
                     )}
                 </td>
                 <td className="px-3 py-2">
-                    <TagList>
+                    {/* Narrower than a TagList's own cap: the Player column needs
+                    the room, and the badges past 14rem wrap to a second row. */}
+                    <TagList className="sm:max-w-[14rem]">
+                        {/* The account they are, by face and name; the name opens its
+                        profile, where that account's own privacy decides the rest. */}
                         {player.linkedTo && (
                             <Badge
                                 title={t("playersTab.linkedHint", {
                                     name: schemaText(player.linkedTo.name) ?? ""
                                 })}
                             >
-                                {t("playersTab.linked")}
+                                <span className="flex max-w-40 min-w-0 items-center gap-1">
+                                    <Avatar
+                                        person={{
+                                            id: player.linkedTo.userId,
+                                            name: player.linkedTo.name
+                                        }}
+                                        size={16}
+                                        status={false}
+                                    />
+                                    {player.linkedTo.profile ? (
+                                        <Link
+                                            href={`/u/${encodeURIComponent(player.linkedTo.profile)}`}
+                                            onClick={(event) => event.stopPropagation()}
+                                            className="min-w-0 truncate underline-offset-2 hover:underline"
+                                        >
+                                            {player.linkedTo.name}
+                                        </Link>
+                                    ) : (
+                                        <span className="min-w-0 truncate">
+                                            {player.linkedTo.name}
+                                        </span>
+                                    )}
+                                </span>
                             </Badge>
                         )}
                         {player.addresses.length > 0 && (
@@ -1505,16 +1587,16 @@ function PlayerRow({
                         )}
                     </TagList>
                 </td>
-                <td className="hidden px-3 py-2 text-xs text-muted-foreground md:table-cell">
+                <td className="hidden px-3 py-2 text-xs text-muted-foreground 2xl:table-cell">
                     {/* Every place they play from, not the first one written down.
                     Wrapped rather than truncated: which address is missing is the
                     whole question when somebody cannot get in. */}
                     {player.addresses.length === 0 ? (
                         "-"
                     ) : (
-                        <TagList>
+                        <TagList className="sm:max-w-[14rem]">
                             {player.addresses.map((address) => (
-                                <Badge key={address}>{schemaText(address)}</Badge>
+                                <Badge key={address}>{addressLabel(address)}</Badge>
                             ))}
                         </TagList>
                     )}
@@ -1609,37 +1691,45 @@ function StatusCell({
     // somebody looking at an offline player is usually asking about.
     const lastWord = player.presence === "playing" ? null : (player.sessions.at(-1) ?? null);
     const visits = player.sessions.some((event) => event.kind !== "refused");
+    const refused = lastWord?.kind === "refused" && Boolean(lastWord.reason);
+    const hasTime = player.lastSeen !== null || (player.presence !== "playing" && visits);
 
     return (
-        <div className="flex flex-col items-start gap-0.5">
-            {badge}
-            {lastWord && lastWord.kind !== "join" && lastWord.reason ? (
-                <span className="text-xs">
-                    {lastWord.kind === "refused" ? (
-                        <span className="text-warning">{t("disconnect.refused")}</span>
-                    ) : null}
+        // Two lines at most, neither of which wraps: what they are doing and why
+        // they went, then when. Stacked one per line, the badge, the reason and
+        // the time made a four-line row in a narrow column.
+        <div data-status-cell="" className="flex flex-col items-start gap-0.5 whitespace-nowrap">
+            <span className="flex items-center">
+                {badge}
+                {lastWord && lastWord.kind !== "join" && lastWord.reason ? (
                     <DisconnectLabel reason={lastWord.reason} />
+                ) : null}
+            </span>
+            {refused || hasTime ? (
+                <span className="flex items-center gap-1 text-xs">
+                    {refused ? <span className="text-warning">{t("disconnect.refused")}</span> : null}
+                    {refused && hasTime ? <span className="text-muted-foreground">-</span> : null}
+                    {/* Somebody playing gets a line only with the start of the visit they are
+                        on: nothing is better than a time that answers another question. */}
+                    {hasTime ? (
+                        <button
+                            type="button"
+                            onClick={() => onOpen("history")}
+                            className="text-muted-foreground hover:text-foreground hover:underline"
+                            title={t("playersTab.historyOf", { name: player.name })}
+                        >
+                            {t(player.presence === "playing" ? "playersTab.since" : "playersTab.lastOn", {
+                                when: relativeTime(
+                                    player.lastSeen,
+                                    format,
+                                    t("players.timeNotLogged"),
+                                    clock
+                                )
+                            })}
+                        </button>
+                    ) : null}
                 </span>
             ) : null}
-            {/* Somebody playing gets a line only with the start of the visit they are
-                on: nothing is better than a time that answers another question. */}
-            {(player.lastSeen !== null || (player.presence !== "playing" && visits)) && (
-                <button
-                    type="button"
-                    onClick={() => onOpen("history")}
-                    className="text-xs text-muted-foreground hover:text-foreground hover:underline"
-                    title={t("playersTab.historyOf", { name: player.name })}
-                >
-                    {t(player.presence === "playing" ? "playersTab.since" : "playersTab.lastOn", {
-                        when: relativeTime(
-                            player.lastSeen,
-                            format,
-                            t("players.timeNotLogged"),
-                            clock
-                        )
-                    })}
-                </button>
-            )}
         </div>
     );
 }

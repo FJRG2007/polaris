@@ -14,6 +14,7 @@ import { SignedInContactLinks } from "../../../apps/calendar/src/screens/contact
 
 const calendarStill = defineScene({
     id: "calendar",
+    app: "calendar",
     path: "/calendar",
     actions: (ctx) => ({
         listBookingPagesAction: () => ({ ok: true, pages: [] }),
@@ -67,6 +68,7 @@ function TimePage() {
 /** Calendar's Time area, on the world clock: where the rest of the team is. */
 export const calendarTime = defineScene({
     id: "calendar-time",
+    app: "calendar",
     path: "/calendar/time?tab=world",
     actions: () => ({
         loadPreferencesAction: () => ({ ok: true, preferences: calendarPreferences() })

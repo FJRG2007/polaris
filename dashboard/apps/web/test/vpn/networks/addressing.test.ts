@@ -39,7 +39,7 @@ describe("subnet rules", () => {
         expect(networks.isUsableCidr(cidr)).toBe(usable);
     });
 
-    it("sees an overlap in either direction, and none between neighbours", () => {
+    it("sees an overlap in either direction, and none between neighbors", () => {
         expect(networks.cidrsOverlap("10.77.0.0/16", "10.77.5.0/24")).toBe(true);
         expect(networks.cidrsOverlap("10.77.5.0/24", "10.77.0.0/16")).toBe(true);
         expect(networks.cidrsOverlap("10.77.0.0/24", "10.77.1.0/24")).toBe(false);

@@ -1,5 +1,5 @@
 /**
- * Talking to Polaris: connecting a deck, the catalogue, runs and the state
+ * Talking to Polaris: connecting a deck, the catalog, runs and the state
  * stream.
  *
  * Every request carries the deck's key and a user-agent Polaris reads the
@@ -20,8 +20,10 @@ import {
 } from "../../../packages/core/src/instance-fallback";
 import os from "node:os";
 import { SseReader } from "./sse";
+import { pinnedFetch } from "../../../packages/core/src/pinned-fetch";
+import { deviceIdentity } from "../../../packages/core/src/device-identity-node";
 
-/** One entry of the catalogue, as `GET /api/deck/actions` hands it out. */
+/** One entry of the catalog, as `GET /api/deck/actions` hands it out. */
 export interface DeckAction {
     readonly id: string;
     readonly kind: "run" | "toggle" | "state" | "dial" | "open";
@@ -252,7 +254,11 @@ export class PolarisClient {
             failover = createFailover({
                 primary: credentials.address,
                 instance: credentials.instance,
-                fetch: (url, options) => this.fetcher(url, options)
+                // A local address answers with the instance's own CA, pinned to
+                // the one learned over the usual address; nothing to install.
+                fetch: pinnedFetch(credentials.address, credentials.instance, (url, options) =>
+                    this.fetcher(url, options)
+                )
             });
             this.#failovers.set(key, failover);
         }
@@ -320,12 +326,19 @@ export class PolarisClient {
 
     /** Ask to connect this computer's deck. */
     async open(address: string): Promise<OpenedRequest> {
+        // The computer's hashed machine id, so Account > Sessions shows the deck
+        // under the same device as the desktop app and the command line. A
+        // Polaris from before it existed ignores the field.
+        const device = await deviceIdentity();
         const response = await this.fetcher(`${address}/api/deck/authorize`, {
             method: "POST",
             headers: this.#headers(),
             body: JSON.stringify({
                 deviceName: os.hostname().slice(0, 80) || "Stream Deck",
-                clientVersion: this.version
+                clientVersion: this.version,
+                ...(device.id
+                ? { device: { id: device.id, ...(device.osVersion ? { osVersion: device.osVersion } : {}) } }
+                : {})
             })
         });
         return this.#json<OpenedRequest>(response);
@@ -345,7 +358,7 @@ export class PolarisClient {
         return (await this.listing(credentials)).actions;
     }
 
-    /** The catalogue, and the newest releases Polaris knows of. */
+    /** The catalog, and the newest releases Polaris knows of. */
     async listing(credentials: Credentials): Promise<DeckListing> {
         const response = await this.#send(credentials, `/api/deck/actions`, {
             headers: this.#headers(credentials.token)

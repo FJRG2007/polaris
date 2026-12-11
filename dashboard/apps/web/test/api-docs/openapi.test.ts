@@ -12,7 +12,9 @@ import {
 
 const APP = join(__dirname, "../../src/app");
 /** What a route file does to accept a key: authenticate one itself, or go through a wrapper that does. */
-const KEYED = /requireApiKey\(|authenticateApiKey\(|deployRoute\(|variableRoutes\(|importRoute\(/;
+// The compatible Polar routes hand the request to `lib/polar/compat`, whose
+// every handler starts with `compatCaller` (an API key with polar.use).
+const KEYED = /requireApiKey\(|authenticateApiKey\(|deployRoute\(|variableRoutes\(|importRoute\(|sessionApiRoute\(|@\/lib\/polar\/compat\/|@\/lib\/alerts\/http/;
 
 function routeFiles(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
@@ -24,6 +26,23 @@ function routeFiles(dir: string): string[] {
 
 describe("the API reference", () => {
     const doc = buildOpenApi("https://polaris.example.test");
+
+    it("gives every operation a summary of its own", () => {
+        const seen = new Map<string, string>();
+        const duplicates: string[] = [];
+        const paths = doc.paths as Record<string, Record<string, { summary?: string }>>;
+        for (const [path, item] of Object.entries(paths)) {
+            for (const [method, op] of Object.entries(item)) {
+                const summary = (op.summary ?? "").trim().toLowerCase();
+                const call = `${method.toUpperCase()} ${path}`;
+                expect(summary, call).not.toBe("");
+                const first = seen.get(summary);
+                if (first) duplicates.push(`"${op.summary}": ${first} and ${call}`);
+                else seen.set(summary, call);
+            }
+        }
+        expect(duplicates).toEqual([]);
+    });
 
     it("documents only routes that accept an API key, with the method the file exports", () => {
         for (const route of DOCUMENTED_ROUTES) {
@@ -66,7 +85,7 @@ describe("the API reference", () => {
             const declared = op.parameters.filter((p) => p.in === "path").map((p) => p.name);
             expect(declared).toEqual(pathParams(route.path));
             expect(Object.keys(op.responses)).toContain("401");
-            expect(op.security).toEqual([{ apiKey: [] }]);
+            expect(op.security).toEqual([route.topicSecret ? { topicSecret: [] } : { apiKey: [] }]);
         }
     });
 

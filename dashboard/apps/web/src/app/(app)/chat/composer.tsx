@@ -9,7 +9,7 @@
  * breaks the line - the shape people already have in their fingers.
  *
  * Editing reuses this rather than growing a second editor inside the message
- * row. One composer means one set of keys, one set of mention behaviour and one
+ * row. One composer means one set of keys, one set of mention behavior and one
  * place a bug can be; an inline editor means two of each.
  *
  * Typing is announced on an interval rather than per keystroke. The indicator is
@@ -24,13 +24,26 @@
 import * as core from "@polaris/core";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { EmojiPicker, type PickerCustomEmoji } from "./emoji-picker";
+import { AiRewriting } from "@/components/polar/ai-rewriting";
+import { FillInBar } from "@/components/polar/fill-in-bar";
+import { ImproveButton } from "@/components/polar/improve-button";
+import { usePolarAllowed } from "@/components/polar/polar-allowed";
 import type { CustomEmojiEntry } from "@/components/rich-text/custom-emoji";
 import { asFiles, type KeptPick } from "@/components/file-picker/as-files";
 import type { PickedFile } from "@/components/file-picker/picked-file";
 import { FilePickerDialog } from "@/components/file-picker/file-picker-dialog";
 import { ClipDialog } from "./clip-dialog";
 import { MicSlot } from "./mic-slot";
-import { MicSettings } from "./mic-settings";
+import { VoiceMicButton } from "./voice-mic-button";
+import { MediaEditor, isEditorMedia } from "./media-editor";
+import { planMediaSend, type EditedMedia } from "./media-edit";
+import { useKeyboardDictates, usePhone } from "@/components/use-phone";
+import { AttachSheet } from "./attach-sheet";
+import { LocalFileViewer, pendingViewableAs } from "./attachment-viewer";
+import { FileDropOverlay, useFileDrop } from "@/components/file-drop";
+import { ClientMessages } from "@/components/i18n/client-namespaces";
+import { watchKeyboard } from "@/lib/chat/keyboard-height";
+import { asksAnApp } from "@/lib/chat/chat-command";
 import { speechRecognizer, useDictation, usePrivateDictation } from "./use-dictation";
 import { VideoPreview } from "@/components/video-preview";
 import { ImageViewer } from "@/components/image-viewer";
@@ -38,7 +51,7 @@ import * as tile from "@/components/attachment-tile";
 import { ScheduleDialog } from "./schedule-dialog";
 import { PollDialog, type PollDraft } from "./poll-dialog";
 import { canRecordClip } from "./clip-recorder";
-import { holdReload } from "@/lib/reload-safety";
+import { holdReload, RELOAD_KEEPS_ATTRIBUTE } from "@/lib/reload-safety";
 import { isWatchableVideo, typeOfFile } from "@/lib/mime";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -55,6 +68,9 @@ import {
 import { isBlankMarkdown } from "@/components/rich-text/markdown";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { dropDraft, keepDraft, readDraft, type SavedDraft } from "./drafts";
+import { lastPickSource } from "@/lib/mobile-bridge";
+import { viewOnceable, viewOnceTextFile, type ViewOnceChoice } from "@/lib/chat/view-once-choice";
+import { useViewOnceTimerLabel, ViewOnceMenu } from "./view-once-menu";
 import {
     canRecord,
     MAX_VOICE_SECONDS,
@@ -64,32 +80,22 @@ import {
 } from "./voice-recorder";
 import {
     BarChart3,
-    Camera,
-    ChevronDown,
     CornerUpLeft,
     Eye,
     EyeOff,
-    HardDrive,
-    Image as ImageIcon,
-    Mic,
+    MapPin,
     MicOff,
     Paperclip,
+    Plus,
+    RefreshCw,
     SendHorizontal,
     Square,
+    Timer,
     Trash2,
     Video,
     X
 } from "lucide-react";
-import {
-    Button,
-    cn,
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuTrigger,
-    isDirty,
-    shortcutPressed,
-    useShortcutHint
-} from "@polaris/ui";
+import { ProductMark, Button, cn, isDirty, shortcutPressed, useShortcutHint } from "@polaris/ui";
 import {
     dictationEngine,
     privateDictation,
@@ -97,15 +103,26 @@ import {
     setPrivateDictation
 } from "./dictation-logic";
 import { SendButton } from "./send-button";
+import { measureMedia } from "./media-measure";
+import { rememberLanded } from "./local-media";
+import { outgoingFileId, outgoingRowId } from "./outgoing-message";
 import { SavedDraftsBar, useSavedDrafts } from "./saved-drafts";
+import { useSpaceModeration } from "@/lib/chat/space-moderation-client";
+import { checkMessage, type Verdict } from "@/lib/chat/space-moderation-rules";
 import {
     OutgoingList,
+    outgoingById,
+    outgoingSignals,
     patchOutgoing,
     putOutgoing,
+    setOutgoingHandlers,
     useOutgoing,
+    withoutFiles,
     type Outgoing,
+    type OutgoingItem,
     type SendOutcome,
-    type SendProgress
+    type SendProgress,
+    type SendTrack
 } from "./outgoing";
 
 /** The space's emoji where there are none, as one value rather than a fresh
@@ -132,6 +149,7 @@ export function Composer({
     disabled,
     attachable = true,
     mentionSource = null,
+    knownPeople,
     inCall = false,
     placeholder,
     editing,
@@ -143,15 +161,20 @@ export function Composer({
     onTyping,
     onSend,
     canShareFromDrive = false,
+    canViewOnce = false,
+    polarMentions,
+    appsOff,
     onSchedule,
     onPoll,
+    onLocation,
     onMedia,
     onSaved,
     onSaveEdit,
     onCancelEdit,
     emoji = null,
     divided = true,
-    translateOutgoing = null
+    translateOutgoing = null,
+    outgoingInConversation = false
 }: {
     /**
      * The conversation this box belongs to, or null where it is not one.
@@ -197,6 +220,9 @@ export function Composer({
      *  call, where half the room are guests. Left unset everywhere else, and the
      *  editor asks the usual question. */
     mentionSource?: React.ComponentProps<typeof RichTextEditor>["mentionSource"];
+    /** The people this screen already has, drawn under "@" before any search
+     *  answers - see `RichTextEditor.knownPeople`. */
+    knownPeople?: React.ComponentProps<typeof RichTextEditor>["knownPeople"];
     /**
      * Whether this box is inside a call.
      *
@@ -278,8 +304,20 @@ export function Composer({
         report?: (progress: SendProgress) => void,
         /** Set when `body` is a translation of what was typed - see
          *  `translateOutgoing`. */
-        translation?: core.ChatSentTranslation
+        translation?: core.ChatSentTranslation,
+        /** Which of `files` go to be seen once, with their timer. Only ever set
+         *  for a caller that said it can send them (`canViewOnce`). */
+        viewOnce?: readonly ViewOnceChoice[],
+        /** Each file followed and stoppable on its own - see `SendTrack`. A
+         *  caller that ignores it sends the way it always did. */
+        track?: SendTrack
     ) => void | Promise<SendOutcome>;
+    /**
+     * Whether the messages on their way are drawn in the conversation, as
+     * bubbles with a ring on each picture (`OutgoingFileState`, on the message row itself), rather than as
+     * lines under this box. The conversation says so; a task's box does not.
+     */
+    outgoingInConversation?: boolean;
     /**
      * The language what is written goes out in, or null to send it as written:
      * this reader's live translation of the conversation, handed in by the
@@ -310,6 +348,8 @@ export function Composer({
      * the only place the person can read it.
      */
     onPoll?: (draft: PollDraft) => Promise<{ error?: string }>;
+    /** Opens the location sheet. Absent where a location has nowhere to go. */
+    onLocation?: () => void;
     /**
      * Whether this caller can send a file that stays where it is.
      *
@@ -321,6 +361,15 @@ export function Composer({
      * because silently dropping the file would be worse than copying it.
      */
     canShareFromDrive?: boolean;
+    /** Whether a photo or video here may be sent to be seen once, on a phone. */
+    canViewOnce?: boolean;
+    /** Offer `@polar` where there is no conversation to mention people of - a
+     *  task's thread, where Polar answers as a comment. False hides it. */
+    polarMentions?: boolean;
+    /** Why Polar and app commands are off in this conversation (sealed, or
+     *  advanced chat privacy), shown when a message asks them anyway - the
+     *  same rule the server refuses by (`lib/chat/apps-off.ts`). */
+    appsOff?: string;
     /** A GIF or sticker chosen from the picker. Its own path rather than a
      *  staged file: it is already somewhere, and it is the whole message. */
     onMedia?: (address: string) => void | Promise<void>;
@@ -350,6 +399,11 @@ export function Composer({
     const t = useTranslations("chat");
     const tFiles = useTranslations("components");
     const [body, setBody] = useState("");
+    // "Improve" on the message: whether Polar is this account's, whether it is
+    // rewriting the box now, and the field to fill last picked.
+    const canImprove = usePolarAllowed();
+    const [rewriting, setRewriting] = useState(false);
+    const [reveal, setReveal] = useState<{ token: number; label: string } | null>(null);
     /** What is in the box now, for a send that resolves after an await: the
      *  words typed while it waited are the ones that go. */
     const latestBody = useRef(body);
@@ -372,7 +426,20 @@ export function Composer({
      *  one over both lists: the two are held apart, and an index into a list
      *  that does not hold it is how a mark lands on the wrong file. */
     const [coveredKept, setCoveredKept] = useState<ReadonlySet<number>>(() => new Set());
+    /** Which staged files go to be seen once, by index, with their timer (null
+     *  is until closed). Beside the list for the same reason as `covered`. */
+    const [once, setOnce] = useState<ReadonlyMap<number, number | null>>(() => new Map());
+    /** Where the phone app said each picked file came from. */
+    const pickedFrom = useRef(new WeakMap<File, "camera" | "gallery">());
     const [refused, setRefused] = useState("");
+    // The space's moderation rules (docs/chat-e2ee-moderation.md), checked here
+    // before anything leaves, since the server cannot read a sealed message. A
+    // rule that warns or reports holds the message until the writer chooses.
+    const moderation = useSpaceModeration();
+    const [moderationHold, setModerationHold] = useState<{ text: string; verdict: Verdict } | null>(
+        null
+    );
+    const moderationAccepted = useRef<string | null>(null);
     /** What the editor draws and offers for `:`, kept to one object per list so
      *  the editor is not told the list changed on every keystroke. */
     const customEntries = emoji?.custom?.entries ?? NO_CUSTOM_EMOJI;
@@ -389,6 +456,10 @@ export function Composer({
     const scope = draftKey ?? (channelId ? `channel:${channelId}` : ownScope.current);
     const outgoing = useOutgoing(scope);
     const [picking, setPicking] = useState(false);
+    /** The staged file the picker is choosing a replacement for. */
+    const [replacing, setReplacing] = useState<number | null>(null);
+    /** Photos and videos open in the editor, waiting for its Send. */
+    const [inEditor, setInEditor] = useState<readonly File[]>([]);
     /** Whether the "when" dialog is open, and what the server said about the
      *  last moment offered to it. */
     const [scheduling, setScheduling] = useState(false);
@@ -404,18 +475,24 @@ export function Composer({
     // Gone rather than disabled either way - a permanently dead button is a
     // promise the room cannot keep.
     const mayAttach = attachable && rules.maxAttachments > 0;
-    const [dragging, setDragging] = useState(false);
-    const gallery = useRef<HTMLInputElement>(null);
-    const camera = useRef<HTMLInputElement>(null);
     // Whether this is something held in a hand, which is the only place a camera
     // button belongs: `capture` on a laptop opens the same file dialog as every
     // other picker, so the button would be a second paperclip wearing a camera.
     const [handheld, setHandheld] = useState(false);
+    // On a phone the ways to add something sit behind one "+", in a sheet.
+    const phone = usePhone();
+    // The keyboard's height, remembered so the "+" panel opens at it.
+    useEffect(() => (phone ? watchKeyboard() : undefined), [phone]);
+    const [attaching, setAttaching] = useState(false);
+    // A phone's keyboard has a microphone key of its own, so the box offers no
+    // second one for dictating (`useKeyboardDictates`); the voice message stays.
+    const keyboardDictates = useKeyboardDictates();
     useEffect(() => {
         setHandheld(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
     }, []);
-    // Bumped to rebuild the editor, which is how it is cleared: the editor owns
-    // its document, and setting the value prop back to "" does not empty it.
+    // Bumped to have the editor start over from the body, which is how it is
+    // cleared: the editor owns its document, and setting the value prop back to
+    // "" does not empty it while it has the caret.
     const [generation, setGeneration] = useState(0);
     const lastAnnounced = useRef(0);
 
@@ -479,7 +556,6 @@ export function Composer({
         if (!kept) return;
         setBody(kept);
         emptyTheBox();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- the key, and only on the key
     }, [draftKey]);
 
     /**
@@ -511,7 +587,6 @@ export function Composer({
     useEffect(() => {
         setBody(editing?.body ?? (draftKey ? readDraft(draftKey) : ""));
         emptyTheBox();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately the id
     }, [editingId]);
 
     /**
@@ -548,12 +623,11 @@ export function Composer({
     /**
      * Empty the box, and forget what was last put into it.
      *
-     * The editor owns its document, so clearing it is a rebuild - `generation`
-     * is its key. What was handed in has to go in the same breath: the rebuilt
-     * editor is a new instance, its insert effect runs again on mount, and with
-     * a token still sitting there it put the emoji straight back into the box
-     * that had just been emptied. Which is exactly "I pick an emoji, I send it,
-     * and it is still in the input".
+     * The editor owns its document, so clearing it is asking it to start over
+     * from the body - `generation` is its `resetAt`. In place, never a rebuild:
+     * a rebuilt editor dropped what was typed while it mounted (BUG-0166).
+     * What was handed in goes in the same breath, so an emoji picked before
+     * sending is never put back into the box that has just been emptied.
      */
     const emptyTheBox = useCallback(() => {
         setHanded(null);
@@ -671,8 +745,10 @@ export function Composer({
     // than of the stored source. Spaces and line breaks alone are not a message,
     // and they do not always serialize to an empty string.
     const blank = useMemo(() => isBlankMarkdown(body), [body]);
+    const voiceFirst = mayAttach && recordable && !inCall && blank && files.length === 0;
 
-    const staged = files.length > 0 || kept.length > 0 || scheduleBusy || pollBusy;
+    const staged =
+        files.length > 0 || kept.length > 0 || inEditor.length > 0 || scheduleBusy || pollBusy;
     useEffect(() => (staged ? holdReload() : undefined), [staged]);
 
     /**
@@ -680,9 +756,11 @@ export function Composer({
      *
      * Not staged like a picked file: somebody who has just said the thing has
      * already decided to send it, and a recording sitting in a tray waiting for
-     * a second press is the shape everybody gets wrong. Cancelling is the other
+     * a second press is the shape everybody gets wrong. Canceling is the other
      * button, and it is next to it while the recording runs.
      */
+    /** The recording being made goes to be heard once. */
+    const [voiceOnce, setVoiceOnce] = useState(false);
     const voice = useVoiceRecording((file, sound) => {
         if (disabled) return;
         if (file.size > maxBytes) {
@@ -697,6 +775,8 @@ export function Composer({
             return;
         }
         setRefused("");
+        const heardOnce = canViewOnce && voiceOnce;
+        setVoiceOnce(false);
         void deliver({
             id: newOutgoingId(),
             scope,
@@ -704,9 +784,13 @@ export function Composer({
             files: [file],
             kept: [],
             sounds: [sound],
-            hidden: []
+            hidden: [],
+            ...(heardOnce ? { viewOnce: [{ index: 0, seconds: null, captured: null }] } : {})
         });
     });
+    useEffect(() => {
+        if (!voice.recording) setVoiceOnce(false);
+    }, [voice.recording]);
 
     /**
      * Send a message that carries files, and keep it on screen until it lands.
@@ -719,7 +803,72 @@ export function Composer({
     const deliver = async (one: Omit<Outgoing, "phase" | "error" | "progress">): Promise<void> => {
         const settle = (change: (was: Outgoing) => Outgoing | null) =>
             patchOutgoing(one.id, change);
-        if (!putOutgoing({ ...one, phase: "sending" })) return;
+        // What an earlier try already put on the server is not sent again: a
+        // retry after one picture of an album failed sends that picture alone.
+        const staged = one.staged ?? one.files.map(() => null);
+        const items: OutgoingItem[] = one.files.map((_, at) =>
+            staged[at] ? { phase: "sent", fraction: 1 } : { phase: "waiting", fraction: 0 }
+        );
+        // Drawn in the conversation, it is drawn at the size it lands at - see
+        // `outgoingMessage` - so each picture and video is measured first. A
+        // moment at most: one that takes longer is drawn as it is and given
+        // its size when the measure comes.
+        const measuring =
+            outgoingInConversation && !one.shapes
+                ? Promise.all(one.files.map((file) => measureMedia(file).catch(() => null)))
+                : null;
+        const shapes =
+            one.shapes ??
+            (measuring
+                ? await Promise.race([
+                      measuring,
+                      new Promise<undefined>((resolve) => setTimeout(resolve, MEASURE_PATIENCE_MS))
+                  ])
+                : undefined);
+        const at = one.at ?? new Date().toISOString();
+        if (!putOutgoing({ ...one, phase: "sending", error: undefined, items, staged, at, shapes }))
+            return;
+        if (!shapes && measuring) {
+            void measuring.then((found) => settle((was) => ({ ...was, shapes: found })));
+        }
+        setOutgoingHandlers(one.id, {
+            retry: () => {
+                const now = outgoingById(one.id);
+                if (now) void deliver(now);
+            },
+            remove: () => {
+                const now = outgoingById(one.id);
+                if (now) abandon(now);
+            }
+        });
+        const track: SendTrack = {
+            staged,
+            signal: outgoingSignals(one.id, one.files.length),
+            onFile: (index, item) =>
+                settle((was) => ({
+                    ...was,
+                    items: (was.items ?? []).map((entry, at) => (at === index ? item : entry))
+                })),
+            onStaged: (index, id) =>
+                settle((was) => ({
+                    ...was,
+                    staged: (was.staged ?? []).map((entry, at) => (at === index ? id : entry))
+                })),
+            onPosted: (messageId) => {
+                const now = outgoingById(one.id);
+                if (!now) return;
+                const row = outgoingRowId(one.id);
+                rememberLanded(messageId, {
+                    key: row,
+                    files: now.files.flatMap((file, index) =>
+                        now.items?.[index]?.phase === "cancelled"
+                            ? []
+                            : [{ file, key: outgoingFileId(row, index) }]
+                    )
+                });
+                settle((was) => ({ ...was, posted: messageId }));
+            }
+        };
         let outcome: SendOutcome;
         try {
             outcome = await onSend(
@@ -730,14 +879,44 @@ export function Composer({
                 one.kept,
                 (progress) =>
                     settle((was) => (was.phase === "sending" ? { ...was, progress } : was)),
-                one.translation
+                one.translation,
+                one.viewOnce,
+                track
             );
         } catch {
             outcome = { error: t("composer.outgoing.notSent") };
         }
-        const error = outcome && typeof outcome === "object" ? outcome.error : undefined;
-        if (error) settle((was) => ({ ...was, phase: "failed", error, progress: undefined }));
-        else settle(() => null);
+        const answer = outcome && typeof outcome === "object" ? outcome : undefined;
+        if (answer?.cancelled) {
+            // Every file was taken out of it: the words go back in the box.
+            const now = outgoingById(one.id);
+            if (now) abandon(now);
+            return;
+        }
+        if (answer?.error) {
+            const error = answer.error;
+            settle((was) => {
+                // The files the sender stopped are out of the message for good.
+                const stopped = new Set(
+                    (was.items ?? []).flatMap((item, at) =>
+                        item.phase === "cancelled" ? [at] : []
+                    )
+                );
+                const kept = withoutFiles(was, stopped);
+                return {
+                    ...kept,
+                    phase: "failed",
+                    error,
+                    progress: undefined,
+                    staged: answer.keepStaged ? kept.staged : undefined,
+                    items: (kept.items ?? []).map((item, at) =>
+                        answer.keepStaged && kept.staged?.[at]
+                            ? item
+                            : { phase: "failed" as const, fraction: 0 }
+                    )
+                };
+            });
+        } else settle(() => null);
     };
 
     /**
@@ -749,6 +928,16 @@ export function Composer({
      */
     const abandon = (one: Outgoing) => {
         patchOutgoing(one.id, () => null);
+        // What already went up for it is taken off the storage now rather than
+        // waiting for the sweep.
+        if (channelId) {
+            for (const id of one.staged ?? []) {
+                if (!id) continue;
+                void fetch(`/api/chat/channels/${channelId}/uploads?id=${encodeURIComponent(id)}`, {
+                    method: "DELETE"
+                }).catch(() => undefined);
+            }
+        }
         if (one.body && isBlankMarkdown(body)) {
             setBody(one.body);
             emptyTheBox();
@@ -764,16 +953,37 @@ export function Composer({
      * what they wrote. `choice` is that choice; Enter on a translation that
      * is already shown is the same as pressing its button.
      */
-    const submit = async (value: string, choice?: "translated" | "original") => {
+    const submit = async (value: string, choice?: "translated" | "original", seenOnce = false) => {
         const text = isBlankMarkdown(value) ? "" : value.trim();
         // A message that is only a file is a message. Making somebody type
         // "here" before they can send a screenshot is a tax on the common case.
         if (disabled || tooLong || (!text && files.length === 0 && kept.length === 0)) return;
         // An edit that puts back the words already there changes nothing.
         if (editing && !isDirty(editing.body, text)) return onCancelEdit?.();
+        if (appsOff && asksAnApp(text)) {
+            setRefused(appsOff);
+            return;
+        }
+        const verdict = checkMessage(moderation, {
+            text,
+            fileNames: [...files.map((file) => file.name), ...kept.map((pick) => pick.name)]
+        });
+        if (verdict?.action === "block") {
+            setModerationHold(null);
+            setRefused(t("spaceModeration.blocked", { rule: verdict.rule.name }));
+            return;
+        }
+        if (verdict && verdict.action !== "blur" && moderationAccepted.current !== text) {
+            setModerationHold({ text, verdict });
+            return;
+        }
+        moderationAccepted.current = null;
+        setModerationHold(null);
         let translation: core.ChatSentTranslation | undefined;
         let words = text;
-        if (outgoingTo && translator && text && choice !== "original") {
+        // Seen once goes as written: a translation shown first would be a second
+        // press that sends it the ordinary way.
+        if (outgoingTo && translator && text && choice !== "original" && !seenOnce) {
             const shown =
                 preview !== null && preview.source === text && preview.to === outgoingTo
                     ? preview
@@ -814,6 +1024,17 @@ export function Composer({
                 return;
             }
         }
+        // Sent to be seen once: the words travel as a small text file, so the
+        // message itself carries none and every preview, notice and quote of
+        // it has nothing to show. Only a message that is words alone.
+        const onceText =
+            seenOnce && canViewOnce && !editing && files.length === 0 && kept.length === 0
+                ? viewOnceTextFile(words)
+                : null;
+        if (seenOnce && !onceText) {
+            setRefused(t("viewOnce.textTooLong"));
+            return;
+        }
         setPreview(null);
         // Sending is the end of what was being said, and words still on their
         // way would land in the box it just emptied.
@@ -825,17 +1046,36 @@ export function Composer({
         const hidden = [...covered, ...[...coveredKept].map((at) => sending.length + at)].sort(
             (one, other) => one - other
         );
+        const viewOnce = [...once]
+            .filter(([at]) => sending[at] !== undefined)
+            .map(([index, seconds]) => ({
+                index,
+                seconds,
+                captured: pickedFrom.current.get(sending[index]!) ?? null
+            }));
         setBody("");
         setFiles([]);
         setKept([]);
         setCovered(new Set());
         setCoveredKept(new Set());
+        setOnce(new Map());
         setRefused("");
         emptyTheBox();
         // It is somewhere that is not a browser now.
         if (draftKey && !editing) dropDraft(draftKey);
         if (editing && onSaveEdit) await onSaveEdit(editing.id, text);
-        else if (sending.length > 0 || staying.length > 0) {
+        else if (onceText) {
+            // Open until it is closed: a timer would take the words away mid-sentence.
+            await deliver({
+                id: newOutgoingId(),
+                scope,
+                body: "",
+                files: [onceText],
+                kept: [],
+                hidden: [],
+                viewOnce: [{ index: 0, seconds: null, captured: null }]
+            });
+        } else if (sending.length > 0 || staying.length > 0) {
             await deliver({
                 id: newOutgoingId(),
                 scope,
@@ -843,7 +1083,8 @@ export function Composer({
                 files: sending,
                 kept: staying,
                 hidden,
-                translation
+                translation,
+                ...(viewOnce.length > 0 ? { viewOnce } : {})
             });
         } else await onSend(words, sending, undefined, hidden, staying, undefined, translation);
     };
@@ -859,6 +1100,22 @@ export function Composer({
         if (!onSchedule || disabled || tooLong) return;
         const text = isBlankMarkdown(body) ? "" : body.trim();
         if (!text && files.length === 0) return;
+        // A scheduled message is copied when it goes, and a view-once file is
+        // not one to keep a copy of: said, rather than sent without it.
+        if (once.size > 0) {
+            setScheduleError(t("viewOnce.notScheduled"));
+            return;
+        }
+        // Scheduled is sent later by the server on this writer's behalf, so a rule
+        // that would stop it now stops it here; one that only warns is not asked.
+        const verdict = checkMessage(moderation, {
+            text,
+            fileNames: files.map((file) => file.name)
+        });
+        if (verdict?.action === "block") {
+            setScheduleError(t("spaceModeration.blocked", { rule: verdict.rule.name }));
+            return;
+        }
         setScheduleBusy(true);
         setScheduleError("");
         const result = await onSchedule(sendAt, text, files);
@@ -960,7 +1217,7 @@ export function Composer({
             keepDrive: canShareFromDrive
         });
         if (failed.length > 0) setRefused(failed[0] ?? "");
-        if (got.length > 0) stage(got);
+        if (got.length > 0) pickMedia(got);
         if (staying.length > 0) keep(staying);
     };
 
@@ -991,15 +1248,126 @@ export function Composer({
     };
 
     const stage = (picked: ArrayLike<File> | null): number => {
-        if (!picked || picked.length === 0) return 0;
+        const accepted = admit(picked, rules.maxAttachments - files.length - kept.length);
+        if (accepted.length > 0) setFiles((current) => [...current, ...accepted]);
+        return accepted.length;
+    };
+
+    const { over: dropping, dropProps } = useFileDrop({
+        onFiles: (dropped) => void stage(dropped),
+        // Not off where files are not allowed: the drop still lands here, so
+        // the composer can say why it took nothing.
+        disabled
+    });
+
+    /** Swap one staged file for another, in its place and keeping its marks. */
+    const restage = (index: number, replacement: File): void => {
+        const [accepted] = admit([replacement], 1);
+        if (!accepted) return;
+        setFiles((current) => current.map((file, at) => (at === index ? accepted : file)));
+        if (!viewOnceable(typeOfFile(accepted.type, accepted.name))) {
+            setOnce((current) => {
+                if (!current.has(index)) return current;
+                const next = new Map(current);
+                next.delete(index);
+                return next;
+            });
+        }
+    };
+
+    /** Put the first pick in place of the staged file being replaced. */
+    const takeReplacement = async (index: number, picked: readonly PickedFile[]): Promise<void> => {
+        const { files: got, failed } = await asFiles(picked, {
+            unreachable: tFiles("files.fetchFailed")
+        });
+        if (failed.length > 0) setRefused(failed[0] ?? "");
+        const [replacement] = got;
+        if (replacement) restage(index, replacement);
+    };
+
+    /** Take one staged file off the message. */
+    const unstage = (index: number): void => {
+        if (index < 0) return;
+        setFiles((current) => current.filter((_, at) => at !== index));
+        // The marks are by position, so removing one
+        // shifts every mark after it.
+        setCovered((current) => {
+            const next = new Set<number>();
+            for (const at of current) {
+                if (at < index) next.add(at);
+                else if (at > index) next.add(at - 1);
+            }
+            return next;
+        });
+        setOnce((current) => {
+            const next = new Map<number, number | null>();
+            for (const [at, seconds] of current) {
+                if (at < index) next.set(at, seconds);
+                else if (at > index) next.set(at - 1, seconds);
+            }
+            return next;
+        });
+    };
+
+    /**
+     * Open picked photos and videos in the editor, and stage everything else.
+     * The editor's items are a message of their own, so they have the whole
+     * message's room.
+     */
+    const pickMedia = (picked: readonly File[]): void => {
+        const media = picked.filter(isEditorMedia);
+        const other = picked.filter((file) => !isEditorMedia(file));
+        if (other.length > 0) stage(other);
+        if (media.length === 0) return;
+        const accepted = admit(media, rules.maxAttachments - inEditor.length);
+        if (accepted.length > 0) setInEditor((current) => [...current, ...accepted]);
+    };
+
+    /** The editor's Send: one message, or one per captioned item. */
+    const sendEdited = (media: readonly EditedMedia[], viewOnce: boolean): void => {
+        if (disabled) return;
+        // Said in the editor, which stays open: an edited photo can come out
+        // heavier than the one picked, and the edits are not thrown away for it.
+        const tooBig = media.find((one) => one.file.size > maxBytes);
+        if (tooBig) {
+            setRefused(
+                t("composer.refused.tooBig", {
+                    name: tooBig.file.name,
+                    size: (tooBig.file.size / (1024 * 1024)).toFixed(1),
+                    limit: rules.maxAttachmentMib
+                })
+            );
+            return;
+        }
+        setInEditor([]);
+        setRefused("");
+        for (const message of planMediaSend(media, canViewOnce && viewOnce)) {
+            void deliver({
+                id: newOutgoingId(),
+                scope,
+                body: message.body,
+                files: message.files,
+                kept: [],
+                hidden: [],
+                ...(message.viewOnce.length > 0 ? { viewOnce: message.viewOnce } : {})
+            });
+        }
+    };
+
+    /**
+     * The files of a pick that fit: under the size limit and within `room`,
+     * with what did not fit said in the composer's notice.
+     */
+    const admit = (picked: ArrayLike<File> | null, space: number): File[] => {
+        if (!picked || picked.length === 0) return [];
         // Said rather than ignored: a file dropped onto a box that quietly does
         // nothing with it reads as a broken composer.
         if (!attachable) {
             setRefused(t("composer.refused.notAllowed"));
-            return 0;
+            return [];
         }
         const chosen = Array.from(picked);
-        const room = Math.max(0, rules.maxAttachments - files.length - kept.length);
+        const room = Math.max(0, space);
         const small = chosen.filter((file) => file.size <= maxBytes);
         const accepted = small.slice(0, room);
 
@@ -1028,15 +1396,11 @@ export function Composer({
             );
         }
         setRefused(notes.join(" "));
-        if (accepted.length > 0) setFiles((current) => [...current, ...accepted]);
-        return accepted.length;
-    };
-
-    /** What every picker does with what came back. Cleared afterwards so
-     *  choosing the same file twice in a row still fires a change. */
-    const picked = (event: React.ChangeEvent<HTMLInputElement>): void => {
-        stage(event.target.files);
-        event.target.value = "";
+        // Asked once per pick and forgotten by the app as it answers, so a file
+        // pasted afterwards is not taken for one from the camera.
+        const source = lastPickSource();
+        if (source) for (const file of accepted) pickedFrom.current.set(file, source);
+        return accepted;
     };
 
     const announce = () => {
@@ -1081,6 +1445,9 @@ export function Composer({
         <div
             ref={box}
             data-chat-composer=""
+            // Every keystroke is already the draft, so a reload for an update
+            // costs nothing typed here - except an edit, which has no draft.
+            {...(draftKey && !editing ? { [RELOAD_KEEPS_ATTRIBUTE]: "" } : {})}
             // The dictation key, while the focus is in this box: two boxes on
             // screen (a thread beside its channel) must not both start.
             onKeyDown={(event) => {
@@ -1088,24 +1455,16 @@ export function Composer({
                 event.preventDefault();
                 toggleDictation();
             }}
-            onDragOver={(event) => {
-                if (disabled) return;
-                event.preventDefault();
-                setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-                if (disabled) return;
-                event.preventDefault();
-                setDragging(false);
-                stage(event.dataTransfer.files);
-            }}
+            // Files only: a drag of selected text or a link goes on into the
+            // editor as it always did, and a drag that crosses the editor's own
+            // children does not flicker the overlay on and off.
+            {...dropProps}
             className={cn(
-                "shrink-0 transition-colors",
-                divided && "border-t border-border p-3",
-                dragging && "bg-primary/10"
+                "relative shrink-0 transition-colors",
+                divided && "border-t border-border p-3"
             )}
         >
+            <FileDropOverlay over={dropping} label={t("composer.dropToAttach")} />
             {!editing && (
                 <SavedDraftsBar
                     drafts={aside.drafts}
@@ -1117,12 +1476,18 @@ export function Composer({
             {replyingTo && !editing && (
                 <div className="mb-2 flex items-center gap-2 rounded-md bg-muted px-2 py-1 text-xs">
                     <CornerUpLeft className="size-3 shrink-0 text-muted-foreground" />
-                    <span className="shrink-0 text-muted-foreground">
+                    <span
+                        className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground"
+                        title={t("composer.replyingTo")}
+                    >
                         {t("composer.replyingTo")}
                     </span>
-                    <span className="shrink-0 font-medium">
-                        {replyingTo.authorName ?? t("composer.somebodyWhoHasLeft")}
-                    </span>
+                    {/* A line Polaris wrote has nobody behind it to name. */}
+                    {replyingTo.kind !== "system" && (
+                        <span className="shrink-0 font-medium">
+                            {replyingTo.authorName ?? t("composer.somebodyWhoHasLeft")}
+                        </span>
+                    )}
                     {replyingFrom && (
                         <span className="shrink-0 text-muted-foreground">
                             in {replyingFrom.channel ? `#${replyingFrom.name}` : replyingFrom.name}
@@ -1172,6 +1537,40 @@ export function Composer({
                 </p>
             )}
 
+            {moderationHold &&
+            moderationHold.text === (isBlankMarkdown(body) ? "" : body.trim()) ? (
+                <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="min-w-0 flex-[1_1_16rem] text-warning">
+                        {t(
+                            moderationHold.verdict.action === "report"
+                                ? "spaceModeration.reportWarn"
+                                : "spaceModeration.warn",
+                            {
+                                rule: moderationHold.verdict.rule.name
+                            }
+                        )}
+                    </span>
+                    <Button
+                        className="ms-auto"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setModerationHold(null)}
+                    >
+                        {t("spaceModeration.keepEditing")}
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                            moderationAccepted.current = moderationHold.text;
+                            void submit(body);
+                        }}
+                    >
+                        {t("spaceModeration.sendAnyway")}
+                    </Button>
+                </div>
+            ) : null}
+
             {/* Shown only while it is a translation of what is in the box: a
                 word changed after Send was pressed is a different message. */}
             {outgoingTo &&
@@ -1189,11 +1588,13 @@ export function Composer({
                 outgoingTo && <OutgoingLanguageNote to={outgoingTo} />
             )}
 
-            <OutgoingList
-                outgoing={outgoing}
-                onRetry={(one) => void deliver(one)}
-                onRemove={abandon}
-            />
+            {!outgoingInConversation && (
+                <OutgoingList
+                    outgoing={outgoing}
+                    onRetry={(one) => void deliver(one)}
+                    onRemove={abandon}
+                />
+            )}
 
             {(files.length > 0 || kept.length > 0) && (
                 <ul className="mb-2 flex flex-wrap items-end gap-2">
@@ -1202,6 +1603,19 @@ export function Composer({
                             key={`${file.name}:${file.lastModified}:${index}`}
                             file={file}
                             covered={covered.has(index)}
+                            viewOnce={
+                                canViewOnce && viewOnceable(typeOfFile(file.type, file.name))
+                                    ? { seconds: once.has(index) ? once.get(index)! : undefined }
+                                    : null
+                            }
+                            onViewOnce={(seconds) =>
+                                setOnce((current) => {
+                                    const next = new Map(current);
+                                    if (seconds === undefined) next.delete(index);
+                                    else next.set(index, seconds);
+                                    return next;
+                                })
+                            }
                             onCover={() =>
                                 setCovered((current) => {
                                     const next = new Set(current);
@@ -1210,19 +1624,8 @@ export function Composer({
                                     return next;
                                 })
                             }
-                            onRemove={() => {
-                                setFiles((current) => current.filter((_, at) => at !== index));
-                                // The marks are by position, so removing one
-                                // shifts every mark after it.
-                                setCovered((current) => {
-                                    const next = new Set<number>();
-                                    for (const at of current) {
-                                        if (at < index) next.add(at);
-                                        else if (at > index) next.add(at - 1);
-                                    }
-                                    return next;
-                                });
-                            }}
+                            onRemove={() => unstage(index)}
+                            onReplace={() => setReplacing(index)}
                         />
                     ))}
                     {kept.map((one, index) => (
@@ -1298,8 +1701,33 @@ export function Composer({
                             ))}
                         </span>
                         <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-                            {spokenLength(MAX_VOICE_SECONDS - voice.seconds)} left
+                            {t("composer.timeLeft", {
+                                time: spokenLength(MAX_VOICE_SECONDS - voice.seconds)
+                            })}
                         </span>
+                        {/* Heard once, like a photo seen once: the server takes
+                            a recording the same way it takes a staged one. */}
+                        {canViewOnce && (
+                            <button
+                                type="button"
+                                aria-pressed={voiceOnce}
+                                aria-label={t("composer.voiceViewOnce")}
+                                title={
+                                    voiceOnce
+                                        ? t("composer.voiceViewOnceOn")
+                                        : t("composer.voiceViewOnce")
+                                }
+                                onClick={() => setVoiceOnce((now) => !now)}
+                                className={cn(
+                                    "flex size-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors sm:size-6 sm:text-[0.6875rem]",
+                                    voiceOnce
+                                        ? "border-primary bg-primary text-primary-foreground"
+                                        : "border-border-strong text-muted-foreground hover:text-foreground"
+                                )}
+                            >
+                                1
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={voice.cancel}
@@ -1367,23 +1795,45 @@ export function Composer({
             {/* One box: the text and the controls that act on it are the same
                 field, the way every chat client draws it. Buttons in a row
                 underneath read as a form somebody has to fill in and submit. */}
-            <div className="rounded-md border border-border bg-field transition-colors focus-within:border-border-strong">
-                <div className="px-3 pt-2">
+            <div
+                // The phone's @, #, / and : lists dock on this box.
+                data-popup-dock=""
+                className="rounded-md border border-border bg-field transition-colors focus-within:border-border-strong"
+                // The text field taken again: the keyboard comes back in the
+                // panel's place, never on top of it.
+                onFocusCapture={(event) => {
+                    if (
+                        attaching &&
+                        event.target instanceof HTMLElement &&
+                        event.target.closest("[contenteditable=true]")
+                    ) {
+                        setAttaching(false);
+                    }
+                }}
+            >
+                <AiRewriting active={rewriting} className="px-3 pt-2">
                     <RichTextEditor
-                        key={generation}
+                        resetAt={generation}
                         framed
+                        // Grows with what is written, up to a part of the screen, and
+                        // scrolls after that: a long message on a phone must not push
+                        // the conversation it answers out of sight.
+                        className="max-h-[min(16rem,40dvh)] overflow-y-auto overscroll-contain"
                         value={body}
+                        reveal={reveal}
                         insert={handed}
                         focusAt={focusAt}
-                        disabled={disabled}
+                        disabled={disabled || rewriting}
                         placeholder={placeholder}
                         // @ offers the people in this conversation. Not the ones
                         // this account shares a Tasks space with, which is what
                         // it used to offer and is a different question entirely.
                         mentionsIn={channelId}
+                        polarMentions={appsOff ? false : polarMentions}
                         roomMentions={roomMentions}
                         slashCommands={commands}
                         mentionSource={mentionSource}
+                        knownPeople={knownPeople}
                         focusWhere={focusWhere}
                         // A screenshot on the clipboard is a screenshot somebody
                         // is sending: it is staged like a picked file, with the
@@ -1411,7 +1861,7 @@ export function Composer({
                         onSubmit={(next) => void submit(next)}
                         emoji={editorEmoji}
                     />
-                    {/* What is still being guessed at, greyed until it is final
+                    {/* What is still being guessed at, grayed until it is final
                         and goes into the text at the caret. */}
                     {dictation.interim && (
                         <p
@@ -1421,15 +1871,48 @@ export function Composer({
                             {dictation.interim}
                         </p>
                     )}
-                </div>
+                </AiRewriting>
+                {canImprove ? (
+                    <div className="px-3 pt-1 empty:hidden">
+                        <FillInBar
+                            text={body}
+                            onReveal={(label) => setReveal({ token: Date.now(), label })}
+                        />
+                    </div>
+                ) : null}
 
                 <div className="flex items-center gap-0.5 px-2 pb-1.5">
+                    {!editing && phone && (mayAttach || onPoll || onLocation) && (
+                        <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                                if (attaching) {
+                                    // Back to the keyboard, the way Discord's "+" turns into one.
+                                    setAttaching(false);
+                                    setFocusWhere("keep");
+                                    setFocusAt((current) => current + 1);
+                                    return;
+                                }
+                                // The keyboard goes down and the panel takes its place.
+                                if (document.activeElement instanceof HTMLElement)
+                                    document.activeElement.blur();
+                                setAttaching(true);
+                            }}
+                            aria-expanded={attaching}
+                            aria-label={t("attachSheet.title")}
+                            title={t("attachSheet.title")}
+                            className="me-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors active:bg-muted active:text-foreground aria-expanded:text-foreground disabled:opacity-50 [-webkit-tap-highlight-color:transparent]"
+                        >
+                            <Plus className="size-5" />
+                        </button>
+                    )}
                     {!editing && (
                         <>
                             {/* Gone rather than disabled where the instance
                                 allows no files at all: a permanently dead
                                 button is a promise the room cannot keep. */}
-                            {mayAttach && (
+                            {mayAttach && !phone && (
                                 <button
                                     type="button"
                                     disabled={disabled || files.length >= rules.maxAttachments}
@@ -1441,58 +1924,13 @@ export function Composer({
                                     <Paperclip className="size-4" />
                                 </button>
                             )}
-                            {/* A picture is most of what anybody sends, and
-                                finding it through a file dialog that offers
-                                every document on the device is the long way
-                                round. Filtered to images and video, which is
-                                what a phone answers with its gallery. */}
-                            {mayAttach && (
-                                <button
-                                    type="button"
-                                    disabled={disabled || files.length >= rules.maxAttachments}
-                                    onClick={() => gallery.current?.click()}
-                                    aria-label={t("composer.sendAPhotoOrVideo")}
-                                    title={t("composer.photoOrVideo")}
-                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                                >
-                                    <ImageIcon className="size-4" />
-                                </button>
-                            )}
-                            {/* Straight to the camera, on the devices that have
-                                one worth opening. The picture is staged like any
-                                other so it can still be thought better of. */}
-                            {mayAttach && handheld && (
-                                <button
-                                    type="button"
-                                    disabled={disabled || files.length >= rules.maxAttachments}
-                                    onClick={() => camera.current?.click()}
-                                    aria-label={t("composer.takeAPhotoOrVideo")}
-                                    title={t("composer.camera")}
-                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                                >
-                                    <Camera className="size-4" />
-                                </button>
-                            )}
-                            {/* Only where a file may be sent at all, since a
-                                recording is one - and only in a browser that can
-                                record, rather than as a button that apologises
-                                when it is pressed. */}
-                            {mayAttach && recordable && !inCall && (
-                                <MicButton
-                                    disabled={disabled || files.length >= rules.maxAttachments}
-                                    onStart={() => {
-                                        dictation.stop();
-                                        voice.start();
-                                    }}
-                                />
-                            )}
                             {/* Beside the microphone, because it is the same
                                 offer one step further: some things are faster
                                 said than typed, and some are faster shown than
                                 said. Only where a file may be sent, since what
                                 it makes is one, and only in a browser that can
                                 share a screen - which is no phone. */}
-                            {mayAttach && clippable && !inCall && (
+                            {mayAttach && clippable && !inCall && !phone && (
                                 <button
                                     type="button"
                                     disabled={disabled || files.length >= rules.maxAttachments}
@@ -1509,7 +1947,7 @@ export function Composer({
                                 goes with what is in the box - so it opens a
                                 dialog and sends from there. Not drawn at all
                                 where a poll has nowhere to go. */}
-                            {onPoll && (
+                            {onPoll && !phone && (
                                 <button
                                     type="button"
                                     disabled={disabled}
@@ -1524,6 +1962,28 @@ export function Composer({
                                     <BarChart3 className="size-4" />
                                 </button>
                             )}
+                            {onLocation && !phone && (
+                                <button
+                                    type="button"
+                                    disabled={disabled}
+                                    onClick={onLocation}
+                                    aria-label={t("location.title")}
+                                    title={t("location.title")}
+                                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                                >
+                                    <MapPin className="size-4" />
+                                </button>
+                            )}
+                            {canImprove ? (
+                                <ImproveButton
+                                    purpose="text"
+                                    value={body}
+                                    onChange={write}
+                                    onBusyChange={setRewriting}
+                                    disabled={disabled}
+                                    className="text-muted-foreground"
+                                />
+                            ) : null}
                             <EmojiPicker
                                 disabled={disabled}
                                 custom={emoji?.custom ?? null}
@@ -1546,7 +2006,7 @@ export function Composer({
                         </>
                     )}
 
-                    <span className="ml-auto flex items-center gap-2">
+                    <span className="ms-auto flex items-center gap-2">
                         {typed > rules.maxMessageLength - COUNTER_WITHIN && (
                             <span
                                 className={cn(
@@ -1579,7 +2039,7 @@ export function Composer({
                                 {/* Dictation, beside Send rather than in place of
                                     anything: it types into the box, it sends
                                     nothing. */}
-                                {engine && (
+                                {engine && (!keyboardDictates || dictation.active) && (
                                     <MicSlot
                                         disabled={disabled}
                                         engine={engine}
@@ -1604,57 +2064,87 @@ export function Composer({
                                         }
                                     />
                                 )}
-                                {/* Sending later and putting it aside are behind
-                                    the chevron - see `SendButton`. */}
-                                <SendButton
-                                    disabled={disabled || tooLong || (blank && files.length === 0)}
-                                    onSend={() => void submit(body)}
-                                    onSchedule={
-                                        onSchedule
-                                            ? () => {
-                                                  setScheduleError("");
-                                                  setScheduling(true);
-                                              }
-                                            : undefined
-                                    }
-                                    onSaveDraft={draftKey ? putAside : undefined}
-                                    draftRefusal={
-                                        files.length > 0
-                                            ? "Drafts keep text only. Send or remove the files first."
-                                            : blank
-                                              ? "Write something first."
-                                              : undefined
-                                    }
-                                />
+                                {/* The microphone stands where Send does while
+                                    there is nothing to send, and Send comes back
+                                    with the first character or file - one button
+                                    that is always the next thing to do, rather
+                                    than two side by side with one of them dead.
+                                    Only where a file may be sent at all, since a
+                                    recording is one, and only in a browser that
+                                    can record. Sending later and putting it aside
+                                    are behind Send's chevron - see `SendButton` -
+                                    so neither is offered with nothing to send. */}
+                                {voiceFirst ? (
+                                    <VoiceMicButton
+                                        disabled={disabled}
+                                        recording={voice.recording}
+                                        onStart={() => {
+                                            dictation.stop();
+                                            voice.start();
+                                        }}
+                                        onStop={voice.stop}
+                                        onCancel={voice.cancel}
+                                    />
+                                ) : (
+                                    <SendButton
+                                        disabled={
+                                            disabled || tooLong || (blank && files.length === 0)
+                                        }
+                                        onSend={() => void submit(body)}
+                                        onSendOnce={
+                                            canViewOnce &&
+                                            !editing &&
+                                            files.length === 0 &&
+                                            kept.length === 0
+                                                ? () => void submit(body, undefined, true)
+                                                : undefined
+                                        }
+                                        onSchedule={
+                                            onSchedule
+                                                ? () => {
+                                                      setScheduleError("");
+                                                      setScheduling(true);
+                                                  }
+                                                : undefined
+                                        }
+                                        onSaveDraft={draftKey ? putAside : undefined}
+                                        draftRefusal={
+                                            files.length > 0
+                                                ? "Drafts keep text only. Send or remove the files first."
+                                                : blank
+                                                  ? "Write something first."
+                                                  : undefined
+                                        }
+                                    />
+                                )}
                             </>
                         )}
                     </span>
                 </div>
             </div>
 
-            {/* The phone's own gallery and camera, which only the browser's
-                chooser opens - everything else goes through the shared picker.
-                Two inputs rather than one that is reconfigured: setting
-                `accept` and `capture` on the way to a click is a change the
-                browser is not obliged to have applied by the time the dialog
-                opens, and on a phone that is the difference between the gallery
-                and the camera. */}
-            <input
-                ref={gallery}
-                type="file"
-                multiple
-                accept="image/*,video/*"
-                className="hidden"
-                onChange={picked}
-            />
-            <input
-                ref={camera}
-                type="file"
-                accept="image/*,video/*"
-                capture="environment"
-                className="hidden"
-                onChange={picked}
-            />
+            {/* In the flow under the box, where the keyboard was. */}
+            {phone && (mayAttach || onPoll || onLocation) && (
+                <AttachSheet
+                    open={attaching}
+                    onOpenChange={setAttaching}
+                    onMedia={mayAttach ? pickMedia : undefined}
+                    onAttach={mayAttach ? (picked) => void stage(picked) : undefined}
+                    onDetach={(file) => unstage(files.indexOf(file))}
+                    attached={files}
+                    onFiles={mayAttach ? () => setPicking(true) : undefined}
+                    maxBytes={maxBytes}
+                    onPoll={
+                        onPoll
+                            ? () => {
+                                  setPollError("");
+                                  setPolling(true);
+                              }
+                            : undefined
+                    }
+                    onLocation={onLocation}
+                />
+            )}
 
             {/* Mounted only while it is open, so the dialog reads the clock at
                 the moment it is asked rather than at the moment the composer was
@@ -1671,7 +2161,30 @@ export function Composer({
                     // Staged like any other file, so a clip can go with a line of
                     // text, with other files, or at nine tomorrow morning -
                     // none of which is a special case.
-                    onReady={(clip) => stage([clip])}
+                    // Its view-once timer, when one was chosen there, is the
+                    // staged file's like any other's.
+                    canViewOnce={canViewOnce}
+                    onReady={(clip, seconds) => {
+                        const at = files.length;
+                        if (stage([clip]) > 0 && seconds !== undefined) {
+                            setOnce((current) => new Map(current).set(at, seconds));
+                        }
+                    }}
+                />
+            )}
+
+            {inEditor.length > 0 && (
+                <MediaEditor
+                    files={inEditor}
+                    canViewOnce={canViewOnce}
+                    refused={refused}
+                    captured={(file) => pickedFrom.current.get(file) ?? null}
+                    onAdd={pickMedia}
+                    onRemove={(file) =>
+                        setInEditor((current) => current.filter((one) => one !== file))
+                    }
+                    onClose={() => setInEditor([])}
+                    onSend={sendEdited}
                 />
             )}
 
@@ -1683,12 +2196,26 @@ export function Composer({
                 />
             )}
 
+            {replacing !== null && (
+                <FilePickerDialog
+                    title={t("composer.replaceNamed", { name: files[replacing]?.name ?? "" })}
+                    multiple={false}
+                    onClose={() => setReplacing(null)}
+                    onPick={(picked) => {
+                        const index = replacing;
+                        setReplacing(null);
+                        void takeReplacement(index, picked);
+                    }}
+                />
+            )}
+
             {polling && onPoll && (
                 <PollDialog
                     open
                     // A call is the clock its own questions run on, so the
                     // dialog does not offer a second one.
                     timed={!inCall}
+                    anonymity={!inCall}
                     busy={pollBusy}
                     error={pollError || undefined}
                     onOpenChange={(next) => !next && setPolling(false)}
@@ -1710,69 +2237,6 @@ export function Composer({
 }
 
 /**
- * Record, and set up what records.
- *
- * The button starts the recording and the chevron beside it opens everything
- * about the microphone - which one, how much is done to what it hears, and how
- * loud it goes out. The same shape the call controls use, and for the same
- * reason: those are decided once, and they must not slow down the thing that is
- * decided every time.
- *
- * Always there, unlike before: it used to appear only where a second microphone
- * existed, which hid the noise and level settings from every laptop with one
- * built-in microphone - the machines that need them most.
- *
- * Every choice behind it is this browser's and is shared with calls and clips:
- * see `MicSettings`.
- */
-function MicButton({ disabled, onStart }: { disabled: boolean; onStart: () => void }) {
-    const t = useTranslations("chat");
-    const many = true;
-
-    return (
-        <span className="flex items-center">
-            <button
-                type="button"
-                disabled={disabled}
-                onClick={onStart}
-                aria-label={t("composer.recordAVoiceMessage")}
-                title={t("composer.recordAVoiceMessage")}
-                className={cn(
-                    "rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50",
-                    many && "rounded-r-none pr-1"
-                )}
-            >
-                <Mic className="size-4" />
-            </button>
-            {many && (
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <button
-                            type="button"
-                            disabled={disabled}
-                            aria-label={t("composer.microphoneSettings")}
-                            title={t("composer.microphoneSettings")}
-                            className="rounded rounded-l-none py-1.5 pl-0.5 pr-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                        >
-                            <ChevronDown className="size-3" />
-                        </button>
-                    </DropdownMenuTrigger>
-                    {/* Upward: the composer is at the bottom of the screen.
-                        The settings are drawn rather than listed as menu items,
-                        because one of them is a slider and a menu that closes on
-                        every press is no place for one - a plain button inside a
-                        menu surface is not an option, so nothing closes when one
-                        is pressed. */}
-                    <DropdownMenuContent align="start" side="top" className="w-72">
-                        <MicSettings className="p-1" />
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            )}
-        </span>
-    );
-}
-
-/**
  * One file waiting to be sent.
  *
  * A picture is shown as the picture. "screenshot-2026-08-17-at-13-42-08.png" is
@@ -1789,17 +2253,29 @@ function MicButton({ disabled, onStart }: { disabled: boolean; onStart: () => vo
 function StagedFile({
     file,
     covered,
+    viewOnce,
+    onViewOnce,
     onCover,
-    onRemove
+    onRemove,
+    onReplace
 }: {
     file: File;
     /** Whether this one has been marked to arrive covered. */
     covered: boolean;
+    /** Null when it cannot be sent to be seen once; otherwise its timer, with
+     *  `undefined` for not chosen and null for until closed. */
+    viewOnce: { readonly seconds: number | null | undefined } | null;
+    onViewOnce: (seconds: number | null | undefined) => void;
     onCover: () => void;
     onRemove: () => void;
+    /** Choose another file to put in this one's place. */
+    onReplace: () => void;
 }) {
     const t = useTranslations("chat");
     const [preview, setPreview] = useState<string | null>(null);
+    /** Whether a document, a sheet, a script or a recording is open in the
+     *  viewer - the same one it opens in once sent, read from this computer. */
+    const [reading, setReading] = useState(false);
     /**
      * Whether this one is open in the viewer.
      *
@@ -1838,6 +2314,17 @@ function StagedFile({
         </tile.AttachmentAction>
     );
 
+    /** Swapping a file for the right one, without losing its place or its marks. */
+    const replace = (
+        <tile.AttachmentAction
+            aria-label={t("composer.replaceNamed", { name: file.name })}
+            title={t("composer.replace")}
+            onClick={onReplace}
+        >
+            <RefreshCw className="size-3" />
+        </tile.AttachmentAction>
+    );
+
     /**
      * Send it covered.
      *
@@ -1859,16 +2346,74 @@ function StagedFile({
         </tile.AttachmentAction>
     );
 
+    // The timer each file goes with - see `ViewOnceMenu`.
+    const chosen = viewOnce?.seconds;
+    const onceOn = chosen !== undefined;
+    const timerLabel = useViewOnceTimerLabel();
+    const viewOnceControl = viewOnce && (
+        <ViewOnceMenu seconds={chosen} audio={type.startsWith("audio/")} onChange={onViewOnce}>
+            <button
+                type="button"
+                aria-pressed={onceOn}
+                aria-label={t("viewOnce.chooseNamed", { name: file.name })}
+                title={
+                    onceOn ? `${t("viewOnce.label")} - ${timerLabel(chosen)}` : t("viewOnce.label")
+                }
+                className={cn(
+                    "flex items-center gap-0.5 rounded p-0.5 transition-colors",
+                    onceOn ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                )}
+            >
+                <Timer className="size-3" />
+                {onceOn && (
+                    <span className="text-[0.625rem] leading-none">
+                        {chosen === null ? "∞" : chosen}
+                    </span>
+                )}
+            </button>
+        </ViewOnceMenu>
+    );
+
     if (!preview) {
-        return (
-            <li className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+        const readable = pendingViewableAs(file.name, type) !== null;
+        const label = (
+            <>
                 <Paperclip className="size-3 shrink-0 text-muted-foreground" />
-                <span className="max-w-[12rem] truncate" title={file.name}>
+                <span className="min-w-0 max-w-[12rem] truncate" title={file.name}>
                     {file.name}
                 </span>
-                <span className="text-muted-foreground">{readableSize(file.size)}</span>
-                {cover}
+                <span className="shrink-0 text-muted-foreground">{readableSize(file.size)}</span>
+            </>
+        );
+        return (
+            <li className="flex min-w-0 max-w-full items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
+                {readable ? (
+                    <button
+                        type="button"
+                        onClick={() => setReading(true)}
+                        aria-label={t("composer.openNamed", { name: file.name })}
+                        className="flex min-w-0 items-center gap-1 rounded hover:text-foreground hover:underline"
+                    >
+                        {label}
+                    </button>
+                ) : (
+                    label
+                )}
+                {viewOnceControl}
+                {!onceOn && cover}
+                {replace}
                 {remove}
+                {reading && (
+                    // The viewer's own words, asked for only once somebody opens
+                    // a file: most screens with a composer never draw it.
+                    <ClientMessages namespaces={["driveViewer"]} fallback={null}>
+                        <LocalFileViewer
+                            file={file}
+                            locationLabel={t("composer.notSentYet")}
+                            onClose={() => setReading(false)}
+                        />
+                    </ClientMessages>
+                )}
             </li>
         );
     }
@@ -1892,7 +2437,7 @@ function StagedFile({
                 // Shown as it will arrive. A cover that is only a checkbox is one
                 // people press and then wonder about. The blur is clipped by the
                 // frame around it, the same way the conversation clips it: left
-                // unclipped it throws the picture's colour past its own edges as
+                // unclipped it throws the picture's color past its own edges as
                 // a halo, which reads as a broken thumbnail rather than a covered
                 // one.
                 <tile.AttachmentThumbnail
@@ -1906,7 +2451,9 @@ function StagedFile({
                 />
             )}
             <tile.AttachmentCorner>
-                {cover}
+                {viewOnceControl}
+                {!onceOn && cover}
+                {replace}
                 {remove}
             </tile.AttachmentCorner>
             {/* Nothing to forward and nothing to report: it is not on a message
@@ -1946,7 +2493,7 @@ function StagedFromDrive({
     const t = useTranslations("chat");
     return (
         <li className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
-            <HardDrive className="size-3 shrink-0 text-muted-foreground" />
+            <ProductMark app="drive" size={12} />
             <span
                 className="max-w-[12rem] truncate"
                 title={t("composer.inYourDrive", { name: kept.name })}
@@ -1985,6 +2532,9 @@ function readableSize(bytes: number): string {
 let outgoingCount = 0;
 
 /** A key for one message on its way, unique within this tab. */
+/** How long a message with pictures waits to be measured before it is drawn. */
+const MEASURE_PATIENCE_MS = 400;
+
 function newOutgoingId(): string {
     outgoingCount += 1;
     return `outgoing-${Date.now().toString(36)}-${outgoingCount}`;

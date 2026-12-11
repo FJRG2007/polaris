@@ -10,6 +10,7 @@
  * at once and goes back if it is not kept.
  */
 
+import "../lib/share-subjects";
 import Link from "next/link";
 import { useCrmT } from "./i18n";
 import { useDuplicateWarning } from "./use-duplicate-warning";
@@ -27,6 +28,7 @@ import type { InputValue } from "../model/values";
 import { CellDisplay, RefChip } from "./cell-display";
 import { recordHref, recordSubjectId } from "../model/related";
 import type { RecordOpening } from "../lib/record-page";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const { ShareDialog } = hostUi.accessShareDialog;
 import { useFavorite } from "./use-favorite";
@@ -134,9 +136,9 @@ export function RecordScreen({ object, id, panel = false, onSaved }: RecordScree
         Boolean(opening.data?.favorite)
     );
 
+    const appUrl = hostUi.appUrl.useAppUrl();
     const copyLink = () => {
-        void navigator.clipboard
-            ?.writeText(new URL(recordHref(object, id), window.location.origin).toString())
+        void writeClipboardText(new URL(recordHref(object, id), appUrl).toString())
             .then(() => toast.show({ title: t("record.linkCopied") }))
             .catch(() => undefined);
     };
@@ -149,12 +151,12 @@ export function RecordScreen({ object, id, panel = false, onSaved }: RecordScree
         </>
     );
     const titleClass =
-        "mr-auto min-w-0 truncate text-[1.0625rem] font-semibold leading-tight tracking-tight";
+        "me-auto min-w-0 truncate text-[1.0625rem] font-semibold leading-tight tracking-tight";
     const header = (
-        <div className={cn("flex min-w-0 flex-wrap items-center gap-2", panel && "pr-10")}>
+        <div className={cn("flex min-w-0 flex-wrap items-center gap-2", panel && "pe-10")}>
             {panel ? null : (
                 <Button variant="ghost" size="sm" asChild>
-                    <Link href={`/crm/${object}`}>
+                    <Link data-swipe-back href={`/crm/${object}`}>
                         <ArrowLeft className="size-4" />
                         <span className="truncate" title={plural}>
                             {plural}
@@ -261,7 +263,7 @@ export function RecordScreen({ object, id, panel = false, onSaved }: RecordScree
                 className="grid min-w-0 grid-cols-1 items-center border-b border-border last:border-b-0 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)] sm:gap-3"
             >
                 <span
-                    className="truncate pl-3 pt-2 text-[0.8125rem] text-muted-foreground sm:py-2"
+                    className="truncate ps-3 pt-2 text-[0.8125rem] text-muted-foreground sm:py-2"
                     title={fieldLabel(t, object, field)}
                 >
                     {fieldLabel(t, object, field)}
@@ -328,9 +330,9 @@ export function RecordScreen({ object, id, panel = false, onSaved }: RecordScree
             {header}
             {record?.deletedAt ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-muted/60 px-3 py-2 text-[0.8125rem]">
-                    <p className="min-w-0 flex-1">{t("record.inTrash")}</p>
+                    <p className="min-w-0 flex-[1_1_16rem]">{t("record.inTrash")}</p>
                     {canRestore ? (
-                        <Button variant="outline" size="sm" onClick={restore}>
+                        <Button className="ms-auto" variant="outline" size="sm" onClick={restore}>
                             <RotateCcw className="size-4" />
                             {t("trashView.restore")}
                         </Button>

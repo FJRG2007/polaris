@@ -60,11 +60,6 @@
             "summary": "Una base de datos que Polaris ejecuta para uno de tus servicios.",
             "inSentence": "una base de datos"
         },
-        "minecraftWorld": {
-            "label": "Mundo",
-            "summary": "Un mundo de Minecraft, archivado con el guardado en pausa para no pillarlo a medio escribir.",
-            "inSentence": "un mundo de juego"
-        },
         "deployVolume": {
             "label": "Datos de servicio",
             "summary": "Un volumen en el que uno de tus servicios guarda sus datos.",
@@ -201,7 +196,9 @@
         "rotateBody": "Las copias nuevas se sellan con una clave nueva. Las ya hechas se siguen abriendo con la clave con la que se sellaron.",
         "recoveryTitle": "Clave de recuperación",
         "recoveryBody": "Abre todas las copias que selló esta clave. Guárdala en un gestor de contraseñas, no en esta máquina.",
-        "theRecoveryKey": "la clave de recuperación"
+        "theRecoveryKey": "la clave de recuperación",
+        "addButton": "Añadir clave",
+        "cancel": "Cancelar"
     },
     "activity": {
         "verbs": {
@@ -277,7 +274,6 @@
         "noRestore": "Este tipo no se puede restaurar automáticamente: descarga la copia y restáurala tú.",
         "restoreTitle": "¿Restaurar esta copia?",
         "restoreBody": "La copia de {where} se escribirá encima de lo que hay ahora.",
-        "restoreWorld": "Llega como un nivel nuevo junto al que se está jugando, así que no se pierde nada hasta que cambies a él.",
         "restoreDatabase": "Primero se hace una copia de la base de datos tal como está y se guarda en este historial; si esa copia falla, no se restaura nada.",
         "restoreReplace": "Se sustituyen los datos actuales.",
         "restore": "Restaurar",

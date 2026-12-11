@@ -21,6 +21,9 @@ import { TaskPanel } from "./task-panel";
 import { BoardView } from "./views/board";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
+import { useTaskWrites, writeTask, TASK_CREATE, TASK_MOVE, TASK_UPDATE } from "./offline-writes";
+import { withQueuedWrites } from "./offline-rows";
+import { TaskWritesContext, TaskWritesNotice } from "./task-write-mark";
 import { GanttView } from "./views/schedule";
 import { CalendarView } from "./views/calendar";
 import { keyboardIsBusy } from "@/lib/keyboard";
@@ -30,6 +33,7 @@ import { ListView, TableView } from "./views/rows";
 import { TaskCreateDialog } from "./task-create-dialog";
 import { affected, undoSteps } from "./bulk-edits";
 import { BarButton, SelectionBar } from "./selection-bar";
+import { HandSelectionDialog, useHandoffGate } from "./hand-to-agent";
 import { downloadCsv, tasksToCsv } from "./export-csv";
 import { AssigneePicker, dayZone, PriorityPicker, StatusPicker } from "./pickers";
 import type { SavedView } from "@/lib/tasks/view-service";
@@ -63,6 +67,7 @@ import { readViewPreferences, viewScopeKey, writeViewPreferences } from "./view-
 import {
     Archive,
     ArrowDownWideNarrow,
+    Bot,
     ArrowUpNarrowWide,
     CalendarDays,
     CircleDot,
@@ -183,6 +188,10 @@ export function ListScreen({
     // The create dialog, and what was already known when it was asked for.
     const [creating, setCreating] = useState<{ name: string; dueDate: string | null } | null>(null);
     const [deleting, setDeleting] = useState<readonly TaskRow[]>([]);
+    // The selection being handed to agents, held apart from the live selection
+    // so a row that scrolls away mid-dialog is still in it.
+    const [handing, setHanding] = useState<readonly TaskRow[]>([]);
+    const handoff = useHandoffGate();
     const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
     // The task a shift-click reaches back to: the last one clicked on its own.
     const [anchor, setAnchor] = useState<string | null>(null);
@@ -257,9 +266,17 @@ export function ListScreen({
         });
     }, [restored, scope, viewType, groupBy, sort, filter, showClosed, subtaskMode]);
 
+    // What this device wrote and has not sent yet - kept across a reload or a
+    // night offline - is drawn over what the server sent, and the overlay of
+    // writes in flight over that.
+    const taskWrites = useTaskWrites(() => refresh());
     const rows = useMemo(
-        () => tasks.map((task) => ({ ...task, ...pending[task.id] })),
-        [tasks, pending]
+        () =>
+            withQueuedWrites(tasks, taskWrites.entries, context, lists, listId).map((task) => ({
+                ...task,
+                ...pending[task.id]
+            })),
+        [tasks, taskWrites.entries, context, lists, listId, pending]
     );
 
     /**
@@ -408,7 +425,7 @@ export function ListScreen({
      * A change made from a row, applied here before it is sent.
      *
      * The overlay carries the resolved shape a row renders - a status id is no
-     * use to a cell that draws a colour - so the screen repaints on the click
+     * use to a cell that draws a color - so the screen repaints on the click
      * rather than on the round trip. A refused write reloads and the overlay
      * goes with it.
      */
@@ -426,12 +443,10 @@ export function ListScreen({
         const written = change.tagIds
             ? { ...change, tagIds: await settleTagIds(change.tagIds) }
             : change;
-        const result = await runAction(
-            () => actions.updateTaskAction({ taskId: task.id, ...written }),
-            setError
-        );
+        const result = await writeTask(TASK_UPDATE, { taskId: task.id, ...written }, setError);
         if (result?.error) setError(result.error);
-        refresh([task.id]);
+        // Kept on this device: the row stays as drawn, and is fetched when it is sent.
+        if (!result?.queued) refresh([task.id]);
     };
 
     const duplicateTask = async (task: TaskRow) => {
@@ -579,14 +594,9 @@ export function ListScreen({
                     }
                   : {}
         }));
-        const result = await runAction(
-            () =>
-                actions.moveTaskAction({
-                    taskId,
-                    statusId,
-                    beforeId: position.beforeId,
-                    afterId: position.afterId
-                }),
+        const result = await writeTask(
+            TASK_MOVE,
+            { taskId, statusId, beforeId: position.beforeId, afterId: position.afterId },
             setError
         );
         if (result?.error) setError(result.error);
@@ -596,9 +606,9 @@ export function ListScreen({
         // that decides the order, a promised place only survives if the screen's
         // arrangement is written down with it, and only once the move itself
         // went through.
-        else if (result && sort.field !== "manual" && position.placed) {
+        else if (result && !result.queued && sort.field !== "manual" && position.placed) {
             const dragged = rowById.get(taskId);
-            // A neighbour from another list is not a place: the two are ordered
+            // A neighbor from another list is not a place: the two are ordered
             // against their own lists, so there is no gap between them to be put
             // in. Whichever side of the drop names one has to be in the same list
             // as what was dragged.
@@ -613,7 +623,7 @@ export function ListScreen({
                 await adoptOrder(dragged, position);
             }
         }
-        refresh();
+        if (!result?.queued) refresh();
     };
 
     const quickCreate = async (groupKey: string, name: string, extra: QuickCreateExtra = {}) => {
@@ -630,24 +640,24 @@ export function ListScreen({
         }
 
         const tagIds = extra.tagIds ? await settleTagIds(extra.tagIds) : undefined;
-        const result = await runAction(
-            () =>
-                actions.createTaskAction({
-                    listId: target,
-                    name,
-                    statusId: placement.statusId,
-                    dueDate: placement.dueDate,
-                    parentId: placement.parentId,
-                    ...(extra.priority ? { priority: extra.priority } : {}),
-                    ...(extra.assigneeIds ? { assigneeIds: extra.assigneeIds } : {}),
-                    // A tag made in the composer a moment ago still carries
-                    // this browser's own id until it is settled into a real one.
-                    ...(extra.tagIds ? { tagIds: tagIds ?? [] } : {})
-                }),
+        const result = await writeTask(
+            TASK_CREATE,
+            {
+                listId: target,
+                name,
+                statusId: placement.statusId,
+                dueDate: placement.dueDate,
+                parentId: placement.parentId,
+                ...(extra.priority ? { priority: extra.priority } : {}),
+                ...(extra.assigneeIds ? { assigneeIds: extra.assigneeIds } : {}),
+                // A tag made in the composer a moment ago still carries
+                // this browser's own id until it is settled into a real one.
+                ...(extra.tagIds ? { tagIds: tagIds ?? [] } : {})
+            },
             setError
         );
         if (result?.error) setError(result.error);
-        refresh();
+        if (!result?.queued) refresh();
     };
 
     // What "New task" opens on. A screen with no list of its own still has to be
@@ -1060,382 +1070,414 @@ export function ListScreen({
         // flex-1, as on every other Tasks screen: the page lays this out in a row
         // beside the space tree, where without it the screen shrinks to its
         // content and the list stops halfway across.
-        <div className={cn("flex min-w-0 flex-1 flex-col gap-4", selected.length > 0 && "pb-16")}>
-            <header className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0">
-                    <h1
-                        title={title}
-                        className="truncate text-[1.0625rem] font-semibold tracking-tight"
-                    >
-                        {title}
-                    </h1>
-                    {subtitle && (
-                        <p title={subtitle} className="truncate text-sm text-muted-foreground">
-                            {subtitle}
-                        </p>
+        <TaskWritesContext.Provider value={taskWrites.states}>
+            <div
+                className={cn("flex min-w-0 flex-1 flex-col gap-4", selected.length > 0 && "pb-16")}
+            >
+                <header className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-0">
+                        <h1
+                            title={title}
+                            className="truncate text-[1.0625rem] font-semibold tracking-tight"
+                        >
+                            {title}
+                        </h1>
+                        {subtitle && (
+                            <p title={subtitle} className="truncate text-sm text-muted-foreground">
+                                {subtitle}
+                            </p>
+                        )}
+                    </div>
+                    <span className="flex-1" />
+                    {context.canEdit && createTarget && (
+                        <Button
+                            size="sm"
+                            title={t("toolbar.newTaskKey")}
+                            onClick={() => setCreating({ name: "", dueDate: null })}
+                        >
+                            <Plus className="size-4" /> {t("toolbar.newTask")}
+                        </Button>
                     )}
-                </div>
-                <span className="flex-1" />
-                {context.canEdit && createTarget && (
-                    <Button
-                        size="sm"
-                        title={t("toolbar.newTaskKey")}
-                        onClick={() => setCreating({ name: "", dueDate: null })}
-                    >
-                        <Plus className="size-4" /> {t("toolbar.newTask")}
-                    </Button>
-                )}
-            </header>
+                </header>
 
-            <div className="flex flex-wrap items-center gap-2">
-                {/* The design system's own segmented control, which brings the
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* The design system's own segmented control, which brings the
                     arrow keys with it. Icons alone on a phone, each still named
                     by its title for a screen reader and on hover. */}
-                <SegmentedControl
-                    size="sm"
-                    value={viewType}
-                    onValueChange={setViewType}
-                    aria-label={t("toolbar.view")}
-                    options={core.TASK_VIEW_TYPES.map((type) => {
-                        const Icon = VIEW_ICONS[type];
-                        const label = optionLabel(tt, "view", type);
-                        return {
-                            value: type,
-                            title: label,
-                            label: (
-                                <span className="inline-flex items-center gap-1.5">
-                                    <Icon className="size-3.5" />
-                                    <span className="hidden sm:inline">{label}</span>
-                                </span>
-                            )
-                        };
-                    })}
-                />
+                    <SegmentedControl
+                        size="sm"
+                        value={viewType}
+                        onValueChange={setViewType}
+                        aria-label={t("toolbar.view")}
+                        options={core.TASK_VIEW_TYPES.map((type) => {
+                            const Icon = VIEW_ICONS[type];
+                            const label = optionLabel(tt, "view", type);
+                            return {
+                                value: type,
+                                title: label,
+                                label: (
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Icon className="size-3.5" />
+                                        <span className="hidden sm:inline">{label}</span>
+                                    </span>
+                                )
+                            };
+                        })}
+                    />
 
-                {(viewType === "list" || viewType === "board") && (
+                    {(viewType === "list" || viewType === "board") && (
+                        <Select
+                            value={groupBy}
+                            onValueChange={(value) => setGroupBy(value as core.TaskGroupField)}
+                            options={core.TASK_GROUP_FIELDS.map((field) => ({
+                                value: field,
+                                label: t("toolbar.group", {
+                                    label: optionLabel(tt, "group", field)
+                                })
+                            }))}
+                            aria-label={t("toolbar.groupBy")}
+                            className="h-8 w-44 text-xs"
+                        />
+                    )}
+
+                    {(viewType === "list" || viewType === "board") && (
+                        <Select
+                            value={subtaskMode}
+                            onValueChange={(value) => {
+                                setSubtaskMode(value as core.TaskSubtaskMode);
+                                openParents.reset();
+                            }}
+                            options={core.TASK_SUBTASK_MODES.map((mode) => ({
+                                value: mode,
+                                label: t("toolbar.subtasks", { mode })
+                            }))}
+                            aria-label={t("toolbar.subtasksLabel")}
+                            className="h-8 w-48 text-xs"
+                        />
+                    )}
+
                     <Select
-                        value={groupBy}
-                        onValueChange={(value) => setGroupBy(value as core.TaskGroupField)}
-                        options={core.TASK_GROUP_FIELDS.map((field) => ({
+                        value={sort.field}
+                        onValueChange={(field) =>
+                            setSort({ ...sort, field: field as core.TaskSortField })
+                        }
+                        options={core.TASK_SORT_FIELDS.map((field) => ({
                             value: field,
-                            label: t("toolbar.group", { label: optionLabel(tt, "group", field) })
+                            label: t("toolbar.sort", { label: optionLabel(tt, "sort", field) })
                         }))}
-                        aria-label={t("toolbar.groupBy")}
+                        aria-label={t("toolbar.sortBy")}
                         className="h-8 w-44 text-xs"
                     />
-                )}
+                    {/* The direction as the arrow it is, named by what it is now. */}
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setSort({
+                                ...sort,
+                                direction: sort.direction === "asc" ? "desc" : "asc"
+                            })
+                        }
+                        aria-label={
+                            sort.direction === "asc"
+                                ? t("toolbar.ascending")
+                                : t("toolbar.descending")
+                        }
+                        title={
+                            sort.direction === "asc"
+                                ? t("toolbar.ascending")
+                                : t("toolbar.descending")
+                        }
+                        className="inline-flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors duration-fast hover:border-border-strong hover:bg-card-hover hover:text-foreground active:bg-muted"
+                    >
+                        {sort.direction === "asc" ? (
+                            <ArrowUpNarrowWide className="size-4" />
+                        ) : (
+                            <ArrowDownWideNarrow className="size-4" />
+                        )}
+                    </button>
 
-                {(viewType === "list" || viewType === "board") && (
-                    <Select
-                        value={subtaskMode}
-                        onValueChange={(value) => {
-                            setSubtaskMode(value as core.TaskSubtaskMode);
-                            openParents.reset();
-                        }}
-                        options={core.TASK_SUBTASK_MODES.map((mode) => ({
-                            value: mode,
-                            label: t("toolbar.subtasks", { mode })
-                        }))}
-                        aria-label={t("toolbar.subtasksLabel")}
-                        className="h-8 w-48 text-xs"
-                    />
-                )}
-
-                <Select
-                    value={sort.field}
-                    onValueChange={(field) =>
-                        setSort({ ...sort, field: field as core.TaskSortField })
-                    }
-                    options={core.TASK_SORT_FIELDS.map((field) => ({
-                        value: field,
-                        label: t("toolbar.sort", { label: optionLabel(tt, "sort", field) })
-                    }))}
-                    aria-label={t("toolbar.sortBy")}
-                    className="h-8 w-44 text-xs"
-                />
-                {/* The direction as the arrow it is, named by what it is now. */}
-                <button
-                    type="button"
-                    onClick={() =>
-                        setSort({ ...sort, direction: sort.direction === "asc" ? "desc" : "asc" })
-                    }
-                    aria-label={
-                        sort.direction === "asc" ? t("toolbar.ascending") : t("toolbar.descending")
-                    }
-                    title={
-                        sort.direction === "asc" ? t("toolbar.ascending") : t("toolbar.descending")
-                    }
-                    className="inline-flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors duration-fast hover:border-border-strong hover:bg-card-hover hover:text-foreground active:bg-muted"
-                >
-                    {sort.direction === "asc" ? (
-                        <ArrowUpNarrowWide className="size-4" />
-                    ) : (
-                        <ArrowDownWideNarrow className="size-4" />
-                    )}
-                </button>
-
-                {/* Not offered while grouping by status, where closed work is in
+                    {/* Not offered while grouping by status, where closed work is in
                     a column of its own and the box would change nothing. A
                     control that does nothing is read as a broken one. */}
-                {groupBy === "status" ? null : (
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-                        <Checkbox
-                            checked={showClosed}
-                            onChange={(event) => setShowClosed(event.target.checked)}
-                        />
-                        {t("toolbar.showClosed")}
-                    </label>
-                )}
-
-                <div className="relative">
-                    <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <input
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        onKeyDown={(event) => {
-                            // Escape empties the box before it does anything else,
-                            // the way every search field does.
-                            if (event.key === "Escape" && search) {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                setSearch("");
-                            }
-                        }}
-                        placeholder={t("toolbar.search")}
-                        aria-label={t("toolbar.search")}
-                        className="h-8 w-44 rounded-md border border-border bg-field pl-7 pr-7 text-xs transition-colors duration-fast hover:border-border-strong focus:border-border-strong"
-                    />
-                    {search && (
-                        <button
-                            type="button"
-                            aria-label={t("toolbar.clearSearch")}
-                            title={t("toolbar.clearSearch")}
-                            onClick={() => setSearch("")}
-                            className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground"
-                        >
-                            <X className="size-3.5" />
-                        </button>
+                    {groupBy === "status" ? null : (
+                        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+                            <Checkbox
+                                checked={showClosed}
+                                onChange={(event) => setShowClosed(event.target.checked)}
+                            />
+                            {t("toolbar.showClosed")}
+                        </label>
                     )}
+
+                    <div className="relative">
+                        <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <input
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            onKeyDown={(event) => {
+                                // Escape empties the box before it does anything else,
+                                // the way every search field does.
+                                if (event.key === "Escape" && search) {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    setSearch("");
+                                }
+                            }}
+                            placeholder={t("toolbar.search")}
+                            aria-label={t("toolbar.search")}
+                            className="h-8 w-44 rounded-md border border-border bg-field ps-7 pe-7 text-xs transition-colors duration-fast hover:border-border-strong focus:border-border-strong"
+                        />
+                        {search && (
+                            <button
+                                type="button"
+                                aria-label={t("toolbar.clearSearch")}
+                                title={t("toolbar.clearSearch")}
+                                onClick={() => setSearch("")}
+                                className="tap-target absolute end-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground"
+                            >
+                                <X className="size-3.5" />
+                            </button>
+                        )}
+                    </div>
+
+                    <FilterBar
+                        filter={filter}
+                        onChange={setFilter}
+                        context={{
+                            statuses: context.statuses,
+                            tags: context.tags,
+                            people: context.people,
+                            fields: context.fields,
+                            lists
+                        }}
+                    />
+
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                        {t("toolbar.count", { shown: topLevel.length, total: totalCount })}
+                    </span>
                 </div>
 
-                <FilterBar
-                    filter={filter}
-                    onChange={setFilter}
-                    context={{
-                        statuses: context.statuses,
-                        tags: context.tags,
-                        people: context.people,
-                        fields: context.fields,
-                        lists
+                {error && (
+                    <p
+                        role="alert"
+                        className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                    >
+                        {error}
+                    </p>
+                )}
+
+                <TaskWritesNotice entries={taskWrites.entries} />
+
+                <SelectionBar
+                    count={selected.length}
+                    total={topLevel.length}
+                    onSelectAll={() => {
+                        hold(new Set(topLevel.map((task) => task.id)));
+                        setAnchor(null);
                     }}
-                />
-
-                <span className="text-xs tabular-nums text-muted-foreground">
-                    {t("toolbar.count", { shown: topLevel.length, total: totalCount })}
-                </span>
-            </div>
-
-            {error && (
-                <p
-                    role="alert"
-                    className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                    onClear={clearSelection}
                 >
-                    {error}
-                </p>
-            )}
-
-            <SelectionBar
-                count={selected.length}
-                total={topLevel.length}
-                onSelectAll={() => {
-                    hold(new Set(topLevel.map((task) => task.id)));
-                    setAnchor(null);
-                }}
-                onClear={clearSelection}
-            >
-                {/* The same verbs the right-click menu applies, through the same
+                    {/* The same verbs the right-click menu applies, through the same
                     call: two ways in, one answer to what each one does - including
                     being absent for somebody who may read this work and not
                     change it. Selecting is still theirs: it is how a few tasks are
                     held together to be read, and taken away as a spreadsheet. */}
-                {context.canEdit && (
-                    <>
-                        <StatusPicker
-                            statuses={context.statuses}
-                            value={null}
-                            onChange={(statusId) => void applyFromBar({ statusId })}
-                            trigger={<BarButton label={t("bulk.status")} icon={<CircleDot />} />}
-                        />
-                        <PriorityPicker
-                            value={null}
-                            onChange={(priority) => void applyFromBar({ priority })}
-                            trigger={<BarButton label={t("bulk.priority")} icon={<Flag />} />}
-                        />
-                        <AssigneePicker
-                            people={context.people}
-                            selected={[]}
-                            onChange={(ids) => void applyFromBar({ addAssigneeIds: ids })}
-                            trigger={<BarButton label={t("bulk.assign")} icon={<UserPlus />} />}
-                        />
-                    </>
-                )}
-                <BarButton
-                    label={t("bulk.export")}
-                    icon={<FileSpreadsheet />}
-                    onClick={exportSelection}
-                />
-                {context.canEdit && (
-                    <>
-                        <BarButton
-                            label={t("bulk.archive")}
-                            icon={<Archive />}
-                            onClick={() => void applyFromBar({ archived: true })}
-                        />
-                        <BarButton
-                            label={t("bulk.delete")}
-                            icon={<Trash2 />}
-                            danger
-                            onClick={() => setDeleting(selected)}
-                        />
-                    </>
-                )}
-            </SelectionBar>
+                    {context.canEdit && (
+                        <>
+                            <StatusPicker
+                                statuses={context.statuses}
+                                value={null}
+                                onChange={(statusId) => void applyFromBar({ statusId })}
+                                trigger={
+                                    <BarButton label={t("bulk.status")} icon={<CircleDot />} />
+                                }
+                            />
+                            <PriorityPicker
+                                value={null}
+                                onChange={(priority) => void applyFromBar({ priority })}
+                                trigger={<BarButton label={t("bulk.priority")} icon={<Flag />} />}
+                            />
+                            <AssigneePicker
+                                people={context.people}
+                                selected={[]}
+                                onChange={(ids) => void applyFromBar({ addAssigneeIds: ids })}
+                                trigger={<BarButton label={t("bulk.assign")} icon={<UserPlus />} />}
+                            />
+                        </>
+                    )}
+                    {context.canEdit && (
+                        <span title={handoff.reason ?? undefined} className="inline-flex">
+                            <BarButton
+                                label={t("bulk.agents")}
+                                aria-description={handoff.reason ?? undefined}
+                                icon={<Bot />}
+                                disabled={!handoff.usable}
+                                onClick={() => setHanding(selected)}
+                            />
+                        </span>
+                    )}
+                    <BarButton
+                        label={t("bulk.export")}
+                        icon={<FileSpreadsheet />}
+                        onClick={exportSelection}
+                    />
+                    {context.canEdit && (
+                        <>
+                            <BarButton
+                                label={t("bulk.archive")}
+                                icon={<Archive />}
+                                onClick={() => void applyFromBar({ archived: true })}
+                            />
+                            <BarButton
+                                label={t("bulk.delete")}
+                                icon={<Trash2 />}
+                                danger
+                                onClick={() => setDeleting(selected)}
+                            />
+                        </>
+                    )}
+                </SelectionBar>
 
-            {/* Keyed by the view, so switching between them settles in rather than
+                {/* Keyed by the view, so switching between them settles in rather than
                 swapping in a single frame. */}
-            <div key={viewType} className="min-w-0 animate-in fade-in-0 duration-fast">
-                {viewType === "board" && (
-                    <BoardView {...viewProps} groups={nested.groups} subtasks={subtaskView} />
-                )}
-                {viewType === "list" && (
-                    <ListView {...viewProps} groups={nested.groups} subtasks={subtaskView} />
-                )}
-                {viewType === "table" && <TableView {...viewProps} />}
-                {viewType === "calendar" && <CalendarView {...viewProps} />}
-                {viewType === "gantt" && <GanttView {...viewProps} />}
-            </div>
+                <div key={viewType} className="min-w-0 animate-in fade-in-0 duration-fast">
+                    {viewType === "board" && (
+                        <BoardView {...viewProps} groups={nested.groups} subtasks={subtaskView} />
+                    )}
+                    {viewType === "list" && (
+                        <ListView {...viewProps} groups={nested.groups} subtasks={subtaskView} />
+                    )}
+                    {viewType === "table" && <TableView {...viewProps} />}
+                    {viewType === "calendar" && <CalendarView {...viewProps} />}
+                    {viewType === "gantt" && <GanttView {...viewProps} />}
+                </div>
 
-            {/* List and Table say so in their own rows; the board, the calendar
+                {/* List and Table say so in their own rows; the board, the calendar
                 and the timeline keep drawing their columns and days, so a
                 search nothing carries would otherwise read as an empty board. */}
-            {needle &&
-                rows.length > 0 &&
-                visible.length === 0 &&
-                viewType !== "list" &&
-                viewType !== "table" && (
+                {needle &&
+                    rows.length > 0 &&
+                    visible.length === 0 &&
+                    viewType !== "list" &&
+                    viewType !== "table" && (
+                        <EmptyState
+                            title={
+                                searchFindsAny
+                                    ? t("list.noMatch")
+                                    : t("search.noMatch", { query: needle })
+                            }
+                            description={
+                                searchFindsAny
+                                    ? t("list.noMatchDescription")
+                                    : t("search.noMatchDescription")
+                            }
+                        />
+                    )}
+
+                {rows.length === 0 && (
                     <EmptyState
-                        title={
-                            searchFindsAny
-                                ? t("list.noMatch")
-                                : t("search.noMatch", { query: needle })
-                        }
-                        description={
-                            searchFindsAny
-                                ? t("list.noMatchDescription")
-                                : t("search.noMatchDescription")
+                        title={t("empty.title")}
+                        description={t("empty.description")}
+                        // Saying "add the first task" and offering no way to add one
+                        // has told somebody they are stuck. The key is printed
+                        // beside it because it is the one people keep, and because
+                        // the line under this screen is the only other place it is
+                        // written down.
+                        action={
+                            createTarget ? (
+                                <Button
+                                    size="sm"
+                                    onClick={() => setCreating({ name: "", dueDate: null })}
+                                >
+                                    <Plus className="size-4" />
+                                    {t("empty.add")}
+                                </Button>
+                            ) : undefined
                         }
                     />
                 )}
 
-            {rows.length === 0 && (
-                <EmptyState
-                    title={t("empty.title")}
-                    description={t("empty.description")}
-                    // Saying "add the first task" and offering no way to add one
-                    // has told somebody they are stuck. The key is printed
-                    // beside it because it is the one people keep, and because
-                    // the line under this screen is the only other place it is
-                    // written down.
-                    action={
-                        createTarget ? (
-                            <Button
-                                size="sm"
-                                onClick={() => setCreating({ name: "", dueDate: null })}
-                            >
-                                <Plus className="size-4" />
-                                {t("empty.add")}
-                            </Button>
-                        ) : undefined
-                    }
+                <p className="text-[0.6875rem] text-muted-foreground">{t("hint")}</p>
+
+                {createTarget && (
+                    <TaskCreateDialog
+                        open={creating !== null}
+                        spaceId={context.spaceId}
+                        statuses={context.statuses}
+                        tags={context.tags}
+                        people={context.people}
+                        lists={lists.length > 0 ? lists : [{ id: createTarget, name: title }]}
+                        defaultListId={createTarget}
+                        defaultName={creating?.name ?? ""}
+                        defaultDueDate={creating?.dueDate ?? null}
+                        // The statuses on a screen that spans spaces are every
+                        // space's, so starting on one of them would be starting on
+                        // another space's word. Left unset, the list it goes into
+                        // decides.
+                        defaultStatusId={(listId ?? defaultListId) ? undefined : null}
+                        onClose={() => setCreating(null)}
+                        onCreated={(id) => {
+                            refresh();
+                            // Straight into the new task: whoever just described it
+                            // is the person most likely to keep working on it.
+                            setOpenTaskId(id);
+                        }}
+                    />
+                )}
+
+                <TaskPanel
+                    taskId={openTaskId}
+                    context={context}
+                    onClose={() => setOpenTaskId(null)}
+                    onChanged={refresh}
                 />
-            )}
 
-            <p className="text-[0.6875rem] text-muted-foreground">{t("hint")}</p>
+                {handing.length > 0 ? (
+                    <HandSelectionDialog tasks={handing} onClose={() => setHanding([])} />
+                ) : null}
 
-            {createTarget && (
-                <TaskCreateDialog
-                    open={creating !== null}
-                    spaceId={context.spaceId}
-                    statuses={context.statuses}
-                    tags={context.tags}
-                    people={context.people}
-                    lists={lists.length > 0 ? lists : [{ id: createTarget, name: title }]}
-                    defaultListId={createTarget}
-                    defaultName={creating?.name ?? ""}
-                    defaultDueDate={creating?.dueDate ?? null}
-                    // The statuses on a screen that spans spaces are every
-                    // space's, so starting on one of them would be starting on
-                    // another space's word. Left unset, the list it goes into
-                    // decides.
-                    defaultStatusId={(listId ?? defaultListId) ? undefined : null}
-                    onClose={() => setCreating(null)}
-                    onCreated={(id) => {
+                <ConfirmDeleteDialog
+                    open={deleting.length > 0}
+                    onOpenChange={(open) => (open ? undefined : setDeleting([]))}
+                    // One task is named; a selection is counted, since a dialog
+                    // listing forty names says less than the number does.
+                    name={
+                        deleting.length === 1
+                            ? (deleting[0]?.name ?? "")
+                            : t("bulk.tasks", { count: deleting.length })
+                    }
+                    kind={deleting.length === 1 ? "task" : "tasks"}
+                    // One row of many is asked plainly, the way every other single
+                    // delete is. A selection is not one row: it takes every subtask,
+                    // comment and hour logged against forty at once, off one click on
+                    // a screen where the click before it was a shift-click.
+                    requireTyping={deleting.length > 1}
+                    title={t("bulk.deleteTitle", { count: deleting.length })}
+                    question={t.rich("bulk.deleteQuestion", {
+                        name: deleting[0]?.name ?? "",
+                        strong: (chunks) => (
+                            <span key="name" className="font-medium text-foreground">
+                                {chunks}
+                            </span>
+                        )
+                    })}
+                    description={t("bulk.deleteDescription")}
+                    confirmLabel={t("bulk.deleteConfirm", { count: deleting.length })}
+                    onConfirm={async () => {
+                        const taskIds = deleting.map((task) => task.id);
+                        if (taskIds.length === 0) return;
+                        const result = await runAction(
+                            () => actions.deleteTasksAction({ taskIds }),
+                            setError
+                        );
+                        if (result?.error) setError(result.error);
+                        else reportShortfall(result?.count, taskIds.length, "Deleted");
+                        setDeleting([]);
+                        clearSelection();
                         refresh();
-                        // Straight into the new task: whoever just described it
-                        // is the person most likely to keep working on it.
-                        setOpenTaskId(id);
                     }}
                 />
-            )}
-
-            <TaskPanel
-                taskId={openTaskId}
-                context={context}
-                onClose={() => setOpenTaskId(null)}
-                onChanged={refresh}
-            />
-
-            <ConfirmDeleteDialog
-                open={deleting.length > 0}
-                onOpenChange={(open) => (open ? undefined : setDeleting([]))}
-                // One task is named; a selection is counted, since a dialog
-                // listing forty names says less than the number does.
-                name={
-                    deleting.length === 1
-                        ? (deleting[0]?.name ?? "")
-                        : t("bulk.tasks", { count: deleting.length })
-                }
-                kind={deleting.length === 1 ? "task" : "tasks"}
-                // One row of many is asked plainly, the way every other single
-                // delete is. A selection is not one row: it takes every subtask,
-                // comment and hour logged against forty at once, off one click on
-                // a screen where the click before it was a shift-click.
-                requireTyping={deleting.length > 1}
-                title={t("bulk.deleteTitle", { count: deleting.length })}
-                question={t.rich("bulk.deleteQuestion", {
-                    name: deleting[0]?.name ?? "",
-                    strong: (chunks) => (
-                        <span key="name" className="font-medium text-foreground">
-                            {chunks}
-                        </span>
-                    )
-                })}
-                description={t("bulk.deleteDescription")}
-                confirmLabel={t("bulk.deleteConfirm", { count: deleting.length })}
-                onConfirm={async () => {
-                    const taskIds = deleting.map((task) => task.id);
-                    if (taskIds.length === 0) return;
-                    const result = await runAction(
-                        () => actions.deleteTasksAction({ taskIds }),
-                        setError
-                    );
-                    if (result?.error) setError(result.error);
-                    else reportShortfall(result?.count, taskIds.length, "Deleted");
-                    setDeleting([]);
-                    clearSelection();
-                    refresh();
-                }}
-            />
-        </div>
+            </div>
+        </TaskWritesContext.Provider>
     );
 }

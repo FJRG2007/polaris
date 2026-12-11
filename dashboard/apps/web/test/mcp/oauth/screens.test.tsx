@@ -2,7 +2,7 @@
  * Two screens of connecting an assistant, rendered in both languages: the
  * consent card and the connected-assistants list. What is pinned is what a
  * person relies on - the return address shown beside the app's own claimed
- * name, the loopback warning, a box per scope, a mark that only a recognised
+ * name, the loopback warning, a box per scope, a mark that only a recognized
  * app gets, and a Disconnect per app. The setup guides are pinned in
  * test/mcp/connect-guides.test.tsx.
  */
@@ -97,7 +97,7 @@ describe("the consent card", () => {
         expect(html).toContain("Connect An unnamed app to Polaris");
     });
 
-    it("draws a recognised assistant's own mark instead of the generic glyph", () => {
+    it("draws a recognized assistant's own mark instead of the generic glyph", () => {
         const plain = renderToStaticMarkup(withMessages(<ConsentView {...props} />));
         const branded = renderToStaticMarkup(
             withMessages(<ConsentView {...props} app={{ ...props.app, brand: "vscode" }} />)
@@ -154,7 +154,7 @@ describe("the connected-assistants list", () => {
         expect(html).not.toContain('type="search"');
     });
 
-    it("draws an initial for an app it does not recognise", () => {
+    it("draws an initial for an app it does not recognize", () => {
         const html = renderToStaticMarkup(
             withMessages(<ConnectedApps apps={[{ ...app, name: "zed", brand: null }]} />)
         );

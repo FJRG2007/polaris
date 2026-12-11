@@ -37,7 +37,7 @@ vi.mock("@/app/(app)/account/privacy/actions", () => ({
         return {};
     }
 }));
-vi.mock("@/components/desktop-app", () => ({ useDesktopBridge: () => null }));
+vi.mock("@/components/desktop-app", () => ({ useDesktopBridge: () => null, useDesktopAppSettings: () => false, usePhoneAppSettings: () => false }));
 vi.mock("@/components/presence-store", () => ({
     usePresenceRefresh: () => () => undefined,
     usePresence: () => ({ activity: playing })
@@ -159,7 +159,7 @@ describe("Registered games", () => {
         expect(saved.mock.calls[0]?.[0].customGames).toEqual([]);
     });
 
-    it("greys every game out while sharing is off", () => {
+    it("grays every game out while sharing is off", () => {
         draw({ share: false });
         expect(screen.queryByText("No game detected")).toBeNull();
         expect(

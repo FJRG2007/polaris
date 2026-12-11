@@ -5,12 +5,13 @@
  * (`MultiSeriesChart`); anything over names - and any series that dips below
  * zero, which that chart does not draw - is drawn here with the same rules:
  * marks in a stretched box, every word in HTML around it so text never
- * distorts, the dashboard's series colours, and pointing at a column reading
+ * distorts, the dashboard's series colors, and pointing at a column reading
  * out its values above the plot instead of in a floating box something could
  * clip. The values are also there as a table only a screen reader reads,
  * since a picture carries none of them to one.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useMemo, useState } from "react";
 import { visualGrid, type ChartView } from "@/lib/polar/visuals";
 import { MultiSeriesChart, SERIES_COLORS, cn } from "@polaris/ui";
@@ -18,9 +19,9 @@ import { MultiSeriesChart, SERIES_COLORS, cn } from "@polaris/ui";
 const DAY = /^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+Z?)?$/;
 const HEIGHT = 168;
 
-function format(value: number | null, unit?: string): string {
+function format(numberLocale: string, value: number | null, unit?: string): string {
     if (value === null) return "-";
-    const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
+    const number = new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 2 }).format(value);
     return unit ? `${number} ${unit}` : number;
 }
 
@@ -49,6 +50,7 @@ export function VisualChart({ view, label }: { view: ChartView; label: string })
 
 /** The chart's values as a table, for a screen reader only. */
 function ChartValues({ view, label }: { view: ChartView; label: string }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const grid = useMemo(() => visualGrid(view), [view]);
     if (!grid) return null;
     return (
@@ -72,7 +74,7 @@ function ChartValues({ view, label }: { view: ChartView; label: string }) {
                                 </th>
                             ) : (
                                 <td key={index}>
-                                    {format(typeof cell === "number" ? cell : null)}
+                                    {format(numberLocale, typeof cell === "number" ? cell : null)}
                                 </td>
                             )
                         )}
@@ -84,6 +86,7 @@ function ChartValues({ view, label }: { view: ChartView; label: string }) {
 }
 
 function ChartPicture({ view, label }: { view: ChartView; label: string }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const times = useMemo(() => timesOf(view), [view]);
     if (times) {
         return (
@@ -91,7 +94,7 @@ function ChartPicture({ view, label }: { view: ChartView; label: string }) {
                 label={label}
                 from={times[0]!}
                 to={times.at(-1)!}
-                format={(value) => format(value, view.unit)}
+                format={(value) => format(numberLocale, value, view.unit)}
                 formatTime={(at) =>
                     new Intl.DateTimeFormat(undefined, {
                         month: "short",
@@ -111,6 +114,7 @@ function ChartPicture({ view, label }: { view: ChartView; label: string }) {
 }
 
 function CategoryChart({ view, label }: { view: ChartView; label: string }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const [hover, setHover] = useState<number | null>(null);
     const values = view.series.flatMap((line) =>
         line.values.filter((value): value is number => value !== null)
@@ -151,7 +155,7 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
                     : `${view.categories[shown]}: ${view.series
                           .map(
                               (line) =>
-                                  `${view.series.length > 1 ? `${line.label} ` : ""}${format(line.values[shown] ?? null, view.unit)}`
+                                  `${view.series.length > 1 ? `${line.label} ` : ""}${format(numberLocale, line.values[shown] ?? null, view.unit)}`
                           )
                           .join(", ")}`}
             </p>
@@ -161,8 +165,8 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
                     style={{ height: HEIGHT }}
                     aria-hidden
                 >
-                    <span>{format(top, undefined)}</span>
-                    {bottom < 0 ? <span>{format(bottom, undefined)}</span> : <span>0</span>}
+                    <span>{format(numberLocale, top, undefined)}</span>
+                    {bottom < 0 ? <span>{format(numberLocale, bottom, undefined)}</span> : <span>0</span>}
                 </div>
                 <div className="relative min-w-0 flex-1" style={{ height: HEIGHT }}>
                     <div
@@ -241,7 +245,7 @@ function CategoryChart({ view, label }: { view: ChartView; label: string }) {
             </div>
             <div className="flex min-w-0 gap-2" aria-hidden>
                 <span className="invisible shrink-0 text-[11px] tabular-nums">
-                    {format(top, undefined)}
+                    {format(numberLocale, top, undefined)}
                 </span>
                 <div className="flex min-w-0 flex-1">
                     {view.categories.map((category, index) => (

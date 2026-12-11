@@ -22,10 +22,18 @@
         "promoteCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes promover a él.",
         "promoteCannotCopyData": "No puedes gestionar las bases de datos de ese entorno, así que sus datos no se pueden reemplazar. Deja fuera los datos e inténtalo de nuevo.",
         "promoteBusy": "Ya se está promoviendo a {target}. Espera a que termine.",
-        "promoteNothingInCommon": "{target} no tiene nada en común con {source} que promover."
+        "promoteNothingInCommon": "{target} no tiene nada en común con {source} que promover.",
+        "syncFailed": "No se pudo sincronizar el entorno",
+        "syncNotAllowed": "No tienes permiso para aplicar ninguno de los cambios elegidos.",
+        "syncNothing": "No queda nada que sincronizar. Los entornos ya coinciden.",
+        "syncCannotDeploy": "No puedes desplegar en ese entorno, así que no puedes sincronizarlo."
     },
     "service": {
         "templateUnknown": "Esa plantilla no está en la lista",
+        "loginInvalid": "No se pudieron leer los ajustes de sesión. Vuelve a elegir a quién admite.",
+        "loginNotOwner": "Solo el propietario del proyecto puede exigir sesión en Polaris en un servicio.",
+        "loginOutOfReach": "Una de las cuentas que admite no es una que puedas elegir.",
+        "loginNotSaved": "El servicio se creó, pero no se guardó su inicio de sesión en Polaris. Actívalo en Seguridad y borde del servicio y despliega.",
         "nameRequired": "La aplicación necesita un nombre",
         "repoRequired": "Falta la URL del repositorio git",
         "imageRequired": "Falta la referencia de la imagen (p. ej. nginx:latest)",
@@ -54,7 +62,10 @@
         "alreadyShared": "{key} ya es una variable compartida aquí",
         "notPromotable": "Solo se comparte una variable con valor propio",
         "promoteFailed": "No se pudo compartir la variable",
-        "revealAllFailed": "No se mostraron los valores"
+        "revealAllFailed": "No se mostraron los valores",
+        "sealFailed": "No se pudo sellar la variable",
+        "generatorInvalid": "Ese generador no es válido",
+        "generatorFailed": "No se guardó el generador"
     },
     "notes": {
         "invalid": "No se puede publicar esa nota",
@@ -171,10 +182,14 @@
             "amqpDeleteFailed": "CloudAMQP no pudo borrar la instancia (HTTP {status})",
             "failed": {
                 "lost": "Polaris perdió lo que necesitaba para crear esta instancia. Créala de nuevo.",
-                "timeout": "CloudAMQP no terminó de crear esta instancia en 30 minutos.",
-                "keyRefused": "CloudAMQP rechazó la clave de API. Revísala y envía el formulario otra vez.",
-                "createRefused": "CloudAMQP no quiso crearla con ese plan y región. Revísalos y envía el formulario otra vez."
-            }
+                "timeout": "{provider} no terminó de crear esta instancia en 30 minutos.",
+                "keyRefused": "{provider} rechazó la clave. Revísala y envía de nuevo.",
+                "createRefused": "{provider} rechazó crearla así. Revisa el formulario y envíalo de nuevo."
+            },
+            "providerKeyRefused": "{provider} rechazó la clave. Revísala y envía de nuevo.",
+            "providerRefused": "{provider} dijo: {message}",
+            "providerStatus": "{provider} respondió HTTP {status}",
+            "providerUnreadable": "{provider} respondió algo que Polaris no pudo leer"
         }
     },
     "registry": {
@@ -369,5 +384,10 @@
     },
     "dependencies": {
         "loadFailed": "No se cargaron las dependencias"
+    },
+    "isolation": {
+        "nothingChosen": "Elige al menos un entorno",
+        "failed": "No se pudieron cerrar esos entornos. Inténtalo de nuevo en un momento.",
+        "alreadyDone": "Esto ya tenía respuesta, así que nada cambió. Recarga la página para ver cómo está."
     }
 }

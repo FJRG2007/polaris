@@ -9,6 +9,7 @@
  * cache while the server is asked again.
  */
 
+import "../lib/share-subjects";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ExternalLink, Eye, Pencil, Plus, Share2, Trash2 } from "lucide-react";
@@ -76,15 +77,16 @@ export function StatusPagesScreen({
 function SharedBadge() {
     const t = useStatusT();
     return (
-        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+        <span className="min-w-0 max-w-full shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground" title={t("list.sharedWithYou")}>
             {t("list.sharedWithYou")}
         </span>
     );
 }
 
-function publicUrl(slug: string): string {
-    if (typeof window === "undefined") return `${PUBLIC_BASE}/${slug}`;
-    return `${window.location.origin}${PUBLIC_BASE}/${slug}`;
+/** The address a page is shared on: the instance's public domain, never the
+ *  name this browser happened to reach Polaris on. */
+function publicUrl(appUrl: string, slug: string): string {
+    return `${appUrl}${PUBLIC_BASE}/${slug}`;
 }
 
 function PagesList({ manager }: { manager: boolean }) {
@@ -158,7 +160,9 @@ function PagesList({ manager }: { manager: boolean }) {
                             </Link>
                             {manager ? null : <SharedBadge />}
                             {page.openIncidents > 0 ? (
-                                <span className="shrink-0 rounded-full bg-danger/15 px-2 py-0.5 text-xs text-danger">
+                                <span className="min-w-0 max-w-full shrink-0 truncate rounded-full bg-danger/15 px-2 py-0.5 text-xs text-danger" title={t("list.openIncidents", {
+                                        count: page.openIncidents.toString()
+                                    })}>
                                     {t("list.openIncidents", {
                                         count: page.openIncidents.toString()
                                     })}
@@ -198,6 +202,7 @@ type Pending =
     | { kind: "maintenance"; id: string; name: string };
 
 function PageEditor({ pageId, manager }: { pageId: string; manager: boolean }) {
+    const appUrl = hostUi.appUrl.useAppUrl();
     const t = useStatusT();
     const locale = useStatusLocale();
     const toast = useToast();
@@ -306,7 +311,7 @@ function PageEditor({ pageId, manager }: { pageId: string; manager: boolean }) {
 
     const header = (
         <div className="mb-4 space-y-3">
-            <Link
+            <Link data-swipe-back
                 href="/status-pages"
                 className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             >
@@ -319,7 +324,7 @@ function PageEditor({ pageId, manager }: { pageId: string; manager: boolean }) {
                     page ? (
                         <div className="flex flex-wrap items-center gap-2">
                             {manager ? null : <SharedBadge />}
-                            <CopyButton value={publicUrl(page.slug)} />
+                            <CopyButton value={publicUrl(appUrl, page.slug)} />
                             {page.published ? (
                                 <Button variant="outline" asChild>
                                     <a

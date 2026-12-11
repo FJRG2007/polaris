@@ -8,6 +8,8 @@
  * nothing of the app reaches the database until a job does.
  */
 
+import "./share-subjects";
+import manifest from "../../package.json";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppExtension = AppHostTypes["AppExtension"];
@@ -51,5 +53,11 @@ export const statusExtension: AppExtension = {
     // after an update. Not awaited: the server is still starting.
     onBoot: () => {
         void import("./edge").then((edge) => edge.trySyncStatusEdge());
-    }
+    },
+
+    // What its public pages preview as in a chat, as its manifest words it.
+    linkPreview: manifest.polaris.linkPreview,
+
+    // Who may hand a page to somebody, who owns it and where it opens.
+    shareResolvers: async () => (await import("./share-resolvers")).statusShareResolvers
 };

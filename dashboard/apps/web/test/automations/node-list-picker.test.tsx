@@ -5,10 +5,12 @@
  * picker as the canvas, so app events and app steps are there too.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: vi.fn() }));
+vi.mock("@/app/(app)/automations/alert-actions", () => ({}));
 vi.mock("@/app/(app)/automations/actions", () => ({}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() })
@@ -18,10 +20,15 @@ import type * as core from "@polaris/core";
 import { MessagesWrapper } from "../setup/i18n";
 import type { AutomationDetail } from "@/lib/automations/service";
 import { NodeList } from "@/app/(app)/automations/[id]/automation-editor";
+import { deliverApps, deliverManifests } from "../helpers/app-manifests";
+
+// The nodes Places, CRM and Game servers run come from their manifests, as the dashboard reads them.
+beforeAll(() => deliverManifests(["places", "crm", "game-servers"]));
+afterAll(() => deliverApps([]));
 
 afterEach(cleanup);
 
-const DETAIL = { appNodes: {}, eventApps: ["game-servers"] } as unknown as AutomationDetail;
+const DETAIL = { appNodes: {}, eventApps: ["game-servers", "deploy"] } as unknown as AutomationDetail;
 
 function list(only: "triggers" | "steps") {
     const onChange = vi.fn<(steps: core.ListStep[]) => void>();
@@ -49,14 +56,14 @@ describe("the list view's add picker", () => {
         fireEvent.click(screen.getByRole("button", { name: "Add trigger" }));
         expect(screen.queryByText("Logic")).toBeNull();
         fireEvent.change(screen.getByPlaceholderText("Search nodes"), {
-            target: { value: "keeps crashing" }
+            target: { value: "deploy failed" }
         });
-        fireEvent.click(screen.getByText("Game server keeps crashing"));
+        fireEvent.click(screen.getByText("Deploy failed"));
         const [steps] = onChange.mock.calls[0]!;
         expect(steps).toHaveLength(1);
         expect(steps[0]!.node).toMatchObject({
             type: "core.onEvent",
-            config: { name: "game-server.crashed", outcomes: [] }
+            config: { name: "deploy.failed", outcomes: [] }
         });
         expect(onAdded).toHaveBeenCalledWith("core.onEvent");
     });

@@ -3,7 +3,7 @@
 /**
  * Adding people to a channel.
  *
- * The people already in it are excluded rather than shown greyed out: offering
+ * The people already in it are excluded rather than shown grayed out: offering
  * somebody who is already here, and then doing nothing when they are picked,
  * reads as a broken button rather than as a no-op.
  *
@@ -29,7 +29,9 @@ import {
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    useToast,
+    useResetOnOpen
 } from "@polaris/ui";
 import * as polls from "./chat-reads";
 
@@ -45,12 +47,17 @@ export function AddPeopleDialog({
     onAdded: () => void;
 }) {
     const t = useTranslations("chat");
+    const toast = useToast();
     const router = useRouter();
     const direct = channel.kind === "dm";
     const [already, setAlready] = useState<readonly string[]>([]);
     const [picked, setPicked] = useState<readonly PickedPerson[]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    useResetOnOpen(open, () => {
+        setPicked([]);
+        setError("");
+    });
 
     useEffect(() => {
         if (!open) return;
@@ -105,7 +112,14 @@ export function AddPeopleDialog({
             setError
         );
         setBusy(false);
-        if (result?.error) return;
+        if (!result || result.error) return;
+        // Whoever refuses group adds was asked instead, and the adder is told.
+        if (result.invited) {
+            toast.show({
+                key: `group-invited-${channel.id}`,
+                title: t("groupInvites.sent", { count: result.invited })
+            });
+        }
         setPicked([]);
         onOpenChange(false);
         onAdded();
@@ -129,6 +143,7 @@ export function AddPeopleDialog({
 
                 <ChatPeoplePicker
                     forGroup={direct || channel.kind === "group"}
+                    invitesInstead={!direct && channel.kind === "group"}
                     picked={picked}
                     onChange={setPicked}
                     exclude={already}

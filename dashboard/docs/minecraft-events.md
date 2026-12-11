@@ -97,7 +97,7 @@ the same change.
    itself cannot fail to save. Saving once writes the new `DEFAULTS_VERSION`
    down, so a backfilled kind the operator deletes afterwards stays deleted.
 3. **Pure and service code are kept apart**: `kinds/<kind>.ts` builds the
-   commands and does the maths with no I/O, so it can be asserted in
+   commands and does the math with no I/O, so it can be asserted in
    `minecraft-events-commands.test.ts`. `kinds/<kind>-service.ts` (or
    `events-service.ts`) runs them, tested in `minecraft-events-run.test.ts`
    against the fake server.
@@ -175,6 +175,7 @@ Rare catch, Bingo rush, Boss fishing) leave the world alone.
 | Impostor                                                       | day   | clear   |
 | Glass bridge                                                   | day   | clear   |
 | Tug of war                                                     | day   | clear   |
+| Knockback brawl                                                | day   | clear   |
 | TNT run, Dropper, Nether maze                                  | day   | clear   |
 | Elytra race, Downhill boat race                                | day   | clear   |
 | Acid rain                                                      | day   | -       |
@@ -852,7 +853,7 @@ left out.
   (`hs.scoresOf`: the time to hide is everybody's); finds only break a tie
   (`hs.tiebreakOf`). The chat's results and the podium are the same ranking.
 - **Impostor** (`impostor`) is a ship built in the sky, laid out the way the
-  game it is modelled on lays out its own (`DESIGN` 3, `SHIP_SINCE`,
+  game it is modeled on lays out its own (`DESIGN` 3, `SHIP_SINCE`,
   `impostor-ship.ts`): a cafeteria at the top with the emergency table, long
   corridors and halls off it, and themed rooms round it drawn by hand for what
   each is - reactor, both engines, security, medbay, electrical, admin,
@@ -961,6 +962,20 @@ left out.
   podium is the winning team by effort. Anybody out of their pen is put back
   and counts nothing that look. No PvP: the pens are more than ten blocks
   apart.
+- **Knockback brawl** (`knockback-brawl`) is everybody on one quartz octagon
+  in the sky, a gold heart in the middle and a red rim at the edge, sized for
+  who joined (`layoutFor`, up to `MOST`). Each entrant gets a marked stick
+  named "Knockback Stick" ("Palo con Empuje" in Spanish) with Knockback at the
+  event's `knockback` level (1 to 255, default 5): an SNBT name and a plain
+  enchantment map from 1.21.5, JSON and `levels` from 1.20.5, a `display` tag
+  and an `Enchantments` list before (`stickItem`). It goes out in one `give`
+  line for everybody standing who holds none, at "Go!" and every tick, so a
+  stick thrown away comes back. Regeneration outheals any blow, so only
+  falling puts a player out: under the platform or past the play area, played
+  out by `last-standing-service` like SkyWars and Pillars, with whoever hit
+  them in the last ten seconds credited a knock-off. The last one left wins;
+  at the time those still standing share the top and the knock-offs break the
+  tie. Needs PvP on.
 - **SkyWars** needs 1.17 (`catalog.stashesFirst`): its loot is fought over,
   so it must never sit beside what a player brought, and only from 1.17 is
   that put away first; an older server is refused before anything starts.
@@ -1528,9 +1543,9 @@ rather than ever failing a tick.
 
 **Impostor ghosts** (`EventGhosts.java`, in the mod and in the Paper
 plugin). A player tagged `pe_im_ghost` - dead in an impostor game - talks only
-to other ghosts: their chat is cancelled and sent to the tagged players alone
+to other ghosts: their chat is canceled and sent to the tagged players alone
 (NeoForge), or its recipients narrowed to them (Paper; a plugin that fixed the
-list gets the line cancelled instead), and `/msg`, `/tell`, `/w`, `/me`,
+list gets the line canceled instead), and `/msg`, `/tell`, `/w`, `/me`,
 `/teammsg`, `/tm` and `/say` are refused while the tag lasts. Chat moderation
 runs first. It needs no capability: the tag is the switch, and the event takes
 it off at the end. A jar older than this lets a ghost's chat through; the game
@@ -2233,7 +2248,7 @@ One entry per bug: what a player saw, why, and the rule that keeps it gone.
   server, the game answers 200 commands in 15 ms; the time went on the trip
   into the container (about 60 ms from the host, more through hostd) and on
   the event loop's tick of 2 s, one step a tick: the join closed, then a tick
-  later the start, a tick later the enrolment, the place, the site, the build,
+  later the start, a tick later the enrollment, the place, the site, the build,
   everybody brought in, the first look - 18 s from the join closing to the
   countdown for a two-player duel, 19 s for a dropper that also built its
   shaft one box a trip. The rules (`kinds/pace.ts`):

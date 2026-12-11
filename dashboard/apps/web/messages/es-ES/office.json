@@ -113,7 +113,9 @@
     "docEditor": {
         "opening": "Abriendo",
         "saving": "Guardando",
-        "thatDidNotSaveYour": "No se guardó. Tu trabajo sigue en pantalla - revisa tu conexión."
+        "thatDidNotSaveYour": "No se guardó. Tu trabajo sigue en pantalla - revisa tu conexión.",
+        "offline": "Guardado en este dispositivo. Se envía al volver Polaris.",
+        "retry": "Reintentar"
     },
     "export": {
         "thatCouldNotBeMade": "No se pudo generar. Vuelve a intentarlo en un momento.",
@@ -176,9 +178,6 @@
         "copyItNowItIs": "Cópialo ahora. No se vuelve a mostrar solo, aunque puedes pedirlo.",
         "copy": "Copiar",
         "whatItLetsThemDo": "Qué les deja hacer",
-        "askForAPassword": "Pedir contraseña",
-        "whatTheyWillHaveTo": "Lo que tendrán que escribir",
-        "stopWorkingOnOptional": "Deja de funcionar el (opcional)",
         "whatItIsForOnly": "Para qué es (solo lo ves tú)",
         "theDesignReviewWithAcme": "La revisión de diseño con Acme",
         "cancel": "Cancelar",

@@ -1,5 +1,5 @@
 /**
- * A translated picture: each line covered with the colour around it, the ink
+ * A translated picture: each line covered with the color around it, the ink
  * that reads on it, and the translation fitted to the line's box.
  */
 
@@ -37,7 +37,7 @@ function picture(
 const measure = (text: string, size: number) => Array.from(text).length * size * 0.5;
 
 describe("sampleBackground", () => {
-    it("takes the colour around the text, not the text", () => {
+    it("takes the color around the text, not the text", () => {
         const pixels = picture(100, 60, [200, 30, 40], [255, 255, 255], [20, 20, 60, 20]);
         expect(sampleBackground(pixels, [20, 20, 60, 20])).toEqual([200, 30, 40]);
     });

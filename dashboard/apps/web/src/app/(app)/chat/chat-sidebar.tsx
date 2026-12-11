@@ -15,18 +15,22 @@
  * there is no other order a list of people has.
  *
  * A conversation with something unread is bold and carries a count. That is the
- * whole treatment: no colour, no dot as well as a number, and nothing that moves.
+ * whole treatment: no color, no dot as well as a number, and nothing that moves.
  *
  * A voice room lists who is in it. A count would not answer the question anybody
  * is asking, which is not "how many" but "is anyone I want to talk to in there".
  */
 
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
+import { OpeningContext, useOpening, useRowIntent } from "./rail-intent";
+import { TypingWatch, useTypingIn, type ListTypist } from "./typing-everywhere";
 import * as actions from "./actions";
+import * as readMarks from "@/lib/chat/read-marks";
 import { useChat } from "./chat-context";
 import { Elsewhere } from "./elsewhere";
 import { usePresence } from "@/components/presence-store";
-import { presenceLine } from "@/components/activity-card";
+import { ActivityMark, presenceActivity, presenceLine } from "@/components/activity-card";
+import { useDisplayFormat } from "@/components/display-format";
 import { rememberChannel } from "./recents";
 import { Avatar } from "@/components/avatar";
 import { RelativeTime } from "@/components/relative-time";
@@ -34,6 +38,7 @@ import { channelLink, copyText } from "./links";
 import { openSearch } from "@/lib/search/open-search";
 import { useAppUrl } from "@/components/app-url";
 import { ChatAvatar } from "@/components/chat-avatar";
+import { conversationFace } from "./conversation-face";
 import { NewDirectDialog } from "./new-direct-dialog";
 import * as core from "@polaris/core";
 import { LiveBadge, VoiceStateIcons } from "./call-roster";
@@ -48,20 +53,26 @@ import { NotifyOptions } from "./notify-menu";
 import { GameLinkMark } from "./game-link-badge";
 import { blockPersonAction, unblockPersonAction } from "@/app/(app)/account/privacy/actions";
 import { MuteOptions, type MenuParts } from "./mute-menu";
+import { previewText } from "./phone-chat";
+import { useOpenedLast } from "./opened-sealed";
+import { ConversationPeek } from "./conversation-peek";
+import { TOUCH_TARGET, usePhone } from "@/components/use-phone";
 import { LeaveDialog } from "./leave-dialog";
 import { runAction } from "@/lib/run-action";
+import * as conversationList from "@/lib/chat/conversation-list";
 import { NicknameDialog } from "./nickname-dialog";
 import { useRemoveFriend } from "./remove-friend";
 import { DuplicateChannelDialog } from "./duplicate-channel-dialog";
 import { InviteDialog } from "./invite-dialog";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { drawsDetailed, listTime, useChatListView, type ChatListView } from "./list-view";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { autoDetailed, drawsDetailed, listTime, useChatListView, type ChatListView } from "./list-view";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatChannelView, ChatSpaceView } from "@/lib/chat/chat-service";
 import { reordered, useRailDrag, type Dragging, type DropTarget } from "./use-rail-drag";
 import * as move from "./channel-move";
 import { joinMenuGroups } from "./menu-groups";
 import { onShelf, type LockShelf } from "./lock-shelf";
+import { listenForReveal } from "./lock-reveal";
 import * as lockActions from "./lock-actions";
 import { LockCodeDialog, LockShelfEntries, useChatLock } from "./lock-dialogs";
 import {
@@ -88,6 +99,8 @@ import {
     Lock,
     LogOut,
     Mail,
+    Megaphone,
+    MessagesSquare,
     MessageSquarePlus,
     Music2,
     Pencil,
@@ -99,12 +112,14 @@ import {
     Settings2,
     ShieldOff,
     Smile,
-    Star,
+    Inbox,
+    Images,
     Trash2,
     UserMinus,
     UserPlus,
     Video,
     Volume2,
+    Presentation,
     X
 } from "lucide-react";
 import {
@@ -137,6 +152,12 @@ import {
     shortcutPressed
 } from "@polaris/ui";
 import { EditGroupDialog } from "./edit-group-dialog";
+
+/** Where a held conversation row's menu opens on a phone - see its use. */
+const PHONE_MENU_PLACEMENT = { side: "bottom", align: "center" } as const;
+
+/** The width of that menu and its peek: the screen less a margin, capped. */
+const PHONE_MENU_WIDTH = "w-[min(28rem,calc(100vw_-_2rem))]";
 
 /** How the shared mute list draws itself inside a right-click menu. */
 const CONTEXT_PARTS: MenuParts = {
@@ -245,6 +266,29 @@ export function ChatSidebar({ onListView }: { onListView?: (view: ChatListView) 
     return <ChatSidebarList onListView={onListView} />;
 }
 
+/**
+ * What a row of the rail reads from the chat state, handed to it rather than
+ * read by it. A row that read the chat state itself was drawn again on every
+ * change to it, memoized or not - every row of the list on every frame, on a
+ * phone where the list is hidden behind the open conversation (BUG-0239).
+ */
+interface RowChat {
+    readonly viewerId: string;
+    readonly blocked: ReadonlySet<string>;
+    readonly friends: ReadonlySet<string>;
+    readonly spaces: ReturnType<typeof useChat>["spaces"];
+    readonly refresh: () => void;
+    readonly change: ReturnType<typeof useChat>["change"];
+}
+
+function useRowChat(): RowChat {
+    const { viewerId, blocked, friends, spaces, refresh, change } = useChat();
+    return useMemo(
+        () => ({ viewerId, blocked, friends, spaces, refresh, change }),
+        [viewerId, blocked, friends, spaces, refresh, change]
+    );
+}
+
 function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => void }) {
     const {
         channels,
@@ -253,33 +297,62 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
         activeSpaceId,
         setActiveSpaceId,
         refresh,
+        change,
         loaded,
         kept,
-        loadFailed
+        loadFailed,
+        viewerName
     } = useChat();
+    const rowChat = useRowChat();
     const params = useParams<{ channelId?: string; spaceId?: string }>();
     const open = params.channelId ?? null;
+    // The row pressed is marked at once; the address follows when the router answers.
+    const opening = useOpening(open);
     const spacePage = params.spaceId ?? null;
     const here = usePathname();
-    const saved = here === "/chat/saved";
+    // How many message requests wait, read once the rail is up and again on
+    // returning from the requests page - the link says so before it is opened.
+    // Keyed on being on that page, not on the address: every conversation
+    // opened used to ask again, one server action per click.
+    const [requests, setRequests] = useState(0);
+    const onRequests = here.startsWith("/chat/requests");
+    useEffect(() => {
+        if (onRequests) return;
+        actions.messageRequestCountAction().then(
+            (result) => setRequests(result.count),
+            () => setRequests(0)
+        );
+    }, [onRequests]);
     const meetings = here.startsWith("/chat/meetings");
 
     const [folded, setFolded] = useState<readonly string[]>([]);
     // Every chat, or one of the "Locked chats" / "Hidden chats" shelves.
     const [shelf, setShelf] = useState<LockShelf>("all");
     const { hideLocked } = useChatLock().state;
+    // Chat search opened "Locked chats" with the code (the entry may be hidden).
+    useEffect(() => listenForReveal(() => setShelf("locked")), []);
     const [listView, chooseListView] = useChatListView();
-    const directList = useRef<HTMLDivElement>(null);
-    const [listWidth, setListWidth] = useState(0);
-    // The width the rows actually have, which is what "auto" decides by.
-    useEffect(() => {
-        const node = directList.current;
+    // Whether "auto" draws the detailed rows, decided by the width the rows
+    // actually have. Kept as the decision rather than the width, so it moves
+    // with a margin (see `autoDetailed`) and a resize that changes nothing
+    // renders nothing.
+    const [wide, setWide] = useState(false);
+    const watcher = useRef<ResizeObserver | null>(null);
+    // A callback ref, so the list is watched from the moment it is drawn -
+    // it comes and goes with its folded section - and once, rather than
+    // subscribed afresh on every render.
+    const directList = useCallback((node: HTMLDivElement | null) => {
+        watcher.current?.disconnect();
+        watcher.current = null;
         if (!node || typeof ResizeObserver === "undefined") return;
-        const watch = new ResizeObserver(([entry]) => setListWidth(entry?.contentRect.width ?? 0));
+        const watch = new ResizeObserver(([entry]) => {
+            const width = entry?.contentRect.width ?? 0;
+            setWide((was) => autoDetailed(was, width));
+        });
         watch.observe(node);
-        return () => watch.disconnect();
-    });
-    const detailed = drawsDetailed(listView, listWidth);
+        watcher.current = watch;
+    }, []);
+    const detailed = listView === "auto" ? wide : drawsDetailed(listView, 0);
     const [newDirect, setNewDirect] = useState(false);
     const [newChannelIn, setNewChannelIn] = useState<{
         space: ChatSpaceView;
@@ -341,11 +414,8 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                         (shelf !== "all" || channel.spaceId === null) &&
                         onShelf(channel, shelf, hideLocked)
                 )
-                .sort(
-                    (left, right) =>
-                        Number(right.pinned) - Number(left.pinned) ||
-                        (right.lastMessageAt ?? "").localeCompare(left.lastMessageAt ?? "")
-                ),
+                // By what each row shows - see `activityAt`.
+                .sort(conversationList.byPinThenActivity),
         [channels, shelf, hideLocked]
     );
     const hiddenCount = useMemo(
@@ -515,7 +585,9 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
     );
 
     return (
+        <OpeningContext.Provider value={opening}>
         <div className="flex h-full min-h-0 flex-col">
+            <TypingWatch />
             <div className="flex h-header shrink-0 items-center justify-between gap-2 border-b border-border px-3">
                 <span className="min-w-0 truncate text-sm font-semibold" title={space?.name}>
                     {space?.name ?? t("sidebar.directMessages")}
@@ -554,7 +626,12 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                                         {t("sidebar.newChannel")}
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
-                                    <DropdownMenuItem onSelect={() => setNewCategory(true)}>
+                                    <DropdownMenuItem
+                                        onSelect={() => {
+                                            setCategoryName("");
+                                            setNewCategory(true);
+                                        }}
+                                    >
                                         <FolderPlus className="size-3.5" />
                                         {t("sidebar.newCategory")}
                                     </DropdownMenuItem>
@@ -573,6 +650,14 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                                         <Music2 className="size-3.5" />
                                         {t("sidebar.soundboard")}
                                     </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        onSelect={() =>
+                                            router.push(`/chat/s/${space.id}/requests`)
+                                        }
+                                    >
+                                        <UserPlus className="size-3.5" />
+                                        {t("sidebar.joinRequests")}
+                                    </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         )
@@ -589,7 +674,7 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                     onClick={() => openSearch("chat")}
                     aria-label={t("sidebar.findOrStartAConversation")}
                     aria-keyshortcuts="Control+K Meta+K"
-                    className="flex h-8 w-full items-center gap-2 rounded-md border border-border bg-field px-2 text-left text-sm text-foreground-subtle transition-colors hover:border-border-strong hover:text-muted-foreground"
+                    className="flex h-8 w-full items-center gap-2 rounded-md border border-border bg-field px-2 text-start text-sm text-foreground-subtle transition-colors hover:border-border-strong hover:text-muted-foreground"
                 >
                     <Search className="size-3.5 shrink-0" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">
@@ -599,20 +684,35 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2">
-                {/* In every rail rather than only above the direct messages.
-                    What somebody kept is theirs, not a space's, and a list that
-                    disappears when you walk into a server is a list people
-                    conclude does not exist. */}
-                <Link
-                    href="/chat/saved"
-                    className={cn(
-                        "flex items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-card-hover",
-                        saved ? "bg-card-hover text-foreground" : "text-muted-foreground"
-                    )}
-                >
-                    <Star className="size-3.5 shrink-0" />
-                    <span>{t("sidebar.savedMessages")}</span>
-                </Link>
+                {/* Starred messages are found from inside each conversation
+                    (/chat/saved?c=), the conversation with yourself is a direct
+                    message like any other, and a group invitation arrives as a
+                    card in the inviter's direct message - so none of them holds
+                    a fixed place here. */}
+                {/* Conversations from people outside "who can message me":
+                    drawn only while some wait, or while their page is open so
+                    the place you are on stays marked. */}
+                {requests > 0 || here === "/chat/requests" ? (
+                    <IntentLink
+                        href="/chat/requests"
+                        className={cn(
+                            "flex items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-card-hover",
+                            here === "/chat/requests"
+                                ? "bg-card-hover text-foreground"
+                                : "text-muted-foreground"
+                        )}
+                    >
+                        <Inbox className="size-3.5 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">
+                            {t("messageRequests.title")}
+                        </span>
+                        {requests > 0 ? (
+                            <span className="shrink-0 tabular-nums text-[0.6875rem] text-foreground-subtle">
+                                {requests}
+                            </span>
+                        ) : null}
+                    </IntentLink>
+                ) : null}
 
                 <LockShelfEntries
                     shelf={shelf}
@@ -625,16 +725,33 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                     creating a meeting takes a grant, being invited to one does
                     not, and somebody who has been invited needs the list far
                     more than the person who made it. */}
-                <Link
+                <IntentLink
                     href="/chat/meetings"
                     className={cn(
-                        "mb-3 flex items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-card-hover",
+                        // On a phone the meetings are the Calls tab.
+                        "flex items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-card-hover max-sm:hidden",
                         meetings ? "bg-card-hover text-foreground" : "text-muted-foreground"
                     )}
                 >
                     <Video className="size-3.5 shrink-0" />
                     <span>{t("sidebar.meetings")}</span>
-                </Link>
+                </IntentLink>
+
+                {/* This reader's own Chat settings, for everybody: what the
+                    operator sets for the whole instance is under Polaris apps,
+                    and nothing here reaches anybody else. */}
+                <IntentLink
+                    href="/chat/settings"
+                    className={cn(
+                        "mb-3 flex items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-card-hover max-md:min-h-11",
+                        here === "/chat/settings"
+                            ? "bg-card-hover text-foreground"
+                            : "text-muted-foreground"
+                    )}
+                >
+                    <Settings2 className="size-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{t("sidebar.chatSettings")}</span>
+                </IntentLink>
 
                 {error && (
                     <p role="alert" className="px-1 pb-2 text-xs text-danger">
@@ -686,73 +803,13 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                                 </p>
                             ) : (
                                 directs.map((channel) => (
-                                    <Row
+                                    <DirectRow
                                         key={channel.id}
                                         channel={channel}
-                                        roomy
                                         detailed={detailed}
-                                        href={`/chat/c/${channel.id}`}
                                         active={open === channel.id}
-                                        unread={channel.unread}
-                                        muted={channel.muted}
-                                        label={channel.name}
-                                        personId={
-                                            channel.others.length === 1
-                                                ? (channel.others[0]?.id ?? null)
-                                                : null
-                                        }
-                                        icon={
-                                            channel.others.length === 1 && channel.others[0] ? (
-                                                // Twenty rather than eighteen, which
-                                                // is the size below which a face goes
-                                                // without its presence dot - so this
-                                                // list was the one place in Polaris
-                                                // where somebody's face did not say
-                                                // whether they were there.
-                                                <PhoneSized
-                                                    small={
-                                                        <Avatar
-                                                            decorated
-                                                            person={channel.others[0]}
-                                                            size={detailed ? 40 : 24}
-                                                        />
-                                                    }
-                                                    large={
-                                                        <Avatar
-                                                            decorated
-                                                            person={channel.others[0]}
-                                                            size={40}
-                                                        />
-                                                    }
-                                                />
-                                            ) : (
-                                                // A group is its picture, or the
-                                                // faces of the people in it. An
-                                                // icon shared by every group is
-                                                // the one thing that cannot tell
-                                                // two of them apart.
-                                                <PhoneSized
-                                                    small={
-                                                        <ChatAvatar
-                                                            kind="channel"
-                                                            id={channel.id}
-                                                            name={channel.name}
-                                                            members={channel.others}
-                                                            size={detailed ? 40 : 24}
-                                                        />
-                                                    }
-                                                    large={
-                                                        <ChatAvatar
-                                                            kind="channel"
-                                                            id={channel.id}
-                                                            name={channel.name}
-                                                            members={channel.others}
-                                                            size={40}
-                                                        />
-                                                    }
-                                                />
-                                            )
-                                        }
+                                        viewerName={viewerName}
+                                        chat={rowChat}
                                     />
                                 ))
                             )}
@@ -837,13 +894,15 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                                                             channel.unread > 0
                                                     )
                                                     .map((channel) => channel.id);
-                                                const result = await actions.markChannelsReadAction(
-                                                    {
-                                                        channelIds: ids
-                                                    }
+                                                await change(
+                                                    Object.fromEntries(
+                                                        ids.map((id) => [id, { unread: 0 }])
+                                                    ),
+                                                    () =>
+                                                        actions.markChannelsReadAction({
+                                                            channelIds: ids
+                                                        })
                                                 );
-                                                setError(result.error ?? "");
-                                                refresh();
                                             }}
                                             onToggle={() => toggle(category.id)}
                                             onFoldAll={(fold) =>
@@ -1065,6 +1124,7 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
                 </DialogContent>
             </Dialog>
         </div>
+        </OpeningContext.Provider>
     );
 
     async function rename(): Promise<void> {
@@ -1089,6 +1149,92 @@ function ChatSidebarList({ onListView }: { onListView?: (view: ChatListView) => 
 }
 
 /** The rows for one group of channels, with whoever is in the voice ones. */
+/**
+ * One conversation in the direct-message list. Memoized: a row is drawn again
+ * only when its own conversation changed, never because another one did - see
+ * `RowChat` and `keptRows` (BUG-0239).
+ */
+const DirectRow = memo(function DirectRow({
+    channel,
+    detailed,
+    active,
+    viewerName,
+    chat
+}: {
+    channel: ChatChannelView;
+    detailed: boolean;
+    active: boolean;
+    viewerName: string;
+    chat: RowChat;
+}) {
+    const t = useTranslations("chat");
+    const face = conversationFace(channel, { id: chat.viewerId, name: viewerName });
+    return (
+        <Row
+            channel={channel}
+            chat={chat}
+            roomy
+            detailed={detailed}
+            href={`/chat/c/${channel.id}`}
+            active={active}
+            unread={channel.unread}
+            muted={channel.muted}
+            label={channel.self ? t("sidebar.selfName", { name: viewerName }) : channel.name}
+            personId={channel.others.length === 1 ? (channel.others[0]?.id ?? null) : null}
+            icon={
+                face ? (
+                    // Twenty rather than eighteen, which is the size below which
+                    // a face goes without its presence dot - so this list was the
+                    // one place in Polaris where somebody's face did not say
+                    // whether they were there.
+                    <PhoneSized
+                        small={
+                            <DirectFace
+                                channelId={channel.id}
+                                viewerId={chat.viewerId}
+                                person={face}
+                                size={detailed ? 40 : 24}
+                            />
+                        }
+                        large={
+                            <DirectFace
+                                channelId={channel.id}
+                                viewerId={chat.viewerId}
+                                person={face}
+                                size={40}
+                            />
+                        }
+                    />
+                ) : (
+                    // A group is its picture, or the faces of the people in it.
+                    // An icon shared by every group is the one thing that cannot
+                    // tell two of them apart.
+                    <PhoneSized
+                        small={
+                            <ChatAvatar
+                                kind="channel"
+                                id={channel.id}
+                                name={channel.name}
+                                members={channel.others}
+                                size={detailed ? 40 : 24}
+                            />
+                        }
+                        large={
+                            <ChatAvatar
+                                kind="channel"
+                                id={channel.id}
+                                name={channel.name}
+                                members={channel.others}
+                                size={40}
+                            />
+                        }
+                    />
+                )
+            }
+        />
+    );
+});
+
 function ChannelRows({
     channels,
     open,
@@ -1115,6 +1261,7 @@ function ChannelRows({
     mover?: (channel: ChatChannelView) => RowMove;
     empty?: string;
 }) {
+    const chat = useRowChat();
     // Dropping into the group rather than between two of its rows is the
     // caller's to hold: it owns the heading, which stays a target while folded
     // and while empty, and this only ever draws what is in it.
@@ -1150,6 +1297,7 @@ function ChannelRows({
                         <DropLine shown={dropping === "after"} where="bottom" />
                         <Row
                             channel={channel}
+                            chat={chat}
                             // Pressing a voice room's name is how somebody says
                             // they want to be in it, and the room reads that off
                             // the address - see the walk-in in `channel-view`,
@@ -1177,8 +1325,16 @@ function ChannelRows({
                             onManage={manages ? onManage : undefined}
                             move={manages && mover ? mover(channel) : undefined}
                             icon={
-                                channel.kind === "voice" ? (
+                                channel.kind === "voice" && channel.stage ? (
+                                    <Presentation className="size-3.5 shrink-0 text-muted-foreground" />
+                                ) : channel.kind === "voice" ? (
                                     <Volume2 className="size-3.5 shrink-0 text-muted-foreground" />
+                                ) : core.isAnnouncementChannel(channel) ? (
+                                    <Megaphone className="size-3.5 shrink-0 text-muted-foreground" />
+                                ) : core.isMediaKind(channel.kind) ? (
+                                    <Images className="size-3.5 shrink-0 text-muted-foreground" />
+                                ) : core.isForumKind(channel.kind) ? (
+                                    <MessagesSquare className="size-3.5 shrink-0 text-muted-foreground" />
                                 ) : channel.private ? (
                                     <Lock className="size-3.5 shrink-0 text-muted-foreground" />
                                 ) : (
@@ -1190,12 +1346,13 @@ function ChannelRows({
                             // Each person on a row of their own, indented under
                             // the channel's name the way Discord draws a voice
                             // room - never squeezed against the row above.
-                            <ul className="mb-1 ml-6 mt-0.5 flex flex-col gap-0.5">
+                            <ul className="mb-1 ms-6 mt-0.5 flex flex-col gap-0.5">
                                 {inside.map((person) => (
                                     <VoicePerson
                                         key={person.id}
                                         person={person}
                                         moderates={channel.mayModerate}
+                                        stage={channel.stage ?? false}
                                         onModerated={onModerated}
                                     />
                                 ))}
@@ -1275,7 +1432,7 @@ function Section({
                 type="button"
                 onClick={onToggle}
                 aria-expanded={!folded}
-                className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-1 text-left text-[0.6875rem] font-medium uppercase tracking-[0.04em] text-foreground-subtle transition-colors hover:text-foreground"
+                className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-1 text-start text-[0.6875rem] font-medium uppercase tracking-[0.04em] text-foreground-subtle transition-colors hover:text-foreground"
             >
                 <ChevronDown
                     className={cn("size-3 shrink-0 transition-transform", folded && "-rotate-90")}
@@ -1319,10 +1476,14 @@ function Section({
 function VoicePerson({
     person,
     moderates,
+    stage,
     onModerated
 }: {
     person: VoicePresence;
     moderates: boolean;
+    /** Whether the room is a stage, which offers moving people between its
+     *  speakers and its audience. */
+    stage: boolean;
     onModerated?: () => void;
 }) {
     const { viewerId } = useChat();
@@ -1355,7 +1516,7 @@ function VoicePerson({
         </PersonRow>
     );
     return (
-        <SeatMenu person={person} moderation={{ moderates, viewerId, onDone: onModerated }}>
+        <SeatMenu person={person} moderation={{ moderates, viewerId, stage, onDone: onModerated }}>
             {row}
         </SeatMenu>
     );
@@ -1370,6 +1531,7 @@ function Row({
     icon,
     personId,
     channel,
+    chat,
     onManage,
     move: moveTo,
     occupancy = null,
@@ -1388,7 +1550,7 @@ function Row({
      * Whose conversation it is, for a direct message with one other person.
      *
      * The label of such a row IS somebody's name, so it wears what they chose:
-     * their plate behind the row and their colours across the letters. Absent on
+     * their plate behind the row and their colors across the letters. Absent on
      * a group, a channel or the link to what you saved - a plate belongs to a
      * person, and a room of four has no one person to take it from.
      */
@@ -1396,6 +1558,7 @@ function Row({
     /** What a right-click acts on. Absent on the rows that are not a
      *  conversation, such as the link to what somebody has saved. */
     channel?: ChatChannelView;
+    chat: RowChat;
     /** Present for somebody who administers the space, so the menu can offer
      *  what only they may do. */
     onManage?: (channel: ChatChannelView, action: ChannelManage) => void;
@@ -1420,32 +1583,55 @@ function Row({
      *
      * Only on a row that is one person - a group of four has no one status to
      * show - and only while they are actually here, which the presence store
-     * already decides: a note under a grey dot is a line from a day that is
+     * already decides: a note under a gray dot is a line from a day that is
      * over. Truncated rather than wrapped, because the rail is narrow and a row
      * that grows to three lines pushes the conversation below it off the screen.
      */
     // Or, when they said nothing, what they are playing or listening to.
-    const said = presenceLine(usePresence(personId), useTranslations("components"));
+    const where = usePresence(personId);
+    const presence = presenceLine(where, useTranslations("components"), useDisplayFormat());
+    // Marked the moment it is pressed, and read ahead while the pointer rests on it.
+    const intent = useRowIntent(channel?.id ?? null, channel?.locked === true);
+    const marked = intent.opening ? intent.opening === channel?.id : active;
+    const me = chat.viewerId;
+    // Somebody writing here says so in place of the presence line, as Discord's
+    // list does; the detailed row puts it in place of the last message.
+    // It replaces a line that is there and never adds one: a row that grew a
+    // second line when somebody started writing moved every row below it, under
+    // the pointer of somebody aiming at one (BUG-0171). With no line to take,
+    // it is the dots beside the name - and the face's own dots in a DM.
+    const typing = typingLine(useTypingIn(channel?.id ?? "", me), channel?.others.length === 1, t);
+    const said = presence ? (typing ?? presence) : null;
+    const typingBesideName = presence ? null : typing;
+    // The game's picture in front of "Playing <game>", as Discord's list draws it.
+    const doing = typing ? null : presenceActivity(where);
     const row = (
         <PersonRow
-            as={Link}
+            as={IntentLink}
             personId={personId}
             href={href}
+            onPointerEnter={intent.onPointerEnter}
+            onPointerLeave={intent.onPointerLeave}
+            onFocus={intent.onFocus}
+            onTouchStart={intent.onTouchStart}
+            onClick={intent.onClick}
             // Held back until this is the row under the pointer or the
             // conversation that is open. A gradient behind every row down a
             // column of thirty makes the column unreadable and paints over the
             // marks that said where you were - so here the plate IS those
             // marks.
             plate="active"
-            data-active={active ? "" : undefined}
+            data-active={marked ? "" : undefined}
             className={cn(
                 "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-card-hover data-[state=open]:bg-card-hover",
+                // A finger's height on a touch screen, whatever the row draws.
+                TOUCH_TARGET,
                 // Every size here has its `md:` twin set back to the line above,
                 // so the desktop rail is untouched.
                 roomy &&
                     "gap-3 rounded-lg py-2.5 text-[0.9375rem] md:gap-2 md:rounded-md md:py-1.5 md:text-sm",
                 detailed && "gap-3 rounded-lg py-2 md:gap-3 md:rounded-lg md:py-2",
-                active ? "bg-card-hover text-foreground" : "text-muted-foreground",
+                marked ? "bg-card-hover text-foreground" : "text-muted-foreground",
                 shout && "font-medium text-foreground"
             )}
         >
@@ -1453,6 +1639,7 @@ function Row({
             {detailed && channel ? (
                 <DetailedLine
                     channel={channel}
+                    viewerId={chat.viewerId}
                     label={label}
                     personId={personId ?? null}
                     unread={unread}
@@ -1466,18 +1653,34 @@ function Row({
                             roomy && "gap-0.5 md:gap-0"
                         )}
                     >
-                        <span className="min-w-0 truncate" title={label}>
-                            <PersonName id={personId} name={label} />
+                        <span className="flex min-w-0 items-baseline" title={label}>
+                            <span className="min-w-0 truncate">
+                                <PersonName id={personId} name={label} />
+                            </span>
+                            {typingBesideName && (
+                                <span
+                                    role="status"
+                                    aria-label={typingBesideName}
+                                    title={typingBesideName}
+                                    className="typing-dots ms-0.5 shrink-0 text-primary"
+                                >
+                                    <span aria-hidden="true">.</span>
+                                    <span aria-hidden="true">.</span>
+                                    <span aria-hidden="true">.</span>
+                                </span>
+                            )}
                         </span>
                         {said && (
                             <span
                                 className={cn(
-                                    "min-w-0 truncate text-[0.6875rem] text-foreground-subtle",
+                                    "flex min-w-0 items-center gap-1 text-[0.6875rem] text-foreground-subtle",
+                                    typing && "text-primary",
                                     roomy && "text-[0.75rem] md:text-[0.6875rem]"
                                 )}
                                 title={said}
                             >
-                                {said}
+                                {doing ? <ActivityMark activity={doing} /> : null}
+                                <span className="min-w-0 truncate">{said}</span>
                             </span>
                         )}
                     </span>
@@ -1551,25 +1754,27 @@ function Row({
     const body = settingsHref ? (
         <div className="group/row relative">
             {row}
-            <Link
+            <IntentLink
                 href={settingsHref}
                 aria-label={t("sidebar.editChannelNamed", { name: label })}
                 title={t("sidebar.editChannel")}
                 className={cn(
-                    "absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded bg-card-hover text-muted-foreground transition-opacity hover:text-foreground focus-visible:opacity-100",
+                    "absolute end-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded bg-card-hover text-muted-foreground transition-opacity hover:text-foreground focus-visible:opacity-100",
                     active ? "opacity-100" : "opacity-0 group-hover/row:opacity-100"
                 )}
             >
                 <Settings2 className="size-3.5 shrink-0" />
-            </Link>
+            </IntentLink>
         </div>
     ) : (
         row
     );
 
     return channel ? (
-        <RowMenu channel={channel} active={active} onManage={onManage} move={moveTo}>
-            <div data-chat-row={channel.id} className="min-w-0">
+        <RowMenu channel={channel} chat={chat} active={active} onManage={onManage} move={moveTo}>
+            {/* No callout: on iOS a held link opens Safari's own preview, which
+                would stand where the peek does. */}
+            <div data-chat-row={channel.id} className="min-w-0 [-webkit-touch-callout:none]">
                 {body}
             </div>
         </RowMenu>
@@ -1622,15 +1827,25 @@ function ListViewMenu({
 }
 
 /** What the last message says, in the words a list row has room for. */
-function previewText(
-    last: NonNullable<ChatChannelView["last"]>,
+/**
+ * What the list says while somebody is writing: "typing..." in a conversation
+ * with one other person, who is named by the row already; who it is in a group.
+ * Null when nobody is.
+ */
+function typingLine(
+    typists: readonly ListTypist[],
+    oneToOne: boolean,
     t: ReturnType<typeof useTranslations>
-): string {
-    if (last.deleted) return t("listView.deleted");
-    if (last.kind === "call") return t("listView.call");
-    if (last.kind === "poll") return t("listView.poll");
-    if (last.kind === "system") return "";
-    return last.body.replace(/\s+/g, " ").trim() || t("listView.attachment");
+): string | null {
+    if (typists.length === 0) return null;
+    const recording = typists.some((entry) => entry.activity === "recording");
+    if (oneToOne) return t(recording ? "listView.recording" : "listView.typing");
+    const doing = recording ? "recording" : "typing";
+    return typists.length === 1
+        ? t(`typing.${doing}One`, { name: typists[0]!.name })
+        : typists.length === 2
+          ? t(`typing.${doing}Two`, { first: typists[0]!.name, second: typists[1]!.name })
+          : t(`typing.${doing}Many`);
 }
 
 /**
@@ -1639,12 +1854,14 @@ function previewText(
  */
 function DetailedLine({
     channel,
+    viewerId,
     label,
     personId,
     unread,
     muted
 }: {
     channel: ChatChannelView;
+    viewerId: string;
     label: string;
     personId: string | null;
     unread: number;
@@ -1652,9 +1869,8 @@ function DetailedLine({
 }) {
     const t = useTranslations("chat");
     const locale = useLocale();
-    const { viewerId } = useChat();
     // A list kept from before this field existed has none: read as nothing said.
-    const last = channel.last ?? null;
+    const last = useOpenedLast(channel.id, channel.last ?? null);
     const mine = last !== null && last.authorId === viewerId;
     const oneToOne = channel.others.length === 1;
     const sender =
@@ -1664,7 +1880,8 @@ function DetailedLine({
                 : (channel.others.find((person) => person.id === last.authorId)?.name ?? "")
             : "";
     const text = last ? previewText(last, t) : "";
-    const line = sender && text ? t("listView.from", { sender, text }) : text;
+    const typing = typingLine(useTypingIn(channel.id, viewerId), oneToOne, t);
+    const line = typing ?? (sender && text ? t("listView.from", { sender, text }) : text);
     return (
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
             <span className="flex min-w-0 items-baseline gap-2">
@@ -1701,7 +1918,10 @@ function DetailedLine({
                         <Check className="size-3.5 shrink-0" aria-label={t("listView.sent")} />
                     )
                 ) : null}
-                <span className="min-w-0 flex-1 truncate" title={line || undefined}>
+                <span
+                    className={cn("min-w-0 flex-1 truncate", typing && "text-primary")}
+                    title={line || undefined}
+                >
                     {line}
                 </span>
                 {channel.locked && (
@@ -1728,6 +1948,27 @@ function DetailedLine({
             </span>
         </span>
     );
+}
+
+/**
+ * The face of a one-to-one conversation in the list, whose dot turns into the
+ * typing pill while they write here - Discord's list. A group's row has no one
+ * face to put it on, so it keeps saying who in words instead.
+ */
+function DirectFace({
+    channelId,
+    viewerId,
+    person,
+    size
+}: {
+    channelId: string;
+    viewerId: string;
+    person: React.ComponentProps<typeof Avatar>["person"];
+    size: number;
+}) {
+    const typists = useTypingIn(channelId, viewerId);
+    const typing = typists.some((typist) => typist.userId === person.id);
+    return <Avatar decorated person={person} size={size} typing={typing} />;
 }
 
 /**
@@ -1767,12 +2008,14 @@ function renameKeyMeans(channelId: string, active: boolean): boolean {
 
 function RowMenu({
     channel,
+    chat,
     active,
     onManage,
     move: moveTo,
     children
 }: {
     channel: ChatChannelView;
+    chat: RowChat;
     active: boolean;
     onManage?: (channel: ChatChannelView, action: ChannelManage) => void;
     move?: RowMove;
@@ -1781,47 +2024,41 @@ function RowMenu({
     const baseUrl = useAppUrl();
     const router = useRouter();
     const here = usePathname();
-    const { blocked, friends, refresh, spaces, patchChannel } = useChat();
+    const { blocked, friends, refresh, spaces, change } = chat;
     const t = useTranslations("chat");
     const toast = useToast();
     const chatLock = useChatLock();
     const [unlocking, setUnlocking] = useState(false);
-    /** Drawn at once, put back on a refusal - which is answered with its reason. */
-    async function flag(
-        patch: { locked?: boolean; hidden?: boolean },
-        call: () => Promise<{ error?: string }>
-    ): Promise<string | undefined> {
-        const before = { locked: channel.locked, hidden: channel.hidden };
-        patchChannel(channel.id, patch);
-        let failure = "";
-        const result = await runAction(call, (message) => {
-            failure = message;
-        });
-        if (!result || result.error) {
-            patchChannel(channel.id, before);
-            return result?.error || failure || t("lock.failed");
-        }
-        refresh();
-        return undefined;
+    // A long press on a phone peeks inside above the same menu - see
+    // `ConversationPeek`. Mounted only while the menu is open, so a list of
+    // thirty rows asks for nothing until one is held.
+    const phone = usePhone();
+    const [peeking, setPeeking] = useState(false);
+    /** Drawn at once, put back on a refusal - which `change` toasts. */
+    function patch(
+        fields: Partial<ChatChannelView>,
+        call: () => Promise<{ error?: string } | void>,
+        options?: { readonly toast?: boolean }
+    ): Promise<string | null> {
+        return change({ [channel.id]: fields }, call, options);
     }
     async function lockThis(): Promise<void> {
         if (!chatLock.state.hasCode) {
             chatLock.openSettings();
             return;
         }
-        const refused = await flag({ locked: true }, () =>
+        await patch({ locked: true }, () =>
             lockActions.setChannelLockedAction({ channelId: channel.id, on: true })
         );
-        if (refused) toast.show({ title: refused });
     }
     async function hideThis(hidden: boolean): Promise<void> {
-        const refused = await flag({ hidden }, () =>
+        await patch({ hidden }, () =>
             lockActions.setChannelHiddenAction({ channelId: channel.id, on: hidden })
         );
-        if (refused) toast.show({ title: refused });
     }
-    const [removeFriend, removeFriendDialog] = useRemoveFriend((message) =>
-        toast.show({ title: message })
+    const [removeFriend, removeFriendDialog] = useRemoveFriend(
+        (message) => toast.show({ title: message }),
+        refresh
     );
     const [naming, setNaming] = useState(false);
     const [renamingGroup, setRenamingGroup] = useState(false);
@@ -1865,9 +2102,22 @@ function RowMenu({
 
     return (
         <>
-            <ContextMenu>
+            <ContextMenu onOpenChange={setPeeking}>
                 <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-                <ContextMenuContent className="w-52">
+                <ContextMenuContent
+                    // On a phone it opens under the finger and centered on it,
+                    // so the peek takes the screen's width (less a margin)
+                    // whichever side of the screen the row was held on -
+                    // beside the finger it only had the room to one side.
+                    {...(phone ? PHONE_MENU_PLACEMENT : {})}
+                    className={phone ? PHONE_MENU_WIDTH : "w-52"}
+                >
+                    {phone && peeking ? (
+                        <>
+                            <ConversationPeek channel={channel} />
+                            <ContextMenuSeparator />
+                        </>
+                    ) : null}
                     {/* Grouped, a line between each group and never one at an
                         edge or two together - see `joinMenuGroups`, which is
                         what makes a group with nothing in it for this reader
@@ -1889,7 +2139,9 @@ function RowMenu({
                                 // whole mechanism - arriving with `answer` on
                                 // it starts the call, the same path answering
                                 // a missed one takes.
-                                channel.kind !== "text" && (
+                                (channel.kind === "dm" ||
+                                    channel.kind === "group" ||
+                                    channel.kind === "voice") && (
                                     <ContextMenuItem
                                         onSelect={() =>
                                             router.push(`/chat/c/${channel.id}?answer=1`)
@@ -1906,11 +2158,16 @@ function RowMenu({
                             [
                                 channel.unread === 0 ? (
                                     <ContextMenuItem
-                                        onSelect={async () => {
-                                            await actions.markUnreadAction({
-                                                channelId: channel.id
-                                            });
-                                            refresh();
+                                        onSelect={() => {
+                                            // What this tab read ahead of the
+                                            // server must not hide the badge
+                                            // being put back.
+                                            readMarks.forgetReadMark(channel.id);
+                                            void patch({ unread: 1 }, () =>
+                                                actions.markUnreadAction({
+                                                    channelId: channel.id
+                                                })
+                                            );
                                         }}
                                     >
                                         <Mail className="size-3.5" />
@@ -1918,12 +2175,13 @@ function RowMenu({
                                     </ContextMenuItem>
                                 ) : (
                                     <ContextMenuItem
-                                        onSelect={async () => {
-                                            await actions.markChannelsReadAction({
-                                                channelIds: [channel.id]
-                                            });
-                                            refresh();
-                                        }}
+                                        onSelect={() =>
+                                            void patch({ unread: 0 }, () =>
+                                                actions.markChannelsReadAction({
+                                                    channelIds: [channel.id]
+                                                })
+                                            )
+                                        }
                                     >
                                         <CheckCheck className="size-3.5" />
                                         {t("channelMenu.markRead")}
@@ -1942,10 +2200,11 @@ function RowMenu({
                                 ),
                                 // Kept for this reader and nobody else.
                                 <ContextMenuItem
-                                    onSelect={async () => {
-                                        await actions.setPinnedAction(channel.id, !channel.pinned);
-                                        refresh();
-                                    }}
+                                    onSelect={() =>
+                                        void patch({ pinned: !channel.pinned }, () =>
+                                            actions.setPinnedAction(channel.id, !channel.pinned)
+                                        )
+                                    }
                                 >
                                     {channel.pinned ? (
                                         <PinOff className="size-3.5" />
@@ -1992,10 +2251,16 @@ function RowMenu({
                                 <MuteOptions
                                     channel={channel}
                                     parts={CONTEXT_PARTS}
-                                    onChoose={async (minutes) => {
-                                        await actions.setMutedAction(channel.id, minutes);
-                                        refresh();
-                                    }}
+                                    onChoose={(minutes) =>
+                                        void patch(conversationList.mutedFields(minutes), () =>
+                                            actions.setMutedAction(channel.id, minutes)
+                                        )
+                                    }
+                                    onMentions={(on) =>
+                                        void patch({ muteMentions: on }, () =>
+                                            actions.setMuteMentionsAction(channel.id, on)
+                                        )
+                                    }
                                 />,
                                 // Not in a one-to-one conversation: every
                                 // message in one is addressed to you, so "only
@@ -2005,10 +2270,15 @@ function RowMenu({
                                         level={channel.notifyLevel}
                                         parts={CONTEXT_PARTS}
                                         inheritable={channel.spaceId !== null}
-                                        onChoose={async (level) => {
-                                            await actions.setChannelNotifyAction(channel.id, level);
-                                            refresh();
-                                        }}
+                                        onChoose={(level) =>
+                                            void patch(
+                                                {
+                                                    notifyLevel:
+                                                        level as ChatChannelView["notifyLevel"]
+                                                },
+                                                () => actions.setChannelNotifyAction(channel.id, level)
+                                            )
+                                        }
                                     />
                                 )
                             ],
@@ -2128,14 +2398,17 @@ function RowMenu({
                 open={unlocking}
                 onOpenChange={setUnlocking}
                 title={t("lock.removeLockAsk")}
-                submit={(code) =>
-                    flag({ locked: false }, () =>
-                        lockActions.setChannelLockedAction({
-                            channelId: channel.id,
-                            on: false,
-                            code
-                        })
-                    )
+                submit={async (code) =>
+                    (await patch(
+                        { locked: false },
+                        () =>
+                            lockActions.setChannelLockedAction({
+                                channelId: channel.id,
+                                on: false,
+                                code
+                            }),
+                        { toast: false }
+                    )) ?? undefined
                 }
             />
             {renamingGroup ? (

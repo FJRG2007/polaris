@@ -1,6 +1,6 @@
 /**
  * The impostor station from design 3 (`impostor.ts` `SHIP_SINCE`): a ship laid
- * out the way the game it is modelled on lays out its own - a cafeteria at the
+ * out the way the game it is modeled on lays out its own - a cafeteria at the
  * top with the emergency table, long corridors off it, and themed rooms round
  * it, each drawn by hand for what it is.
  *

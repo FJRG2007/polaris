@@ -1,6 +1,12 @@
 {
     "errors": {
         "unauthorized": "No autorizado",
+        "browserGone": "Esta sesión no está en marcha y no tiene navegador.",
+        "browserClosed": "El agente aún no ha iniciado su navegador.",
+        "browserAgentDriving": "El agente está usando el navegador. Reinténtalo al acabar.",
+        "browserNoBrowser": "El navegador se abre la primera vez que el agente lo usa.",
+        "browserRefused": "Eso no se puede enviar al navegador.",
+        "browserUnreachable": "No se pudo llegar al navegador. Reinténtalo en un momento.",
         "notASession": "No es una sesión",
         "invalidRequest": "Solicitud no válida",
         "signIn": "Inicia sesión primero",
@@ -30,6 +36,7 @@
         "consumptionFailed": "No se pudo leer lo que está usando la máquina",
         "callPortsFailed": "Error al leer los puertos de llamadas",
         "gamePortsFailed": "Error al leer los puertos de juegos",
+        "gamePortsQuery": "Esa búsqueda o página no se puede leer",
         "evidenceExportFailed": "No se pudieron exportar las evidencias ahora mismo. Vuelve a intentarlo en un minuto.",
         "evidenceReadFailed": "No se pudieron leer las evidencias ahora mismo. Vuelve a intentarlo en un minuto.",
         "noFileSent": "Falta el archivo",
@@ -105,7 +112,9 @@
         "tvUpdateMoved": "Hay una actualización del TV más nueva. Vuelve a buscar actualizaciones.",
         "tvCatalogMissing": "Este tema o complemento no está en la versión más nueva del TV.",
         "tvUpdateReport": "Eso no es un informe de actualización.",
-        "tvUpdateStale": "Esa solicitud de actualización ya no está vigente."
+        "tvUpdateStale": "Esa solicitud de actualización ya no está vigente.",
+        "terminalSignInAsk": "Envía el nombre del ordenador y solo permisos que Polaris Terminal pueda pedir.",
+        "terminalNotASignIn": "Esta clave no se entregó a Polaris Terminal al iniciar sesión, así que no puede cerrarse desde aquí. Revócala en la pantalla de claves de API."
     },
     "refusals": {
         "session": {
@@ -140,7 +149,8 @@
         "qrSignIn": {
             "tooManyCodes": "Demasiados códigos desde aquí. Inicia sesión con tu contraseña.",
             "codeInvalid": "Ese código ya no es válido. Pide uno nuevo en la pantalla de inicio de sesión.",
-            "pinFirst": "Configura un PIN de desbloqueo rápido en Cuenta > Seguridad antes de permitir un inicio de sesión así."
+            "pinFirst": "Configura un PIN de desbloqueo rápido en Cuenta > Seguridad antes de permitir un inicio de sesión así.",
+            "restricted": "Mucha gente te bloqueó o denunció: no puedes vincular un dispositivo durante {hours, plural, one {1 hora más} other {# horas más}}. Entra allí con tu contraseña."
         },
         "roles": {
             "nameTaken": "Ya existe un rol con ese nombre.",
@@ -159,7 +169,7 @@
             "tooManyCodes": "Se han pedido demasiados códigos. Espera antes de pedir otro.",
             "noWay": "Esta cuenta no tiene ninguna forma de recibir un código.",
             "noWhatsApp": "No hay ningún canal de WhatsApp por el que enviar.",
-            "bridgeRefused": "El puente de mensajería rechazó el mensaje."
+            "channelRefused": "El canal no pudo enviar el mensaje."
         },
         "users": {
             "banSelf": "No puedes vetarte a ti mismo.",
@@ -176,14 +186,17 @@
             "cannotPreview": "Esta sesión no puede previsualizar un rol."
         },
         "aiKeys": {
+            "cloudForm": "Añade esta conexión desde su propio formulario de acceso, con el método y la región que necesita.",
             "catalogUnreachable": "No se pudo contactar con el catálogo.",
             "catalogEmpty": "El catálogo no incluía ningún modelo utilizable.",
             "checkKey": "Revisa la clave",
             "notAProvider": "Eso no es un proveedor de modelos.",
+            "signInHere": "Inicia sesión en esta cuenta desde Añadir conexión. No hay nada que pegar.",
             "keyGone": "Esa clave ya no existe.",
             "pickKey": "Elige una clave",
             "orderUnreadable": "No se pudo leer el nuevo orden.",
             "catalogAnswered": "El catálogo respondió {status}.",
+            "privateEndpoint": "Esa dirección es privada o no resuelve. Usa una accesible desde internet.",
             "check": {
                 "ownEndpoint": "Un endpoint propio se comprueba con la primera ejecución, no desde aquí.",
                 "noProbe": "Polaris no tiene forma de comprobar las claves de este proveedor.",
@@ -339,5 +352,72 @@
                 "mayNotRecord": "Solo el anfitrión graba esta llamada."
             }
         }
+    },
+    "deviceSteps": {
+        "errors": {
+            "throttled": "Demasiados pasos de Polaris en un minuto. Espera un momento.",
+            "badRequest": "No se pudo leer este paso. Abre la acción y guárdala de nuevo.",
+            "unknownAction": "La acción de este paso ya no está disponible. Edita la acción y elige otra.",
+            "notAllowed": "No puedes hacer esto en Polaris. Pide acceso a un administrador.",
+            "badOptions": "Este paso no está configurado del todo. Edita la acción.",
+            "notRunnable": "Esta acción solo muestra un valor y no puede ser un paso.",
+            "refused": "Polaris no pudo hacerlo ahora mismo.",
+            "reconnect": "Necesitas acceso a: {what}."
+        }
+    },
+    "mobile": {
+        "door": {
+            "opened": "Abierta",
+            "sent": "Enviado, aún sin confirmar",
+            "failed": "No se ha abierto. Vuelve a probar o ábrela desde Places.",
+            "throttled": "Demasiados intentos. Espera un momento.",
+            "noPlaces": "Places no está activado para ti en este Polaris.",
+            "refused": {
+                "device": "Este móvil no está preparado para abrir puertas. Abre la app de Polaris una vez y vuelve a probar.",
+                "challenge": "Ha tardado demasiado. Vuelve a probar.",
+                "signature": "Este móvil no ha podido demostrar que es tuyo. Vuelve a probar."
+            }
+        },
+        "signIn": {
+            "approved": "Acceso aprobado",
+            "denied": "Acceso denegado",
+            "gone": "Este acceso ya se respondió o ha caducado.",
+            "tooMany": "Demasiadas respuestas. Espera un poco.",
+            "refused": {
+                "device": "Este móvil no puede aprobar accesos. Abre la app de Polaris una vez y reinténtalo.",
+                "challenge": "Ha tardado demasiado. Reinténtalo.",
+                "signature": "Este móvil no pudo demostrar que es tuyo. Reinténtalo."
+            },
+            "askTitle": "¿Eres tú quien entra?",
+            "askBody": "{device}, desde {ip}",
+            "askBodyUnknown": "Un nuevo acceso a tu cuenta",
+            "outdated": "Actualiza la app de Polaris para aprobar accesos. Puedes seguir denegándolos.",
+            "mismatch": "Ese no era el número de la pantalla de acceso. El acceso se denegó."
+        }
+    },
+    "codeMessage": {
+        "subject": {
+            "signIn": "{code} es tu código de inicio de sesión de Polaris",
+            "addAccount": "{code} es tu código de Polaris para añadir tu cuenta",
+            "stepUp": "{code} es tu código de confirmación de Polaris",
+            "enableTwoFactor": "{code} es tu código de Polaris para activar la verificación en dos pasos"
+        },
+        "headline": {
+            "signIn": "{code} es tu código de inicio de sesión de Polaris para {host}.",
+            "addAccount": "{code} es tu código de Polaris para añadir tu cuenta a un navegador en {host}.",
+            "stepUp": "{code} es tu código de Polaris para confirmar una acción en {host}.",
+            "enableTwoFactor": "{code} es tu código de Polaris para activar la verificación en dos pasos en {host}."
+        },
+        "headlineNoHost": {
+            "signIn": "{code} es tu código de inicio de sesión de Polaris.",
+            "addAccount": "{code} es tu código de Polaris para añadir tu cuenta a un navegador.",
+            "stepUp": "{code} es tu código de Polaris para confirmar una acción.",
+            "enableTwoFactor": "{code} es tu código de Polaris para activar la verificación en dos pasos."
+        },
+        "requestedFrom": "Solicitado desde {from}.",
+        "expires": "Caduca en {minutes} minutos y solo sirve una vez.",
+        "neverShare": "No compartas este código. Polaris nunca te lo pedirá; quien te lo pida intenta entrar en tu cuenta.",
+        "notYou": "¿No has sido tú? Ignora este mensaje y cambia tu contraseña.",
+        "notYouSession": "¿No has sido tú? Alguien podría estar usando tu sesión: cambia tu contraseña y cierra las demás sesiones."
     }
 }

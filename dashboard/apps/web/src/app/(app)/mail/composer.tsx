@@ -26,7 +26,11 @@
  * and the missing attachment, which are the two mistakes everybody makes.
  */
 
-import { sendFile } from "@/components/transfers/move-file";
+import { FileDropOverlay, useFileDrop } from "@/components/file-drop";
+import dynamic from "next/dynamic";
+import { saveFile, sendFile } from "@/components/transfers/move-file";
+import { isViewable } from "@/app/(app)/drive/viewer/kind";
+import type { ViewerTarget } from "@/app/(app)/drive/viewer/types";
 import { useDockedCorner } from "@/components/docked-corner";
 import Link from "next/link";
 import { useBusy } from "./use-busy";
@@ -42,11 +46,23 @@ import type { PickedFile } from "@/components/file-picker/picked-file";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { useRef, useMemo, useState, useEffect, useCallback } from "react";
 import { FilePickerDialog } from "@/components/file-picker/file-picker-dialog";
-import { keepSignatureDelimiter, signatureBlock, withSignature } from "./signature";
+import { ImproveButton } from "@/components/polar/improve-button";
+import { AiRewriting } from "@/components/polar/ai-rewriting";
+import { FillInBar } from "@/components/polar/fill-in-bar";
+import { fillInFields } from "@/lib/polar/improve-draft";
+import {
+    keepSignatureDelimiter,
+    signatureBlock,
+    splitAtSignature,
+    withSignature
+} from "./signature";
 import { joinComposerBody, trimComposerBody } from "./trimmed-content";
 import { TrimmedPill } from "./trimmed-pill";
 import { draftSaves, type DraftFields, type DraftSaves, type DraftWriter } from "./draft-saves";
+import { readMessage } from "./message-store";
+import { answerSeed, draftAnswerKind, type AnswerContext, type AnswerKind } from "./answering";
 import {
+    Check,
     ChevronDown,
     Clock,
     FileText,
@@ -54,18 +70,26 @@ import {
     Maximize2,
     Minimize2,
     Minus,
+    Forward,
     Paperclip,
     PenLine,
+    Reply,
+    ReplyAll,
     Send,
     X
 } from "lucide-react";
 import * as outbox from "./outbox";
+import { keepSend } from "./offline-sends";
+import { draftSaved, draftWrite, keepDraft, type KeptDraft } from "./offline-drafts";
+import { newClientKey } from "@/lib/offline/outbox";
+import { keepOnUnload } from "@/lib/offline/app-writes";
 import { rememberSender } from "./default-sender";
 import { useDisplayFormat } from "@/components/display-format";
 import {
     attachFromAddressAction,
     attachFromDriveAction,
     attachFromMessageAction,
+    draftAttachmentsAction,
     fileDraftOnServerAction,
     listTemplatesAction
 } from "./actions";
@@ -84,8 +108,21 @@ import {
     Select,
     cn,
     useToast,
-    DateInput
+    DateInput,
+    clearWindowControls
 } from "@polaris/ui";
+
+/** The viewer Drive opens a file in, loaded the first time a file is opened
+ *  rather than with every composer - see the same note in `thread-view`. */
+const FileViewer = dynamic(
+    () => import("@/app/(app)/drive/file-viewer").then((module) => module.FileViewer),
+    { ssr: false }
+);
+
+/** Where the viewer reads an attachment of a message still being written. */
+function uploadUrl(id: string, inline = false): string {
+    return `/api/mail/uploads?id=${encodeURIComponent(id)}${inline ? "&inline=1" : ""}`;
+}
 
 /** How long typing settles before a draft is written. */
 const AUTOSAVE_MS = 3000;
@@ -103,11 +140,17 @@ interface Attached {
 
 /** Where a draft is written, for the composer's `draftSaves` queue. A request of
  *  its own rather than a server action, because it fires on a timer - see
- *  `outbox`. */
-const writeDraft: DraftWriter = async (fields, id) => {
-    const outcome = await outbox.saveDraft(fields, id);
-    return outbox.isRefused(outcome) ? null : outcome.draftId;
-};
+ *  `outbox`. A new message carries the composer's key, so a save whose answer
+ *  never came back does not write a second draft; once saved, nothing older of
+ *  it kept on this device is left to save. */
+function draftWriter(draftKey: string): DraftWriter {
+    return async (fields, id) => {
+        const outcome = await outbox.saveDraft(fields, id, id ? undefined : draftKey);
+        if (outbox.isRefused(outcome)) return null;
+        draftSaved({ id: outcome.draftId, draftKey });
+        return outcome.draftId;
+    };
+}
 
 /** A route's answer, when there is one to read. */
 function parsed(body: string): unknown {
@@ -119,8 +162,16 @@ function parsed(body: string): unknown {
 }
 
 export function Composer() {
-    const { accounts, identities, composing, openComposer, refreshMailbox, viewerName, shelf } =
-        useMail();
+    const {
+        accounts,
+        identities,
+        composing,
+        openComposer,
+        refreshMailbox,
+        viewerName,
+        shelf,
+        canImprove
+    } = useMail();
     const toast = useToast();
     const t = useTranslations("mailCompose");
     const tm = useTranslations("mail");
@@ -146,7 +197,27 @@ export function Composer() {
     const [expanded, setExpanded] = useState(false);
     const message = joinComposerBody(body, trimmed);
     const [files, setFiles] = useState<Attached[]>([]);
+    /** The same, for a close that has to wait for a reopened draft's files. */
+    const filesNow = useRef<Attached[]>([]);
+    filesNow.current = files;
+    /**
+     * A reopened draft's files, while they are on their way.
+     *
+     * Nothing saves until they are here: a save names every file the draft
+     * keeps, and one that ran before they arrived named none - which took them
+     * off the draft and off the disk.
+     */
+    const [loadingFiles, setLoadingFiles] = useState(false);
+    const filesLoad = useRef<Promise<void> | null>(null);
+    /** The attachment open in the viewer, and whether the viewer was ever needed. */
+    const [viewing, setViewing] = useState<ViewerTarget | null>(null);
+    const [viewerWanted, setViewerWanted] = useState(false);
+    useEffect(() => {
+        if (viewing) setViewerWanted(true);
+    }, [viewing]);
     const saves = useRef<DraftSaves | null>(null);
+    /** The composer's own key for its draft - see `offline-drafts`. */
+    const draftKey = useRef("");
     const [sendAt, setSendAt] = useState<Date | null>(null);
     const [queued, setQueued] = useState<{ draftId: string; until: number } | null>(null);
     const [problem, setProblem] = useState("");
@@ -154,6 +225,12 @@ export function Composer() {
     /** The docked panel itself, so it can say how much of the corner it takes. */
     const shell = useRef<HTMLDivElement | null>(null);
     const [insert, setInsert] = useState<{ token: number; text: string } | null>(null);
+    /** Whether "Improve" is rewriting the body, and the field to fill it last picked. */
+    const [rewriting, setRewriting] = useState(false);
+    const [reveal, setReveal] = useState<{ token: number; label: string } | null>(null);
+    /** The body a "fields still to fill" warning was shown for: sending that
+     *  same body again sends it as it is. */
+    const warnedFor = useRef<string | null>(null);
     /**
      * Putting the writer in the message, on a line of their own.
      *
@@ -165,6 +242,24 @@ export function Composer() {
      */
     const [focusAt, setFocusAt] = useState(0);
     const [ownLine, setOwnLine] = useState(false);
+    /**
+     * Reply, Reply all or Forward, for a composer one of those opened. Switched
+     * from the composer itself - see `switchAnswer`. A draft reopened from
+     * Drafts gets the same switch once the message it answers has loaded.
+     */
+    const [switched, setSwitched] = useState<{ seed: ComposerSeed; kind: AnswerKind } | null>(null);
+    const [restored, setRestored] = useState<{ seed: ComposerSeed; context: AnswerContext } | null>(
+        null
+    );
+    // Held with the seed it belongs to, so the render a new seed arrives in
+    // does not read the last composer's choice for this one.
+    const answering =
+        composing?.answering ?? (restored && restored.seed === composing ? restored.context : null);
+    const answerKind =
+        switched && switched.seed === composing ? switched.kind : (answering?.kind ?? null);
+    const forwarding = answerKind ? answerKind === "forward" : Boolean(composing?.forward);
+    /** The files a forward brought over, which a switch back to a reply drops. */
+    const carriedIds = useRef<string[]>([]);
 
     // Opening the composer seeds it. Keyed on the seed object, which is replaced
     // whenever something asks for a new one, so pressing Reply on two different
@@ -183,7 +278,11 @@ export function Composer() {
         if (seeded.current === composing) return;
         seeded.current = composing;
         const account = composing.accountId ?? accounts[0]?.id ?? "";
-        const identity = (identities[account] ?? []).find((one) => one.isDefault);
+        const kept = composing.kept;
+        const identity = kept
+            ? (identities[account] ?? []).find((one) => one.id === kept.identityId)
+            : (identities[account] ?? []).find((one) => one.isDefault);
+        draftKey.current = kept?.draftKey ?? newClientKey();
         setAccountId(account);
         setIdentityId(identity?.id ?? "");
         setTo([...(composing.to ?? [])]);
@@ -199,12 +298,15 @@ export function Composer() {
         // Only an answer has history to trim, and a reopened draft only while
         // its quote is still nothing but the quote.
         const split = composing.inReplyToId
-            ? trimComposerBody(body, Boolean(composing.draftId))
+            ? trimComposerBody(body, Boolean(composing.draftId || kept))
             : null;
         setBody(split ? split.head : body);
         setTrimmed(split?.tail ?? "");
         setExpanded(false);
-        setFiles([]);
+        setFiles(kept ? [...kept.files] : []);
+        filesNow.current = kept ? [...kept.files] : [];
+        setViewing(null);
+        carriedIds.current = [];
         saves.current = draftSaves(
             {
                 accountId: account,
@@ -214,16 +316,19 @@ export function Composer() {
                 bcc: [...(composing.bcc ?? [])],
                 subject: composing.subject ?? "",
                 body,
-                attachmentIds: []
+                attachmentIds: kept ? kept.files.map((file) => file.id) : [],
+                inReplyToId: composing.inReplyToId ?? null,
+                forward: composing.forward ?? false
             },
             composing.draftId ?? null,
-            writeDraft
+            draftWriter(draftKey.current),
+            Boolean(kept)
         );
         setSendAt(null);
         setQueued(null);
         setProblem("");
         setPosture("docked");
-        setOwnLine(!composing.draftId);
+        setOwnLine(!composing.draftId && !kept);
         // The caret goes to the message only when there is nobody left to name:
         // a reply arrives addressed, so writing is all that is left. A forward
         // and a new message arrive with an empty To, and taking the caret out of
@@ -233,16 +338,78 @@ export function Composer() {
         if (composing.inReplyToId && (composing.to ?? []).length > 0) setFocusAt(Date.now());
     }, [composing, accounts, identities]);
 
+    // A reopened reply or forward loads the message it answers, which is what
+    // switching between Reply, Reply all and Forward rebuilds from. The draft
+    // keeps that message by id; one that is gone, or cannot be opened, leaves
+    // the draft as it was saved, without the switch.
+    useEffect(() => {
+        const messageId = composing?.inReplyToId;
+        if (!composing?.draftId || !messageId || composing.answering) return;
+        let current = true;
+        const seed = composing;
+        void readMessage(messageId).then(
+            (opened) => {
+                if (!current) return;
+                const self = accounts.map((account) => account.address);
+                const message = opened.envelope;
+                const kind = draftAnswerKind(message, self, {
+                    to: seed.to ?? [],
+                    cc: seed.cc ?? [],
+                    forward: seed.forward ?? false
+                });
+                setRestored({
+                    seed,
+                    context: { kind, message, self, quoted: opened.readable.text }
+                });
+            },
+            () => undefined
+        );
+        return () => {
+            current = false;
+        };
+        // The mailboxes refresh often; the message is held by the store, so
+        // answering again costs no request.
+    }, [composing, accounts]);
+
+    // A reopened draft brings back the files already on it. Keyed on the seed
+    // alone, for the reason the seeding above is.
+    useEffect(() => {
+        const draftId = composing?.draftId;
+        // A kept draft brought its files with it, newer than the server's.
+        if (!draftId || composing.kept) {
+            setLoadingFiles(false);
+            filesLoad.current = null;
+            return;
+        }
+        let current = true;
+        setLoadingFiles(true);
+        filesLoad.current = (async () => {
+            const outcome = await draftAttachmentsAction({ draftId }).catch(() => null);
+            if (!current) return;
+            if (outcome && "uploads" in outcome) {
+                const held: Attached[] = outcome.uploads;
+                filesNow.current = held;
+                setFiles(held);
+                saves.current?.carry(held.map((file) => file.id));
+            }
+            setLoadingFiles(false);
+        })();
+        return () => {
+            current = false;
+        };
+    }, [composing]);
+
     /** Files being brought over from the message being forwarded, and the ones
      *  that could not be. */
     const [carrying, setCarrying] = useState(false);
     const [notCarried, setNotCarried] = useState<string[]>([]);
 
-    // A forward brings the original's files with it. A reopened draft already
-    // has whatever survived of them, so only a fresh forward asks.
+    // A forward brings the original's files with it. A draft reopened as a
+    // forward already has whatever survived of them, so only a fresh forward -
+    // or a reopened reply switched to one - asks.
     useEffect(() => {
         setNotCarried([]);
-        if (!composing?.forward || !composing.inReplyToId || composing.draftId) {
+        if (!forwarding || !composing?.inReplyToId || (composing.draftId && composing.forward)) {
             setCarrying(false);
             return;
         }
@@ -259,6 +426,7 @@ export function Composer() {
             }
             if ("uploads" in outcome) {
                 const carried = outcome.uploads as Attached[];
+                carriedIds.current = carried.map((file) => file.id);
                 setFiles((held) => [...held, ...carried]);
                 saves.current?.carry(carried.map((file) => file.id));
                 setNotCarried(outcome.skipped);
@@ -267,15 +435,45 @@ export function Composer() {
         return () => {
             current = false;
         };
-    }, [composing]);
+    }, [composing, forwarding]);
 
     const dirty =
         to.length > 0 || subject.trim() !== "" || message.trim() !== "" || files.length > 0;
 
+    /** The draft as it stands, for a tab that closes before it is saved. */
+    const standing = useRef<KeptDraft | null>(null);
+    standing.current =
+        composing && accountId && dirty && !queued
+            ? {
+                  accountId,
+                  identityId: identityId || null,
+                  to,
+                  cc,
+                  bcc,
+                  subject,
+                  body: message,
+                  attachmentIds: files.map((file) => file.id),
+                  inReplyToId: composing.inReplyToId ?? null,
+                  forward: forwarding,
+                  id: saves.current?.id() ?? null,
+                  draftKey: draftKey.current,
+                  files
+              }
+            : null;
+    // What is not saved yet is kept on this device if the tab goes away first,
+    // and saved to Drafts when Polaris answers.
+    useEffect(() => {
+        if (!composing) return;
+        return keepOnUnload(() => {
+            const draft = standing.current;
+            return draft && saves.current?.pending(draft) ? draftWrite(draft) : null;
+        });
+    }, [composing]);
+
     // The draft, a few seconds after typing stops. Skipped while nothing has been
     // typed - an opened-and-closed composer should not leave an empty draft.
     useEffect(() => {
-        if (!composing || !accountId || !dirty || queued) return;
+        if (!composing || !accountId || !dirty || queued || loadingFiles) return;
         const timer = setTimeout(() => {
             void saves.current?.save({
                 accountId,
@@ -285,11 +483,27 @@ export function Composer() {
                 bcc,
                 subject,
                 body: message,
-                attachmentIds: files.map((file) => file.id)
+                attachmentIds: files.map((file) => file.id),
+                inReplyToId: composing.inReplyToId ?? null,
+                forward: forwarding
             });
         }, AUTOSAVE_MS);
         return () => clearTimeout(timer);
-    }, [composing, accountId, identityId, to, cc, bcc, subject, message, files, dirty, queued]);
+    }, [
+        composing,
+        accountId,
+        identityId,
+        to,
+        cc,
+        bcc,
+        subject,
+        message,
+        files,
+        dirty,
+        queued,
+        loadingFiles,
+        forwarding
+    ]);
 
     /** Put the history into the editor, where it can be read, edited or cut. */
     const showTrimmed = useCallback(() => {
@@ -302,6 +516,46 @@ export function Composer() {
         // The pill is gone, and the focus with it: back to the message.
         setFocusAt(Date.now());
     }, [body, trimmed]);
+
+    /**
+     * Turn a reply into a reply to all, a forward, or back - the way Gmail's
+     * switch does, keeping what was written.
+     *
+     * The recipients become the ones that button would have opened with. The
+     * subject and the quote change only while they are still the ones the
+     * composer opened with: a subject somebody rewrote, or a quote they opened
+     * and edited, is theirs. A forward brings the message's files and a switch
+     * away from one drops them again.
+     */
+    const switchAnswer = useCallback(
+        (kind: AnswerKind) => {
+            const context = answering;
+            if (!composing || !context || !answerKind || kind === answerKind) return;
+            const was = answerSeed(answerKind, context.message, context.self, context.quoted);
+            const next = answerSeed(kind, context.message, context.self, context.quoted);
+            setTo([...next.to]);
+            setCc([...next.cc]);
+            if (next.cc.length > 0) setShowCopies(true);
+            if (subject.trim() === was.subject.trim()) setSubject(next.subject);
+            if (trimmed && (kind === "forward" || answerKind === "forward")) {
+                const split = trimComposerBody(next.body, false);
+                if (split) setTrimmed(split.tail);
+            }
+            if (answerKind === "forward") {
+                const dropped = new Set(carriedIds.current);
+                carriedIds.current = [];
+                setFiles((held) => held.filter((file) => !dropped.has(file.id)));
+                setNotCarried([]);
+                for (const id of dropped) {
+                    void fetch(`/api/mail/uploads?id=${encodeURIComponent(id)}`, {
+                        method: "DELETE"
+                    });
+                }
+            }
+            setSwitched({ seed: composing, kind });
+        },
+        [composing, answering, answerKind, subject, trimmed]
+    );
 
     const attach = useCallback(
         async (chosen: readonly File[]) => {
@@ -341,6 +595,14 @@ export function Composer() {
      * guard every outside address goes through - the browser is not asked to
      * fetch a stranger's URL on the reader's behalf.
      */
+    // Files dropped anywhere on the window - the body included - are attached.
+    // Pictures too: a picture inlined as data is refused by mail servers, the
+    // same reason a pasted screenshot is attached (`onPasteFiles` below).
+    const { over: dropping, dropProps } = useFileDrop({
+        onFiles: (dropped) => void attach(dropped),
+        disabled: Boolean(queued) || posture === "minimized"
+    });
+
     const attachPicked = useCallback(
         async (picked: readonly PickedFile[]) => {
             const fromComputer = picked.filter((one) => one.kind === "upload");
@@ -378,6 +640,16 @@ export function Composer() {
     const send = useCallback(
         (when: Date | null) => {
             setProblem("");
+            // A field the rewrite left to fill goes out as "{{Recipient's
+            // name}}" unless somebody fills it. Said once per body, with the
+            // first one selected; sending again sends it anyway.
+            const unfilled = fillInFields(body);
+            if (unfilled.length > 0 && warnedFor.current !== body) {
+                warnedFor.current = body;
+                setProblem(t("compose.fillInFirst", { count: unfilled.length }));
+                setReveal({ token: Date.now(), label: unfilled[0]! });
+                return;
+            }
             startSending(async () => {
                 const fields: DraftFields = {
                     accountId,
@@ -387,23 +659,42 @@ export function Composer() {
                     bcc,
                     subject,
                     body: message,
-                    attachmentIds: files.map((file) => file.id)
+                    attachmentIds: files.map((file) => file.id),
+                    inReplyToId: composing?.inReplyToId ?? null,
+                    forward: forwarding
                 };
                 const draftId = (await saves.current?.after((id) => Promise.resolve(id))) ?? null;
                 saves.current?.hold();
-                const outcome = await outbox.queueMessage({
+                const outgoing = {
                     ...fields,
                     inReplyToId: composing?.inReplyToId ?? null,
-                    forward: composing?.forward ?? false,
+                    forward: forwarding,
                     sendAt: when,
                     draftId
-                });
+                };
+                const outcome = await outbox.queueMessage(outgoing);
+                // Polaris did not answer: kept on this device and sent when it
+                // does, like a chat message. The composer closes as on any send.
+                if (
+                    outbox.isRefused(outcome) &&
+                    outcome.unreachable &&
+                    (await keepSend(outgoing))
+                ) {
+                    // The send has it now: a copy kept as a draft would be a
+                    // second one.
+                    draftSaved({ id: draftId, draftKey: draftKey.current });
+                    rememberSender(shelf, accountId);
+                    openComposer(null);
+                    toast.show({ title: t("compose.keptOffline") });
+                    return;
+                }
                 if (outbox.isRefused(outcome)) {
                     saves.current?.release();
                     setProblem(mailRefusalText(tm, outcome.error));
                     return;
                 }
                 saves.current?.adopt(outcome.draftId, fields);
+                draftSaved({ id: outcome.draftId, draftKey: draftKey.current });
                 setQueued({ draftId: outcome.draftId, until: new Date(outcome.sendAt).getTime() });
                 // The mailbox somebody actually wrote from is the one the next
                 // message starts on, wherever they write it from.
@@ -419,11 +710,16 @@ export function Composer() {
             bcc,
             subject,
             message,
+            body,
+            t,
             files,
             composing,
+            forwarding,
             refreshMailbox,
             startSending,
-            shelf
+            shelf,
+            openComposer,
+            toast
         ]
     );
 
@@ -479,22 +775,43 @@ export function Composer() {
     const close = useCallback(() => {
         openComposer(null);
         if (queued || !accountId) return;
-        const fields: DraftFields = {
-            accountId,
-            identityId: identityId || null,
-            to,
-            cc,
-            bcc,
-            subject,
-            body: message,
-            attachmentIds: files.map((file) => file.id)
-        };
         void (async () => {
-            const id = await saves.current?.save(fields);
-            if (id) await fileDraftOnServerAction(id);
+            // A draft closed before its files came back is saved with them, not
+            // without them.
+            await filesLoad.current;
+            const fields: DraftFields = {
+                accountId,
+                identityId: identityId || null,
+                to,
+                cc,
+                bcc,
+                subject,
+                body: message,
+                attachmentIds: filesNow.current.map((file) => file.id),
+                inReplyToId: composing?.inReplyToId ?? null,
+                forward: forwarding
+            };
+            const id = (await saves.current?.save(fields)) ?? null;
+            // Polaris did not take it: kept on this device and saved to Drafts
+            // when it answers, rather than lost with the composer.
+            if (saves.current?.pending(fields)) {
+                const kept = await keepDraft({
+                    ...fields,
+                    id,
+                    draftKey: draftKey.current,
+                    files: filesNow.current
+                });
+                toast.show({
+                    title: t(kept ? "compose.draftKeptOffline" : "compose.draftNotKept")
+                });
+                return;
+            }
+            if (id) await fileDraftOnServerAction(id).catch(() => undefined);
             refreshMailbox();
         })();
     }, [
+        toast,
+        t,
         openComposer,
         queued,
         accountId,
@@ -504,8 +821,9 @@ export function Composer() {
         bcc,
         subject,
         message,
-        files,
-        refreshMailbox
+        refreshMailbox,
+        composing,
+        forwarding
     ]);
 
     const account = accounts.find((one) => one.id === accountId);
@@ -538,15 +856,21 @@ export function Composer() {
           })
         : "";
 
-    const shellClass =
+    // On a phone, writing takes the whole screen, as it does in Gmail's app: a
+    // panel docked to the bottom there was half a screen with the keyboard
+    // over the other half. Wherever it reaches the top of the window it starts
+    // below the desktop app's window buttons, the full posture's 2.5rem margin
+    // included.
+    const shellClass = clearWindowControls(
         posture === "full"
-            ? "inset-4 md:inset-10 rounded-lg border-b"
+            ? "inset-0 md:inset-10 md:top-[calc(2.5rem+var(--window-controls-height))] md:rounded-lg md:border-b max-md:rounded-none max-md:border-0 max-md:pb-[var(--safe-bottom)] max-md:pt-[var(--safe-top)]"
             : posture === "minimized"
-              ? "bottom-0 right-6 w-[22rem]"
+              ? "bottom-0 end-[calc(1.5rem+var(--safe-end))] w-[22rem] pb-[var(--safe-bottom)] max-md:inset-x-2 max-md:end-auto max-md:w-auto"
               : // Taller and wider than it was. A composer whose body is three
                 // lines is one people write three lines in, and the message
                 // being written is the whole point of the screen it covers.
-                "inset-x-0 bottom-0 mx-auto flex w-full max-w-3xl md:inset-x-auto md:right-6 md:mx-0 md:h-[38rem] md:max-h-[85vh] md:w-[40rem]";
+                "inset-0 mx-auto flex w-full max-w-3xl max-md:max-w-none max-md:rounded-none max-md:border-0 max-md:pb-[var(--safe-bottom)] max-md:pt-[var(--safe-top)] md:inset-x-auto md:bottom-0 md:top-auto md:end-6 md:mx-0 md:h-[38rem] md:max-h-[85vh] md:w-[40rem]"
+    );
 
     return (
         <>
@@ -565,15 +889,20 @@ export function Composer() {
                     shellClass
                 )}
                 ref={shell}
+                {...dropProps}
                 role="dialog"
                 aria-label={t("compose.title")}
                 aria-hidden={queued ? true : undefined}
                 inert={queued ? true : undefined}
             >
+                <FileDropOverlay over={dropping} label={t("compose.dropToAttach")} />
                 <header className="flex items-center gap-1 border-b border-border px-3 py-2">
+                    {answerKind && answering && posture !== "minimized" ? (
+                        <AnswerSwitch kind={answerKind} onSwitch={switchAnswer} />
+                    ) : null}
                     <button
                         type="button"
-                        className="min-w-0 flex-1 truncate text-left text-[13px] font-medium"
+                        className="min-w-0 flex-1 truncate text-start text-[13px] font-medium"
                         onClick={() => setPosture(posture === "minimized" ? "docked" : "minimized")}
                     >
                         {subject.trim() || t("compose.title")}
@@ -618,7 +947,12 @@ export function Composer() {
                         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
                             <div className="space-y-1.5 border-b border-border px-4 py-3">
                                 <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
-                                    <span className="w-12 shrink-0">{t("compose.from")}</span>
+                                    <span
+                                        className="min-w-12 max-w-[40%] shrink-0 truncate"
+                                        title={t("compose.from")}
+                                    >
+                                        {t("compose.from")}
+                                    </span>
                                     {accounts.length > 1 || own.length > 0 ? (
                                         <Select
                                             value={
@@ -697,7 +1031,7 @@ export function Composer() {
                                 ) : (
                                     <button
                                         type="button"
-                                        className="pl-12 text-[12px] text-muted-foreground hover:text-foreground"
+                                        className="ps-12 text-[12px] text-muted-foreground hover:text-foreground"
                                         onClick={() => setShowCopies(true)}
                                     >
                                         {t("compose.addCopies")}
@@ -705,7 +1039,12 @@ export function Composer() {
                                 )}
 
                                 <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
-                                    <span className="w-12 shrink-0">{t("compose.subject")}</span>
+                                    <span
+                                        className="min-w-12 max-w-[40%] shrink-0 truncate"
+                                        title={t("compose.subject")}
+                                    >
+                                        {t("compose.subject")}
+                                    </span>
                                     <Input
                                         value={subject}
                                         onChange={(event) => setSubject(event.target.value)}
@@ -718,34 +1057,42 @@ export function Composer() {
                             {/* The body takes whatever is left, so the message is
                                 the biggest thing in the composer rather than a strip
                                 under the headers. */}
-                            <div className="flex min-h-0 flex-1 flex-col px-2 py-2">
-                                <RichTextEditor
-                                    value={body}
-                                    framed
-                                    onChange={(next) => setBody(keepSignatureDelimiter(next))}
-                                    insert={insert}
-                                    focusAt={focusAt}
-                                    focusWhere={ownLine || expanded ? "start" : "end"}
-                                    leadingBlankLine={ownLine}
-                                    placeholder={t("compose.bodyPlaceholder")}
-                                    className="flex min-h-[14rem] flex-1 flex-col"
-                                    after={
-                                        trimmed ? (
-                                            <TrimmedPill
-                                                className="ml-0.5 mt-1"
-                                                label={tm("body.showTrimmed")}
-                                                onToggle={showTrimmed}
-                                            />
-                                        ) : null
-                                    }
-                                    // A screenshot pasted in is an attachment rather
-                                    // than a picture pasted into the text: a data URI
-                                    // that size is refused by mail servers and shows
-                                    // up as a broken image at the other end.
-                                    onPasteFiles={(dropped) => {
-                                        void attach([...dropped]);
-                                        return true;
-                                    }}
+                            <div className="flex shrink-0 grow flex-col gap-2 px-2 py-2">
+                                <AiRewriting active={rewriting} className="flex grow flex-col">
+                                    <RichTextEditor
+                                        value={body}
+                                        framed
+                                        reveal={reveal}
+                                        disabled={rewriting}
+                                        onChange={(next) => setBody(keepSignatureDelimiter(next))}
+                                        insert={insert}
+                                        focusAt={focusAt}
+                                        focusWhere={ownLine || expanded ? "start" : "end"}
+                                        leadingBlankLine={ownLine}
+                                        placeholder={t("compose.bodyPlaceholder")}
+                                        className="flex min-h-[14rem] flex-1 flex-col"
+                                        after={
+                                            trimmed ? (
+                                                <TrimmedPill
+                                                    className="ms-0.5 mt-1"
+                                                    label={tm("body.showTrimmed")}
+                                                    onToggle={showTrimmed}
+                                                />
+                                            ) : null
+                                        }
+                                        // A screenshot pasted in is an attachment rather
+                                        // than a picture pasted into the text: a data URI
+                                        // that size is refused by mail servers and shows
+                                        // up as a broken image at the other end.
+                                        onPasteFiles={(dropped) => {
+                                            void attach([...dropped]);
+                                            return true;
+                                        }}
+                                    />
+                                </AiRewriting>
+                                <FillInBar
+                                    text={body}
+                                    onReveal={(label) => setReveal({ token: Date.now(), label })}
                                 />
                             </div>
 
@@ -764,22 +1111,38 @@ export function Composer() {
                             ) : null}
 
                             {files.length > 0 ? (
-                                <ul className="flex flex-wrap gap-2 border-t border-border px-3 py-2">
+                                <ul className="flex max-h-32 shrink-0 flex-wrap gap-2 overflow-y-auto overscroll-contain border-t border-border px-3 py-2">
                                     {files.map((file) => (
                                         <li
                                             key={file.id}
-                                            className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-[12px]"
+                                            className="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-border px-2 py-1 text-[12px]"
                                         >
-                                            <Paperclip
-                                                className="size-3.5 shrink-0 text-foreground-subtle"
-                                                aria-hidden
-                                            />
-                                            <span
-                                                className="max-w-[14rem] truncate"
+                                            <button
+                                                type="button"
+                                                className="flex min-w-0 items-center gap-2 text-muted-foreground hover:text-foreground"
                                                 title={file.name}
+                                                aria-label={t("compose.openAttachment", {
+                                                    name: file.name
+                                                })}
+                                                data-mail-upload={file.id}
+                                                onClick={() =>
+                                                    isViewable(file.name)
+                                                        ? setViewing({
+                                                              path: file.id,
+                                                              name: file.name,
+                                                              size: String(file.size)
+                                                          })
+                                                        : saveFile(uploadUrl(file.id), file.name)
+                                                }
                                             >
-                                                {file.name}
-                                            </span>
+                                                <Paperclip
+                                                    className="size-3.5 shrink-0 text-foreground-subtle"
+                                                    aria-hidden
+                                                />
+                                                <span className="min-w-0 max-w-[14rem] truncate">
+                                                    {file.name}
+                                                </span>
+                                            </button>
                                             <button
                                                 type="button"
                                                 aria-label={t("recipients.remove", {
@@ -799,12 +1162,23 @@ export function Composer() {
                             ) : null}
                         </div>
 
-                        <footer className="flex flex-wrap items-center gap-1 border-t border-border px-3 py-2">
+                        {viewerWanted ? (
+                            <FileViewer
+                                target={viewing}
+                                readOnly
+                                urlFor={(target, inline) => uploadUrl(target.path, inline)}
+                                onOpenChange={(open) => (open ? undefined : setViewing(null))}
+                            />
+                        ) : null}
+
+                        <footer className="flex shrink-0 flex-wrap items-center gap-1 border-t border-border px-3 py-2">
                             <div className="flex items-stretch">
                                 <Button
-                                    className="rounded-r-none"
+                                    className="rounded-e-none"
                                     onClick={() => send(sendAt)}
-                                    disabled={sending || to.length === 0 || !accountId}
+                                    disabled={
+                                        sending || loadingFiles || to.length === 0 || !accountId
+                                    }
                                 >
                                     {sending ? (
                                         <Loader2
@@ -817,7 +1191,9 @@ export function Composer() {
                                     {sendAt ? t("compose.schedule") : t("compose.send")}
                                 </Button>
                                 <SendLaterMenu
-                                    disabled={sending || to.length === 0 || !accountId}
+                                    disabled={
+                                        sending || loadingFiles || to.length === 0 || !accountId
+                                    }
                                     chosen={sendAt}
                                     onChoose={(when) => {
                                         setSendAt(when);
@@ -852,6 +1228,31 @@ export function Composer() {
                                         setSubject(template.subject);
                                 }}
                             />
+
+                            {canImprove ? (
+                                // What the person wrote, never the signature or
+                                // the quote under it.
+                                <ImproveButton
+                                    size="icon"
+                                    purpose="email"
+                                    subject={subject}
+                                    orgId={
+                                        accounts.find((account) => account.id === accountId)
+                                            ?.orgId ?? null
+                                    }
+                                    onBusyChange={setRewriting}
+                                    value={splitAtSignature(body).head}
+                                    onChange={(next) => {
+                                        // The blank lines before the signature
+                                        // stay, so its delimiter still opens a
+                                        // paragraph of its own.
+                                        const { head, tail } = splitAtSignature(body);
+                                        const gap = tail ? (/\s*$/.exec(head)?.[0] ?? "") : "";
+                                        setBody(`${tail ? next.trimEnd() : next}${gap}${tail}`);
+                                    }}
+                                    disabled={sending}
+                                />
+                            ) : null}
 
                             {signature ? (
                                 <Button
@@ -896,6 +1297,63 @@ export function Composer() {
                 />
             ) : null}
         </>
+    );
+}
+
+/** The icon each way of answering is drawn with, here and on the buttons. */
+const ANSWER_ICONS = { reply: Reply, "reply-all": ReplyAll, forward: Forward } as const;
+const ANSWER_LABELS = { reply: "reply", "reply-all": "replyAll", forward: "forward" } as const;
+
+/**
+ * Reply, Reply all or Forward, from inside the composer.
+ *
+ * Gmail's arrow beside the recipients: pressing the wrong button is common, and
+ * closing a half-written reply to press the other one is not an answer.
+ */
+function AnswerSwitch({
+    kind,
+    onSwitch
+}: {
+    kind: AnswerKind;
+    onSwitch: (kind: AnswerKind) => void;
+}) {
+    const t = useTranslations("mailCompose");
+    const Icon = ANSWER_ICONS[kind];
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 shrink-0 gap-1 px-1.5"
+                    aria-label={t("compose.answerKind.answerAs")}
+                    title={t("compose.answerKind.answerAs")}
+                >
+                    <Icon className="size-4 shrink-0" aria-hidden />
+                    <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+                {(["reply", "reply-all", "forward"] as const).map((option) => {
+                    const OptionIcon = ANSWER_ICONS[option];
+                    return (
+                        <DropdownMenuItem
+                            key={option}
+                            className={cn(option === kind && "font-medium")}
+                            onSelect={() => onSwitch(option)}
+                        >
+                            <OptionIcon className="size-4 shrink-0" aria-hidden />
+                            <span className="min-w-0 flex-1 truncate">
+                                {t(`compose.answerKind.${ANSWER_LABELS[option]}`)}
+                            </span>
+                            {option === kind ? (
+                                <Check className="size-3.5 shrink-0" aria-hidden />
+                            ) : null}
+                        </DropdownMenuItem>
+                    );
+                })}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -992,7 +1450,7 @@ function SendLaterMenu({
                 <DropdownMenuTrigger asChild>
                     <Button
                         size="icon"
-                        className="rounded-l-none border-l border-black/20"
+                        className="rounded-s-none border-s border-black/20"
                         disabled={disabled}
                         aria-label={t("compose.sendLater")}
                         title={t("compose.sendLater")}
@@ -1008,7 +1466,12 @@ function SendLaterMenu({
                         </DropdownMenuItem>
                     ))}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => setAsking(true)}>
+                    <DropdownMenuItem
+                        onSelect={() => {
+                            setCustom("");
+                            setAsking(true);
+                        }}
+                    >
                         {t("compose.pickTime")}
                     </DropdownMenuItem>
                     {chosen ? (
@@ -1135,7 +1598,7 @@ function QueuedPill({
         <div
             ref={pill}
             className={cn(
-                "fixed inset-x-4 bottom-4 z-[42] flex items-center gap-1 rounded-full border border-border bg-elevated py-1 pl-4 pr-1 shadow-modal md:inset-x-auto md:right-6",
+                "fixed start-[calc(1rem+var(--safe-start))] end-[calc(1rem+var(--safe-end))] bottom-[calc(1rem+var(--safe-bottom))] z-[42] flex items-center gap-1 rounded-full border border-border bg-elevated py-1 ps-4 pe-1 shadow-modal md:inset-x-auto md:end-[calc(1.5rem+var(--safe-end))]",
                 "animate-in fade-in slide-in-from-bottom-2 zoom-in-95 duration-300 motion-reduce:animate-none"
             )}
         >

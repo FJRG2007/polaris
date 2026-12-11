@@ -20,6 +20,7 @@
  */
 
 import { z } from "zod";
+import { readUiTree, RENDER_UI_TOOL, uiTreeMarkdown } from "@/lib/polar/ui-tree";
 import { closeTo, convertUnit } from "@/lib/polar/units";
 import { instantOf, isTimeZone, isWallTime, zoneOffsetMinutes } from "@/lib/polar/zones";
 
@@ -273,7 +274,7 @@ export type WeatherGroup =
 /**
  * The WMO weather interpretation codes Open-Meteo reports
  * (https://open-meteo.com/en/docs, "WMO Weather interpretation codes"): the
- * catalogue key of each one's label, its icon group, and its English text for
+ * catalog key of each one's label, its icon group, and its English text for
  * the Markdown form.
  */
 export const WEATHER_CODES = {
@@ -443,6 +444,11 @@ export function visualOf(input: unknown): PolarVisual | null {
 /** Whether a message part is one of these views, whatever state it is in. */
 export function isVisualPart(part: { type?: unknown } | null | undefined): boolean {
     return part?.type === `tool-${POLAR_VISUAL_TOOL}`;
+}
+
+/** Whether a stored part is a layout drawn with `render_ui` (`ui-tree.ts`). */
+export function isUiPart(part: { type?: unknown } | null | undefined): boolean {
+    return part?.type === `tool-${RENDER_UI_TOOL}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -891,6 +897,8 @@ export function rateText(view: ConversionView, locale?: string): string | null {
 }
 
 function conversionMarkdown(view: ConversionView): string {
+    // Fixed "en-US": this is the text handed to the model and to exports, not
+    // what a reader sees on screen, so it reads the same for everybody.
     const lines = [
         `**${amountText(view.from, view.type, "en-US")} = ${amountText(view.to, view.type, "en-US")}**`
     ];
@@ -922,6 +930,10 @@ export function visualCsv(view: PolarView): string | null {
 export function visualPartMarkdown(
     part: { type?: unknown; input?: unknown } | null | undefined
 ): string {
+    if (isUiPart(part)) {
+        const tree = readUiTree(part?.input);
+        return tree ? uiTreeMarkdown(tree) : "";
+    }
     if (!isVisualPart(part)) return "";
     const visual = visualOf(part?.input);
     return visual ? visualMarkdown(visual) : "";

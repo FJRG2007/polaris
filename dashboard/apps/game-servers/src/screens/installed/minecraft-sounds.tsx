@@ -17,7 +17,7 @@ import { hostUi } from "@polaris/app-host/client";
 import type { SoundsView } from "./sounds-actions";
 import { soundUrl, usePreview } from "./sounds-parts";
 import { SoundSettingsEditor } from "./sounds-moments";
-import { restartGameNowAction } from "./restart-actions";
+import { requestPower } from "../../components/power-request";
 import { SoundEditDialog, SoundPlayDialog } from "./sound-dialogs";
 import { EncodeError, toGameSound } from "../../lib/minecraft/sound-encode";
 import { useCallback, useEffect, useState, useTransition } from "react";
@@ -56,6 +56,7 @@ import {
     Skeleton,
     cn
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const { useConfirm } = hostUi.confirmDialog;
 const { writeSnapshot } = hostUi.snapshotCache;
@@ -325,11 +326,15 @@ export function MinecraftSounds({
             confirmLabel: t("sounds.delivery.restart")
         });
         if (!sure) return;
-        startTransition(async () => {
-            const result = await restartGameNowAction(installedAppId);
-            if (result.error) return failed(result.error);
-            said(t("sounds.delivery.restarting"));
-        });
+        // Said at once, and taken back if the restart is refused: holding the
+        // card in a transition kept every control on it disabled for the seconds
+        // a restart takes to write the world out.
+        said(t("sounds.delivery.restarting"));
+        void requestPower(installedAppId, "restart", t("sounds.delivery.restartFailed")).then(
+            (result) => {
+                if (result.error) failed(result.error);
+            }
+        );
     }
 
     async function serverPack(on: boolean): Promise<void> {
@@ -358,7 +363,7 @@ export function MinecraftSounds({
 
     async function copyId(entry: SoundEntry): Promise<void> {
         try {
-            await navigator.clipboard.writeText(soundId(entry.key));
+            await writeClipboardText(soundId(entry.key));
             said(t("sounds.library.copied", { id: soundId(entry.key) }));
         } catch {
             failed(t("sounds.library.copyFailed"));

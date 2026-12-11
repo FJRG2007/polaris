@@ -63,7 +63,7 @@ export async function GET(
             // what needs the server to be answering waits for it.
             //
             // Named rather than destructured by position: this list has grown
-            // more than once, and a name that silently slid onto its neighbour's
+            // more than once, and a name that silently slid onto its neighbor's
             // result is what shipped the enforcement report to the screen as if
             // it were the session history.
             const first = await Promise.all([
@@ -75,7 +75,7 @@ export async function GET(
                 // is registered on is one nobody can join, and that has to be said
                 // where the address is, not on a tab somebody has to think to open.
                 listPlayerAccess(server.ownerId, id)
-                    .then(forViewer)
+                    .then((view) => forViewer(view, undefined, id))
                     .catch(() => null),
                 wantsRoster ? getServerFirewall(server.ownerId, id).catch(() => null) : null,
                 // Who arrived and who left, which only the log records. Gathered

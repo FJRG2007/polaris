@@ -93,8 +93,10 @@ import {
     Skeleton,
     Textarea,
     cn,
+    useResetOnOpen,
     useToast
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** The capabilities this dialog has words for, as `share.capabilities.<id>`. */
 const CAPABILITIES = new Set([
@@ -139,6 +141,7 @@ export function ShareDialog({
     name,
     bounded = false,
     principals = core.subjectPrincipals(subject),
+    notice,
     extra
 }: {
     open: boolean;
@@ -152,6 +155,9 @@ export function ShareDialog({
     bounded?: boolean;
     /** Who it may be shared with, where the app keeps the others itself. */
     principals?: readonly core.GrantPrincipal[];
+    /** What has to be read before anything is changed, under the title: what
+     *  sharing this reaches, when that is more than its name says. */
+    notice?: ReactNode;
     /** Anything the thing being shared has of its own, under the grants. */
     extra?: ReactNode;
 }) {
@@ -171,7 +177,8 @@ export function ShareDialog({
             ? t(`share.capabilities.${one}.label` as NamespaceKey<"components">)
             : one;
     const actionLabel = (one: string) => t(`share.actions.${one}` as NamespaceKey<"components">);
-    const capabilities = core.GRANT_CAPABILITIES[subject] as readonly string[];
+    // An app's subject is registered by the app's own screen that opens this (BUG-0230).
+    const capabilities = core.grantCapabilities(subject);
     const linkable = core.isGrantLinkSubject(subject);
     const linkCapabilities: readonly string[] = linkable ? core.linkCapabilities(subject) : [];
 
@@ -488,6 +495,25 @@ export function ShareDialog({
     const [linkCapability, setLinkCapability] = useState(linkCapabilities[0] ?? "");
     const [linkRules, setLinkRules] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
     const [madeLink, setMadeLink] = useState<string | null>(null);
+    // The add box, an open limits editor and a link being made start over on
+    // every open: what was typed for one share is not offered to the next.
+    useResetOnOpen(open, () => {
+        setQuery("");
+        setFound([]);
+        setActive(0);
+        setStaged([]);
+        setCapability(capabilities[0] ?? "");
+        setActions(core.grantActions(subject, capabilities[0] ?? "", []));
+        setLimits(EMPTY_LIMITS);
+        setNotify(true);
+        setMessage("");
+        setEditing(null);
+        setLogGrant(null);
+        setDraftAudience(null);
+        setLinkCapability(linkCapabilities[0] ?? "");
+        setLinkRules(EMPTY_LINK_ADVANCED);
+        setMadeLink(null);
+    });
     const audiences: core.LinkAudience[] = [
         "restricted",
         ...(setup?.org ? (["org"] as const) : []),
@@ -549,7 +575,7 @@ export function ShareDialog({
 
     const copy = async (text: string): Promise<void> => {
         try {
-            await navigator.clipboard.writeText(text);
+            await writeClipboardText(text);
             toast.show({ title: t("share.copied") });
         } catch {
             // A browser that refuses the clipboard still shows the link.
@@ -569,6 +595,11 @@ export function ShareDialog({
                         {bounded ? t("share.introBounded") : t("share.intro")}
                     </DialogDescription>
                 </DialogHeader>
+                {notice ? (
+                    <div className="flex min-w-0 flex-col gap-1 text-[13px] text-muted-foreground">
+                        {notice}
+                    </div>
+                ) : null}
 
                 {history ? (
                     <div className="flex min-w-0 flex-col gap-3">
@@ -623,7 +654,7 @@ export function ShareDialog({
                         </div>
                     </section>
                 ) : (
-                    <>
+                    <div className="flex min-w-0 flex-col gap-5">
                         {/* The one box: anybody this may go to, in one ranked list. */}
                         <div className="relative flex min-w-0 flex-col gap-2">
                             <label className="sr-only" htmlFor="share-add">
@@ -636,7 +667,7 @@ export function ShareDialog({
                                 {staged.map((one) => (
                                     <span
                                         key={`${one.type}:${one.id}`}
-                                        className="flex min-w-0 max-w-full items-center gap-1 rounded-full bg-muted py-0.5 pl-1 pr-1.5 text-[12px] text-foreground"
+                                        className="flex min-w-0 max-w-full items-center gap-1 rounded-full bg-muted py-0.5 ps-1 pe-1.5 text-[12px] text-foreground"
                                     >
                                         <TargetFace target={one} size={18} />
                                         <span className="min-w-0 truncate" title={one.name}>
@@ -739,7 +770,7 @@ export function ShareDialog({
                                                             </span>
                                                         ) : null}
                                                     </span>
-                                                    <span className="shrink-0 text-[11px] text-foreground-subtle">
+                                                    <span className="min-w-0 max-w-full shrink-0 truncate text-[11px] text-foreground-subtle" title={t(`share.kinds.${one.type}`)}>
                                                         {t(`share.kinds.${one.type}`)}
                                                     </span>
                                                 </li>
@@ -870,7 +901,7 @@ export function ShareDialog({
                                             {t("share.peopleWithAccess")}
                                         </h3>
                                         {rows !== null ? (
-                                            <span className="shrink-0 text-[12px] text-muted-foreground">
+                                            <span className="min-w-0 max-w-full shrink-0 truncate text-[12px] text-muted-foreground" title={t("share.peopleCount", { count: total })}>
                                                 {t("share.peopleCount", { count: total })}
                                             </span>
                                         ) : null}
@@ -878,11 +909,11 @@ export function ShareDialog({
                                     {total > 5 || filter ? (
                                         <div className="relative">
                                             <Search
-                                                className="pointer-events-none absolute left-2 top-1/2 size-4 shrink-0 -translate-y-1/2 text-foreground-subtle"
+                                                className="pointer-events-none absolute start-2 top-1/2 size-4 shrink-0 -translate-y-1/2 text-foreground-subtle"
                                                 aria-hidden
                                             />
                                             <Input
-                                                className="pl-8"
+                                                className="ps-8"
                                                 aria-label={t("share.searchAccess")}
                                                 placeholder={t("share.searchAccess")}
                                                 value={filter}
@@ -925,7 +956,7 @@ export function ShareDialog({
                                                             key={grant.id}
                                                             role="listitem"
                                                             data-index={item.index}
-                                                            className="absolute left-0 right-0 flex min-w-0 items-center gap-3 px-1"
+                                                            className="absolute start-0 end-0 flex min-w-0 items-center gap-3 px-1"
                                                             style={{
                                                                 top: item.start,
                                                                 height: ROW_HEIGHT
@@ -1286,7 +1317,7 @@ export function ShareDialog({
                                 {extra}
                             </>
                         )}
-                    </>
+                    </div>
                 )}
 
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3">

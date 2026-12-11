@@ -5,7 +5,7 @@
  * Client-safe: types only.
  */
 
-import type { Locale } from "@polaris/core";
+import type { Locale, LocaleWords } from "@polaris/core";
 
 /** What pressing it does. `run` acts once, `toggle` flips something whose state
  *  the key shows, `state` only shows, `dial` turns, and `open` has the plugin
@@ -29,7 +29,7 @@ export interface DeckOptionField {
     readonly max?: number;
 }
 
-/** One entry of the catalogue, as `GET /api/deck/actions` hands it out. */
+/** One entry of the catalog, as `GET /api/deck/actions` hands it out. */
 export interface DeckActionView {
     readonly id: string;
     readonly kind: DeckActionKind;
@@ -55,7 +55,7 @@ export interface DeckDialRange {
     readonly step: number;
 }
 
-/** Tone of a key: drawn as its colour. */
+/** Tone of a key: drawn as its color. */
 export type DeckTone = "ok" | "warn" | "bad" | "idle";
 
 /** What a key shows. */
@@ -150,18 +150,25 @@ export interface DeckOptionsSchema {
 export interface DeckCaller {
     readonly userId: string;
     readonly isAdmin: boolean;
-    readonly keyId: string;
+    /** Null for a press that arrives on the person's own session (a custom
+     *  action of Polaris Desktop) rather than with a deck's key. */
+    readonly keyId: string | null;
     /** The key's scopes, already intersected with what its owner holds. */
     readonly scopes: readonly string[];
     readonly locale: Locale;
+    /** What the activity line says made a change; a deck's key when absent. */
+    readonly via?: "streamdeck" | "device";
 }
+
+/** A caller that arrived with a deck's own key. */
+export type DeckKeyCaller = DeckCaller & { readonly keyId: string };
 
 /**
  * An action an installed app offers a deck, bound to one of its own MCP tools.
  *
  * Bound to a tool rather than to code of its own so the deck reaches exactly
  * what an assistant does, through the same checks: the tool is looked up in the
- * live catalogue, its scope checked against the key, its input parsed by its
+ * live catalog, its scope checked against the key, its input parsed by its
  * own schema. An app that is uninstalled has no tools and so no deck actions.
  */
 export interface AppDeckAction {
@@ -170,7 +177,7 @@ export interface AppDeckAction {
     readonly area: DeckArea;
     readonly icon: string;
     /** Every locale, so no reader gets another language's name. */
-    readonly label: Readonly<Record<Locale, string>>;
+    readonly label: LocaleWords;
     /** The permission the deck's key must hold for it to be offered at all. */
     readonly scope: string;
     readonly options: DeckOptionsSchema;
@@ -178,14 +185,14 @@ export interface AppDeckAction {
     readonly fields: readonly {
         readonly name: string;
         readonly type: DeckOptionField["type"];
-        readonly label: Readonly<Record<Locale, string>>;
+        readonly label: LocaleWords;
         readonly required: boolean;
         readonly min?: number;
         readonly max?: number;
         /** For `choice`: fixed values, named in every locale. */
         readonly fixed?: readonly {
             readonly value: string;
-            readonly label: Readonly<Record<Locale, string>>;
+            readonly label: LocaleWords;
         }[];
         /** For `choice`: the tool that lists them and how to read its answer,
          *  after any `fixed` ones. */

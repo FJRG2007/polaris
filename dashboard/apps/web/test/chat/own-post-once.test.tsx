@@ -51,6 +51,22 @@ let since: Promise<{ page: { messages: Message[] } }> = Promise.resolve({ page: 
 let onFrame: ((frame: unknown, context: { owner: boolean }) => void) | null = null;
 let onSend: ((body: string) => Promise<void>) | null = null;
 
+// The pages are read through a route now; here they answer from the actions' mock.
+vi.mock("@/app/(app)/chat/message-reads", async () => {
+    const actions = await import("@/app/(app)/chat/actions");
+    const read = actions as unknown as {
+        readChannelAction: (channelId: string, before?: string, proof?: string | null) => Promise<unknown>;
+        readSinceAction: (channelId: string, after: string | null, proof?: string | null) => Promise<unknown>;
+    };
+    return {
+        readNewestPage: (channelId: string, proof?: string | null) => read.readChannelAction(channelId, undefined, proof),
+        readOlderPage: (channelId: string, before: string, proof?: string | null) =>
+            read.readChannelAction(channelId, before, proof),
+        readSincePage: (channelId: string, after: string, proof?: string | null) =>
+            read.readSinceAction(channelId, after, proof)
+    };
+});
+
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
     useSearchParams: () => new URLSearchParams()
@@ -65,6 +81,8 @@ vi.mock("@/app/(app)/chat/lock-actions", () => ({
 }));
 vi.mock("@/components/step-up-dialog", () => ({ StepUpDialog: () => null }));
 vi.mock("@/app/(app)/chat/actions", () => ({
+    // Jumping to a message out of the window asks for the page around it.
+    readAroundAction: async () => ({ error: "" }),
     listScheduledAction: async () => ({ scheduled: [] }),
     readChannelAction: async () => ({
         page: { messages: newest, olderThan: null, newerThan: null }
@@ -77,6 +95,16 @@ vi.mock("@/app/(app)/chat/actions", () => ({
     readThreadAction: async () => ({ messages: [] }),
     profileAction: async () => ({}),
     voicePresenceAction: async () => ({ inRoom: {} })
+}));
+
+// The send goes through its route; answer it with the mocked action above.
+vi.mock("@/lib/poll-fetch", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/poll-fetch")>()),
+    sendAction: async (path: string, body: unknown) => {
+        if (path !== "/api/chat/send") throw new Error(`unexpected route ${path}`);
+        const actions = await import("@/app/(app)/chat/actions");
+        return actions.sendAction(body as Parameters<typeof actions.sendAction>[0]);
+    }
 }));
 
 vi.mock("@/app/(app)/chat/meeting-actions", () => ({ liveCallAction: async () => null }));

@@ -5,7 +5,7 @@
  * The authenticator is the baseline: it is what arms the factor in the first
  * place, it needs nothing from the deployment, and it cannot be turned off while
  * the factor is on - an account whose only remaining method depended on a mail
- * channel or a messaging bridge would be locked out the moment that broke. Every
+ * channel or a messaging channel would be locked out the moment that broke. Every
  * other method is opt-in and delivers a code Polaris has to send somewhere, so
  * each one costs a proved address and a working way to reach it.
  *
@@ -14,14 +14,15 @@
  */
 
 import { z } from "zod";
+import { toE164 } from "../phone.js";
 
 /** Every second-factor method, in the order the challenge screen offers them. */
-export const TWO_FACTOR_METHODS = ["totp", "email", "whatsapp"] as const;
+export const TWO_FACTOR_METHODS = ["totp", "email", "whatsapp", "sms", "telegram"] as const;
 
 export type TwoFactorMethod = (typeof TWO_FACTOR_METHODS)[number];
 
 /** The methods that send a code, as opposed to the authenticator that shows one. */
-export const TWO_FACTOR_DELIVERY_METHODS = ["email", "whatsapp"] as const;
+export const TWO_FACTOR_DELIVERY_METHODS = ["email", "whatsapp", "sms", "telegram"] as const;
 
 export type TwoFactorDeliveryMethod = (typeof TWO_FACTOR_DELIVERY_METHODS)[number];
 
@@ -52,7 +53,19 @@ export const TWO_FACTOR_METHOD_INFO: Record<TwoFactorMethod, TwoFactorMethodInfo
         id: "whatsapp",
         label: "WhatsApp code",
         description: "A code sent to your confirmed number as a WhatsApp message.",
-        requirement: "A confirmed phone number and one of your own WhatsApp channels connected."
+        requirement: "A confirmed phone number, and WhatsApp codes set up under Integrations > Messaging."
+    },
+    sms: {
+        id: "sms",
+        label: "Text message code",
+        description: "A code sent to your confirmed number as a text message.",
+        requirement: "A confirmed phone number, and SMS codes turned on under Integrations > Messaging."
+    },
+    telegram: {
+        id: "telegram",
+        label: "Telegram code",
+        description: "A code sent to your linked Telegram account by the Polaris bot.",
+        requirement: "Your Telegram account linked, and Telegram codes set up under Integrations > Messaging."
     }
 };
 
@@ -95,20 +108,35 @@ export const twoFactorPreferencesSchema = z
 
 export type TwoFactorPreferencesInput = z.infer<typeof twoFactorPreferencesSchema>;
 
+const PHONE_HINT = "Use the international form, for example +34600111222";
+
 /**
  * A phone number in international form. Stored and sent exactly as written: the
- * messaging bridge addresses WhatsApp by digits, and guessing at a country code
+ * WhatsApp channel addresses a number by digits, and guessing at a country code
  * for a bare local number would send someone else's code to a stranger.
  *
  * The spaces, dashes and brackets a number is usually copied with are dropped
  * first, so "+34 600 11 12 22" is the same number rather than a refused one. The
  * prefix is never added: a number without one is still refused.
  */
-export const phoneField = z
+export const phoneShapeField = z
     .string()
     .trim()
     .transform((value) => value.replace(/[\s().-]/g, ""))
-    .pipe(z.string().regex(/^\+[1-9]\d{6,14}$/, "Use the international form, for example +34600111222"));
+    .pipe(z.string().regex(/^\+[1-9]\d{6,14}$/, PHONE_HINT));
+
+/**
+ * The same, and a number that exists: its country's calling code, length and
+ * leading digits all fit, and it is stored in E.164. What every form that takes
+ * a new number checks it with; `phoneShapeField` only finds numbers already
+ * stored, some of them written before this check existed.
+ */
+export const phoneField = phoneShapeField.transform((value, context) => {
+    const number = toE164(value);
+    if (number) return number;
+    context.addIssue({ code: z.ZodIssueCode.custom, message: PHONE_HINT });
+    return z.NEVER;
+});
 
 /** A code Polaris sent, whether to an address or a phone. */
 export const otpCodeField = z
@@ -130,7 +158,7 @@ export const otpCodeField = z
  * is an account with no second factor being unable to delete anything it owns,
  * and a gate nobody can pass is a gate people route around.
  */
-export const STEP_UP_PROOFS = ["totp", "email", "whatsapp", "password"] as const;
+export const STEP_UP_PROOFS = ["totp", "email", "whatsapp", "sms", "telegram", "password"] as const;
 
 export type StepUpProof = (typeof STEP_UP_PROOFS)[number];
 
@@ -141,6 +169,8 @@ export const stepUpProofSchema = z.discriminatedUnion("proof", [
     z.object({ proof: z.literal("totp"), code: otpCodeField }),
     z.object({ proof: z.literal("email"), code: otpCodeField }),
     z.object({ proof: z.literal("whatsapp"), code: otpCodeField }),
+    z.object({ proof: z.literal("sms"), code: otpCodeField }),
+    z.object({ proof: z.literal("telegram"), code: otpCodeField }),
     z.object({ proof: z.literal("password"), password: z.string().min(1, "Enter your password") })
 ]);
 
@@ -151,6 +181,8 @@ export const STEP_UP_PROOF_LABELS: Record<StepUpProof, string> = {
     totp: "Authenticator code",
     email: "Emailed code",
     whatsapp: "WhatsApp code",
+    sms: "Text message code",
+    telegram: "Telegram code",
     password: "Your password"
 };
 

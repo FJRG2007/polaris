@@ -104,7 +104,7 @@ export function UpsBatteryPanel({
                     )}
                 </div>
                 {health && health.reasons.length > 0 ? (
-                    <ul className="list-disc pl-5 text-sm text-muted-foreground">
+                    <ul className="list-disc ps-5 text-sm text-muted-foreground">
                         {health.reasons.map((reason) => (
                             <li key={reason}>{t(`ups.battery.reasons.${reason}`)}</li>
                         ))}
@@ -244,7 +244,7 @@ export function UpsBatteryPanel({
                 ) : charts.empty ? (
                     <p className="text-sm text-muted-foreground">{t("ups.chart.empty")}</p>
                 ) : (
-                    <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                         <MultiSeriesChart
                             label={t("ups.chart.runtime")}
                             series={charts.runtime}

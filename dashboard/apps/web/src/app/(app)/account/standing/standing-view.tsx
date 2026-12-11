@@ -8,14 +8,14 @@
  * with the one you are on lit says both at a glance, which is why every service
  * that tells people this draws it the same way.
  *
- * Marks after the one in force are drawn in the same muted grey rather than in
- * their own colour: they have not happened, and a red dot on the screen of
+ * Marks after the one in force are drawn in the same muted gray rather than in
+ * their own color: they have not happened, and a red dot on the screen of
  * somebody who is fine is a warning about nothing.
  */
 
 import { Check } from "lucide-react";
 import { Avatar } from "@/components/avatar";
-import { Card, CardBody, cn } from "@polaris/ui";
+import { Card, CardBody, cn, settingType } from "@polaris/ui";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -27,15 +27,15 @@ import {
 /** Something in force, as the page is handed it - moments as strings, since it
  *  crosses from a server component. */
 interface Restriction {
-    readonly kind: "timeout" | "ban";
+    readonly kind: "timeout" | "ban" | "spam";
     readonly where: string;
     readonly until: string | null;
 }
 
-/** The colour a step is drawn in when it is the one in force. Three tokens for
+/** The color a step is drawn in when it is the one in force. Three tokens for
  *  five steps: only ever one is lit, so the pairs cannot be confused with each
- *  other, and inventing two more semantic colours for this one screen would put
- *  colours in the design system that mean nothing anywhere else. */
+ *  other, and inventing two more semantic colors for this one screen would put
+ *  colors in the design system that mean nothing anywhere else. */
 const STEP_COLOURS: Record<AccountStanding, string> = {
     good: "bg-success",
     limited: "bg-warning",
@@ -86,11 +86,11 @@ export function StandingView({
                                     standing: t(`standing.words.${standing}` as const)
                                 })}
                             </h2>
-                            <p className="text-sm text-muted-foreground">
+                            <p className={cn(settingType.body, "text-muted-foreground")}>
                                 {t(`standing.notes.${standing}` as const)}
                             </p>
                             {upheld > 0 && (
-                                <p className="text-xs text-muted-foreground">
+                                <p className={settingType.hint}>
                                     {t("standing.countedSince", { date: format.date(since) })}
                                 </p>
                             )}
@@ -117,10 +117,10 @@ export function StandingView({
                                         twice the size of the rest, so a row that
                                         took its height from its contents drew
                                         the lit column taller than its
-                                        neighbours - the line through it sat
+                                        neighbors - the line through it sat
                                         lower and the name under it lower still.
                                         Every column is the height of the biggest
-                                        mark, and the small ones centre in it. */}
+                                        mark, and the small ones center in it. */}
                                     <span className="flex h-6 w-full items-center">
                                         {/* Half a line either side, so the rail is
                                             continuous across the row and stops at
@@ -171,10 +171,10 @@ export function StandingView({
                 <CardBody className="flex flex-col gap-3">
                     <div>
                         <h2 className="text-sm font-medium">{t("standing.inForce.title")}</h2>
-                        <p className="text-xs text-muted-foreground">{t("standing.inForce.description")}</p>
+                        <p className={settingType.hint}>{t("standing.inForce.description")}</p>
                     </div>
                     {restrictions.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
                             {t("standing.inForce.none")}
                         </p>
                     ) : (
@@ -182,10 +182,12 @@ export function StandingView({
                             {restrictions.map((restriction, index) => (
                                 <li
                                     key={`${restriction.kind}-${restriction.where}-${index}`}
-                                    className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm"
+                                    className={cn(settingType.body, "flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2")}
                                 >
                                     <span className="min-w-0 truncate">
-                                        {t.rich(restriction.kind === "ban" ? "standing.inForce.banned" : "standing.inForce.timedOut", {
+                                        {restriction.kind === "spam"
+                                            ? t("standing.inForce.spamRestricted", { people: Number(restriction.where) })
+                                            : t.rich(restriction.kind === "ban" ? "standing.inForce.banned" : "standing.inForce.timedOut", {
                                             where: (chunks) => (
                                                 <span key="where" className="font-medium">
                                                     {chunks}
@@ -194,7 +196,7 @@ export function StandingView({
                                             place: restriction.where
                                         })}
                                     </span>
-                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                    <span className={cn(settingType.hint, "shrink-0")}>
                                         {restriction.until
                                             ? t("standing.inForce.until", { time: format.dateTime(restriction.until) })
                                             : t("standing.inForce.untilLifted")}

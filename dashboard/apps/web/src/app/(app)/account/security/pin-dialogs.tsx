@@ -9,10 +9,23 @@
  */
 
 import { useEffect, useState, type FormEvent } from "react";
-import { codeDigits } from "@/components/code-input";
+import { CodeInput } from "@/components/code-input";
+import { PIN_MAX, PIN_MIN } from "@/components/quick-pin-input";
 import { setPinSchema } from "@polaris/core";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from "@polaris/ui";
+import {
+    Button,
+    cn,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    settingType
+} from "@polaris/ui";
 import { clearPinAction, setPinAction } from "./actions";
+import { passwordToSend } from "@/lib/password-proof-client";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { Feedback } from "./setting-card";
 import { knownMessage } from "./known-sentences";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -30,6 +43,7 @@ export function SetPinDialog({
     const tv = useTranslations("validation");
     const tc = useTranslations("common");
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [pin, setPin] = useState("");
     const [confirmPin, setConfirmPin] = useState("");
@@ -47,6 +61,10 @@ export function SetPinDialog({
     // Save stays off until the form would pass, so a letter or a short PIN is
     // never something to press and be refused for.
     const ready = setPinSchema.safeParse(input).success;
+    // A PIN is 4 to 6 digits, so its own field draws six boxes; the repeat draws
+    // as many as the PIN has once it is long enough to be one - never fewer than
+    // the repeat already holds, so a PIN shortened afterwards hides no digit.
+    const confirmLength = pin.length >= PIN_MIN ? Math.max(pin.length, confirmPin.length) : PIN_MAX;
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -58,7 +76,9 @@ export function SetPinDialog({
         }
         setBusy(true);
         setError(null);
-        const result = await setPinAction(input);
+        setProtecting(false);
+        const sent = await passwordToSend(password, () => setProtecting(true));
+        const result = await setPinAction({ ...input, password: sent });
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -75,34 +95,35 @@ export function SetPinDialog({
                     <DialogDescription>{t("pin.description")}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("pin.pin")}
-                        <Input
+                        <CodeInput
                             name="pin"
-                            type="password"
-                            inputMode="numeric"
+                            masked
                             autoComplete="new-password"
+                            length={PIN_MAX}
                             value={pin}
-                            onChange={(event) => setPin(codeDigits(event.target.value))}
+                            onValueChange={setPin}
                             required
                         />
                     </label>
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("pin.confirm")}
-                        <Input
+                        <CodeInput
                             name="confirmPin"
-                            type="password"
-                            inputMode="numeric"
+                            masked
+                            autoFocus={false}
                             autoComplete="new-password"
+                            length={confirmLength}
                             value={confirmPin}
-                            onChange={(event) => setConfirmPin(codeDigits(event.target.value))}
+                            onValueChange={setConfirmPin}
                             required
                         />
                         {confirmPin.length >= pin.length && confirmPin !== "" && confirmPin !== pin ? (
-                            <span className="text-xs text-danger">{t("known.pinsDiffer")}</span>
+                            <span className={settingType.error}>{t("known.pinsDiffer")}</span>
                         ) : null}
                     </label>
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("dialog.accountPassword")}
                         <Input
                             name="password"
@@ -119,7 +140,11 @@ export function SetPinDialog({
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" disabled={busy || !ready}>
-                            {busy ? tc("actions.saving") : t("pin.save")}
+                            {busy ? (
+                                <SlowSubmitLabel busyLabel={tc("actions.saving")} protecting={protecting} />
+                            ) : (
+                                t("pin.save")
+                            )}
                         </Button>
                     </div>
                 </form>
@@ -138,6 +163,7 @@ export function RemovePinDialog({
     const t = useTranslations("accountSecurity");
     const tc = useTranslations("common");
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -145,7 +171,8 @@ export function RemovePinDialog({
         setBusy(true);
         setError(null);
         const password = String(new FormData(event.currentTarget).get("password") ?? "");
-        const result = await clearPinAction(password);
+        setProtecting(false);
+        const result = await clearPinAction(await passwordToSend(password, () => setProtecting(true)));
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -162,7 +189,7 @@ export function RemovePinDialog({
                     <DialogDescription>{t("pin.removeDescription")}</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("dialog.accountPassword")}
                         <Input name="password" type="password" required autoComplete="current-password" />
                     </label>
@@ -172,7 +199,11 @@ export function RemovePinDialog({
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" variant="danger" disabled={busy}>
-                            {busy ? t("dialog.removing") : t("pin.remove")}
+                            {busy ? (
+                                <SlowSubmitLabel busyLabel={t("dialog.removing")} protecting={protecting} />
+                            ) : (
+                                t("pin.remove")
+                            )}
                         </Button>
                     </div>
                 </form>

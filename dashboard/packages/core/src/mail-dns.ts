@@ -28,7 +28,7 @@ export interface ZoneRecord {
 const CLASSES = new Set(["IN", "CH", "HS", "CS"]);
 
 /** Split one logical line into tokens, keeping quoted strings whole and
- *  honouring backslash escapes inside them. */
+ *  honoring backslash escapes inside them. */
 function tokenize(line: string): string[] {
     const tokens: string[] = [];
     let index = 0;
@@ -118,7 +118,7 @@ function absolute(name: string, origin: string): string {
  *
  * The subset of RFC 1035 a generated zone uses, done properly: `$ORIGIN` and
  * `$TTL`, relative and `@` names, an owner carried over from the line before when
- * a line starts with whitespace, parenthesised records spanning lines, comments,
+ * a line starts with whitespace, parenthesized records spanning lines, comments,
  * and TXT data as quoted strings that are joined into one value.
  */
 export function parseZoneFile(text: string, defaultOrigin = ""): ZoneRecord[] {

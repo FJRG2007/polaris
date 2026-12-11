@@ -18,16 +18,20 @@ const OWN_METHODS: Readonly<Record<string, NamespaceKey<"components">>> = {
     passkey: "signIn.methods.passkey",
     "email-link": "signIn.methods.emailLink",
     "qr-code": "signIn.methods.qrCode",
-    sso: "signIn.methods.sso"
+    sso: "signIn.methods.sso",
+    "address-handoff": "signIn.methods.addressHandoff"
 };
 
 const SECOND_FACTORS: Readonly<Record<SecondFactor, NamespaceKey<"components">>> = {
     totp: "signIn.secondFactors.totp",
     "email-code": "signIn.secondFactors.emailCode",
     "whatsapp-code": "signIn.secondFactors.whatsappCode",
+    "sms-code": "signIn.secondFactors.smsCode",
+    "telegram-code": "signIn.secondFactors.telegramCode",
     code: "signIn.secondFactors.code",
     "backup-code": "signIn.secondFactors.backupCode",
-    "trusted-device": "signIn.secondFactors.trustedDevice"
+    "trusted-device": "signIn.secondFactors.trustedDevice",
+    "phone-approval": "signIn.secondFactors.phoneApproval"
 };
 
 /** Each half of how a session signed in, in order: the method, then the second factor. */

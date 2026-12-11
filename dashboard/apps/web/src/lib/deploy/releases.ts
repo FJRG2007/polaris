@@ -117,10 +117,10 @@ export function keepsReleases(app: {
  * was prepared by a Polaris that pushes routes to it, and those routes rank above
  * the ones each container declares in its labels. An older server's edge reads the
  * labels alone, where both releases claim the address at the same rank and the old
- * one is dialled by its own address rather than a name - so as its copies stop, the
+ * one is dialed by its own address rather than a name - so as its copies stop, the
  * requests that edge still sends them fail. Such a server is recreated in place
  * until it is prepared again. A domain another server's service has served through
- * Polaris is dialled on the host port that server publishes, which is the
+ * Polaris is dialed on the host port that server publishes, which is the
  * published-port case already refused here.
  */
 export function runsCutover(
@@ -294,9 +294,9 @@ export function markerOf(deployment: {
 
 /**
  * The container the edge dials for a service: the one the release serving it runs
- * under. A change-over release is dialled by its own name, not by the service's
+ * under. A change-over release is dialed by its own name, not by the service's
  * name it also answers to - that alias is live from the moment its container
- * starts, so dialling it would send visitors to a version that has not proved it
+ * starts, so dialing it would send visitors to a version that has not proved it
  * serves yet. Its own name is only written into the route when it is promoted,
  * after it came up and opened its port, which is what makes the switch a
  * switch: the old release takes every request until then, and none after the edge

@@ -82,6 +82,27 @@ export async function auditAction(input: unknown) {
     );
 }
 
+/** Check the server's own installed packages for known vulnerabilities. */
+export async function packagesAction(input: unknown) {
+    const user = await requireSecurityUser();
+    const parsed = schemas.targetInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await service()).queuePackages(parsed.data.targetId, user.id));
+}
+
+/** Apply the security updates a host package scan found, now. */
+export async function fixPackagesAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.scanInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => {
+        const fix = await (await service()).fixPackages(parsed.data.scanId);
+        if (fix === "unsupported") throw new ScanFailure("fixUnsupported");
+        if (fix !== "done") throw new ScanFailure("fixFailed");
+        return fix;
+    });
+}
+
 export async function scanImageAction(input: unknown) {
     const user = await requireSecurityUser();
     const parsed = schemas.imageInput.safeParse(input);
@@ -170,6 +191,93 @@ export async function updatesStatusAction(input: unknown) {
     return run(async () => (await service()).automaticUpdates(parsed.data.targetId));
 }
 
+export async function restartAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.restartInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () =>
+        (await service()).scheduleRestart(
+            parsed.data.targetId,
+            parsed.data.schedule,
+            parsed.data.now === true
+        )
+    );
+}
+
+export async function packageVersionsAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.packageInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () =>
+        (await service()).packageVersions(parsed.data.targetId, parsed.data.package)
+    );
+}
+
+export async function holdPackageAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.holdInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () =>
+        (await service()).holdPackage(parsed.data.targetId, parsed.data.package, parsed.data.hold)
+    );
+}
+
+export async function rollbackPackageAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.rollbackInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () =>
+        (await service()).rollbackPackage(
+            parsed.data.targetId,
+            parsed.data.package,
+            parsed.data.version
+        )
+    );
+}
+
+const firewall = () => import("../lib/firewall-service");
+
+/** The server's firewall, and what turning it on would leave open and close. */
+export async function firewallAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.firewallInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await firewall()).readFirewall(parsed.data.targetId));
+}
+
+/** Turn it on (or bring it in step), keeping open the ports the person chose. */
+export async function applyFirewallAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.firewallApplyInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () =>
+        (await firewall()).applyFirewall(parsed.data.targetId, parsed.data.keep)
+    );
+}
+
+export async function firewallOffAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.firewallInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await firewall()).firewallOff(parsed.data.targetId));
+}
+
+/** The provider firewall in front of the server: kept in step, or the rules to add there. */
+export async function providerFirewallAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.firewallInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await firewall()).providerFirewall(parsed.data.targetId));
+}
+
+/** Try the provider firewall again now. */
+export async function retryProviderFirewallAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.firewallInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await firewall()).retryProviderFirewall(parsed.data.targetId));
+}
+
 export async function scheduleAction(input: unknown) {
     await requireSecurityUser();
     const parsed = schemas.scheduleInput.safeParse(input);
@@ -184,4 +292,29 @@ export async function focusAction(input: unknown) {
     const parsed = schemas.focusInput.safeParse(input);
     if (!parsed.success) return { ok: false, error: "invalid" } as const;
     return run(async () => (await service()).focusScan(parsed.data.scanId));
+}
+
+const ssh = () => import("../lib/ssh-service");
+
+/** The server's SSH sign-in, and who turning passwords off would shut out. */
+export async function sshAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.sshInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await ssh()).readSsh(parsed.data.targetId));
+}
+
+/** Turn password sign-in off; kept only once a fresh key login confirms it. */
+export async function applySshAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.sshInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await ssh()).applySsh(parsed.data.targetId));
+}
+
+export async function sshOffAction(input: unknown) {
+    await requireSecurityUser();
+    const parsed = schemas.sshInput.safeParse(input);
+    if (!parsed.success) return { ok: false, error: "invalid" } as const;
+    return run(async () => (await ssh()).sshOff(parsed.data.targetId));
 }

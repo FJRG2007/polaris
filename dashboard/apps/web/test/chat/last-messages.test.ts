@@ -22,16 +22,36 @@ beforeEach(() => queryRaw.mockReset());
 
 describe("lastMessages", () => {
     it("asks nothing for no conversations", async () => {
-        expect((await lastMessages([])).size).toBe(0);
+        expect((await lastMessages("u1", [])).size).toBe(0);
         expect(queryRaw).not.toHaveBeenCalled();
     });
 
     it("answers every conversation from one query", async () => {
         queryRaw.mockResolvedValue([row, { ...row, channelId: "c2" }]);
-        const found = await lastMessages(["c1", "c2", "c3"]);
+        const found = await lastMessages("u1", ["c1", "c2", "c3"]);
         expect(queryRaw).toHaveBeenCalledTimes(1);
         expect([...found.keys()]).toEqual(["c1", "c2"]);
         expect(found.get("c1")).toMatchObject({ body: "hello", receipts: false });
+    });
+
+    it("reads as plain text, never the stored Markdown", async () => {
+        const link = "https://polaris.example.com/some/page";
+        queryRaw.mockResolvedValue([
+            { ...row, body: `look [${link}](${link})` },
+            { ...row, channelId: "c2", body: "**bold** and `code`\n\n- one" },
+            { ...row, channelId: "c3", body: "", deleted: true }
+        ]);
+        const found = await lastMessages("u1", ["c1", "c2", "c3"]);
+        expect(found.get("c1")?.body).toBe(`look ${link}`);
+        expect(found.get("c2")?.body).toBe("bold and code one");
+        expect(found.get("c3")?.body).toBe("");
+    });
+
+    it("cuts a long message to one row's worth", async () => {
+        queryRaw.mockResolvedValue([{ ...row, body: "word ".repeat(200) }]);
+        const body = (await lastMessages("u1", ["c1"])).get("c1")?.body ?? "";
+        expect(body.length).toBeLessThanOrEqual(163);
+        expect(body.endsWith("...")).toBe(true);
     });
 });
 

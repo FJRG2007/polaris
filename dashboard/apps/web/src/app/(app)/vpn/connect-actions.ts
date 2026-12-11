@@ -1,7 +1,8 @@
 "use server";
 
 /** What the VPN's own screen asks for: anybody's devices, and an administrator's nodes
- *  and who may use them. Every limit is decided in the service, never on the screen. */
+ *  and each person's limits. Who has the VPN is `vpn.use`, set under Management >
+ *  Users; every limit is decided in the service, never on the screen. */
 
 import { z } from "zod";
 import { serverOptionsWhere } from "@/lib/server-options";
@@ -14,6 +15,7 @@ import * as service from "@/lib/vpn/wireguard-service";
 import { profilesOf } from "@/lib/vpn/profile-service";
 import { requireAdmin, requireUser } from "@/lib/session";
 import { refreshVpnAccessLater } from "@/lib/vpn/refresh";
+import { vpnMeshOn } from "@/lib/vpn/mesh";
 
 type Result<T = object> = { error: string } | ({ error?: undefined } & T);
 
@@ -26,10 +28,21 @@ async function failed(error: unknown): Promise<{ error: string }> {
     return { error: t("errors.generic") };
 }
 
+/** A place with where to draw it on the map, when that is known. */
+type Spotted<T> = Omit<T, "latitude" | "longitude"> & {
+    readonly latitude: number | null;
+    readonly longitude: number | null;
+};
+
+function spotted<T extends Parameters<typeof places.spotOf>[0]>(place: T): Spotted<T> {
+    const spot = places.spotOf(place);
+    return { ...place, latitude: spot?.latitude ?? null, longitude: spot?.longitude ?? null };
+}
+
 export interface ConnectAnswer {
-    readonly nodes: Awaited<ReturnType<typeof service.nodesFor>>;
+    readonly nodes: Spotted<Awaited<ReturnType<typeof service.nodesFor>>[number]>[];
     readonly devices: Awaited<ReturnType<typeof service.devicesOf>>;
-    readonly profiles: Awaited<ReturnType<typeof profilesOf>>;
+    readonly profiles: Spotted<Awaited<ReturnType<typeof profilesOf>>[number]>[];
     readonly standing: wg.AccessStanding | "none";
     readonly deviceLimit: number;
     readonly usedBytes: string;
@@ -46,9 +59,9 @@ export async function connectAction(): Promise<Result<ConnectAnswer>> {
             service.accessOf(user)
         ]);
         return {
-            nodes,
+            nodes: nodes.map(spotted),
             devices,
-            profiles,
+            profiles: profiles.map(spotted),
             standing: access ? wg.accessStanding(access, new Date()) : "none",
             deviceLimit: access?.deviceLimit ?? 0,
             usedBytes: (access?.usedBytes ?? 0n).toString(),
@@ -113,6 +126,19 @@ export async function removeVpnDeviceAction(input: unknown): Promise<Result> {
     }
 }
 
+/** The devices on the VPN's own servers: the reader's, or everybody's for an
+ *  administrator. */
+export async function vpnAppDevicesAction(): Promise<
+    Result<{ devices: Awaited<ReturnType<typeof service.devicesFor>> }>
+> {
+    const user = await requireUser();
+    try {
+        return { devices: await service.devicesFor(user) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
 export interface NodesAnswer {
     readonly nodes: Awaited<ReturnType<typeof service.listNodes>>;
     /** The nodes on this admin's own servers - the ones they may edit or remove. */
@@ -120,13 +146,14 @@ export interface NodesAnswer {
     /** Whether one of their servers could still become a node. */
     readonly canAdd: boolean;
     readonly access: Awaited<ReturnType<typeof service.listAccess>>;
-    readonly open: boolean;
+    /** Whether the device mesh integration is switched on. */
+    readonly mesh: boolean;
 }
 
 export async function vpnAdminAction(): Promise<Result<NodesAnswer>> {
     const user = await requireAdmin();
     try {
-        const [nodes, free, access, open] = await Promise.all([
+        const [nodes, free, access, mesh] = await Promise.all([
             service.listNodes(),
             // Only whether one exists: the dialog reads the servers themselves a
             // page at a time, under the same filters.
@@ -135,13 +162,13 @@ export async function vpnAdminAction(): Promise<Result<NodesAnswer>> {
                 select: { id: true }
             }),
             service.listAccess(),
-            service.openAccess()
+            vpnMeshOn()
         ]);
         const owned = await prisma.host.findMany({
             where: { ownerId: user.id, id: { in: nodes.map(({ hostId }) => hostId) } },
             select: { id: true }
         });
-        return { nodes, access, open, mine: owned.map(({ id }) => id), canAdd: free !== null };
+        return { nodes, access, mine: owned.map(({ id }) => id), canAdd: free !== null, mesh };
     } catch (error) {
         return failed(error);
     }
@@ -269,29 +296,24 @@ export async function placeVpnNodeAction(input: unknown): Promise<Result> {
     return audited(user.id, "vpn.node.place", id, () => service.placeNodeByHand(id, place));
 }
 
-export async function setVpnOpenAccessAction(input: unknown): Promise<Result> {
-    const user = await requireAdmin();
-    const open = z.boolean().safeParse(input);
-    if (!open.success) return failed(open.error);
-    // Who the private network lets in follows who may use the VPN, so every change
-    // to that rewrites its policy too.
-    return audited(user.id, "vpn.access.open", "instance", () =>
-        service.setOpenAccess(open.data).then(refreshVpnAccessLater)
-    );
-}
-
 const grantSchema = wg.accessInputSchema
     .omit({ userId: true })
     .extend({ email: z.string().trim().toLowerCase().email() });
 
-/** Find somebody by the email they signed up with, and set what they may do. */
+/** Find somebody by the email they signed up with, and set their limits. Only for
+ *  somebody who has the VPN: a limits row grants nothing by itself. */
 export async function grantVpnAccessAction(input: unknown): Promise<Result> {
     const user = await requireAdmin();
     const parsed = grantSchema.safeParse(input);
     if (!parsed.success) return failed(parsed.error);
     const { email, ...access } = parsed.data;
-    const person = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    const person = await prisma.user.findUnique({
+        where: { email },
+        select: { id: true, isAdmin: true }
+    });
     if (!person) return failed(new service.WireGuardRefusal("noSuchPerson"));
+    if (!person.isAdmin && (await service.vpnPermission(person.id)) !== "allow")
+        return failed(new service.WireGuardRefusal("noVpnPermission"));
     return audited(user.id, "vpn.access.grant", person.id, () =>
         service.grantAccess({ ...access, userId: person.id }).then(refreshVpnAccessLater)
     );

@@ -11,17 +11,18 @@
 
 import { gameMessage } from "./game-message";
 import { type GameId, gameOfServer, softwareLabel } from "@polaris/core";
-import { prisma } from "@polaris/db";
+import { Prisma, prisma } from "@polaris/db";
 import { freemem, totalmem } from "node:os";
 import { RELEASE_KEY } from "./games-create";
+import { concreteRelease } from "./minecraft/server-release";
 import type { CrashLoop } from "./crash-loop";
 import { readServerUptime } from "./games-uptime";
 import { gameServerCatalogIds } from "./game-catalog";
+import { shelfWhere } from "./shelf";
 import { hasCrossplay } from "./minecraft/blueprints";
 import { drainQueue } from "./minecraft/queue-service";
 import { adoptRoutedAddress, gameServerAddress } from "./minecraft/address";
 import { sweepArkTimeouts } from "./ark/timeout-service";
-import { wantsLatest } from "./minecraft/blueprint-version";
 import { primaryIdentifier } from "./fivem/players";
 import {
     applyFivemAccess,
@@ -44,7 +45,12 @@ import {
     resolveInstalls,
     type MinecraftInstall
 } from "./minecraft/service";
-import { gamePorts, probeListening, probeReach, reachConfirmedAt } from "./minecraft/reach";
+import {
+    probeListening,
+    probeReach,
+    portsFromSourceConfig,
+    reachConfirmedAt
+} from "./minecraft/reach";
 import { host } from "@polaris/app-host";
 import type { AppHostTypes } from "@polaris/app-host";
 
@@ -61,6 +67,8 @@ const { gameReachAdvice, gameStoppedAdvice } = host.appsPortAdvice;
 type InstallConfig = AppHostTypes["InstallConfig"];
 type GamePortRow = AppHostTypes["GamePortRow"];
 type GamePortsReading = AppHostTypes["GamePortsReading"];
+type GamePortsPage = AppHostTypes["GamePortsPage"];
+type GamePortsQuery = AppHostTypes["GamePortsQuery"];
 
 /** How many players the server was built for. */
 const SLOTS_VAR = "MAX_PLAYERS";
@@ -221,6 +229,21 @@ function presentIds(values: readonly (string | null)[]): string[] {
 
 /** The game servers this person runs, plus any they were given access to, and
  *  everything Polaris already knows about them, newest first. */
+type ShelfFilter = Parameters<typeof shelfWhere>[1];
+
+/** The servers one person may reach: on a given shelf when one is named, or every
+ *  one they own or were given when not. Removed servers never. */
+function reachableWhere(
+    ownerId: string,
+    alsoIds: readonly string[],
+    shelf?: ShelfFilter
+): Prisma.InstalledAppWhereInput {
+    const live = { status: { not: "removed" } };
+    if (shelf) return { AND: [shelfWhere(ownerId, shelf, alsoIds), live] };
+    const mine = { ownerId, ...live };
+    return alsoIds.length > 0 ? { OR: [mine, { id: { in: [...alsoIds] }, ...live }] } : mine;
+}
+
 /** Where the next page of game servers starts: the last name and id handed out. */
 function encodeNameCursor(name: string, id: string): string {
     return Buffer.from(JSON.stringify([name, id])).toString("base64url");
@@ -244,16 +267,20 @@ function decodeNameCursor(raw: string | null): { name: string; id: string } | nu
 export async function gameServerOptionsPage(
     ownerId: string,
     alsoIds: readonly string[],
-    request: { query: string; cursor: string | null; limit: number; ids?: readonly string[] }
+    request: {
+        query: string;
+        cursor: string | null;
+        limit: number;
+        ids?: readonly string[];
+        /** The workspace the picker is open on; every server reachable when absent. */
+        shelf?: ShelfFilter;
+    }
 ): Promise<{ items: { id: string; name: string }[]; next: string | null }> {
-    const mine = { ownerId, status: { not: "removed" } };
     const after = decodeNameCursor(request.cursor);
     const rows = await prisma.installedApp.findMany({
         where: {
             AND: [
-                alsoIds.length > 0
-                    ? { OR: [mine, { id: { in: [...alsoIds] }, status: { not: "removed" } }] }
-                    : mine,
+                reachableWhere(ownerId, alsoIds, request.shelf),
                 { catalogId: { in: gameServerCatalogIds() } },
                 ...(request.ids ? [{ id: { in: [...request.ids] } }] : []),
                 ...(request.query
@@ -288,19 +315,20 @@ export async function listGameServerFacts(
     ownerId: string,
     alsoIds: readonly string[] = [],
     /** Only these servers, when the caller wants no others. */
-    only?: readonly string[]
+    only?: readonly string[],
+    /** The workspace the list is open on; every server reachable when absent, which
+     *  is what background work and the MCP tools want. */
+    shelf?: ShelfFilter
 ): Promise<GameServerFacts[]> {
-    const mine = { ownerId, status: { not: "removed" } };
     const installs = await prisma.installedApp.findMany({
         where: {
-            ...(alsoIds.length > 0
-                ? { OR: [mine, { id: { in: [...alsoIds] }, status: { not: "removed" } }] }
-                : mine),
+            ...reachableWhere(ownerId, alsoIds, shelf),
             catalogId: { in: gameServerCatalogIds() },
             ...(only ? { id: { in: [...only] } } : {})
         },
         select: {
             id: true,
+            ownerId: true,
             name: true,
             catalogId: true,
             applicationId: true,
@@ -310,6 +338,9 @@ export async function listGameServerFacts(
         orderBy: { createdAt: "desc" }
     });
     if (installs.length === 0) return [];
+    // A server on an organization's shelf, or one shared with this person, runs
+    // on its creator's project and machine, not the reader's.
+    const owners = [...new Set(installs.map((install) => install.ownerId))];
 
     const [targets, apps] = await Promise.all([
         prisma.deployTarget.findMany({
@@ -319,7 +350,7 @@ export async function listGameServerFacts(
         prisma.application.findMany({
             where: {
                 id: { in: presentIds(installs.map((install) => install.applicationId)) },
-                environment: { project: { ownerId } }
+                environment: { project: { ownerId: { in: owners } } }
             },
             select: {
                 id: true,
@@ -349,7 +380,7 @@ export async function listGameServerFacts(
             .then((rows) => new Set(rows.map((row) => row.id))),
         prisma.host
             .findMany({
-                where: { id: { in: presentIds(apps.map((app) => app.target.hostId)) }, ownerId },
+                where: { id: { in: presentIds(apps.map((app) => app.target.hostId)) }, ownerId: { in: owners } },
                 select: { id: true, address: true }
             })
             .then((rows) => new Map(rows.map((row) => [row.id, row.address]))),
@@ -405,7 +436,7 @@ export async function listGameServerFacts(
                   ? config.slots
                   : null,
             release: releaseOf(config, env.get(RELEASE_VAR)),
-            // `PAPER` as somebody writes it, from the same catalogue the picker
+            // `PAPER` as somebody writes it, from the same catalog the picker
             // offers - so NeoForge is not filed under "Neoforge" and a server
             // running something this build has never heard of is still nameable.
             software: (env.get(SOFTWARE_VAR) ?? "").trim()
@@ -447,11 +478,8 @@ export async function listGameServerFacts(
  * worth printing as one.
  */
 function releaseOf(config: InstallConfig, setting: string | undefined): string | null {
-    const recorded =
-        typeof config[RELEASE_KEY] === "string" ? (config[RELEASE_KEY] as string).trim() : "";
-    const declared = (setting ?? "").trim();
-    const release = recorded || declared;
-    return release.length > 0 && !wantsLatest(release) ? release : null;
+    const recorded = typeof config[RELEASE_KEY] === "string" ? (config[RELEASE_KEY] as string) : null;
+    return concreteRelease(recorded, setting);
 }
 
 /** The port the install pinned for this application, when it pinned one. An
@@ -898,6 +926,21 @@ export async function syncFirewallBans(
         await import("./minecraft/oneblock-service")
             .then((service) => service.applyOneBlockSetup(ownerId, install.id, install.config))
             .catch(() => undefined);
+        // A Lucky Block Race server gets its course and referee, once.
+        await import("./minecraft/lucky-race-service")
+            .then((service) => service.applyLuckyRaceSetup(ownerId, install.id, install.config))
+            .catch(() => undefined);
+        // A server whose map or blueprint runs on command blocks, made before the
+        // template turned them on, gets the variable once; it applies on the next
+        // start, never by restarting the server here.
+        await import("./minecraft/blueprint-env-service")
+            .then((service) => service.applyCommandBlocks(ownerId, install.id, install.config))
+            .catch(() => undefined);
+        // A Shrinking world server's border grows from 0,0, so its spawn is moved
+        // there, once, or a first join lands outside the border and dies.
+        await import("./minecraft/shrinking-world-service")
+            .then((service) => service.applyShrinkingWorldSpawn(ownerId, install.id, install.config))
+            .catch(() => undefined);
         // A server on the Skyblock 2.1 map gets the islands the map is missing,
         // put into its sky once, with nobody stopping it.
         await import("./minecraft/skyblock-islands-service")
@@ -962,32 +1005,29 @@ export async function listGamePorts(): Promise<GamePortRow[]> {
         select: { id: true, name: true, catalogId: true, applicationId: true, config: true }
     });
     const games = installs.filter((install) => isGameServerApp(install.catalogId));
-    // Which of them are meant to be up, in one query rather than one per row: it
-    // decides which ports are worth knocking on at all.
-    const running = new Set(
+    // Their applications in one query rather than one per row: whether each is
+    // meant to be up decides which ports are worth knocking on at all, and the
+    // stored source config holds the ports themselves.
+    const apps = new Map(
         (
             await prisma.application.findMany({
-                where: {
-                    id: { in: presentIds(games.map((game) => game.applicationId)) },
-                    desiredState: "running"
-                },
-                select: { id: true }
+                where: { id: { in: presentIds(games.map((game) => game.applicationId)) } },
+                select: { id: true, desiredState: true, sourceConfig: true }
             })
-        ).map((app) => app.id)
+        ).map((app) => [app.id, app])
     );
-    const rows = await Promise.all(
-        games.map(async (install) => {
-            const confirmedAt = reachConfirmedAt(install.config);
-            return {
-                installedAppId: install.id,
-                name: install.name,
-                ports: await gamePorts(install.applicationId),
-                confirmed: confirmedAt !== null,
-                confirmedAt,
-                running: install.applicationId !== null && running.has(install.applicationId)
-            };
-        })
-    );
+    const rows = games.map((install) => {
+        const confirmedAt = reachConfirmedAt(install.config);
+        const app = install.applicationId === null ? undefined : apps.get(install.applicationId);
+        return {
+            installedAppId: install.id,
+            name: install.name,
+            ports: app ? portsFromSourceConfig(app.sourceConfig) : [],
+            confirmed: confirmedAt !== null,
+            confirmedAt,
+            running: app?.desiredState === "running"
+        };
+    });
     return rows.filter((row) => row.ports.length > 0);
 }
 
@@ -1007,9 +1047,109 @@ export async function listGamePorts(): Promise<GamePortRow[]> {
  * nothing at all once they are proven.
  */
 export async function sweepGameReach(): Promise<{ pending: number; proven: number }> {
-    const pending = (await listGamePorts()).filter((server) => !server.confirmed && server.running);
-    const proven = await probeReach(pending);
-    return { pending: pending.length, proven: proven.length };
+    // Page by page through the running servers, so a hosting deployment is walked
+    // in bounded reads instead of loaded whole.
+    let pending = 0;
+    let proven = 0;
+    let after: GamePortsQuery["after"] = null;
+    for (;;) {
+        const page = await gamePortsPage({ q: "", status: "running", sort: "name", limit: SWEEP_PAGE, after });
+        const due = page.rows.filter((server) => !server.confirmed && server.running);
+        pending += due.length;
+        proven += (await probeReach(due)).length;
+        if (!page.next) return { pending, proven };
+        after = page.next;
+    }
+}
+
+/** How many servers one step of the reach sweep reads. */
+const SWEEP_PAGE = 200;
+
+interface GamePortSqlRow {
+    id: string;
+    name: string;
+    config: string;
+    applicationId: string | null;
+    createdAt: Date;
+    sourceConfig: string | null;
+    desiredState: string | null;
+}
+
+/**
+ * One page of game servers, filtered, searched and ordered in the database.
+ *
+ * Keyset on (name, id) or (createdAt, id), the two orders the InstalledApp
+ * indexes keep, and one row more than asked for to know whether a next page
+ * exists - never a COUNT over the table. The application is joined rather than
+ * read per row, so a page is one round trip whatever its size.
+ */
+export async function gamePortsPage(
+    query: GamePortsQuery
+): Promise<{ rows: GamePortRow[]; next: GamePortsQuery["after"] }> {
+    const catalogIds = gameServerCatalogIds();
+    if (catalogIds.length === 0) return { rows: [], next: null };
+    const newest = query.sort === "newest";
+    const search = query.q === "" ? Prisma.empty : Prisma.sql`AND i."name" ILIKE ${likePattern(query.q)} ESCAPE '\\'`;
+    const state =
+        query.status === "running"
+            ? Prisma.sql`AND a."desiredState" = 'running'`
+            : query.status === "stopped"
+              ? Prisma.sql`AND a."desiredState" <> 'running'`
+              : Prisma.empty;
+    const after = !query.after
+        ? Prisma.empty
+        : newest
+          ? Prisma.sql`AND (i."createdAt", i."id") < (${new Date(query.after.key)}, ${query.after.id}::uuid)`
+          : Prisma.sql`AND (i."name", i."id") > (${query.after.key}, ${query.after.id}::uuid)`;
+    const order = newest
+        ? Prisma.sql`ORDER BY i."createdAt" DESC, i."id" DESC`
+        : Prisma.sql`ORDER BY i."name" ASC, i."id" ASC`;
+    const rows = await prisma.$queryRaw<GamePortSqlRow[]>`
+        SELECT i."id", i."name", i."config", i."applicationId", i."createdAt",
+               a."sourceConfig", a."desiredState"
+        FROM "InstalledApp" i
+        JOIN "Application" a ON a."id" = i."applicationId"
+        WHERE i."catalogId" IN (${Prisma.join(catalogIds)})
+          AND i."status" <> 'removed'
+          ${search} ${state} ${after}
+        ${order}
+        LIMIT ${query.limit + 1}`;
+    const shown = rows.slice(0, query.limit);
+    const last = shown[shown.length - 1];
+    const next =
+        rows.length > query.limit && last
+            ? { key: newest ? last.createdAt.toISOString() : last.name, id: last.id }
+            : null;
+    return {
+        rows: shown
+            .map((row) => {
+                const confirmedAt = reachConfirmedAt(row.config);
+                return {
+                    installedAppId: row.id,
+                    name: row.name,
+                    ports: portsFromSourceConfig(row.sourceConfig),
+                    confirmed: confirmedAt !== null,
+                    confirmedAt,
+                    running: row.desiredState === "running"
+                };
+            })
+            .filter((row) => row.ports.length > 0),
+        next
+    };
+}
+
+/** A search typed as a LIKE pattern, with its wildcards taken literally. */
+function likePattern(search: string): string {
+    return `%${search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
+/** Whether any game server exists at all, by the cheapest read that can say so. */
+async function anyGameServer(): Promise<boolean> {
+    const found = await prisma.installedApp.findFirst({
+        where: { catalogId: { in: gameServerCatalogIds() }, status: { not: "removed" } },
+        select: { id: true }
+    });
+    return found !== null;
 }
 
 export type { GamePortRow, GamePortsReading };
@@ -1032,6 +1172,19 @@ export async function readGamePorts(probe = false): Promise<GamePortsReading> {
         getPortPolicy(),
         getPortBlocks()
     ]);
+    return adviseOn(servers, probe, environment, lanIp, policy, blocks);
+}
+
+/** The reading for a set of rows: knocks on the running, unproven ones when asked,
+ *  then the advice for whatever is still unproven. */
+async function adviseOn(
+    servers: readonly GamePortRow[],
+    probe: boolean,
+    environment: Parameters<typeof gameReachAdvice>[0],
+    lanIp: string | null,
+    policy: GamePortsReading["policy"],
+    blocks: GamePortsReading["blocks"]
+): Promise<GamePortsReading> {
     // Only a running server is knocked on. One that is stopped would refuse the
     // knock because there is nothing behind its port, and that refusal is
     // indistinguishable from a router that never forwarded it.
@@ -1080,4 +1233,23 @@ export async function readGamePorts(probe = false): Promise<GamePortsReading> {
         policy,
         blocks
     };
+}
+
+/**
+ * One page of the Ports list with the advice for what is on it. Only the page's
+ * running, unproven servers are knocked on, so a poll costs at most a page of
+ * knocks however many servers the deployment runs.
+ */
+export async function readGamePortsPage(query: GamePortsQuery, probe = false): Promise<GamePortsPage> {
+    const [page, { environment }, lanIp, policy, blocks] = await Promise.all([
+        gamePortsPage(query),
+        getLocalEnvironment().catch(() => ({ environment: "unknown" as const })),
+        getHostLanIp().catch(() => null),
+        getPortPolicy(),
+        getPortBlocks()
+    ]);
+    const filtered = query.q !== "" || query.status !== "all" || query.after !== null;
+    const any = page.rows.length > 0 || page.next !== null || (filtered && (await anyGameServer()));
+    const reading = await adviseOn(page.rows, probe, environment, lanIp, policy, blocks);
+    return { ...reading, next: page.next, any };
 }

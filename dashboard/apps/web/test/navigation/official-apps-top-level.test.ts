@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import config from "../../next.config.mjs";
-import { POLARIS_APPS } from "@/lib/apps";
+import { APP_SECTIONS, POLARIS_APPS } from "@/lib/apps";
 import { isNativeApp } from "@/lib/apps/native-apps";
 import { POLARIS_APP_CATALOG, installedAppHref } from "@/lib/apps/catalog";
 
@@ -20,7 +20,9 @@ const MOVED = [
     ["/apps/vpn/register/abc", "/vpn/register/abc"],
     ["/apps/network-filter/settings", "/network-filter/settings"],
     ["/apps/mail-server/abc", "/mail-server/abc"],
-    ["/apps/games", "/game-servers"]
+    ["/apps/games", "/game-servers"],
+    ["/apps/analytics", "/analytics"],
+    ["/apps/telemetry", "/telemetry"]
 ] as const;
 
 interface Rule {
@@ -77,9 +79,17 @@ describe("official apps", () => {
     });
 
     it("open at a top-level address from the catalog too", () => {
-        // Security scans and Cloud servers are sections of Servers, not apps of their own.
+        // Security scans and Cloud servers are sections of Servers, not apps of their
+        // own, and an app that only unlocks a section of an official app opens where
+        // that section always was.
+        const unlocked = new Set(
+            Object.values(APP_SECTIONS).flat()
+                .filter((section) => section.requiresApp)
+                .map((section) => `${section.requiresApp} ${section.href}`)
+        );
         const under = POLARIS_APP_CATALOG.filter(
-            ({ id, opensAt }) => !isNativeApp(id) && opensAt?.startsWith("/apps")
+            ({ id, opensAt }) =>
+                !isNativeApp(id) && opensAt?.startsWith("/apps") && !unlocked.has(`${id} ${opensAt}`)
         );
         expect(under).toEqual([]);
     });

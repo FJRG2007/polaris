@@ -22,6 +22,9 @@ export interface ChatInviteCard {
     readonly member: boolean;
     readonly members: number;
     readonly online: number;
+    /** Whether this reader may withdraw it: whoever made it, or the space's
+     *  owner or an administrator - the same rule `revokeInvite` applies. */
+    readonly canRevoke: boolean;
 }
 
 /** Seen within this long and not invisible: the window presence uses. */
@@ -43,6 +46,7 @@ export async function inviteCards(
         where: { code: { in: wanted } },
         select: {
             code: true,
+            createdById: true,
             expiresAt: true,
             maxUses: true,
             uses: true,
@@ -61,7 +65,7 @@ export async function inviteCards(
         ? await Promise.all([
               prisma.chatSpaceMember.findMany({
                   where: { spaceId: { in: spaceIds }, userId: actor.id },
-                  select: { spaceId: true }
+                  select: { spaceId: true, role: true }
               }),
               prisma.chatSpaceMember.groupBy({
                   by: ["spaceId"],
@@ -82,6 +86,7 @@ export async function inviteCards(
           ])
         : [[], [], []];
     const joined = new Set(mine.map((row) => row.spaceId));
+    const admin = new Set(mine.filter((row) => row.role === "admin").map((row) => row.spaceId));
     const total = new Map(counts.map((row) => [row.spaceId, row._count._all]));
     const around = new Map(online.map((row) => [row.spaceId, row._count._all]));
 
@@ -98,7 +103,8 @@ export async function inviteCards(
                 usable: false,
                 member: false,
                 members: 0,
-                online: 0
+                online: 0,
+                canRevoke: false
             });
             continue;
         }
@@ -112,7 +118,11 @@ export async function inviteCards(
             member: joined.has(row.space.id) || row.space.ownerId === actor.id,
             // The owner holds no membership row.
             members: (total.get(row.space.id) ?? 0) + 1,
-            online: around.get(row.space.id) ?? 0
+            online: around.get(row.space.id) ?? 0,
+            canRevoke:
+                row.createdById === actor.id ||
+                row.space.ownerId === actor.id ||
+                admin.has(row.space.id)
         });
     }
     return cards;
@@ -126,4 +136,59 @@ export async function inviteShowsSpace(code: string, spaceId: string): Promise<b
         select: { spaceId: true, expiresAt: true, maxUses: true, uses: true, revokedAt: true }
     });
     return invite !== null && invite.spaceId === spaceId && core.inviteUsable(invite);
+}
+
+/**
+ * What a card under a message says about one group invitation, for this
+ * reader. Only the two people the invitation is between are told anything
+ * about it: forwarded anywhere else it reads as gone, and names no group.
+ */
+export interface ChatGroupInviteCard {
+    readonly id: string;
+    /** `pending` is still to answer; `joined` was accepted; `closed` is
+     *  declined, withdrawn, or not this reader's to see. */
+    readonly state: "pending" | "joined" | "closed";
+    /** The reader is the one invited: Join and Decline are theirs. */
+    readonly forYou: boolean;
+    readonly groupName: string;
+    /** The group, to open once this reader has joined it. */
+    readonly channelId: string | null;
+}
+
+/** The cards for every group invitation the messages on a page carry, in one query. */
+export async function groupInviteCards(
+    actor: ChatActor,
+    ids: readonly string[]
+): Promise<Map<string, ChatGroupInviteCard>> {
+    const wanted = [...new Set(ids)].slice(0, 50);
+    const cards = new Map<string, ChatGroupInviteCard>();
+    if (wanted.length === 0) return cards;
+    const rows = await prisma.chatGroupInvite.findMany({
+        where: { id: { in: wanted } },
+        select: {
+            id: true,
+            channelId: true,
+            inviterId: true,
+            inviteeId: true,
+            acceptedAt: true,
+            declinedAt: true,
+            channel: { select: { name: true } }
+        }
+    });
+    for (const id of wanted) {
+        const row = rows.find((entry) => entry.id === id);
+        if (!row || (row.inviteeId !== actor.id && row.inviterId !== actor.id)) {
+            cards.set(id, { id, state: "closed", forYou: false, groupName: "", channelId: null });
+            continue;
+        }
+        const forYou = row.inviteeId === actor.id;
+        cards.set(id, {
+            id,
+            state: row.acceptedAt ? "joined" : row.declinedAt ? "closed" : "pending",
+            forYou,
+            groupName: row.channel.name,
+            channelId: row.acceptedAt && forYou ? row.channelId : null
+        });
+    }
+    return cards;
 }

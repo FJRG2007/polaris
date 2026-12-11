@@ -21,7 +21,9 @@
  * standing between a service and a missing mount.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { FilesPanel } from "./files-panel";
+import { SIDE_PANEL } from "./side-panel";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useRouter } from "next/navigation";
@@ -43,7 +45,8 @@ import {
     DialogContent,
     DialogTitle,
     Switch,
-    cn
+    cn,
+    ScrollRow
 } from "@polaris/ui";
 import {
     Database,
@@ -209,7 +212,8 @@ export function VolumeDetailDialog({
             <DialogContent
                 data-service-panel=""
                 className={cn(
-                    "left-auto right-0 top-0 flex bg-background h-full max-h-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none rounded-l-xl border-y-0 border-r-0 p-0 data-[state=open]:slide-in-from-right-4",
+                    SIDE_PANEL,
+                    "gap-0 p-0",
                     full
                         ? "w-full max-w-none"
                         : "w-full max-w-none sm:w-[820px] sm:max-w-[calc(100vw-2rem)]"
@@ -239,13 +243,13 @@ export function VolumeDetailDialog({
                         onClick={() => setFull((value) => !value)}
                         title={full ? t("volume.exitFullScreen") : t("volume.fullScreen")}
                         aria-label={full ? t("volume.exitFullScreen") : t("volume.fullScreen")}
-                        className="mr-8 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="me-8 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
                     </button>
                 </div>
 
-                <div className="flex items-center gap-1 border-b border-border/60 px-5 text-sm">
+                <ScrollRow className="no-scrollbar flex items-center gap-1 border-b border-border/60 px-5 text-sm">
                     {TABS.map((entry) => (
                         <button
                             key={entry}
@@ -253,7 +257,7 @@ export function VolumeDetailDialog({
                             onClick={() => setTab(entry)}
                             aria-current={tab === entry ? "page" : undefined}
                             className={cn(
-                                "-mb-px whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
+                                "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
                                 tab === entry
                                     ? "border-primary text-foreground"
                                     : "border-transparent text-muted-foreground hover:text-foreground"
@@ -262,16 +266,12 @@ export function VolumeDetailDialog({
                             {t(TAB_LABEL[entry])}
                         </button>
                     ))}
-                </div>
+                </ScrollRow>
 
                 <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">
                     {error && <p className="text-sm text-danger">{error}</p>}
 
-                    {!volume && !error && (
-                        <div className="flex items-center justify-center py-12 text-muted-foreground">
-                            <Loader2 className="size-5 animate-spin" />
-                        </div>
-                    )}
+                    {!volume && !error && <RowSkeletons count={4} />}
 
                     {volume && tab === "Metrics" && <MetricsTab volume={volume} usage={usage} />}
                     {volume && tab === "Files" && <FilesTab volume={volume} />}
@@ -359,7 +359,7 @@ function MetricsTab({ volume, usage }: { volume: VolumeDetail; usage: Usage }) {
     const usedBytes = usage.bytes;
     return (
         <div className="flex flex-col gap-4">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Stat
                     label={t("volume.metrics.inUse")}
                     // The last size stands while a fresh measurement runs: a number

@@ -6,10 +6,10 @@
  * me" is nearly always one click away from the alert that did not arrive.
  */
 
-import type { NotificationHolds, QuietHours } from "@polaris/core";
+import type { AppHoldId, NotificationHolds, QuietHours } from "@polaris/core";
 import { useState } from "react";
 import { Bell, SlidersHorizontal } from "lucide-react";
-import { cn } from "@polaris/ui";
+import { cn, ScrollRow, settingType } from "@polaris/ui";
 import type { NotificationRule } from "@polaris/core";
 import type { DeliveryView } from "@/lib/notification-service";
 import type { DestinationView } from "@/lib/notifications/destinations";
@@ -32,6 +32,7 @@ export function NotificationsPageView({
     quiet = null,
     paused = null,
     holds,
+    appHolds = [],
     timeZone
 }: {
     rules: Array<{ event: string; rule: NotificationRule }>;
@@ -50,6 +51,8 @@ export function NotificationsPageView({
     paused?: DoNotDisturbView | null;
     /** Mutes and schedules per event or group. */
     holds?: NotificationHolds;
+    /** The apps muted as a whole that this account can open (see `APP_HOLD_IDS`). */
+    appHolds?: readonly AppHoldId[];
     /** The zone schedules are read in. */
     timeZone?: string;
 }) {
@@ -70,26 +73,27 @@ export function NotificationsPageView({
     return (
         <div className="flex flex-col gap-4">
             {paused?.on ? (
-                <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+                <div className={cn(settingType.body, "rounded-md border border-border bg-muted/40 px-3 py-2")}>
                     <p className="font-medium">
                         {paused.until
                             ? t("dnd.pausedUntil", { time: untilLabel(paused.until) })
                             : t("dnd.paused")}
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className={settingType.hint}>
                         {paused.reason ? `${t(`dnd.${paused.reason}`)} ` : ""}
                         {t("dnd.critical")}
                     </p>
                 </div>
             ) : null}
-            <div className="flex gap-1 border-b border-border">
+            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border">
                 {tabs.map((entry) => (
                     <button
                         key={entry.id}
                         type="button"
                         onClick={() => setTab(entry.id)}
+                        aria-current={tab === entry.id ? "page" : undefined}
                         className={cn(
-                            "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors",
+                            settingType.body, "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 transition-colors",
                             tab === entry.id
                                 ? "border-primary text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -99,7 +103,7 @@ export function NotificationsPageView({
                         {entry.label}
                     </button>
                 ))}
-            </div>
+            </ScrollRow>
 
             {tab === "history" ? <NotificationsView /> : null}
             {tab === "settings" ? (
@@ -113,6 +117,7 @@ export function NotificationsPageView({
                     badgesClearOnVisit={badgesClearOnVisit}
                     quiet={quiet}
                     holds={holds}
+                    appHolds={appHolds}
                     timeZone={timeZone}
                 />
             ) : null}

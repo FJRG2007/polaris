@@ -10,7 +10,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { store, state } = vi.hoisted(() => ({
     store: new Map<string, string>(),
-    state: { zoneReachable: false, zoneHost: null as string | null, tunnel: null as string | null }
+    state: {
+        zoneReachable: false,
+        zoneHost: null as string | null,
+        tunnel: null as string | null,
+        cloud: null as string | null
+    }
 }));
 
 vi.mock("@polaris/db", () => ({
@@ -56,6 +61,10 @@ vi.mock("../../src/lib/polaris-tunnel-service", () => ({
     getPolarisPublicUrl: async () => state.tunnel
 }));
 
+vi.mock("../../src/lib/polaris-cloud/state", () => ({
+    activeCloudHostname: async () => state.cloud
+}));
+
 const { appBaseUrl, sharingBaseUrl } = await import("../../src/lib/domain-service");
 
 describe("appBaseUrl", () => {
@@ -64,6 +73,7 @@ describe("appBaseUrl", () => {
         state.zoneReachable = false;
         state.zoneHost = null;
         state.tunnel = null;
+        state.cloud = null;
     });
 
     it("uses the configured app domain above everything else", async () => {
@@ -76,6 +86,32 @@ describe("appBaseUrl", () => {
         state.zoneReachable = true;
         state.zoneHost = "polaris.example.com";
         expect(await appBaseUrl()).toBe("https://polaris.example.com");
+    });
+
+    it("uses the Polaris Cloud name when the instance is linked and has no domain", async () => {
+        // The member invite from the users screen read the LAN name on a linked
+        // instance: the edge served the cloud name, but no link was built on it.
+        state.cloud = "home.onpolaris.app";
+        expect(await appBaseUrl()).toBe("https://home.onpolaris.app");
+    });
+
+    it("keeps the configured app domain ahead of the Polaris Cloud name", async () => {
+        store.set("domain.app", "polaris.example.com");
+        state.cloud = "home.onpolaris.app";
+        expect(await appBaseUrl()).toBe("https://polaris.example.com");
+    });
+
+    it("keeps the operator's proven zone ahead of the Polaris Cloud name", async () => {
+        state.zoneReachable = true;
+        state.zoneHost = "polaris.example.com";
+        state.cloud = "home.onpolaris.app";
+        expect(await appBaseUrl()).toBe("https://polaris.example.com");
+    });
+
+    it("prefers the Polaris Cloud name over a tunnel", async () => {
+        state.cloud = "home.onpolaris.app";
+        state.tunnel = "https://calm-river.trycloudflare.com";
+        expect(await appBaseUrl()).toBe("https://home.onpolaris.app");
     });
 
     it("prefers a running tunnel over the LAN name", async () => {
@@ -104,6 +140,7 @@ describe("sharingBaseUrl", () => {
         state.zoneReachable = false;
         state.zoneHost = null;
         state.tunnel = null;
+        state.cloud = null;
     });
 
     it("keeps its own domain ahead of the app domain", async () => {
@@ -116,6 +153,30 @@ describe("sharingBaseUrl", () => {
         store.set("domain.app", "polaris.example.com");
         state.tunnel = "https://calm-river.trycloudflare.com";
         expect(await sharingBaseUrl()).toBe("https://calm-river.trycloudflare.com");
+    });
+
+    it("passes over a sharing domain saved before the field was checked", async () => {
+        // `////` was accepted once, and every share link read `https://` after it.
+        store.set("domain.app", "polaris.example.com");
+        store.set("domain.sharing", "////");
+        expect(await sharingBaseUrl()).toBe("https://polaris.example.com");
+    });
+
+    it("uses the Polaris Cloud name when the instance is linked and has no domain", async () => {
+        state.cloud = "home.onpolaris.app";
+        expect(await sharingBaseUrl()).toBe("https://home.onpolaris.app");
+    });
+
+    it("keeps its own domain ahead of the Polaris Cloud name", async () => {
+        store.set("domain.sharing", "files.example.net");
+        state.cloud = "home.onpolaris.app";
+        expect(await sharingBaseUrl()).toBe("https://files.example.net");
+    });
+
+    it("falls back to the app domain, then the LAN name, when nothing is reachable", async () => {
+        expect(await sharingBaseUrl()).toBe("http://polaris.local");
+        store.set("domain.app", "polaris.example.com");
+        expect(await sharingBaseUrl()).toBe("https://polaris.example.com");
     });
 
     it("labels its free subdomain differently from the app one", async () => {

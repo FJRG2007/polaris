@@ -32,7 +32,7 @@ vi.mock("@polaris/auth", () => ({
 
 const { proveStepUp, sendStepUpCode, stepUpOptions } = await import("../../src/lib/step-up");
 
-/** What describeTwoFactorMethods answers, in the catalogue's own order. */
+/** What describeTwoFactorMethods answers, in the catalog's own order. */
 function methods(...on: { method: string; target?: string }[]) {
     describeMethods.mockResolvedValue(
         on.map((entry) => ({

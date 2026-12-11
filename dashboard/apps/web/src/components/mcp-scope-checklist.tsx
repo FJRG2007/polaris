@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * A box per thing a connected app may do: the consent screen's list, and the
- * same list when somebody changes an app's permissions afterwards.
+ * A box per thing a connected app may do: the consent screen's list. Changing
+ * an app's permissions afterwards happens on its own page, in the API key
+ * page's list (`components/permission-picker.tsx`).
  *
  * The boxes are filed under their category (`groupByCategory`), one folding
  * section each with a count and a box of its own. The section's box ticks or
@@ -29,6 +30,7 @@ import { ChevronRight, Info } from "lucide-react";
 import { Badge, Checkbox, cn } from "@polaris/ui";
 import { scopeLabelKey } from "@/lib/mcp/oauth/scope-labels";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { PolarisAppIcon } from "@/components/polaris-app-icon";
 import type { ScopeAbilities, ScopeAbility } from "@/lib/mcp/abilities";
 import {
     groupByCategory,
@@ -42,6 +44,19 @@ import {
  *  than it saves. Past it, a section starts open only when it holds a scope the
  *  app never asked for, so that note is never folded away. */
 const OPEN_UP_TO = 2;
+
+/** The Polaris app each heading is about, for the logo beside it. A heading
+ *  that spans several apps (Productivity, Development) has none and wears its
+ *  initial instead. */
+const CATEGORY_APPS: Partial<Record<McpCategory, string>> = {
+    home: "home",
+    mail: "mail",
+    calendar: "calendar",
+    chat: "chat",
+    files: "drive",
+    games: "games",
+    account: "account"
+};
 
 export function McpScopeChecklist({
     offered,
@@ -136,8 +151,9 @@ export function McpScopeChecklist({
                                         return next;
                                     })
                                 }
-                                className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm"
+                                className="flex min-w-0 flex-1 items-center gap-2 text-start text-sm"
                             >
+                                <PolarisAppIcon appId={CATEGORY_APPS[category]} label={label} />
                                 <span className="min-w-0 flex-1 truncate font-medium" title={label}>
                                     {label}
                                 </span>
@@ -159,7 +175,7 @@ export function McpScopeChecklist({
                             </button>
                         </div>
                         {expanded ? (
-                            <ul className="flex flex-col gap-1.5 px-3 pb-3 pl-9">
+                            <ul className="flex flex-col gap-1.5 px-3 pb-3 ps-9">
                                 {scopes.map((scope) => {
                                     const source = impliedSource(scope);
                                     const showing = abilities !== undefined && explained.has(scope);
@@ -234,7 +250,7 @@ export function McpScopeChecklist({
                                                 <ScopeAbilityList
                                                     scope={scope}
                                                     abilities={abilities?.[scope] ?? []}
-                                                    className="ml-6"
+                                                    className="ms-6"
                                                 />
                                             ) : null}
                                         </li>
@@ -281,7 +297,7 @@ export function ScopeAbilityList({
                 groups.map((group) => (
                     <div key={group.key} className="flex min-w-0 flex-col gap-1">
                         <span className="font-medium">{group.title}</span>
-                        <ul className="flex list-disc flex-col gap-0.5 pl-4 text-muted-foreground">
+                        <ul className="flex list-disc flex-col gap-0.5 ps-4 text-muted-foreground">
                             {group.items.map((ability) => (
                                 <li key={ability.name} className="break-words">
                                     {ability.label}

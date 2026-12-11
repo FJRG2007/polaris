@@ -38,7 +38,8 @@ import {
     DialogTitle,
     DialogTrigger,
     Input,
-    Select
+    Select,
+    useResetOnOpen
 } from "@polaris/ui";
 import {
     createRunnerPoolSchema,
@@ -93,6 +94,22 @@ export function PoolDialog({ local }: { local: LocalServer }) {
     const [probing, setProbing] = useState(false);
     const [probeError, setProbeError] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setServerId("");
+        setScope(EMPTY_SCOPE);
+        setLabels(DEFAULT_RUNNER_LABELS.join(", "));
+        setMaxConcurrent("1");
+        setTouchedConcurrency(false);
+        setIsolation("container");
+        setPerTarget("");
+        setMinutes("");
+        setWindow("month");
+        setJobsPerDay("");
+        setOnExhausted("pause");
+        setProbeError(null);
+        setError(null);
+    });
     const [pending, setPending] = useState(false);
 
     const server = serverId ? { local: serverId === local.id } : null;
@@ -317,7 +334,7 @@ export function PoolDialog({ local }: { local: LocalServer }) {
                             type="button"
                             onClick={() => setAdvanced((current) => !current)}
                             aria-expanded={advanced}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/40"
+                            className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-muted/40"
                         >
                             <ChevronRight
                                 className={`size-4 shrink-0 transition-transform ${advanced ? "rotate-90" : ""}`}

@@ -10,6 +10,8 @@
 
 import { prisma } from "@polaris/db";
 import { shelfFilter } from "@/lib/shelf";
+import { noticeDetails, type NoticeDetail } from "@/lib/notifications/notice-details";
+import { eventFallbackHref, notificationEvent } from "@polaris/core";
 import type { NotificationLevel } from "@polaris/core";
 
 export type { NotificationLevel };
@@ -53,6 +55,12 @@ export interface NotificationInput {
     dedupKey?: string | null;
     /** How repeats and bursts are folded; only read with `dedupKey`. */
     repeat?: RepeatPolicy;
+    /**
+     * With `dedupKey` and no `repeat`: at most one row per reader for that key,
+     * ever. What makes a fan-out safe to run again - a retried or doubled run
+     * writes nothing new for whoever it already told.
+     */
+    once?: boolean;
 }
 
 /**
@@ -99,7 +107,7 @@ export interface NotificationView {
      * The person the alert is about, when it is about one.
      *
      * A notification that somebody added you is drawn with their face rather
-     * than with the grey circle every other alert wears - it is news about a
+     * than with the gray circle every other alert wears - it is news about a
      * person, and a column of identical outlines is a column nobody scans. The
      * id is already recorded in the alert's own metadata (see the friends
      * service); the name is resolved when the list is read rather than copied
@@ -107,6 +115,12 @@ export interface NotificationView {
      * of somebody's name.
      */
     about: { id: string; name: string } | null;
+    /**
+     * The readable facts its producer recorded (player, address, reason...),
+     * drawn when the notice is opened. Empty for a row that recorded none, and
+     * left out of rows a client cached before this existed.
+     */
+    details?: NoticeDetail[];
 }
 
 const LEVELS: ReadonlySet<string> = new Set(["info", "success", "warning", "danger"]);
@@ -144,6 +158,16 @@ interface NotificationRow {
     repeatCount?: number;
 }
 
+/**
+ * Where a row opens. A row written without a link, or before every kind had
+ * one, opens its kind's page rather than nothing.
+ */
+function rowHref(row: Pick<NotificationRow, "type" | "href">): string | null {
+    if (row.href) return row.href;
+    const event = notificationEvent(row.type);
+    return event ? eventFallbackHref(event) : null;
+}
+
 function toView(row: NotificationRow, names: ReadonlyMap<string, string>): NotificationView {
     const personId = personIn(row.metadata);
     const name = personId ? names.get(personId) : undefined;
@@ -152,7 +176,7 @@ function toView(row: NotificationRow, names: ReadonlyMap<string, string>): Notif
         type: row.type,
         title: row.title,
         body: row.body,
-        href: row.href,
+        href: rowHref(row),
         level: (LEVELS.has(row.level) ? row.level : "info") as NotificationLevel,
         audience: (AUDIENCES.has(row.audience) ? row.audience : "you") as NotificationAudience,
         audienceLabel: row.audienceLabel,
@@ -162,7 +186,8 @@ function toView(row: NotificationRow, names: ReadonlyMap<string, string>): Notif
         repeatCount: Math.max(1, row.repeatCount ?? 1),
         // Only when the account is still there: a face for somebody who has
         // since been deleted would be a request for a picture that cannot exist.
-        about: personId && name !== undefined ? { id: personId, name } : null
+        about: personId && name !== undefined ? { id: personId, name } : null,
+        details: noticeDetails(row.metadata)
     };
 }
 
@@ -224,6 +249,18 @@ function rowData(input: NotificationInput, now: Date) {
 export async function createNotification(input: NotificationInput): Promise<NotificationOutcome> {
     try {
         const now = new Date();
+        if (input.dedupKey && input.once && !input.repeat) {
+            try {
+                await prisma.notification.create({
+                    data: { ...rowData(input, now), dedupKey: input.dedupKey }
+                });
+                return "created";
+            } catch (caught) {
+                // Already told: the unique (userId, dedupKey) is the answer.
+                if ((caught as { code?: string }).code === "P2002") return "collapsed";
+                throw caught;
+            }
+        }
         if (!input.dedupKey || !input.repeat) {
             await prisma.notification.create({ data: rowData(input, now) });
             return "created";

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Ranks tab: the symbol, tag and colour players carry in chat and in the tab
+ * The Ranks tab: the symbol, tag and color players carry in chat and in the tab
  * list, who has which, and the teams the server already had.
  *
  * Edited as a draft and saved as one: the order is what the tab list sorts by,
@@ -61,7 +61,7 @@ function span(text: string, color: RankColor | null, bold = false): MotdSpan {
 }
 
 /** The name as the game draws it with this rank: prefix, then the name in the
- *  team's colour. */
+ *  team's color. */
 function rankedName(rank: Rank, player: string): MotdSpan[] {
     return [
         ...ranks.prefixRuns(rank).map((run) => span(run.text, run.color, run.bold)),
@@ -72,7 +72,7 @@ function rankedName(rank: Rank, player: string): MotdSpan[] {
 function RankPreview({ rank, player, message }: { rank: Rank; player: string; message: string }) {
     const t = useGameText("minecraft");
     return (
-        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 min-w-0 gap-2 sm:grid-cols-2">
             <div className="min-w-0">
                 <p className="mb-1 text-xs text-muted-foreground">{t("ranks.previewChat")}</p>
                 <div className="truncate rounded-md bg-[#101010]/90 px-3 py-2 font-mono text-sm">
@@ -458,10 +458,9 @@ export function MinecraftRanks({ installedAppId }: { installedAppId: string }) {
             )}
 
             {!bedrock && draft && (dirty || pending) && (
-                <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-end gap-2 rounded-lg border bg-background/95 p-2 shadow-sm">
-                    <span className="mr-auto min-w-0 text-sm text-muted-foreground">
-                        {valid || pending ? t("ranks.unsaved") : t("ranks.invalid")}
-                    </span>
+                <ui.FloatingSaveBar
+                    status={valid || pending ? t("ranks.unsaved") : t("ranks.invalid")}
+                >
                     <ui.Button
                         variant="ghost"
                         disabled={pending}
@@ -477,7 +476,7 @@ export function MinecraftRanks({ installedAppId }: { installedAppId: string }) {
                         {pending && <Loader2 className="size-4 animate-spin" />}
                         {pending ? t("ranks.saving") : t("ranks.save")}
                     </ui.Button>
-                </div>
+                </ui.FloatingSaveBar>
             )}
 
             {found && (
@@ -645,7 +644,7 @@ function RankEditor({
 
     return (
         <div className="flex flex-col gap-4 border-t pt-3">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field
                     label={t("ranks.name")}
                     error={rank.name.trim() ? text(issues.name) : undefined}
@@ -752,7 +751,7 @@ function RankEditor({
                         {rank.players.map((player) => (
                             <li
                                 key={player}
-                                className="flex min-w-0 items-center gap-1 rounded-md bg-muted py-0.5 pl-2 pr-0.5 text-sm"
+                                className="flex min-w-0 items-center gap-1 rounded-md bg-muted py-0.5 ps-2 pe-0.5 text-sm"
                             >
                                 <span className="truncate font-mono" title={player}>
                                     {player}

@@ -127,11 +127,15 @@ export function audienceNeedsList(audience: PrivacyAudience): boolean {
 /** What each setting is, said once, so the screen and this file cannot drift. */
 export const PRIVACY_FIELD_LABELS = {
     profile: "Who can see your profile",
-    discoverable: "Whether people can find you",
-    lastSeen: "When you were last here",
+    discoverable: "Finding you by username",
+    findByEmail: "Finding you by email",
+    findByPhone: "Finding you by phone number",
+    lastSeen: "Whether you are shown online",
+    lastActive: "When you were last online",
     activity: "What you are playing or listening to",
     badges: "Your badges",
     readReceipts: "That you have read a message",
+    typing: "That you are typing",
     avatar: "Your photo",
     photoFullSize: "Opening your photo",
     fullName: "Your full name",
@@ -142,6 +146,8 @@ export const PRIVACY_FIELD_LABELS = {
     friendRequests: "Who can ask to be your friend",
     fileTransfers: "Who can send you files",
     calls: "Who can call you",
+    groupAdds: "Who can add you to groups",
+    messages: "Who can message you",
     forwarding: "Passing your messages on"
 } as const;
 
@@ -149,8 +155,14 @@ export const PRIVACY_FIELD_NOTES = {
     profile:
         "Your bio, links, pronouns and banner. Anybody else sees only your name and photo. Small servers are those with fewer than 200 members.",
     discoverable:
-        "Who finds your account when they look for somebody. Anybody who cannot has to know your exact username to ask to be added, and is never told whether it exists.",
-    lastSeen: "Whether other people can see that you are here now, or when you last were.",
+        "Who finds your account by your username or name. Anybody who cannot has to know your exact username to ask to be added, and is never told whether it exists.",
+    findByEmail:
+        "Who finds your account by typing your whole email address, when this instance allows it. Finding you never shows them the address.",
+    findByPhone:
+        "Who finds your account by typing your whole phone number, when this instance allows it. Finding you never shows them the number.",
+    lastSeen: "The dot beside your name and the status under it. Anybody who cannot see it sees you as offline.",
+    lastActive:
+        "The time shown under your name while you are away, such as last seen today at 14:32. Turning this down also stops you seeing anybody else's.",
     badges: "Who sees the badges on your profile and how far you are with each. A badge can have its own rule, set on its row under Badges.",
     activity:
         "The game or song shown beside your name. Only ever shown to people who can also see that you are here, and never while you appear offline.",
@@ -160,7 +172,7 @@ export const PRIVACY_FIELD_NOTES = {
     fullName:
         "Who sees the name on your account rather than the name you show. Anybody who cannot sees your display name, which is what every screen draws anyway.",
     photoFullSize:
-        "Who can open your photo and look at it full size. Anybody who cannot still sees it beside your name - this is a rule about the press, not a second copy of the picture.",
+        "Who can open your photo and look at it full size. Anybody who cannot still sees it beside your name - this is a rule about the press, not a second copy of the photo.",
     email: "Who sees the address you sign in with. Anybody who cannot sees your name and username, which is enough to write to you here.",
     phone: "The number kept for sign-in codes. Nobody is shown it unless you say so.",
     companies:
@@ -169,9 +181,15 @@ export const PRIVACY_FIELD_NOTES = {
         "Who can open the two lists of names on your profile. The counts are always shown - how many follow you is a fact about you, and it is on your page the way the day you joined is - so this is about the several other people in the lists, who never chose to be on your page. Your administrator sets what a new account starts on; this is yours.",
     friendRequests:
         "Who may ask. Anybody turned down here is not told they were - the button is simply not offered - and nobody is ever stopped from following you, which asks nothing of you. Set to nobody, only the requests already waiting can still be answered.",
+    typing:
+        "The dots shown while you write. Turning this down also stops you seeing anybody else's.",
     forwarding:
         "Who may forward something you wrote into another conversation. Anybody who cannot is not offered it, and they can still copy the text - this is a rule about the button, not a lock on your words.",
     calls: "Who may ring you. A call takes over the screen of whatever you were doing and makes a noise in the room you are in, which is why this starts at your friends rather than at everybody. Joining a voice channel is not this: that is a room somebody walked into, and who may be in it is the room's own question. Anybody who cannot call you is simply not offered the button.",
+    groupAdds:
+        "Who may put you in a group conversation. Friends and people in your organizations by default; anybody else who tries is told you cannot be added.",
+    messages:
+        "Who may start a conversation with you. Anybody else can still write, but their first messages wait under Message requests - no notification, no read receipt - until you accept them or block the sender. Conversations you already have are not affected.",
     fileTransfers:
         "Who may offer you a file or a folder. Nothing ever lands without you accepting it, so this is about who may ask - anybody who cannot is simply not offered the button. People you share an organization with count as friends here; set to nobody, nobody can, including them."
 } as const;
@@ -179,6 +197,8 @@ export const PRIVACY_FIELD_NOTES = {
 /** The order the settings are read in, so the screen does not have its own. */
 export const PRIVACY_FIELDS = [
     "discoverable",
+    "findByEmail",
+    "findByPhone",
     "profile",
     "avatar",
     "photoFullSize",
@@ -190,10 +210,14 @@ export const PRIVACY_FIELDS = [
     "friendRequests",
     "fileTransfers",
     "calls",
+    "groupAdds",
+    "messages",
     "lastSeen",
+    "lastActive",
     "activity",
     "badges",
     "readReceipts",
+    "typing",
     "forwarding"
 ] as const;
 
@@ -211,7 +235,7 @@ export const PRIVACY_SECTIONS = [
     {
         id: "finding",
         label: "Being found",
-        fields: ["discoverable"]
+        fields: ["discoverable", "findByEmail", "findByPhone"]
     },
     {
         id: "details",
@@ -230,17 +254,17 @@ export const PRIVACY_SECTIONS = [
     {
         id: "reaching",
         label: "Reaching you",
-        fields: ["friendRequests", "fileTransfers", "calls"]
+        fields: ["friendRequests", "messages", "fileTransfers", "calls", "groupAdds"]
     },
     {
         id: "presence",
         label: "Presence",
-        fields: ["lastSeen", "activity", "badges"]
+        fields: ["lastSeen", "lastActive", "activity", "badges"]
     },
     {
         id: "messages",
         label: "Messages",
-        fields: ["readReceipts", "forwarding"]
+        fields: ["readReceipts", "typing", "forwarding"]
     }
 ] as const satisfies readonly {
     id: string;
@@ -300,7 +324,9 @@ const known = rule("friends");
 
 export const privacySettingsSchema = z.object({
     /**
-     * Whether an account turns up when somebody searches for people.
+     * Whether an account turns up when somebody searches for people by
+     * username or name. The whole address and the whole number are their own
+     * settings, `findByEmail` and `findByPhone`.
      *
      * The one setting here that is not about a detail of somebody's presence but
      * about the account itself, and the reason it exists: an instance is not
@@ -314,6 +340,16 @@ export const privacySettingsSchema = z.object({
      */
     discoverable: open,
     /**
+     * Who finds the account by typing its whole email address - the main one or
+     * one it added and confirmed. Never prints the address back: whether that is
+     * shown is `email`. Only ever asked when the instance's discovery policy lets
+     * an address find somebody at all, which it does not by default, so this is
+     * open the way `discoverable` is and the operator's switch is the gate.
+     */
+    findByEmail: open,
+    /** The same for the whole, confirmed phone number. */
+    findByPhone: open,
+    /**
      * Who may read somebody's profile: what they wrote about themselves, their
      * links, pronouns, banner, who they follow and what they share with you.
      *
@@ -325,7 +361,21 @@ export const privacySettingsSchema = z.object({
      * messengers with this setting draw.
      */
     profile: open,
+    /**
+     * Whether somebody is shown online at all: the dot and the status under it.
+     * The key predates the time below and is kept so no stored row moves.
+     */
     lastSeen: open,
+    /**
+     * When somebody was last here, as a time - "last seen today at 14:32".
+     *
+     * Separate from the dot because they are two disclosures: being seen to be
+     * here now is one, and a record of when you stopped being here is another
+     * that people turn off on its own in every messenger that has both.
+     * Reciprocal like the ticks, and only ever shown to a reader who may see the
+     * dot - somebody hidden or invisible has no time either.
+     */
+    lastActive: open,
     /**
      * Who sees what somebody is doing: the game, the song, the server.
      *
@@ -339,12 +389,15 @@ export const privacySettingsSchema = z.object({
     activity: open,
     badges: open,
     readReceipts: open,
+    /** Whether the dots that say somebody is writing reach a reader.
+     *  Reciprocal like the ticks: hide yours and you see nobody's. */
+    typing: open,
     avatar: open,
     /**
      * Whether somebody may open the photo and look at it full size.
      *
      * Separate from the photo itself because they are two different questions.
-     * Being recognisable in a list of names is what a photo is for, and most
+     * Being recognizable in a list of names is what a photo is for, and most
      * people who are happy with that are still not offering their face as
      * something to be studied - which is the whole appeal of tapping a picture
      * in a messenger and what makes it worth being able to say no to.
@@ -462,6 +515,14 @@ export const privacySettingsSchema = z.object({
      * the same shape every other refusal here takes.
      */
     calls: known,
+    groupAdds: known,
+    /**
+     * Who may start a direct conversation with this account (ledger row 17).
+     * Open by default, which is what every account had before the field
+     * existed. Anybody outside it is not refused: the conversation is opened as
+     * a message request the recipient accepts or blocks.
+     */
+    messages: open,
     /**
      * Who is shown the address the account signs in with.
      *
@@ -492,7 +553,7 @@ export const privacySettingsSchema = z.object({
      * What it is honestly worth is said in the note beside it. Anybody who can
      * read a message can retype it, and this does not pretend otherwise - it
      * takes away the one-press way, which is the difference between something
-     * travelling because somebody meant it to and something travelling because
+     * traveling because somebody meant it to and something traveling because
      * it was easy.
      */
     forwarding: open
@@ -502,6 +563,38 @@ export type PrivacySettings = z.infer<typeof privacySettingsSchema>;
 
 /** What an account that has never opened the screen is on. */
 export const DEFAULT_PRIVACY: PrivacySettings = privacySettingsSchema.parse({});
+
+/**
+ * What the Privacy Checkup (ledger row 12) suggests for each field: the
+ * circle of people who already know you, and nobody for what a stranger could
+ * misuse. Only ever applied when somebody presses "Use recommended" on a step;
+ * nothing reads it as a default.
+ */
+export const RECOMMENDED_PRIVACY: Record<PrivacyField, PrivacyAudience> = {
+    discoverable: "friendsOfFriends",
+    findByEmail: "nobody",
+    findByPhone: "nobody",
+    profile: "friends",
+    avatar: "friends",
+    photoFullSize: "friends",
+    fullName: "nobody",
+    email: "nobody",
+    phone: "nobody",
+    companies: "friends",
+    followers: "friends",
+    friendRequests: "friendsOfFriends",
+    fileTransfers: "friends",
+    calls: "friends",
+    groupAdds: "friends",
+    messages: "friends",
+    lastSeen: "friends",
+    lastActive: "friends",
+    activity: "friends",
+    badges: "friends",
+    readReceipts: "friends",
+    typing: "friends",
+    forwarding: "friends"
+};
 
 /**
  * What one stored value means, or what the field falls back to.
@@ -514,6 +607,50 @@ export const DEFAULT_PRIVACY: PrivacySettings = privacySettingsSchema.parse({});
 export function storedAudience(field: PrivacyField, stored: unknown): PrivacyAudience {
     const parsed = z.enum(PRIVACY_AUDIENCES).safeParse(stored);
     return parsed.success ? parsed.data : DEFAULT_PRIVACY[field].audience;
+}
+
+/**
+ * What an administrator may set a field to for accounts that never chose.
+ *
+ * Only the audiences that name nobody in particular: a list belongs to an
+ * account, and a default is set before there is one to have it. The profile
+ * offers the narrower set its own row does.
+ */
+export const PRIVACY_DEFAULT_AUDIENCES = PRIVACY_AUDIENCES.filter(
+    (audience) => !audienceNeedsList(audience)
+);
+
+export function defaultAudiencesFor(field: PrivacyField): readonly PrivacyAudience[] {
+    return field === "profile" ? PROFILE_AUDIENCES : PRIVACY_DEFAULT_AUDIENCES;
+}
+
+/**
+ * What one field resolves to for one account.
+ *
+ * A stored value is the person's own choice. A null column - or no row at all -
+ * means they never chose, and then the administrator's default decides, and the
+ * code's own default only where the administrator never set one. An operator
+ * default that names a list, or that the field does not offer, is ignored
+ * rather than trusted.
+ *
+ * `locked` is the administrator holding the field to their default: then the
+ * person's own choice is not consulted at all. It stays stored, so lifting the
+ * lock gives it back, but nothing reads it while the lock stands. Off unless an
+ * administrator set it, so every existing account resolves as it did.
+ */
+export function resolvedAudience(
+    field: PrivacyField,
+    stored: unknown,
+    operatorDefault: unknown,
+    locked = false
+): PrivacyAudience {
+    const own = z.enum(PRIVACY_AUDIENCES).safeParse(locked ? null : stored);
+    if (own.success) return own.data;
+    const operator = z.enum(PRIVACY_AUDIENCES).safeParse(operatorDefault);
+    if (operator.success && defaultAudiencesFor(field).includes(operator.data)) {
+        return operator.data;
+    }
+    return DEFAULT_PRIVACY[field].audience;
 }
 
 /** What one account's list is called and who is on it. */
@@ -628,3 +765,28 @@ export const blockSchema = z.object({
 });
 
 export type BlockInput = z.infer<typeof blockSchema>;
+
+/**
+ * A conversation's own rule for read receipts and for the typing indicator:
+ * "follow" leaves it to each person's account setting, "on" shows it to
+ * everybody in the conversation, "off" to nobody. Inside that conversation the
+ * conversation's rule wins over the account's.
+ */
+export const CHAT_PRIVACY_RULES = ["follow", "on", "off"] as const;
+export type ChatPrivacyRule = (typeof CHAT_PRIVACY_RULES)[number];
+export const chatPrivacyRuleSchema = z.enum(CHAT_PRIVACY_RULES);
+
+/** One change to a conversation's privacy rules: any of the three, at least one. */
+export const chatPrivacyChangeSchema = z
+    .object({
+        receipts: chatPrivacyRuleSchema.optional(),
+        typing: chatPrivacyRuleSchema.optional(),
+        vanishAfter: z.number().int().min(0).optional()
+    })
+    .strict()
+    .refine(
+        (change) =>
+            change.receipts !== undefined || change.typing !== undefined || change.vanishAfter !== undefined,
+        { message: "Nothing to change" }
+    );
+export type ChatPrivacyChange = z.infer<typeof chatPrivacyChangeSchema>;

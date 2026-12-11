@@ -7,9 +7,11 @@
 
 import { Readable } from "node:stream";
 import { HostdClient } from "@polaris/hostd-client";
+import { getCapabilities } from "@polaris/config";
 import { reclaimHostSpace } from "@/lib/deploy/host-space";
-import { CONTAINER_ID, forCompose, isReleaseImage, releaseContainersIn } from "@polaris/deploy";
+import { CONTAINER_ID, forCompose, forDaemon, isReleaseImage, releaseContainersIn } from "@polaris/deploy";
 import { ImageStoreBusy, LOCAL_MACHINE, withImageUse } from "@/lib/deploy/image-store-lock";
+import { passSignal } from "@/lib/cron/job-context";
 import type {
     BuildRequest,
     ComposeSpec,
@@ -27,6 +29,10 @@ import type {
 /** Where the optimizer is put inside the container. The daemon runs this one
  *  path and no other, so the two have to agree on it. */
 const WORLD_TOOL_PATH = "/data/.polaris-world-trim.py";
+
+/** Why a build with a target stage or build arguments did not start here. */
+export const BUILD_OPTIONS_UNSUPPORTED =
+    "this machine's Polaris service cannot pass a target stage or build arguments yet - update Polaris from Settings, then deploy again";
 
 export class HostdPorts implements RuntimePorts {
     private readonly client: HostdClient;
@@ -50,7 +56,7 @@ export class HostdPorts implements RuntimePorts {
         // of them is escaped here - see `forCompose`. Held open against a prune:
         // compose fetches any image it does not have yet - see `image-store-lock`.
         await withImageUse(LOCAL_MACHINE, async () => {
-            const res = await this.client.deployUp(forCompose(spec));
+            const res = await this.client.deployUp(forDaemon(forCompose(spec), { countedRestart: getCapabilities().countedRestart }));
             await drain(res, onOutput);
         });
     }
@@ -62,7 +68,7 @@ export class HostdPorts implements RuntimePorts {
 
     public async stackUp(spec: ComposeSpec, onOutput?: OutputSink): Promise<void> {
         await withImageUse(LOCAL_MACHINE, async () => {
-            const res = await this.client.stackUp(forCompose(spec));
+            const res = await this.client.stackUp(forDaemon(forCompose(spec), { countedRestart: getCapabilities().countedRestart }));
             await drain(res, onOutput);
         });
     }
@@ -73,6 +79,13 @@ export class HostdPorts implements RuntimePorts {
     }
 
     public async build(request: BuildRequest, onOutput?: OutputSink): Promise<string> {
+        const options = {
+            ...(request.target ? { target: request.target } : {}),
+            ...(request.buildArgs && Object.keys(request.buildArgs).length > 0 ? { buildArgs: request.buildArgs } : {})
+        };
+        // A daemon from before build options ignores both headers and would build
+        // something other than what was asked; better a deploy that says why.
+        if (Object.keys(options).length > 0 && !getCapabilities().buildOptions) throw new Error(BUILD_OPTIONS_UNSUPPORTED);
         const tar = await bufferStream(request.contextTar);
         await withImageUse(LOCAL_MACHINE, async () => {
             const res = await this.client.deployBuild(
@@ -80,7 +93,8 @@ export class HostdPorts implements RuntimePorts {
                 request.dockerfile ?? "Dockerfile",
                 tar,
                 request.builder ?? "docker",
-                request.root ?? ""
+                request.root ?? "",
+                options
             );
             await drain(res, onOutput);
         });
@@ -312,13 +326,23 @@ export class HostdPorts implements RuntimePorts {
         await drain(res);
     }
 
+    /** The daemon creates the exec with the terminal asked for, and none when declined. */
+    public readonly execPipes = true;
+
     public async exec(spec: ExecSpec): Promise<ExecStream> {
-        const execId = await this.client.execCreate({
-            container: spec.container,
-            cmd: [...(spec.cmd ?? ["/bin/sh"])],
-            tty: spec.tty ?? true
-        });
-        const socket = await this.client.execStart(execId);
+        // A scheduled pass's abort reaches the attach, not the stream it returns:
+        // an exec opened inside a pass can outlive it on purpose - a game
+        // server's kept console connection is shared by every caller after.
+        const signal = passSignal();
+        const execId = await this.client.execCreate(
+            {
+                container: spec.container,
+                cmd: [...(spec.cmd ?? ["/bin/sh"])],
+                tty: spec.tty ?? true
+            },
+            { signal }
+        );
+        const socket = await this.client.execStart(execId, { signal });
         return {
             stream: socket,
             resize: async (cols, rows) => this.client.execResize(execId, cols, rows),
@@ -328,13 +352,25 @@ export class HostdPorts implements RuntimePorts {
         };
     }
 
+    /** Ended with the scheduled pass it runs inside, when it runs inside one:
+     *  closing the connection is what ends the command on the daemon's side. */
     public async runIn(container: string, argv: readonly string[]): Promise<ExecResult> {
-        return this.client.execRun(container, [...argv]);
+        return this.client.execRun(container, [...argv], { signal: passSignal() });
     }
 
     public async readFile(container: string, path: string): Promise<ReadableStream<Uint8Array>> {
         // `--` so a path that begins with a dash is a path and not a flag.
         const response = await this.client.fsRead(container, ["cat", "--", path]);
+        return Readable.toWeb(response) as ReadableStream<Uint8Array>;
+    }
+
+    /** The daemon's read route, which answers for a stopped container as well by
+     *  borrowing its volumes - and holds `argv[0]` to its own read-only list. */
+    public async readCommand(
+        container: string,
+        argv: readonly string[]
+    ): Promise<ReadableStream<Uint8Array>> {
+        const response = await this.client.fsRead(container, [...argv]);
         return Readable.toWeb(response) as ReadableStream<Uint8Array>;
     }
 

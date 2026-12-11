@@ -19,6 +19,9 @@
  */
 
 import { z } from "zod";
+import { prisma } from "@polaris/db";
+import { isVanishDuration } from "@/lib/chat/vanish-rules";
+import { AUTO_DOWNLOAD_CHOICES } from "@/lib/chat/moderation-policy-rules";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
@@ -53,6 +56,9 @@ const PRIVACY_PATH = "/account/privacy";
 /** Blocking changes what the chat screens draw - a collapsed message, a composer
  *  that says why - so they are told as well as this one. */
 const CHAT_PATH = "/chat";
+
+/** Where the Chat-only choices kept on the privacy row are drawn. */
+const CHAT_SETTINGS_PATH = "/chat/settings";
 
 async function guard(run: () => Promise<void>): Promise<{ error?: string }> {
     try {
@@ -297,5 +303,86 @@ export async function saveActivitySettingsAction(input: unknown): Promise<{ erro
     await saveActivitySettings(user.id, parsed.data);
     await announceActivity([user.id]);
     revalidatePath(PRIVACY_PATH);
+    return {};
+}
+
+// ---------------------------------------------------------------------------
+// The timer a new direct message starts with
+// ---------------------------------------------------------------------------
+
+const chatTimerSchema = z.number().int().refine((value) => isVanishDuration(value));
+
+/** The disappearing timer every direct message this account starts begins
+ *  with - off, or one of the offered durations. */
+export async function saveChatTimerAction(seconds: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const parsed = chatTimerSchema.safeParse(seconds);
+    if (!parsed.success) {
+        return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
+    }
+    await prisma.userPrivacy.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, chatVanishAfter: parsed.data },
+        update: { chatVanishAfter: parsed.data },
+        select: { userId: true }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+// ---------------------------------------------------------------------------
+// The watermark on what this account sends to be seen once
+// ---------------------------------------------------------------------------
+
+/** On or off. Applies to what is sent from now on: every file keeps the
+ *  watermark it was sent with (`ChatAttachment.watermark`). */
+/** Whether links this account sends are looked up and drawn (ledger row 4). */
+export async function saveLinkPreviewsAction(on: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const parsed = z.boolean().safeParse(on);
+    if (!parsed.success) {
+        return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
+    }
+    await prisma.userPrivacy.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, linkPreviews: parsed.data },
+        update: { linkPreviews: parsed.data },
+        select: { userId: true }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+/** Which pictures load on their own in Chat (ledger row 5); null goes back to
+ *  the instance's choice. */
+export async function saveAutoDownloadAction(choice: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const parsed = z.enum(AUTO_DOWNLOAD_CHOICES).nullable().safeParse(choice);
+    if (!parsed.success) {
+        return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
+    }
+    await prisma.userPrivacy.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, chatAutoDownload: parsed.data },
+        update: { chatAutoDownload: parsed.data },
+        select: { userId: true }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+export async function saveViewOnceWatermarkAction(on: unknown): Promise<{ error?: string }> {
+    const user = await requireUser();
+    const parsed = z.boolean().safeParse(on);
+    if (!parsed.success) {
+        return { error: (await getTranslations("accountPrivacy"))("errors.notSaved") };
+    }
+    await prisma.userPrivacy.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id, viewOnceWatermark: parsed.data },
+        update: { viewOnceWatermark: parsed.data },
+        select: { userId: true }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
     return {};
 }

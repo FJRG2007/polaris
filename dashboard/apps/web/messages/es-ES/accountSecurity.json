@@ -1,7 +1,21 @@
 {
     "page": {
-        "title": "Seguridad",
+        "title": "Contraseña y acceso",
         "intro": "Cómo demuestras que eres tú y cuánto tiempo sigue abierta una sesión."
+    },
+    "pages": {
+        "twoFactor": {
+            "title": "Verificación en dos pasos",
+            "intro": "El segundo paso tras tu contraseña y adónde llegan sus códigos."
+        },
+        "passkeys": {
+            "title": "Passkeys y llaves de seguridad",
+            "intro": "Entra con tu huella, tu cara, el bloqueo de pantalla o una llave física."
+        },
+        "recovery": {
+            "title": "Recuperar la cuenta",
+            "intro": "Cómo vuelves a entrar si pierdes la contraseña o tus dispositivos."
+        }
     },
     "newDevice": {
         "unrecognized": "{surface, select, app {Esta app no ha dicho qué es, así que cuenta como nueva. Los ajustes de seguridad siguen bloqueados desde aquí.} other {Este navegador no ha dicho qué es, así que cuenta como nuevo. Los ajustes de seguridad siguen bloqueados desde aquí.}}",
@@ -50,7 +64,7 @@
         },
         "questions": {
             "title": "Preguntas de seguridad",
-            "description": "Sirven para poner una contraseña nueva cuando has olvidado la actual.",
+            "description": "Una comprobación extra cuando Polaris duda de que seas tú. Nunca basta sola: un familiar o una filtración podría saberlas.",
             "remove": "Quitar preguntas de seguridad"
         },
         "grace": {
@@ -82,7 +96,7 @@
         "approvalNeedsPin": "Primero desactiva la aprobación de inicios de sesión desde una sesión abierta: pide este PIN.",
         "authenticatorFirst": "Primero desactiva la app de autenticación: un inicio de sesión pide uno de los dos, no ambos.",
         "pinFirst": "Primero configura un PIN de desbloqueo rápido: aprobar un inicio de sesión lo pide.",
-        "connectWhatsAppFirst": "Primero conecta uno de tus canales de WhatsApp: el código se envía por él.",
+        "connectWhatsAppFirst": "Los códigos por WhatsApp y SMS no están activos. Un administrador los activa en Integraciones > Mensajería.",
         "messageNotSent": "No se ha podido enviar el mensaje.",
         "methodCannotSend": "{method} todavía no puede enviar nada.",
         "unknownPasskey": "Llave de acceso desconocida.",
@@ -97,7 +111,15 @@
         "deviceForgotten": "Ese dispositivo ya no se recuerda.",
         "unknownConnection": "Conexión desconocida.",
         "connectionEnded": "Esa conexión ya ha terminado.",
-        "cliEnded": "Esa sesión de terminal ya ha terminado."
+        "deviceEnded": "Esa sesión ya ha terminado.",
+        "policyTooMany": "Demasiados intentos. Espera unos minutos.",
+        "keepOneMethod": "Deja al menos un método aceptado.",
+        "policyWrongPassword": "La contraseña actual no es correcta.",
+        "blockOwnDevice": "Estás usando este dispositivo, así que no se puede bloquear desde aquí.",
+        "unknownDevice": "Ese dispositivo ya no aparece. Recarga la página.",
+        "lastRequiredPasskey": "Es tu última llave de acceso y este Polaris exige iniciar sesión con una. Añade otra antes de quitarla.",
+        "passkeyRetry": "No se ha quitado la llave de acceso. Inténtalo de nuevo.",
+        "advancedProtectionKeys": "La protección avanzada conserva al menos {count} passkeys. Añade otra antes de quitar esta."
     },
     "phone": {
         "confirmationMessage": "{code} es tu código de confirmación de Polaris. Caduca en {minutes} minutos."
@@ -191,10 +213,102 @@
             "stopNamed": "Dejar de recordar {device}",
             "stopThis": "Dejar de recordar este dispositivo"
         },
-        "cli": {
-            "title": "¿Cerrar la sesión de esta terminal?",
-            "description": "plr en {name} deja de funcionar en su próximo comando y pide volver a iniciar sesión con plr login.",
+        "sealed": {
+            "title": "Dispositivos de chat cifrado",
+            "description": "Cada uno puede leer tus chats cifrados. Quita el que ya no uses o no reconozcas.",
+            "device": "Dispositivo {code}",
+            "thisBrowser": "{surface, select, app {Esta app} other {Este navegador}}",
+            "added": "Añadido",
+            "lastUsed": "último uso",
+            "empty": "Ningún dispositivo lee ahora tus chats cifrados.",
+            "remove": "Quitar de los chats cifrados",
+            "removeNamed": "Quitar el dispositivo {code} de los chats cifrados",
+            "removeTitle": "¿Quitar este dispositivo de los chats cifrados?",
+            "removeDescription": "El dispositivo {code} deja de recibir tus chats cifrados. Si sigue con la sesión iniciada, cierra también su sesión arriba o volverá como dispositivo nuevo.",
+            "removeConfirm": "Quitarlo",
+            "removeFailed": "No se ha podido quitar el dispositivo. Inténtalo de nuevo.",
+            "kind": {
+                "mobile": "Polaris para {os}",
+                "mobileBare": "App móvil de Polaris",
+                "desktop": "Polaris escritorio en {os}",
+                "desktopBare": "Polaris escritorio",
+                "browser": "{browser} en {os}",
+                "named": "{label} - {machine}",
+                "session": "Sesión {name}",
+                "sessionIn": "Sesión {name} - {country}",
+                "sessionEnded": "Sesión cerrada"
+            }
+        },
+        "app": {
+            "title": "¿Cerrar {app} en {name}?",
+            "description": "Deja de funcionar en su próxima petición y hay que volver a conectarlo.",
             "confirm": "Cerrar"
+        },
+        "machine": {
+            "signOutTitle": "¿Cerrar sesión en {device}?",
+            "signOutDescription": "Se cierran todas las sesiones y apps de {device}. {surface, select, app {Esta app sigue conectada.} other {Este navegador sigue conectado.}}",
+            "signOutConfirm": "Desconectar equipo",
+            "blockTitle": "¿Bloquear {device}?",
+            "blockDescription": "Se cierra todo lo conectado en {device} y las apps de Polaris de ese equipo no podrán volver a entrar en esta cuenta hasta que lo desbloquees. Un navegador de ese equipo no identifica el dispositivo, así que no le afecta: cambia tu contraseña si ya no confías en quien lo tiene.",
+            "blockConfirm": "Bloquear equipo"
+        },
+        "blocked": {
+            "title": "Equipos bloqueados",
+            "hint": "Estos dispositivos no pueden entrar en tu cuenta con las apps de Polaris.",
+            "unblock": "Permitir",
+            "unblockNamed": "Desbloquear {device}",
+            "unblockTitle": "¿Desbloquear {device}?",
+            "unblockDescription": "Las apps de Polaris de {device} podrán volver a entrar en esta cuenta.",
+            "unblockConfirm": "Permitir",
+            "blockedAt": "Bloqueado <time></time>"
+        },
+        "compromised": {
+            "title": "Equipo perdido o comprometido",
+            "intro": "Si perdiste un dispositivo, te lo robaron o lo usó otra persona, córtale el acceso desde aquí.",
+            "none": "No hay otro dispositivo con sesión en esta cuenta.",
+            "open": "Proteger equipo",
+            "pick": "Elige el dispositivo en el que ya no confías.",
+            "pickFirst": "Elige un equipo",
+            "unnamed": "Equipo sin nombre",
+            "whatTitle": "Qué ocurre",
+            "what": {
+                "signOut": "Se cierra todo lo que tenga sesión en él y se bloquea cuando se identifica.",
+                "trusted": "Se olvidan todos los navegadores recordados, así que el próximo inicio de sesión vuelve a pedir el segundo paso.",
+                "sealed": "Tus otros dispositivos de chat cifrado salen de todas las conversaciones. {surface, select, app {Esta app se queda} other {Este navegador se queda}} y el resto vuelve al abrir un chat.",
+                "limit": "Lo que el dispositivo ya abrió sigue legible en él. Cambia tu contraseña para que quien lo tenga no pueda volver a entrar.",
+                "reach": "Se cierran ahí las otras cuentas con sesión en él, y se avisa a los administradores de tus organizaciones."
+            },
+            "passkeys": "Quitar también las llaves de acceso creadas en él",
+            "confirm": "Proteger mi cuenta",
+            "cancel": "Cancelar",
+            "failed": "No se pudo proteger el dispositivo. Inténtalo de nuevo.",
+            "doneTitle": "Acceso cortado",
+            "doneIntro": "Esto es lo que se hizo.",
+            "result": {
+                "signedOut": "{count, plural, =0 {No tenía nada con sesión} one {1 sesión cerrada} other {# sesiones cerradas}}",
+                "blocked": "El dispositivo no podrá volver a iniciar sesión",
+                "trusted": "{count, plural, =0 {Ningún navegador recordado que olvidar} one {1 navegador recordado olvidado} other {# navegadores recordados olvidados}}",
+                "passkeys": "{count, plural, =0 {No se quitó ninguna llave de acceso} one {1 llave de acceso quitada} other {# llaves de acceso quitadas}}",
+                "passkeysKept": "{count, plural, one {1 llave de acceso conservada, porque esta cuenta debe tener una} other {# llaves de acceso conservadas, porque esta cuenta debe tener una}}",
+                "sealed": "{count, plural, =0 {Ningún otro dispositivo de chat cifrado} one {1 dispositivo de chat cifrado quitado} other {# dispositivos de chat cifrado quitados}}",
+                "otherAccounts": "{count, plural, =0 {No había otras cuentas en él} one {1 cuenta más cerrada allí} other {# cuentas más cerradas allí}}",
+                "unrecognized": "Puede que algunas otras cuentas en él no se hayan cerrado. Sus dueños pueden cerrarlas desde su propia página de sesiones.",
+                "orgsNotified": "{count, plural, =0 {Ningún administrador al que avisar} one {Avisados los administradores de 1 organización} other {Avisados los administradores de # organizaciones}}"
+            },
+            "next": "Después, cambia tu contraseña y, si estaban guardadas en ese dispositivo, las contraseñas de tu caja fuerte.",
+            "changePassword": "Cambiar contraseña",
+            "close": "Cerrar",
+            "rotateKeys": "Rotar mis claves",
+            "review": {
+                "title": "Revisar",
+                "tokens": "Tokens de organización que creaste. Polaris no sabe desde qué dispositivo, así que no se revocó ninguno.",
+                "secrets": "Secretos de organización que puedes leer. Rota los que ese dispositivo pudo ver.",
+                "secretCount": "{count, plural, one {1 secreto} other {# secretos}}",
+                "shareLinks": "{count, plural, one {1 enlace compartido abierto} other {# enlaces compartidos abiertos}}. No se quitó ninguno.",
+                "openLinks": "Ver enlaces",
+                "rotate": "Rotar",
+                "revoke": "Revisar"
+            }
         }
     },
     "stepUp": {
@@ -303,6 +417,9 @@
         "nameTooLong": "Que tenga menos de {max} caracteres.",
         "nameTaken": "Ya tienes una llave de acceso con este nombre.",
         "notCompleted": "No se ha completado. Vuelve a intentarlo.",
+        "cancelled": "Cancelado, o tu dispositivo dejó de esperar. Vuelve a probar.",
+        "alreadyHere": "Este dispositivo ya tiene una llave de acceso de esta cuenta.",
+        "addressRefused": "Esta dirección no crea llaves de acceso. Abre Polaris en su dominio.",
         "removeTitle": "¿Quitar {name}?",
         "removeDescription": "Ese dispositivo ya no podrá iniciar sesión con esta llave de acceso.",
         "remove": "Quitar",
@@ -325,9 +442,11 @@
         "namePlaceholder": "Nombre del equipo",
         "nameLabel": "Nombre",
         "add": "Añadir passkey",
-        "confirmTitle": "Confirma tu contraseña",
+        "confirmTitle": "Añadir passkey",
         "confirmDescription": "Añadir una llave de acceso añade una forma de entrar en tu cuenta, así que primero pide tu contraseña. Después te preguntará tu dispositivo.",
-        "naming": "Se llamará \"{name}\"."
+        "originUnknown": "Aún sin registrar",
+        "firstSeen": "Visto al usarla",
+        "firstSeenHint": "No se registró nada al añadir esta llave. Es el navegador, sistema y dirección de su primer inicio de sesión después."
     },
     "emailLink": {
         "title": "Entrar con un enlace por correo",
@@ -348,6 +467,14 @@
             "label": "Código WhatsApp",
             "description": "Un código enviado a tu número confirmado como mensaje de WhatsApp."
         },
+        "sms": {
+            "label": "Código por SMS",
+            "description": "Un código enviado a tu número confirmado como SMS."
+        },
+        "telegram": {
+            "label": "Cód. Telegram",
+            "description": "Un código que el bot de Polaris envía a tu Telegram vinculado."
+        },
         "title": "Cómo terminas de iniciar sesión",
         "description": "Después de tu contraseña, elige qué más pide la cuenta.",
         "alwaysOn": "Siempre",
@@ -361,11 +488,20 @@
         "approval": {
             "title": "Aprobar desde una sesión abierta",
             "description": "Un inicio de sesión nuevo espera hasta que lo permitas con tu PIN desde una sesión que ya esté abierta.",
+            "enforced": "Este Polaris lo exige a toda cuenta con PIN de desbloqueo rápido, tenga o no app de autenticación.",
             "oneOfTwo": "Un inicio de sesión pide uno de los dos. Desactiva la app de autenticación para usar esto en su lugar.",
             "pinFirst": "Primero configura un PIN de desbloqueo rápido: permitir un inicio de sesión lo pide.",
             "noOtherSession": "No hay otra sesión abierta: aprobarías desde esta.",
             "otherSessions": "{count, plural, one {# otra sesión abierta} other {# otras sesiones abiertas}}.",
             "label": "Pedir aprobación para los inicios de sesión nuevos"
+        },
+        "accept": "Aceptar {method}",
+        "strictness": {
+            "label": "Cuándo pedir más",
+            "standard": "Nunca, un método",
+            "unusual": "Accesos raros",
+            "all": "Siempre, todos",
+            "hint": "Raro es un país desde el que no sueles entrar. Los códigos de respaldo siempre valen."
         }
     },
     "password": {
@@ -378,11 +514,13 @@
         "changing": "Cambiando...",
         "recoverTitle": "Nueva contraseña",
         "recoverDescription": "Demuestra que eres tú sin tu contraseña actual y luego elige una nueva.",
-        "noWayToVerify": "Configura primero preguntas de seguridad o una app de autenticación: sin una de ellas no hay forma de verificarte aquí.",
+        "noWayToVerify": "Configura un autenticador, o preguntas de seguridad con un correo o teléfono confirmado: sin ello no hay forma de verificarte aquí.",
         "authenticator": "Autenticador",
         "authenticatorCode": "Código del autenticador",
         "set": "Contraseña establecida. Se ha cerrado la sesión en todas las demás sesiones.",
-        "setButton": "Guardar"
+        "setButton": "Guardar",
+        "notChanged": "La contraseña no se ha cambiado. Inténtalo de nuevo.",
+        "tooLong": "Usa como máximo 256 caracteres."
     },
     "pin": {
         "setTitle": "Fijar un PIN",
@@ -422,6 +560,12 @@
         "noCodesIssued": "No se ha emitido ningún código. Vuelve a intentarlo.",
         "addPhoneFirst": "Primero añade un número de teléfono.",
         "phoneAlreadyConfirmed": "Ese número ya está confirmado.",
+        "phoneOnAccount": "Ese número ya está en tu cuenta.",
+        "phoneLimit": "Puedes tener como mucho 5 teléfonos.",
+        "phoneKeptElsewhere": "Este número no se puede confirmar en esta cuenta. Usa otro número.",
+        "phoneNotOnAccount": "Ese número no está en tu cuenta.",
+        "phoneLastRequired": "Tu administrador exige un número confirmado. Añade otro antes.",
+        "phoneConfirmFirst": "Confirma el número antes de hacerlo principal.",
         "askForCodeFirst": "Primero pide un código.",
         "codeExpired": "Ese código ha caducado. Pide uno nuevo.",
         "tooManyWrongTries": "Demasiados intentos fallidos. Pide un código nuevo.",
@@ -452,12 +596,17 @@
         "answerTooLong": "Respuesta muy larga",
         "questionTooShort": "Pregunta muy corta",
         "enterCode": "Pon el código de 6 cifras",
-        "answerOrCode": "Responde a tus preguntas de seguridad o usa un código de la app de autenticación",
+        "answerOrCode": "Responde a tus preguntas y escribe el código enviado, o usa un código del autenticador",
         "methodOffDefault": "Activa el método antes de hacerlo el predeterminado",
         "phoneFormat": "Usa el formato internacional, por ejemplo +34600111222",
         "enterPassword": "Introduce tu contraseña",
         "passwordMinLength": "La contraseña nueva debe tener al menos {count} caracteres.",
-        "setQuestions": "Configura {count} preguntas"
+        "setQuestions": "Configura {count} preguntas",
+        "noWhatsAppSender": "Los códigos por WhatsApp no están activos. Un administrador los activa en Integraciones > Mensajería.",
+        "noSmsSender": "Los códigos por SMS no están activos. Un administrador los activa en Integraciones > Mensajería.",
+        "noTelegramSender": "Los códigos por Telegram no están activos. Un administrador los activa en Integraciones > Mensajería.",
+        "linkTelegramFirst": "Vincula primero tu cuenta de Telegram.",
+        "telegramLinkExpired": "Ese enlace ha caducado. Empieza de nuevo."
     },
     "binding": {
         "title": "Dónde se pueden usar tus sesiones",
@@ -489,6 +638,11 @@
         },
         "perSession": "Un dispositivo puede responder distinto a esto: abre Sesiones y configúralo en la propia sesión."
     },
+    "autoPasskey": {
+        "title": "Pedir la passkey al momento",
+        "description": "Si este dispositivo ya tiene una de tus passkeys, entrar en Polaris y desbloquear la bóveda la piden en cuanto se abre la pantalla. Las passkeys de otro ordenador o de tu móvil nunca se piden solas.",
+        "label": "Pedir la passkey al momento"
+    },
     "usernameSignIn": {
         "title": "Entrar con tu nombre de usuario",
         "descriptionNamed": "Tanto {username} como tu correo abren la cuenta. Tu nombre de usuario es público (es como la gente te menciona y te encuentra), así que dejar esto activado significa que media credencial ya se conoce. Desactivado, también hace falta tu correo, y Polaris no lo comparte.",
@@ -506,7 +660,12 @@
         "addTitle": "Añadir un sucesor",
         "removeBody": "{name} deja de poder cerrar las organizaciones de las que eres propietario. Puedes volver a nombrar a alguien cuando quieras.",
         "search": "Busca por nombre de usuario, nombre completo o correo",
-        "consent": "Al añadir un sucesor reconoces que eres el titular de esta cuenta y autorizas a Polaris a permitir que la persona indicada cierre las organizaciones de las que eres propietario en caso de tu fallecimiento. Esto no prevalece sobre las normas de herederos ni sobre el derecho sucesorio de donde vives, y no es un testamento."
+        "consent": "Al añadir un sucesor reconoces que eres el titular de esta cuenta y autorizas a Polaris a permitir que la persona indicada cierre las organizaciones de las que eres propietario en caso de tu fallecimiento. Esto no prevalece sobre las normas de herederos ni sobre el derecho sucesorio de donde vives, y no es un testamento.",
+        "needPerson": "Elige primero a la persona.",
+        "needCode": "Introduce el código para continuar.",
+        "lookup": {
+            "failed": "No se ha podido buscar. Inténtalo de nuevo."
+        }
     },
     "authenticator": {
         "startFailed": "No se ha podido empezar la configuración. Revisa tu contraseña.",
@@ -525,6 +684,180 @@
         "turnOn": "Activar",
         "turnOffFailed": "No se ha podido desactivar. Revisa tu contraseña.",
         "turnOffTitle": "Desactivar el autenticador",
-        "turnOffDescription": "Tu cuenta quedará protegida solo por su contraseña. Tus códigos de respaldo dejan de funcionar."
+        "turnOffDescription": "Tu cuenta quedará protegida solo por su contraseña. Tus códigos de respaldo dejan de funcionar.",
+        "guide": {
+            "title": "¿Aún sin autenticador? Instala uno",
+            "desktopHint": "Instala una en tu móvil y escanea el código.",
+            "get": "Bajar",
+            "openApp": "Abrir en tu app de autenticación",
+            "openAppNote": "Si ya tienes una instalada.",
+            "aegisNote": "Solo Android",
+            "twofasDesktopNote": "Extensión del navegador, se enlaza con la app del móvil",
+            "protonDesktopNote": "Descargas",
+            "vaultName": "Polaris Vault",
+            "vaultCopy": "Copiar enlace",
+            "vaultCopied": "Copiado",
+            "vaultHint": "Pégalo en un nuevo acceso de Vault.",
+            "vaultBlocked": "No disponible: esa bóveda es de la cuenta que proteges."
+        }
+    },
+    "telegram": {
+        "title": "Telegram para códigos",
+        "description": "Abre el bot de Polaris y pulsa Iniciar para que te envíe códigos.",
+        "linked": "Vinculado. Los códigos te llegan por Telegram.",
+        "link": "Vincular Telegram",
+        "unlink": "Quitar",
+        "open": "Abrir Telegram",
+        "waiting": "Esperando a que pulses Iniciar en Telegram...",
+        "expired": "Ese enlace ha caducado. Empieza de nuevo.",
+        "failed": "No se pudo empezar a vincular. Reinténtalo."
+    },
+    "recoveryKit": {
+        "title": "Kit de recuperación",
+        "saved": "Guardado. Con tu código de recuperación puedes abrir tus chats cifrados en un dispositivo nuevo, aunque pierdas todos los que tienes.",
+        "missing": "Aún sin guardar. Si pierdes todos tus dispositivos con sesión, este código es la única forma de volver a tus chats cifrados. Nadie más, ni un administrador, puede recuperarlos.",
+        "restoreHint": "Este dispositivo no tiene tu clave de chat. Escribe tu código de recuperación para abrir aquí tus chats cifrados.",
+        "statusSaved": "Guardado",
+        "create": "Crear kit de recuperación",
+        "regenerate": "Crear uno nuevo",
+        "restore": "Escribir código",
+        "regenerateTitle": "¿Crear un kit de recuperación nuevo?",
+        "regenerateBody": "Tu código actual deja de funcionar al instante. Guarda el nuevo antes de cerrar la ventana.",
+        "regenerateConfirm": "Crear kit nuevo",
+        "cancel": "Cancelar",
+        "shownTitle": "Tu kit de recuperación",
+        "shownBody": "Apunta este código o guárdalo en un gestor de contraseñas. Solo se muestra una vez y nadie puede volver a mostrártelo.",
+        "copy": "Copiar",
+        "copied": "Copiado",
+        "download": "Descargar",
+        "print": "Imprimir",
+        "done": "Ya lo guardé",
+        "createFailed": "No se pudo crear el kit en este dispositivo. Inténtalo de nuevo.",
+        "restoreTitle": "Abre tus chats con tu código de recuperación",
+        "restoreBody": "Escribe o pega el código de 32 caracteres de tu kit de recuperación.",
+        "codeLabel": "Código del kit",
+        "restoreConfirm": "Recuperar",
+        "restoring": "Comprobando el código...",
+        "restored": "Tus chats cifrados están abiertos en este dispositivo.",
+        "invalid": "No es un código completo. Tiene 32 letras y cifras.",
+        "wrong": "Ese código no coincide. Compáralo con tu kit e inténtalo de nuevo.",
+        "noKit": "Esta cuenta no tiene kit guardado. Entra en un dispositivo que aún tenga tus chats y créalo allí.",
+        "restoreFailed": "No se pudo comprobar el código ahora. Inténtalo de nuevo.",
+        "kitHeading": "Kit de recuperación de Polaris",
+        "kitAccount": "Cuenta: {account}",
+        "kitCreated": "Creado: {date}",
+        "kitInstructions": "Guarda esta hoja en un lugar seguro. En un dispositivo nuevo, inicia sesión, abre Cuenta > Seguridad y escribe este código para recuperar tus chats cifrados. Quien tenga este código y tu acceso puede leerlos.",
+        "qrLabel": "Código de recuperación en QR"
+    },
+    "keyRotation": {
+        "title": "Claves de cifrado",
+        "description": "Tus chats cifrados y tu Drive se abren con una clave que solo tienen tus dispositivos. Cámbiala si se pierde un dispositivo que la tenía o lo usa otra persona. Tu historial sigue legible.",
+        "recommended": "Se ha informado de un dispositivo perdido o comprometido. Cambia tu clave ahora para que no pueda leer nada nuevo.",
+        "statusRecommended": "Recomendado",
+        "rotate": "Rotar mis claves",
+        "dialogTitle": "Rotar tus claves de cifrado",
+        "dialogIntro": "Se crea una clave nueva en este dispositivo. Todo lo que envíes o guardes a partir de ahora se sella con ella, y un dispositivo que solo tenga la antigua no podrá leerlo. Tus chats y archivos anteriores siguen legibles aquí.",
+        "dialogOthers": "Tus otros dispositivos pedirán desbloquearse de nuevo con tu contraseña, una llave de acceso, un código QR desde este dispositivo o tu kit de recuperación.",
+        "password": "Tu contraseña",
+        "passwordHint": "Necesaria para que tu contraseña siga abriendo tu clave nueva.",
+        "confirm": "Rotar claves",
+        "cancel": "Cancelar",
+        "close": "Cerrar",
+        "working": "Rotando...",
+        "done": "Hecho. Tu cuenta usa una clave nueva.",
+        "newKit": "Tu kit de recuperación antiguo solo abre la clave antigua. Crea uno nuevo ahora.",
+        "createKit": "Crear un kit nuevo",
+        "errors": {
+            "no-key": "Este dispositivo no tiene tu clave actual. Rota desde un dispositivo que abra tus chats cifrados.",
+            "password-needed": "Escribe tu contraseña para continuar.",
+            "wrong-password": "Esa contraseña no es correcta.",
+            "drive-locked": "Tu Drive cifrado no se pudo abrir en este dispositivo, así que su clave no puede pasar a la nueva. Inténtalo desde un dispositivo donde Drive se abra.",
+            "busy": "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+            "step-up": "Confirma primero que eres tú y vuelve a intentarlo.",
+            "failed": "La rotación no terminó. Vuelve a intentarlo; sigue donde se quedó y tu clave actual funciona mientras tanto."
+        }
+    },
+    "deviceTrust": {
+        "title": "Cifrado de extremo a extremo: confianza",
+        "convenient": "Cómodo",
+        "strict": "Estricto",
+        "convenientDescription": "Un dispositivo en el que inicias sesión recibe tus chats y archivos cifrados de los demás. Se les avisa y pueden quitarlo.",
+        "strictDescription": "Un dispositivo nuevo recibe tus chats y archivos cifrados solo cuando lo apruebas en otro que los tenga, tras comparar un código.",
+        "noKey": "Cámbialo en un dispositivo donde se abran tus chats cifrados.",
+        "failed": "No se ha podido guardar ahora. Inténtalo de nuevo en un momento.",
+        "confirmTitle": "¿Cambiar a Cómodo?",
+        "confirmBody": "Cualquier dispositivo que inicie sesión en tu cuenta recibirá tus chats y archivos cifrados sin preguntarte. Quien sepa tu contraseña podría leerlos.",
+        "confirmAction": "Cambiar a Cómodo",
+        "cancel": "Cancelar",
+        "approveTitle": "¿Aprobar otro equipo?",
+        "approveBody": "{origin} pide tus chats y archivos cifrados.",
+        "approveCompare": "Apruébalo solo si el dispositivo nuevo muestra este código:",
+        "approve": "Aprobar",
+        "deny": "No es mío",
+        "waitingConvenient": "Tus otros dispositivos desbloquearán este en cuanto uno esté abierto.",
+        "waitingStrict": "Aprueba este dispositivo en uno donde se abran tus chats. Comprueba este código:",
+        "denied": "Otro de tus dispositivos ha rechazado este. Desbloquéalo de otra forma.",
+        "noOtherDevice": "No hay otro dispositivo tuyo con sesión. Desbloquéalo de otra forma."
+    },
+    "advanced": {
+        "title": "Protección avanzada",
+        "enrolledTitle": "Protección avanzada activa",
+        "description": "Para cuentas que merece la pena atacar. Solo una passkey o una llave de seguridad abre un inicio de sesión nuevo.",
+        "enroll": "Activar",
+        "leave": "Desactivar",
+        "needsKeys": "Añade antes al menos {count} passkeys, para que perder una nunca te deje fuera.",
+        "addPasskey": "Añadir passkey",
+        "leaveNeedsPasskey": "Para desactivarla, vuelve a iniciar sesión con una passkey o una llave de seguridad.",
+        "effects": {
+            "passkey": "Los inicios de sesión nuevos necesitan una passkey o una llave de seguridad. No basta una contraseña, un enlace por email ni una cuenta conectada.",
+            "links": "No se te envían enlaces de inicio de sesión por email.",
+            "spare": "Siempre conservas al menos {count} passkeys.",
+            "open": "Los dispositivos con la sesión ya iniciada la mantienen."
+        },
+        "confirm": {
+            "enrollTitle": "¿Activar la protección avanzada?",
+            "enrollDescription": "Desde tu próximo inicio de sesión, solo entra una passkey o una llave de seguridad. Donde estás ahora sigues dentro.",
+            "leaveTitle": "¿Desactivar la protección avanzada?",
+            "leaveDescription": "La contraseña y tu segundo paso volverán a abrir inicios de sesión nuevos."
+        }
+    },
+    "polarLockdown": {
+        "title": "Modo de bloqueo para Polar",
+        "description": "Polar y sus agentes no pueden acceder a la web ni a servicios externos, ni enviar nada por ti, así que unas instrucciones ocultas en una página o un archivo no tienen adónde enviar tus datos.",
+        "confirm": {
+            "onTitle": "¿Activar el modo de bloqueo?",
+            "onDescription": "La búsqueda web, la lectura de páginas, los conectores, el envío de correos o mensajes y todo lo que sale de Polaris dejan de funcionar para Polar hasta que lo desactives.",
+            "on": "Activar",
+            "offTitle": "¿Desactivar el modo de bloqueo?",
+            "offDescription": "Polar vuelve a poder usar la web y tus conectores.",
+            "off": "Desactivar"
+        }
+    },
+    "recommendations": {
+        "title": "Recomendaciones de seguridad",
+        "staleSessions": {
+            "title": "{count, plural, one {# dispositivo lleva un mes sin usarse} other {# dispositivos llevan un mes sin usarse}}",
+            "hint": "Cierra la sesión en los que no reconozcas."
+        },
+        "secondFactor": {
+            "title": "Añade un segundo paso",
+            "hint": "Una contraseña sola está a una filtración de tu cuenta."
+        },
+        "passkey": {
+            "title": "Añade una passkey",
+            "hint": "No se puede robar con phishing y entras con tu cara, tu huella o tu PIN."
+        },
+        "backupCodes": {
+            "title": "Genera códigos nuevos",
+            "hint": "Los has usado todos. Te dejan entrar si pierdes el móvil."
+        },
+        "successor": {
+            "title": "Nombra un sucesor",
+            "hint": "Alguien que pueda cerrar tus organizaciones si tú no puedes."
+        },
+        "advanced": {
+            "title": "Activa la protección avanzada",
+            "hint": "Ya tienes las passkeys que necesita."
+        }
     }
 }

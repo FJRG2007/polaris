@@ -35,7 +35,12 @@ vi.mock("@/lib/storage-service", () => ({
     HOST_CONNECTION_PREFIX: "host:",
     getDriverForConnection: vi.fn()
 }));
-vi.mock("@/lib/drive-acl-service", () => ({ canAccessDrive, resolveDriveDecision }));
+vi.mock("@/lib/drive-acl-service", () => ({
+    canAccessDrive,
+    resolveDriveDecision,
+    driveDecider: async (userId: string, connectionId: string) => (path: string, action: string) =>
+        resolveDriveDecision(userId, connectionId, path, action)
+}));
 vi.mock("@/lib/access-lock-service", () => ({
     // Read once for a whole call now, rather than per path: `connectionLocks`
     // is what the guard asks, and `coveringLock` is the pure rule over what it

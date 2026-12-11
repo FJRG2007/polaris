@@ -27,6 +27,7 @@ vi.mock("@/app/(app)/chat/lock-actions", () => ({
 }));
 vi.mock("@/components/step-up-dialog", () => ({ StepUpDialog: () => null }));
 vi.mock("@/app/(app)/chat/actions", () => ({
+    messageRequestCountAction: async () => ({ count: 0 }),
     voicePresenceAction: async () => ({ inRoom: {} }),
     searchPeopleAction: async () => ({ people: [] }),
     listInvitesAction: async () => ({ invites: [] })
@@ -102,6 +103,9 @@ const conversation = (
     membersMayInvite: true,
     mayInvite: true,
     membersMayMention: true,
+    membersMaySend: true,
+    maySend: true,
+    advancedPrivacy: false,
     mayMentionRoom: true,
     slowmode: 0,
     userLimit: 0,
@@ -169,6 +173,14 @@ describe("the conversation list dragged wide", () => {
         // A group: who said it, and no ticks on somebody else's message.
         expect(screen.getByText("Linus: Build is green")).toBeTruthy();
         expect(document.querySelectorAll("time")).toHaveLength(2);
+    });
+
+    it("keeps the detailed rows when its scrollbar takes a few pixels", () => {
+        render(<ChatSidebar />, { wrapper: MessagesWrapper });
+        dragTo(DETAILED_FROM + 2);
+        expect(screen.getByText("See you at nine")).toBeTruthy();
+        dragTo(DETAILED_FROM - 8);
+        expect(screen.getByText("See you at nine")).toBeTruthy();
     });
 
     it("goes back to compact when it is narrowed again", () => {

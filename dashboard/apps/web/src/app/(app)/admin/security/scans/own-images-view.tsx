@@ -12,7 +12,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useLiveRead } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, EmptyState, Skeleton } from "@polaris/ui";
+import { Button, Card, CardBody, cn, EmptyState, settingType, Skeleton } from "@polaris/ui";
 import type { ImageFindingRow, OwnImage } from "@/lib/security/image-findings";
 import {
     ImageScanFindings,
@@ -23,6 +23,12 @@ import {
 } from "@/components/security/image-scan";
 
 type Findings = { scanId: string; rows: ImageFindingRow[] | null; failed: boolean };
+
+/** One row per image per server: the same reference on two servers is two
+ *  images to keep up to date. */
+function rowKey(image: OwnImage): string {
+    return `${image.server ?? ""}|${image.ref}`;
+}
 
 export function OwnImagesView() {
     const t = useTranslations("imageScans");
@@ -90,7 +96,7 @@ export function OwnImagesView() {
     useEffect(() => {
         const image = linkedRef?.ref ? images?.find((row) => row.ref === linkedRef.ref) : null;
         if (!image) return;
-        setOpen(image.ref);
+        setOpen(rowKey(image));
         if (image.scan.state === "done") void readFindings(image.scan.id);
     }, [linkedRef, readFindings]);
 
@@ -100,7 +106,7 @@ export function OwnImagesView() {
     }, [scanning]);
 
     async function scanAgain(image: OwnImage) {
-        setPending(image.ref);
+        setPending(rowKey(image));
         setMessage(null);
         const result = await actions
             .scanOwnImageAction(image.scan.id)
@@ -115,8 +121,8 @@ export function OwnImagesView() {
     }
 
     function toggle(image: OwnImage) {
-        if (open === image.ref) return setOpen(null);
-        setOpen(image.ref);
+        if (open === rowKey(image)) return setOpen(null);
+        setOpen(rowKey(image));
         if (image.scan.state === "done") void readFindings(image.scan.id);
     }
 
@@ -144,7 +150,7 @@ export function OwnImagesView() {
             <CardBody className="flex flex-col gap-1">
                 {message && (
                     <p
-                        className={`text-xs ${message.error ? "text-danger-ink" : "text-muted-foreground"}`}
+                        className={cn(settingType.small, message.error ? "text-danger-ink" : "text-muted-foreground")}
                         role="status"
                     >
                         {message.text}
@@ -158,19 +164,19 @@ export function OwnImagesView() {
                                   className="flex items-center gap-3 border-t border-border py-2 first:border-t-0"
                               >
                                   <Skeleton className="h-4 w-56 max-w-full" />
-                                  <Skeleton className="ml-auto h-6 w-20" />
+                                  <Skeleton className="ms-auto h-6 w-20" />
                               </li>
                           ))
                         : images.map((image) => {
-                              const expanded = open === image.ref;
+                              const expanded = open === rowKey(image);
                               const shown = findings?.scanId === image.scan.id ? findings : null;
                               return (
                                   <li
-                                      key={image.ref}
+                                      key={rowKey(image)}
                                       className="flex flex-col gap-2 border-t border-border py-2 first:border-t-0"
                                   >
                                       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                                          <div className="min-w-0 flex-1">
+                                          <div className="min-w-0 flex-[1_1_16rem]">
                                               <span
                                                   className="block truncate font-mono text-sm font-medium"
                                                   title={
@@ -182,9 +188,10 @@ export function OwnImagesView() {
                                                   {image.ref}
                                               </span>
                                               <span
-                                                  className="block truncate text-xs text-muted-foreground"
-                                                  title={image.users.join(", ")}
+                                                  className={cn(settingType.hint, "block truncate")}
+                                                  title={[image.server, ...image.users].filter(Boolean).join(", ")}
                                               >
+                                                  {image.server ? `${t("onServer", { server: image.server })} - ` : null}
                                                   {image.users.length > 0
                                                       ? `${image.users.join(", ")} - `
                                                       : null}
@@ -194,7 +201,7 @@ export function OwnImagesView() {
                                           {image.scan.state === "done" && (
                                               <SeverityCounts scan={image.scan} />
                                           )}
-                                          <div className="ml-auto flex shrink-0 items-center gap-1">
+                                          <div className="ms-auto flex shrink-0 items-center gap-1">
                                               <Button
                                                   size="xs"
                                                   variant="ghost"
@@ -207,11 +214,11 @@ export function OwnImagesView() {
                                                   size="xs"
                                                   variant="outline"
                                                   disabled={
-                                                      pending === image.ref || scanBusy(image.scan)
+                                                      pending === rowKey(image) || scanBusy(image.scan)
                                                   }
                                                   onClick={() => void scanAgain(image)}
                                               >
-                                                  {pending === image.ref && (
+                                                  {pending === rowKey(image) && (
                                                       <Loader2
                                                           className="size-3 animate-spin"
                                                           aria-hidden

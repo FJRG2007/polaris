@@ -7,6 +7,7 @@
  * that; with it on (the default), everything.
  */
 
+import { inOrder, leading } from "./tuple-order";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const joined = new Date("2026-10-10T00:00:00Z");
@@ -47,12 +48,21 @@ type Where = {
     id?: { in: string[] };
     createdAt?: { lt?: Date; gt?: Date };
     OR?: ({ id: string } | { parentId: string })[];
-    AND?: { createdAt?: { gte: Date } }[];
+    AND?: Clause[];
 };
+
+/** The reader's clause: a floor, possibly nested inside the expiry and
+ *  hidden-for-me clauses, which nothing here trips. */
+type Clause = { createdAt?: { gte: Date }; AND?: Clause[] };
+
+function passes(clause: Clause, createdAt: Date): boolean {
+    if (clause.createdAt && createdAt < clause.createdAt.gte) return false;
+    return (clause.AND ?? []).every((inner) => passes(inner, createdAt));
+}
 
 /** The parts of a message query these readers use, answered the way the
  *  database would. */
-function findMany(args: { where: Where; orderBy?: { createdAt: "asc" | "desc" }; take?: number }) {
+function findMany(args: { where: Where; orderBy?: unknown; take?: number }) {
     const { where } = args;
     let rows = all.filter((message) => {
         if (where.id && !where.id.in.includes(message.id)) return false;
@@ -68,10 +78,10 @@ function findMany(args: { where: Where; orderBy?: { createdAt: "asc" | "desc" };
             return false;
         }
         return (where.AND ?? []).every(
-            (clause) => !clause.createdAt || message.createdAt >= clause.createdAt.gte
+            (clause) => passes(clause, message.createdAt) && inOrder(clause, message)
         );
     });
-    if (args.orderBy?.createdAt === "desc") rows = [...rows].reverse();
+    if (leading(args.orderBy) === "desc") rows = [...rows].reverse();
     return args.take === undefined ? rows : rows.slice(0, args.take);
 }
 
@@ -82,6 +92,8 @@ const written: { channel?: unknown; space?: unknown } = {};
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        // The disappearing-messages mode, read on every send: never set here.
+        setting: { findUnique: async () => null },
         chatMessage: {
             findMany: async (args: Parameters<typeof findMany>[0]) => findMany(args),
             findFirst: async ({ where }: { where: { id: string } }) =>
@@ -89,7 +101,7 @@ vi.mock("@polaris/db", () => ({
             findUnique: async ({ where }: { where: { id: string } }) =>
                 all.find((message) => message.id === where.id) ?? null
         },
-        chatReaction: { findMany: async () => [] },
+        chatReaction: { findMany: async () => [], groupBy: async () => [] },
         chatAttachment: { findMany: async () => [] },
         chatStar: { findMany: async () => [] },
         contactName: { findMany: async () => [] },
@@ -159,6 +171,7 @@ vi.mock("@/lib/privacy-service", () => ({
     allowedBy: async (_viewer: unknown, _field: string, ids: readonly string[]) => new Set(ids)
 }));
 vi.mock("@/lib/chat/live", () => ({ publishChatChange: () => undefined }));
+vi.mock("@/lib/chat/auto-download", () => ({ autoLoadAuthors: async () => "all" }));
 vi.mock("@/lib/chat/rules", () => ({ rulesForChannel: async () => ({ keepEditHistory: false }) }));
 vi.mock("@/lib/chat/room-mentions", () => ({
     announceRoomMention: async () => undefined,

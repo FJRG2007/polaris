@@ -34,9 +34,11 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Select
+    Select,
+    useResetOnOpen
 } from "@polaris/ui";
 import * as polls from "./chat-reads";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How long an invitation lasts, by its length in minutes. */
 export const INVITE_DURATION_KEYS: Readonly<Record<number, NamespaceKey<"chat">>> = {
@@ -79,6 +81,12 @@ export function InviteDialog({
     const [editing, setEditing] = useState(false);
     const [expires, setExpires] = useState(String(core.INVITE_DEFAULT_MINUTES));
     const [uses, setUses] = useState(String(core.INVITE_DEFAULT_USES));
+    useResetOnOpen(space !== null, () => {
+        setError("");
+        setQuery("");
+        setExpires(String(core.INVITE_DEFAULT_MINUTES));
+        setUses(String(core.INVITE_DEFAULT_USES));
+    });
     const [saving, setSaving] = useState(false);
     const asked = useRef(0);
 
@@ -149,7 +157,7 @@ export function InviteDialog({
 
     const copy = async () => {
         if (!link) return;
-        await navigator.clipboard?.writeText(link).catch(() => undefined);
+        if (!(await writeClipboardText(link).then(() => true, () => false))) return;
         setCopied(true);
     };
 
@@ -195,7 +203,7 @@ export function InviteDialog({
                         <DialogDescription className="flex min-w-0 items-center gap-1">
                             {landing ? (
                                 <>
-                                    <span className="shrink-0">{t("invite.landsIn")}</span>
+                                    <span className="min-w-0 max-w-full shrink-0 truncate" title={t("invite.landsIn")}>{t("invite.landsIn")}</span>
                                     <Hash className="size-3.5 shrink-0" />
                                     <span className="truncate font-medium text-foreground">
                                         {landing.name}
@@ -262,13 +270,13 @@ export function InviteDialog({
                 ) : (
                     <div className="flex min-h-0 flex-1 flex-col gap-3">
                         <div className="relative">
-                            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Search className="pointer-events-none absolute top-1/2 start-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
                                 placeholder={t("invite.searchFriends")}
                                 aria-label={t("invite.searchFriends")}
-                                className="pl-8"
+                                className="ps-8"
                             />
                         </div>
 
@@ -314,7 +322,7 @@ export function InviteDialog({
                                                 )}
                                             </span>
                                             {person.member ? (
-                                                <span className="shrink-0 text-xs text-muted-foreground">
+                                                <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("invite.alreadyMember")}>
                                                     {t("invite.alreadyMember")}
                                                 </span>
                                             ) : (

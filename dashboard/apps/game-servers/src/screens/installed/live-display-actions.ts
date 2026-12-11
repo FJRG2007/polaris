@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { gameWords, issueText, messageText } from "../game-words";
 import { prisma } from "@polaris/db";
+import { installReleaseById } from "../../lib/minecraft/server-release";
 import { host } from "@polaris/app-host";
 import { linkedChannels, readChatLink } from "../../lib/minecraft/chat-link";
 import { readPinned } from "../../lib/minecraft/pinned";
@@ -20,6 +21,7 @@ import {
     SIDEBAR_KEY,
     hasSidebarProblems,
     readSidebar,
+    sidebarLegacy,
     sidebarRefusal,
     sidebarSchema,
     type SidebarConfig
@@ -40,6 +42,9 @@ export interface LiveDisplayState {
     readonly sidebar: SidebarConfig;
     /** Why this server cannot have a panel, or null. */
     readonly sidebarRefusal: string | null;
+    /** The server draws the panel the way the game could before 1.20.3, with a
+     *  number beside each line that cannot be hidden. */
+    readonly sidebarNumbers?: boolean;
     /** Whether the server is linked to a chat with a call, which is what
      *  `{call.*}` reads. */
     readonly callLinked: boolean;
@@ -55,11 +60,12 @@ async function stateOf(installedAppId: string): Promise<LiveDisplayState> {
     });
     const config = readInstallConfig(row?.config);
     const pinned = readPinned(config);
-    const release = typeof config.mcRelease === "string" ? config.mcRelease : null;
+    const release = await installReleaseById(installedAppId);
     return {
         pinned: pinned ? { announcement: pinned.announcement, endsAt: pinned.endsAt } : null,
         sidebar: readSidebar(config),
         sidebarRefusal: sidebarRefusal(editionOf(row?.catalogId ?? "minecraft"), release),
+        sidebarNumbers: sidebarLegacy(release),
         callLinked: linkedChannels(readChatLink(config)).call !== null,
         known: row?.name ? { "server.name": row.name } : {}
     };

@@ -10,6 +10,8 @@ import api from "./api.json";
 import dns from "./dns.json";
 import mcp from "./mcp.json";
 import polar from "./polar.json";
+import modelMarket from "./modelMarket.json";
+import ownership from "./ownership.json";
 import nav from "./nav.json";
 import auth from "./auth.json";
 import chat from "./chat.json";
@@ -78,6 +80,7 @@ import mailSettings from "./mailSettings.json";
 import deployProject from "./deployProject.json";
 import deployService from "./deployService.json";
 import accountPrivacy from "./accountPrivacy.json";
+import appSettings from "./appSettings.json";
 import deploySettings from "./deploySettings.json";
 import domainSecurity from "./domainSecurity.json";
 import accountSecurity from "./accountSecurity.json";
@@ -89,6 +92,7 @@ export default {
     accountNotifications,
     accountOrgs,
     accountPrivacy,
+    appSettings,
     accountSecurity,
     admin,
     agents,
@@ -142,6 +146,8 @@ export default {
     announcements,
     office,
     polar,
+    modelMarket,
+    ownership,
     publicPages,
     reference,
     runners,

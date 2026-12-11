@@ -16,7 +16,7 @@
  */
 
 import { Select } from "@polaris/ui";
-import { HeaderPortal } from "@/components/header-portal";
+import { HeaderPortal, type HeaderScope } from "@/components/header-portal";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PagedPicker } from "@/components/paged-picker";
@@ -58,6 +58,8 @@ export function ScopePicker({
         next.set("scope", nextKind);
         if (nextId) next.set("id", nextId);
         else next.delete("id");
+        // The rule a link opened on belongs to the scope it named, not the next one.
+        next.delete("rule");
         router.push(`/apps/firewall?${next.toString()}`);
     }
 
@@ -65,7 +67,7 @@ export function ScopePicker({
         <Select
             value={kind}
             aria-label={t("picker.scope")}
-            className="h-8 min-w-0 flex-1 font-medium md:w-48 md:min-w-[12rem] md:flex-none"
+            className="h-8 min-w-0 flex-1 font-medium tb-md:w-48 tb-md:min-w-[12rem] tb-md:flex-none"
             options={kinds.map((entry) => ({ value: entry, label: scopeKindLabel(t, entry) }))}
             onValueChange={(value) => {
                 // Moving to a kind that names something lands on its first entry - the
@@ -88,29 +90,15 @@ export function ScopePicker({
             placeholder={t("picker.target")}
             searchPlaceholder={t("picker.search")}
             emptyText={t("picker.empty")}
-            className="h-8 min-w-0 flex-1 md:w-60 md:min-w-[15rem] md:flex-none"
+            className="h-8 min-w-0 flex-1 tb-md:w-60 tb-md:min-w-[15rem] tb-md:flex-none"
         />
     ) : (
         <span className="whitespace-nowrap text-sm text-muted-foreground">{t("picker.none")}</span>
     );
 
-    return (
-        <>
-            {/* In the top bar where there is room beside the app switcher, and at the
-                top of the page where there is not - the same controls, never both. */}
-            <HeaderPortal>
-                <span className="hidden text-muted-foreground/40 md:inline">/</span>
-                <span className="hidden items-center gap-2 md:flex">
-                    {kindSelect}
-                    {targetSelect ? <span className="text-muted-foreground/40">/</span> : null}
-                    {targetSelect}
-                </span>
-            </HeaderPortal>
+    const scopes: HeaderScope[] = [{ key: "kind", label: t("picker.scope"), control: kindSelect, value: scopeKindLabel(t, kind) }];
+    if (targetSelect) scopes.push({ key: "target", label: t("picker.target"), control: targetSelect, value: id ? label : t("picker.none") });
 
-            <div className="flex items-center gap-2 md:hidden">
-                {kindSelect}
-                {targetSelect}
-            </div>
-        </>
-    );
+    // The bar draws them inline where it has room and behind one button where it does not.
+    return <HeaderPortal scopes={scopes} />;
 }

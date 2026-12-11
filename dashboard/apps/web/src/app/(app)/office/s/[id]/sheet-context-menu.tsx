@@ -15,7 +15,7 @@
  * the engine's menu tree through the engine's own context-menu service (see
  * `routeContextMenu` in the editor).
  *
- * The data side (title keys, icons, colours) is `lib/office/sheet-menu`.
+ * The data side (title keys, icons, colors) is `lib/office/sheet-menu`.
  */
 
 import {
@@ -202,7 +202,7 @@ export function SheetContextMenu({ engine }: { engine: SheetMenuEngine }) {
                 <span
                     ref={trigger}
                     aria-hidden
-                    className="pointer-events-none fixed left-0 top-0 size-0"
+                    className="pointer-events-none fixed start-0 top-0 size-0"
                 />
             </ContextMenuTrigger>
             <MenuContext.Provider value={{ engine, session, choose }}>
@@ -291,7 +291,7 @@ function Item({ node }: { node: menu.MenuNode }) {
                 >
                     <ItemFace item={item} value={value} />
                 </ContextMenuLabel>
-                <div className="pl-3">
+                <div className="ps-3">
                     <InheritedDisabled.Provider value={disabled}>
                         <Groups nodes={children} />
                     </InheritedDisabled.Provider>
@@ -344,7 +344,7 @@ function Action({
     );
 }
 
-/** An item with a submenu of choices - the colour of a tab, a hidden sheet to
+/** An item with a submenu of choices - the color of a tab, a hidden sheet to
  *  show again. */
 function Choices({
     item,
@@ -437,7 +437,7 @@ function Choices({
                 >
                     <ItemFace item={item} value={value} />
                 </ContextMenuLabel>
-                <div className="pl-3">{body}</div>
+                <div className="ps-3">{body}</div>
             </ContextMenuGroup>
         );
     }

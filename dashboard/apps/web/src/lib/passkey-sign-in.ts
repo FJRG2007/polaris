@@ -15,6 +15,7 @@
  * by its own `verify-authentication`, exactly as `signIn.passkey()` does.
  */
 
+import * as localPasskeys from "@/lib/local-passkeys";
 import { authClient } from "@/lib/auth-client";
 import { fromBase64Url, toBase64Url } from "@/lib/vault/passkey-client";
 
@@ -35,20 +36,27 @@ export interface RequestOptionsJson {
     readonly extensions?: AuthenticationExtensionsClientInputs;
 }
 
-export type PasskeySignInResult = { error: null } | { error: { code?: string } };
+/** A passkey sign-in's outcome. A successful one names the credential and,
+ *  only when extensions were asked for, carries the browser's extension
+ *  results - which stay in this tab and are never part of what is posted. */
+export type PasskeySignInResult =
+    | { error: null; credentialId?: string; extensionResults?: AuthenticationExtensionsClientOutputs }
+    | { error: { code?: string } };
 
 /** The browser's options for these JSON options, limited to `allow` when given. */
 export function requestOptions(
     json: RequestOptionsJson,
-    allow: readonly PasskeyDescriptor[]
+    allow: readonly PasskeyDescriptor[],
+    extra?: AuthenticationExtensionsClientInputs
 ): PublicKeyCredentialRequestOptions {
     const credentials = allow.length > 0 ? allow : (json.allowCredentials ?? []);
+    const extensions = extra ? { ...json.extensions, ...extra } : json.extensions;
     return {
         challenge: fromBase64Url(json.challenge) as BufferSource,
         ...(json.rpId ? { rpId: json.rpId } : {}),
         ...(json.timeout ? { timeout: json.timeout } : {}),
         ...(json.userVerification ? { userVerification: json.userVerification } : {}),
-        ...(json.extensions ? { extensions: json.extensions } : {}),
+        ...(extensions ? { extensions } : {}),
         allowCredentials: credentials.map((credential) => ({
             type: "public-key" as const,
             id: fromBase64Url(credential.id) as BufferSource,
@@ -78,11 +86,13 @@ export function assertionJson(credential: PublicKeyCredential): Record<string, u
 }
 
 /**
- * Run the ceremony for these credentials. A cancelled prompt answers with an
+ * Run the ceremony for these credentials. A canceled prompt answers with an
  * error like any other failure, so the form is left as it was.
  */
 export async function signInWithPasskeys(
-    allow: readonly PasskeyDescriptor[]
+    allow: readonly PasskeyDescriptor[],
+    /** Extra client extensions (the chat key's PRF, behind the internal flag). */
+    extensions?: AuthenticationExtensionsClientInputs
 ): Promise<PasskeySignInResult> {
     const options = await authClient.$fetch<RequestOptionsJson>(
         "/passkey/generate-authenticate-options",
@@ -92,18 +102,27 @@ export async function signInWithPasskeys(
     let credential: Credential | null;
     try {
         credential = await navigator.credentials.get({
-            publicKey: requestOptions(options.data, allow)
+            publicKey: requestOptions(options.data, allow, extensions)
         });
     } catch {
         return { error: { code: "AUTH_CANCELLED" } };
     }
     if (!credential || !("rawId" in credential)) return { error: { code: "AUTH_CANCELLED" } };
+    const key = credential as PublicKeyCredential;
     const verified = (await authClient.$fetch("/passkey/verify-authentication", {
         method: "POST",
-        body: { response: assertionJson(credential as PublicKeyCredential) },
+        body: { response: assertionJson(key) },
         throw: false
     })) as { error?: { code?: string } | null };
-    if (verified.error) return { error: { code: verified.error.code } };
+    if (verified.error) {
+        // Removed from the account: this browser must stop offering it on its own.
+        if (verified.error.code === "PASSKEY_NOT_FOUND") localPasskeys.forgetLocalPasskeys([key.id]);
+        return { error: { code: verified.error.code } };
+    }
+    localPasskeys.rememberLocalPasskey(key);
+    localPasskeys.resumeAutomaticPasskey();
     authClient.$store.notify("$sessionSignal");
-    return { error: null };
+    return extensions
+        ? { error: null, credentialId: key.id, extensionResults: key.getClientExtensionResults() }
+        : { error: null };
 }

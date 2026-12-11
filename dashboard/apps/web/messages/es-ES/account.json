@@ -54,10 +54,20 @@
             "hint": "Todas las horas en pantalla se escriben en ella. Automática sigue al dispositivo que usas.",
             "automatic": "Automática"
         },
+        "region": {
+            "label": "Formato numérico",
+            "hint": "Cómo se escriben números e importes. Automático sigue a dónde está tu equipo.",
+            "automatic": "Automático ({region})"
+        },
         "temperature": {
             "label": "Temperatura",
             "c": "Celsius",
             "f": "Fahrenheit"
+        },
+        "unsupportedChoice": "Esa opción no es una que Polaris ofrezca.",
+        "language": {
+            "label": "Idioma",
+            "hint": "Solo se usa si alguien no ha elegido uno y su dispositivo no lo indica."
         },
         "currency": {
             "label": "Moneda",
@@ -106,10 +116,6 @@
         "defaultIs": "El predeterminado aquí es {size}px. <back>Volver a él</back>",
         "saved": "Tamaño del texto guardado."
     },
-    "spoilers": {
-        "title": "Mostrar spoilers sin preguntar",
-        "body": "{surface, select, app {Las imágenes y los mensajes que alguien envió tapados se muestran directamente, sin esperar a que pulses. Solo en esta app.} other {Las imágenes y los mensajes que alguien envió tapados se muestran directamente, sin esperar a que pulses. Solo en este navegador.}}"
-    },
     "deviceCache": {
         "title": "Este equipo",
         "body": "{surface, select, app {Polaris guarda algunas cosas en esta app para que las pantallas abran más rápido: imágenes, el volumen de cada persona en una llamada, la velocidad de reproducción. Bórralas si algo parece desactualizado y recargar no lo ha arreglado. Tus otros dispositivos no se ven afectados y sigues con la sesión iniciada.} other {Polaris guarda algunas cosas en este navegador para que las pantallas abran más rápido: imágenes, el volumen de cada persona en una llamada, la velocidad de reproducción. Bórralas si algo parece desactualizado y recargar no lo ha arreglado. Tus otros dispositivos no se ven afectados y sigues con la sesión iniciada.}}",
@@ -122,6 +128,7 @@
         "downloads": "Descargas"
     },
     "errors": {
+        "checkProfile": "Elige un perfil de cliente de la lista.",
         "unsupportedChoice": "Opción no admitida.",
         "unsupportedSize": "Tamaño no disponible",
         "notAPresence": "No es un estado válido",
@@ -134,7 +141,6 @@
             "intro": "Limita desde dónde se pueden usar tu cuenta y tus claves de API."
         },
         "summary": {
-            "groups": "{count, plural, one {# grupo} other {# grupos}}",
             "addresses": "{count, plural, one {# regla de dirección} other {# reglas de dirección}}",
             "locations": "{count, plural, one {# ubicación} other {# ubicaciones}}",
             "none": "Sin restricción: accesible desde cualquier sitio"
@@ -142,11 +148,6 @@
         "deleteTitle": "¿Eliminar «{name}»?",
         "deleteInUse": "Está en uso; las reglas que aporta dejarán de aplicarse.",
         "deleteFinal": "Esto no se puede deshacer.",
-        "signIn": {
-            "title": "Límites de acceso",
-            "description": "Déjalo todo vacío para permitir iniciar sesión desde cualquier sitio. Si no, un inicio de sesión tiene que cumplir tus reglas de dirección y tus ubicaciones permitidas.",
-            "none": "Sin restricción: se puede iniciar sesión en tu cuenta desde cualquier dirección."
-        },
         "connectingFrom": "Te estás conectando desde <ip>{address}</ip>",
         "enforced": "Un administrador también limita esta cuenta a {rules}.",
         "groups": {
@@ -165,9 +166,130 @@
             "create": "Crear grupo"
         },
         "errors": {
-            "lockout": "Eso bloquearía la dirección que estás usando ahora mismo. Añádela primero a las reglas, o déjalas vacías.",
             "checkRules": "Revisa las reglas.",
             "checkGroup": "Revisa el grupo."
+        },
+        "rules": {
+            "lockout": "No se guardó: la regla \"{rule}\" bloquearía la sesión que estás usando ahora. Cámbiala o pon encima una regla que permita esta sesión.",
+            "title": "Tus reglas",
+            "empty": "Todavía no hay reglas. Tu cuenta puede iniciar sesión desde cualquier sitio y dispositivo.",
+            "orderHint": "Las reglas se prueban en orden y decide la primera que coincide. Pon una regla de permitir encima de una de bloquear para hacer una excepción.",
+            "deleteBody": "Los inicios de sesión que rechazaba vuelven a entrar, salvo que coincida otra regla de debajo.",
+            "describe": "{field} {operator} {values}",
+            "and": " y ",
+            "or": " o ",
+            "values": "Valores",
+            "deletedList": "Lista eliminada",
+            "noLists": "Todavía no tienes listas de direcciones. Crea una abajo y elígela aquí.",
+            "addressPlaceholder": "203.0.113.0/24",
+            "invalidAddress": "Escribe una dirección IP o un rango como 203.0.113.0/24.",
+            "reputationOff": "Polaris aún no puede saber qué tipo de red usa una dirección, así que esta condición nunca coincide. Un administrador puede activar la reputación de direcciones en Gestión, Integraciones.",
+            "actions": {
+                "block": "Bloquear",
+                "challenge": "Verificar",
+                "allow": "Permitir"
+            },
+            "effects": {
+                "block": "Se rechaza el inicio de sesión y se cierra la sesión que coincida.",
+                "challenge": "La sesión se bloquea hasta que demuestres de nuevo que eres tú.",
+                "allow": "Se deja pasar y no se prueba ninguna regla de debajo."
+            },
+            "fields": {
+                "ip": "Dirección",
+                "country": "País",
+                "continent": "Continente",
+                "os": "Sistema operativo",
+                "browser": "Navegador",
+                "device_type": "Dispositivo",
+                "network": "Red",
+                "weekday": "Día",
+                "time": "Hora del día",
+                "access_group": "Lista de direcciones"
+            },
+            "operators": {
+                "equals": "es uno de",
+                "not_equals": "no es uno de"
+            },
+            "deviceTypes": {
+                "mobile": "Móvil o tableta",
+                "computer": "Ordenador"
+            },
+            "networks": {
+                "vpn": "VPN",
+                "proxy": "Proxy",
+                "tor": "Tor",
+                "fraud": "Fraude",
+                "high_risk": "Alto riesgo"
+            },
+            "weekdays": {
+                "mon": "Lunes",
+                "tue": "Martes",
+                "wed": "Miércoles",
+                "thu": "Jueves",
+                "fri": "Viernes",
+                "sat": "Sábado",
+                "sun": "Domingo"
+            },
+            "time": {
+                "from": "Desde",
+                "to": "Hasta",
+                "add": "Añadir franja",
+                "overnight": "Esta franja termina al día siguiente."
+            },
+            "examples": {
+                "title": "Empieza con un ejemplo:",
+                "blockApple": "Bloquear iPhone y Mac",
+                "onlyCountry": "Solo desde mi país",
+                "blockAnonymous": "Bloquear VPN, proxy y Tor"
+            },
+            "editor": {
+                "createTitle": "Nueva regla",
+                "editTitle": "Editar regla",
+                "name": "Nombre",
+                "when": "Cuando",
+                "whenHint": "La regla se aplica cuando se cumplen todas las condiciones.",
+                "then": "Acción",
+                "timeZone": "Zona horaria",
+                "timeZoneHint": "Los días y las horas se leen en esta zona.",
+                "needsName": "Ponle nombre a la regla.",
+                "needsValues": "Da al menos un valor a cada condición."
+            },
+            "preview": {
+                "title": "Probar con mi sesión actual",
+                "hint": "Mira qué harían las reglas, con esta tal como está, a la sesión que usas ahora. No se guarda nada.",
+                "listHint": "Mira qué harían tus reglas guardadas a la sesión que usas ahora.",
+                "test": "Probar",
+                "testing": "Probando...",
+                "block": "Esta sesión quedaría bloqueada por «{rule}».",
+                "challenge": "Esta sesión tendría que verificarse por «{rule}».",
+                "allow": "Esta sesión quedaría permitida por «{rule}».",
+                "noMatch": "Ninguna regla coincide, así que esta sesión está permitida.",
+                "client": "{browser} en {os}",
+                "unknown": "Sin datos",
+                "vpnExcused": "Tu VPN deja pasar esta sesión por \"{rules}\".",
+                "ownVpnExcused": "La VPN de este Polaris te deja pasar por \"{rules}\"."
+            },
+            "vpn": {
+                "title": "Con una VPN",
+                "hint": "Polaris comprueba la dirección que él mismo ve, nunca lo que tu dispositivo dice de su red.",
+                "options": {
+                    "off": "Aplicar la regla también con VPN",
+                    "vpn": "Saltar esta regla con una VPN",
+                    "vpn_trusted_device": "Saltarla con VPN, en un dispositivo de confianza"
+                },
+                "effects": {
+                    "off": "La salida de una VPN se juzga por su propio país, como cualquier dirección.",
+                    "vpn": "Quien tenga tu contraseña y una VPN pasa esta regla. Las reglas de debajo siguen aplicándose.",
+                    "vpn_trusted_device": "Solo Polaris Desktop o la app de Android ya conectados aquí, o un navegador que recordaste en la verificación en dos pasos. Las de debajo siguen aplicándose."
+                },
+                "ownVpn": "La VPN de este Polaris nunca cuenta como salir: mientras estés conectado, las reglas de dirección o país no te frenan.",
+                "reputationOff": "Polaris aún no distingue una VPN de otra dirección, así que esto nunca se aplica. Un administrador puede activar la reputación de direcciones en Gestión, Integraciones.",
+                "describe": "{conditions} ({exception})",
+                "tags": {
+                    "vpn": "se salta con VPN",
+                    "vpn_trusted_device": "se salta con VPN, dispositivos de confianza"
+                }
+            }
         }
     },
     "activity": {
@@ -185,7 +307,15 @@
         "emptySession": "Todavía no hay nada registrado desde esta sesión.",
         "signedOutSession": "Sesión cerrada",
         "filter": "Filtrar por sesión",
-        "allSessions": "Todas"
+        "allSessions": "Todas",
+        "ended": {
+            "rule": "Sesión cerrada por tu regla \"{rule}\"",
+            "ruleUnnamed": "Sesión cerrada por una de tus reglas",
+            "enforced": "Sesión cerrada por un límite del administrador",
+            "device": "Sesión cerrada: este equipo está bloqueado",
+            "compromised": "Sesión cerrada: usada desde otro navegador o red",
+            "lockdown": "Rechazado: la cuenta está bloqueada"
+        }
     },
     "apiKeys": {
         "page": {
@@ -264,20 +394,14 @@
             "menuFor": "Qué hacer con {name}",
             "more": "Más",
             "edit": "Editar",
-            "cli": {
-                "badge": "CLI",
-                "title": "Creada por plr login en un equipo. También aparece en Sesiones, donde se puede cerrar; plr logout también la revoca."
-            },
             "reference": "Referencia API",
             "usage": "Uso",
-            "streamdeck": {
-                "badge": "Stream Deck",
-                "title": "Creada al conectar el plugin de Polaris en un Stream Deck. Descargas muestra los decks conectados y puede desconectarlos."
-            },
-            "tv": {
-                "badge": "TV",
-                "title": "Creada al conectar Polaris TV. Muestra tu nombre y el número de notificaciones en esa TV, nada más."
-            }
+            "bulkGone": "Esas claves ya no existen.",
+            "bulkDeleteTitle": "{count, plural, one {¿Eliminar # clave?} other {¿Eliminar # claves?}}",
+            "selectionLabel": "Selección",
+            "selectAll": "Elegir todas",
+            "selectNamed": "Elegir {name}",
+            "allUsage": "Uso"
         },
         "form": {
             "neverExpires": "No caduca",
@@ -332,10 +456,7 @@
             "noMatch": "Ningún permiso coincide.",
             "clear": "Borrar",
             "groups": {
-                "files": "Archivos",
-                "storage": "Almacenamiento",
-                "sharing": "Compartir",
-                "snippets": "Fragmentos",
+                "drive": "Drive",
                 "vault": "Vault",
                 "notes": "Notas",
                 "office": "Office",
@@ -349,10 +470,60 @@
                 "home": "Lugares",
                 "tools": "Herramientas",
                 "tasks": "Tareas",
-                "inbox": "Entrada",
+                "inbox": "Correo y SMS",
                 "family": "Familia",
                 "administration": "Administración",
-                "polar": "Polar"
+                "polar": "Polar",
+                "terminal": "Terminal",
+                "automations": "Automatismos",
+                "translate": "Traducir",
+                "statusPages": "Estado",
+                "hospitality": "Hostelería",
+                "games": "Juegos",
+                "databases": "Datos"
+            },
+            "levelOf": "Acceso a {group}",
+            "level": {
+                "none": "Nada",
+                "read": "Leer",
+                "write": "Leer y editar"
+            },
+            "quick": {
+                "full": "Total",
+                "read": "Solo lectura",
+                "none": "Nada"
+            },
+            "custom": "A medida",
+            "quickOf": "{group}: elección rápida",
+            "requested": "Solicitado",
+            "dangerous": "Sensible",
+            "dangerousHint": "Mueve dinero, borra registros o cambia ajustes",
+            "domainOf": "Acceso a {group}",
+            "domainLevel": {
+                "edit": "Editar",
+                "view": "Ver",
+                "none": "Nada"
+            },
+            "general": "General",
+            "more": "+{count} más",
+            "fewer": "Ver menos",
+            "domains": {
+                "menu": "Carta",
+                "orders": "Pedidos",
+                "reservations": "Reservas",
+                "customers": "Clientes",
+                "staff": "Personal",
+                "stock": "Stock",
+                "cash": "Caja",
+                "settings": "Ajustes",
+                "reports": "Informes",
+                "payments": "Pagos",
+                "venues": "Locales",
+                "selforder": "Autopedido",
+                "floor": "Sala",
+                "printing": "Impresión",
+                "refunds": "Reembolsos",
+                "clock": "Fichaje"
             }
         },
         "reference": {
@@ -362,6 +533,9 @@
             "download": "Archivo OpenAPI",
             "auth": "Autenticación",
             "authBody": "Envía la clave en la cabecera Authorization como token bearer. Los ejemplos usan un marcador; pon tu clave en su lugar.",
+            "address": "URL base",
+            "addressOwn": "Dirección propia de la API. {dashboard} sirve las mismas rutas a lo ya integrado.",
+            "addressShared": "La API responde en la dirección del panel. Un admin puede darle una propia en Dominios.",
             "changes": "Cambia datos",
             "parameters": "Parámetros",
             "body": "Cuerpo",
@@ -379,23 +553,45 @@
             "tags": {
                 "Account": "Cuenta",
                 "Deploy": "Deploy",
-                "MCP": "MCP"
+                "MCP": "MCP",
+                "Polar": "Polar",
+                "Alerts": "Alertas",
+                "Analytics": "Analítica"
             },
             "statuses": {
                 "200": "OK",
                 "201": "Creado",
                 "202": "Aceptado"
             },
+            "needsScope": "Necesita el permiso {scope}.",
+            "commonErrors": {
+                "400": "La petición no cumple el esquema; el mensaje dice qué campo",
+                "401": "Falta la clave, no es válida, se revocó, caducó o no se permite desde aquí",
+                "403": "La clave o su dueño no tienen el permiso que esto necesita",
+                "404": "No existe, o esta clave no lo ve",
+                "429": "Demasiadas llamadas con esta clave; espera los segundos de Retry-After"
+            },
             "params": {
                 "format": "text responde en texto plano en lugar de JSON",
                 "id": "El id de un servicio, o proyecto/servicio, o proyecto/entorno/servicio",
                 "x-polaris-commit": "El commit con el que se construyó la imagen",
-                "x-polaris-message": "Mensaje del commit, codificado URI"
+                "x-polaris-message": "Mensaje del commit, codificado URI",
+                "token": "Un token de URL de Polar, creado en Ajustes de Polar > API",
+                "model": "Un id de modelo, con `~` en lugar de `/`; en POST, seguido de :generateContent, :streamGenerateContent o :countTokens"
             },
             "ops": {
                 "getMe": {
                     "summary": "Quién es esta clave",
                     "description": "No necesita permisos. Sirve para comprobar que una clave funciona."
+                },
+                "getMeAvatar": {
+                    "summary": "La foto de la cuenta de esta clave",
+                    "description": "No necesita permisos. Responde con la imagen; `Accept: image/png` la da en PNG. Respeta `If-None-Match`.",
+                    "responses": {
+                        "200": "La foto, como imagen",
+                        "204": "Sin foto; dibuja las iniciales",
+                        "304": "Sin cambios"
+                    }
                 },
                 "deleteCliSession": {
                     "summary": "Cerrar sesión CLI",
@@ -416,6 +612,27 @@
                 "postVpnConnect": {
                     "summary": "Conectar un dispositivo a la VPN",
                     "description": "Envía solo la mitad pública de la clave WireGuard del dispositivo. La misma clave recupera el mismo dispositivo. Necesita el permiso vpn.use."
+                },
+                "getTunnelsShares": {
+                    "summary": "Listar puertos compartidos",
+                    "description": "Necesita deploy.manage. Una clave de proyecto no puede compartir puertos."
+                },
+                "postTunnelsShares": {
+                    "summary": "Compartir un puerto local por enlace",
+                    "description": "Necesita deploy.manage. Envía solo la mitad pública de la clave WireGuard del equipo que comparte. Un puerto HTTP público sin contraseña necesita confirmPublic."
+                },
+                "deleteTunnelsSharesById": {
+                    "summary": "Dejar de compartir un puerto y retirar su dirección",
+                    "params": {
+                        "id": "Id del puerto"
+                    }
+                },
+                "postTunnelsSharesByIdHeartbeat": {
+                    "summary": "Mantener vivo un puerto temporal",
+                    "description": "Envía uno cada medio minuto. Un puerto compartido temporal cuyos latidos se detienen se retira.",
+                    "params": {
+                        "id": "Id del puerto"
+                    }
                 },
                 "getDeployProjects": {
                     "summary": "Listar proyectos"
@@ -439,10 +656,10 @@
                     "summary": "Añadir dominio"
                 },
                 "getDeployServicesByIdEnv": {
-                    "summary": "Nombres de variables"
+                    "summary": "Nombres de variables de un servicio"
                 },
                 "putDeployServicesByIdEnvByName": {
-                    "summary": "Crear o sustituir una variable"
+                    "summary": "Crear o sustituir una variable por nombre"
                 },
                 "deleteDeployServicesByIdEnvByName": {
                     "summary": "Quitar una variable por nombre"
@@ -467,27 +684,27 @@
                     "summary": "Detener servicio"
                 },
                 "getDeployServicesByIdVariables": {
-                    "summary": "Listar variables",
+                    "summary": "Listar variables de un servicio",
                     "description": "Los valores secretos no se muestran."
                 },
                 "postDeployServicesByIdVariables": {
-                    "summary": "Fijar una variable"
+                    "summary": "Fijar una variable en un servicio"
                 },
                 "postDeployServicesByIdVariablesImport": {
-                    "summary": "Importar archivo .env"
+                    "summary": "Importar .env en un servicio"
                 },
                 "getDeployEnvironmentsByIdVariables": {
-                    "summary": "Listar variables",
+                    "summary": "Listar variables de un entorno",
                     "description": "Los valores secretos no se muestran."
                 },
                 "postDeployEnvironmentsByIdVariables": {
-                    "summary": "Fijar una variable"
+                    "summary": "Fijar una variable en un entorno"
                 },
                 "postDeployEnvironmentsByIdVariablesImport": {
-                    "summary": "Importar archivo .env"
+                    "summary": "Importar .env en un entorno"
                 },
                 "deleteDeployVariablesById": {
-                    "summary": "Quitar una variable"
+                    "summary": "Quitar una variable por id"
                 },
                 "getDeployVariablesByIdValue": {
                     "summary": "Ver el valor de una variable"
@@ -504,6 +721,253 @@
                 },
                 "deleteDeployDomainsById": {
                     "summary": "Quitar un dominio"
+                },
+                "postMessages": {
+                    "summary": "API de Mensajes de Anthropic, respondida por Polar",
+                    "description": "Apunta Claude Code a Polaris con ANTHROPIC_BASE_URL en el origen más /api. Necesita polar.use. El modelo puede ser un nivel (fable, opus, sonnet, haiku), proveedor/modelo o automático; tu enrutado decide el resto."
+                },
+                "postMessagesCountTokens": {
+                    "summary": "Cuenta los tokens de una petición de Mensajes"
+                },
+                "postChatCompletions": {
+                    "summary": "Chat Completions de OpenAI, respondido por Polar",
+                    "description": "Para clientes compatibles con OpenAI: la URL base es el origen más /api/v1. Necesita polar.use."
+                },
+                "postResponses": {
+                    "summary": "API Responses de OpenAI, respondida por Polar",
+                    "description": "Lo que habla Codex: la URL base es el origen más /api/v1. Necesita polar.use. Las respuestas no se guardan."
+                },
+                "getModels": {
+                    "summary": "Los modelos a los que llega esta clave"
+                },
+                "postAlertsById": {
+                    "summary": "Enviar una alerta a una automatización",
+                    "description": "El JSON de Polaris, con el secreto de la dirección de alertas como token bearer. Se ejecuta la automatización cuyo disparador tiene la dirección. También acepta el JSON de ntfy, con el secreto en su campo topic. Se rechazan campos desconocidos.",
+                    "params": {
+                        "id": "El id de la dirección de alertas."
+                    }
+                },
+                "postAlertsByIdByToken": {
+                    "summary": "Enviar una alerta al estilo ntfy",
+                    "description": "El cuerpo es el mensaje; el resto va en cabeceras o query. Con el token message, es el crear-mensaje de Gotify, secreto en ?token= o X-Gotify-Key.",
+                    "params": {
+                        "id": "El id de la dirección de alertas.",
+                        "token": "El secreto de la dirección de alertas.",
+                        "Title": "Título de la alerta.",
+                        "Priority": "1-5, o min, low, default, high, urgent.",
+                        "Tags": "Etiquetas separadas por comas.",
+                        "Click": "Enlace http o https que abre la alerta.",
+                        "Actions": "Acciones view: view, Texto, https://enlace; separadas por punto y coma.",
+                        "Markdown": "yes para mostrar el mensaje como Markdown.",
+                        "X-Dedup-Key": "Repeticiones con la misma clave se agrupan una hora."
+                    }
+                },
+                "getAnalyticsStats": {
+                    "summary": "Visitantes, páginas vistas y desgloses de un sitio en un rango",
+                    "description": "Necesita deploy.manage. Los rangos de más de 31 días salen de los totales diarios: source es daily y los desgloses que no guardan figuran en unavailable.",
+                    "params": {
+                        "filters": "Lista JSON de filtros, como la lleva la dirección de Analítica",
+                        "breakdown": "Lista de desgloses separada por comas; todos si se omite"
+                    }
+                },
+                "getSessions": {
+                    "summary": "Listar sesiones",
+                    "description": "Las más nuevas primero, 50 por página. Pide agents.read."
+                },
+                "postSessions": {
+                    "summary": "Iniciar una sesión de agente",
+                    "description": "El prompt es su primer turno. Si no hay hueco libre espera en cola y queuedAt es su puesto. Pide agents.manage."
+                },
+                "getEnvironments": {
+                    "summary": "Listar entornos de Code",
+                    "description": "Los del propietario de la clave y los de la organización. Los secretos solo se listan por nombre; sus valores nunca se devuelven. Requiere agents.read."
+                },
+                "postEnvironments": {
+                    "summary": "Crear un entorno de Code",
+                    "description": "networkAccess none, limited o unrestricted; allowedHosts con nombres de host exactos; variables como texto .env; secrets.set por nombre; networkSecrets.set por nombre con host, header, prefix y value, que añade el proxy de la sesión y el agente nunca ve. Uno de la organización requiere agents.environments. Requiere agents.manage."
+                },
+                "getEnvironmentsById": {
+                    "summary": "Leer un entorno de Code",
+                    "params": {
+                        "id": "El id de un entorno"
+                    }
+                },
+                "putEnvironmentsById": {
+                    "summary": "Cambiar un entorno de Code",
+                    "description": "Todos los campos, como al crearlo; los secretos como cambios (secrets.set, secrets.remove). Las sesiones toman el cambio la próxima vez que arrancan.",
+                    "params": {
+                        "id": "El id de un entorno"
+                    }
+                },
+                "deleteEnvironmentsById": {
+                    "summary": "Eliminar un entorno de Code",
+                    "description": "Se rechaza mientras se ejecute en él una sesión que no ha terminado.",
+                    "params": {
+                        "id": "El id de un entorno"
+                    }
+                },
+                "getSessionsById": {
+                    "summary": "Leer una sesión de agente",
+                    "description": "cursor es dónde va su flujo de eventos: pásalo como after para seguir solo lo que venga.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdPrompt": {
+                    "summary": "Enviar un prompt a una sesión",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdAbort": {
+                    "summary": "Parar el turno de un agente",
+                    "description": "La sesión sigue lista para el siguiente prompt.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdStop": {
+                    "summary": "Terminar una sesión",
+                    "description": "Su trabajo se guarda como lo guarda Detener en pantalla.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "getSessionsByIdEvents": {
+                    "summary": "Seguir una sesión de agente",
+                    "description": "Server-Sent Events: session, event, message y, al terminar, end. El id de cada frame es un cursor; reconecta con Last-Event-ID y nada llega dos veces.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdTags": {
+                    "summary": "Etiquetar una sesión",
+                    "description": "Añade y quita tus propias etiquetas en una sesión que iniciaste; como mucho diez. Necesita agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdArchive": {
+                    "summary": "Archivar o desarchivar una sesión de agente",
+                    "description": "Solo se puede archivar una sesión terminada. archived: false la recupera. Necesita agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdMessage": {
+                    "summary": "Enviar un mensaje a una sesión de agente",
+                    "description": "Espera detrás de un turno en curso en vez de escribirse en él, y vuelve a iniciar una sesión terminada. from indica otra de tus sesiones como remitente. Necesita agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postEmbeddings": {
+                    "summary": "Embeddings, de una familia de modelos"
+                },
+                "postImagesGenerations": {
+                    "summary": "Generar imágenes con claves de Polar"
+                },
+                "postAudioSpeech": {
+                    "summary": "Texto a voz con las claves de Polar"
+                },
+                "postAudioTranscriptions": {
+                    "summary": "Transcribir un audio con las claves de Polar"
+                },
+                "postCompletions": {
+                    "summary": "Completions de texto clásicas, respondidas por Polar"
+                },
+                "getUsage": {
+                    "summary": "El uso de la pasarela este mes"
+                },
+                "postTByTokenChatCompletions": {
+                    "summary": "Chat Completions con un token de URL"
+                },
+                "postTByTokenMessages": {
+                    "summary": "Anthropic Messages con un token de URL"
+                },
+                "postTByTokenMessagesCountTokens": {
+                    "summary": "Contar tokens con un token de URL"
+                },
+                "postTByTokenResponses": {
+                    "summary": "Responses API con un token de URL"
+                },
+                "getTByTokenModels": {
+                    "summary": "Los modelos que alcanza un token de URL"
+                },
+                "postTByTokenEmbeddings": {
+                    "summary": "Embeddings con un token de URL"
+                },
+                "postTByTokenImagesGenerations": {
+                    "summary": "Generar imágenes con un token de URL"
+                },
+                "postTByTokenAudioSpeech": {
+                    "summary": "Texto a voz con un token de URL"
+                },
+                "postTByTokenAudioTranscriptions": {
+                    "summary": "Transcribir audio con un token de URL"
+                },
+                "postTByTokenCompletions": {
+                    "summary": "Completions de texto con un token de URL"
+                },
+                "getTByTokenUsage": {
+                    "summary": "El uso de este mes, con un token de URL"
+                },
+                "getOllamaApiTags": {
+                    "summary": "Ollama: los modelos"
+                },
+                "getOllamaTByTokenApiTags": {
+                    "summary": "Ollama: los modelos, con un token de URL"
+                },
+                "postOllamaApiChat": {
+                    "summary": "Ollama: chat"
+                },
+                "postOllamaTByTokenApiChat": {
+                    "summary": "Ollama: chat, con un token de URL"
+                },
+                "postOllamaApiGenerate": {
+                    "summary": "Ollama: generar"
+                },
+                "postOllamaTByTokenApiGenerate": {
+                    "summary": "Ollama: generar, con un token de URL"
+                },
+                "postOllamaApiShow": {
+                    "summary": "Ollama: un modelo"
+                },
+                "postOllamaTByTokenApiShow": {
+                    "summary": "Ollama: un modelo, con un token de URL"
+                },
+                "getOllamaApiVersion": {
+                    "summary": "Ollama: versión"
+                },
+                "getOllamaTByTokenApiVersion": {
+                    "summary": "Ollama: versión, con un token de URL"
+                },
+                "postOllamaApiEmbed": {
+                    "summary": "Ollama: embeddings"
+                },
+                "postOllamaTByTokenApiEmbed": {
+                    "summary": "Ollama: embeddings, con un token de URL"
+                },
+                "postOllamaApiEmbeddings": {
+                    "summary": "Ollama: un embedding (clásico)"
+                },
+                "postOllamaTByTokenApiEmbeddings": {
+                    "summary": "Ollama: un embedding (clásico), con un token de URL"
+                },
+                "getV1betaModels": {
+                    "summary": "API de Gemini: los modelos"
+                },
+                "getV1betaModelsByModel": {
+                    "summary": "API de Gemini: un modelo"
+                },
+                "postV1betaModelsByModel": {
+                    "summary": "API de Gemini: generar o contar tokens"
+                },
+                "getOllama": {
+                    "summary": "Ollama: si está en marcha"
+                },
+                "getOllamaTByToken": {
+                    "summary": "Ollama con un token de URL: si está en marcha"
                 }
             }
         },
@@ -549,6 +1013,95 @@
                 "success": "Correcta",
                 "client": "Error cliente",
                 "server": "Error servidor"
+            },
+            "allTitle": "Uso de las claves",
+            "allIntro": "Llamadas, errores y tiempos de respuesta de todas tus claves.",
+            "allEmptyHint": "Las llamadas con cualquiera de tus claves aparecen aquí en un minuto.",
+            "errorRate": "Tasa de error",
+            "p99": "Percentil 99",
+            "export": "Exportar CSV",
+            "byKey": "Por clave",
+            "key": "Clave",
+            "openKey": "Abrir el uso de {name}",
+            "removedKey": "Clave borrada",
+            "quietKeys": "{count, plural, one {# clave más no tuvo} other {# claves más no tuvieron}} llamadas en este periodo.",
+            "byClient": "Por cliente",
+            "client": "Cliente",
+            "byAddress": "Por dirección",
+            "address": "Dirección",
+            "noClient": "Sin user-agent",
+            "noAddress": "Sin dirección",
+            "otherClient": "Otros programas",
+            "otherAddresses": "Otras direcciones",
+            "otherCallers": "El resto",
+            "notRecorded": "Sin registrar",
+            "notRecordedHint": "Llamadas anteriores al recuento de clientes.",
+            "showAddresses": "Ver enteras",
+            "maskAddresses": "Ocultar",
+            "maskedHint": "Direcciones mostradas por su red (/24, /48).",
+            "revealFailed": "No se cargaron las direcciones completas. Reinténtalo."
+        },
+        "polar": {
+            "tokens": {
+                "title": "Tokens de URL",
+                "intro": "Para un cliente al que solo se le puede dar una dirección: el token va en la propia dirección. Revócalo en cuanto se filtre.",
+                "new": "Nuevo token",
+                "newHint": "La dirección se muestra una sola vez, justo al crearla. Solo se guarda su huella.",
+                "empty": "No hay tokens de URL.",
+                "revokeTitle": "¿Revocar {name}?",
+                "revokeHint": "Todas las direcciones con este token dejan de funcionar al momento."
+            },
+            "profiles": {
+                "title": "Perfiles de cliente",
+                "intro": "Reglas que se aplican a una clave o token de URL, envíe lo que envíe el cliente.",
+                "new": "Nuevo perfil",
+                "editTitle": "Editar perfil",
+                "editHint": "Los cambios se aplican a todas las claves y tokens que siguen este perfil.",
+                "empty": "No hay perfiles. Una clave sin perfil solo sigue tu propio enrutado.",
+                "label": "Perfil",
+                "none": "Sin perfil",
+                "noRules": "Aún sin reglas",
+                "hasPrompt": "Prompt impuesto",
+                "pinned": "Siempre {model}",
+                "tokenCap": "{count, plural, one {# token al mes} other {# tokens al mes}}",
+                "requestCap": "{count, plural, one {# petición al mes} other {# peticiones al mes}}",
+                "prompt": "Prompt de sistema",
+                "promptPlaceholder": "Eres el asistente de...",
+                "promptHint": "Se envía primero en cada llamada. Un cliente puede añadir sus instrucciones detrás, pero no quitarlo ni sustituirlo.",
+                "model": "Modelo",
+                "anyModel": "El que pida el cliente",
+                "monthlyTokens": "Tokens al mes",
+                "monthlyRequests": "Peticiones al mes",
+                "noCap": "Sin límite",
+                "deleteTitle": "¿Eliminar {name}?",
+                "deleteHint": "Se revocan las claves y tokens que lo siguen, para que ningún cliente pierda sus reglas sin darse cuenta."
+            },
+            "secret": {
+                "title": "Cópialo ahora",
+                "once": "Es la única vez que se muestra. Guárdalo en un lugar seguro.",
+                "tokenOpenai": "Dirección compatible con OpenAI",
+                "tokenOllama": "Dirección Ollama"
+            },
+            "lastUsed": "Usada <time></time>",
+            "neverUsed": "Nunca usada",
+            "notLive": "Revocada o caducada",
+            "name": "Nombre",
+            "edit": "Editar",
+            "delete": "Eliminar",
+            "revoke": "Revocar",
+            "create": "Crear",
+            "cancel": "Cancelar",
+            "save": "Guardar",
+            "done": "Hecho",
+            "errors": {
+                "wholeNumber": "Los límites son números enteros mayores que cero, o vacíos para ninguno.",
+                "invalid": "Revisa el formulario e inténtalo de nuevo."
+            },
+            "title": "Polar como API",
+            "hint": "Tokens de URL y perfiles de cliente para los programas que llaman a Polar. Las claves son las de arriba: dale a una clave el permiso de Polar para usarla.",
+            "keyProfile": {
+                "title": "Perfil de cliente Polar",
+                "hint": "Las reglas a las que se somete esta clave cuando un programa llama a Polar con ella. Los perfiles se crean al final de la página de claves."
             }
         }
     },
@@ -719,7 +1272,8 @@
             "title": "Tu nombre",
             "description": "Se guarda en la cuenta. No es lo que ven los demás, salvo que lo digas en Privacidad.",
             "first": "Nombre",
-            "last": "Apellidos"
+            "last": "Primer apellido",
+            "secondLast": "Segundo apellido (opcional)"
         }
     },
     "devices": {
@@ -817,8 +1371,10 @@
         },
         "soundboard": {
             "title": "Botonera",
-            "intro": "Lo fuerte que suenan para ti los sonidos de otros. Al 0% aún ves el emoji.",
-            "volume": "Volumen de sonidos"
+            "intro": "Cómo suenan para ti los sonidos de otros, en todos tus dispositivos. Aún ves el emoji.",
+            "volume": "Volumen de sonidos",
+            "play": "Reproducir sonidos",
+            "playNote": "Apagado silencia todos los sonidos y guarda tu volumen."
         }
     },
     "domains": {
@@ -883,7 +1439,9 @@
         "noteLabel": "Nota",
         "notePlaceholder": "Di de qué os conocéis (opcional)",
         "noteCount": "{count}/{max}",
-        "noteTooLong": "Hasta {max} caracteres"
+        "noteTooLong": "Hasta {max} caracteres",
+        "addFriend": "Añadir amigo",
+        "addDescription": "Busca a alguien por nombre o escribe su usuario."
     },
     "scan": {
         "page": {
@@ -964,7 +1522,8 @@
             "banned": "Vetado en <where>{place}</where>",
             "timedOut": "Expulsado temporalmente de <where>{place}</where>",
             "until": "hasta el {time}",
-            "untilLifted": "hasta que se levante"
+            "untilLifted": "hasta que se levante",
+            "spamRestricted": "No puedes iniciar chats, crear grupos ni añadir gente ({people} personas te bloquearon o denunciaron)"
         },
         "games": {
             "title": "Sanciones en juegos",
@@ -1155,45 +1714,66 @@
         "unverified": "Sin verificar",
         "noChannel": "No hay ningún canal de correo configurado, así que Polaris no puede enviar el enlace.",
         "verify": "Verificar",
-        "stopRecovery": "Dejar de usar {email} para recuperación",
-        "useRecovery": "Usar {email} para recuperación",
         "notForRecovery": "No para recuperar",
         "forRecovery": "Para recuperar",
-        "makePrimaryNamed": "Hacer principal {email}",
         "makePrimary": "Hacer principal",
-        "removeNamed": "Quitar {email}",
         "add": "Añadir",
         "duplicate": "Esa dirección ya está en tu cuenta.",
         "recoveryHint": "Una dirección de recuperación es donde un operador puede contactarte si pierdes el acceso.",
         "promoteTitle": "¿Hacer esta tu dirección principal?",
         "promoteDescription": "Iniciarás sesión con {email}. La actual sigue en tu cuenta.",
         "currentPassword": "Contraseña actual",
-        "working": "Procesando..."
+        "working": "Procesando...",
+        "addEmail": "Añadir email",
+        "addTitle": "Añadir un email",
+        "invalid": "Escribe una dirección completa, como nombre@ejemplo.com.",
+        "addFailed": "No se pudo añadir la dirección. Inténtalo de nuevo.",
+        "columns": {
+            "address": "Dirección",
+            "state": "Estado",
+            "actions": "Acciones"
+        },
+        "menuFor": "Acciones de {email}",
+        "more": "Más"
     },
     "phone": {
-        "title": "Teléfono",
-        "description": "Se confirma a través de uno de tus propios canales de WhatsApp, que también es el que lleva un código de inicio de sesión cuando lo usas.",
-        "remove": "Quitar",
-        "change": "Cambiar",
-        "add": "Añadir",
+        "title": "Teléfonos",
+        "description": "Cualquier número confirmado inicia sesión con tu contraseña. Los códigos van al principal, por WhatsApp o SMS.",
+        "primary": "Principal",
         "confirmed": "Confirmado",
         "unconfirmed": "Sin confirmar",
-        "code": "Código de confirmación",
         "confirm": "Confirmar",
-        "codeSent": "Código enviado por WhatsApp.",
+        "confirmNamed": "Confirmar {phone}",
+        "codeSentTo": "Código enviado al {phone}",
+        "codeHint": "Escribe los 6 dígitos. Se confirma al poner el último.",
+        "resend": "Enviar otro código",
         "sendCode": "Enviar",
-        "checkNumber": "Revisa el número.",
-        "changeTitle": "Cambiar tu número",
-        "addTitle": "Añadir teléfono",
+        "makePrimary": "Hacer principal",
+        "needsConfirm": "Confírmalo antes.",
+        "reconfirmHint": "Confírmalo otra vez para entrar con él.",
+        "menuFor": "Acciones de {phone}",
+        "remove": "Quitar",
+        "removing": "Quitando...",
+        "removeTitle": "Quitar este número",
+        "removeDescription": "Confirma tu contraseña para quitar {phone}.",
+        "lastRequired": "Tu administrador exige un número confirmado. Añade otro antes.",
+        "add": "Añadir",
+        "adding": "Añadiendo...",
+        "addTitle": "Añadir un teléfono",
         "setDescription": "Empieza sin confirmar. Confírmalo antes de que pueda llevar un código de inicio de sesión.",
-        "removeTitle": "Quitar tu número",
-        "removeDescription": "Confirma tu contraseña. WhatsApp dejará de ser una de tus opciones de inicio de sesión.",
-        "removing": "Quitando..."
+        "duplicate": "Ese número ya está en tu cuenta.",
+        "limitReached": "Ya tienes el máximo de números. Quita uno para añadir otro.",
+        "empty": "Aún no hay teléfonos.",
+        "requiredByAdmin": "Lo exige tu administrador.",
+        "addPhone": "Añadir teléfono",
+        "number": "Teléfono",
+        "continue": "Continuar"
     },
     "aiKeys": {
         "page": {
-            "title": "Claves de IA",
-            "intro": "Las cuentas de proveedor a las que se factura tu trabajo con IA. Una clave que añadas aquí se usa antes que cualquiera de las del despliegue."
+            "title": "Proveedores IA",
+            "intro": "Las cuentas de proveedor a las que se factura tu trabajo con IA. Una clave que añadas aquí se usa antes que cualquiera de las del despliegue.",
+            "marketLink": "Hay más modelos, de catálogos públicos, en el <link>mercado de modelos</link>."
         },
         "keys": {
             "title": "Tus claves de proveedor",
@@ -1201,6 +1781,13 @@
             "emptyShared": "No tienes claves propias. Las ejecuciones usan las del despliegue.",
             "empty": "Todavía no hay claves. Una ejecución necesita una para llegar a un proveedor.",
             "adding": "La cuenta de proveedor a la que se facturan tus ejecuciones. Polaris no añade nada a esa factura."
+        },
+        "connections": {
+            "title": "Tus conexiones",
+            "hint": "Claves, planes, cuentas de nube y de agente, de arriba abajo. Se usa la primera que sirva lo que pide una ejecución.",
+            "emptyShared": "Aún no tienes ninguna propia. Las ejecuciones usan las del despliegue.",
+            "empty": "Aún no hay conexiones. Añade una para llegar a un proveedor.",
+            "adding": "Lo que usan tus ejecuciones y sesiones. Un plan no cuesta más; una clave de API se factura por uso."
         },
         "accounts": {
             "title": "Tus cuentas de agente",
@@ -1211,16 +1798,154 @@
             "adding": "La cuenta con la que una sesión inicia la sesión de un agente. Una suscripción no cuesta nada más; una clave de API se factura por uso."
         },
         "fallback": {
-            "title": "A qué recurre una ejecución",
-            "shared": "Para un proveedor del que no tienes clave propia, las ejecuciones usan la del despliegue.",
+            "shared": "Donde no tienes clave, tus ejecuciones usan la del despliegue.",
             "noKeys": "Este despliegue no tiene claves de proveedor, así que una ejecución solo puede usar una que añadas aquí.",
             "notShared": "Este despliegue no comparte sus propias claves de proveedor, así que una ejecución solo puede usar una que añadas aquí."
         },
         "errors": {
             "notAssisted": "Ese no es un inicio de sesión que Polaris pueda hacer por ti.",
             "couldNotStart": "Polaris no ha podido arrancar una máquina para el inicio de sesión. Vuelve a intentarlo en un momento.",
+            "couldNotType": "Polaris no ha podido escribir ese comando. Escríbelo en el terminal.",
             "notOpen": "Ese inicio de sesión ya no está abierto.",
+            "notSignedInYet": "El inicio de sesión aún no ha terminado. Termínalo en el terminal de arriba y vuelve a probar.",
             "typeSomething": "Escribe algo"
+        },
+        "logins": {
+            "title": "Entrar con una suscripción",
+            "hint": "Usa un plan que ya pagas en vez de una clave. El acceso se guarda como clave abajo.",
+            "signIn": "Entrar con {name}",
+            "poe": "El acceso de Poe no puede volver a un servidor propio; Poe usa una clave de API: añádela abajo.",
+            "poeLink": "Clave de Poe: dónde",
+            "starting": "Pidiendo un código...",
+            "deviceStep": "Abre la página e introduce este código. Esta ventana se actualiza sola.",
+            "gitlabStep": "Aprueba en GitLab. Luego se abre una página que no carga: copia su dirección completa y pégala aquí.",
+            "open": "Abrir {name}",
+            "pasteLabel": "Dirección a la que llegó el navegador",
+            "badPaste": "Esa dirección no trae un código de este acceso. Pega la dirección completa o empieza de nuevo.",
+            "waiting": "Esperando tu aprobación...",
+            "finish": "Terminar",
+            "close": "Cerrar",
+            "cancel": "Cancelar",
+            "done": "Acceso listo. Está en tus claves, listo para chatear.",
+            "denied": "Se rechazó el acceso.",
+            "expired": "El código caducó. Empieza de nuevo.",
+            "noCopilot": "Esta cuenta de GitHub no tiene Copilot. Necesita un plan o un puesto de una organización.",
+            "noCopilotFree": "Esta cuenta no está dada de alta en Copilot. Activa Copilot Free en GitHub y vuelve a entrar.",
+            "noDuo": "Acceso listo, pero GitLab Duo no está disponible para esta cuenta.",
+            "failed": "El acceso no terminó. Prueba de nuevo en un momento.",
+            "go": {
+                "title": "Cuota de OpenCode Go",
+                "refresh": "Leer la cuota de nuevo",
+                "rolling": "5 horas",
+                "weekly": "Semana",
+                "monthly": "Mes",
+                "used": "{percent}% usado",
+                "resets": "Se renueva {when}",
+                "none": "Este espacio no tiene suscripción a Go.",
+                "failed": "OpenCode no respondió. Prueba en un momento."
+            },
+            "gitlab": {
+                "onCom": "Entrando en gitlab.com.",
+                "on": "Entrando en {host}.",
+                "selfManaged": "Usar un GitLab propio",
+                "change": "Cambiar",
+                "useCom": "Usar gitlab.com",
+                "intro": "Tu GitLab necesita una aplicación OAuth. En GitLab, abre Aplicaciones en tu perfil y añade una con el ámbito api, sin Confidencial y con esta URI de retorno. Debe tener una dirección pública.",
+                "register": "URI de retorno",
+                "address": "URL de GitLab",
+                "badAddress": "Escribe la dirección https:// de tu GitLab.",
+                "clientId": "ID de aplicación",
+                "badClientId": "Pega el ID de aplicación que muestra GitLab.",
+                "back": "Atrás",
+                "use": "Continuar"
+            },
+            "copilot": {
+                "onCom": "Entrando en GitHub.com.",
+                "on": "Entrando en {domain}.",
+                "enterprise": "Usar GitHub Enterprise",
+                "change": "Cambiar",
+                "useCom": "Usar GitHub.com",
+                "intro": "Entra con un puesto de Copilot del GitHub Enterprise de tu empresa. Escribe su dominio, en el que abres GitHub.",
+                "domain": "Dominio Enterprise",
+                "badDomain": "Escribe un dominio como empresa.ghe.com, sin ruta ni puerto."
+            }
+        },
+        "cloud": {
+            "title": "Cuentas en la nube",
+            "hint": "Usa modelos con tu cuenta en la nube. Se guarda como clave abajo.",
+            "add": "Añadir {name}",
+            "method": "Cómo conectar",
+            "methods": {
+                "keys": "Clave acceso",
+                "api-key": "Clave Bedrock",
+                "key": "Clave API",
+                "entra": "App Entra ID",
+                "service-account": "Cuenta servicio",
+                "pat": "Token acceso",
+                "oauth": "Entrar"
+            },
+            "about": {
+                "amazon-bedrock": "Una clave de acceso IAM o una clave de Bedrock, y la región con tus modelos.",
+                "azure": "Tu recurso de Azure OpenAI o AI Foundry, con su clave o una app de Entra ID.",
+                "google-vertex": "El archivo de clave de una cuenta de servicio con Vertex AI, y dónde usarlo.",
+                "snowflake-cortex": "El identificador de tu cuenta y un token de acceso programático.",
+                "digitalocean": "Entra en DigitalOcean o pega una clave de acceso a modelos."
+            },
+            "docs": "Cómo obtenerlos",
+            "fields": {
+                "accessKeyId": "ID de clave",
+                "secretAccessKey": "Clave secreta",
+                "sessionToken": "Token de sesión",
+                "region": "Región",
+                "apiKey": "Clave API",
+                "endpoint": "Nombre o dirección",
+                "deployments": "Implementaciones",
+                "tenantId": "ID inquilino",
+                "clientId": "ID cliente",
+                "clientSecret": "Secreto cliente",
+                "serviceAccount": "Clave de cuenta (JSON)",
+                "project": "ID proyecto",
+                "location": "Ubicación",
+                "account": "Identificador",
+                "token": "Token"
+            },
+            "fieldInvalid": {
+                "accessKeyId": "Empieza por AKIA o ASIA.",
+                "secretAccessKey": "Revisa el secreto.",
+                "sessionToken": "Revisa el token.",
+                "region": "Una región como us-east-1.",
+                "apiKey": "Revisa la clave.",
+                "endpoint": "Un nombre de recurso o su dirección https.",
+                "deployments": "Letras, cifras, puntos, guiones.",
+                "tenantId": "Un ID o dominio.",
+                "clientId": "Un ID de cliente (GUID).",
+                "clientSecret": "Revisa el secreto.",
+                "serviceAccount": "Pega el archivo entero.",
+                "project": "Un ID como my-project.",
+                "location": "global, us, eu o región.",
+                "account": "Como myorg-myaccount.",
+                "token": "Revisa el token."
+            },
+            "optional": "opcional",
+            "deploymentsHint": "Separa con comas. Se leen del recurso si lo permite.",
+            "serviceAccountPlaceholder": "Pega el archivo o elígelo abajo",
+            "chooseFile": "Elegir archivo",
+            "digitalocean": {
+                "steps": "Entra, aprueba, copia la dirección de la página que no abre y pégala aquí.",
+                "open": "Abrir DigitalOcean",
+                "again": "Reabrir",
+                "paste": "Dirección final"
+            },
+            "save": "Guardar",
+            "cancel": "Cancelar",
+            "refused": "{name} rechazó estos datos. Revísalos e inténtalo.",
+            "unreachable": "No se pudo contactar con {name}. Prueba en un momento.",
+            "noDeployments": "Sin implementaciones. Escribe sus nombres.",
+            "badPaste": "No es la dirección que dio DigitalOcean. Entra otra vez.",
+            "denied": "Se canceló el acceso.",
+            "gone": "El acceso caducó. Empieza de nuevo.",
+            "invalid": "Faltan datos o no son válidos.",
+            "keepStored": "Vacío para conservar"
         }
     },
     "dns": {
@@ -1274,15 +1999,10 @@
                 "safari": "Safari solo acepta extensiones dentro de una app de Mac firmada por Apple, y Polaris aún no tiene una. Chrome, Edge, Brave, Opera y Firefox funcionan hoy."
             }
         },
-        "later": {
-            "title": "Aún no está",
-            "mobile": "Android e iOS",
-            "mobileHint": "Todavía no hay app. Instalar Polaris como app, arriba, lo pone en tu pantalla de inicio desde el navegador, que es casi lo mismo."
-        },
         "command": {
             "title": "Una línea, y se mantiene al día sola",
             "system": "En qué sistema la instalas",
-            "hint": "Pégala en {shell}. La primera vez, pulsa Cargar descomprimida y elige la carpeta que indica. Después busca una versión nueva cada pocas horas y la extensión se reinicia en ella sola. Firefox no está incluido: su complemento temporal desaparece al cerrar Firefox, así que no hay nada que un script pueda mantener al día."
+            "hint": "Pégala en {shell}. La primera vez, pulsa Cargar descomprimida y elige la carpeta que indica. Después busca una versión nueva cada hora y la extensión se reinicia en ella sola. Firefox no está incluido: su complemento temporal desaparece al cerrar Firefox, así que no hay nada que un script pueda mantener al día."
         },
         "steps": {
             "yourBrowser": "Tu navegador",
@@ -1297,7 +2017,20 @@
             "pressFile": "Pulsa <press>{action}</press> y elige el archivo que descargaste.",
             "pointIt": "Abre la extensión y apúntala a este Polaris. Pide permiso para hablar con esta dirección y con ninguna otra.",
             "caveatChromium": "Se queda hasta que la quites, y no se actualiza sola. Para que coja una versión nueva, sustituye los archivos en la misma carpeta y pulsa la flecha de recargar.",
-            "caveatFirefox": "Temporal quiere decir temporal: Firefox la descarta al cerrarse, así que hay que volver a cargarla la próxima vez."
+            "caveatFirefox": "Temporal quiere decir temporal: Firefox la descarta al cerrarse, así que hay que volver a cargarla la próxima vez.",
+            "allowPrivate": "Abre <press>Detalles</press> en Polaris y activa <press>{switch}</press>, para que funcione también en ventanas privadas.",
+            "allowPrivateCard": "En la tarjeta de Polaris, marca <press>{switch}</press>, para que funcione también en ventanas privadas.",
+            "allowPrivateFirefox": "Abre <press>about:addons</press>, elige Polaris y pon <press>{switch}</press> en Permitir.",
+            "pin": "Pulsa el botón de extensiones de la barra y la chincheta junto a Polaris, para tenerla a un clic.",
+            "pinFirefox": "Pulsa el botón de extensiones de la barra, luego el engranaje junto a Polaris y <press>Fijar a la barra</press>.",
+            "back": "Atrás",
+            "next": "Continuar",
+            "finish": "Listo",
+            "stepOf": "Paso {step} de {total}",
+            "finished": "Todo listo. Abre la extensión desde la barra cuando la necesites.",
+            "afterTitle": "Tras instalarla",
+            "afterHint": "Dos cosas que solo tú puedes activar en el navegador:",
+            "devModeLabel": "Modo desarrollador"
         },
         "cli": {
             "title": "Terminal",
@@ -1346,7 +2079,7 @@
             "installYourself": "Instálalo tú mismo",
             "command": {
                 "title": "Una línea, y se mantiene al día sola",
-                "hint": "Pégala en {shell} en el ordenador al que está conectado el deck. Instala el plugin, reinicia la app de Stream Deck si está abierta y busca una versión nueva cada 6 horas. Sin permisos de administrador y sin nada más que ejecutar."
+                "hint": "Pégala en {shell} en el ordenador al que está conectado el deck. Instala el plugin, reinicia la app de Stream Deck si está abierta y busca una versión nueva cada hora. Sin permisos de administrador y sin nada más que ejecutar."
             },
             "hosts": {
                 "streamdeck": "Windows y macOS",
@@ -1362,7 +2095,17 @@
         "desktop": {
             "app": "Escritorio",
             "recommended": "Recomendada",
-            "description": "Polaris en tu ordenador, para Windows, macOS y Linux. Despliega desde tu propia máquina y vigila tus servicios en su propia ventana."
+            "description": "Polaris en tu ordenador, para Windows, macOS y Linux. Despliega desde tu propia máquina y vigila tus servicios en su propia ventana.",
+            "antivirus": "¿Lo bloquea el antivirus?"
+        },
+        "terminal": {
+            "title": "Polaris Terminal",
+            "description": "Una terminal para Windows, macOS y Linux. Conéctala a este Polaris y llega a sus sesiones desde tus otros dispositivos, incluso tras un router doméstico.",
+            "app": "Instaladores",
+            "signIn": "Entrar",
+            "signInHint": "En Polaris Terminal, abre Settings > Account, escribe esta dirección y pulsa Sign in. Lo apruebas aquí, o en la app de escritorio si está abierta.",
+            "unsigned": "Windows y macOS avisan la primera vez que la abres, porque aún no tiene firma de código.",
+            "updateOnce": "¿Polaris Terminal dice que hay versión nueva pero nunca la instala? Descárgala aquí una vez. Las versiones anteriores no se actualizan solas; esta sí."
         },
         "cards": {
             "install": "Instalar",
@@ -1376,6 +2119,9 @@
             "all": "Ver los {count} asistentes"
         },
         "mobile": {
+            "title": "Polaris en el móvil",
+            "description": "Chat, llamadas y todo lo demás en el móvil, con avisos aunque la app esté cerrada.",
+            "elsewhere": "La app de Android y sus archivos están en la página Descargas de tu Polaris.",
             "planned": "Previsto"
         },
         "preview": {
@@ -1420,7 +2166,41 @@
                     "open": "Abre {file} desde la lista de descargas.",
                     "install": "Sigue el instalador hasta que diga que ha acabado.",
                     "use": "Abre Polaris e inicia sesión en tu servidor."
+                },
+                "terminal": {
+                    "open": "Abre {file} desde la lista de descargas.",
+                    "install": "Sigue el instalador hasta que diga que ha acabado.",
+                    "use": "Abre Polaris Terminal e inicia sesión desde Settings > Account."
                 }
+            },
+            "auto": {
+                "title": "Instalando {app}",
+                "installed": "{app} está instalado",
+                "openedTitle": "{app} está listo para terminar",
+                "failed": "{app} no se instaló",
+                "steps": {
+                    "download": "Descargando {file}",
+                    "verify": "Comprobando el archivo con la versión",
+                    "install": "Instalando {app}"
+                },
+                "received": "{received} de {total}",
+                "opened": {
+                    "diskImage": "Arrastra {app} a Aplicaciones en la ventana que se abrió.",
+                    "appImage": "{app} está abierto. Deja {file} donde está para abrirlo otra vez."
+                },
+                "reasons": {
+                    "refused": "La aplicación rechazó esta descarga.",
+                    "unsupported": "La aplicación no puede instalar este archivo aquí.",
+                    "busy": "Hay otra instalación en curso. Inténtalo cuando termine.",
+                    "offline": "La descarga no llegó. Comprueba la conexión.",
+                    "checksum": "El archivo no coincidía con la versión y se borró.",
+                    "disk": "No queda espacio libre suficiente en Descargas.",
+                    "blocked": "Algo en este equipo, a menudo un antivirus, retuvo el archivo.",
+                    "cancelled": "La instalación se canceló antes de terminar.",
+                    "install": "El instalador se detuvo antes de terminar."
+                },
+                "retry": "Reintentar",
+                "manual": "Descargarlo a mano"
             }
         },
         "tv": {
@@ -1565,14 +2345,17 @@
             "gamesModerate": "Expulsar, vetar y escribir a jugadores de tus servidores de juegos",
             "gamesManage": "Iniciar, detener, reiniciar y respaldar tus servidores de juegos",
             "agentsRead": "Ver tus sesiones de agentes y lo que están haciendo",
-            "agentsManage": "Iniciar, responder y detener tus sesiones de agentes"
+            "agentsManage": "Iniciar, responder y detener tus sesiones de agentes",
+            "polarUse": "Hablar con Polar",
+            "polarSpend": "Usar Polar con las claves de proveedor de este despliegue",
+            "terminalControl": "Acceder a esta terminal desde tus otros dispositivos y controlarla"
         },
-        "consent": "Si dices que sí, este equipo recibe una clave que actúa en nombre de tu cuenta durante un año, limitada a lo que aparece arriba. Aparece en Claves de API, donde puedes revocarla, y plr logout también la revoca.",
+        "consent": "Si dices que sí, este equipo recibe una clave que actúa en nombre de tu cuenta durante un año, limitada a lo que aparece arriba. Aparece en Sesiones como este equipo, donde puedes cerrarla, y plr logout también.",
         "working": "Procesando",
         "approve": "Aprobar",
         "deny": "Rechazarla",
         "signedIn": "Sesión iniciada.",
-        "signedInHint": "Vuelve a la terminal; continúa sola. La clave aparece en <link>Claves de API</link>.",
+        "signedInHint": "Vuelve a la terminal; continúa sola. Aparece en <link>Sesiones</link>.",
         "turnedAway": "Rechazada.",
         "turnedAwayHint": "No se ha entregado nada. La terminal lo indica y se detiene.",
         "codeLabel": "El código que muestra la terminal",
@@ -1592,7 +2375,7 @@
         "title": "Sonidos festivos",
         "names": {
             "halloween": "Halloween",
-            "winter": "Fiestas de invierno",
+            "winter": "Navidad",
             "newYear": "Año Nuevo",
             "lunarNewYear": "Año Nuevo Lunar"
         },
@@ -1625,6 +2408,7 @@
         "add": "Añadir conector",
         "empty": "Aún no hay conectores. Añade un servidor MCP para dar sus herramientas a Polar.",
         "signedIn": "Sesión iniciada. Polar ya puede usar el conector.",
+        "waiting": "Termina el inicio de sesión en la página que se abrió. Se actualiza solo.",
         "enabled": "Usar {name} en Polar",
         "signIn": "Entrar",
         "test": "Probar conexión",
@@ -1654,7 +2438,8 @@
         "authKind": {
             "none": "Ninguno",
             "bearer": "Clave API",
-            "oauth": "OAuth"
+            "oauth": "OAuth",
+            "headers": "Cabeceras"
         },
         "token": "Clave API o token",
         "oauthHint": "Después entras en la página del servidor. Pon un ID de cliente solo si el servidor te dio uno.",
@@ -1688,7 +2473,50 @@
             "signInFailed": "No se completó el acceso. Pulsa Entrar otra vez."
         },
         "search": "Buscar conectores",
-        "noMatch": "Ningún conector coincide."
+        "noMatch": "Ningún conector coincide.",
+        "directory": {
+            "viewsLabel": "Mostrar",
+            "views": {
+                "all": "Todos ({count})",
+                "connected": "Conectados ({count})",
+                "attention": "Requieren atención ({count})"
+            },
+            "categoriesLabel": "Categorías",
+            "categories": {
+                "all": "Todas",
+                "payments": "Pagos",
+                "finance": "Finanzas",
+                "developer": "Desarrollo",
+                "commerce": "Comercio",
+                "travel": "Viajes",
+                "marketing": "Marketing",
+                "custom": "Propios"
+            },
+            "state": {
+                "connected": "Conectado",
+                "attention": "Requiere atención",
+                "available": "Conectar",
+                "unavailable": "No disponible"
+            },
+            "custom": "Propio",
+            "customHint": "Un servidor que añadiste por su URL.",
+            "connect": "Conectar",
+            "connectLabel": "Conectar {name}",
+            "connectAnother": "Conectar otra tienda",
+            "connection": "Conexión",
+            "reconnect": "Entrar de nuevo",
+            "disconnect": "Desconectar",
+            "tools": "Herramientas ({count})",
+            "noConnected": "Aún no hay nada conectado",
+            "noConnectedHint": "Elige un servidor en Todos y conéctalo.",
+            "browseAll": "Ver todos",
+            "allWorking": "Todos los conectores funcionan.",
+            "noMatchHint": "¿No aparece? Añade cualquier servidor MCP por su URL.",
+            "addByUrl": "Añadir por URL",
+            "loadFailed": "No se pudieron cargar los conectores.",
+            "retry": "Reintentar",
+            "showMore": "Ver más"
+        }
     },
     "streamdeck": {
         "page": {
@@ -1703,12 +2531,12 @@
         "on": "En",
         "unknown": "Sin datos",
         "asksTo": "Pide poder",
-        "consent": "Si aceptas, este Stream Deck recibe una clave que actúa por tu cuenta durante un año, limitada a lo que aparece arriba. Aparece en Claves de API y en Descargas, donde puedes desconectarlo.",
+        "consent": "Si aceptas, este Stream Deck recibe una clave que actúa por tu cuenta durante un año, limitada a lo que aparece arriba. Aparece en Sesiones como este equipo, donde puedes cerrar su sesión.",
         "working": "Procesando",
         "approve": "Conectarlo",
         "deny": "Rechazarlo",
         "signedIn": "Conectado.",
-        "signedInHint": "Vuelve al Stream Deck; el plugin sigue solo. La clave aparece en <link>Claves de API</link>.",
+        "signedInHint": "Vuelve al Stream Deck; el plugin sigue solo. Aparece en <link>Sesiones</link>.",
         "turnedAway": "Rechazado.",
         "turnedAwayHint": "No se ha entregado nada. El plugin lo indica y se detiene.",
         "codeLabel": "El código que muestra el plugin",
@@ -1742,7 +2570,7 @@
         "approve": "Conectarla",
         "deny": "Rechazarla",
         "signedIn": "Conectada.",
-        "signedInHint": "Vuelve a la TV; sigue sola. Puedes terminar la conexión en <link>Claves de API</link>.",
+        "signedInHint": "Vuelve a la TV; sigue sola. Puedes terminar la conexión en <link>Sesiones</link>.",
         "turnedAway": "Rechazada.",
         "turnedAwayHint": "No se entregó nada. La TV lo indica y se detiene.",
         "codeLabel": "El código que muestra tu TV",
@@ -1864,6 +2692,743 @@
             "contacts": "Personas aprobadas",
             "on": "Sí",
             "floor": "Nunca"
+        }
+    },
+    "terminals": {
+        "page": {
+            "title": "Tus terminales",
+            "intro": "Cada Polaris Terminal con tu sesión, y los que te han compartido. Abre uno para verlo o escribir en él desde aquí.",
+            "noAccess": "Tu rol no incluye acceder a terminales. Un administrador puede añadirlo a tu rol.",
+            "linkTitle": "Terminal compartido"
+        },
+        "list": {
+            "empty": "Aún no hay terminales. Inicia sesión desde Polaris Terminal y aparecerá aquí.",
+            "sharedTitle": "Compartidos contigo",
+            "online": "En línea",
+            "offline": "Sin conexión",
+            "offlineHint": "Abre Polaris Terminal en ese equipo con esta cuenta. Se vuelve a conectar solo.",
+            "lastSeen": "Visto",
+            "neverSeen": "Nunca se conectó",
+            "version": "Versión {version}",
+            "owner": "De {name}",
+            "canView": "Puede ver",
+            "canControl": "Lo controla",
+            "unnamed": "Polaris Terminal",
+            "actions": "Acciones de {name}",
+            "sharedOfflineHint": "Aparece aquí cuando {name} abra Polaris Terminal en ese equipo.",
+            "sharedOfflineHintNoName": "Aparece aquí cuando su dueño abra Polaris Terminal en ese equipo."
+        },
+        "open": {
+            "button": "Abrir",
+            "offline": "Abrir (sin conexión)"
+        },
+        "share": "Compartir",
+        "rename": {
+            "button": "Renombrar",
+            "title": "Renombrar terminal",
+            "description": "Solo tú ves este nombre. El terminal mantiene el suyo.",
+            "label": "Nombre",
+            "cancel": "Cancelar",
+            "save": "Guardar"
+        },
+        "revoke": {
+            "title": "¿Cerrar la sesión de {name}?",
+            "description": "Deja de estar accesible en menos de un minuto y quien lo tenía compartido lo pierde. Iniciar sesión de nuevo en ese equipo lo recupera.",
+            "confirm": "Cerrar sesión"
+        },
+        "viewer": {
+            "viewIntro": "Salida en directo. Puedes verla, no escribir.",
+            "controlIntro": "Salida en directo. El texto que insertes va a la entrada del panel.",
+            "pane": "Panel",
+            "paneName": "Pestaña {tab}, panel {pane}",
+            "noPanes": "Este terminal no tiene ningún panel abierto.",
+            "gap": "salida omitida",
+            "inputLabel": "Texto a insertar",
+            "inputPlaceholder": "Texto a insertar",
+            "insert": "Insertar",
+            "inserted": "Insertado.",
+            "offline": "El terminal se desconectó. Vuelve aquí cuando se reconecte.",
+            "busy": "Demasiadas personas lo están viendo ahora. Prueba de nuevo en un momento.",
+            "notFound": "Ya no puedes acceder a este terminal.",
+            "closed": "La conexión se cerró. Cierra esto y vuelve a abrir el terminal.",
+            "failed": "No se pudo acceder al terminal. Prueba de nuevo.",
+            "linkIntro": "Compartido contigo con un enlace. Puedes mirarlo, no escribir.",
+            "retry": "Reintentar"
+        },
+        "errors": {
+            "gone": "Ese terminal ya no está aquí.",
+            "name": "Usa de 1 a 60 caracteres.",
+            "offline": "Ese terminal no tiene conexión ahora.",
+            "tooMany": "Abierto demasiadas veces desde aquí. Prueba en unos minutos."
+        }
+    },
+    "openInApp": {
+        "title": "Abrir enlaces en la app de Polaris",
+        "body": "Un enlace de Polaris que abras en el navegador se abre en la app de escritorio o del móvil, en los dispositivos donde hayas iniciado sesión en la app.",
+        "failed": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    "terminal": {
+        "page": {
+            "title": "Entrar en Polaris Terminal",
+            "intro": "Escribe el código que muestra Polaris Terminal. No se inicia sesión hasta que lo digas."
+        },
+        "title": "Entrar en {device}",
+        "code": "Código {code}",
+        "system": "Sistema",
+        "version": "Versión del terminal",
+        "askedFrom": "Pedido desde",
+        "on": "En",
+        "unknown": "Sin datos",
+        "asksTo": "Pide poder",
+        "consent": "Si dices que sí, Polaris Terminal en este ordenador recibe una clave que actúa por tu cuenta durante un año, limitada a lo que aparece arriba. Aparece en Sesiones como este ordenador, donde puedes cerrarla.",
+        "working": "Procesando",
+        "approve": "Aceptar",
+        "deny": "Rechazar",
+        "signedIn": "Sesión iniciada.",
+        "signedInHint": "Vuelve a Polaris Terminal; sigue por sí solo. Aparece en <link>Sesiones</link>.",
+        "turnedAway": "Rechazado.",
+        "turnedAwayHint": "No se ha entregado nada. El terminal lo indica y se detiene.",
+        "codeLabel": "El código que muestra el terminal",
+        "looking": "Buscando",
+        "find": "Buscar",
+        "errors": {
+            "tooMany": "Demasiados códigos probados. Espera unos minutos.",
+            "notACode": "Ese no es un código de Polaris Terminal.",
+            "nothingWaiting": "No hay nada esperando con ese código. Vuelve a iniciar sesión desde el terminal para obtener uno nuevo.",
+            "cannotAnswer": "No se puede responder a esa solicitud.",
+            "noScopes": "Tu cuenta no puede usar Polar, que es lo único que pide Polaris Terminal. Pide acceso a un administrador."
+        }
+    },
+    "plugins": {
+        "page": {
+            "title": "Plugins de equipos",
+            "intro": "Soporte para el hardware que conectas a este equipo. Solo se instala aquí y va con cualquier servidor.",
+            "browser": "Los plugins van en la app de escritorio de Polaris. Abre esta página allí para instalarlos.",
+            "download": "Descargar la app",
+            "oldApp": "Esta versión de la app no tiene plugins. Actualízala para tenerlos.",
+            "back": "Plugins de equipos"
+        },
+        "tabs": {
+            "browse": "Explorar",
+            "installed": "Instalados",
+            "updates": "Novedades"
+        },
+        "filters": {
+            "search": "Buscar plugins",
+            "categories": "Categorías"
+        },
+        "category": {
+            "all": "Todos",
+            "devices": "Equipos",
+            "audio": "Audio",
+            "streaming": "Directos",
+            "input": "Entrada",
+            "other": "Otros"
+        },
+        "empty": {
+            "catalog": "Aún no hay plugins publicados.",
+            "offline": "No se pudo cargar la lista. Los instalados siguen funcionando.",
+            "installed": "Nada instalado en este equipo.",
+            "updates": "Todo está al día.",
+            "noMatch": "Ningún plugin coincide con \"{query}\"."
+        },
+        "card": {
+            "install": "Instalar",
+            "update": "Actualizar a {version}",
+            "open": "Abrir",
+            "installing": "Instalando {percent}%",
+            "preparing": "Instalando",
+            "updating": "Actualizando",
+            "updatingPercent": "Actualizando {percent}%",
+            "platform": "No para este equipo",
+            "appVersion": "Requiere app {version}",
+            "by": "De {publisher}",
+            "more": "Más de {name}",
+            "details": "Detalles",
+            "icon": "Icono de {name}",
+            "picture": "{name}, en foto"
+        },
+        "menu": {
+            "busy": "Espera a que acabe la instalación",
+            "autoOn": "Actualizar solo",
+            "autoOff": "No actualizar solo",
+            "turnOn": "Activar",
+            "turnOff": "Desactivar",
+            "uninstallFailed": "No se pudo desinstalar."
+        },
+        "check": {
+            "action": "Buscar actualizaciones",
+            "running": "Buscando...",
+            "none": "Todo está al día",
+            "found": "{count, plural, one {# actualización} other {# actualizaciones}}",
+            "failed": "No se pudo leer la lista de plugins."
+        },
+        "status": {
+            "connected": "Conectado",
+            "sleeping": "Desconectado",
+            "busy": "En uso por otra app",
+            "error": "No funciona",
+            "starting": "Iniciando",
+            "running": "En marcha",
+            "restarting": "Reiniciando",
+            "failed": "Detenido por fallos",
+            "disabled": "Desactivado",
+            "missing": "Faltan archivos, reinstálalo"
+        },
+        "permission": {
+            "usb": "Hablar con los USB que admite",
+            "audioSessions": "Cambiar el volumen de las apps del equipo",
+            "display": "Dibujar en la pantalla del dispositivo",
+            "polarisActions": "Usar acciones de llamada: silenciar, cámara, colgar",
+            "network": "Acceder a internet"
+        },
+        "install": {
+            "title": "¿Instalar {name}?",
+            "asks": "Podrá:",
+            "none": "No pide ningún permiso.",
+            "size": "Descarga: {size}",
+            "confirm": "Instalar"
+        },
+        "failure": {
+            "platform": "No tiene versión para este equipo.",
+            "appVersion": "Necesita una app más nueva. Actualiza la app primero.",
+            "download": "Falló la descarga. Inténtalo de nuevo.",
+            "integrity": "La descarga no coincidía con lo publicado y no se instaló nada.",
+            "other": "No se pudo instalar. Inténtalo de nuevo.",
+            "timeout": "Tardó demasiado y no cambió nada. Inténtalo de nuevo.",
+            "notStarted": "Instalado, pero no ha arrancado. Su estado dice por qué."
+        },
+        "detail": {
+            "version": "Versión",
+            "size": "Tamaño",
+            "published": "Publicado",
+            "publisher": "Autor",
+            "permissions": "Permisos",
+            "changelog": "Novedades",
+            "screenshot": "Captura {number} de {name}",
+            "settings": "Ajustes",
+            "noSettings": "Nada que configurar.",
+            "enabled": "Activar plugin",
+            "uninstall": "Desinstalar",
+            "uninstallTitle": "¿Desinstalar {name}?",
+            "uninstallBody": "Se borran sus archivos y ajustes de este equipo.",
+            "notFound": "Este plugin no está en el equipo ni en la lista.",
+            "installFirst": "Instálalo para configurarlo.",
+            "saveFailed": "No se guardó el cambio.",
+            "toggleFailed": "No se pudo cambiar.",
+            "view": "Editor {name}",
+            "changelogFor": "Novedades de {version}",
+            "actions": "Acciones",
+            "information": "Información",
+            "category": "Categoría",
+            "release": "Versión {version}",
+            "releaseEarlier": "Anteriores",
+            "releaseCurrent": "Instalada",
+            "releasesAll": "Ver las {count}",
+            "releasesFewer": "Ver menos",
+            "platforms": "Funciona en",
+            "devices": "Dispositivos"
+        },
+        "platform": {
+            "windows": "Windows",
+            "macos": "macOS",
+            "linux": "Linux"
+        },
+        "pages": {
+            "title": "Páginas",
+            "numbered": "Página {page}",
+            "add": "Añadir página",
+            "rename": "Renombrar",
+            "renameTitle": "Renombrar la página {page}",
+            "nameLabel": "Nombre",
+            "nameHint": "Déjalo vacío para mostrar el número de página.",
+            "nameLong": "Usa {max} caracteres o menos.",
+            "full": "Un dispositivo admite hasta {max} páginas.",
+            "first": "Ya es la primera página.",
+            "last": "Ya es la última página.",
+            "moveLeft": "Mover a la izquierda",
+            "moveRight": "Mover a la derecha",
+            "duplicate": "Duplicar",
+            "delete": "Eliminar",
+            "only": "La única página no se puede eliminar.",
+            "deleteTitle": "¿Eliminar {name}?",
+            "deleteBody": "Sus teclas se van con ella.",
+            "error": {
+                "update": "Actualiza Polaris para escritorio para cambiar las páginas.",
+                "not-found": "Esa página ya no existe.",
+                "full": "Este dispositivo ya tiene todas las páginas que admite.",
+                "last": "La única página no se puede eliminar.",
+                "name": "Ese nombre es demasiado largo.",
+                "failed": "Las páginas no cambiaron. Inténtalo de nuevo."
+            }
+        },
+        "profiles": {
+            "title": "Perfiles",
+            "pick": "Perfil",
+            "automatic": "Automático",
+            "default": "Principal",
+            "inUse": "En uso: {name}.",
+            "why": {
+                "manual": "Lo elegiste tú.",
+                "call": "Estás en una llamada de Polaris.",
+                "meeting": "{subject} está usando el micrófono.",
+                "game": "{subject} está en marcha.",
+                "app": "{subject} está en primer plano.",
+                "default": "Ahora no coincide la regla de otro perfil."
+            },
+            "editsInUse": "Los ajustes de abajo cambian {name}.",
+            "new": "Nuevo",
+            "duplicate": "Duplicar",
+            "rename": "Renombrar",
+            "delete": "Eliminar",
+            "create": "Crear",
+            "newTitle": "Nuevo perfil",
+            "duplicateTitle": "Duplicar perfil",
+            "renameTitle": "Renombrar perfil",
+            "copyOf": "{name} copia",
+            "deleteTitle": "¿Eliminar {name}?",
+            "deleteBody": "Se borran sus ajustes y reglas. Principal y los demás perfiles no cambian.",
+            "defaultFixed": "Principal no se puede renombrar ni eliminar.",
+            "defaultRules": "Principal se usa cuando no coincide la regla de otro perfil.",
+            "full": "Un plugin puede tener hasta 16 perfiles además de Principal.",
+            "failed": "No se guardó el cambio.",
+            "name": {
+                "label": "Nombre",
+                "hint": "Como Juegos, Reuniones o Directo.",
+                "long": "Usa 40 caracteres o menos.",
+                "taken": "Otro perfil ya tiene este nombre."
+            },
+            "rules": {
+                "title": "Cambiar a {name} solo cuando",
+                "order": "Si coinciden varios perfiles, gana la primera regla en este orden: llamada, reunión, juego, app delante.",
+                "call": "En llamada de Polaris",
+                "meeting": "En una reunión en otra app",
+                "meetingHint": "Otra app está usando el micrófono.",
+                "game": "Hay un juego en marcha",
+                "apps": "Una de estas apps está delante",
+                "appsHint": "Su nombre de programa, como obs64 o spotify.",
+                "appsPlaceholder": "Programa",
+                "add": "Añadir",
+                "remove": "Quitar {app}",
+                "windowsOnly": "Por ahora solo Polaris para escritorio en Windows lo sabe."
+            },
+            "transfer": {
+                "export": "Exportar",
+                "import": "Importar",
+                "imported": "Perfil importado. Sus acciones propias siguen apagadas hasta que las enciendas abajo.",
+                "not-a-profile": "Ese archivo no es un perfil de Polaris.",
+                "other-plugin": "Ese perfil es de otro dispositivo.",
+                "full": "Un plugin puede tener hasta 16 perfiles además de Principal.",
+                "too-many-actions": "Ese perfil trae más acciones propias de las que caben.",
+                "too-big": "Ese archivo es demasiado grande para un perfil.",
+                "failed": "No se pudo guardar o leer el perfil."
+            },
+            "sync": {
+                "title": "En tu cuenta",
+                "hint": "Tus perfiles son los mismos en cada ordenador donde inicies sesión. Principal se queda en cada uno.",
+                "busy": "Sincronizando...",
+                "done": "Al día a las {time}.",
+                "now": "Sincronizar",
+                "copies": "{count, plural, one {Un perfil cambió aquí y en otro ordenador, así que se guardan ambas versiones.} other {# perfiles cambiaron aquí y en otro ordenador, así que se guardan ambas versiones.}}",
+                "error": {
+                    "offline": "No se pudo contactar con Polaris. Tus perfiles están a salvo aquí y se sincronizan la próxima vez.",
+                    "app": "Esta app no pudo entregar sus perfiles. Inténtalo de nuevo o actualiza Polaris para escritorio.",
+                    "account": "Tu cuenta no respondió. Tus perfiles están a salvo aquí y se sincronizan la próxima vez."
+                }
+            }
+        },
+        "action": {
+            "none": "Nada",
+            "mic": "Silenciar",
+            "deafen": "Sin audio",
+            "camera": "Cámara",
+            "share": "Compartir pantalla",
+            "hangup": "Colgar",
+            "leave": "Colgar",
+            "missing": "Acción no encontrada",
+            "source": {
+                "device": "En el aparato",
+                "custom": "Propia",
+                "launcher": "Lanzador"
+            }
+        },
+        "update": {
+            "title": "¿Actualizar {name} a {version}?",
+            "added": "Ahora también pide:",
+            "noNew": "No pide nada nuevo.",
+            "confirm": "Actualizar"
+        },
+        "auto": {
+            "all": "Actualizar plugins solos",
+            "one": "Actualizar solo",
+            "hint": "Las que piden permisos nuevos te esperan.",
+            "failed": "Ese cambio no se guardó."
+        },
+        "notice": {
+            "consent": "La versión {version} pide permisos nuevos y espera tu OK.",
+            "review": "Revisar",
+            "failed": "La versión {version} no arrancó aquí; se volvió a la anterior."
+        },
+        "statusDetail": {
+            "otherProgram": "Otro programa está usando {device}.",
+            "noAccess": "Este equipo aún no deja a Polaris abrir {device}.",
+            "unsupported": "{device} aún no se puede leer en este sistema.",
+            "stopped": "{device} dejó de responder. Reintentando.",
+            "unplugged": "No está conectado.",
+            "noControls": "{device} está conectado, pero no se encontraron sus controles."
+        },
+        "official": {
+            "title": "Instalar {name}",
+            "intro": "{app} está en este equipo. Elige qué hacer con ella primero.",
+            "appName": "La app oficial",
+            "choices": "Qué hacer con la app oficial",
+            "choice": {
+                "stop": "Pararla y usar Polaris",
+                "uninstall": "Desinstalarla",
+                "keep": "Dejar ambas"
+            },
+            "choiceHint": {
+                "stop": "{app} se cierra y deja de iniciarse con Windows. Sigue instalada.",
+                "uninstall": "Quita {app}. Polaris guarda una copia de sus ajustes.",
+                "keep": "Se quedan las dos. Solo una puede usar las ruedas a la vez."
+            },
+            "adminNote": "Quitarla del inicio y desinstalarla puede mostrar el aviso de administrador de Windows.",
+            "permissions": "Polaris podrá",
+            "import": "Traído de la app oficial",
+            "importNone": "No hay nada que traer.",
+            "importCounts": "{mapped} funcionan ya, {kept} guardados para luego, {dropped} sin traer.",
+            "page": "Página {number}",
+            "control": {
+                "knob": "Rueda {number}",
+                "button": "Botón {number}"
+            },
+            "fate": {
+                "mapped": "Funciona ya",
+                "kept": "Para luego",
+                "dropped": "Sin traer"
+            },
+            "cancel": "Cancelar",
+            "failure": {
+                "uninstallerRefused": "Polaris no reconoce ese desinstalador, así que no se cambió nada.",
+                "nothingToUninstall": "La app oficial ya no está instalada.",
+                "stopProcess": "No se pudo cerrar la app oficial. Ciérrala y vuelve a intentarlo.",
+                "removeAutostart": "No se pudo quitar del inicio. Vuelve a intentarlo.",
+                "unsigned": "El desinstalador no lleva la firma de su fabricante, así que no se ejecutó.",
+                "declined": "Se rechazó el aviso de administrador, así que no se cambió nada.",
+                "uninstaller": "El desinstalador no terminó. Vuelve a intentarlo.",
+                "failed": "No funcionó. Vuelve a intentarlo."
+            },
+            "installed": "{app} está instalada en este equipo.",
+            "notNeeded": "El driver de Polaris está en uso: {app} no hace falta.",
+            "backup": {
+                "stop": "Polaris paró la app oficial. Puedes dejarla como estaba.",
+                "uninstall": "Polaris desinstaló la app oficial. Puedes recuperar sus ajustes.",
+                "keep": "Polaris guardó una copia de los ajustes de la app oficial."
+            },
+            "launch": "Abrir {app}",
+            "launchFailed": "No se pudo abrir {app}.",
+            "restoreAction": "Restaurar la app oficial",
+            "restore": {
+                "done": "La app oficial vuelve a estar como estaba.",
+                "settingsOnly": "Solo volvieron sus ajustes: la app no está instalada.",
+                "declined": "Se rechazó el aviso de administrador, así que no se cambió nada.",
+                "failed": "No se pudo restaurar la app oficial. Vuelve a intentarlo."
+            }
+        },
+        "hostAction": {
+            "useInPolaris": {
+                "label": "Usarlo en Polaris",
+                "detail": "{app} está usando el controlador, así que Polaris no puede leerlo.",
+                "title": "¿Cerrar {app}?",
+                "body": "Polaris cierra {app} y se queda con el {device}. Si el {device} aún tiene el driver del fabricante, Windows pide permiso una vez para poner el de Polaris.",
+                "confirm": "Cerrarlo y usar Polaris",
+                "failed": "{app} no se cerró. Ciérralo tú y vuelve a intentarlo."
+            },
+            "closeVendorApp": {
+                "label": "Cerrar {app}",
+                "detail": "{app} está abierto y cambia el volumen de las apps, deshaciendo las ruedas.",
+                "title": "¿Cerrar {app}?",
+                "body": "{app} no hace falta mientras Polaris controla el {device}, y sigue poniendo a las apps el volumen que guardó. Polaris lo cierra ahora.",
+                "confirm": "Cerrarlo",
+                "failed": "{app} no se cerró. Ciérralo tú y vuelve a intentarlo."
+            }
+        },
+        "actions": {
+            "title": "Acciones propias",
+            "hint": "Abre, ejecuta, pulsa teclas, usa Polaris o encadena pasos desde un botón. Elígelas en los botones de arriba.",
+            "new": "Nueva acción",
+            "empty": "Aún no hay acciones propias.",
+            "edit": "Editar",
+            "try": "Probar",
+            "save": "Guardar",
+            "cancel": "Cancelar",
+            "failed": "No se ha guardado. Inténtalo de nuevo.",
+            "ran": "Acción ejecutada.",
+            "runFailed": "Un paso de esa acción no ha funcionado.",
+            "summary": "{count, plural, one {# paso} other {# pasos}}",
+            "stateFirst": "siguiente: primer estado",
+            "stateSecond": "siguiente: segundo estado",
+            "unconfirmed": "pregunta la primera vez",
+            "dialog": {
+                "title": "Acción propia",
+                "hint": "Los pasos van en orden. Una acción nueva o cambiada pregunta en Polaris antes de ejecutarse."
+            },
+            "field": {
+                "name": "Nombre",
+                "kind": "Paso",
+                "path": "Archivo o carpeta",
+                "url": "Dirección web",
+                "program": "Programa",
+                "args": "Argumentos, uno por línea",
+                "command": "Comando",
+                "shell": "Ejecutar con",
+                "window": "Mostrar su ventana",
+                "text": "Texto a teclear",
+                "discordOp": "Discord",
+                "discordTo": "Ponerlo",
+                "key": "Tecla",
+                "ms": "Milisegundos",
+                "automation": "Automatización",
+                "action": "Acción"
+            },
+            "kind": {
+                "open": "Abrir archivo o carpeta",
+                "website": "Abrir una web",
+                "run": "Abrir programa",
+                "hotkey": "Pulsar un atajo",
+                "command": "Ejecutar comando",
+                "text": "Escribir texto",
+                "discord": "Discord",
+                "launcher": "Lanzador de Polaris",
+                "polaris": "Llamada Polaris",
+                "automation": "Lanzar automatización",
+                "action": "Acción de Polaris",
+                "delay": "Esperar"
+            },
+            "discord": {
+                "mute": "Silenciar",
+                "deafen": "Ensordecerme",
+                "leave": "Salir del canal de voz",
+                "to": {
+                    "toggle": "Alternar al pulsar",
+                    "on": "Activar",
+                    "off": "Desactivar"
+                }
+            },
+            "shell": {
+                "system": "Símbolo del sistema / shell",
+                "powershell": "PowerShell"
+            },
+            "modifier": {
+                "ctrl": "Ctrl",
+                "alt": "Alt",
+                "shift": "Mayús",
+                "meta": "Win / Cmd"
+            },
+            "pickFile": "Elegir archivo",
+            "pickFolder": "Elegir carpeta",
+            "pickProgram": "Elegir programa",
+            "hotkeysUnsupported": "Por ahora los atajos solo se pulsan en Windows.",
+            "addStep": "Añadir paso",
+            "removeStep": "Quitar paso",
+            "up": "Subir",
+            "down": "Bajar",
+            "twoStates": "Dos estados (cada pulsación hace el otro)",
+            "secondState": "Segundo estado",
+            "incomplete": "Completa cada paso: rutas completas, una web que empiece por http, cada ajuste marcado con * y un nombre.",
+            "remove": {
+                "title": "¿Borrar \"{name}\"?",
+                "hint": "Los botones que la ejecutan no harán nada.",
+                "confirm": "Borrar"
+            },
+            "importedOff": "Sin activar",
+            "turnOn": "Encender",
+            "disabledRun": "Esta acción llegó con un perfil importado. Enciéndela primero.",
+            "automationSearch": "Buscar automatización",
+            "automationNone": "Ninguna automatización coincide.",
+            "automationNotReady": "Sin publicar o desactivada",
+            "actionSearch": "Buscar una acción",
+            "actionNone": "Ninguna acción coincide.",
+            "actionGone": "Ya no puedes usar esta acción. Elige otra.",
+            "actionGoneHint": "No disponible",
+            "polarisFailed": "No se pudieron cargar las acciones de Polaris.",
+            "retry": "Reintentar",
+            "area": {
+                "chat": "Chat",
+                "call": "Llamadas",
+                "status": "Estado",
+                "watch": "Watch",
+                "deploy": "Deploy",
+                "places": "Places",
+                "polaris": "Polaris",
+                "tools": "Herramientas"
+            }
+        },
+        "replica": {
+            "library": "Acciones",
+            "libraryHint": "Arrástrala a una rueda o un botón, o elige un control y pulsa una.",
+            "find": "Buscar una acción",
+            "volume": "Volumen",
+            "call": "En llamada",
+            "device": "En el aparato",
+            "more": "Más acciones",
+            "noMatch": "Ninguna acción coincide.",
+            "press": "Pulsar",
+            "whenHeld": "Mantener: {value}",
+            "screen": "Pantalla",
+            "target": "La acción que elijas de la lista va aquí",
+            "swap": "Cambiar con",
+            "holds": "{name}: {value}",
+            "page": "Página {index} de {count}, como en el aparato",
+            "programs": {
+                "title": "Programas de esta rueda",
+                "hintKnob": "Solo se mueven con esta rueda los programas de la lista.",
+                "hintCategory": "Los programas que cuentan aquí se detectan solos. Añade uno o exclúyelo.",
+                "search": "Buscar programas",
+                "loading": "Buscando programas",
+                "list": "{count} en la lista",
+                "excluded": "Excluido",
+                "playing": "Sonando",
+                "running": "Abierto",
+                "added": "Añadido",
+                "saved": "Guardado",
+                "automatic": "Automático",
+                "add": "Añadir",
+                "addNamed": "Añadir {name}",
+                "restore": "Restaurar",
+                "restoreNamed": "Restaurar {name}",
+                "remove": "Quitar",
+                "removeNamed": "Quitar {name}",
+                "exclude": "Excluir",
+                "excludeNamed": "Excluir {name}",
+                "noMatch": "Ningún programa coincide.",
+                "empty": "Aún no hay programas. Abre uno y aparecerá aquí.",
+                "unknown": "La app aún no informa de los programas abiertos. Añade uno por nombre.",
+                "full": "La lista está llena. Quita un programa antes.",
+                "typed": "Añadir por nombre",
+                "sources": "Solo se listan los programas abiertos y los guardados."
+            }
+        },
+        "look": {
+            "choose": "Elegir imagen",
+            "replace": "Cambiar",
+            "remove": "Quitar imagen",
+            "defaultColor": "Por defecto",
+            "useDefault": "Usar el color por defecto",
+            "unreadable": "No se pudo leer esa imagen",
+            "preview": "Vista previa de la pantalla",
+            "icons": "Iconos",
+            "findIcon": "Buscar un icono",
+            "noIcon": "Sin coincidencias",
+            "iconColor": "Color icono",
+            "iconFor": "Icono de {name}",
+            "category": {
+                "audio": "Audio",
+                "calls": "Llamadas",
+                "media": "Medios",
+                "apps": "Apps",
+                "system": "Sistema"
+            }
+        },
+        "transfer": {
+            "title": "Copia de ajustes",
+            "hint": "Lleva estos ajustes a otro ordenador. Las contraseñas y los tokens se quedan en este ordenador.",
+            "export": "Exportar",
+            "import": "Importar",
+            "fromSource": "Desde {source}",
+            "fromFile": "De un archivo",
+            "undo": "Deshacer",
+            "undone": "Los ajustes vuelven a estar como antes.",
+            "applied": "Ajustes importados.",
+            "exported": "Ajustes guardados en un archivo.",
+            "droppedImages": "Guardado sin {count, plural, one {# imagen} other {# imágenes}}: el archivo habría sido demasiado grande.",
+            "previewTitle": "Importar ajustes",
+            "previewSourceTitle": "Importar de {source}",
+            "previewIntro": "Cambian estos ajustes:",
+            "noChanges": "No cambia nada: son los ajustes en uso.",
+            "change": "{before} -> {after}",
+            "onPage": "Página {page}: {label}",
+            "pagesAdded": "{count, plural, one {Se añadirá # página} other {Se añadirán # páginas}}.",
+            "pagesRenamed": "{count, plural, one {Se renombrará # página} other {Se renombrarán # páginas}}.",
+            "unfit": "{count, plural, one {# valor del archivo no encaja} other {# valores del archivo no encajan}} con esta versión y se {count, plural, one {queda} other {quedan}} como {count, plural, one {está} other {están}}.",
+            "pagesKept": "Polaris guarda {kept, plural, one {la primera página} other {las # primeras páginas}}. El archivo tenía {count}.",
+            "notCarried": "No se trae",
+            "droppedControl": "Página {page}, {control}: {what}",
+            "discordHint": "Los botones de Discord pulsan Ctrl+Mayús+F13 (silenciar) y Ctrl+Mayús+F14 (ensordecer). En los ajustes de Discord, añade un atajo de teclado para silenciar y otro para ensordecer, y graba cada uno pulsando su botón. Solo en Windows.",
+            "apply": "Importar",
+            "cancel": "Cancelar",
+            "nothing": "Nada",
+            "empty": "Vacío",
+            "image": "Una imagen",
+            "noImage": "Sin imagen",
+            "on": "Sí",
+            "off": "No",
+            "error": {
+                "notSettings": "Ese archivo no tiene ajustes que Polaris pueda leer.",
+                "otherDevice": "Esos ajustes son de otro dispositivo.",
+                "tooBig": "Ese archivo es demasiado grande para ser un archivo de ajustes.",
+                "updateDesktop": "Actualiza Polaris para escritorio para leer este archivo.",
+                "sourceGone": "Los ajustes de {source} ya no están en este ordenador.",
+                "failed": "No se ha podido leer el archivo. Inténtalo de nuevo."
+            },
+            "sourcePath": "Para traer los ajustes de {source}, importa su archivo: {path}"
+        },
+        "discord": {
+            "title": "Discord",
+            "modeDirect": "Conectado como {user}: los botones van directos a Discord",
+            "modeAuthorizing": "Aprueba Polaris en la ventana que abrió Discord",
+            "modeKeys": "Sin conectar: silenciar y ensordecer pulsan atajos",
+            "application": "Aplicación {id}",
+            "disconnect": "Desconectar",
+            "why": "Discord solo deja controlar la voz a tu propia aplicación, así que creas una vez. Lleva un minuto.",
+            "step1": "Abre el portal de desarrolladores y elige New Application:",
+            "portal": "Portal de Discord",
+            "step2": "Llámala, por ejemplo",
+            "step3": "En OAuth2, en Redirects, añade esta dirección y guarda:",
+            "step4": "En esa página de OAuth2, copia el Client ID y el Client Secret (no la Public Key).",
+            "step5": "Pégalos abajo, pulsa Conectar y elige Authorize en Discord.",
+            "copy": "Copiar",
+            "clientId": "Client ID",
+            "secret": "Client secret",
+            "idInvalid": "Un client ID tiene de 17 a 20 dígitos.",
+            "secretInvalid": "Eso no parece un client secret.",
+            "secretStays": "El secreto se queda en este equipo, cifrado por tu sistema. Nunca se envía a Polaris.",
+            "connect": "Conectar",
+            "connecting": "Conectando...",
+            "reason": {
+                "not-running": "Discord no está abierto en este equipo. Ábrelo y vuelve a probar.",
+                "declined": "Discord no se autorizó. Pulsa Conectar y elige Authorize.",
+                "bad-secret": "Discord rechazó el client secret. Cópialo otra vez de OAuth2.",
+                "bad-client": "Discord no conoce ese client ID. Cópialo otra vez de OAuth2.",
+                "no-access": "Discord rechazó la aplicación. Usa una creada por ti.",
+                "offline": "No se pudo llegar a Discord para entrar. Revisa la conexión.",
+                "unsafe-storage": "Este equipo no tiene un lugar seguro para el secreto.",
+                "failed": "Discord no se conectó. Vuelve a probar."
+            }
+        },
+        "section": {
+            "general": "General",
+            "profiles": "Perfiles",
+            "actions": "Acciones propias",
+            "transfer": "Importar y exportar",
+            "official": "Software oficial",
+            "officialNone": "El software oficial de este dispositivo no está en este equipo.",
+            "missing": "Este plugin no tiene esta sección."
+        },
+        "picker": {
+            "search": "Buscar una acción",
+            "empty": "Ninguna acción coincide.",
+            "category": {
+                "calls": "Llamadas",
+                "device": "En el dispositivo",
+                "discord": "Discord",
+                "media": "Medios",
+                "stream": "Directo",
+                "custom": "Tus acciones",
+                "pages": "Apps de Polaris",
+                "system": "Sistema",
+                "missing": "Ausente"
+            }
         }
     }
 }

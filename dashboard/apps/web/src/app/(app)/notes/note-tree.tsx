@@ -3,7 +3,7 @@
 /**
  * The left pane: every shelf, its folders, and the notes on it.
  *
- * Three kinds of row and one behaviour, which is the point - a shelf, a folder
+ * Three kinds of row and one behavior, which is the point - a shelf, a folder
  * and a note all rename in place, all right-click to the same shaped menu, and
  * all take a drop. Somebody who has used a file manager already knows how to use
  * this, and somebody who has used Notion finds the note-inside-a-note they
@@ -41,8 +41,10 @@ import {
     shortcutPressed
 } from "@polaris/ui";
 import {
+    AlertCircle,
     Archive,
     ChevronRight,
+    Clock,
     CornerDownRight,
     Download,
     FilePlus2,
@@ -58,8 +60,13 @@ import {
     Search,
     Share2,
     Trash2,
-    Users
+    Users,
+    LayoutTemplate
 } from "lucide-react";
+import { TemplatePickerDialog } from "./note-templates";
+import type { TreeNote } from "./offline-tree";
+import { NOTE_CREATE, NOTE_DELETE, NOTE_MOVE, NOTE_UPDATE, writeNote } from "./offline-writes";
+import type { NoteTemplateSummary } from "@/lib/notes/template-service";
 
 /** One shelf, as the page read it. */
 export interface ShelfData {
@@ -74,6 +81,20 @@ export interface ShelfData {
     } | null;
     readonly folders: readonly FolderSummary[];
     readonly notes: readonly NoteSummary[];
+    /** What a new note on this shelf can start from. */
+    readonly templates?: readonly NoteTemplateSummary[];
+}
+
+/** Where a new note goes. */
+interface NewNotePlace {
+    readonly spaceId: string | null;
+    readonly folderId: string | null;
+    readonly parentId?: string | null;
+}
+
+/** The templates of the shelf a new note is going onto. */
+function templatesOf(shelves: readonly ShelfData[], spaceId: string | null): readonly NoteTemplateSummary[] {
+    return shelves.find((shelf) => (shelf.space?.id ?? null) === spaceId)?.templates ?? [];
 }
 
 /** What is being dragged, as the drop targets need to know it. */
@@ -142,9 +163,34 @@ function rowKeys(
 
 const shelfKey = (shelf: ShelfData) => shelf.space?.id ?? OWN;
 
+/**
+ * Open a note, or the notes screen with none (`noteId` null). One that is only
+ * on this device (`onDevice`: made here and not sent, or a write just kept) is
+ * opened in place: asking the server for a page about it would find nothing, or
+ * nobody at all, and the screen already has what it needs to draw it.
+ */
+export function showNote(router: { push(href: string): void }, noteId: string | null, onDevice: boolean): void {
+    const href = noteId ? `/notes?note=${noteId}` : "/notes";
+    if (onDevice) window.history.pushState(null, "", href);
+    else router.push(href);
+}
+
+/** A note write answered with an error, for a caller that shows one. Kept
+ *  offline answers no error, and the screen draws it from the device. */
+async function placeNote(
+    kind: typeof NOTE_MOVE | typeof NOTE_UPDATE | typeof NOTE_DELETE,
+    payload: Record<string, unknown>
+): Promise<{ error?: string; queued?: true }> {
+    let failed = "";
+    const result = await writeNote(kind, payload, (message) => {
+        failed = message;
+    });
+    return result ?? { error: failed };
+}
+
 /** Whether a role may change what is on a shelf. The private one is always
  *  yours; a space's guests read and no more. */
-function canWrite(shelf: ShelfData): boolean {
+export function canWrite(shelf: ShelfData): boolean {
     return (
         !shelf.space ||
         shelf.space.role === "owner" ||
@@ -163,6 +209,7 @@ export function NoteTree({
     onNewNotebook,
     onPeople,
     onImport,
+    onTemplates,
     onMoveNote,
     onShareNote
 }: {
@@ -170,6 +217,7 @@ export function NoteTree({
     activeNoteId: string | null;
     onNewNotebook: () => void;
     onPeople: (spaceId: string) => void;
+    onTemplates: (spaceId: string | null) => void;
     onImport: (shelf: { spaceId: string | null; folderId: string | null }) => void;
     onMoveNote: (noteId: string) => void;
     onShareNote: (noteId: string) => void;
@@ -212,25 +260,39 @@ export function NoteTree({
         });
     };
 
-    const act = async (run: () => Promise<{ error?: string }>) => {
+    const act = async (run: () => Promise<{ error?: string; queued?: true }>) => {
         const result = await runAction(run, setError);
-        if (!result?.error) router.refresh();
+        if (result?.error) setError(result.error);
+        // Kept on this device: drawn from there, nothing new to fetch.
+        else if (result && !result.queued) router.refresh();
         return result;
     };
 
-    const open = (id: string) => router.push(`/notes?note=${id}`);
+    const unsent = useMemo(
+        () => new Set(shelves.flatMap((shelf) => shelf.notes.filter((note) => (note as TreeNote).unsent).map((note) => note.id))),
+        [shelves]
+    );
+    const open = (id: string) => showNote(router, id, unsent.has(id));
 
-    const create = async (where: {
-        spaceId: string | null;
-        folderId: string | null;
-        parentId?: string | null;
-    }) => {
-        const result = await runAction(
-            () => actions.createNoteAction({ title: t("tree.untitled"), body: "", ...where }),
+    const [picking, setPicking] = useState<NewNotePlace | null>(null);
+
+    const write = async (where: NewNotePlace, templateId: string | null) => {
+        const result = await writeNote(
+            NOTE_CREATE,
+            { title: t("tree.untitled"), body: "", ...where, ...(templateId ? { templateId } : {}) },
             setError
         );
-        if (result?.id) open(result.id);
-        else router.refresh();
+        setPicking(null);
+        if (result?.error) setError(result.error);
+        if (result?.id) showNote(router, result.id, Boolean(result.queued));
+        else if (!result?.queued) router.refresh();
+    };
+
+    /** A shelf with templates asks which to start from; one without writes a
+     *  blank note at once. */
+    const create = async (where: NewNotePlace) => {
+        if (templatesOf(shelves, where.spaceId).length > 0) setPicking(where);
+        else await write(where, null);
     };
 
     const addFolder = async (where: { spaceId: string | null; parentId: string | null }) => {
@@ -253,14 +315,17 @@ export function NoteTree({
         if (!moving) return;
         if (moving.kind === "note") {
             await act(() =>
-                actions.moveNoteAction({
-                    noteId: moving.id,
-                    // Out to the top of wherever it landed: a note dropped into a
-                    // folder is filed there, not nested under whatever was.
-                    parentId: null,
-                    spaceId: target.spaceId,
-                    folderId: target.folderId
-                })
+                placeNote(
+                    NOTE_MOVE,
+                    {
+                        noteId: moving.id,
+                        // Out to the top of wherever it landed: a note dropped into a
+                        // folder is filed there, not nested under whatever was.
+                        parentId: null,
+                        spaceId: target.spaceId,
+                        folderId: target.folderId
+                    }
+                )
             );
             return;
         }
@@ -278,6 +343,15 @@ export function NoteTree({
         () => shelves.flatMap((shelf) => shelf.notes.map((note) => ({ ...note, shelf }))),
         [shelves]
     );
+    const picker = picking && (
+        <TemplatePickerDialog
+            open
+            onOpenChange={(next) => !next && setPicking(null)}
+            templates={templatesOf(shelves, picking.spaceId)}
+            onPick={(templateId) => write(picking, templateId)}
+        />
+    );
+
     if (term) {
         // Ranked rather than filtered: somebody looking for a note is typing a
         // title from memory, so the title counts for more than the excerpt, and
@@ -285,6 +359,7 @@ export function NoteTree({
         const hits = searchItems(everything, term, NOTE_FIELDS);
         return (
             <aside className="flex w-full flex-col gap-2 md:w-72 md:shrink-0">
+                {picker}
                 <TreeSearch
                     query={query}
                     onQuery={setQuery}
@@ -300,7 +375,7 @@ export function NoteTree({
                                     type="button"
                                     onClick={() => open(hit.id)}
                                     className={cn(
-                                        "flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted",
+                                        "flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-1.5 text-start transition-colors hover:bg-muted",
                                         activeNoteId === hit.id && "bg-muted"
                                     )}
                                 >
@@ -325,6 +400,7 @@ export function NoteTree({
 
     return (
         <aside className="flex w-full flex-col gap-3 md:w-72 md:shrink-0">
+            {picker}
             <TreeSearch
                 query={query}
                 onQuery={setQuery}
@@ -377,6 +453,7 @@ export function NoteTree({
                                     })
                                 }
                                 onPeople={() => shelf.space && onPeople(shelf.space.id)}
+                                onTemplates={() => onTemplates(shelf.space?.id ?? null)}
                                 onImport={() =>
                                     onImport({ spaceId: shelf.space?.id ?? null, folderId: null })
                                 }
@@ -422,7 +499,7 @@ export function NoteTree({
                                         setRenaming(null);
                                         if (title)
                                             void act(() =>
-                                                actions.updateNoteAction({ noteId, title })
+                                                placeNote(NOTE_UPDATE, { noteId, title })
                                             );
                                     }}
                                     onCreateNote={create}
@@ -515,13 +592,13 @@ function TreeSearch({
     return (
         <div className="flex items-center gap-2">
             <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
                     value={query}
                     onChange={(event) => onQuery(event.target.value)}
                     placeholder={t("tree.find")}
                     aria-label={t("tree.find")}
-                    className="h-8 w-full rounded-md border border-border bg-field pl-7 pr-2 text-xs hover:border-border-strong focus:border-border-strong"
+                    className="h-8 w-full rounded-md border border-border bg-field ps-7 pe-2 text-xs hover:border-border-strong focus:border-border-strong"
                 />
             </div>
             <button
@@ -598,6 +675,7 @@ function ShelfRow({
     onNewNote,
     onNewFolder,
     onPeople,
+    onTemplates,
     onImport,
     onExport,
     onDelete,
@@ -615,6 +693,7 @@ function ShelfRow({
     onNewNote: () => void;
     onNewFolder: () => void;
     onPeople: () => void;
+    onTemplates: () => void;
     onImport: () => void;
     onExport: () => void;
     onDelete: () => void;
@@ -685,7 +764,7 @@ function ShelfRow({
                             aria-label={t("tree.newNoteIn", { name })}
                             title={t("tree.newNote")}
                             onClick={onNewNote}
-                            className="ml-auto rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                            className="ms-auto rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
                         >
                             <Plus className="size-3.5" />
                         </button>
@@ -706,6 +785,10 @@ function ShelfRow({
                         <ContextMenuItem onSelect={onImport}>
                             <Import className="size-3.5" />
                             {t("tree.import")}
+                        </ContextMenuItem>
+                        <ContextMenuItem onSelect={onTemplates}>
+                            <LayoutTemplate className="size-3.5" />
+                            {t("tree.templates")}
                         </ContextMenuItem>
                     </>
                 )}
@@ -792,7 +875,7 @@ function Branch({
     onImport: (shelf: { spaceId: string | null; folderId: string | null }) => void;
     onMoveNote: (noteId: string) => void;
     onShareNote: (noteId: string) => void;
-    onAct: (run: () => Promise<{ error?: string }>) => Promise<{ error?: string } | null>;
+    onAct: (run: () => Promise<{ error?: string; queued?: true }>) => Promise<{ error?: string } | null>;
     onRemove: (target: {
         kind: "folder" | "space";
         id: string;
@@ -862,7 +945,7 @@ function Branch({
                                         onDrop({ spaceId, folderId: folder.id });
                                     }}
                                     className={cn(
-                                        "group flex items-center gap-1 rounded-md pr-1 transition-colors hover:bg-muted",
+                                        "group flex items-center gap-1 rounded-md pe-1 transition-colors hover:bg-muted",
                                         over === key && "bg-primary/10 ring-1 ring-primary/40"
                                     )}
                                     style={{ paddingLeft: `${depth * 0.75}rem` }}
@@ -908,7 +991,7 @@ function Branch({
                                             onClick={() =>
                                                 onCreateNote({ spaceId, folderId: folder.id })
                                             }
-                                            className="ml-auto rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                                            className="ms-auto rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
                                         >
                                             <Plus className="size-3.5" />
                                         </button>
@@ -1026,6 +1109,21 @@ function Branch({
     );
 }
 
+/** Whether a note row has a write still on this device: a clock while it waits
+ *  for Polaris, an alert when Polaris did not take it. */
+function OfflineMark({ state }: { state: TreeNote["offline"] }) {
+    const t = useTranslations("notes");
+    if (!state) return null;
+    const label = state === "failed" ? t("tree.notSent") : t("tree.waiting");
+    const Icon = state === "failed" ? AlertCircle : Clock;
+    return (
+        <span title={label} className={cn("ms-auto shrink-0", state === "failed" ? "text-danger" : "text-muted-foreground")}>
+            <Icon className="size-3" aria-hidden />
+            <span className="sr-only">{label}</span>
+        </span>
+    );
+}
+
 /** A note and everything nested under it. */
 function NoteBranch({
     shelf,
@@ -1062,7 +1160,7 @@ function NoteBranch({
     }) => void;
     onMoveNote: (noteId: string) => void;
     onShareNote: (noteId: string) => void;
-    onAct: (run: () => Promise<{ error?: string }>) => Promise<{ error?: string } | null>;
+    onAct: (run: () => Promise<{ error?: string; queued?: true }>) => Promise<{ error?: string } | null>;
     onDragStart: (dragged: Dragged) => void;
     onDragEnd: () => void;
 }) {
@@ -1083,14 +1181,14 @@ function NoteBranch({
                             rowKeys(event, {
                                 onRename: writable ? () => onStartRename(key) : undefined,
                                 onDelete: writable
-                                    ? () => void onAct(() => actions.deleteNoteAction(note.id))
+                                    ? () => void onAct(() => placeNote(NOTE_DELETE, { noteId: note.id }))
                                     : undefined
                             })
                         }
                         onDragStart={() => onDragStart({ kind: "note", id: note.id, spaceId })}
                         onDragEnd={onDragEnd}
                         className={cn(
-                            "group flex items-center gap-0.5 rounded-md pr-1 transition-colors hover:bg-muted",
+                            "group flex items-center gap-0.5 rounded-md pe-1 transition-colors hover:bg-muted",
                             activeNoteId === note.id && "bg-muted"
                         )}
                         style={{ paddingLeft: `${depth * 0.75}rem` }}
@@ -1129,7 +1227,7 @@ function NoteBranch({
                             <button
                                 type="button"
                                 onClick={() => onOpen(note.id)}
-                                className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 pr-1 text-left"
+                                className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 pe-1 text-start"
                             >
                                 <span className="flex min-w-0 items-center gap-1.5">
                                     {note.pinned && (
@@ -1141,6 +1239,7 @@ function NoteBranch({
                                     >
                                         {note.title}
                                     </span>
+                                    <OfflineMark state={(note as TreeNote).offline} />
                                 </span>
                                 {note.excerpt && (
                                     <span
@@ -1177,7 +1276,7 @@ function NoteBranch({
                         <ContextMenuItem
                             onSelect={() =>
                                 void onAct(() =>
-                                    actions.updateNoteAction({
+                                    placeNote(NOTE_UPDATE, {
                                         noteId: note.id,
                                         pinned: !note.pinned
                                     })
@@ -1195,11 +1294,21 @@ function NoteBranch({
                             <FolderPlus className="size-3.5" />
                             {t("tree.moveTo")}
                         </ContextMenuItem>
-                        <ContextMenuItem onSelect={() => onShareNote(note.id)}>
+                        {/* Made here and not on Polaris yet: a link or an export of it
+                            is Polaris's to make, so they wait for it, and say so. */}
+                        <ContextMenuItem
+                            disabled={(note as TreeNote).unsent}
+                            title={(note as TreeNote).unsent ? t("view.needsPolaris") : undefined}
+                            onSelect={() => onShareNote(note.id)}
+                        >
                             <Share2 className="size-3.5" />
                             {t("tree.shareLink")}
                         </ContextMenuItem>
-                        <ContextMenuItem onSelect={() => download("note", note.id)}>
+                        <ContextMenuItem
+                            disabled={(note as TreeNote).unsent}
+                            title={(note as TreeNote).unsent ? t("view.needsPolaris") : undefined}
+                            onSelect={() => download("note", note.id)}
+                        >
                             <Download className="size-3.5" />
                             {t("tree.export")}
                         </ContextMenuItem>
@@ -1207,7 +1316,7 @@ function NoteBranch({
                         <ContextMenuItem
                             onSelect={() =>
                                 void onAct(() =>
-                                    actions.updateNoteAction({ noteId: note.id, archived: true })
+                                    placeNote(NOTE_UPDATE, { noteId: note.id, archived: true })
                                 )
                             }
                         >
@@ -1216,7 +1325,9 @@ function NoteBranch({
                         </ContextMenuItem>
                         <ContextMenuItem
                             variant="danger"
-                            onSelect={() => void onAct(() => actions.deleteNoteAction(note.id))}
+                            onSelect={() =>
+                                void onAct(() => placeNote(NOTE_DELETE, { noteId: note.id }))
+                            }
                         >
                             <Trash2 className="size-3.5" />
                             {t("tree.delete")}

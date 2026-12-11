@@ -13,8 +13,8 @@
 
 import Link from "next/link";
 import { Button, Switch } from "@polaris/ui";
-import { PageHeader, Section } from "./page-parts";
-import { ChipList, validAddress } from "./chip-list";
+import { PageHeader, Section } from "@/components/rules/page-parts";
+import { ChipList, validAddress } from "@/components/rules/chip-list";
 import type { WafPrincipalGrant } from "@polaris/core";
 import type { WafLoginBelowView } from "@/lib/waf-service";
 import { Ban, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -66,7 +66,7 @@ export function AddressRulesPage({
             <PageHeader title={t("access.addressesTitle")} onBack={onBack} />
 
             <Section title={t("addresses.title")} hint={t("addresses.hint")}>
-                <div className="grid gap-5 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                     <div className="flex flex-col gap-2">
                         <div className="flex items-center gap-2 text-sm font-medium">
                             <ShieldCheck
@@ -237,7 +237,7 @@ export function LoginRulePage({
                                         {service.name}
                                     </span>
                                 )}
-                                <span className="shrink-0 text-xs text-muted-foreground">
+                                <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t(`login.via.${service.via}`)}>
                                     {t(`login.via.${service.via}`)}
                                 </span>
                             </li>

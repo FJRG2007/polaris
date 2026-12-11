@@ -21,7 +21,9 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         agentRepo: {
             findFirst: async () => ({ id: REPO, repoFullName: "bytehide/Backend" })
-        }
+        },
+        // No environments: the start resolves none, as for every account before them.
+        agentEnvironment: { findMany: async () => [] }
     }
 }));
 vi.mock("@/lib/i18n/request", () => ({
@@ -50,6 +52,7 @@ vi.mock("@/lib/agents/agent-readiness", () => ({
     agentOptionsFor: async () => []
 }));
 vi.mock("@/lib/agents/session-service", () => ({
+    SessionRefusal: class SessionRefusal extends Error {},
     createSession: async (input: unknown) => {
         created.push(input);
         throw new Error("stop here");
@@ -60,7 +63,7 @@ vi.mock("@/lib/tasks/access", () => ({}));
 vi.mock("@/lib/tasks/task-detail-service", () => ({}));
 vi.mock("@/lib/notifications/notice-words", () => ({}));
 
-const { startSessionAction } = await import("@/app/(app)/apps/agents/sessions/actions");
+const { startSessionAction } = await import("@/components/agents/sessions/actions");
 
 beforeEach(() => {
     gap = null;

@@ -63,7 +63,7 @@ export function isHold(downAt: number, upAt: number): boolean {
 }
 
 /** What sliding a held press means: left throws the recording away, up keeps it
- *  going without the finger. Left wins when both are past, since cancelling is
+ *  going without the finger. Left wins when both are past, since canceling is
  *  the one that has to be possible in a hurry. */
 export function slideOutcome(dx: number, dy: number): "cancel" | "lock" | null {
     if (dx <= -SLIDE_CANCEL_PX) return "cancel";

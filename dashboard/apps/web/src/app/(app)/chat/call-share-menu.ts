@@ -1,5 +1,5 @@
 /**
- * The menu the share button opens while a screen is going out: stop, change
+ * The menu beside the share button while a screen is going out: stop, change
  * what is shared, how much picture, and whether its sound goes with it.
  *
  * Kept apart from the hook so the parts that decide something - what a press
@@ -8,15 +8,16 @@
  */
 
 /** What pressing the share button does right now. */
-export type SharePress = "start" | "menu" | "none";
+export type SharePress = "start" | "stop" | "none";
 
 /**
- * Not sharing, it opens the picker as it always has; sharing, it opens the
- * menu. A browser that cannot share at all - every phone - has nothing to
- * start, though a share already running still gets its menu.
+ * Not sharing, it opens the picker; sharing, it stops - the button does what
+ * its icon says, and the rest of the stream's options are behind the arrow
+ * beside it. A browser that cannot share at all - every phone - has nothing to
+ * start, though a share already running can always be stopped.
  */
 export function sharePress(state: { sharing: boolean; canShare: boolean }): SharePress {
-    if (state.sharing) return "menu";
+    if (state.sharing) return "stop";
     return state.canShare ? "start" : "none";
 }
 
@@ -64,7 +65,7 @@ export type ScreenSwap =
     | { readonly kind: "swapped"; readonly tracks: ScreenTracks }
     | { readonly kind: "failed"; readonly error: unknown };
 
-/** Whether the picker was closed rather than failed: cancelled, or refused. */
+/** Whether the picker was closed rather than failed: canceled, or refused. */
 export function pickerDeclined(error: unknown): boolean {
     const name = (error as Error | undefined)?.name;
     return name === "NotAllowedError" || name === "SecurityError" || name === "AbortError";
@@ -108,7 +109,7 @@ export async function swapScreen(deps: {
     if (!(await deps.publishVideo(video))) {
         video.stop();
         audio?.stop();
-        return { kind: "failed", error: new Error("The new picture could not be sent.") };
+        return { kind: "failed", error: new Error("The new video could not be sent.") };
     }
     if (audio || deps.current.audio) await deps.publishAudio(audio);
     if (deps.current.video !== video) deps.current.video.stop();

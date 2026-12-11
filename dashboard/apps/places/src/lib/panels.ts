@@ -29,14 +29,41 @@ import {
     panelDirectDeviceIds,
     panelRoomIds,
     storedCards,
+    storedStyle,
     type PanelCard,
+    type PanelStyle,
     type PanelView
 } from "./panel-layout";
 
-const FIELDS = { id: true, placeId: true, name: true, cards: true } as const;
+const FIELDS = {
+    id: true,
+    placeId: true,
+    name: true,
+    cards: true,
+    style: true,
+    openedAt: true
+} as const;
 
-function toView(row: { id: string; placeId: string; name: string; cards: unknown }): PanelView {
-    return { id: row.id, placeId: row.placeId, name: row.name, cards: storedCards(row.cards) };
+/** How often opening a wall writes down that it was opened: a tablet that
+ *  reloads all day costs one write in this time, not one per load. */
+export const OPENED_EVERY_MS = 10 * 60_000;
+
+function toView(row: {
+    id: string;
+    placeId: string;
+    name: string;
+    cards: unknown;
+    style?: unknown;
+    openedAt?: Date | null;
+}): PanelView {
+    return {
+        id: row.id,
+        placeId: row.placeId,
+        name: row.name,
+        cards: storedCards(row.cards),
+        style: storedStyle(row.style),
+        openedAt: row.openedAt ? row.openedAt.toISOString() : null
+    };
 }
 
 /** Every panel of a place, by name. */
@@ -76,6 +103,54 @@ export async function createPanel(
         select: FIELDS
     });
     return toView(row);
+}
+
+/**
+ * A copy of a panel at its own place: the same cards in the same boxes and the
+ * same look, under a new name. Shares and links are not copied - a copy is
+ * nobody's key until it is handed out.
+ */
+export async function duplicatePanel(
+    installedAppId: string,
+    id: string,
+    name: string
+): Promise<PanelView> {
+    const source = await requirePanel(installedAppId, id);
+    const count = await prisma.placePanel.count({
+        where: { installedAppId, placeId: source.placeId }
+    });
+    if (count >= PANELS_PER_PLACE) throw new HomeError("A place holds up to 20 panels");
+    const row = await prisma.placePanel.create({
+        data: {
+            installedAppId,
+            placeId: source.placeId,
+            name,
+            cards: source.cards.map((card) => ({ ...card })),
+            style: { ...source.style }
+        },
+        select: FIELDS
+    });
+    return toView(row);
+}
+
+/**
+ * Write down that a wall opened the panel now, unless that was already written
+ * in the last ten minutes. One conditional update: nothing is read first, and
+ * a reload loop on a tablet writes once per window.
+ */
+export async function markPanelOpened(
+    installedAppId: string,
+    id: string,
+    now = new Date()
+): Promise<void> {
+    await prisma.placePanel.updateMany({
+        where: {
+            id,
+            installedAppId,
+            OR: [{ openedAt: null }, { openedAt: { lt: new Date(now.getTime() - OPENED_EVERY_MS) } }]
+        },
+        data: { openedAt: now }
+    });
 }
 
 export async function renamePanel(
@@ -150,6 +225,21 @@ export async function savePanelCards(
     return toView(row);
 }
 
+/** How a panel is drawn, saved whole. */
+export async function savePanelStyle(
+    installedAppId: string,
+    id: string,
+    style: PanelStyle
+): Promise<PanelView> {
+    await requirePanel(installedAppId, id);
+    const row = await prisma.placePanel.update({
+        where: { id },
+        data: { style: { ...style } },
+        select: FIELDS
+    });
+    return toView(row);
+}
+
 export async function deletePanel(installedAppId: string, id: string): Promise<void> {
     const { count } = await prisma.placePanel.deleteMany({ where: { id, installedAppId } });
     if (count === 0) throw new HomeError("That panel is not here");
@@ -188,6 +278,15 @@ export interface PanelContents {
     readonly cameras: readonly CameraView[];
     /** Each button's automation, still at the panel's place. */
     readonly automations: readonly PanelAutomation[];
+    /** The room, and its floor, of every device on the panel: what the list
+     *  view groups by. */
+    readonly roomLabels: readonly PanelRoomLabel[];
+}
+
+export interface PanelRoomLabel {
+    readonly id: string;
+    readonly name: string;
+    readonly floor: string | null;
 }
 
 /** What a button shows of the automation it runs. */
@@ -235,9 +334,20 @@ export async function panelContents(installedAppId: string, id: string): Promise
     ]);
     const ids = panelDeviceIds(panel.cards, byRoom);
     const all = ids.size ? await devices.listDevices(installedAppId, panel.placeId) : [];
+    const shown = all.filter((device) => ids.has(device.id));
+    const labelIds = [
+        ...new Set(shown.flatMap((device) => (device.roomId ? [device.roomId] : [])))
+    ];
+    const roomLabels: PanelRoomLabel[] = labelIds.length
+        ? await prisma.placeRoom.findMany({
+              where: { installedAppId, placeId: panel.placeId, id: { in: labelIds } },
+              select: { id: true, name: true, floor: true }
+          })
+        : [];
     return {
         panel,
-        devices: all.filter((device) => ids.has(device.id)),
+        devices: shown,
+        roomLabels,
         rooms: roomRows.map((room: { id: string; name: string }) => ({
             id: room.id,
             name: room.name,

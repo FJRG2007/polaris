@@ -18,6 +18,8 @@ import { purgeRecycleBin } from "@/lib/deploy/recycle-bin";
 import { pruneOldRestorePoints } from "@/lib/restore-points/service";
 import { withLease } from "./lease";
 import { sweepTrash } from "@/lib/mailbox/trash";
+import { sweepDriveTrash } from "@/lib/trash-service";
+import { expireGrants as expireDriveE2eeGrants } from "@/lib/drive/e2ee/service";
 import { wakeSnoozed } from "@/lib/mailbox/messages";
 import { sweepBounces } from "@/lib/mailbox/bounces";
 import { sweepExpiredSends } from "@/lib/vault/sends";
@@ -26,6 +28,7 @@ import { sweepRateLimits } from "@/lib/rate-limit-service";
 import { sweepDueSends } from "@/lib/mailbox/compose";
 import { pruneOrphanDelegateDrafts } from "@/lib/mailbox/delegate-act";
 import { pruneTelemetry } from "@/lib/telemetry/store";
+import { runPerformanceJob } from "@/lib/telemetry/performance-store";
 import { runAutoscale } from "@/lib/deploy/autoscaler";
 import { appJobs } from "@/lib/app-extensions/registry";
 import { sweepDueBackups } from "@/lib/backups/service";
@@ -33,25 +36,33 @@ import { sweepRetention } from "@/lib/retention-service";
 import { runAnnouncementClock } from "@/lib/announcements/service";
 import { compactOutages } from "@/lib/connectivity/outage-tracker";
 import { sampleConnectivity } from "@/lib/connectivity/line-sampler";
+import { runScheduledSpeedTest } from "@/lib/connectivity/speed-service";
 import { runSleepPass } from "@/lib/deploy/sleep-service";
 import { sweepOrphanUploads } from "@/lib/mailbox/uploads";
 import { sweepUploads } from "@/lib/chat/uploads";
 import { sweepUnsentPolarAttachments } from "@/lib/polar/attachments";
 import { sweepTemporaryPolarThreads } from "@/lib/polar/threads";
+import { probeDueKeys } from "@/lib/agents/key-probe";
+import { pruneBudgetAlerts, sweepKeyBudgets } from "@/lib/agents/key-budget-alerts";
 import { sweepEmptyGroups } from "@/lib/chat/chat-service";
+import { sweepViewOnce } from "@/lib/chat/view-once";
 import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
 import { probeAllDomains } from "@/lib/domain-health-probe";
 import { tickServiceCrons } from "@/lib/deploy/service-cron";
+import { tickSessionSchedules } from "@/lib/agents/session-schedules";
 import { tickDeployAutomations } from "@/lib/deploy/automations";
 import { evaluateAlarms } from "@/lib/watch/alarm-evaluator";
 import { scanServiceUpdates } from "@/lib/deploy/update-scan";
+import { tickAppUpdates } from "@/lib/app-bundles/auto-update";
 import { expireTransfers } from "@/lib/drive-transfer-service";
+import { sweepDisposableTransfers } from "@/lib/disposable-transfer-service";
 import { runMailServerPass } from "@/lib/mail-server/scheduled";
 import { runVpnPass } from "@/lib/vpn/wireguard-service";
 import { runDesiredStatePass } from "@/lib/deploy/desired-state";
 import { accountsToSync, syncAccount } from "@/lib/mailbox/sync";
 import { sweepDueScheduledMessages } from "@/lib/chat/scheduled";
 import { sweepDueReminders } from "@/lib/chat/reminders";
+import { sweepExpiredMessages } from "@/lib/chat/vanish";
 import { sweepConnectionHealth } from "@/lib/connections/health";
 import { pollSpotify } from "@/lib/presence-activity/spotify-poll";
 import { pollLastfm } from "@/lib/presence-activity/lastfm-poll";
@@ -60,8 +71,18 @@ import { pruneMoveHistory, sweepLeftCopies, sweepStorageMoves } from "@/lib/stor
 import { sweepAppStorage } from "@/lib/storage-moves/app-storage";
 import { liftExpiredSuspensions } from "@/lib/user-admin-service";
 import { sweepBadgeUnlocks } from "@/lib/badges/badge-service";
-import { sweepSilentSessions } from "@/lib/agents/session-runtime";
-import { reapLeftoverContainers } from "@/lib/agents/leftover-containers";
+import { sweepSilentSessions, sweepStalledStarts } from "@/lib/agents/session-runtime";
+import { sweepSessionQueue } from "@/lib/agents/session-queue";
+import { resumeLimitedSessions } from "@/lib/agents/account-rotation";
+import { sweepCodexTurnEnds } from "@/lib/agents/codex-turn-failures";
+import { advanceActiveRuns } from "@/lib/agents/orchestration-service";
+import { syncTaskItems } from "@/lib/agents/task-items";
+import { reapLeftoverContainers, reapPoolLeftovers } from "@/lib/agents/leftover-containers";
+import { sweepSpares } from "@/lib/agents/session-spares";
+import { pollPullFacts } from "@/lib/agents/session-pr-facts";
+import { sweepReviews } from "@/lib/agents/session-reviewer-service";
+import { readPool } from "@/lib/agents/session-placement";
+import { recheckReach } from "@/lib/agents/pool-reach";
 import { removeLeftoverVolumes } from "@/lib/deploy/leftover-volumes";
 import { sealAuditChain, verifyAuditChain } from "@/lib/audit-chain";
 import { sweepDueDeletions } from "@/lib/scheduled-deletion-service";
@@ -167,7 +188,16 @@ export interface ScheduledJob {
     /** How long a lease is held if the process running this one dies partway
      *  through. Null for the jobs where two runners are harmless. */
     readonly leaseMs: number | null;
+    /** The pass. Called with no arguments - several are services that take an
+     *  optional one of their own - and run inside its `JobContext`, which the
+     *  code that wants the signal or a step reads with `currentPass()`. */
     readonly run: () => Promise<unknown>;
+    /** How long one pass may run before it is aborted. Defaults to the lease, or
+     *  ten minutes for an unleased job, and is never more than thirty. */
+    readonly timeoutMs?: number;
+    /** Reaches into containers or other machines: runs under the shared ceiling
+     *  on such passes, so a slow fleet cannot have all of them going at once. */
+    readonly heavy?: boolean;
 }
 
 /**
@@ -190,6 +220,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // and one runner doing it is the whole point.
         leaseMs: 5 * MINUTE,
         run: () => runAnnouncementClock()
+    },
+    {
+        key: "drive-e2ee-grants",
+        // Every five minutes. A grant already stops opening the moment it runs
+        // out (`activeGrantKeys` checks the time); this pass destroys the keys
+        // it kept, so an expired grant holds nothing at rest for long.
+        everyMs: 5 * MINUTE,
+        // Unleased: one conditional update, and two runners expire the same rows.
+        leaseMs: null,
+        run: () => expireDriveE2eeGrants()
     },
     {
         key: "retention",
@@ -223,6 +263,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // Leased: two samplers would each announce the same outage.
         leaseMs: 2 * MINUTE,
         run: sampleConnectivity
+    },
+    {
+        key: "connectivity-speed",
+        // Every five minutes it only asks whether a test is due; the schedule,
+        // the budget and a busy line decide whether one actually runs.
+        everyMs: 5 * MINUTE,
+        // Leased: two runners would each spend the line on a test.
+        // Longer than the five-minute cadence, as every lease here is: a capped
+        // test ends well inside it and releases it on the way out.
+        leaseMs: 10 * MINUTE,
+        run: () => runScheduledSpeedTest()
     },
     {
         key: "lan-address-follow",
@@ -328,6 +379,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: pruneTelemetry
     },
     {
+        key: "telemetry-performance",
+        // Every ten minutes: a page that turned slow is an issue within the
+        // quarter hour, and each pass reads only the routes that reported in
+        // the last day, a bounded batch at a time.
+        everyMs: 10 * MINUTE,
+        // Longer than the gap, as every lease here is: two passes at once would
+        // fold the same hours into their day twice.
+        leaseMs: 15 * MINUTE,
+        run: () => runPerformanceJob()
+    },
+    {
         key: "drive-jobs",
         // The backstop behind the kick a button press gives a new job: one whose
         // worker died mid-batch, one queued by a process that then restarted, one
@@ -362,6 +424,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "app-storage",
+        // Measures every app's data inside its container.
+        heavy: true,
         // Takes each stopped service with a storage mode to where that mode keeps
         // it: a parked one to the NAS once it has been stopped for a while, and
         // every game server to the instance's choice when owners may not choose.
@@ -390,6 +454,8 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "backups",
+        // Archives inside containers.
+        heavy: true,
         everyMs: Number(process.env.POLARIS_BACKUP_SWEEP_MS) || 5 * MINUTE,
         // Long, because the work is: this is the one that archives worlds and
         // dumps databases. A pass bounds itself, so twice that bound leaves room
@@ -500,6 +566,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepTrash
     },
     {
+        key: "drive-trash",
+        // Every few hours, so "after a day" means about a day. Leased: two
+        // passes would each ask the storage to delete the same files.
+        everyMs: 6 * HOUR,
+        leaseMs: 7 * HOUR,
+        run: sweepDriveTrash
+    },
+    {
         key: "mail-uploads",
         // Files somebody attached in a composer they then closed. Nothing is
         // waiting on this.
@@ -533,6 +607,28 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepUnsentPolarAttachments
     },
     {
+        key: "polar-key-probe",
+        // Every ten minutes, a bounded batch of the keys due: each key is asked
+        // every few hours at most, and backs off while its provider says
+        // nothing useful (`key-probe.ts`). Leased: one runner a deployment.
+        everyMs: 10 * MINUTE,
+        leaseMs: 15 * MINUTE,
+        run: () => probeDueKeys()
+    },
+    {
+        key: "polar-key-budgets",
+        // Every five minutes: an 80% warning an hour late has lost its point.
+        // Leased, and each alert is also claimed by a unique row, so a second
+        // runner could not send one twice anyway.
+        everyMs: 5 * MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: async () => {
+            const run = await sweepKeyBudgets();
+            await pruneBudgetAlerts().catch(() => 0);
+            return run;
+        }
+    },
+    {
         key: "polar-temporary-chats",
         // A temporary chat whose tab closed without saying so: gone a day after
         // its last message. Hourly; nothing reads them in the meantime.
@@ -540,6 +636,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         leaseMs: null,
         run: async () => {
             await sweepTemporaryPolarThreads();
+        }
+    },
+    {
+        key: "chat-view-once",
+        // A view-once file nobody can open any more: everyone had their look,
+        // or it waited fourteen days. Hourly - what it reclaims is disk, and a
+        // file is refused to everyone the moment it is past its wait anyway.
+        everyMs: HOUR,
+        leaseMs: null,
+        run: async () => {
+            await sweepViewOnce();
         }
     },
     {
@@ -571,6 +678,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: tickServiceCrons
     },
     {
+        key: "session-schedules",
+        // Every minute, a cron's finest grain. Not leased, for the same reason
+        // as scheduled jobs: each firing is claimed by a compare-and-swap on the
+        // schedule's own `nextRunAt`, so two processes cannot start it twice.
+        everyMs: MINUTE,
+        leaseMs: null,
+        run: () => tickSessionSchedules()
+    },
+    {
         key: "deploy-automations",
         // Every minute, a cron's finest grain. Leased, so one process walks the
         // due rules; each firing is also claimed by a compare-and-swap on the
@@ -600,12 +716,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "activity-spotify",
-        // Every fifteen seconds, and almost every pass asks nothing: each linked
+        // Every five seconds, and almost every pass asks nothing: each linked
         // account carries its own next moment (a track's end, at most thirty
-        // seconds on, backing off to five minutes when nothing plays), and only
-        // accounts that are here with sharing on - or listening along - are
-        // asked at all. With no Spotify app connected it reads one row.
-        everyMs: 15_000,
+        // seconds on, never sooner than five, backing off to five minutes when
+        // nothing plays), and only accounts that are here with sharing on - or
+        // listening along - are asked at all. With no Spotify app connected it
+        // reads one row.
+        everyMs: 5_000,
         // Leased: two runners would ask Spotify everything twice, and put every
         // listen-along song on twice.
         leaseMs: 2 * MINUTE,
@@ -613,10 +730,10 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
     },
     {
         key: "activity-lastfm",
-        // Every fifteen seconds, and each person is asked at most once in thirty
+        // Every five seconds, and each person is asked at most once in ten
         // (longer while nothing plays). Only people here, sharing music, with no
         // Spotify link of their own. With no Last.fm key connected it reads one row.
-        everyMs: 15_000,
+        everyMs: 5_000,
         // Leased: two runners would ask Last.fm about everybody twice.
         leaseMs: 2 * MINUTE,
         run: () => pollLastfm()
@@ -640,6 +757,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: 30 * MINUTE,
         leaseMs: null,
         run: () => scanServiceUpdates()
+    },
+    {
+        key: "app-updates",
+        // Ticks every five minutes; a pass runs every six hours, sooner while
+        // the registry could not be reached (`tickAppUpdates` keeps that pace).
+        everyMs: 5 * MINUTE,
+        // Leased: a pass updates apps and announces releases, and two at once
+        // would race the same update and say the same thing twice.
+        leaseMs: 30 * MINUTE,
+        run: () => tickAppUpdates()
     },
     {
         key: "runtime-logs",
@@ -675,6 +802,18 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: sweepDueScheduledMessages
     },
     {
+        key: "chat-media-shapes",
+        // Hourly, a bounded number of pictures a pass: the size and blur of
+        // pictures sent before they were measured, filled in a little at a time
+        // - see `lib/chat/media-backfill`. Nothing waits on it.
+        everyMs: HOUR,
+        // Leased so two runners do not read the same pictures off the storage;
+        // a row is only ever written while it is still unmeasured, so a second
+        // pass is harmless either way.
+        leaseMs: 2 * HOUR,
+        run: async () => (await import("@/lib/chat/media-backfill")).backfillMediaShapes()
+    },
+    {
         key: "chat-reminders",
         // Every minute, for the same reason as the scheduled messages above: a
         // reminder is asked for at a minute, and the soonest one may be set is
@@ -684,6 +823,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // before it fires as well, which is what makes a second pass harmless.
         leaseMs: 5 * MINUTE,
         run: () => sweepDueReminders()
+    },
+    {
+        key: "chat-disappearing",
+        // Every minute: a disappearing message is already never served past its
+        // expiry, so this is what makes it gone from the disk as well. Bounded
+        // per run; what is left is the next minute's.
+        everyMs: MINUTE,
+        leaseMs: 5 * MINUTE,
+        run: async () => ({ removed: await sweepExpiredMessages() })
     },
     {
         key: "task-trackers",
@@ -696,6 +844,15 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // issue as two tasks: the link that stops that is written after the task.
         leaseMs: 10 * MINUTE,
         run: syncTrackers
+    },
+    {
+        key: "agent-queue",
+        // Sessions waiting for a slot, and orchestration tasks whose turn has
+        // come. A Stop already sweeps the moment it frees a slot; this catches a
+        // session that ended on its own, and every queue left by a restart.
+        everyMs: MINUTE,
+        leaseMs: 5 * MINUTE,
+        run: sweepAgentQueue
     },
     {
         key: "agent-sessions",
@@ -711,6 +868,26 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // the other already took.
         leaseMs: 10 * MINUTE,
         run: sweepAgentLeftovers
+    },
+    {
+        key: "agent-pull-facts",
+        // The fallback for pull requests no webhook refreshed: an instance with
+        // no public address gets none, and a missed delivery is never resent.
+        // Five minutes, the age past which a fact is read again; each pass asks
+        // GitHub about at most 25 pull requests, stalest first.
+        everyMs: Number(process.env.POLARIS_PULL_FACTS_SWEEP_MS) || 5 * MINUTE,
+        // Leased: two runners would ask GitHub about the same pull requests
+        // twice, out of the same installation's quota.
+        leaseMs: 10 * MINUTE,
+        run: () => pollPullFacts()
+    },
+    {
+        key: "agent-session-reviews",
+        // Collects reviewer passes whose container has exited, and stops one
+        // past its timeout. Leased: two runners would read the same logs.
+        everyMs: Number(process.env.POLARIS_SESSION_REVIEW_SWEEP_MS) || MINUTE,
+        leaseMs: 5 * MINUTE,
+        run: () => sweepReviews()
     },
     {
         key: "task-reminders",
@@ -816,6 +993,17 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: removeLeftoverVolumes
     },
     {
+        key: "retired-apps",
+        // Hourly, so an update takes a retired app down soon after it boots and a
+        // pass that failed (a server out of reach) tries again.
+        everyMs: 60 * MINUTE,
+        // Leased: during an update two dashboards run, and one uninstall is enough.
+        // Longer than the interval, like every lease, so a slow pass is never
+        // started a second time beside itself.
+        leaseMs: 90 * MINUTE,
+        run: async () => (await import("@/lib/apps/retired-apps")).retireRetiredApps()
+    },
+    {
         key: "removed-install-secrets",
         // Daily: it only catches rows left before an uninstall cleared them itself.
         everyMs: 24 * 60 * MINUTE,
@@ -831,7 +1019,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // update two web containers serve at once, and both were probing. The
         // probe itself survives that - it writes the result before it decides
         // whether to announce anything - but there is no reason for a deployment
-        // to be dialled twice by the same Polaris, and the evaluator below did
+        // to be dialed twice by the same Polaris, and the evaluator below did
         // not survive it.
         leaseMs: 5 * MINUTE,
         run: probeAllDomains
@@ -847,6 +1035,19 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // records and both announce it.
         leaseMs: 5 * MINUTE,
         run: async () => (await import("@/lib/domain-address-sync")).syncZoneAddress()
+    },
+    {
+        key: "polaris-cloud",
+        // Two minutes: an address change reaches the instance's Polaris Cloud name
+        // within that. A pass on an instance that is not linked reads one setting
+        // and makes no call; a linked one probes the address and only talks to the
+        // service when the address moved or a sparse keep-alive is due.
+        everyMs: 2 * MINUTE,
+        // Leased, and long enough for a certificate order (DNS settle and Let's
+        // Encrypt's validation) to finish inside it: two web containers during an
+        // update must not order twice.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/polaris-cloud/service")).runCloudPass()
     },
     {
         key: "backup-access",
@@ -949,6 +1150,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: expireTransfers
     },
     {
+        key: "drive-quick-send",
+        // Every five minutes: a link that expired or ran out of downloads should
+        // lose its bytes soon after, not at the end of the day.
+        everyMs: 5 * MINUTE,
+        // Unleased: it deletes rows by their state, so a second runner finds
+        // nothing left to delete.
+        leaseMs: null,
+        run: () => sweepDisposableTransfers()
+    },
+    {
         key: "badge-unlocks",
         // Every ten minutes. It records the badge levels people reached so rarity
         // counts the whole instance; a level noticed late only moves its day.
@@ -1020,6 +1231,27 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: async () => (await import("@/lib/automations/job")).runAutomationsPass()
     },
     {
+        key: "analytics-alerts",
+        // Every five minutes: a spike is told by the visitors on the site in the
+        // realtime panel's five-minute window, so checking more often only reads
+        // the same window again. Summaries and drops are daily-grained.
+        everyMs: 5 * MINUTE,
+        // Leased: two runners would both find the same spike due and tell it twice.
+        leaseMs: 10 * MINUTE,
+        run: async () => (await import("@/lib/analytics-alerts")).runAnalyticsAlerts()
+    },
+    {
+        key: "analytics-lab",
+        // Every minute: a check somebody asked for should start within a minute.
+        // Free when nothing is queued or due.
+        everyMs: MINUTE,
+        // Leased: two runners would both claim the queue's head and start two
+        // Chromes for one audit. A pass runs at most one check (two audits of up
+        // to twelve minutes each), so the lease outlasts it.
+        leaseMs: 30 * MINUTE,
+        run: async () => (await import("@/lib/analytics-lab")).runAnalyticsLab()
+    },
+    {
         key: "outbound-webhooks",
         // Every minute: the first retry of a signed webhook is due a minute after
         // the try that failed. Also drops log rows past their thirty days, and
@@ -1037,6 +1269,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
             const sent = await outbound.runOutboundHooks();
             return { ...sent, receiptsPruned: await inbound.pruneInboundReceipts() };
         }
+    },
+    {
+        key: "model-marketplace",
+        // Daily: the public catalogs change by the day, and a failed source keeps its rows.
+        everyMs: 24 * HOUR,
+        leaseMs: 25 * HOUR,
+        run: async () => (await import("@/lib/marketplace/refresh")).refreshMarketplace()
     }
 ];
 
@@ -1073,10 +1312,32 @@ export async function runJobBody(job: ScheduledJob): Promise<unknown> {
  * third pass takes down the containers any of them - or a Stop - ended without
  * managing to remove.
  */
+/** Start what the ceilings allow, then move every orchestration run on. Neither
+ *  failing stops the other. */
+async function sweepAgentQueue(): Promise<void> {
+    await sweepSessionQueue().catch(() => 0);
+    await advanceActiveRuns().catch(() => 0);
+    // Tasks items following those sessions, moved to where the sessions are.
+    await syncTaskItems().catch(() => 0);
+    // Codex turns that failed on a limit or were stopped, which fire no hook:
+    // read from the rollout.
+    await sweepCodexTurnEnds().catch(() => 0);
+    // Sessions that waited for an account to come back from its limit.
+    await resumeLimitedSessions().catch(() => 0);
+}
+
 async function sweepAgentLeftovers(): Promise<void> {
     await sweepSilentSessions().catch(() => 0);
+    // Sessions that never came up, ended with the reason (BUG-0279).
+    await sweepStalledStarts().catch(() => 0);
     await sweepExpiredSignins().catch(() => 0);
     // After both: what they ended in this pass is inside its grace and waits for
     // the next one; what an earlier pass or a Stop failed to take down goes now.
     await reapLeftoverContainers().catch(() => 0);
+    await reapPoolLeftovers().catch(() => 0);
+    await sweepSpares().catch(() => 0);
+    // Whether each pool server still reaches Polaris, a few servers a run.
+    await readPool()
+        .then((pool) => recheckReach(pool.servers.map((server) => server.hostId)))
+        .catch(() => 0);
 }

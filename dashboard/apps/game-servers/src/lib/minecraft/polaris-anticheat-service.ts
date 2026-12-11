@@ -43,7 +43,7 @@ export interface AnticheatState {
     readonly supported: boolean;
     /** What carries it here: the plugin, or the Polaris mod, with the engine nested
      *  in it and its own anti-xray. */
-    readonly kind: "plugin" | "mod" | null;
+    readonly kind: "plugin" | "engine" | "mod" | null;
     /** Whether this Polaris has an address the server can download it from. */
     readonly reachable: boolean;
 }
@@ -95,7 +95,7 @@ export async function setAnticheat(
         }
         if (!(await anticheatBundled(build.file))) {
             throw new Error(
-                build.kind === "plugin"
+                build.kind !== "mod"
                     ? gameMessage("games", "lib.noAnticheatPlugin")
                     : gameMessage("games", "lib.noModBuild")
             );
@@ -115,6 +115,62 @@ export async function setAnticheat(
         writes = anticheat.anticheatDisableEnv(current);
     }
     await setEnvVars("application", applicationId, ownerId, anticheat.anticheatEnvWrites(writes));
+}
+
+/**
+ * The game's flight check handed to the engine on every server where it already
+ * runs (`flightHandover`) - the servers protected before Polaris did this when
+ * switching it on. Written for the next start, never forced into a running one;
+ * an owner's own value is left alone, and once written this does nothing more
+ * there.
+ */
+export async function adoptFlightHandover(): Promise<{ handed: number }> {
+    const installs = await prisma.installedApp.findMany({
+        where: { catalogId: "minecraft", status: { not: "removed" }, applicationId: { not: null } },
+        select: { id: true, ownerId: true, applicationId: true }
+    });
+    // The keys the decision rests on, for every server in one read.
+    const rows = await prisma.envVar.findMany({
+        where: {
+            scopeType: "application",
+            scopeId: { in: installs.map((install) => install.applicationId!) },
+            key: {
+                in: [
+                    anticheat.ANTICHEAT_KEY,
+                    anticheat.ANTIXRAY_KEY,
+                    anticheat.FLIGHT_KEY,
+                    anticheat.FLIGHT_BY_KEY,
+                    "MODS",
+                    SOFTWARE_KEY,
+                    "VERSION"
+                ]
+            }
+        },
+        select: { scopeId: true, key: true, value: true }
+    });
+    const envs = new Map<string, Map<string, string>>();
+    for (const row of rows) {
+        const env = envs.get(row.scopeId) ?? new Map<string, string>();
+        env.set(row.key, row.value ?? "");
+        envs.set(row.scopeId, env);
+    }
+    let handed = 0;
+    for (const install of installs) {
+        const writes = anticheat.flightHandover(envs.get(install.applicationId!) ?? new Map());
+        if (!writes) continue;
+        try {
+            await setEnvVars(
+                "application",
+                install.applicationId!,
+                install.ownerId,
+                anticheat.anticheatEnvWrites(writes)
+            );
+            handed += 1;
+        } catch (caught) {
+            console.error(`[minecraft-anticheat] could not hand flight over for ${install.id}:`, caught);
+        }
+    }
+    return { handed };
 }
 
 /**
@@ -245,11 +301,17 @@ export async function adoptPolarisComponent(): Promise<{ adopted: number }> {
         const file = componentFileFor(env.get(SOFTWARE_KEY) ?? "", env.get("VERSION") ?? "");
         const mods = env.get(MODS_KEY) ?? "";
         const keyed = keyedMods(mods, PUBLIC_MOD_FILES, modToken());
-        let wanted = keyed;
-        if (baseUrl !== null && file !== null && !carriesFile(keyed, file)) {
+        // The engine plugin off a release whose Java cannot load it.
+        const unfit = anticheat.unfitAnticheatRemoved(
+            keyed,
+            env.get(SOFTWARE_KEY) ?? "",
+            env.get("VERSION") ?? ""
+        );
+        let wanted = unfit ?? keyed;
+        if (baseUrl !== null && file !== null && !carriesFile(wanted, file)) {
             if (!bundled.has(file))
                 bundled.set(file, await anticheatBundled(file).catch(() => false));
-            if (bundled.get(file)) wanted = withMod(keyed, modUrl(baseUrl, file, modToken()));
+            if (bundled.get(file)) wanted = withMod(wanted, modUrl(baseUrl, file, modToken()));
         }
         const rewrites = Object.entries(mapUrlRewrites(env, addresses)).map(([key, value]) => ({
             key,
@@ -263,6 +325,7 @@ export async function adoptPolarisComponent(): Promise<{ adopted: number }> {
         );
         if (projects !== null)
             rewrites.push({ key: PROJECTS_KEY, value: projects, isSecret: false });
+        if (unfit !== null) rewrites.push({ key: anticheat.ANTICHEAT_KEY, value: "", isSecret: false });
         if (wanted === mods && rewrites.length === 0) continue;
         try {
             await setEnvVars("application", install.applicationId!, install.ownerId, [

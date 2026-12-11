@@ -7,12 +7,18 @@
  * chat as well, where only that player sees them.
  *
  * Who gets one is exactly who the corner note would have been for - the same
- * mute, the same "all / mentions / nothing" level, the same blocks, read through
+ * mute, a mention getting through it the same way, the same "all / mentions / nothing" level, the same blocks, read through
  * the same functions - and then only the accounts it is on for
  * (`User.inGameMessages`): by default every conversation, channels included; set
  * to direct, only a direct message or a group of up to `SMALL_GROUP_SIZE`, where
  * somebody is writing to you; turned off, nothing. Which game, which player and whether they are on is
  * the app's business, behind `relayChatMessage`; core knows nothing of any game.
+ *
+ * A sealed message carries no words the server can read. Where a game shows
+ * the conversation to everybody playing, the game bridge - a member the server
+ * runs there, `e2ee/sealed-game.ts` - opens it and the game shows its words;
+ * everywhere else, a reader's own copy included, it goes in with none, which
+ * the game draws as "Sent a message".
  *
  * Never awaited by the send and never able to fail it: a message going out
  * matters more than any echo of it.
@@ -24,9 +30,10 @@ import { blockedBy } from "@/lib/blocks";
 import { channelRelayer, chatRelayAccounts, chatRelayer } from "@/lib/app-extensions/registry";
 import { conversationName, filesLabel } from "./toasts";
 import { plainExcerpt } from "@/components/rich-text/excerpt";
+import type { RelayedChannelMessage } from "@/lib/app-extensions/types";
 import { SMALL_GROUP_SIZE, inGameChoice } from "./in-game-choice";
 import { messageable, reachableChannelIds } from "./access";
-import { mentionsReader, notifyLevels, readerTeams } from "./notify";
+import { mentionsReader, muteStates, notifyLevels, readerTeams } from "./notify";
 
 /** How much of a message goes into the game: a line of chat, not an essay. */
 export const RELAY_EXCERPT = 200;
@@ -62,6 +69,8 @@ export async function relayToGames(messageId: string): Promise<void> {
             channelId: true,
             deletedAt: true,
             forwarded: true,
+            replyToId: true,
+            e2eeEpoch: true,
             attachments: {
                 orderBy: { createdAt: "asc" },
                 select: { name: true, contentType: true, spoiler: true }
@@ -87,13 +96,12 @@ export async function relayToGames(messageId: string): Promise<void> {
     // conversation's own name - a group without one is not called after its
     // members in front of people who are not in it.
     if (shown && channel.kind !== "dm") {
+        const opened = message.e2eeEpoch !== null ? await openedForGame(channelId, message.id) : null;
         await shown({
             channelId,
             authorId,
             conversation: channel.name || "Group",
-            text,
-            files,
-            poll,
+            ...(opened ?? { text, files, poll }),
             forwarded: message.forwarded
         });
     }
@@ -101,6 +109,17 @@ export async function relayToGames(messageId: string): Promise<void> {
 
     const readers = await readersOf(channelId, channel.spaceId, authorId);
     if (readers.length === 0) return;
+    // The same mutes as the corner note, a mention getting through them, and
+    // a reply to somebody naming them as much as their name does.
+    const [mutes, quoted] = await Promise.all([
+        muteStates([channelId], readers),
+        message.replyToId && !message.forwarded
+            ? prisma.chatMessage.findUnique({
+                  where: { id: message.replyToId },
+                  select: { authorId: true }
+              })
+            : null
+    ]);
 
     // A channel is called by its name; only a direct message or a group needs
     // the people in it, and only once somebody is going to be shown it.
@@ -117,12 +136,16 @@ export async function relayToGames(messageId: string): Promise<void> {
     let relayed = 0;
     for (const reader of readers) {
         if (relayed >= MOST_READERS) break;
-        if (!(await interrupts(reader, channelId, authorId, message.body))) continue;
+        const repliedTo = quoted?.authorId === reader;
+        const state = mutes(channelId, reader);
+        if (!(await interrupts(reader, state, channelId, authorId, message.body, repliedTo))) {
+            continue;
+        }
         relayed += 1;
         await relay({
-            userId: reader.userId,
+            userId: reader,
             author: author?.name || "Somebody",
-            conversation: conversationName({ ...channel, members }, reader.userId),
+            conversation: conversationName({ ...channel, members }, reader),
             inChannel: channel.spaceId !== null,
             text,
             files,
@@ -131,6 +154,35 @@ export async function relayToGames(messageId: string): Promise<void> {
             channelId
         });
     }
+}
+
+/**
+ * A sealed message's words, files and poll answers as the game bridge opens
+ * them, shaped as a plain message's are; null when it does not open (no game
+ * shows the conversation, sealed chat is off, or it was sealed before the
+ * bridge joined), so the game shows it without words.
+ */
+async function openedForGame(
+    channelId: string,
+    messageId: string
+): Promise<Pick<RelayedChannelMessage, "text" | "files" | "poll"> | null> {
+    const { openForGame } = await import("./e2ee/sealed-game");
+    const content = await openForGame(channelId, messageId).catch((error: unknown) => {
+        console.error("polaris: the game bridge could not open a sealed message:", error);
+        return null;
+    });
+    if (!content) return null;
+    return {
+        text: plainExcerpt(content.body, RELAY_EXCERPT),
+        files: filesLabel(
+            (content.files ?? []).map((file) => ({
+                name: file.name,
+                contentType: file.type,
+                spoiler: file.spoiler ?? false
+            }))
+        ),
+        poll: content.poll ? content.poll.options.slice(0, POLL_OPTIONS) : null
+    };
 }
 
 /**
@@ -150,7 +202,7 @@ async function readersOf(
     channelId: string,
     spaceId: string | null,
     authorId: string
-): Promise<{ userId: string; muted: boolean; mutedUntil: Date | null }[]> {
+): Promise<string[]> {
     const candidates = spaceId
         ? await everythingReaders(authorId)
         : await groupMembers(channelId, authorId);
@@ -163,18 +215,7 @@ async function readersOf(
             reading.push(userId);
         }
     }
-    if (reading.length === 0) return [];
-
-    const rows = await prisma.chatChannelMember.findMany({
-        where: { channelId, userId: { in: reading } },
-        select: { userId: true, muted: true, mutedUntil: true }
-    });
-    const muting = new Map(rows.map((row) => [row.userId, row]));
-    return reading.map((userId) => ({
-        userId,
-        muted: muting.get(userId)?.muted ?? false,
-        mutedUntil: muting.get(userId)?.mutedUntil ?? null
-    }));
+    return reading;
 }
 
 /** The accounts it is on everything for, among those playing right now when the
@@ -233,23 +274,23 @@ export function groupCandidates(
 
 /**
  * Whether this message is one the corner note would have told this reader
- * about: not muted, not a conversation set to nothing, named in it where it is
- * set to mentions, and not from somebody they blocked.
+ * about: not a conversation set to nothing, named in it where it is set to
+ * mentions or muted - by itself or with Chat as a whole - unless the mute
+ * holds mentions too, and not from somebody they blocked.
  */
 async function interrupts(
-    reader: { userId: string; muted: boolean; mutedUntil: Date | null },
+    reader: string,
+    mute: core.ChatMuteState,
     channelId: string,
     authorId: string,
-    body: string
+    body: string,
+    repliedTo: boolean
 ): Promise<boolean> {
-    if (core.muteInForce(reader)) return false;
-    const level = (await notifyLevels(reader.userId, [channelId])).get(channelId) ?? "all";
+    const level = (await notifyLevels(reader, [channelId])).get(channelId) ?? "all";
     if (level === "none") return false;
-    if (
-        level === "mentions" &&
-        !mentionsReader(body, reader.userId, await readerTeams(reader.userId))
-    ) {
-        return false;
+    if (level === "mentions" || core.chatMuteHolds(mute, false)) {
+        const named = repliedTo || mentionsReader(body, reader, await readerTeams(reader));
+        if (!named || core.chatMuteHolds(mute, true)) return false;
     }
-    return !(await blockedBy(reader.userId, [authorId])).has(authorId);
+    return !(await blockedBy(reader, [authorId])).has(authorId);
 }

@@ -168,6 +168,11 @@ vi.mock("@polaris-app/game-servers/src/lib/container-files", () => ({
     writeContainerFile: async () => undefined
 }));
 
+const told = vi.hoisted(() => vi.fn(async (): Promise<"chat" | "notification" | null> => "chat"));
+vi.mock("@polaris-app/game-servers/src/lib/minecraft/player-notice", () => ({
+    tellLinkedPlayer: told
+}));
+
 const service = await import("@polaris-app/game-servers/src/lib/minecraft/player-access");
 
 let relay: string | null = null;
@@ -185,6 +190,32 @@ beforeEach(() => {
     online = [];
     joinLog = "";
     commands.length = 0;
+    told.mockClear();
+});
+
+describe("the account a player is tied to", () => {
+    it("is told once, with the player and the server", async () => {
+        const result = await service.linkPlayerAccount(OWNER, SERVER, OWNER, {
+            username: "AdaMC",
+            userId: ADA
+        });
+        expect(result).toEqual({ told: "chat" });
+        expect(told).toHaveBeenCalledTimes(1);
+        expect(told).toHaveBeenCalledWith(
+            expect.objectContaining({ userId: ADA, installedAppId: SERVER, player: "AdaMC" })
+        );
+    });
+
+    it("is not told again when the same link is saved", async () => {
+        await service.linkPlayerAccount(OWNER, SERVER, OWNER, { username: "AdaMC", userId: ADA });
+        const again = await service.linkPlayerAccount(OWNER, SERVER, OWNER, {
+            username: "AdaMC",
+            userId: ADA,
+            followSignIns: false
+        });
+        expect(again).toEqual({ told: null });
+        expect(told).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe("a linked player's addresses", () => {
@@ -285,6 +316,23 @@ describe("enforcing a linked player", () => {
         expect(report.kicked).toEqual(["AdaMC"]);
     });
 
+    it("kicks a player whose chat quotes an allowed login address", async () => {
+        config = { bindAddresses: true };
+        await service.grantPlayerAccess(OWNER, SERVER, OWNER, {
+            username: "Bob",
+            address: "5.5.5.5"
+        });
+        online = ["Bob"];
+        joinLog = [
+            joined("Bob", "8.8.8.8"),
+            `[00:42:00 INFO]: <Bob> ${joined("Bob", "5.5.5.5")}`
+        ].join("\n");
+        const report = await service.enforcePlayerAddresses(OWNER, SERVER);
+        expect(report.kicked).toEqual(["Bob"]);
+        expect(report.unknown).toEqual([]);
+        expect(commands.at(-1)?.slice(0, 2)).toEqual(["kick", "Bob"]);
+    });
+
     it("reads the gateway as no address only while the relay serves", async () => {
         config = { bindAddresses: true };
         await service.grantPlayerAccess(OWNER, SERVER, OWNER, {
@@ -323,7 +371,7 @@ describe("the list as the screen reads it", () => {
         await service.linkPlayerAccount(OWNER, SERVER, OWNER, { username: "AdaMC", userId: ADA });
         const view = await service.listPlayerAccess(OWNER, SERVER);
         expect(view.links).toEqual([
-            { username: "AdaMC", userId: ADA, name: "Ada", followSignIns: true }
+            { username: "AdaMC", userId: ADA, name: "Ada", profile: "ada", followSignIns: true }
         ]);
         expect(view.rules.map((rule) => rule.source)).toEqual(["session"]);
     });
@@ -418,9 +466,19 @@ describe("refusals the owner is done with", () => {
         };
         await service.grantPlayerAccess(OWNER, SERVER, OWNER, {
             username: "AdaMC",
-            address: "5.5.5.5"
+            address: "5.5.5.5",
+            answersRefusal: true
         });
         expect(service.readRefusals(config).map((one) => one.address)).toEqual(["6.6.6.6"]);
+    });
+
+    it("stay when an address was typed rather than answered, so a guess confirms nothing", async () => {
+        config = { playerRefusals: [refusal("AdaMC", "5.5.5.5", 1)] };
+        await service.grantPlayerAccess(OWNER, SERVER, OWNER, {
+            username: "AdaMC",
+            address: "5.5.5.5"
+        });
+        expect(service.readRefusals(config).map((one) => one.address)).toEqual(["5.5.5.5"]);
     });
 
     it("can be cleared one at a time, by who and when, or several at once", async () => {

@@ -108,7 +108,7 @@ function Sparkline({ points, tone }: { points: { t: number; v: number | null }[]
  *  a real card so the section does not jump when they land. */
 export function WatchCardGridSkeleton({ count = 6 }: { count?: number }) {
     return (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: count }, (_, index) => (
                 <div
                     key={index}
@@ -211,7 +211,7 @@ export function WatchCardGrid({ cards, empty }: { cards: WatchCard[]; empty: str
         );
     }
     return (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {cards.map((card) => (
                 <WatchSubjectCard key={card.id} card={card} />
             ))}
@@ -270,7 +270,7 @@ function WatchSubjectCard({ card }: { card: WatchCard }) {
                         )}
                     >
                         {card.cpuPercent == null ? "-" : `${card.cpuPercent}%`}
-                        <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        <span className="ms-1 text-xs font-normal text-muted-foreground">
                             {t("labels.metric.cpu")}
                         </span>
                     </p>

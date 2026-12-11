@@ -11,6 +11,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: vi.fn() }));
+vi.mock("@/app/(app)/automations/alert-actions", () => ({}));
 vi.mock("@/app/(app)/automations/actions", () => ({ rotateHookAction: vi.fn() }));
 
 import * as core from "@polaris/core";
@@ -278,7 +280,7 @@ describe("Try, Wait for a condition, and the finished event", () => {
         expect(ticked.checked).toBe(true);
         expect(
             screen.getByText(
-                "None ticked takes any ending. Read it as {{steps.we.payload.outcome}}."
+                "None checked takes any ending. Read it as {{steps.we.payload.outcome}}."
             )
         ).toBeTruthy();
     });

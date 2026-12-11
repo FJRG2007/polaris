@@ -13,6 +13,7 @@
  * conversation keeps a list of every pin in it, not only the newest few.
  */
 
+import { isEphemeral } from "./ephemeral";
 import { prisma } from "@polaris/db";
 import { ChatAccessError, pinsAllowed, requireChannel, type ChatActor } from "./access";
 import { postNotice } from "./notices";
@@ -75,7 +76,9 @@ export async function pin(actor: ChatActor, input: PinInput): Promise<void> {
             deletedAt: true,
             pinnedAt: true,
             pinExpiresAt: true,
-            createdAt: true
+            createdAt: true,
+            expiresAt: true,
+            audience: true
         }
     });
     if (!message || message.deletedAt) throw new ChatAccessError({ key: "errors.messageGone" });
@@ -83,7 +86,8 @@ export async function pin(actor: ChatActor, input: PinInput): Promise<void> {
     if (
         !history.isReadable(
             await history.readableSince(actor, message.channelId),
-            message.createdAt
+            message.createdAt,
+            message.expiresAt
         )
     ) {
         throw new ChatAccessError();
@@ -93,6 +97,10 @@ export async function pin(actor: ChatActor, input: PinInput): Promise<void> {
     // is not in the conversation.
     if (message.kind === "system" || message.parentId) {
         throw new ChatAccessError({ key: "errors.pinNotAllowed" });
+    }
+    // Nor an ephemeral answer: it is one reader's, and a pin is the room's.
+    if (isEphemeral(message.audience)) {
+        throw new ChatAccessError({ key: "errors.messageGone" });
     }
     await requirePinnable(actor, message.channelId);
 
@@ -151,7 +159,7 @@ export async function pinsIn(
     const rows = await prisma.chatMessage.findMany({
         where: {
             ...pinnedWhere(channelId, new Date()),
-            AND: [history.sinceClause(await history.readableSince(actor, channelId))]
+            AND: [history.sinceClause(await history.readableSince(actor, channelId), actor.id)]
         },
         orderBy: { pinnedAt: "desc" },
         take: MAX_PINS,

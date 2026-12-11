@@ -11,7 +11,7 @@
  * almost always - is worked out from the freshest session: here a moment ago is
  * online, here within the quarter hour is idle, and anything older is offline.
  *
- * **Invisible is offline.** Not "invisible" - there is no such colour to draw,
+ * **Invisible is offline.** Not "invisible" - there is no such color to draw,
  * and a state that renders differently is a state that gives itself away. The
  * person themselves is told the truth, because a setting nobody can see the
  * effect of is a setting nobody trusts.
@@ -29,7 +29,7 @@
 
 import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
-import { allowedBy } from "@/lib/privacy-service";
+import { allowedBy, reciprocalAmong } from "@/lib/privacy-service";
 import { reachableChannelIds } from "@/lib/chat/access";
 import { activitiesFor } from "@/lib/presence-activity/service";
 import { PARTICIPANT_TTL_MS } from "@/lib/chat/meetings";
@@ -37,6 +37,7 @@ import { type Presence, type PresenceChoice } from "@polaris/core";
 import { getPlatformDisplayPreferences } from "@/lib/display-prefs-service";
 import { activeSchedulesFor, schedulesOf, scheduleZoneOf } from "@/lib/presence-schedule-service";
 import { meetingsNow } from "@/lib/presence-auto-service";
+import { publishAccessChange } from "@/lib/access-live";
 
 // The vocabulary lives in core, because the picker that sets it is a client
 // component and this file reaches for Prisma the moment it is imported.
@@ -59,7 +60,7 @@ export interface PresenceView {
      *
      * Empty for somebody who is offline, and that is the rule rather than a
      * consequence: a status is what somebody is doing now, and "back in five
-     * minutes" under a grey dot is a sentence from an afternoon that has ended.
+     * minutes" under a gray dot is a sentence from an afternoon that has ended.
      * Empty too once its own window has passed, which is worked out here
      * because nothing sweeps them.
      *
@@ -86,6 +87,14 @@ export interface PresenceView {
      * or when it ends.
      */
     readonly auto: core.AutoPresenceView | null;
+    /**
+     * When they were last here, as an ISO time, for somebody drawn as offline -
+     * "last seen today at 14:32". Null whenever it may not be said: they are
+     * here, they chose to appear offline, the reader may not see their
+     * presence at all, either side's `lastActive` setting keeps it between them
+     * (it is reciprocal), or there is no activity on record.
+     */
+    readonly lastActive: string | null;
 }
 
 /**
@@ -161,18 +170,20 @@ export async function presenceFor(
     // Gone by their sessions alone, with nothing chosen to say so - the only
     // people a game server here can speak for.
     const away = new Set<string>();
+    const lapsed = new Set<string>();
     for (const person of people) {
         const mine = person.id === viewer.id;
         const inCall = calls.joinable.get(person.id) ?? null;
         if (!mine && !visible.has(person.id)) {
-            // Not "unknown": there is no third colour, and a dot that is absent
-            // for some people and grey for others says which is which.
+            // Not "unknown": there is no third color, and a dot that is absent
+            // for some people and gray for others says which is which.
             answer.set(person.id, {
                 status: "offline",
                 note: "",
                 inCall,
                 activity: [],
-                auto: null
+                auto: null,
+                lastActive: null
             });
             continue;
         }
@@ -186,6 +197,11 @@ export async function presenceFor(
             at
         );
         const status = statusOf(held.choice, seen.get(person.id), now);
+        // Offline by their sessions rather than by saying so: the only people
+        // a "last seen" time can be told about.
+        if (!mine && status === "offline" && held.choice !== "invisible" && seen.has(person.id)) {
+            lapsed.add(person.id);
+        }
         if (status === "offline" && held.choice === "auto") away.add(person.id);
         if (status !== "offline" && held.choice === "auto") {
             automatic.push({ person, settings: core.parseAutoPresence(person.autoPresence) });
@@ -193,7 +209,7 @@ export async function presenceFor(
         answer.set(person.id, {
             status,
             // Only while they are actually here. Both halves matter: a status
-            // whose window has passed is not a status, and one under a grey dot
+            // whose window has passed is not a status, and one under a gray dot
             // is a note from a day that is over.
             note:
                 status !== "offline" && core.statusInForce(person, new Date(now))
@@ -201,7 +217,8 @@ export async function presenceFor(
                     : "",
             inCall,
             activity: [],
-            auto: null
+            auto: null,
+            lastActive: null
         });
     }
 
@@ -227,7 +244,7 @@ export async function presenceFor(
             answer.set(person.id, {
                 ...view,
                 // The same "busy" a chosen do not disturb is, so everything that
-                // honours one honours the other.
+                // honors one honors the other.
                 status: auto.busy ? "busy" : view.status,
                 auto: person.id === viewer.id ? auto : core.autoPresenceForOthers(auto)
             });
@@ -271,6 +288,18 @@ export async function presenceFor(
                 note: person && core.statusInForce(person, at) ? person.statusText.trim() : "",
                 activity: playing
             });
+        }
+    }
+
+    // "Last seen" for whoever is still drawn offline, in one batched check of
+    // both sides' setting. Somebody a game server turned idle above is here.
+    const gone = [...lapsed].filter((id) => answer.get(id)?.status === "offline");
+    if (gone.length > 0) {
+        const told = await reciprocalAmong(viewer, "lastActive", gone);
+        for (const id of told) {
+            const view = answer.get(id);
+            const at = seen.get(id);
+            if (view && at) answer.set(id, { ...view, lastActive: at.toISOString() });
         }
     }
     return answer;
@@ -414,7 +443,7 @@ export async function presenceChoiceOf(userId: string): Promise<PresenceChoiceVi
  * Say what to appear as, and until when.
  *
  * A window with no end is "until I change it", which is what a status was before
- * there was one at all - so the old behaviour is still one of the options rather
+ * there was one at all - so the old behavior is still one of the options rather
  * than something that was taken away. Going back to `auto` clears the window with
  * it: a lapse time on "work it out from whether I am here" would be a rule about
  * nothing.
@@ -434,6 +463,10 @@ export async function setPresenceChoice(
         where: { id: userId },
         data: { presence: choice, presenceUntil: until, presenceSetAt: new Date() }
     });
+    // The account menu in every open tab draws the choice from the page, so a
+    // choice made on a Stream Deck or another device redraws it over the
+    // account's live stream instead of waiting for the next navigation.
+    publishAccessChange({ userIds: [userId] });
 }
 
 /** The rule, on its own so it can be read in one place. */
@@ -446,7 +479,7 @@ function statusOf(chosen: string, lastSeen: Date | undefined, now: number): Pres
     // reasoning that they are plainly here and reading this. What that actually
     // did was answer the only question they were asking - "am I hidden?" - with
     // the amber dot that means away, which is a state they did not pick and
-    // which the picker right above it draws in grey. Somebody who sets
+    // which the picker right above it draws in gray. Somebody who sets
     // themselves invisible and then sees the away dot has been told they are
     // not invisible.
     if (chosen === "invisible") return "offline";

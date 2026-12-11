@@ -67,7 +67,7 @@ describe("customizing an item on a company shelf", () => {
     });
 });
 
-describe("favourites", () => {
+describe("favorites", () => {
     it("looks under the organizations too, or a star there appears for nobody", async () => {
         await listFavorites(ADA);
         expect(db.driveItemMeta.findMany).toHaveBeenCalledWith(

@@ -18,7 +18,9 @@
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
   <a href="docs/developers/README.md">Developers</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
-  <a href="README.es.md">Español</a>
+  <a href="docs/roadmap.md">Roadmap</a>
+  <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
+  <a href="docs/README.es.md">Español</a>
   <hr />
 </div>
 
@@ -320,36 +322,64 @@ What Polaris replaces, on your own hardware and with one account:
 
 ## Install
 
-One command installs the dashboard, database, reverse proxy and host daemon,
-and generates the secrets:
+Three steps. You never open or edit a file, and you never type a token:
 
-```bash
-# macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.sh | sh
+1. **Run one command** on the machine Polaris will live on. It installs
+   everything (dashboard, database, reverse proxy, host daemon), creates every
+   password and secret, and starts it.
 
-# Windows (PowerShell)
-irm https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.ps1 | iex
-```
+   ```bash
+   # macOS / Linux
+   curl -fsSL https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.sh | sh
+
+   # Windows (PowerShell)
+   irm https://raw.githubusercontent.com/FJRG2007/polaris/main/dashboard/scripts/install.ps1 | iex
+   ```
+
+2. **Open the link it prints at the end.** It looks like
+   `http://polaris.local/oauth/setup?token=...` and already contains the token.
+   Copy the whole line into the browser. If `polaris.local` does not open on
+   that device, keep everything from `/oauth/setup` on and change only the start
+   to `https://127.0.0.1` on the machine itself. Signing in from another device
+   by the machine's IP needs
+   [sign-in by local IP](docs/features/troubleshooting.md#opening-polaris-by-its-ip-address)
+   turned on. The certificate is self-signed until a domain points here, so the
+   browser warns once.
+
+3. **Create the administrator** on that page. From then on everything is done
+   in the browser.
+
+Lost the link? Run `polaris setup` on the same machine and it prints it again.
+Something not working? [When Polaris cannot be reached](docs/features/troubleshooting.md)
+lists the fixes, and `polaris doctor` on the machine names the cause.
 
 Linux is the recommended host - Ubuntu Server is what Polaris is run against.
 Windows works, but Docker there runs inside WSL and the host Polaris manages is
 that virtual machine rather than the machine itself; see
 [Requirements](#requirements).
 
-Prefer to do it by hand? Clone the repo and run Compose directly:
+<details>
+<summary>Only if you will not use the installer: running Compose by hand</summary>
+
+This path is for people who want to manage the files themselves. With the
+installer above, none of it is needed.
 
 ```bash
 git clone https://github.com/FJRG2007/polaris.git
 cd polaris/dashboard/docker
 cp .env.example .env                  # then replace every REPLACE_ME value in it
+                                      # with the output of the command above it
 docker network create polaris-proxy   # compose expects both to exist already
 docker network create polaris-hub
 docker compose --profile full up -d
 ```
 
 Then open `https://127.0.0.1/oauth/setup?token=` followed by the
-`POLARIS_SETUP_TOKEN` you put in `.env`, and create the administrator. The
-certificate is self-signed until a domain points here, so the browser warns once.
+`POLARIS_SETUP_TOKEN` you put in `.env`, and create the administrator.
+A key typed by hand instead of generated (`POLARIS_MASTER_KEY` must be 32
+random bytes) stops saved passwords from opening; `polaris doctor` checks them.
+
+</details>
 
 To update, use the Update button in Settings.
 
@@ -375,7 +405,7 @@ Each app is enabled per account and per role.
 - **Deploy** - deploy an app from a Git repository or an image, with databases,
   volumes, environment variables, logs, a terminal, a file browser and a domain.
   Public access through your own domain, a Cloudflare tunnel or DuckDNS.
-- **Servers** - enrol a machine over SSH with one generated command, then use its
+- **Servers** - enroll a machine over SSH with one generated command, then use its
   terminal, files, metrics and Docker engine from here.
 - **Containers** and **Backups** - what is running on every host, and scheduled
   backups of it with restore.
@@ -447,7 +477,7 @@ What is built versus in progress is tracked in
 
 ## Where it runs
 
-The interface is in English and Spanish ([en español](README.es.md)), and each account picks its own.
+The interface is in English and Spanish ([en español](docs/README.es.md)), and each account picks its own.
 
 | Client                                                                        | Status                                                                                                                                                      |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -471,13 +501,13 @@ The services Polaris already talks to. Each one is switched on from the interfac
 | <img src="docs/assets/logos/linear.svg" width="28" height="28" alt="Linear" title="Linear"> <img src="docs/assets/logos/jira.svg" width="28" height="28" alt="Jira" title="Jira">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | **Linear and Jira**: issues mirrored into Tasks, status pushed back                                                                                      |
 | <img src="docs/assets/logos/icloud.svg" width="28" height="28" alt="iCloud" title="iCloud"> <img src="docs/assets/logos/nextcloud.svg" width="28" height="28" alt="Nextcloud" title="Nextcloud">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **CalDAV**: iCloud, Nextcloud, Fastmail, Yahoo or any CalDAV server, plus ICS feeds                                                                      |
 | <img src="docs/assets/logos/telegram.svg" width="28" height="28" alt="Telegram" title="Telegram"> <img src="docs/assets/logos/whatsapp.svg" width="28" height="28" alt="WhatsApp" title="WhatsApp"> <img src="docs/assets/logos/discord.svg" width="28" height="28" alt="Discord" title="Discord"> <img src="docs/assets/logos/slack.svg" width="28" height="28" alt="Slack" title="Slack">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | **Inbox**: conversations from Telegram, WhatsApp, Discord and Slack in one place                                                                         |
-| <img src="docs/assets/logos/dropbox.svg" width="28" height="28" alt="Dropbox" title="Dropbox"> <img src="docs/assets/logos/ubiquiti.svg" width="28" height="28" alt="Ubiquiti UniFi" title="Ubiquiti UniFi"> <img src="docs/assets/logos/docker.svg" width="28" height="28" alt="Docker" title="Docker">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | **Storage and hosts**: Dropbox, UniFi UNAS, S3, SFTP, SMB and NFS in Drive; the Docker engine of every server you enrol                                  |
+| <img src="docs/assets/logos/dropbox.svg" width="28" height="28" alt="Dropbox" title="Dropbox"> <img src="docs/assets/logos/ubiquiti.svg" width="28" height="28" alt="Ubiquiti UniFi" title="Ubiquiti UniFi"> <img src="docs/assets/logos/docker.svg" width="28" height="28" alt="Docker" title="Docker">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | **Storage and hosts**: Dropbox, UniFi UNAS, S3, SFTP, SMB and NFS in Drive; the Docker engine of every server you enroll                                  |
 | <img src="docs/assets/logos/vercel.svg" width="28" height="28" alt="Vercel" title="Vercel"> <img src="docs/assets/logos/railway.svg" width="28" height="28" alt="Railway" title="Railway"> <img src="docs/assets/logos/aws.svg" width="28" height="28" alt="AWS" title="AWS">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | **Deploy elsewhere**: Vercel, Railway and AWS (ECS, Amplify) projects next to your own                                                                   |
 | <img src="docs/assets/logos/cloudflare.svg" width="28" height="28" alt="Cloudflare" title="Cloudflare"> <img src="docs/assets/logos/ngrok.svg" width="28" height="28" alt="ngrok" title="ngrok"> <img src="docs/assets/logos/duckdns.svg" width="28" height="28" alt="DuckDNS" title="DuckDNS">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | **Networking**: DNS records and tunnels with Cloudflare, ngrok tunnels, DuckDNS names                                                                    |
 | <img src="docs/assets/logos/anthropic.svg" width="28" height="28" alt="Anthropic" title="Anthropic"> <img src="docs/assets/logos/openai.svg" width="28" height="28" alt="OpenAI" title="OpenAI"> <img src="docs/assets/logos/gemini.svg" width="28" height="28" alt="Google Gemini" title="Google Gemini"> <img src="docs/assets/logos/xai.svg" width="28" height="28" alt="xAI" title="xAI"> <img src="docs/assets/logos/deepseek.svg" width="28" height="28" alt="DeepSeek" title="DeepSeek"> <img src="docs/assets/logos/moonshot.svg" width="28" height="28" alt="Moonshot AI" title="Moonshot AI"> <img src="docs/assets/logos/groq.svg" width="28" height="28" alt="Groq" title="Groq"> <img src="docs/assets/logos/cerebras.svg" width="28" height="28" alt="Cerebras" title="Cerebras"> <img src="docs/assets/logos/openrouter.svg" width="28" height="28" alt="OpenRouter" title="OpenRouter">                                                                               | **Models**: your own keys for these and over 50 more providers                                                                                           |
 | <img src="docs/assets/logos/claude.svg" width="28" height="28" alt="Claude" title="Claude"> <img src="docs/assets/logos/cursor.svg" width="28" height="28" alt="Cursor" title="Cursor"> <img src="docs/assets/logos/opencode.svg" width="28" height="28" alt="OpenCode" title="OpenCode"> <img src="docs/assets/logos/vscode.svg" width="28" height="28" alt="Visual Studio Code" title="Visual Studio Code">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | **Coding agents**: Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor CLI, OpenCode and 9 more in live sessions; MCP clients connect as you             |
 | <img src="docs/assets/logos/tuya.svg" width="28" height="28" alt="Tuya" title="Tuya"> <img src="docs/assets/logos/tp-link.svg" width="28" height="28" alt="TP-Link" title="TP-Link"> <img src="docs/assets/logos/shelly.svg" width="28" height="28" alt="Shelly" title="Shelly"> <img src="docs/assets/logos/philips-hue.svg" width="28" height="28" alt="Philips Hue" title="Philips Hue"> <img src="docs/assets/logos/ikea.svg" width="28" height="28" alt="IKEA" title="IKEA"> <img src="docs/assets/logos/gree.svg" width="28" height="28" alt="Gree" title="Gree"> <img src="docs/assets/logos/philips.svg" width="28" height="28" alt="Philips" title="Philips"> <img src="docs/assets/logos/home-assistant.svg" width="28" height="28" alt="Home Assistant" title="Home Assistant"> <img src="docs/assets/logos/switchbot.svg" width="28" height="28" alt="SwitchBot" title="SwitchBot"> <img src="docs/assets/logos/nuki.svg" width="28" height="28" alt="Nuki" title="Nuki"> | **Places**: plugs, lights, locks and climate from these brands; cameras from Tapo, VIGI, Reolink, Hikvision, Dahua, Amcrest, or any ONVIF or RTSP camera |
-| <img src="docs/assets/logos/steam.svg" width="28" height="28" alt="Steam" title="Steam"> <img src="docs/assets/logos/epic-games.svg" width="28" height="28" alt="Epic Games" title="Epic Games"> <img src="docs/assets/logos/minecraft.svg" width="28" height="28" alt="Minecraft" title="Minecraft"> <img src="docs/assets/logos/discord.svg" width="28" height="28" alt="Discord" title="Discord">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | **Game servers**: players link their game accounts so servers recognise them                                                                             |
+| <img src="docs/assets/logos/steam.svg" width="28" height="28" alt="Steam" title="Steam"> <img src="docs/assets/logos/epic-games.svg" width="28" height="28" alt="Epic Games" title="Epic Games"> <img src="docs/assets/logos/minecraft.svg" width="28" height="28" alt="Minecraft" title="Minecraft"> <img src="docs/assets/logos/discord.svg" width="28" height="28" alt="Discord" title="Discord">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | **Game servers**: players link their game accounts so servers recognize them                                                                             |
 | <img src="docs/assets/logos/spotify.svg" width="28" height="28" alt="Spotify" title="Spotify"> <img src="docs/assets/logos/tenor.svg" width="28" height="28" alt="Tenor" title="Tenor"> <img src="docs/assets/logos/giphy.svg" width="28" height="28" alt="GIPHY" title="GIPHY">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **Chat**: listen along on Spotify, GIFs from Tenor and GIPHY, Krisp noise filtering in calls                                                             |
 | <img src="docs/assets/logos/virustotal.svg" width="28" height="28" alt="VirusTotal" title="VirusTotal"> <img src="docs/assets/logos/criminal-ip.svg" width="28" height="28" alt="Criminal IP" title="Criminal IP">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | **Security**: uploads scanned by VirusTotal, known-bad addresses blocked with Criminal IP or Dymo                                                        |
 | <img src="docs/assets/logos/bitwarden.svg" width="28" height="28" alt="Bitwarden" title="Bitwarden"> <img src="docs/assets/logos/keepassxc.svg" width="28" height="28" alt="KeePassXC" title="KeePassXC"> <img src="docs/assets/logos/vaultwarden.svg" width="28" height="28" alt="Vaultwarden" title="Vaultwarden">                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | **Vault**: Bitwarden apps and extensions point at it, as they would at Vaultwarden; imports from Bitwarden, KeePass or any CSV                           |
@@ -590,7 +620,7 @@ flowchart TB
         apps[apps/calendar, places, game-servers, crm]
         ext[apps/extension: browser extension]
         pkgs[packages: core, db, ui, storage, deploy, ...]
-        svc[services: edge-guard, messaging-bridge, camera-relay, vision, face, hytale]
+        svc[services: edge-guard, camera-relay, vision, face, hytale]
         cli[packages/cli: developer CLI]
     end
     hostd[crates/polaris-hostd: Rust host daemon]
@@ -612,9 +642,13 @@ On your local network it is also reachable at **`http://polaris.local`** (mDNS),
 and at **`http://polaris`** from the machine running it.
 
 The desktop app (Windows, macOS, Linux) opens an instance in its own window with
-system notifications; see [`desktop/README.md`](desktop/README.md).
+system notifications; see [`clients/desktop/README.md`](clients/desktop/README.md).
 
 ## Requirements
+
+A machine with 4 GB of RAM, 2 cores and 20 GB of free disk at the least; 8 GB
+and 4 cores recommended, more for agent sessions and game servers. Measured
+figures, part by part, are in [hardware requirements](docs/requirements.md).
 
 [Docker Engine](https://docs.docker.com/engine/install/) with the Compose v2
 plugin. For local development without containers, see the
@@ -632,10 +666,11 @@ additional **server** managed from a Linux install.
 ## Contributing
 
 How to report a bug, propose a change and open a pull request is in
-[CONTRIBUTING.md](CONTRIBUTING.md); everyone taking part follows the
-[code of conduct](CODE_OF_CONDUCT.md). The monorepo layout, the development
+[CONTRIBUTING.md](.github/CONTRIBUTING.md); everyone taking part follows the
+[code of conduct](.github/CODE_OF_CONDUCT.md). The monorepo layout, the development
 loop, how to build and test the dashboard and the Rust components, and the
 release flow all live in the [developer guide](docs/developers/README.md).
+Where Polaris is going, area by area, is in the [roadmap](docs/roadmap.md).
 
 ## License
 
@@ -655,4 +690,4 @@ under Apache-2.0.
 
 To cite Polaris, use [CITATION.cff](CITATION.cff).
 
-Windows builds: [code signing policy](desktop/CODE_SIGNING.md).
+Windows builds: [code signing policy](clients/desktop/CODE_SIGNING.md).

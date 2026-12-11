@@ -1,17 +1,17 @@
 /**
  * Hex and HSV.
  *
- * The case that matters is the round trip. A picker holds the colour it is
+ * The case that matters is the round trip. A picker holds the color it is
  * dragging in HSV and hands hex out; if reading that hex back moved the handle,
- * the colour would walk across the square while somebody looked at it - and it
- * would do it worst at the edges, where a colour is several HSV coordinates at
+ * the color would walk across the square while somebody looked at it - and it
+ * would do it worst at the edges, where a color is several HSV coordinates at
  * once and the drift is a visible jump.
  */
 
 import { describe, expect, it } from "vitest";
 import { hexToHsv, hexToRgb, hsvToHex, prefersDarkText } from "./colors.js";
 
-describe("a colour", () => {
+describe("a color", () => {
     it("comes back as itself", () => {
         for (const hex of [
             "#000000",
@@ -43,7 +43,7 @@ describe("a colour", () => {
         }
     });
 
-    it("keeps the hue it was dragged to when there is no colour left to see it in", () => {
+    it("keeps the hue it was dragged to when there is no color left to see it in", () => {
         // Black is every hue at once. The conversion must not invent one, and the
         // picker holds its own so the handle does not jump back to red.
         expect(hexToHsv("#000000")).toEqual({ hue: 0, saturation: 0, value: 0 });
@@ -56,7 +56,7 @@ describe("a colour", () => {
     });
 });
 
-describe("text on a colour", () => {
+describe("text on a color", () => {
     it("goes dark on a light one and light on a dark one", () => {
         expect(prefersDarkText("#ffffff")).toBe(true);
         expect(prefersDarkText("#f4dc9a")).toBe(true);

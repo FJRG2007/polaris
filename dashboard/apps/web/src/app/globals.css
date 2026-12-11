@@ -15,6 +15,23 @@
 @tailwind utilities;
 
 /*
+ * Nobody looking, nothing moving.
+ *
+ * `data-idle` is on the root while the page is hidden, minimized or in the tray
+ * (`lib/idle`) - never merely unfocused. The desktop app keeps drawing a minimized window,
+ * so every spinner, skeleton pulse and decorative loop otherwise costs the GPU
+ * for as long as the app is open. Paused, not removed: it resumes where it
+ * stopped. Elements with `data-state` are left running, because that is how
+ * dialogs and menus play their closing animation and a paused one never
+ * finishes leaving. The incoming-call ring keeps ringing.
+ */
+:root[data-idle] *:not([data-state]):not(.call-ring-pulse),
+:root[data-idle] *:not([data-state]):not(.call-ring-pulse)::before,
+:root[data-idle] *:not([data-state]):not(.call-ring-pulse)::after {
+    animation-play-state: paused !important;
+}
+
+/*
  * The size the interface is drawn at.
  *
  * Everything Polaris draws is sized in rem, so this one number moves the text
@@ -189,7 +206,7 @@ body {
 
 /* The same palette for a machine set to light, which is what `system` follows.
    Repeated inside the query rather than added to the selector above: a
-   `:root.system` outside it would paint the light syntax colours on a dark
+   `:root.system` outside it would paint the light syntax colors on a dark
    machine. */
 @media (prefers-color-scheme: light) {
     :root.system {
@@ -200,6 +217,177 @@ body {
         --code-function: 214 78% 44%;
         --code-type: 191 72% 32%;
         --code-attr: 330 62% 44%;
+    }
+}
+
+/*
+ * Polar Code's color themes (`lib/polar/code-theme.ts`), set on the Code view
+ * with `data-code-theme`. Each redefines the syntax palette above and the diff
+ * line tints, dark first and light for a light page, so a theme follows the
+ * light/dark switch like the tokens it replaces. "polaris" redefines nothing.
+ * The hex values are the published palettes, cited per theme, as HSL.
+ */
+/*
+ * nord: nordtheme.com/docs/colors-and-palettes: comment nord3 #4c566a, keyword
+ * nord9 #81a1c1, string nord14 #a3be8c, number nord15 #b48ead, function nord8
+ * #88c0d0, type nord7 #8fbcbb, attribute nord12 #d08770, diff nord14 / nord11
+ * #bf616a. Nord publishes no light syntax palette, so light keeps each hue and
+ * saturation at reading depth (comment 46%, the rest 36%).
+ */
+[data-code-theme="nord"] {
+    --code-comment: 220 16% 36%;
+    --code-keyword: 210 34% 63%;
+    --code-string: 92 28% 65%;
+    --code-number: 311 20% 63%;
+    --code-function: 193 43% 67%;
+    --code-type: 179 25% 65%;
+    --code-attr: 14 51% 63%;
+    --code-diff-add: hsl(92 28% 65% / 0.16);
+    --code-diff-remove: hsl(354 42% 56% / 0.16);
+}
+/*
+ * gruvbox: github.com/morhetz/gruvbox colors/gruvbox.vim: dark uses gray_245
+ * #928374 and the bright_ colors (red #fb4934, green #b8bb26, purple #d3869b,
+ * yellow #fabd2f, aqua #8ec07c, blue #83a598); light uses gray_244 #928374 and
+ * the faded_ colors (red #9d0006, green #79740e, purple #8f3f71, yellow
+ * #b57614, aqua #427b58, blue #076678).
+ */
+[data-code-theme="gruvbox"] {
+    --code-comment: 30 12% 51%;
+    --code-keyword: 6 96% 59%;
+    --code-string: 61 66% 44%;
+    --code-number: 344 47% 68%;
+    --code-function: 42 95% 58%;
+    --code-type: 104 35% 62%;
+    --code-attr: 157 16% 58%;
+    --code-diff-add: hsl(61 66% 44% / 0.16);
+    --code-diff-remove: hsl(6 96% 59% / 0.16);
+}
+/*
+ * solarized: ethanschoonover.com/solarized: the accents are shared by both
+ * modes (green #859900, cyan #2aa198, magenta #d33682, blue #268bd2, yellow
+ * #b58900, orange #cb4b16, red #dc322f); comments are base01 #586e75 on dark
+ * and base1 #93a1a1 on light, as the page assigns them.
+ */
+[data-code-theme="solarized"] {
+    --code-comment: 194 14% 40%;
+    --code-keyword: 68 100% 30%;
+    --code-string: 175 59% 40%;
+    --code-number: 331 64% 52%;
+    --code-function: 205 69% 49%;
+    --code-type: 45 100% 35%;
+    --code-attr: 18 80% 44%;
+    --code-diff-add: hsl(68 100% 30% / 0.16);
+    --code-diff-remove: hsl(1 71% 52% / 0.16);
+}
+/*
+ * tokyonight: dark: github.com/folke/tokyonight.nvim
+ * lua/tokyonight/colors/storm.lua (comment #565f89, magenta #bb9af7, green
+ * #9ece6a, orange #ff9e64, blue #7aa2f7, blue1 #2ac3de, green1 #73daca, red
+ * #f7768e); light: github.com/enkia/tokyo-night-vscode-theme themes/tokyo-
+ * night-light-color-theme.json token colors (comment #888b94, keyword #65359d,
+ * string #385f0d, number #965027, function #2959aa, support.class #006c86,
+ * property #0f4b6e, markup.inserted #449dab, markup.deleted #914c54).
+ */
+[data-code-theme="tokyonight"] {
+    --code-comment: 229 23% 44%;
+    --code-keyword: 261 85% 79%;
+    --code-string: 89 51% 61%;
+    --code-number: 22 100% 70%;
+    --code-function: 221 89% 72%;
+    --code-type: 189 73% 52%;
+    --code-attr: 171 58% 65%;
+    --code-diff-add: hsl(89 51% 61% / 0.16);
+    --code-diff-remove: hsl(349 89% 72% / 0.16);
+}
+:root.light [data-code-theme="nord"] {
+    --code-comment: 220 16% 46%;
+    --code-keyword: 210 34% 36%;
+    --code-string: 92 28% 36%;
+    --code-number: 311 20% 36%;
+    --code-function: 193 43% 36%;
+    --code-type: 179 25% 36%;
+    --code-attr: 14 51% 36%;
+    --code-diff-add: hsl(92 28% 36% / 0.14);
+    --code-diff-remove: hsl(354 42% 42% / 0.14);
+}
+:root.light [data-code-theme="gruvbox"] {
+    --code-comment: 30 12% 51%;
+    --code-keyword: 358 100% 31%;
+    --code-string: 57 79% 26%;
+    --code-number: 322 39% 40%;
+    --code-function: 37 80% 39%;
+    --code-type: 143 30% 37%;
+    --code-attr: 190 89% 25%;
+    --code-diff-add: hsl(57 79% 26% / 0.14);
+    --code-diff-remove: hsl(358 100% 31% / 0.14);
+}
+:root.light [data-code-theme="solarized"] {
+    --code-comment: 180 7% 60%;
+    --code-keyword: 68 100% 30%;
+    --code-string: 175 59% 40%;
+    --code-number: 331 64% 52%;
+    --code-function: 205 69% 49%;
+    --code-type: 45 100% 35%;
+    --code-attr: 18 80% 44%;
+    --code-diff-add: hsl(68 100% 30% / 0.14);
+    --code-diff-remove: hsl(1 71% 52% / 0.14);
+}
+:root.light [data-code-theme="tokyonight"] {
+    --code-comment: 225 5% 56%;
+    --code-keyword: 268 50% 41%;
+    --code-string: 89 76% 21%;
+    --code-number: 22 59% 37%;
+    --code-function: 218 61% 41%;
+    --code-type: 192 100% 26%;
+    --code-attr: 202 76% 25%;
+    --code-diff-add: hsl(188 43% 47% / 0.14);
+    --code-diff-remove: hsl(353 31% 43% / 0.14);
+}
+@media (prefers-color-scheme: light) {
+    :root.system [data-code-theme="nord"] {
+        --code-comment: 220 16% 46%;
+        --code-keyword: 210 34% 36%;
+        --code-string: 92 28% 36%;
+        --code-number: 311 20% 36%;
+        --code-function: 193 43% 36%;
+        --code-type: 179 25% 36%;
+        --code-attr: 14 51% 36%;
+        --code-diff-add: hsl(92 28% 36% / 0.14);
+        --code-diff-remove: hsl(354 42% 42% / 0.14);
+    }
+    :root.system [data-code-theme="gruvbox"] {
+        --code-comment: 30 12% 51%;
+        --code-keyword: 358 100% 31%;
+        --code-string: 57 79% 26%;
+        --code-number: 322 39% 40%;
+        --code-function: 37 80% 39%;
+        --code-type: 143 30% 37%;
+        --code-attr: 190 89% 25%;
+        --code-diff-add: hsl(57 79% 26% / 0.14);
+        --code-diff-remove: hsl(358 100% 31% / 0.14);
+    }
+    :root.system [data-code-theme="solarized"] {
+        --code-comment: 180 7% 60%;
+        --code-keyword: 68 100% 30%;
+        --code-string: 175 59% 40%;
+        --code-number: 331 64% 52%;
+        --code-function: 205 69% 49%;
+        --code-type: 45 100% 35%;
+        --code-attr: 18 80% 44%;
+        --code-diff-add: hsl(68 100% 30% / 0.14);
+        --code-diff-remove: hsl(1 71% 52% / 0.14);
+    }
+    :root.system [data-code-theme="tokyonight"] {
+        --code-comment: 225 5% 56%;
+        --code-keyword: 268 50% 41%;
+        --code-string: 89 76% 21%;
+        --code-number: 22 59% 37%;
+        --code-function: 218 61% 41%;
+        --code-type: 192 100% 26%;
+        --code-attr: 202 76% 25%;
+        --code-diff-add: hsl(188 43% 47% / 0.14);
+        --code-diff-remove: hsl(353 31% 43% / 0.14);
     }
 }
 
@@ -336,7 +524,7 @@ body {
  * The PDF viewer renders through pdf.js, whose stylesheet paints a white page
  * against a browser chrome that is not ours. These are the places that have to
  * meet the dashboard: the paper's edge and the dialog printing puts on screen.
- * The page's own colours are left alone - it is somebody's document, not a
+ * The page's own colors are left alone - it is somebody's document, not a
  * surface to theme.
  */
 .pdfViewer {
@@ -367,7 +555,7 @@ dialog.pdfSlick-dialog .dialogButton {
  * Profile decorations.
  *
  * What a chosen appearance does that an inline style cannot say: keyframes. A
- * layer of a decoration that turns, breathes or twinkles, the colours walking
+ * layer of a decoration that turns, breathes or twinkles, the colors walking
  * across somebody's name, and the light crossing a profile card. All of it is
  * ornament by definition, so all of it stops for somebody who asked for less
  * motion - which the rule in tokens.css already does for every animation in the
@@ -383,7 +571,7 @@ dialog.pdfSlick-dialog .dialogButton {
  * Slow on purpose. Something that turns once every nine seconds is noticed once
  * and then forgotten; one that turns every second is a spinner, and a spinner
  * beside somebody's name means their account is loading. A decoration's layers
- * each carry their own pace in the catalogue in @polaris/core, applied over
+ * each carry their own pace in the catalog in @polaris/core, applied over
  * these as an inline duration, so a slower ring does not want a new class.
  */
 @keyframes polaris-ring-turn {
@@ -397,7 +585,7 @@ dialog.pdfSlick-dialog .dialogButton {
  *
  * `transform-box: view-box` is what makes this work on an SVG group: without it
  * the origin is the group's own bounding box, so a layer that does not sit
- * centred - a single bead, a piece of an arc - orbits its own middle instead of
+ * centered - a single bead, a piece of an arc - orbits its own middle instead of
  * the face's, which looks like a glyph vibrating rather than a bead going round.
  */
 .profile-spin {
@@ -475,6 +663,31 @@ dialog.pdfSlick-dialog .dialogButton {
 
 .profile-twinkle {
     animation: polaris-twinkle 3s ease-in-out infinite;
+}
+
+/*
+ * The ring round a face that is calling you.
+ *
+ * Not Tailwind's ping, which doubles in size: round a face that already fills
+ * most of the stage it reached past the stage and was cut off at the top and
+ * the bottom. This one grows by a fifth and fades, so it stays inside the
+ * padding `call-stage` leaves for it.
+ */
+@keyframes polaris-call-ring {
+    0% {
+        opacity: 0.7;
+        transform: scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.2);
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .call-ring-pulse {
+        animation: polaris-call-ring 1.4s ease-out infinite;
+    }
 }
 
 /* A ring breathing. Same rule: it comes back to where it began. */
@@ -557,10 +770,10 @@ dialog.pdfSlick-dialog .dialogButton {
 }
 
 /*
- * Colours walking across a name.
+ * Colors walking across a name.
  *
  * The gradient is tiled at twice the width of the text and moved by exactly one
- * tile, and the catalogue guarantees the last colour is the first - so the end
+ * tile, and the catalog guarantees the last color is the first - so the end
  * of the cycle is indistinguishable from its start. See `nameStyleCss`.
  */
 @keyframes polaris-name-flow {
@@ -608,12 +821,12 @@ dialog.pdfSlick-dialog .dialogButton {
  *
  * A row is a name and, under it, whatever that line says next - a status
  * somebody set, the last message, a role. Those are drawn in the product's own
- * greys, which are chosen against the product's own background and disappear
+ * grays, which are chosen against the product's own background and disappear
  * into a gradient: a mid-grey status on a mid-grey plate is a line nobody can
  * read. The ink is measured against both ends of the gradient where the plate
  * is built (see `nameplateCss`), so following it here is the whole of the fix.
  *
- * `--plate-ink-soft` is that ink at reduced opacity rather than a second colour,
+ * `--plate-ink-soft` is that ink at reduced opacity rather than a second color,
  * which keeps the second line quieter than the first without leaving the
  * contrast the ink was chosen for.
  */
@@ -625,7 +838,7 @@ dialog.pdfSlick-dialog .dialogButton {
 /*
  * A call control under the pointer: its icon gives a small turn and settles,
  * the way a voice client answers a hover - instead of the button changing
- * colour, which on a tinted control (a muted microphone, a camera that is on)
+ * color, which on a tinted control (a muted microphone, a camera that is on)
  * only read as the tint getting louder. A transform on the icon alone, so the
  * button keeps its size and nothing beside it moves.
  */
@@ -661,7 +874,7 @@ dialog.pdfSlick-dialog .dialogButton {
  *
  * The one animation here that is not decoration. A raised hand is somebody
  * asking to speak, and it appears on a screen whose whole job is faces moving -
- * a badge that simply materialised among them is a badge the eye never catches.
+ * a badge that simply materialized among them is a badge the eye never catches.
  * The movement is what makes it a gesture rather than another status light.
  *
  * One pass and done, unlike the ornaments above: it plays when the badge mounts,
@@ -750,7 +963,7 @@ dialog.pdfSlick-dialog .dialogButton {
 /* Nothing moves for somebody who asked their machine for less of it. The plate
    still appears - it is information, not decoration - it simply arrives. The
    hand is the same: it is somebody asking to speak, so it is still drawn, still
-   in its own colour, still numbered. It just does not wave. */
+   in its own color, still numbered. It just does not wave. */
 @media (prefers-reduced-motion: reduce) {
     .plate-on-active {
         transition: none;
@@ -812,8 +1025,8 @@ dialog.pdfSlick-dialog .dialogButton {
     background-color: hsl(var(--switch-off));
 }
 
-/* The time of year (see `components/seasonal`). Two colours per season, set on
-   the root while one is in force: `--season-a` marks the logo, both colour what
+/* The time of year (see `components/seasonal`). Two colors per season, set on
+   the root while one is in force: `--season-a` marks the logo, both color what
    drifts across the top of the page. Brighter on dark, deeper on light, so the
    mark holds its contrast against the bar either way. */
 :root[data-season="halloween"] {
@@ -976,23 +1189,9 @@ dialog.pdfSlick-dialog .dialogButton {
     container-type: inline-size;
 }
 
-.polar-head-narrow {
-    display: none;
-}
-
 @container (max-width: 36rem) {
     .polar-mode-label {
         display: none;
-    }
-}
-
-@container (max-width: 30rem) {
-    .polar-head-wide {
-        display: none;
-    }
-
-    .polar-head-narrow {
-        display: inline-flex;
     }
 }
 
@@ -1026,5 +1225,279 @@ dialog.pdfSlick-dialog .dialogButton {
         width: 100%;
         animation: none;
         opacity: 0.6;
+    }
+}
+
+/*
+ * "Improve" rewriting a text (`components/polar/ai-rewriting.tsx`): the text
+ * dims and blurs a little, a band of light sweeps across it, and the field's
+ * edge glows, the way AI writing tools mark text that is being rewritten. The
+ * band is a tile twice the field wide moved by one tile, so the loop has no
+ * seam. Still, as a tint, for anybody who asked the system for less motion.
+ */
+@keyframes polaris-ai-sweep {
+    from {
+        background-position: 200% 0;
+    }
+    to {
+        background-position: 0% 0;
+    }
+}
+
+.ai-rewriting {
+    box-shadow:
+        0 0 0 1px rgb(139 92 246 / 0.45),
+        0 0 18px rgb(139 92 246 / 0.22);
+}
+
+.ai-rewriting-content {
+    filter: blur(0.6px);
+    opacity: 0.55;
+    transition:
+        filter 150ms ease,
+        opacity 150ms ease;
+}
+
+.ai-rewriting-veil {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image: linear-gradient(
+        100deg,
+        transparent 25%,
+        rgb(139 92 246 / 0.16) 40%,
+        rgb(56 189 248 / 0.2) 50%,
+        rgb(236 72 153 / 0.14) 60%,
+        transparent 75%
+    );
+    background-size: 200% 100%;
+    animation: polaris-ai-sweep 1.6s linear infinite;
+}
+
+/* Each line of an editor's text, marked like a selection that breathes. The
+ * color is a registered property so the keyframes can move it; the highlight
+ * reads it from the element its text sits in. */
+@property --ai-rewriting-mark {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: rgb(139 92 246 / 0.18);
+}
+
+@keyframes polaris-ai-mark {
+    0%,
+    100% {
+        --ai-rewriting-mark: rgb(139 92 246 / 0.16);
+    }
+    50% {
+        --ai-rewriting-mark: rgb(56 189 248 / 0.3);
+    }
+}
+
+/* Marked text is read through the mark, so it is not blurred under it. */
+.ai-rewriting-content[data-marked] {
+    filter: none;
+}
+
+.ai-rewriting .ai-rewriting-content {
+    animation: polaris-ai-mark 1.6s ease-in-out infinite;
+}
+
+::highlight(ai-rewriting) {
+    background-color: var(--ai-rewriting-mark);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ai-rewriting .ai-rewriting-content {
+        animation: none;
+    }
+
+    .ai-rewriting-veil {
+        animation: none;
+        background-image: none;
+        background-color: rgb(139 92 246 / 0.08);
+    }
+}
+
+/*
+ * iOS zooms the page into any field whose text is under 16px the moment it is
+ * focused (Safari and every in-app WKWebView, the iOS Polaris app's included) and
+ * stays zoomed, so the screen then pans in every direction - the code box on the
+ * sign-in steps was the one reported. There a field drawn small is drawn at 16px
+ * instead, which stops the zoom without taking pinch zoom away from anybody.
+ * Fields already larger keep theirs.
+ *
+ * Only iOS WebKit: Android (Chrome, the Android app's WebView) and touch laptops
+ * do not zoom on focus, and the enlarged fields looked oversized beside
+ * everything else there. `-webkit-touch-callout` is supported by iOS WebKit
+ * alone - not by desktop Safari, Chrome, Chrome for Android, Android WebView or
+ * Firefox (MDN browser-compat-data, css.properties.-webkit-touch-callout) - so
+ * the `@supports` test matches exactly the engine that zooms.
+ */
+@supports (-webkit-touch-callout: none) {
+    :is(input, textarea, select):is(
+        [class*="text-xs"],
+        [class*="text-sm"],
+        [class*="text-[0."],
+        [class*="text-[10px]"],
+        [class*="text-[11px]"],
+        [class*="text-[12px]"],
+        [class*="text-[13px]"],
+        [class*="text-[14px]"],
+        [class*="text-[15px]"]
+    ) {
+        font-size: max(1rem, 16px);
+    }
+}
+
+/*
+ * A submit still busy after 300 ms (components/slow-submit-label.tsx): the busy
+ * label gives way to a longer line with a shield, in the same grid cell, so the
+ * button never changes size. Both fills run once and hold their end frame.
+ */
+@keyframes polaris-slow-submit-out {
+    to {
+        opacity: 0;
+        visibility: hidden;
+    }
+}
+
+@keyframes polaris-slow-submit-in {
+    from {
+        opacity: 0;
+        visibility: visible;
+    }
+    to {
+        opacity: 1;
+        visibility: visible;
+    }
+}
+
+@keyframes polaris-slow-submit-shield {
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(0.86);
+        opacity: 0.7;
+    }
+}
+
+.slow-submit-first {
+    animation: polaris-slow-submit-out 160ms ease-out 300ms forwards;
+}
+
+.slow-submit-later {
+    opacity: 0;
+    visibility: hidden;
+    animation: polaris-slow-submit-in 160ms ease-out 300ms forwards;
+}
+
+.slow-submit-shield {
+    animation: polaris-slow-submit-shield 1.4s ease-in-out 300ms infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .slow-submit-first,
+    .slow-submit-later {
+        animation-duration: 1ms;
+    }
+
+    .slow-submit-shield {
+        animation: none;
+    }
+}
+
+/*
+ * Inside the phone apps (`<html data-phone-app>`, lib/phone-app-mark.ts), the
+ * effects a mid-range phone pays for on every frame and nobody opened the app
+ * for (BUG-0334).
+ *
+ * The decorations that loop forever are the bulk of it. A turning ring is a
+ * transform on an SVG group, which Chromium cannot hand to the compositor - it
+ * paints the whole drawing again every frame - and a flowing name moves a
+ * background, which is a repaint of the text every frame. A conversation, a
+ * member list or a mention picker draws one per face and name on screen, so a
+ * list sitting still was repainting dozens of layers sixty times a second,
+ * and every scroll and tap waited behind it. Here they hold still: the ring,
+ * the stars and the gradient stay where they are, the light crossing a card
+ * is not drawn. The same for anybody whose system asks for less motion.
+ *
+ * The blur behind a dialog (DIALOG_OVERLAY, `backdrop-blur-[2px]`, used by
+ * nothing else) is a full-screen filter pass on every frame the overlay
+ * animates or anything moves under it; the overlay already darkens the page
+ * in every theme and carries no text, so here it only darkens. The small
+ * blurred pills and covers keep their blur: text sits on them, and the blur is
+ * part of what keeps it readable over a photo or a video.
+ */
+html[data-phone-app] .profile-spin,
+html[data-phone-app] .profile-twinkle,
+html[data-phone-app] .profile-pulse,
+html[data-phone-app] .profile-name-flow,
+html[data-phone-app] .item-glint {
+    animation: none;
+}
+
+html[data-phone-app] .profile-sheen {
+    display: none;
+}
+
+html[data-phone-app] .backdrop-blur-\[2px\] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .profile-spin,
+    .profile-twinkle,
+    .profile-pulse,
+    .profile-name-flow {
+        animation: none;
+    }
+
+    .profile-sheen {
+        display: none;
+    }
+}
+
+/*
+ * A small control a finger can still hit.
+ *
+ * Dense screens draw icon buttons at 24-28px, which a mouse hits and a thumb
+ * misses. On a touch screen `tap-target` stretches the area that answers a tap to
+ * at least 44px, centered on the control, without moving anything: the control
+ * keeps its drawn size, so a row of them keeps its layout.
+ */
+@media (pointer: coarse) {
+    .tap-target:not(.absolute):not(.fixed):not(.sticky) {
+        position: relative;
+    }
+
+    .tap-target::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 2.75rem);
+        height: max(100%, 2.75rem);
+        transform: translate(-50%, -50%);
+    }
+
+    .tap-target ~ .tap-target::after,
+    .tap-target ~ * > .tap-target::after {
+        left: auto;
+        inset-inline-start: 0;
+        width: max(100%, calc(50% + 1.375rem));
+        transform: translateY(-50%);
+    }
+
+    .overflow-y-auto:has(.tap-target):not(.overflow-x-auto):not(.overflow-auto) {
+        overflow-x: hidden;
+    }
+
+    .overflow-x-auto:has(.tap-target):not(.overflow-y-auto):not(.overflow-auto) {
+        overflow-y: hidden;
     }
 }

@@ -6,7 +6,7 @@
  * One card in the corner for the whole instance rather than a bar inside each
  * screen, because a transfer outlives the screen it was started from: somebody who
  * drops a two-gigabyte recording into a conversation and then goes to read their
- * mail has not cancelled anything, and a bar that lived in the composer would have
+ * mail has not canceled anything, and a bar that lived in the composer would have
  * vanished with it.
  *
  * It is only there while something is happening. A finished transfer stays for a
@@ -18,7 +18,7 @@
  * the one thing that says "this is working, wait".
  */
 
-import { cn } from "@polaris/ui";
+import { cn, ProgressBar } from "@polaris/ui";
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Check, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -66,7 +66,7 @@ export function TransfersView() {
              * composer taking the whole screen does not bury the progress of the
              * file it is uploading.
              */
-            className="pointer-events-auto fixed bottom-[calc(1rem_+_var(--docked-panel-height,0px))] right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-lg border border-border bg-elevated p-3 shadow-popover"
+            className="pointer-events-auto fixed bottom-[calc(1rem_+_var(--docked-panel-height,0px)_+_var(--safe-bottom))] end-[calc(1rem_+_var(--safe-end))] z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 rounded-lg border border-border bg-elevated p-3 shadow-popover"
         >
             <div className="flex items-center gap-2">
                 <p className="flex-1 text-xs font-medium text-muted-foreground">
@@ -139,24 +139,14 @@ function TransferRow({ transfer }: { transfer: Transfer }) {
                 to give: a bar that fills at a rate nobody chose says "this much is
                 left" and is guessing. */}
             {!failed && transfer.state !== "stopped" && (
-                <div
-                    role="progressbar"
+                <ProgressBar
                     aria-label={transfer.name}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     {...(fraction === null ? {} : { "aria-valuenow": Math.round(fraction * 100) })}
-                    className="h-1 w-full overflow-hidden rounded-full bg-muted"
-                >
-                    <div
-                        className={cn(
-                            "h-full rounded-full bg-primary",
-                            fraction === null
-                                ? "w-1/3 animate-pulse"
-                                : "transition-[width] duration-200"
-                        )}
-                        style={fraction === null ? undefined : { width: `${fraction * 100}%` }}
-                    />
-                </div>
+                    className="h-1"
+                    value={fraction === null ? null : fraction * 100}
+                />
             )}
 
             <p className={cn("text-[0.6875rem]", failed ? "text-danger" : "text-muted-foreground")}>

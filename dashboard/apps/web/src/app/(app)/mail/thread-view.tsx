@@ -14,7 +14,7 @@
  *
  * Nothing here marks anything read on its own. A preview pane that marks
  * everything read as somebody arrows past it is the most complained-about
- * behaviour any mail client has ever shipped; opening a message deliberately is
+ * behavior any mail client has ever shipped; opening a message deliberately is
  * what marks it, and the toolbar can always put it back.
  */
 
@@ -22,13 +22,14 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
+import { filterLikeHref } from "./filter-like";
 import { MessageBody } from "./message-body";
 import { spamReasonText } from "./spam-reason";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
 import * as flying from "@polaris/ui/image-flight";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { AddressChip } from "./address-chip";
-import { forwardSeed, replySeed } from "./answering";
+import { answerSeed, replySeed } from "./answering";
 import { leavesTheView, scopeOf } from "./mail-actions";
 import { missingFolderRole, refusalOf, refusalOrFailure } from "./refusal";
 import { UnsubscribeButton } from "./unsubscribe-button";
@@ -54,6 +55,8 @@ const FileViewer = dynamic(
     { ssr: false }
 );
 import { useBusy } from "./use-busy";
+import { Marked, useSearchNeedles } from "./search-marks";
+import { searchMatchIds } from "./search-matches";
 import { SenderFace } from "./sender-face";
 import { readMessage } from "./message-store";
 import { DeliveryNote } from "./delivery-note";
@@ -91,6 +94,7 @@ import {
     BellOff,
     Bookmark,
     ChevronDown,
+    ChevronUp,
     Pin,
     PinOff,
     ListFilter,
@@ -160,7 +164,7 @@ export function ThreadView({
     onChange?: (change: MailAction | ThreadPatch) => ((accepted: boolean) => void) | void;
     /** Stop somebody writing, from the header of one of their messages. The
      *  list's own menu offers the same thing on a row. */
-    onBlock?: (accountId: string, address: string) => void;
+    onBlock?: (accountId: string, address: string, name?: string) => void;
 }) {
     const { refreshMailbox, reloadLists, openComposer, accounts, accountColor, askFolderRole } =
         useMail();
@@ -195,16 +199,63 @@ export function ThreadView({
     /** Reactions this tab has sent that the mailbox has not shown back yet. */
     const [reacting, setReacting] = useState<PendingReaction[]>([]);
     const newest = listed.at(-1);
-    const [open, setOpen] = useState<string[]>(newest ? [newest.id] : []);
+    const needles = useSearchNeedles();
+    /**
+     * The messages a search found here, oldest first - the ones opened, marked
+     * and stepped through, the way Gmail opens a searched conversation on its
+     * matches and leaves the rest folded. Named by the list's row when it came
+     * from a search; worked out here from what the pane holds when the
+     * conversation was opened from a link with a search on it.
+     */
+    const matchIds = useMemo(
+        () => searchMatchIds(listed, thread.matches, needles),
+        [listed, thread.matches, needles]
+    );
+    const firstOpen = useCallback(
+        (): string[] =>
+            matchIds.length > 0
+                ? [...matchIds]
+                : listed.at(-1)
+                  ? [listed[listed.length - 1]!.id]
+                  : [],
+        [matchIds, listed]
+    );
+    const [open, setOpen] = useState<string[]>(firstOpen);
     const [expandAll, setExpandAll] = useState(false);
+    const [matchAt, setMatchAt] = useState(0);
+    const scroller = useRef<HTMLDivElement | null>(null);
     const self = useMemo(() => accounts.map((account) => account.address), [accounts]);
 
     // The conversation changed under the pane - a different row was clicked, or
     // a reply arrived. Whatever was open belonged to the old one.
     useEffect(() => {
-        setOpen(listed.at(-1) ? [listed[listed.length - 1]!.id] : []);
+        setOpen(firstOpen());
         setExpandAll(false);
-    }, [thread.id, listed.length]);
+        setMatchAt(0);
+    }, [thread.id, listed.length, matchIds.join(" ")]);
+
+    /** Bring one of the matches into view, opening it if it was folded. */
+    const goToMatch = useCallback(
+        (index: number, smooth = true) => {
+            const id = matchIds[index];
+            if (!id) return;
+            setMatchAt(index);
+            setOpen((held) => (held.includes(id) ? held : [...held, id]));
+            requestAnimationFrame(() => {
+                const card = scroller.current?.querySelector<HTMLElement>(
+                    `[data-message-card="${CSS.escape(id)}"]`
+                );
+                card?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" });
+            });
+        },
+        [matchIds]
+    );
+
+    // A searched conversation opens on its first match, not at the top of a
+    // thread somebody has to scroll through to find it.
+    useEffect(() => {
+        if (matchIds.length > 0) goToMatch(0, false);
+    }, [thread.id, matchIds.join(" ")]);
 
     useEffect(() => setReacting([]), [thread.id]);
 
@@ -221,14 +272,26 @@ export function ThreadView({
         if (expandAll || listed.length <= KEPT_OPEN + KEPT_FIRST + 1) {
             return listed.map((message) => ({ kind: "message" as const, message }));
         }
-        const first = listed.slice(0, KEPT_FIRST);
-        const last = listed.slice(-KEPT_OPEN);
-        return [
-            ...first.map((message) => ({ kind: "message" as const, message })),
-            { kind: "gap" as const, count: listed.length - first.length - last.length },
-            ...last.map((message) => ({ kind: "message" as const, message }))
-        ];
-    }, [listed, expandAll]);
+        // The beginning, the end, and whatever a search found in between: a
+        // match folded into the middle is a match nobody sees.
+        const kept = new Set([
+            ...listed.slice(0, KEPT_FIRST).map((message) => message.id),
+            ...listed.slice(-KEPT_OPEN).map((message) => message.id),
+            ...matchIds
+        ]);
+        const out: Shown[] = [];
+        let folded = 0;
+        for (const message of listed) {
+            if (kept.has(message.id)) {
+                if (folded > 0) out.push({ kind: "gap", count: folded, key: `gap-${message.id}` });
+                folded = 0;
+                out.push({ kind: "message", message });
+            } else {
+                folded += 1;
+            }
+        }
+        return out;
+    }, [listed, expandAll, matchIds]);
 
     const act = useCallback(
         (action: MailAction) => {
@@ -330,11 +393,14 @@ export function ThreadView({
                 // how a thread turns into unreadable nested tables. A message with
                 // no text part quotes nothing, which is honest.
                 const body = readable?.text ?? "";
-                openComposer(
-                    kind === "forward"
-                        ? forwardSeed(answered, body)
-                        : replySeed(answered, self, kind === "reply-all", body)
-                );
+                // The row in the conversation, plus the headers only the opened
+                // message carries - see `answer-headers`.
+                const message = {
+                    ...answered,
+                    followupTo: opened.envelope.followupTo,
+                    listPost: opened.envelope.listPost
+                };
+                openComposer(answerSeed(kind, message, self, body));
             });
         },
         [newest, openComposer, self, toast]
@@ -470,6 +536,7 @@ export function ThreadView({
             <header className="flex shrink-0 flex-wrap items-start gap-2 border-b border-border px-4 py-3">
                 {onBack ? (
                     <Button
+                        data-swipe-back
                         variant="ghost"
                         size="icon"
                         aria-label={t("shell.backToList")}
@@ -484,7 +551,11 @@ export function ThreadView({
                         one being read: the list is where it is cut short, and the
                         reading pane is where somebody goes to see the rest. */}
                     <h2 className="break-words text-[17px] font-semibold tracking-tight [overflow-wrap:anywhere]">
-                        {thread.subject || t("noSubject")}
+                        {thread.subject ? (
+                            <Marked text={thread.subject} needles={needles} />
+                        ) : (
+                            t("noSubject")
+                        )}
                     </h2>
                     {accounts.length > 1 && account ? (
                         <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-foreground-subtle">
@@ -652,16 +723,56 @@ export function ThreadView({
                         thread={thread}
                         messageIds={messages.map((message) => message.id)}
                         sender={messages[0]?.from[0]?.address ?? ""}
+                        senderName={messages[0]?.from[0]?.name ?? ""}
                         onChange={onChange}
                     />
                 </div>
             </header>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+            {matchIds.length > 0 ? (
+                <div
+                    className="flex min-w-0 items-center gap-2 border-b border-border px-4 py-1.5 text-[12px] text-muted-foreground"
+                    data-search-matches=""
+                >
+                    <span className="min-w-0 flex-1 truncate">
+                        {t("searchBox.matchesHere", { count: matchIds.length })}
+                    </span>
+                    <span className="shrink-0 tabular-nums" aria-live="polite">
+                        {t("searchBox.matchOf", { at: matchAt + 1, count: matchIds.length })}
+                    </span>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 shrink-0"
+                        aria-label={t("searchBox.previousMatch")}
+                        title={t("searchBox.previousMatch")}
+                        disabled={matchIds.length < 2}
+                        onClick={() => goToMatch((matchAt - 1 + matchIds.length) % matchIds.length)}
+                    >
+                        <ChevronUp className="size-4 shrink-0" aria-hidden />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 shrink-0"
+                        aria-label={t("searchBox.nextMatch")}
+                        title={t("searchBox.nextMatch")}
+                        disabled={matchIds.length < 2}
+                        onClick={() => goToMatch((matchAt + 1) % matchIds.length)}
+                    >
+                        <ChevronDown className="size-4 shrink-0" aria-hidden />
+                    </Button>
+                </div>
+            ) : null}
+
+            <div
+                ref={scroller}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
+            >
                 <ul className="space-y-1.5">
                     {shown.map((entry) =>
                         entry.kind === "gap" ? (
-                            <li key="gap">
+                            <li key={entry.key}>
                                 <button
                                     type="button"
                                     className="flex w-full items-center gap-2 rounded-md border border-dashed border-border px-3 py-1.5 text-[12px] text-muted-foreground hover:text-foreground"
@@ -675,6 +786,8 @@ export function ThreadView({
                             <MessageCard
                                 key={entry.message.id}
                                 message={entry.message}
+                                matched={matchIds.includes(entry.message.id)}
+                                needles={needles}
                                 markRead={markRead}
                                 readAlready={readAlready}
                                 accountId={thread.accountId}
@@ -733,17 +846,7 @@ export function ThreadView({
     );
 }
 
-/**
- * Where "Filter messages like this" leads: the filters screen, opened on this
- * mailbox with a filter already written from this message - its sender, and a
- * subject of the same shape (see `mailSubjectShape`).
- */
-export function filterLikeHref(accountId: string, sender: string, subject: string): string {
-    const query = new URLSearchParams({ account: accountId });
-    if (sender) query.set("from", sender);
-    if (subject.trim()) query.set("similar", subject.trim());
-    return `/mail/settings/rules?${query.toString()}`;
-}
+export { filterLikeHref };
 
 /**
  * What else can be done to the conversation as a whole: pin it to the top, mute
@@ -759,12 +862,15 @@ function ConversationMenu({
     thread,
     messageIds,
     sender,
+    senderName,
     onChange
 }: {
     thread: MailThreadView;
     messageIds: string[];
     /** Who started it, for the filter written from it. */
     sender: string;
+    /** The name they wrote under, which names the filter. */
+    senderName: string;
     onChange?: (change: ThreadPatch) => ((accepted: boolean) => void) | void;
 }) {
     const { refreshMailbox } = useMail();
@@ -840,7 +946,9 @@ function ConversationMenu({
                     {t("print.print")}
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                    <Link href={filterLikeHref(thread.accountId, sender, thread.subject)}>
+                    <Link
+                        href={filterLikeHref(thread.accountId, sender, thread.subject, senderName)}
+                    >
                         <ListFilter className="size-3.5 shrink-0" aria-hidden />
                         {t("view.filterLike")}
                     </Link>
@@ -994,7 +1102,7 @@ function reactionChips(
 /** A row in the pane: a message, or the fold standing in for the ones between. */
 type Shown =
     | { readonly kind: "message"; readonly message: MailMessageView }
-    | { readonly kind: "gap"; readonly count: number };
+    | { readonly kind: "gap"; readonly count: number; readonly key: string };
 
 /** How many of a list are drawn before the rest are folded away. Most messages
  *  have one or two recipients; past three a header stops being a line somebody
@@ -1007,7 +1115,7 @@ const SHOWN_RECIPIENTS = 3;
  * A row of its own with its own label, rather than one sentence carrying both.
  * As a sentence it read as prose - "to a, b, copy to c" - which is why it needed
  * punctuation between the two halves, and why a long list had nowhere to be
- * folded without the fold landing mid-phrase. Two labelled rows is what every
+ * folded without the fold landing mid-phrase. Two labeled rows is what every
  * mail client does, and the labels line up in a column so the eye finds the
  * addresses at the same place on both.
  *
@@ -1059,6 +1167,8 @@ function RecipientRow({
 
 function MessageCard({
     message,
+    matched,
+    needles,
     open,
     markRead,
     readAlready,
@@ -1074,6 +1184,10 @@ function MessageCard({
     onAct
 }: {
     message: MailMessageView;
+    /** Whether the search in the address found this message. */
+    matched: boolean;
+    /** The words to mark in it - only ever used when it matched. */
+    needles: readonly string[];
     open: boolean;
     markRead: core.MailMarkRead;
     /** The conversation was marked read on the way in - see `ThreadView`. */
@@ -1081,7 +1195,7 @@ function MessageCard({
     /** Which mailbox this is in, so an address in the header can be blocked -
      *  a block is a rule and a rule belongs to a mailbox. */
     accountId: string;
-    onBlock?: (accountId: string, address: string) => void;
+    onBlock?: (accountId: string, address: string, name?: string) => void;
     onToggle: () => void;
     onRead?: () => ((accepted: boolean) => void) | void;
     /** The emoji people reacted to this message with. */
@@ -1229,7 +1343,7 @@ function MessageCard({
             mark();
             return;
         }
-        // Waited out, and cancelled by leaving. Somebody walking down a list with
+        // Waited out, and canceled by leaving. Somebody walking down a list with
         // the arrow keys passes over a dozen messages on the way to one, and the
         // wait is the whole difference between passing over and reading.
         const timer = setTimeout(mark, core.MAIL_MARK_READ_DELAY_MS);
@@ -1255,7 +1369,14 @@ function MessageCard({
     const several = message.to.length + message.cc.length > 1;
 
     return (
-        <li className="rounded-md border border-border bg-card">
+        <li
+            className={cn(
+                "scroll-mt-2 rounded-md border bg-card",
+                matched ? "border-warning-edge" : "border-border"
+            )}
+            data-message-card={message.id}
+            data-search-match={matched ? "" : undefined}
+        >
             {/* Collapsed, a message is ONE line - who, a glimpse, when - because
                 a conversation is read by scanning down it. It was three lines
                 with the whole preview in the middle, so ten messages filled the
@@ -1267,7 +1388,7 @@ function MessageCard({
                 <button
                     type="button"
                     className={cn(
-                        "flex min-w-0 flex-1 items-baseline gap-2 px-3 text-left",
+                        "flex min-w-0 flex-1 items-baseline gap-2 px-3 text-start",
                         open ? "items-start py-2" : "py-1.5"
                     )}
                     aria-expanded={open}
@@ -1336,7 +1457,11 @@ function MessageCard({
                                 {sender ? core.addressName(sender) : t("view.nobody")}
                             </span>
                             <span className="min-w-0 flex-1 truncate text-[12px] text-foreground-subtle">
-                                {message.snippet}
+                                {matched ? (
+                                    <Marked text={message.snippet} needles={needles} />
+                                ) : (
+                                    message.snippet
+                                )}
                             </span>
                             {/* The files are inside the message, which is folded
                             here - and a thread whose list row has a paperclip
@@ -1344,7 +1469,7 @@ function MessageCard({
                             having gone missing. */}
                             {files.length > 0 ? (
                                 <span
-                                    className="flex shrink-0 items-center gap-0.5 pl-2 text-[11px] text-foreground-subtle"
+                                    className="flex shrink-0 items-center gap-0.5 ps-2 text-[11px] text-foreground-subtle"
                                     title={files.map((file) => file.name).join(", ")}
                                     aria-label={
                                         files.length === 1
@@ -1358,7 +1483,7 @@ function MessageCard({
                             ) : null}
                         </>
                     )}
-                    <span className="ml-auto shrink-0 pl-2 text-[11px] text-foreground-subtle">
+                    <span className="ms-auto shrink-0 ps-2 text-[11px] text-foreground-subtle">
                         {open
                             ? format.dateTime(new Date(message.sentAt))
                             : shortWhen(message.sentAt, format)}
@@ -1376,7 +1501,7 @@ function MessageCard({
                 at the newest one, which is what the conversation's own
                 buttons answer. */}
                 {open ? (
-                    <div className="flex shrink-0 items-center gap-0.5 py-1.5 pr-2">
+                    <div className="flex shrink-0 items-center gap-0.5 py-1.5 pe-2">
                         <Button
                             variant="ghost"
                             size="icon-sm"
@@ -1536,7 +1661,7 @@ function MessageCard({
                                             not enough to decide on. */}
                                         {message.folderRole === "junk" &&
                                         message.spamReasons.length > 1 ? (
-                                            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-foreground-subtle">
+                                            <ul className="mt-1 list-disc space-y-0.5 ps-4 text-foreground-subtle">
                                                 {message.spamReasons.slice(1).map((said) => (
                                                     <li key={said}>{spamReasonText(t, said)}</li>
                                                 ))}
@@ -1547,7 +1672,7 @@ function MessageCard({
                             ) : null}
                             {/* Gmail's one good idea about mailing lists: the
                                 way out at the top, beside who sent it, rather
-                                than in six-point grey under a footer nobody
+                                than in six-point gray under a footer nobody
                                 scrolls to. What pressing it does depends on
                                 what the sender published - see
                                 `unsubscribe-button`. */}
@@ -1584,13 +1709,14 @@ function MessageCard({
                                 text={readable.text}
                                 remoteAllowed={readable.remoteAllowed}
                                 trackerVendors={readable.trackerVendors}
+                                highlight={matched ? needles : undefined}
                             />
                             {files.length > 0 ? (
                                 <ul className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
                                     {files.map((file) => (
                                         <li
                                             key={file.id}
-                                            className="flex items-center gap-1 rounded-md border border-border pr-1 text-[12px]"
+                                            className="flex items-center gap-1 rounded-md border border-border pe-1 text-[12px]"
                                         >
                                             {/* Openable ones open. A receipt,
                                                 a spreadsheet, a scan - the

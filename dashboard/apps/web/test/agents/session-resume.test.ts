@@ -89,7 +89,7 @@ import { SessionRefusal } from "@/lib/agents/session-service";
 import {
     resumeSessionAction,
     sessionResumableAction
-} from "@/app/(app)/apps/agents/sessions/actions";
+} from "@/components/agents/sessions/actions";
 
 const SESSION_ID = "0190a0f0-0000-7000-8000-000000000001";
 const VENDOR_ID = "5f2c9a1e-7d3b-4c2a-9e1f-0a1b2c3d4e5f";
@@ -191,8 +191,12 @@ describe("the resume line", () => {
         expect(launch("codex", VENDOR_ID).stdout).toContain(`codex resume ${VENDOR_ID} --yolo`);
     });
 
+    it("reopens Gemini CLI with its resume flag", () => {
+        expect(core.agentResumeStyle("gemini")).toBe("flag");
+    });
+
     it("offers no resume for a tool nothing has been sourced about", () => {
-        expect(core.agentResumeStyle("gemini")).toBe("");
+        expect(core.agentResumeStyle("copilot")).toBe("");
     });
 });
 
@@ -241,7 +245,7 @@ describe("the Resume action", () => {
             error: "sessions.errors.notResumable"
         });
         state.vendorId = VENDOR_ID;
-        state.session = { id: SESSION_ID, cli: "gemini", state: "idle" };
+        state.session = { id: SESSION_ID, cli: "copilot", state: "idle" };
         expect(await sessionResumableAction(SESSION_ID)).toEqual({ resumable: false });
         expect(state.resumed).toEqual([]);
     });

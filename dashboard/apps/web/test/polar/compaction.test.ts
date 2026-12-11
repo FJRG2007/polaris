@@ -123,7 +123,7 @@ describe("compaction marker", () => {
     });
 });
 
-describe("what a compaction summarises", () => {
+describe("what a compaction summarizes", () => {
     it("keeps the person's newest exchange on an automatic one only", () => {
         const path = [
             say("u1", "user", "a"),
@@ -161,7 +161,7 @@ describe("what a compaction summarises", () => {
 });
 
 describe("context size", () => {
-    it("takes the provider's window over the catalogue's, and never guesses", () => {
+    it("takes the provider's window over the catalog's, and never guesses", () => {
         expect(compaction.contextWindowOf({ provider: 1_000_000, catalogue: 200_000 })).toBe(
             1_000_000
         );
@@ -191,7 +191,11 @@ describe("context size", () => {
         expect(compaction.needsAutoCompact(at - 11, 10, window, true)).toBe(false);
         expect(compaction.needsAutoCompact(at - 10, 10, window, true)).toBe(true);
         expect(compaction.needsAutoCompact(at, 0, window, false)).toBe(false);
-        expect(compaction.needsAutoCompact(at, 0, null, true)).toBe(false);
+        // No window known: a conservative one, never "no compaction at all".
+        const fallback = compaction.AUTO_COMPACT_FALLBACK_WINDOW * compaction.AUTO_COMPACT_AT;
+        expect(compaction.needsAutoCompact(fallback - 1, 0, null, true)).toBe(false);
+        expect(compaction.needsAutoCompact(fallback, 0, null, true)).toBe(true);
+        expect(compaction.needsAutoCompact(fallback, 0, null, false)).toBe(false);
         expect(compaction.estimateTokens("abcd")).toBe(1);
     });
 });

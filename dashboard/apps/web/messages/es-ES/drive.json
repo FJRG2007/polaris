@@ -272,7 +272,16 @@
             "back": "Volver",
             "details": "Detalles técnicos",
             "openServer": "Abrir servidor",
-            "noRoot": "Este servidor se añadió sin acceso root, así que Drive lo lee con su cuenta. Añádelo de nuevo con acceso root desde su página para abrir todo."
+            "noRoot": "Este servidor se añadió sin acceso root, así que Drive lo lee con su cuenta. Añádelo de nuevo con acceso root desde su página para abrir todo.",
+            "notConfirmed": "No se abrió este almacenamiento: otro dispositivo responde en su dirección.",
+            "notConfirmedAdmin": "{device} responde en {address} y no es el dispositivo que Polaris conoce, así que no se envió la contraseña. Si es el tuyo con otro nombre o tras un reinicio, confírmalo.",
+            "notVerifiedAdmin": "{device} responde en {address}, pero Polaris no pudo comprobar que es el suyo, así que no envió la contraseña. Si es el tuyo, confírmalo.",
+            "notConfirmedAsk": "Tiene que revisarlo un administrador. Pídeselo a {names}.",
+            "notConfirmedAskAnyone": "Tiene que revisarlo un administrador de este Polaris.",
+            "notConfirmedDevice": "el equipo",
+            "notConfirmedStill": "Confirmado, pero sigue sin iniciar sesión. Revísalo en los ajustes de almacenamiento.",
+            "thisIsMine": "Es mi {device}",
+            "storageSettings": "Almacenamiento"
         }
     },
     "page": {
@@ -333,6 +342,8 @@
         "checkSources": "Comprobar los orígenes que no responden",
         "noConnections": "Aún no hay conexiones.",
         "notAnswering": "No responde: {reason}",
+        "shareSharingOff": "El uso compartido está apagado en el NAS o se está reiniciando. Activa SMB en sus ajustes, o espera un minuto.",
+        "shareHostDown": "Nada responde en esta dirección. El NAS está apagado, desconectado o en otra red.",
         "updateCredentialsFor": "Actualizar las credenciales de {name}",
         "updateCredentials": "Renovar acceso",
         "editNamed": "Editar {name}",
@@ -522,7 +533,17 @@
         "testResult": "{device} - {pools} grupos, {bays} discos",
         "back": "Volver",
         "connecting": "Conectando...",
-        "create": "Crear"
+        "create": "Crear",
+        "picker": {
+            "search": "Buscar proveedores",
+            "none": "Ningún proveedor coincide.",
+            "groups": {
+                "nas": "NAS",
+                "cloud": "Nube",
+                "protocols": "Protocolos",
+                "server": "Este servidor"
+            }
+        }
     },
     "removeConnection": {
         "title": "Eliminar conexión",
@@ -608,6 +629,7 @@
         "consolePassword": "Escribe la clave de la consola",
         "detectHost": "Escribe antes una IP o un host",
         "detectFailed": "Falló la detección",
+        "serverFolderAdmin": "Solo un administrador que gestiona servidores puede conectar una carpeta del propio servidor.",
         "invalidConnection": "Conexión no válida",
         "connectionName": "Ponle nombre a la conexión",
         "invalidSettings": "Ajustes de conexión no válidos",
@@ -713,7 +735,9 @@
         "who": "Quién",
         "anonymous": "Anónimo",
         "openProfile": "Abrir el perfil de {name}",
-        "signedIn": "{count, plural, one {# persona con sesión} other {# personas con sesión}}"
+        "signedIn": "{count, plural, one {# persona con sesión} other {# personas con sesión}}",
+        "private": "Privado",
+        "privateHint": "Quien entra con su cuenta aparece por su perfil, nunca por su dirección."
     },
     "sharedLinks": {
         "status": {
@@ -765,7 +789,7 @@
         "when": "Cuándo",
         "action": "Acción",
         "actionDenied": "Denegado: {action} ({reason})",
-        "ip": "IP"
+        "ip": "Origen"
     },
     "pages": {
         "drive": {
@@ -869,7 +893,7 @@
         "loading": "Cargando...",
         "nobodyHasOpenedThisLink": "Nadie ha abierto este enlace todavía.",
         "when": "Cuándo",
-        "address": "Dirección",
+        "address": "Origen",
         "what": "Qué",
         "status": {
             "private": "Privado",
@@ -1181,6 +1205,178 @@
     "settings": {
         "confirmTrash": "Confirmar envío a papelera",
         "confirmTrashHint": "Pide confirmación antes de mover algo a la papelera. Borrar para siempre pregunta siempre.",
-        "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+        "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+        "trashKeep": "Vaciado",
+        "trashKeepHint": "Lo que está en la papelera se elimina para siempre al llegar a esta antigüedad.",
+        "trashKeepChoice": "{days, plural, =0 {Hasta que la vacíe} =1 {Después de un día} other {Después de # días}}",
+        "encryption": {
+            "title": "Cifrado extremo a extremo",
+            "hint": "Solo tus dispositivos pueden leer tus archivos y sus nombres. Ni Polaris, ni un administrador, ni quien tenga el disco.",
+            "kitFirst": "Guarda antes tu kit de recuperación. Si pierdes la contraseña y todos tus dispositivos, es la única forma de volver a tus archivos.",
+            "saveKit": "Guardar kit",
+            "setUpHint": "Crea tu clave de Drive en este dispositivo para activar el cifrado.",
+            "setUp": "Crear clave de Drive",
+            "migrating": "Cifrando tus archivos: {sealed} de {total} listos.",
+            "reverting": "Desactivando el cifrado. Tus archivos vuelven a quedar como estaban.",
+            "held": "El cifrado está en pausa en este servidor. Lo ya cifrado se sigue abriendo.",
+            "errors": {
+                "noAccountKey": "Desbloquea primero tus chats cifrados en este dispositivo y vuelve a intentarlo.",
+                "noRecoveryKit": "Guarda tu kit de recuperación antes de activar el cifrado.",
+                "purged": "Ya no se puede desactivar: algunas copias sin cifrar ya se han borrado.",
+                "held": "El cifrado está en pausa en este servidor. Inténtalo más tarde.",
+                "failed": "No se pudo guardar. Inténtalo de nuevo."
+            },
+            "openFiles": "Abrir archivos cifrados"
+        }
+    },
+    "disposable": {
+        "title": "Envío rápido",
+        "description": "Comparte archivos por enlace o envíalos a personas. Se borran solos al caducar o agotar sus descargas.",
+        "dropHint": "Suelta aquí",
+        "choose": "Elegir archivos",
+        "limit": "Hasta {size} y {count} archivos por envío.",
+        "removeFile": "Quitar {name}",
+        "removePerson": "Quitar {name}",
+        "expiry": "Caduca en",
+        "downloads": "Descargas por archivo",
+        "unlimited": "Sin límite",
+        "downloadCount": "{count, plural, one {# descarga} other {# descargas}}",
+        "downloadsLeft": "{count, plural, one {Queda # descarga} other {Quedan # descargas}}",
+        "expiries": {
+            "1h": "1 hora",
+            "1d": "1 día",
+            "3d": "3 días",
+            "7d": "7 días",
+            "14d": "14 días"
+        },
+        "sendTo": "Enviar a personas (opcional)",
+        "sendToHint": "Buscar por nombre",
+        "notReceiving": "No acepta archivos",
+        "note": "Nota",
+        "notePlaceholder": "Añade una nota (opcional)",
+        "preparing": "Preparando...",
+        "uploading": "Subiendo {current} de {total}...",
+        "finishing": "Terminando...",
+        "create": "Crear enlace",
+        "send": "Enviar",
+        "ready": "Tu enlace está listo",
+        "link": "enlace",
+        "notified": "{count, plural, one {# persona avisada.} other {# personas avisadas.}}",
+        "refused": "{count, plural, one {# no pudo recibirlo.} other {# no pudieron recibirlo.}}",
+        "active": "Envíos activos",
+        "empty": "Nada compartido ahora.",
+        "manyFiles": "{first} y {count, plural, one {# más} other {# más}}",
+        "leftMinutes": "Quedan {count} min",
+        "leftHours": "Quedan {count} h",
+        "leftDays": "Quedan {count} d",
+        "revoke": "Borrar ya",
+        "revokeTitle": "¿Borrar este envío?",
+        "revokeBody": "El enlace deja de funcionar y se borran los archivos.",
+        "notify": {
+            "title": "{name} te envió archivos",
+            "body": "{count, plural, one {{first}} other {{first} y # más}}"
+        },
+        "public": {
+            "title": "{count, plural, one {# archivo compartido contigo} other {# archivos compartidos contigo}}",
+            "expires": "Disponible hasta {date}",
+            "download": "Descargar",
+            "downloadNamed": "Descargar {name}",
+            "preparing": "Preparando...",
+            "hint": "Estos archivos se borran solos al llegar al tiempo o al límite de descargas.",
+            "goneTitle": "Archivos ya no disponibles",
+            "slowDown": "Demasiadas peticiones. Espera un minuto y reintenta.",
+            "gone": {
+                "missing": "Este enlace no existe o se borró.",
+                "expired": "Este enlace caducó y sus archivos se borraron.",
+                "exhausted": "Estos archivos llegaron a su límite de descargas y se borraron."
+            }
+        },
+        "errors": {
+            "tooMany": "Tienes demasiados envíos activos. Borra uno antes.",
+            "notFound": "Ese envío ya no existe.",
+            "tooManyFiles": "Son más archivos de los que cabe en un envío.",
+            "tooLarge": "Esos archivos superan el límite.",
+            "finished": "Ese envío ya se mandó.",
+            "empty": "Añade al menos un archivo.",
+            "invalid": "Revisa las opciones y reintenta.",
+            "generic": "Algo falló. Inténtalo de nuevo.",
+            "fileFailed": "No se pudo subir {name}: {reason}",
+            "revokeFailed": "No se pudo borrar. Reintenta."
+        }
+    },
+    "offline": {
+        "title": "Cambios pendientes",
+        "rename": "Renombrar {from} a {to}",
+        "move": "Mover {name} a {folder}",
+        "moveTop": "Mover {name} a la raíz",
+        "trash": "Enviar {name} a la papelera",
+        "mkdir": "Carpeta nueva {name}",
+        "waiting": "Al volver Polaris",
+        "notMade": "No hecho",
+        "retry": "Reintentar",
+        "drop": "Quitar"
+    },
+    "encrypted": {
+        "title": "Archivos cifrados",
+        "description": "Los nombres y el contenido se cifran en este dispositivo antes de salir de él.",
+        "newFolder": "Nueva carpeta",
+        "upload": "Subir",
+        "sealing": "Cifrando y subiendo {name}...",
+        "opening": "Descargando y descifrando {name}...",
+        "saving": "Guardando...",
+        "trail": "Ruta",
+        "retry": "Reintentar",
+        "empty": "Esta carpeta está vacía",
+        "emptyHint": "Sube archivos o crea una carpeta. Se cifran antes de enviarse.",
+        "unreadable": "No se puede abrir",
+        "download": "Descargar",
+        "rename": "Renombrar",
+        "delete": "Eliminar",
+        "actionsFor": "Acciones de {name}",
+        "deleteFolderTitle": "¿Eliminar la carpeta {name}?",
+        "deleteFileTitle": "¿Eliminar {name}?",
+        "deleteHint": "Se elimina para siempre, con todo lo que contiene. No se puede deshacer.",
+        "renameTitle": "Renombrar",
+        "newFolderTitle": "Nueva carpeta",
+        "name": "Nombre",
+        "invalidName": "Un nombre no puede llevar / ni \\, ni pasar de 255 caracteres.",
+        "cancel": "Cancelar",
+        "create": "Crear",
+        "openSettings": "Abrir ajustes de Drive",
+        "errors": {
+            "offline": "Polaris no responde. Revisa tu conexión y reinténtalo.",
+            "tampered": "Este elemento no superó su comprobación de integridad y no se abrió.",
+            "nameTaken": "Ya hay algo llamado {name} en esta carpeta.",
+            "failed": "No ha funcionado. Reinténtalo.",
+            "locked": "La clave de esta carpeta no está abierta aquí. Recarga la página.",
+            "noParent": "Esa carpeta ya no existe.",
+            "held": "El cifrado está en pausa en este servidor. Ahora no se pueden añadir archivos.",
+            "notOn": "El cifrado está desactivado en tu cuenta. Actívalo en los ajustes de Drive.",
+            "tooBig": "Ese archivo supera lo que admite el almacenamiento.",
+            "tooDeep": "Aquí no se pueden anidar más carpetas.",
+            "listFailed": "No se pudo cargar esta carpeta."
+        },
+        "refusals": {
+            "unavailable": {
+                "title": "Los archivos cifrados no están disponibles",
+                "hint": "Este servidor aún no ofrece cifrado de extremo a extremo en Drive."
+            },
+            "notOn": {
+                "title": "Cifrado desactivado",
+                "hint": "Activa el cifrado de extremo a extremo en los ajustes de Drive para guardar archivos aquí."
+            },
+            "noDriveKey": {
+                "title": "Sin clave de Drive",
+                "hint": "Crea primero tu clave de Drive en los ajustes de Drive."
+            },
+            "locked": {
+                "title": "Bloqueado aquí",
+                "hint": "Desbloquea tus chats cifrados en este dispositivo para abrir tus archivos cifrados.",
+                "action": "Abrir ajustes de seguridad"
+            }
+        },
+        "clashTitle": "{name} ya está en esta carpeta",
+        "clashHint": "¿Conservar ambos? El nuevo se guarda como {name}.",
+        "keepBoth": "Los dos"
     }
 }

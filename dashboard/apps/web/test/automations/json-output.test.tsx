@@ -2,13 +2,15 @@
 
 /**
  * A step's input and output read as JSON does everywhere else in Polaris: with
- * the shared highlighter's colours, not as a grey block of plain text.
+ * the shared highlighter's colors, not as a gray block of plain text.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: vi.fn() }));
+vi.mock("@/app/(app)/automations/alert-actions", () => ({}));
 vi.mock("@/app/(app)/automations/actions", () => ({}));
 
 const { MessagesWrapper } = await import("../setup/i18n");

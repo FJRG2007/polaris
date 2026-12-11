@@ -214,7 +214,41 @@ describe("evaluate - who the login admits", () => {
             { wafHeader: narrowed(["group:ops"]), forwardedHost: HOST, cookie },
             cfg
         );
-        expect(decision).toEqual({ status: 403, reason: "not admitted by this scope" });
+        expect(decision).toEqual({
+            status: 403,
+            reason: "not admitted by this scope",
+            cause: "account_not_admitted",
+            // Another account on the same browser may be let in: Polaris's own page.
+            switchAccount: `https://polaris/oauth/switch?redirect=${encodeURIComponent(`https://${HOST}/`)}`
+        });
+    });
+
+    it("offers no switch while the Polaris that would do it is down", () => {
+        const cookie = memberCookie("user-1", ["user:user-1", "group:sales"]);
+        const decision = evaluate(
+            { wafHeader: narrowed(["group:ops"]), forwardedHost: HOST, cookie },
+            { ...cfg, controlPlane: () => false }
+        );
+        expect(decision).toMatchObject({ status: 403, cause: "account_not_admitted" });
+        expect(decision).not.toHaveProperty("switchAccount");
+    });
+
+    it("returns the switch to the address the visitor asked for, encoded", () => {
+        const cookie = memberCookie("user-1", ["user:user-1", "group:sales"]);
+        const decision = evaluate(
+            {
+                wafHeader: narrowed(["group:ops"]),
+                forwardedHost: HOST,
+                forwardedUri: "/orders?id=7&x=1",
+                cookie
+            },
+            cfg
+        );
+        expect(decision).toMatchObject({
+            switchAccount: `https://polaris/oauth/switch?redirect=${encodeURIComponent(
+                `https://${HOST}/orders?id=7&x=1`
+            )}`
+        });
     });
 
     it("requires every scope's list, so a narrower scope only restricts", () => {
@@ -254,7 +288,12 @@ describe("evaluate - who the login admits", () => {
             { wafHeader: refusing({ ref: "group:contractors" }), forwardedHost: HOST, cookie },
             cfg
         );
-        expect(decision).toEqual({ status: 403, reason: "refused by this scope" });
+        expect(decision).toEqual({
+            status: 403,
+            reason: "refused by this scope",
+            cause: "account_refused",
+            switchAccount: `https://polaris/oauth/switch?redirect=${encodeURIComponent(`https://${HOST}/`)}`
+        });
         // Everybody else on the same route is unaffected.
         const other = memberCookie("user-2", ["user:user-2"]);
         expect(
@@ -505,7 +544,45 @@ describe("evaluate - address intelligence", () => {
             { forwardedFor: "198.51.100.4" },
             withIntel([["198.51.100.4", tor]])
         );
-        expect(decision).toMatchObject({ status: 403, reason: "intel: tor" });
+        expect(decision).toMatchObject({ status: 403, reason: "intel: tor", cause: "tor" });
+    });
+
+    it.each([
+        [{ reason: "manual", until: null, note: "scraper" }, "ip_banned"],
+        [{ reason: "reputation", until: null, note: "VPN", cause: "anonymizer" }, "anonymizer"],
+        [{ reason: "reputation", until: null, note: "Hosting", cause: "hosting" }, "hosting"],
+        [{ reason: "reputation", until: null, note: "Known scanner" }, "firewall"],
+        [{ reason: "ban", until: NOW * 1000 + 60_000, note: "flood", cause: "rate_limited" }, "rate_limited"],
+        [{ reason: "ban", until: NOW * 1000 + 60_000, note: "404 flood" }, "temporary_ban"],
+        [{ reason: "ban", until: null, note: "Reading for credentials: .env" }, "firewall"]
+    ] as [WafIntelEntry, string][])("tells the visitor %j as %s", (entry, cause) => {
+        const decision = evaluate({ forwardedFor: "198.51.100.9" }, withIntel([["198.51.100.9", entry]]));
+        expect(decision).toMatchObject({ status: 403, cause });
+    });
+
+    it("carries a custom rule's message, and says nothing for a rule without one", () => {
+        const rule = (message?: string) =>
+            encodeGuardRule({
+                deny: [],
+                requireLogin: false,
+                rules: [
+                    {
+                        name: "partners",
+                        ...(message ? { message } : {}),
+                        enabled: true,
+                        action: "block",
+                        conditions: [{ field: "path", operator: "starts_with", values: ["/p"] }]
+                    }
+                ]
+            });
+        expect(evaluate({ wafHeader: rule("Ask ops."), forwardedUri: "/p" }, cfg)).toMatchObject({
+            status: 403,
+            cause: "custom",
+            message: "Ask ops."
+        });
+        const silent = evaluate({ wafHeader: rule(), forwardedUri: "/p" }, cfg);
+        expect(silent).toMatchObject({ status: 403 });
+        expect(silent).not.toHaveProperty("cause");
     });
 
     it("stops blocking once the ban lapses", () => {
@@ -577,15 +654,42 @@ describe("evaluate - address intelligence", () => {
             expect(at("/oauth/login", reputation, app).status).toBe(403);
         });
 
-        it("spares nothing for a jail, Tor or manual entry", () => {
+        it("keeps the sign-in open for a jail ban that lifts by itself", () => {
+            // Signing in lifts it, so the way to sign in has to stay reachable.
+            expect(at("/oauth/login", ban)).toEqual({ status: 200 });
+            expect(at("/drive", ban).status).toBe(403);
+        });
+
+        it("spares nothing for a permanent ban, Tor or a manual entry", () => {
             for (const entry of [
-                ban,
+                { reason: "ban", until: null } as const,
                 { reason: "tor", until: null } as const,
                 { reason: "manual", until: null } as const
             ]) {
                 expect(at("/oauth/login", entry).status).toBe(403);
                 expect(at("/api/auth/sign-in/email", entry).status).toBe(403);
             }
+        });
+
+        it("tells a timed ban when it lifts and where signing in lifts it now", () => {
+            expect(at("/drive", ban)).toMatchObject({
+                status: 403,
+                release: { until: ban.until, signIn: "/oauth/login" }
+            });
+            const app = encodeGuardRule({ deny: [], requireLogin: false, rules: [] });
+            expect(at("/", ban, app)).toMatchObject({ release: { signIn: null } });
+        });
+
+        it("offers no way out of a ban that does not lift", () => {
+            const decision = at("/drive", { reason: "manual", until: null });
+            expect(decision.status).toBe(403);
+            expect("release" in decision).toBe(false);
+        });
+
+        it("sends the browser check, not a refusal, for a ban marked as one", () => {
+            const decision = at("/drive", { ...ban, challenge: true });
+            expect(decision.status).toBe(503);
+            expect(decision).toHaveProperty("challenge");
         });
 
         it("spares nothing when a stricter entry covers the address too", () => {
@@ -985,5 +1089,33 @@ describe("evaluate - an account Polaris re-decided", () => {
             status: 200
         });
         expect(evaluate({ wafHeader, forwardedHost: HOST, cookie: aged }, cfg).status).toBe(302);
+    });
+});
+
+describe("evaluate - Polaris's own paths", () => {
+    const pack = (dashboard: boolean) =>
+        encodeGuardRule({
+            deny: [],
+            requireLogin: false,
+            presets: ["cms-probes"],
+            rules: [],
+            ...(dashboard ? { dashboard: true } : {})
+        });
+    const at = (uri: string, dashboard: boolean) =>
+        evaluate({ wafHeader: pack(dashboard), forwardedHost: HOST, forwardedUri: uri }, cfg);
+
+    it("never blocks the dashboard's own Marketplace logo or page", () => {
+        expect(at("/logos/apps/phpmyadmin.svg", true)).toEqual({ status: 200 });
+        expect(at("/apps/marketplace/template-phpmyadmin", true)).toEqual({ status: 200 });
+    });
+
+    it("never blocks a picture, whatever its name, on any route", () => {
+        expect(at("/img/phpmyadmin.png", false)).toEqual({ status: 200 });
+    });
+
+    it("still blocks the probe itself, on the dashboard and elsewhere", () => {
+        expect(at("/phpmyadmin/index.php", true).status).toBe(403);
+        expect(at("/phpmyadmin/", false).status).toBe(403);
+        expect(at("/logos/../phpmyadmin/", true).status).toBe(403);
     });
 });

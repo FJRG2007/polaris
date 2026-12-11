@@ -1,4 +1,7 @@
 {
+    "continueSession": {
+        "gone": "Este enlace ya no funciona."
+    },
     "layout": {
         "signIn": "Entrar",
         "about": "Acerca de",
@@ -62,6 +65,10 @@
         "typedCompany": "Escrito por esta persona. Polaris no sabe nada de ello.",
         "restricted": "Este perfil es privado.",
         "hereSince": "Aquí desde el {date}",
+        "about": "Sobre mí",
+        "memberSince": "Miembro desde",
+        "friendsSince": "Amigos desde",
+        "recentActivity": "Actividad reciente",
         "followersCount": "{count, plural, one {seguidor} other {seguidores}}",
         "followingCount": "{count, plural, other {siguiendo}}",
         "followersTitle": "Personas que siguen a {name}",
@@ -91,7 +98,8 @@
         "protected": "Este enlace está protegido.",
         "unavailable": "Este enlace no está disponible.",
         "downloadLimit": "Este enlace ha llegado a su límite de descargas.",
-        "closed": "Este enlace está fuera de su horario. Vuelve a intentarlo en las horas en que se abre."
+        "closed": "Este enlace está fuera de su horario. Vuelve a intentarlo en las horas en que se abre.",
+        "rateLimited": "Este enlace se abre demasiado. Prueba en un minuto."
     },
     "share": {
         "missing": "\"{name}\" ya no está aquí. Se renombró, movió o eliminó; esta es la carpeta más cercana.",
@@ -303,10 +311,7 @@
         "tooMany": "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
         "wrongPassword": "Contraseña incorrecta.",
         "sharedOn": "Compartido el {date}",
-        "empty": "Esta conversación no tiene mensajes que mostrar.",
         "readOnly": "Una copia de solo lectura de una conversación con Polar.",
-        "you": "Tú",
-        "assistant": "Polar",
         "busy": "Demasiadas peticiones. Espera un minuto y recarga la página."
     },
     "guestLink": {
@@ -373,5 +378,9 @@
         "lasted": "Duró {span}",
         "ongoing": "Sigue caída",
         "seeOnly": "Este enlace solo muestra el registro de la conexión."
+    },
+    "analytics": {
+        "wrongPassword": "Esa contraseña no es correcta.",
+        "tooManyAttempts": "Demasiados intentos. Prueba en unos minutos."
     }
 }

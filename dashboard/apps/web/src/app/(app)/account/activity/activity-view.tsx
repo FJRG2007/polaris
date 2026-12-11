@@ -15,6 +15,7 @@ import { useCallback, useState } from "react";
 import { AuditFeed } from "@/components/audit-feed";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDisplayFormat } from "@/components/display-format";
+import type { AuditEntry } from "@/lib/audit-query";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { sessionName, type DisplayFormat } from "@polaris/core";
@@ -54,7 +55,7 @@ function sessionLabel(
     const name = sessionName(session.id);
     // Nothing names a session that has ended, so the row has to. The derived name
     // still leads - it is what this session was called in the list while it was
-    // live, which is how somebody recognises it here - but it cannot stand on its
+    // live, which is how somebody recognizes it here - but it cannot stand on its
     // own, or a session that is gone reads exactly like one still signed in.
     if (!session.label) {
         return session.lastAt
@@ -64,6 +65,37 @@ function sessionLabel(
     return session.current
         ? t("activity.thisDevice", { name, label: session.label })
         : t("activity.named", { name, label: session.label });
+}
+
+/**
+ * Why Polaris ended one of this account's sessions, in words, for the entries
+ * that record it. The sign-in page stays vague about it on purpose - it is
+ * public - so this line is where the owner learns which rule it was. Null for
+ * every other entry, which keeps its generic target line.
+ */
+export function endedDetail(entry: Pick<AuditEntry, "action" | "metadata">, t: NamespaceTranslator<"account">): string | null {
+    switch (entry.action) {
+        case "account.signin.blocked": {
+            let metadata: { reason?: unknown; rule?: unknown } = {};
+            try {
+                metadata = entry.metadata ? (JSON.parse(entry.metadata) as typeof metadata) : {};
+            } catch {
+                // An entry whose metadata does not parse still says it was refused.
+            }
+            if (metadata.reason === "enforced") return t("activity.ended.enforced");
+            return typeof metadata.rule === "string" && metadata.rule
+                ? t("activity.ended.rule", { rule: metadata.rule })
+                : t("activity.ended.ruleUnnamed");
+        }
+        case "account.device.refused":
+            return t("activity.ended.device");
+        case "account.session.compromised":
+            return t("activity.ended.compromised");
+        case "account.lockdown.refused-signin":
+            return t("activity.ended.lockdown");
+        default:
+            return null;
+    }
 }
 
 export function ActivityView() {
@@ -102,7 +134,8 @@ export function ActivityView() {
             showActor={false}
             context={(entry) => names.get(entry.sessionId ?? NO_SESSION) ?? t("activity.signedOutSession")}
             detail={(entry) =>
-                entry.targetType ? [entry.targetType, entry.targetId].filter(Boolean).join(" ") : ""
+                endedDetail(entry, t) ??
+                (entry.targetType ? [entry.targetType, entry.targetId].filter(Boolean).join(" ") : "")
             }
             extra={{ key: "session", value: selected === ALL ? null : selected }}
             onPage={onPage}

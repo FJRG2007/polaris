@@ -42,6 +42,7 @@ import { MinecraftRules } from "./minecraft-rules";
 import { MinecraftReset } from "./minecraft-reset";
 import { MinecraftWorld } from "./minecraft-world";
 import { findMap } from "../../lib/minecraft/maps";
+import { MapReleaseNotice } from "./map-release-notice";
 import { MinecraftAccess } from "./minecraft-access";
 import { MinecraftDomain } from "./minecraft-domain";
 import { ServerStorage } from "./server-storage";
@@ -73,7 +74,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerAccessView } from "../../lib/minecraft/player-access";
 import type { RememberedLevel } from "../../lib/minecraft/level-memory";
 import { PROJECTS_KEY, SOFTWARE_KEY, VERSION_KEY } from "../../lib/minecraft/join-guard";
-import { findBlueprint, hasCrossplay } from "../../lib/minecraft/blueprints";
+import { findBlueprint, hasCrossplay, releaseFor } from "../../lib/minecraft/blueprints";
 import {
     pinLoaderAndStartAction,
     resetServerConfigAction,
@@ -103,8 +104,8 @@ type GameReachAdvice = AppHostTypes["GameReachAdvice"];
  *  raw fields on Settings. */
 const MODS_GROUP = "Mods";
 
-/** The description has an editor of its own - a preview, a colour toolbar and the
- *  centring - so it is not also offered as a raw text field two cards below, where
+/** The description has an editor of its own - a preview, a color toolbar and the
+ *  centering - so it is not also offered as a raw text field two cards below, where
  *  the two would quietly disagree about what the server is running on. */
 const MOTD_KEY = "MOTD";
 
@@ -562,9 +563,13 @@ export function MinecraftPanel({
 
                 {error && <p className="text-sm text-danger">{error}</p>}
 
+                {/* The server's screens for a phone, where the rail is a drawer away.
+                    From md up the rail beside the page lists the same screens and
+                    switches them in place too, so a second row of them here was the
+                    same navigation drawn twice. */}
                 <ScrollRow
                     as="nav"
-                    className="no-scrollbar flex items-center gap-1 border-b border-border/60 text-sm"
+                    className="no-scrollbar flex items-center gap-1 border-b border-border/60 text-sm md:hidden"
                 >
                     {tabs.map((entry) => (
                         // A real href, so a screen can be middle-clicked, opened in a
@@ -597,6 +602,10 @@ export function MinecraftPanel({
                         settings={settings}
                         blueprintId={game?.blueprintId ?? null}
                         mapId={game?.mapId ?? null}
+                        installedAppId={installedAppId}
+                        running={isRunning}
+                        canManage={canManage}
+                        onSaved={reloadSettings}
                         onOpenPlayers={() => openTab("players")}
                         heard={status !== null}
                     />
@@ -763,7 +772,7 @@ export function MinecraftPanel({
                             polarisModsInstalled={edition === "java" && symbioteInstalled}
                             onSaved={reloadSettings}
                         />
-                        {/* A second catalogue rather than a second source in the one
+                        {/* A second catalog rather than a second source in the one
                             above: SpigotMC publishes a page and a claim about which
                             releases were tested, where Modrinth publishes builds, and
                             only one of the two can be checked before installing. Not
@@ -777,6 +786,10 @@ export function MinecraftPanel({
                                 installedAppId={installedAppId}
                                 modpack={
                                     settings.find((entry) => entry.key === "MODRINTH_MODPACK")
+                                        ?.value ?? ""
+                                }
+                                serverPack={
+                                    settings.find((entry) => entry.key === "GENERIC_PACK")
                                         ?.value ?? ""
                                 }
                                 onSaved={reloadSettings}
@@ -1187,7 +1200,7 @@ function ConnectCard({
                             <p className="font-medium text-foreground">{reach.title}</p>
                             <p className="text-muted-foreground">{reach.detail}</p>
                             {reach.steps.length > 0 && (
-                                <ul className="ml-4 list-disc text-muted-foreground">
+                                <ul className="ms-4 list-disc text-muted-foreground">
                                     {reach.steps.map((step) => (
                                         <li key={step}>{step}</li>
                                     ))}
@@ -1195,7 +1208,7 @@ function ConnectCard({
                             )}
                             {heard && reach.forward && (
                                 <Link
-                                    href="/admin/domains/ports#game-ports"
+                                    href="/admin/apps/game-servers/settings#game-ports"
                                     className="w-fit text-primary hover:underline"
                                 >
                                     {t("panel.openTheRouterWalkthrough")}
@@ -1303,6 +1316,10 @@ function OverviewTab({
     settings,
     blueprintId,
     mapId,
+    installedAppId,
+    running,
+    canManage,
+    onSaved,
     onOpenPlayers,
     heard
 }: {
@@ -1312,6 +1329,11 @@ function OverviewTab({
     blueprintId: string | null;
     /** The map it is standing on, which is somebody's work and is credited. */
     mapId: string | null;
+    installedAppId: string;
+    running: boolean;
+    /** Whether this person may change the server's settings. */
+    canManage: boolean;
+    onSaved: () => void;
     onOpenPlayers: () => void;
     /** Whether the poll has answered on this visit: a kept reading only paints. */
     heard: boolean;
@@ -1327,6 +1349,7 @@ function OverviewTab({
     );
     const blueprint = findBlueprint(blueprintId ?? "");
     const map = findMap(mapId ?? "");
+    const pinned = releaseFor(blueprint, map);
     // A map is the game on the servers that have one, so the blueprint's note
     // about the plugin it replaced would be describing something that is not here.
     const note = map
@@ -1340,8 +1363,12 @@ function OverviewTab({
           ? {
                 title: t("panel.setupLeft", { name: schemaText(blueprint.name) ?? "" }),
                 text: schemaText(blueprint.setup) ?? "",
-                docs: blueprint.docs,
-                docsLabel: t("panel.pluginDocs")
+                // A modded game is one a vanilla client cannot join, so what the
+                // players install is the link this note leads with.
+                docs: blueprint.clientPack?.url ?? blueprint.docs,
+                docsLabel: blueprint.clientPack
+                    ? t("panel.clientPack", { name: blueprint.clientPack.name })
+                    : t("panel.pluginDocs")
             }
           : null;
 
@@ -1353,6 +1380,17 @@ function OverviewTab({
                 empty world with no explanation reads as a broken install rather
                 than as the next step. Full width, because it is the answer to the
                 question anybody who just created this is about to ask. */}
+            {pinned && (
+                <MapReleaseNotice
+                    installedAppId={installedAppId}
+                    mapName={map?.name ?? schemaText(blueprint?.name) ?? ""}
+                    pinned={pinned}
+                    current={settings.find((setting) => setting.key === VERSION_KEY)?.value ?? ""}
+                    running={running}
+                    canManage={canManage}
+                    onSaved={onSaved}
+                />
+            )}
             {note && (note.text || map) && (
                 <Card className="lg:col-span-2">
                     <CardBody className="flex flex-col gap-2">
@@ -1462,7 +1500,7 @@ function OverviewTab({
                                     className="flex items-baseline justify-between gap-3"
                                 >
                                     <dt className="text-muted-foreground">{setting.label}</dt>
-                                    <dd className="truncate text-right" title={value}>
+                                    <dd className="truncate text-end" title={value}>
                                         {value}
                                     </dd>
                                 </div>

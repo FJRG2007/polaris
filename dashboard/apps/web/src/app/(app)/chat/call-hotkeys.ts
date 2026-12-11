@@ -24,6 +24,8 @@
 import * as core from "@polaris/core";
 import { shortcutBindings } from "@polaris/ui";
 import { useEffect, useRef } from "react";
+import { keyboardIsBusy } from "@/lib/keyboard";
+import { desktopBridge } from "@/lib/desktop-bridge";
 
 /** Which control a key press is for, or null for any other key - against the
  *  keys in force, or the defaults when none are given. Pure, so the rule can
@@ -37,10 +39,19 @@ export function callHotkey(
         readonly altKey: boolean;
         readonly shiftKey?: boolean;
         readonly repeat: boolean;
+        /** Mid-composition in an input method, or a dead key waiting for its
+         *  letter - typing, never a shortcut. */
+        readonly isComposing?: boolean;
+        /** AltGr held. Windows reports it as Ctrl+Alt, so on a Spanish keyboard
+         *  typing "@" (AltGr+2) or "[" reads as a Ctrl+Alt chord. */
+        readonly altGraph?: boolean;
     },
     bindings: ReadonlyMap<string, readonly string[]> = core.resolveShortcuts()
 ): "mic" | "deafen" | null {
     if (event.repeat) return null;
+    // Text being typed is never a mute: a dead key or an input method's
+    // composition, and an AltGr character, all arrive looking like a press.
+    if (event.isComposing || event.altGraph || TYPING_KEYS.has(event.key)) return null;
     // Read field by field: a DOM event's keys are getters, which a spread drops.
     const press = {
         key: event.key,
@@ -59,6 +70,9 @@ export function callHotkey(
     return null;
 }
 
+/** Keys that are part of typing a character rather than a key of their own. */
+const TYPING_KEYS = new Set(["Dead", "Process", "Unidentified", "Compose"]);
+
 export function useCallHotkeys(
     call: { readonly toggleMic: () => void; readonly toggleDeafen: () => void },
     active: boolean
@@ -70,14 +84,68 @@ export function useCallHotkeys(
 
     useEffect(() => {
         if (!active) return;
-        const onKey = (event: KeyboardEvent) => {
-            const which = callHotkey(event, shortcutBindings());
-            if (!which) return;
-            event.preventDefault();
+        const press = (which: "mic" | "deafen") => {
             if (which === "mic") controls.current.toggleMic();
             else controls.current.toggleDeafen();
         };
+        // In the desktop app the system holds the keys, so they work with
+        // another program in front, as in any voice app. A control it held is
+        // not also heard here: the system gives the press to it alone, and two
+        // listeners would each toggle.
+        const desktop = desktopBridge();
+        const global = { mic: false, deafen: false };
+        let stopHearing: (() => void) | null = null;
+        let ended = false;
+        if (desktop?.setCallHotkeys && desktop.onCallHotkey) {
+            const bindings = shortcutBindings();
+            stopHearing = desktop.onCallHotkey(press);
+            void desktop
+                .setCallHotkeys({
+                    mic: core.keysOf(bindings, "chat.toggleMic"),
+                    deafen: core.keysOf(bindings, "chat.toggleDeafen")
+                })
+                .then((held) => {
+                    if (ended) return;
+                    global.mic = held.mic;
+                    global.deafen = held.deafen;
+                })
+                .catch(() => undefined);
+        }
+        const onKey = (event: KeyboardEvent) => {
+            const which = callHotkey(
+                {
+                    key: event.key,
+                    code: event.code,
+                    ctrlKey: event.ctrlKey,
+                    metaKey: event.metaKey,
+                    altKey: event.altKey,
+                    shiftKey: event.shiftKey,
+                    repeat: event.repeat,
+                    isComposing: event.isComposing,
+                    altGraph: event.getModifierState?.("AltGraph") === true
+                },
+                shortcutBindings()
+            );
+            if (!which) return;
+            // A key moved onto something that types (a letter, a digit) is
+            // left to the field somebody is typing in, like push to talk.
+            if (typesText(event) && keyboardIsBusy(event)) return;
+            event.preventDefault();
+            if (global[which]) return;
+            press(which);
+        };
         window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
+        return () => {
+            ended = true;
+            window.removeEventListener("keydown", onKey);
+            stopHearing?.();
+            void desktop?.setCallHotkeys?.(null).catch(() => undefined);
+        };
     }, [active]);
+}
+
+/** Whether a press puts a character into a field: one printable key, with no
+ *  Ctrl or Cmd held. */
+function typesText(event: KeyboardEvent): boolean {
+    return [...event.key].length === 1 && !event.ctrlKey && !event.metaKey;
 }

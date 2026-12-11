@@ -1,7 +1,21 @@
 {
     "page": {
-        "title": "Security",
+        "title": "Password & sign-in",
         "intro": "How you prove it is you, and how long a session stays open."
+    },
+    "pages": {
+        "twoFactor": {
+            "title": "Two-factor authentication",
+            "intro": "The second step after your password, and where its codes are sent."
+        },
+        "passkeys": {
+            "title": "Passkeys & security keys",
+            "intro": "Sign in with your fingerprint, face, screen lock or a hardware key."
+        },
+        "recovery": {
+            "title": "Account recovery",
+            "intro": "How you get back in if you lose your password or your devices."
+        }
     },
     "newDevice": {
         "unrecognized": "{surface, select, app {This app did not say what it is, so it counts as new. Security settings stay locked from here.} other {This browser did not say what it is, so it counts as new. Security settings stay locked from here.}}",
@@ -50,7 +64,7 @@
         },
         "questions": {
             "title": "Security questions",
-            "description": "Used to set a new password when you have forgotten the current one.",
+            "description": "An extra check when Polaris is unsure it is you. Never enough on its own: a relative or a leak could know the answers.",
             "remove": "Remove security questions"
         },
         "grace": {
@@ -82,7 +96,7 @@
         "approvalNeedsPin": "Turn off approving sign-ins from an open session first - it asks for this PIN.",
         "authenticatorFirst": "Turn the authenticator app off first - a sign-in asks for one of the two, not both.",
         "pinFirst": "Set a quick unlock PIN first - approving a sign-in asks for it.",
-        "connectWhatsAppFirst": "Connect one of your WhatsApp channels first - the code is sent through it.",
+        "connectWhatsAppFirst": "WhatsApp and SMS codes are not set up. An administrator turns them on in Integrations > Messaging.",
         "messageNotSent": "The message could not be sent.",
         "methodCannotSend": "{method} cannot send anything yet.",
         "unknownPasskey": "Unknown passkey.",
@@ -97,7 +111,15 @@
         "deviceForgotten": "That device is no longer remembered.",
         "unknownConnection": "Unknown connection.",
         "connectionEnded": "That connection has already ended.",
-        "cliEnded": "That command-line sign-in has already ended."
+        "deviceEnded": "That sign-in has already ended.",
+        "policyTooMany": "Too many tries. Wait a few minutes.",
+        "keepOneMethod": "Keep at least one method accepted.",
+        "policyWrongPassword": "Current password is incorrect.",
+        "blockOwnDevice": "You are using this device, so it cannot be blocked from here.",
+        "unknownDevice": "That device is no longer listed. Reload the page.",
+        "lastRequiredPasskey": "This is your last passkey, and this Polaris requires signing in with one. Add another before removing it.",
+        "passkeyRetry": "The passkey was not removed. Try again.",
+        "advancedProtectionKeys": "Advanced protection keeps at least {count} passkeys. Add another before removing this one."
     },
     "phone": {
         "confirmationMessage": "{code} is your Polaris confirmation code. It expires in {minutes} minutes."
@@ -191,10 +213,102 @@
             "stopNamed": "Stop remembering {device}",
             "stopThis": "Stop remembering this device"
         },
-        "cli": {
-            "title": "Sign this command line out?",
-            "description": "plr on {name} stops working at its next command and asks to sign in again with plr login.",
+        "sealed": {
+            "title": "Encrypted chat devices",
+            "description": "Each of these can read your encrypted chats. Remove one you no longer use or do not recognize.",
+            "device": "Device {code}",
+            "thisBrowser": "{surface, select, app {This app} other {This browser}}",
+            "added": "Added",
+            "lastUsed": "last used",
+            "empty": "No device reads your encrypted chats now.",
+            "remove": "Remove from encrypted chats",
+            "removeNamed": "Remove device {code} from encrypted chats",
+            "removeTitle": "Remove this device from encrypted chats?",
+            "removeDescription": "Device {code} stops receiving your encrypted chats. If it is still signed in, also end its session above, or it joins again as a new device.",
+            "removeConfirm": "Remove it",
+            "removeFailed": "The device could not be removed. Try again.",
+            "kind": {
+                "mobile": "Polaris for {os}",
+                "mobileBare": "Polaris phone app",
+                "desktop": "Polaris desktop on {os}",
+                "desktopBare": "Polaris desktop",
+                "browser": "{browser} on {os}",
+                "named": "{label} - {machine}",
+                "session": "Session {name}",
+                "sessionIn": "Session {name} - {country}",
+                "sessionEnded": "Session ended"
+            }
+        },
+        "app": {
+            "title": "Sign out {app} on {name}?",
+            "description": "It stops working at its next request and has to be connected again from that device.",
             "confirm": "Sign out"
+        },
+        "machine": {
+            "signOutTitle": "Sign out {device}?",
+            "signOutDescription": "Every session and app signed in on {device} is signed out. {surface, select, app {This app stays signed in.} other {This browser stays signed in.}}",
+            "signOutConfirm": "Sign out device",
+            "blockTitle": "Block {device}?",
+            "blockDescription": "Everything signed in on {device} is signed out, and the Polaris apps on it cannot sign in to this account again until you unblock it. A browser on that computer does not identify the device, so it is not affected: change your password if you no longer trust whoever has it.",
+            "blockConfirm": "Block device"
+        },
+        "blocked": {
+            "title": "Blocked devices",
+            "hint": "These devices cannot sign in to your account through the Polaris apps.",
+            "unblock": "Unblock",
+            "unblockNamed": "Unblock {device}",
+            "unblockTitle": "Unblock {device}?",
+            "unblockDescription": "The Polaris apps on {device} can sign in to this account again.",
+            "unblockConfirm": "Unblock",
+            "blockedAt": "Blocked <time></time>"
+        },
+        "compromised": {
+            "title": "Lost or compromised device",
+            "intro": "If a device was lost, stolen or used by someone else, cut it off from here.",
+            "none": "No other device is signed in to this account.",
+            "open": "Secure a device",
+            "pick": "Choose the device you no longer trust.",
+            "pickFirst": "Choose a device first",
+            "unnamed": "Unnamed device",
+            "whatTitle": "What happens",
+            "what": {
+                "signOut": "Everything signed in on it is signed out, and it is blocked when it identifies itself.",
+                "trusted": "Every remembered browser is forgotten, so the next sign-in asks for your second step again.",
+                "sealed": "Your other encrypted chat devices are taken out of every conversation. {surface, select, app {This app stays} other {This browser stays}}, and the rest rejoin when they open a chat.",
+                "limit": "Anything the device already opened stays readable on it. Change your password so whoever has it cannot sign back in.",
+                "reach": "Other accounts signed in on it are signed out there, and the admins of your organizations are told."
+            },
+            "passkeys": "Also remove the passkeys that were created on it",
+            "confirm": "Secure my account",
+            "cancel": "Cancel",
+            "failed": "The device could not be secured. Try again.",
+            "doneTitle": "Device cut off",
+            "doneIntro": "Here is what was done.",
+            "result": {
+                "signedOut": "{count, plural, =0 {Nothing was signed in on it} one {1 session signed out} other {# sessions signed out}}",
+                "blocked": "The device is blocked from signing in again",
+                "trusted": "{count, plural, =0 {No remembered browsers to forget} one {1 remembered browser forgotten} other {# remembered browsers forgotten}}",
+                "passkeys": "{count, plural, =0 {No passkeys removed} one {1 passkey removed} other {# passkeys removed}}",
+                "passkeysKept": "{count, plural, one {1 passkey kept, because this account must keep one} other {# passkeys kept, because this account must keep one}}",
+                "sealed": "{count, plural, =0 {No other encrypted chat devices} one {1 encrypted chat device removed} other {# encrypted chat devices removed}}",
+                "otherAccounts": "{count, plural, =0 {No other account was signed in on it} one {1 other account signed out there} other {# other accounts signed out there}}",
+                "unrecognized": "Some other accounts on it may not have been reached. Their owners can sign out there from their own sessions page.",
+                "orgsNotified": "{count, plural, =0 {No organization admins to tell} one {Admins of 1 organization told} other {Admins of # organizations told}}"
+            },
+            "next": "Next, change your password, and if it was saved on that device, the passwords in your vault.",
+            "changePassword": "Change password",
+            "close": "Close",
+            "rotateKeys": "Rotate my keys",
+            "review": {
+                "title": "Review",
+                "tokens": "Organization tokens you made. Polaris cannot tell which device made them, so none were revoked.",
+                "secrets": "Organization secrets you can read. Rotate the ones that device could have seen.",
+                "secretCount": "{count, plural, one {1 secret} other {# secrets}}",
+                "shareLinks": "{count, plural, one {1 share link is open} other {# share links are open}}. None were removed.",
+                "openLinks": "Review links",
+                "rotate": "Rotate",
+                "revoke": "Review"
+            }
         }
     },
     "stepUp": {
@@ -303,6 +417,9 @@
         "nameTooLong": "Keep it under {max} characters.",
         "nameTaken": "You already have a passkey with this name.",
         "notCompleted": "That did not complete. Try again.",
+        "cancelled": "Canceled, or your device stopped waiting. Try again when ready.",
+        "alreadyHere": "This device already holds a passkey for this account.",
+        "addressRefused": "This address cannot make passkeys. Open Polaris at its own domain.",
         "removeTitle": "Remove {name}?",
         "removeDescription": "That device can no longer sign in with this passkey.",
         "remove": "Remove",
@@ -324,10 +441,12 @@
         "noneHere": "None of these work on {host}. Add one to sign in here with your device.",
         "namePlaceholder": "Name this device",
         "nameLabel": "Passkey name",
-        "add": "Add a passkey",
-        "confirmTitle": "Confirm your password",
+        "add": "Add passkey",
+        "confirmTitle": "Add passkey",
         "confirmDescription": "Adding a passkey adds a way into your account, so it asks for your password first. Your device will prompt you next.",
-        "naming": "Naming it \"{name}\"."
+        "originUnknown": "Not recorded yet",
+        "firstSeen": "First seen on use",
+        "firstSeenHint": "Nothing was recorded when this passkey was added. This is the browser, system and address of its first sign-in after that."
     },
     "emailLink": {
         "title": "Sign in with an emailed link",
@@ -348,6 +467,14 @@
             "label": "WhatsApp code",
             "description": "A code sent to your confirmed number as a WhatsApp message."
         },
+        "sms": {
+            "label": "Text message code",
+            "description": "A code sent to your confirmed number as a text message."
+        },
+        "telegram": {
+            "label": "Telegram code",
+            "description": "A code sent to your linked Telegram account by the Polaris bot."
+        },
         "title": "How you finish signing in",
         "description": "After your password, pick what else the account asks for.",
         "alwaysOn": "Always on",
@@ -361,11 +488,20 @@
         "approval": {
             "title": "Approve from an open session",
             "description": "A new sign-in waits until you allow it with your PIN from a session that is already open.",
+            "enforced": "This Polaris requires it for every account with a quick unlock PIN, with or without the authenticator app.",
             "oneOfTwo": "A sign-in asks for one of the two. Turn the authenticator app off to use this instead.",
             "pinFirst": "Set a quick unlock PIN first - allowing a sign-in asks for it.",
             "noOtherSession": "No other session open - you would approve from this one.",
             "otherSessions": "{count, plural, one {# other session} other {# other sessions}} open.",
             "label": "Require approval for new sign-ins"
+        },
+        "accept": "Accept {method}",
+        "strictness": {
+            "label": "When to ask for more",
+            "standard": "Never, one method",
+            "unusual": "Unusual sign-ins",
+            "all": "Always, all methods",
+            "hint": "Unusual means a country you do not usually sign in from. Backup codes always work."
         }
     },
     "password": {
@@ -378,11 +514,13 @@
         "changing": "Changing...",
         "recoverTitle": "Set a new password",
         "recoverDescription": "Prove it is you without your current password, then choose a new one.",
-        "noWayToVerify": "Set security questions or an authenticator first - without one of them there is no way to verify you here.",
+        "noWayToVerify": "Set up an authenticator, or security questions with a confirmed email or phone - without one there is no way to verify you here.",
         "authenticator": "Authenticator",
         "authenticatorCode": "Authenticator code",
         "set": "Password set. Every other session was signed out.",
-        "setButton": "Set password"
+        "setButton": "Set password",
+        "notChanged": "The password was not changed. Try again.",
+        "tooLong": "Use at most 256 characters."
     },
     "pin": {
         "setTitle": "Set an unlock PIN",
@@ -422,6 +560,12 @@
         "noCodesIssued": "No codes were issued. Try again.",
         "addPhoneFirst": "Add a phone number first.",
         "phoneAlreadyConfirmed": "That number is already confirmed.",
+        "phoneOnAccount": "That number is already on your account.",
+        "phoneLimit": "You can hold at most 5 phone numbers.",
+        "phoneKeptElsewhere": "This number cannot be confirmed on this account. Use another number.",
+        "phoneNotOnAccount": "That number is not on your account.",
+        "phoneLastRequired": "Your administrator requires a confirmed number. Add another first.",
+        "phoneConfirmFirst": "Confirm the number before making it primary.",
         "askForCodeFirst": "Ask for a code first.",
         "codeExpired": "That code has expired. Ask for a new one.",
         "tooManyWrongTries": "Too many wrong tries. Ask for a new code.",
@@ -452,12 +596,17 @@
         "answerTooLong": "Answer is too long",
         "questionTooShort": "Question is too short",
         "enterCode": "Enter the 6-digit code",
-        "answerOrCode": "Answer your security questions or use an authenticator code",
+        "answerOrCode": "Answer your security questions and enter the code we sent, or use an authenticator code",
         "methodOffDefault": "Turn the method on before making it the default",
         "phoneFormat": "Use the international form, for example +34600111222",
         "enterPassword": "Enter your password",
         "passwordMinLength": "New password must be at least {count} characters.",
-        "setQuestions": "Set {count} questions"
+        "setQuestions": "Set {count} questions",
+        "noWhatsAppSender": "WhatsApp codes are not set up. An administrator turns them on in Integrations > Messaging.",
+        "noSmsSender": "SMS codes are not set up. An administrator turns them on in Integrations > Messaging.",
+        "noTelegramSender": "Telegram codes are not set up. An administrator turns them on in Integrations > Messaging.",
+        "linkTelegramFirst": "Link your Telegram account first.",
+        "telegramLinkExpired": "That link has expired. Start again."
     },
     "binding": {
         "title": "Where your sessions may be used",
@@ -489,6 +638,11 @@
         },
         "perSession": "One device can answer differently from this: open Sessions and set it on the session itself."
     },
+    "autoPasskey": {
+        "title": "Ask for the passkey right away",
+        "description": "When this device already has one of your passkeys, signing in to Polaris and unlocking the vault ask for it as soon as the screen opens. Passkeys on another computer or your phone are never asked for on their own.",
+        "label": "Ask for the passkey right away"
+    },
     "usernameSignIn": {
         "title": "Sign in with your username",
         "descriptionNamed": "Either {username} or your email address opens the account. Your username is public - it is how people mention you and find you - so leaving this on means half the credential is already known. Off, your address is needed as well, and Polaris does not hand that out.",
@@ -506,7 +660,12 @@
         "addTitle": "Add a successor",
         "removeBody": "{name} stops being able to close the organizations you own. You can name somebody again at any time.",
         "search": "Search by username, full name, or email address",
-        "consent": "By adding a successor you acknowledge that you own this account, and you authorize Polaris to let the person named above close the organizations you own in the event of your death. This does not override next-of-kin rules or estate law where you live, and it is not a will."
+        "consent": "By adding a successor you acknowledge that you own this account, and you authorize Polaris to let the person named above close the organizations you own in the event of your death. This does not override next-of-kin rules or estate law where you live, and it is not a will.",
+        "needPerson": "Pick the person first.",
+        "needCode": "Enter the code to continue.",
+        "lookup": {
+            "failed": "Could not search. Try again."
+        }
     },
     "authenticator": {
         "startFailed": "Could not start setup. Check your password.",
@@ -525,6 +684,180 @@
         "turnOn": "Turn on",
         "turnOffFailed": "Could not turn it off. Check your password.",
         "turnOffTitle": "Turn off the authenticator",
-        "turnOffDescription": "Your account will be protected by its password alone. Your backup codes stop working."
+        "turnOffDescription": "Your account will be protected by its password alone. Your backup codes stop working.",
+        "guide": {
+            "title": "No authenticator yet? Get one",
+            "desktopHint": "Install one on your phone, then scan the code.",
+            "get": "Get",
+            "openApp": "Open in your authenticator app",
+            "openAppNote": "If you have one installed.",
+            "aegisNote": "Android only",
+            "twofasDesktopNote": "Browser extension, pairs with the phone app",
+            "protonDesktopNote": "Download page",
+            "vaultName": "Polaris Vault",
+            "vaultCopy": "Copy setup link",
+            "vaultCopied": "Copied",
+            "vaultHint": "Paste it into a new login in Vault.",
+            "vaultBlocked": "Not available: this vault belongs to the account you are protecting."
+        }
+    },
+    "telegram": {
+        "title": "Telegram for codes",
+        "description": "Open the Polaris bot and press Start, so it can send you codes.",
+        "linked": "Linked. Codes can reach you on Telegram.",
+        "link": "Link Telegram",
+        "unlink": "Unlink",
+        "open": "Open Telegram",
+        "waiting": "Waiting for you to press Start in Telegram...",
+        "expired": "That link has expired. Start again.",
+        "failed": "Could not start linking. Try again."
+    },
+    "recoveryKit": {
+        "title": "Chat recovery kit",
+        "saved": "Saved. With your recovery code you can open your encrypted chats on a new device, even if you lose every one you have.",
+        "missing": "Not saved yet. If you lose every signed-in device, this code is the only way back into your encrypted chats. Nobody else, not even an administrator, can recover them.",
+        "restoreHint": "This device does not have your chat key. Enter your recovery code to open your encrypted chats here.",
+        "statusSaved": "Saved",
+        "create": "Create a recovery kit",
+        "regenerate": "Create a new one",
+        "restore": "Enter recovery code",
+        "regenerateTitle": "Create a new recovery kit?",
+        "regenerateBody": "Your current recovery code stops working at once. Save the new one before you close the window.",
+        "regenerateConfirm": "Create new kit",
+        "cancel": "Cancel",
+        "shownTitle": "Your recovery kit",
+        "shownBody": "Write this code down or keep it in a password manager. It is shown only once, and nobody can show it to you again.",
+        "copy": "Copy code",
+        "copied": "Copied",
+        "download": "Download",
+        "print": "Print",
+        "done": "I saved it",
+        "createFailed": "The kit could not be created on this device. Try again.",
+        "restoreTitle": "Open your chats with your recovery code",
+        "restoreBody": "Type or paste the 32-character code from your recovery kit.",
+        "codeLabel": "Recovery code",
+        "restoreConfirm": "Restore",
+        "restoring": "Checking the code...",
+        "restored": "Your encrypted chats are open on this device.",
+        "invalid": "That is not a full recovery code. It has 32 letters and digits.",
+        "wrong": "That code does not match. Check it against your kit and try again.",
+        "noKit": "No recovery kit was saved for this account. Sign in on a device that still has your chats and create one there.",
+        "restoreFailed": "The code could not be checked right now. Try again.",
+        "kitHeading": "Your Polaris recovery kit",
+        "kitAccount": "Account: {account}",
+        "kitCreated": "Created: {date}",
+        "kitInstructions": "Keep this page somewhere safe. On a new device, sign in, open Account > Security and enter this code to get your encrypted chats back. Anyone with this code and your sign-in can read them.",
+        "qrLabel": "Recovery code as a QR code"
+    },
+    "keyRotation": {
+        "title": "Encryption keys",
+        "description": "Your encrypted chats and Drive are locked with a key only your devices hold. Replace it if a device that had it is lost or used by somebody else. Your history stays readable.",
+        "recommended": "A lost or compromised device was reported. Replace your key now so it cannot read anything new.",
+        "statusRecommended": "Recommended",
+        "rotate": "Rotate my keys",
+        "dialogTitle": "Rotate your encryption keys",
+        "dialogIntro": "A new key is made on this device. Everything sent or saved from now on is sealed to it, and a device that only has the old key cannot read it. Your past chats and files stay readable here.",
+        "dialogOthers": "Your other devices will ask to be unlocked again with your password, a passkey, a QR code from this device or your recovery kit.",
+        "password": "Your password",
+        "passwordHint": "Needed so your password keeps opening your new key.",
+        "confirm": "Rotate keys",
+        "cancel": "Cancel",
+        "close": "Close",
+        "working": "Rotating...",
+        "done": "Done. Your account is on a new key.",
+        "newKit": "Your old recovery kit only opens the old key. Create a new one now.",
+        "createKit": "Create a new recovery kit",
+        "errors": {
+            "no-key": "This device does not have your current key. Rotate from a device that opens your encrypted chats.",
+            "password-needed": "Enter your password to continue.",
+            "wrong-password": "That password is not right.",
+            "drive-locked": "Your encrypted Drive could not be opened on this device, so its key cannot move with the new one. Try again from a device where Drive opens.",
+            "busy": "Too many tries. Wait a few minutes and try again.",
+            "step-up": "Confirm it is you first, then try again.",
+            "failed": "The rotation did not finish. Try again; it continues where it stopped and your current key keeps working meanwhile."
+        }
+    },
+    "deviceTrust": {
+        "title": "End-to-end encryption: device trust",
+        "convenient": "Convenient",
+        "strict": "Strict",
+        "convenientDescription": "A device you sign in to gets your encrypted chats and files from your other devices. They are told, and can remove it.",
+        "strictDescription": "A new device gets your encrypted chats and files only once you approve it on a device that has them, after comparing a code.",
+        "noKey": "Change this on a device where your encrypted chats open.",
+        "failed": "Could not save that right now. Try again in a moment.",
+        "confirmTitle": "Switch to Convenient?",
+        "confirmBody": "Any device that signs in to your account will get your encrypted chats and files without asking you. Someone who learns your password could read them.",
+        "confirmAction": "Switch to Convenient",
+        "cancel": "Cancel",
+        "approveTitle": "Approve a new device?",
+        "approveBody": "{origin} is asking for your encrypted chats and files.",
+        "approveCompare": "Approve only if the new device shows this same code:",
+        "approve": "Approve",
+        "deny": "Not mine",
+        "waitingConvenient": "Your other devices will unlock this one as soon as one of them is open.",
+        "waitingStrict": "Approve this device on one where your chats open. Check it shows this code:",
+        "denied": "Another of your devices refused this one. Unlock it another way.",
+        "noOtherDevice": "None of your other devices is signed in. Unlock it another way."
+    },
+    "advanced": {
+        "title": "Advanced protection",
+        "enrolledTitle": "Advanced protection is on",
+        "description": "For accounts that are worth targeting. Only a passkey or a security key opens a new sign-in.",
+        "enroll": "Turn on",
+        "leave": "Turn off",
+        "needsKeys": "Add at least {count} passkeys first, so losing one never locks you out.",
+        "addPasskey": "Add a passkey",
+        "leaveNeedsPasskey": "To turn this off, sign in again with a passkey or a security key.",
+        "effects": {
+            "passkey": "New sign-ins need a passkey or a security key. A password, an emailed link or a connected account is not enough.",
+            "links": "No sign-in links are emailed to you.",
+            "spare": "You always keep at least {count} passkeys.",
+            "open": "Devices already signed in stay signed in."
+        },
+        "confirm": {
+            "enrollTitle": "Turn on advanced protection?",
+            "enrollDescription": "From your next sign-in, only a passkey or a security key gets in. You stay signed in where you are now.",
+            "leaveTitle": "Turn off advanced protection?",
+            "leaveDescription": "A password and your second step will open new sign-ins again."
+        }
+    },
+    "polarLockdown": {
+        "title": "Lockdown mode for Polar",
+        "description": "Polar and its agents cannot reach the web or outside services, or send anything for you, so hidden instructions in a page or file have nowhere to send your data.",
+        "confirm": {
+            "onTitle": "Turn on lockdown mode?",
+            "onDescription": "Web search, page reading, connectors, sending mail or messages and anything else that reaches outside Polaris stop working for Polar until you turn it off.",
+            "on": "Turn on",
+            "offTitle": "Turn off lockdown mode?",
+            "offDescription": "Polar can use the web and your connectors again.",
+            "off": "Turn off"
+        }
+    },
+    "recommendations": {
+        "title": "Security recommendations",
+        "staleSessions": {
+            "title": "{count, plural, one {# device has not been used in a month} other {# devices have not been used in a month}}",
+            "hint": "Sign out of any you do not recognize."
+        },
+        "secondFactor": {
+            "title": "Add a second step",
+            "hint": "A password alone is one leak away from your account."
+        },
+        "passkey": {
+            "title": "Add a passkey",
+            "hint": "It cannot be phished, and it signs you in with your face, finger or PIN."
+        },
+        "backupCodes": {
+            "title": "Make new backup codes",
+            "hint": "You have used them all. They get you in if your phone is gone."
+        },
+        "successor": {
+            "title": "Name a successor",
+            "hint": "Someone who can close your organizations if you cannot."
+        },
+        "advanced": {
+            "title": "Turn on advanced protection",
+            "hint": "You already have the passkeys it needs."
+        }
     }
 }

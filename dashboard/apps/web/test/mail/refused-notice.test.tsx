@@ -27,6 +27,7 @@ const shelves: string[] = [];
 const held: { answer: Promise<void> } = { answer: Promise.resolve() };
 
 vi.mock("next/navigation", () => ({
+    useSearchParams: () => new URLSearchParams(),
     useRouter: () => ({ refresh: () => undefined, push: () => undefined, replace: () => undefined })
 }));
 vi.mock("@/app/(app)/mail/actions", () => ({
@@ -91,6 +92,7 @@ function account(overrides: Partial<MailAccountView> = {}): MailAccountView {
         lastOkAt: null,
         refusedSince: null,
         lastRefusedAt: null,
+        grantRefused: false,
         notify: true,
         unified: true,
         appendToSent: true,
@@ -121,12 +123,22 @@ describe("the notice", () => {
         );
     });
 
-    it("says reconnect for an authorized mailbox", () => {
+    it("says reconnect for an authorized mailbox whose grant was refused", () => {
+        render(
+            <RefusedMailboxes accounts={[account({ auth: "oauth", grantRefused: true })]} />,
+            { wrapper: MessagesWrapper }
+        );
+        expect(screen.getByText("Needs reconnecting")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Reconnect" })).toBeTruthy();
+    });
+
+    it("does not ask to reconnect an authorized mailbox whose grant still works", () => {
         render(<RefusedMailboxes accounts={[account({ auth: "oauth" })]} />, {
             wrapper: MessagesWrapper
         });
-        expect(screen.getByText("Needs reconnecting")).toBeTruthy();
-        expect(screen.getByRole("link", { name: "Reconnect" })).toBeTruthy();
+        expect(screen.queryByText("Needs reconnecting")).toBeNull();
+        expect(screen.queryByRole("link", { name: "Reconnect" })).toBeNull();
+        expect(screen.getByText("Sign-in refused")).toBeTruthy();
     });
 
     it("draws nothing while every mailbox works", () => {

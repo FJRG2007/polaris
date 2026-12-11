@@ -14,6 +14,7 @@
  * passed on to the TV's approval page with the code filled in.
  */
 
+import { cn, settingType } from "@polaris/ui";
 import { redirect } from "next/navigation";
 import { tvApprovePath } from "@/lib/tv/scopes";
 import { readUserCode } from "@/lib/device-code";
@@ -24,6 +25,7 @@ import { requireUser } from "@/lib/session";
 import { ScanHistory } from "./scan-history";
 import { getUserSecurity } from "@polaris/auth";
 import { qrUserCodeField } from "@polaris/core";
+import { sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { describeSignInCode, listQrSignInAnswers } from "@/lib/qr-sign-in-service";
 
 export const dynamic = "force-dynamic";
@@ -55,9 +57,15 @@ export default async function ScanPage({
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("scan.page.title")}
                 </h1>
-                <p className="text-sm text-muted-foreground">{t("scan.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("scan.page.intro")}</p>
             </div>
-            <ScanView request={request} scanned={raw !== null} hasPin={security.hasPin} />
+            <ScanView
+                request={request}
+                scanned={raw !== null}
+                hasPin={security.hasPin}
+                pinLength={security.pinLength}
+                keyDeviceId={(await sealedChatServed()) && request?.keyOffer ? user.sessionId : null}
+            />
             {/* Every code this account has answered, under the thing that answers
                 them. A code allowed by mistake is noticed here or not at all: the
                 session it opened looks like any other sign-in on the list. */}

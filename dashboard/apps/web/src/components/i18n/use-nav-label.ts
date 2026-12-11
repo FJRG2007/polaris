@@ -3,13 +3,13 @@
 /**
  * The navigation's labels, in the reader's language.
  *
- * The app catalogue (`lib/apps.ts`) is data read by the rail, the switcher,
+ * The app catalog (`lib/apps.ts`) is data read by the rail, the switcher,
  * search and the Overview, and its labels stay English there - they are also
  * what search matches on. Translation happens where a label is drawn: the `nav`
- * namespace's `labels` holds every label the catalogue declares, keyed by the
+ * namespace's `labels` holds every label the catalog declares, keyed by the
  * English, and the catalog test fails when one is missing.
  *
- * Only for labels the catalogue declares. A name somebody typed - an
+ * Only for labels the catalog declares. A name somebody typed - an
  * organization, an installed app - is drawn as it is, and must not be passed
  * through here: an organization called "People" is not the People screen.
  */

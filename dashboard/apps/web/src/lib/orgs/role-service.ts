@@ -3,7 +3,7 @@
  *
  * An organization is a company, a studio, an agency or a household, and none of
  * them mean the same thing by "admin". So rather than a fixed ladder, each one
- * keeps its own list: a name people recognise, and the set of things holding it
+ * keeps its own list: a name people recognize, and the set of things holding it
  * lets you do. A membership stores the slug, which is why renaming a role leaves
  * every roster intact.
  *
@@ -18,6 +18,7 @@
 
 import { OrgError } from "./errors";
 import { prisma } from "@polaris/db";
+import { forgetPrincipal } from "@/lib/access/forget";
 import * as core from "@polaris/core";
 
 export interface OrgRoleView {
@@ -122,7 +123,19 @@ function parsePermissions(raw: string): string[] {
     }
 }
 
+/**
+ * Refuse a permission this Polaris does not know: its own, one an installed app
+ * registered (`orgPermissionDefs`), or one the role already held - an app that
+ * is away keeps its grants on the role, so saving the role must not drop them,
+ * but nobody can write a new one for an app that never declared it (BUG-0230).
+ */
+function requireKnownPermissions(permissions: readonly string[], held: readonly string[] = []): void {
+    const known = new Set<string>([...core.knownOrgPermissions(), ...held]);
+    if (permissions.some((permission) => !known.has(permission))) throw new OrgError("That permission does not exist here");
+}
+
 export async function createOrgRole(orgId: string, input: core.OrgRoleInput): Promise<string> {
+    requireKnownPermissions(input.permissions);
     await ensureSystemRoles(orgId);
     const clash = await prisma.orgRole.findUnique({
         where: { orgId_slug: { orgId, slug: input.slug } },
@@ -158,8 +171,12 @@ export async function updateOrgRole(
     input: Pick<core.OrgRoleInput, "name" | "description" | "permissions">
 ): Promise<void> {
     if (slug === core.UNEDITABLE_ORG_ROLE) throw new OrgError("The Admin role cannot be changed");
-    const role = await prisma.orgRole.findUnique({ where: { orgId_slug: { orgId, slug } }, select: { id: true } });
+    const role = await prisma.orgRole.findUnique({
+        where: { orgId_slug: { orgId, slug } },
+        select: { id: true, permissions: true }
+    });
     if (!role) throw new OrgError("That role no longer exists");
+    requireKnownPermissions(input.permissions, parsePermissions(role.permissions));
 
     await prisma.orgRole.update({
         where: { id: role.id },
@@ -199,4 +216,5 @@ export async function deleteOrgRole(orgId: string, slug: string): Promise<void> 
         }),
         prisma.orgRole.delete({ where: { id: role.id } })
     ]);
+    await forgetPrincipal("role", role.id);
 }

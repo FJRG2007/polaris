@@ -134,21 +134,21 @@ in this folder is that screen on the tested TV, and the bullets below are what t
   `work/theme-nature-calm/wallpapers` if its CREDITS allow; otherwise gradient).
 - Type: serif (Android `serif` = Noto Serif, has Vietnamese) for the calendar words and numbers; light
   sans (`sans-serif-light`) letter-spaced uppercase for small captions, like the launcher header. One
-  accent colour, muted gold `#E8C77D`; muted red `#D99A8A` only for "Kiêng".
+  accent color, muted gold `#E8C77D`; muted red `#D99A8A` only for "Kiêng".
 - Left column: caption "THỨ BA · 3 THÁNG 11 · 2026"; huge lunar day "25" with "tháng Chín" and caption
   "ÂM LỊCH · <moon phase word>"; thin gold rule; "Ngày Hoàng đạo" (gold) or "Ngày Hắc đạo" (silver)
   with "sao <star> chiếu"; three columns Ngày / Tháng / Năm with can chi.
-- Right: a 12-segment ring like a clock face, Tý at top, each segment labelled with the chi and the
-  starting hour outside; good hours filled gold, others faint; a dot at the current hour; centre text
+- Right: a 12-segment ring like a clock face, Tý at top, each segment labeled with the chi and the
+  starting hour outside; good hours filled gold, others faint; a dot at the current hour; center text
   "BÂY GIỜ / giờ <chi> / giờ tốt|giờ xấu · đến <h>:00". Drawn with a custom `View` on `Canvas`.
 - Zodiac animals (owner's request, 03/11/2026): each ring segment shows a cute cartoon animal above the
   chi name, Vietnamese set 🐭 Tý, 🐃 Sửu, 🐯 Dần, 🐱 Mão, 🐲 Thìn, 🐍 Tỵ, 🐴 Ngọ, 🐐 Mùi, 🐵 Thân,
-  🐔 Dậu, 🐶 Tuất, 🐷 Hợi; the current hour's animal is drawn large in the ring's centre. Art is the
+  🐔 Dậu, 🐶 Tuất, 🐷 Hợi; the current hour's animal is drawn large in the ring's center. Art is the
   TV's own Noto Color Emoji font (`/system/fonts/NotoColorEmoji.ttf`, present on this TV), drawn with
   `Canvas.drawText`, so nothing is bundled. Bad-hour animals are drawn at reduced alpha.
 - Bottom line: "Nên …" and "Kiêng …" for the trực, with "trực <name>"; right side hint
   "◀ ▶ đổi ngày · OK về hôm nay".
-- Keys: Left/Right = previous/next day (ring then has no "bây giờ" dot, centre shows the date instead);
+- Keys: Left/Right = previous/next day (ring then has no "bây giờ" dot, center shows the date instead);
   OK/Center = back to today; Back = exit. Up/Down do nothing. No focusable widgets, the activity handles keys.
 - Sizes for 3 m viewing on a 1920×1080 surface: smallest text ≥ 24 px, lunar day ~280 px, verdict ~100 px.
   Ring hour labels ≥ 30 px. Refresh the current-hour dot each minute while visible (Handler, stops onPause).
@@ -157,7 +157,7 @@ in this folder is that screen on the tested TV, and the bullets below are what t
 
 ## Banners (the 12 tile pictures)
 
-- Approved look: dark warm gradient (good) or cool grey (bad); small "HÔM NAY" letter-spaced caption;
+- Approved look: dark warm gradient (good) or cool gray (bad); small "HÔM NAY" letter-spaced caption;
   big serif "Hoàng đạo" in gold `#ECD08E` or "Hắc đạo" in silver `#C2C7D2`; thin rule; the six good
   hours "Sửu · Thìn · Ngọ · Mùi · Tuất · Hợi" on one line below. No date and no moon on the tile
   (banners are fixed per variant).
@@ -175,7 +175,7 @@ in this folder is that screen on the tested TV, and the bullets below are what t
   `.gitignore`, `local.properties`, `app/` (manifest, `CalendarActivity`, `RingView`, `DayUpdater`,
   `DayReceiver`, `VnCalendar` (pure Java, no Android imports, holds all the rules), `Lunar` copy, res),
   `README.md` with a Permissions section (`RECEIVE_BOOT_COMPLETED` only), `DESIGN.md`.
-- Release build signed with the debug key like the neighbours.
+- Release build signed with the debug key like the neighbors.
 
 ## Tests (JUnit, `VnCalendarTest`)
 
@@ -200,5 +200,5 @@ the end of `work/README.md`.
 - Exact wording of the 12 nên/kiêng lists (keep short, plain, no superstition beyond the trực tables).
 - Whether giờ Tý 23:00–24:00 is counted on the current date's ring (default: ring shows hours of the civil
   date; 23–24 belongs to the Tý segment of the same date).
-- Fine typography, spacing and gradient colours, within the approved look.
+- Fine typography, spacing and gradient colors, within the approved look.
 - Whether the background is a gradient or a bundled photo (prefer gradient if photo rights are unclear).

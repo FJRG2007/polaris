@@ -23,6 +23,7 @@ import { MAIL_VIEWS } from "./views";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { refusalOf } from "./refusal";
 import { Composer } from "./composer";
+import { KeptSends } from "./kept-sends";
 import { MailRail } from "./mail-rail";
 import { moveToFolderAction } from "./actions";
 import { settleFrames } from "./stream-settle";
@@ -45,6 +46,7 @@ import { useHoldConversationNotices } from "@/components/notifications/notificat
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { MailIdentityView, MailLabelView } from "@/lib/mailbox/labels";
 import { FolderRoleDialog, type MissingFolderRole } from "./folder-role-dialog";
+import type { AnswerContext } from "./answering";
 import { defaultSender, mailboxInView, rememberSender, rememberedSender } from "./default-sender";
 import {
     useRef,
@@ -72,6 +74,8 @@ export interface MailContextValue {
     readonly shelf: string;
     /** Whether somebody has let this person read a mailbox of theirs. */
     readonly lent: boolean;
+    /** Whether this person may use Polar, which corrects a draft. */
+    readonly canImprove: boolean;
     /** Pull everything the server drew again. The answer to every live frame:
      *  one small query, against teaching the client to apply every kind of
      *  change to a shape the server already knows how to build. */
@@ -88,7 +92,7 @@ export interface MailContextValue {
      */
     readonly reloadLists: () => void;
     /**
-     * Mail moved: a message was filed, read, labelled, snoozed or sent.
+     * Mail moved: a message was filed, read, labeled, snoozed or sent.
      *
      * The answer to everything that changes messages rather than the shape of the
      * mailbox, and the difference from `refresh` is the router. Both halves of the
@@ -140,7 +144,7 @@ export interface MailContextValue {
      *
      * `null` takes the overlay back, which is what a refusal does. Dropped by
      * itself the moment the server's own list moves, so nothing has to remember
-     * to clear it after a success. A colour is Polaris' own rather than the mail
+     * to clear it after a success. A color is Polaris' own rather than the mail
      * server's and still goes through here: the write is quick, the render that
      * shows it was not.
      */
@@ -148,7 +152,7 @@ export interface MailContextValue {
         folderId: string,
         change: { name?: string; color?: string; gone?: boolean } | null
     ) => void;
-    /** The colour standing for one mailbox, so a row in a merged list says which
+    /** The color standing for one mailbox, so a row in a merged list says which
      *  mailbox it came from without being read. */
     readonly accountColor: (accountId: string) => string;
     readonly openComposer: (draft: ComposerSeed | null) => void;
@@ -216,6 +220,19 @@ export interface ComposerSeed {
     readonly inReplyToId?: string | null;
     readonly forward?: boolean;
     readonly draftId?: string | null;
+    /** How it is answering, for a composer opened by Reply, Reply all or
+     *  Forward - which is what lets it switch between them. */
+    readonly answering?: AnswerContext;
+    /** A draft kept on this device while Polaris could not be reached, opened
+     *  again: its key, the address it goes from and its files, which the seed
+     *  above cannot carry. What it holds is saved like anything typed. */
+    readonly kept?: KeptOpen;
+}
+
+export interface KeptOpen {
+    readonly draftKey: string;
+    readonly identityId: string | null;
+    readonly files: readonly { id: string; name: string; size: number }[];
 }
 
 const MailContext = createContext<MailContextValue | null>(null);
@@ -269,6 +286,7 @@ export function MailShell({
     shelf: serverShelf,
     lent,
     mailboxIds,
+    canImprove,
     children
 }: {
     accounts: MailAccountView[];
@@ -284,6 +302,7 @@ export function MailShell({
     lent: boolean;
     /** Every mailbox this person has, whichever shelf it is on. */
     mailboxIds: string[];
+    canImprove: boolean;
     children: ReactNode;
 }) {
     // During render rather than in an effect, and on purpose: the screens inside
@@ -565,7 +584,7 @@ export function MailShell({
     // `list-shelf`.
     const shelf = useListShelf(serverShelf, reloadLists);
 
-    // Worked out for the whole rail at once, because "which colour is free" is a
+    // Worked out for the whole rail at once, because "which color is free" is a
     // question about the others - see `coloursFor`.
     const colours = useMemo(() => coloursFor(accounts), [accounts]);
     const accountColor = useCallback(
@@ -685,6 +704,7 @@ export function MailShell({
             viewerName,
             shelf,
             lent,
+            canImprove,
             refresh,
             reloadLists,
             refreshMailbox,
@@ -707,6 +727,7 @@ export function MailShell({
             viewerName,
             shelf,
             lent,
+            canImprove,
             refresh,
             reloadLists,
             refreshMailbox,
@@ -766,10 +787,10 @@ export function MailShell({
             <div className={cn(PAGE_BLEED, "flex min-h-0 overflow-hidden")}>
                 <aside
                     className={cn(
-                        "w-60 shrink-0 flex-col border-r border-border bg-surface",
+                        "w-60 shrink-0 flex-col border-e border-border bg-surface",
                         // The rail is a drawer on a phone: a 15rem rail beside a
                         // 4rem list helps nobody.
-                        railOpen ? "absolute inset-y-0 left-0 z-30 flex" : "hidden md:flex"
+                        railOpen ? "absolute inset-y-0 start-0 z-30 flex" : "hidden md:flex"
                     )}
                 >
                     <div className="flex items-center gap-2 px-3 py-3">
@@ -813,6 +834,7 @@ export function MailShell({
                         </Button>
                         {reading ? (
                             <Link
+                                data-swipe-back
                                 href={pathname.startsWith("/mail/t/") ? "/mail" : pathname}
                                 className="text-[13px] text-muted-foreground"
                             >
@@ -820,6 +842,7 @@ export function MailShell({
                             </Link>
                         ) : null}
                     </div>
+                    <KeptSends />
                     <div
                         className={cn(
                             "min-h-0 flex-1",

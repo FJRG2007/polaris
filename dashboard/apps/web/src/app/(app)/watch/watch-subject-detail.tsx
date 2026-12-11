@@ -10,8 +10,9 @@
  */
 
 import Link from "next/link";
-import { Button, cn } from "@polaris/ui";
-import { useMemo, useState } from "react";
+import { Button, cn, ScrollRow } from "@polaris/ui";
+import { useEffect, useMemo, useState } from "react";
+import { LINKED_RECORD_CLASS, useLinkedRecord } from "@/components/use-linked-record";
 import type { AlarmView } from "@/lib/watch-service";
 import { ArrowLeft, Bell, ExternalLink } from "lucide-react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -52,7 +53,17 @@ export function WatchSubjectDetail({
 }) {
     const display = useDisplayFormat();
     const t = useTranslations("watch");
+    // `?alarm=<id>` is an alarm's notice pointing at the alarm itself: the page
+    // opens on the Alarms tab with that one marked and scrolled to.
+    const linked = useLinkedRecord(
+        "alarm",
+        (wanted) => alarms.some((alarm) => alarm.id === wanted),
+        (wanted) => `alarm-${wanted}`
+    );
     const [tab, setTab] = useState<"metrics" | "alarms" | "webhooks">("metrics");
+    useEffect(() => {
+        if (linked) setTab("alarms");
+    }, [linked]);
     const [opened, setOpened] = useState<OpenBreakdown | null>(null);
     const tabs: { id: typeof tab; label: string }[] = [
         { id: "metrics", label: t("subject.metrics") },
@@ -96,7 +107,7 @@ export function WatchSubjectDetail({
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <Link
+                    <Link data-swipe-back
                         href="/watch"
                         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                     >
@@ -124,7 +135,7 @@ export function WatchSubjectDetail({
                 )}
             </div>
 
-            <div className="flex gap-1 border-b border-border/60">
+            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border/60">
                 {tabs.map((entry) => (
                     <button
                         key={entry.id}
@@ -132,7 +143,7 @@ export function WatchSubjectDetail({
                         onClick={() => setTab(entry.id)}
                         aria-current={tab === entry.id ? "page" : undefined}
                         className={cn(
-                            "-mb-px border-b-2 px-3 py-1.5 text-sm transition-colors",
+                            "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm transition-colors",
                             tab === entry.id
                                 ? "border-primary font-medium text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -141,7 +152,7 @@ export function WatchSubjectDetail({
                         {entry.label}
                     </button>
                 ))}
-            </div>
+            </ScrollRow>
 
             {tab === "metrics" && (
                 <div className="flex flex-col gap-2">
@@ -167,7 +178,12 @@ export function WatchSubjectDetail({
                             {alarms.map((alarm) => (
                                 <div
                                     key={alarm.id}
-                                    className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
+                                    id={`alarm-${alarm.id}`}
+                                    aria-current={linked === alarm.id ? "true" : undefined}
+                                    className={cn(
+                                        "flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0",
+                                        linked === alarm.id && LINKED_RECORD_CLASS
+                                    )}
                                 >
                                     <div className="min-w-0">
                                         <p className="truncate text-sm font-medium">{alarm.name}</p>

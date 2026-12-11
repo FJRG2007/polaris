@@ -78,7 +78,8 @@ import {
     cn,
     isDirty,
     LanDetailsRegion,
-    pollWhileVisible
+    pollWhileVisible,
+    Slider
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 
@@ -294,7 +295,7 @@ export function CameraDialog({
     }, [form.address, form.username, form.password, form.vendor]);
 
     /**
-     * Settings the make that was just chosen cannot honour.
+     * Settings the make that was just chosen cannot honor.
      *
      * Keyed on the make alone, so this happens when somebody picks one and never
      * again - a later choice of theirs is theirs. Two things move: the camera's
@@ -640,7 +641,7 @@ export function CameraDialog({
                                 })}
                             </p>
                         ) : null}
-                        <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
                             <Field label={t("dialog.address")} required>
                                 <Input
                                     value={form.address}
@@ -670,7 +671,7 @@ export function CameraDialog({
                                 failed={t("network.failed")}
                             />
                         ) : null}
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {usesRtsp ? (
                                 <Field label={t("dialog.account")}>
                                     <Input
@@ -777,7 +778,7 @@ export function CameraDialog({
                             </div>
                         )}
                         {usesRtsp ? (
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <Field label={t("dialog.mainPath")} hint={t("dialog.mainPathHint")}>
                                     <Input
                                         value={form.mainPath}
@@ -888,18 +889,16 @@ export function CameraDialog({
                                     looking has that setting in its own app. */}
                                 {needsSomewhereToRun(form.detector) ? (
                                     <Field
-                                        label={t("dialog.sensitivity", { value: form.sensitivity })}
+                                        label={t("dialog.sensitivity")}
                                         hint={t("dialog.sensitivityHint")}
                                     >
-                                        <input
-                                            type="range"
+                                        <Slider
                                             min={1}
                                             max={100}
                                             value={form.sensitivity}
-                                            onChange={(event) =>
-                                                set("sensitivity", Number(event.target.value))
-                                            }
-                                            className="w-64 accent-primary"
+                                            format={String}
+                                            onValueChange={(sensitivity) => set("sensitivity", sensitivity)}
+                                            className="w-64"
                                             aria-label={t("dialog.sensitivityLabel")}
                                         />
                                     </Field>

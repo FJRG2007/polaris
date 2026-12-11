@@ -134,3 +134,79 @@ describe("untrusted output", () => {
         expect(policy.connectorOutputText({ content: [], isError: true }).isError).toBe(true);
     });
 });
+
+describe("embedded resources in a connector's answer", () => {
+    it("reads an embedded text resource, and names one without text by its address", () => {
+        const { text } = policy.connectorOutputText({
+            content: [
+                { type: "resource", resource: { uri: "file:///a.txt", text: "hello" } },
+                { type: "resource", resource: { uri: "file:///b.png", blob: "AAAA" } },
+                { type: "image", data: "AAAA", mimeType: "image/png" }
+            ]
+        });
+        expect(text).toBe("hello\n[resource: file:///b.png]\n[image]");
+    });
+});
+
+describe("input problems", () => {
+    const schema = {
+        type: "object",
+        required: ["intent", "livemode"],
+        properties: { intent: { type: "string" }, livemode: { type: "boolean" }, limit: { type: "integer" } },
+        additionalProperties: false
+    };
+
+    it("names what is missing, mistyped or unknown, and the fields it takes", () => {
+        const problems = policy.inputProblems(schema, { intent: "list", limit: "5", params: "{}" });
+        expect(problems).toEqual([
+            'Missing required field "livemode" (boolean).',
+            'Field "limit" has to be integer.',
+            '"params" is not a field of this tool.',
+            "Its fields are: intent, livemode, limit."
+        ]);
+    });
+
+    it("is empty when the input fits", () => {
+        expect(policy.inputProblems(schema, { intent: "list", livemode: true })).toEqual([]);
+    });
+});
+
+describe("input coercion", () => {
+    const schema = {
+        type: "object",
+        properties: {
+            params: { type: "object" },
+            ids: { type: "array" },
+            livemode: { type: "boolean" },
+            limit: { type: "integer" },
+            note: { type: "string" },
+            either: { type: ["string", "number"] }
+        }
+    };
+
+    it("puts right a value written as text in the type its field states", () => {
+        expect(
+            policy.coerceInput(schema, {
+                params: '{"limit": 10}',
+                ids: '["a"]',
+                livemode: "TRUE",
+                limit: "5",
+                note: "5",
+                either: "5"
+            })
+        ).toEqual({ params: { limit: 10 }, ids: ["a"], livemode: true, limit: 5, note: "5", either: "5" });
+    });
+
+    it("reads a whole input sent as a JSON string", () => {
+        expect(policy.coerceInput(schema, '{"livemode": "false"}')).toEqual({ livemode: false });
+    });
+
+    it("leaves what is not plainly that value alone", () => {
+        expect(policy.coerceInput(schema, { params: "limit 10", limit: "5.5", livemode: "yes" })).toEqual({
+            params: "limit 10",
+            limit: "5.5",
+            livemode: "yes"
+        });
+        expect(policy.coerceInput(schema, "not json")).toBe("not json");
+    });
+});

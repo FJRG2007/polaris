@@ -1,19 +1,21 @@
 /**
- * The Stream Deck's catalogue, its runs and its live state.
+ * The Stream Deck's catalog, its runs and its live state.
  *
  * Core's actions and the installed apps' (through the extension registry, so
  * core never imports an app) are held to one rule: an action is offered only
  * when the deck's key carries the permission it needs, and the same check runs
  * again on every press, because a key's scopes are narrowed to what its owner
- * holds at every call and the catalogue the plugin cached may be older.
+ * holds at every call and the catalog the plugin cached may be older.
  *
  * Server-only.
  */
 
 import { z } from "zod";
 import { deckChanged } from "./live";
-import { callTool } from "./tool-call";
 import { isDeckScope } from "./scopes";
+import { callTool, mcpCallerFor } from "./tool-call";
+import { MCP_ONLY_SCOPES } from "@/lib/mcp/scope-table";
+import { wordsFor } from "@polaris/core";
 import { scopesAvailableTo } from "@polaris/auth";
 import { translatorFor } from "@/lib/i18n/translate";
 import { appDeckActions } from "@/lib/app-extensions/registry";
@@ -52,8 +54,18 @@ interface Resolved {
 /** The most choices one picker carries. */
 const CHOICE_LIMIT = 100;
 
+/** Whether the key carries a scope - a finer one (`calendar.manage`) counts
+ *  as carried when the key holds the permission it stands on, as it does for
+ *  the tool the action then calls. */
 function allowed(scope: string | null, caller: DeckCaller): boolean {
-    return scope === null || caller.scopes.includes(scope);
+    return scope === null || (mcpCallerFor(caller).scopes as string[]).includes(scope);
+}
+
+/** The permission a scope stands on: itself, or a finer one's base. */
+function baseScope(scope: string): string {
+    return scope in MCP_ONLY_SCOPES
+        ? MCP_ONLY_SCOPES[scope as keyof typeof MCP_ONLY_SCOPES].requires
+        : scope;
 }
 
 /**
@@ -64,8 +76,10 @@ function allowed(scope: string | null, caller: DeckCaller): boolean {
  */
 function reconnectable(caller: DeckCaller): (scope: string | null) => Promise<boolean> {
     let held: Promise<Set<string>> | null = null;
-    return async (scope) => {
-        if (scope === null || caller.scopes.includes(scope) || !isDeckScope(scope)) return false;
+    return async (finer) => {
+        if (finer === null || allowed(finer, caller)) return false;
+        const scope = baseScope(finer);
+        if (!isDeckScope(scope)) return false;
         held ??= scopesAvailableTo(caller.userId, caller.isAdmin)
             .then((scopes) => new Set<string>(scopes))
             .catch(() => new Set<string>());
@@ -92,8 +106,8 @@ export async function lockedActions(
             id: action.id,
             label: action.core
                 ? words(`deck.actions.${action.id.replace(".", "_")}`)
-                : action.app!.label[caller.locale],
-            message: reconnectMessage(action.scope, caller, words)
+                : wordsFor(action.app!.label, caller.locale),
+            message: reconnectMessage(baseScope(action.scope), caller, words)
         });
     }
     return locked;
@@ -172,7 +186,7 @@ async function viewOf(
             if (field.fixed) {
                 choices = field.fixed.map((choice) => ({
                     value: choice.value,
-                    label: choice.label[caller.locale]
+                    label: wordsFor(choice.label, caller.locale)
                 }));
             }
             if (field.choices) {
@@ -183,7 +197,7 @@ async function viewOf(
             return {
                 name: field.name,
                 type: field.type,
-                label: field.label[caller.locale],
+                label: wordsFor(field.label, caller.locale),
                 required: field.required,
                 ...(field.min === undefined ? {} : { min: field.min }),
                 ...(field.max === undefined ? {} : { max: field.max }),
@@ -195,7 +209,7 @@ async function viewOf(
         id: app.id,
         kind: app.kind,
         area: app.area,
-        label: app.label[caller.locale],
+        label: wordsFor(app.label, caller.locale),
         icon: app.icon,
         options: fields,
         live: app.read !== undefined,
@@ -243,7 +257,7 @@ export async function runDeckAction(
             ok: false,
             message:
                 action.scope && (await reconnectable(caller)(action.scope))
-                    ? reconnectMessage(action.scope, caller, words)
+                    ? reconnectMessage(baseScope(action.scope), caller, words)
                     : words("deck.errors.notAllowed")
         };
 

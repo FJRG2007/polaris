@@ -73,7 +73,8 @@ import {
     ScrollRow,
     Skeleton,
     Switch,
-    TagList
+    TagList,
+    useOptimisticToggle
 } from "@polaris/ui";
 import {
     Ban,
@@ -352,9 +353,13 @@ export function ArkPanel({
 
             {error && <p className="text-sm text-danger">{error}</p>}
 
+            {/* The server's screens for a phone, where the rail is a drawer away.
+                From md up the rail beside the page lists the same screens and
+                switches them in place too, so a second row of them here was the
+                same navigation drawn twice. */}
             <ScrollRow
                 as="nav"
-                className="no-scrollbar flex items-center gap-1 border-b border-border/60 text-sm"
+                className="no-scrollbar flex items-center gap-1 border-b border-border/60 text-sm md:hidden"
             >
                 {tabs.map((entry) => (
                     <a
@@ -656,7 +661,7 @@ function ConnectCard({
                             <p className="font-medium text-foreground">{reach.title}</p>
                             <p className="text-muted-foreground">{reach.detail}</p>
                             {reach.steps.length > 0 && (
-                                <ul className="ml-4 list-disc text-muted-foreground">
+                                <ul className="ms-4 list-disc text-muted-foreground">
                                     {reach.steps.map((step) => (
                                         <li key={step}>{step}</li>
                                     ))}
@@ -664,7 +669,7 @@ function ConnectCard({
                             )}
                             {reach.forward && (
                                 <Link
-                                    href="/admin/domains/ports#game-ports"
+                                    href="/admin/apps/game-servers/settings#game-ports"
                                     className="w-fit text-primary hover:underline"
                                 >
                                     {t("panel.openTheRouterWalkthrough")}
@@ -904,7 +909,7 @@ function OverviewTab({
                                     className="flex items-baseline justify-between gap-3"
                                 >
                                     <dt className="text-muted-foreground">{setting.label}</dt>
-                                    <dd className="truncate text-right" title={value}>
+                                    <dd className="truncate text-end" title={value}>
                                         {value || "-"}
                                     </dd>
                                 </div>
@@ -1160,7 +1165,9 @@ function PlayersTab({
                 border inside the first. */}
             <PlayersTable
                 columns={[
-                    { label: t("panel.player") },
+                    // The column that gives: the name truncates, everything else
+                    // keeps its width (and the shared floor keeps it readable).
+                    { label: t("panel.player"), className: "w-full max-w-0" },
                     { label: t("panel.level") },
                     { label: t("panel.steamId"), className: "hidden md:table-cell" },
                     { label: t("panel.status") },
@@ -1631,7 +1638,7 @@ function ArkPlayerRow({
     /** What Polaris calls the account this player follows, when they follow one. */
     linkedName: string | null;
     /** Whether the server has been asked yet who is on it. Before that nobody is
-     *  offline - they are simply not known about, and a grey "Offline" against a
+     *  offline - they are simply not known about, and a gray "Offline" against a
      *  name that is playing is worse than saying nothing. */
     live: boolean;
     canModerate: boolean;
@@ -1857,9 +1864,9 @@ function ArkPlayerRow({
                     entry.standing === "not-allowed" && !entry.online && "opacity-60"
                 )}
             >
-                <td className="px-3 py-2">
+                <td className="w-full max-w-0 px-3 py-2">
                     <p
-                        className="flex items-center gap-1.5 truncate font-medium"
+                        className="flex min-w-0 items-center gap-1.5 font-medium"
                         title={entry.name}
                     >
                         {/* The same mark the Minecraft table puts against an operator,
@@ -1872,10 +1879,10 @@ function ArkPlayerRow({
                                 aria-label={t("panel.admin")}
                             />
                         )}
-                        {entry.name}
+                        <span className="min-w-0 truncate">{entry.name}</span>
                     </p>
                     {/* The name they gave their survivor, when it is not the Steam name
-                    the list came back with - a moderator recognises one of the two
+                    the list came back with - a moderator recognizes one of the two
                     and it is not always the same one. */}
                     {profile?.characterName && profile.characterName !== entry.name && (
                         <span className="block truncate text-xs text-muted-foreground">
@@ -1920,7 +1927,9 @@ function ArkPlayerRow({
                 seen play falls back to when the row was added, which is a fact
                 about the list rather than about the person. */}
                 <td className="px-3 py-2">
-                    <div className="flex flex-col items-start gap-0.5">
+                    {/* Neither line wraps: "Last on 3h ago" broken over two lines in
+                    a narrow column made a four-line row out of two facts. */}
+                    <div className="flex flex-col items-start gap-0.5 whitespace-nowrap">
                         {!read ? (
                             <Skeleton className="h-5 w-16" />
                         ) : entry.online ? (
@@ -2055,19 +2064,16 @@ function ClosedServerCard({
 }) {
     const t = useGameText("ark");
     const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
-
-    function run(work: () => Promise<{ error?: string }>): void {
-        setError(null);
-        startTransition(async () => {
-            const result = await work();
-            if (result.error) {
-                setError(result.error);
-                return;
-            }
-            onChanged();
-        });
-    }
+    const [logging, setLogging] = useOptimisticToggle(
+        access?.logging ?? false,
+        async (on) => {
+            setError(null);
+            const result = await actions.setArkGameLogAction(installedAppId, on);
+            if (!result.error) onChanged();
+            return result;
+        },
+        { onRefused: setError }
+    );
 
     return (
         <Card>
@@ -2082,11 +2088,9 @@ function ClosedServerCard({
                         </span>
                     </span>
                     <Switch
-                        checked={access?.logging ?? false}
-                        onChange={(on) =>
-                            run(() => actions.setArkGameLogAction(installedAppId, on))
-                        }
-                        disabled={!canManage || pending || access === null}
+                        checked={logging}
+                        onChange={setLogging}
+                        disabled={!canManage || access === null}
                         aria-label={t("panel.recordWhatHappensInThe")}
                     />
                 </label>

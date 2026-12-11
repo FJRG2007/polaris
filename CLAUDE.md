@@ -99,8 +99,12 @@ Traefik ranks routers by **the length of the rule** unless a priority says
 otherwise, and the dashboard's own host rule is long enough to outrank every path
 router in the deployment. **Give every router an explicit `priority`.** The
 ordering in use: 200 the backup relay's hostnames on a server's edge, 150 that
-edge's route to its certificate challenges, 110 guarded call path, 100 path
-prefixes with no host of their own (`/api/deploy/ws`, `/livekit`), 60 the tailnet app paths
+edge's route to its certificate challenges, 110 guarded call path, 105 the
+developer API's own hostname (`api-host-edge.ts`: above the host-less prefixes so
+they do not answer on it, which its one-host rule keeps from reaching any other
+name), 102 the desktop-gateway service's `/api/deploy/ws/desktop` (present only
+while that container is healthy, so desktop sessions fall back to the 100 below
+when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`), 60 the tailnet app paths
 (`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
 installed app's own custom-domain routes, 10 the compose-label catch-all.
 
@@ -287,6 +291,62 @@ scroll to its last options.
   `available-height`, and fails on the first one it finds - a new menu with
   its own cap needs the `min(...)` form from the start.
 
+## A title shows Polaris's own tooltip, not the browser's
+
+A `title` attribute still carries the text, but nothing draws it on hover or
+focus by itself: `listenForTitles`/`TitleTooltips`
+(`packages/ui/src/lib/title-tooltips.ts`,
+`packages/ui/src/components/title-tooltips.tsx`) moves it to
+`data-polaris-title` the first time the pointer rests or the keyboard focuses
+the element, and draws Polaris's own box instead - the browser's grey one is
+unstyled in Electron and does not match the theme anywhere.
+
+- **A moved title only shows when it adds something.** `needsTooltip` (same
+  file) compares it against the element's own rendered text and, when they
+  match, shows the box only once that text is actually cut off - in the
+  element, in one of its boxes, or in a wrapper that holds nothing else -
+  measured fresh on every hover or focus so a resize is taken into account.
+  A title that says more than the visible text, or names an icon with no
+  visible text of its own, always shows.
+- **Nothing shares this across apps**, because the apps that need it do not
+  share a root layout: the web app's `app/layout.tsx`, the public site's
+  `SiteShell`, each of the extension's four entrypoints (styled from
+  `popup/style.css`'s `.polaris-tooltip`, since those pages have no Tailwind)
+  and the desktop launcher (`clients/desktop/src/renderer/launcher.tsx`) each
+  mount it on their own. An installable app under `dashboard/apps/*` (Arcade,
+  Calendar, CRM, ...) inherits it for free through the web app's layout; a new
+  standalone surface - another desktop window
+  (`clients/desktop/src/renderer/*.html`), a kiosk, a future mobile web view -
+  does not, and needs its own call to `listenForTitles` (or `<TitleTooltips
+  />` where Tailwind is loaded) before a `title` on it shows anything on
+  hover.
+- No test greps for a missing one, the way `shell-scrolls-its-content.test.ts`
+  does for the window-scroll rule: a surface that forgets this still works,
+  it just falls back to the browser's (or, in Electron, the system's) own
+  unstyled box.
+
+## A loading region draws its shape, not a spinner
+
+A loading branch that is only a centered `Loader2` says nothing about what is
+coming and makes the region jump once it does. `RowSkeletons`
+(`apps/web/src/components/row-skeletons.tsx`) is the shared placeholder for a
+list of rows waiting on data; reach for it, or compose `Skeleton` from
+`@polaris/ui` directly, instead of a bare spinner - the chrome around the
+region still renders at once, only the data-shaped area gets the placeholder.
+
+- A spinner next to a label (a button, a status line) is unaffected - this
+  only refuses a loading branch that is a box holding a spinner and nothing
+  else. A spinner with its own `aria-label`, or one laid `absolute` over
+  content already on screen, is exempt too: the first is a status icon, the
+  second keeps that content's shape already.
+- Every skeleton placeholder region is marked `aria-busy="true"` (`RowSkeletons`
+  does this itself) so the loading state is announced, not silently swapped in.
+- `test/design/no-spinner-regions.test.ts` scans every app's `src` under
+  `dashboard/apps/*` for this pattern (the browser extension excluded, since it
+  renders outside the shell) and fails on the first lone spinner it finds - a
+  new app added under `dashboard/apps/` is covered the moment it exists, no
+  separate opt-in needed.
+
 ## Minecraft events
 
 Before adding or changing a Game servers event
@@ -355,6 +415,14 @@ switch reset the picture to its lowest quality.
 - Test the two-interfaces-on-one-subnet case. A degraded call is checked for
   "switched pair" in the media server's log before anything else.
 
+## Is it an app at all
+
+**Default: no new app.** Before proposing one, or merging, splitting or removing
+one, check `docs/app-boundaries.md`: a new app needs its own primary object, its
+own daily screen, its own access decision and real weight. Settings only, a
+capability that produces another app's object, or something Polar answers is not
+an app - the doc's table says where each goes.
+
 ## Every app is a permission
 
 Who may open an app is managed in one place: roles, group policies and one
@@ -366,15 +434,93 @@ permission, so it could not be given to anybody from where every other app is
 given; the VPN listed `vpn.use` in Capabilities and never read it, so switching
 it off did nothing.
 
-- An app with an audience of its own (Polar, the VPN) keeps it as the default,
-  and the permission decides over it: an explicit deny shuts the app, an allow
-  set on the account opens it. Existing installs keep the access they had.
+- **An app has no audience card of its own.** No "who may use this" picker on
+  the app's screen or beside the roles: roles, group policies and Capabilities
+  are the only place access is decided, and an administrator always has it.
+  When an app that had one moves over, what each install had saved is carried
+  into roles, group policies and per-person overrides once, at startup
+  (`lib/polar/access-carry.ts` for Polar, `lib/vpn/access-carry.ts` for the
+  VPN), so nobody gains or loses access on the update. There is no exception
+  left.
+- **Limits are not access.** An app may keep per-person settings of its own
+  (the VPN's servers, devices, data and expiry per person), but a row there
+  grants nothing: whoever holds the permission and has no row gets the app's
+  defaults, and its screen offers the row only for people who hold it.
 - A new permission is also listed in every table typed over `Permission` (API
   key scopes, MCP categories, the minors presets) and labelled in both locales.
 - `apps/web/test/access/app-route-guards.test.ts` fails for an app closed per
   person whose permission is missing or never read.
 - A surface outside the dashboard (the browser extension, desktop, TV) offers
   an app only when the same check says yes.
+
+## The desktop app
+
+Each of these cost a release to find, and none shows up in the browser, where
+the same dashboard runs fine.
+
+- **Nothing on a timer may start a process.** The game check ran `tasklist`
+  every 15 s: 1.2-1.5 s of processor and ~3 s of wall time a run, for as long as
+  the app was open, and the window stuttered with it. Windows now asks one
+  PowerShell that stays open (`WindowsLister` in `clients/desktop/src/main/game-detect.ts`).
+- **No `ipcRenderer.sendSync`, and preloads stay small.** A preload runs before
+  every load of the dashboard; the full zod build made it ~1 MB. Preloads and the
+  schemas they import use `zod/mini`. `clients/desktop/test/build/page-weight.test.ts`
+  fails on a preload over its ceiling or any `sendSync` in `src`.
+- **Never listen on a network address.** Binding `0.0.0.0` or joining a
+  multicast group is what raises Windows' "allow on private/public networks"
+  prompt, again for every binary and install path. TV discovery asks with mDNS
+  QU queries from a port the system picks (`clients/desktop/src/main/tv-mdns.ts`); the
+  only listener left is the VPN helper on loopback.
+- **A release is the pushed `desktop-v<version>` tag**, after the version bump
+  is on main. Without the tag nobody gets the change.
+
+## Code sessions
+
+A state that holds a slot needs a way out. Idle sessions (the agent finished its
+turn) counted against the per-account ceiling and nothing ever ended them, and
+the queue only moves when a session ends, so a new session sat on "Queued"
+forever behind yesterday's conversations, its container waiting for a
+`claim.env` nobody would write. Admission now stops the account's own oldest
+idle sessions first (`makeRoom` in `apps/web/src/lib/agents/session-queue.ts`),
+and a session that still has to wait says why, where it stands, and offers
+Cancel.
+
+## Polar's two account-level locks
+
+Account > Security carries two switches an owner turns on for themselves, and
+every door onto Polar or a passkey has to honor both - the first commit missed
+a couple of those doors, and review had to close them after.
+
+- **Lockdown mode** (`polarLockdown` on `UserSecurity`) means nothing that
+  reaches outside the account runs: no web search, no reading a page, no
+  connector, no command on a server, nothing sent (mail, chat, a share link),
+  no steering or starting an agent session, none of an installed app's own
+  tools. A tool stays in only when `withheldUnderLockdown`
+  (`apps/web/src/lib/polar/lockdown.ts`) says so - a short allowlist of writes
+  that stay inside the account (notes, tasks, alarms, session labels).
+  **`polarLockdownOn` has to be checked at every entry into Polar's tools, not
+  only the chat route**: the chat route itself
+  (`app/api/polar/chat/route.ts`), a room's `@mention` and its approved call
+  (`lib/chat/polar-calls.ts`, through `lockdownSwitches`), and an agent
+  session's own web calls (`app/api/agents/sessions/[id]/web/route.ts`, keyed
+  off the session's starter, not the caller) each ask on their own, because
+  each is its own path into the account.
+- **Advanced protection** (`advancedProtectionAt` on `UserSecurity`) means
+  every session has to have opened with a passkey or a security key once it is
+  on: `advancedProtectionOwesKey` folds into `owesKeySignIn`
+  (`packages/auth/src/auth.ts`) ahead of the instance-wide policy, and an
+  emailed sign-in link is refused outright (`emailLinkSignInAllowed`). It also
+  keeps a floor of `ADVANCED_PROTECTION_MIN_PASSKEYS` (2) passkeys, and
+  **leaving it needs a session already opened with a passkey**, not just the
+  dialog's own proof - proof only shows who is at the keyboard, not what
+  unlocked this session.
+- **Removing a passkey under that floor is one atomic step**,
+  `removePasskeyAboveFloor` (`packages/auth/src/security.ts`, a `Serializable`
+  transaction), never a count-then-delete: two removals racing over the last
+  spare would otherwise both see one and both succeed. Both doors that can
+  delete a passkey - the account page's own action and better-auth's
+  `/passkey/delete-passkey` (`refuseProtectedEndpoint` in `auth.ts`) - call it,
+  so neither can be used to go around the other's floor.
 
 ## This machine
 

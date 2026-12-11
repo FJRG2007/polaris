@@ -3,18 +3,18 @@
 /**
  * What the server's mods add, as the panel holds it.
  *
- * The vanilla catalogue is a static file and is the same on every server; this is
+ * The vanilla catalog is a static file and is the same on every server; this is
  * the other half, and it is per server - it depends on which mods are on that
  * one's list. So it is fetched from the server's own route, once per server for
  * a few minutes at a time, and appended to the grid when it arrives rather than
  * waited for: the picker draws its 1396 vanilla pictures immediately either way.
  *
- * The pictures are kept in a map beside the catalogue because two different
+ * The pictures are kept in a map beside the catalog because two different
  * screens draw them and only one of them knows which server it is looking at. The
- * picker asks for the catalogue; the inventory grid just has item ids in its slots
+ * picker asks for the catalog; the inventory grid just has item ids in its slots
  * and needs a picture for each. Rather than thread the install through every slot,
  * the map is shared and the icons subscribe to it, so a bag full of SecurityCraft
- * fills in as soon as the catalogue lands.
+ * fills in as soon as the catalog lands.
  *
  * Keyed by item id alone. Two servers running different builds of the same mod
  * would share an entry, which is the same picture drawn from a different build -
@@ -22,6 +22,7 @@
  */
 
 import type { Translator } from "@polaris/core";
+import { createContext } from "react";
 import { gameCatalogs, type GameKey } from "../../../messages";
 import {
     ITEM_CATALOG_URL,
@@ -30,10 +31,18 @@ import {
     modItemPicture,
     readItemCatalog,
     readModItems,
+    readModVariants,
     type CatalogItem,
     type ItemPicture
 } from "../../lib/minecraft/items";
+import { itemTagString } from "../../lib/minecraft/inventory";
 import { fresh } from "../../lib/fresh";
+
+/** Which server the panel is for, so the palette can add what that server's mods
+ *  carry and an icon can ask for a modded item's picture. Provided once by the
+ *  panel rather than threaded through every editor; without it there are the
+ *  vanilla items only. */
+export const ItemServer = createContext<string | null>(null);
 
 /** The words the line under the grid is written in. */
 type ModItemsText = Translator<GameKey<"games">>;
@@ -65,6 +74,9 @@ export interface ModItemsLoad {
     readonly items: CatalogItem[];
     /** A sentence for the picker, or null when there is nothing to say. */
     readonly note: string | null;
+    /** The server ran out of time with jars still to read; asking again
+     *  continues from where it stopped. */
+    readonly pending: boolean;
 }
 
 /**
@@ -79,6 +91,10 @@ const TTL_MS = 5 * 60_000;
 
 const loads = new Map<string, { at: number; load: Promise<ModItemsLoad> }>();
 const pictures = new Map<string, ItemPicture>();
+/** Pictures chosen by a tag, by `<item or *>|<key>|<value>`, and the tag keys
+ *  worth reading for each item id (`*` for any item). */
+const variantPictures = new Map<string, ItemPicture>();
+const variantKeys = new Map<string, Set<string>>();
 const listeners = new Set<() => void>();
 
 /** Bumped whenever pictures arrive, which is what the icons watch. */
@@ -107,7 +123,7 @@ export function loadModItems(
         // this one. It still resolves - a picker with no modded items is where
         // this started, and not something to fail a grid over.
         loads.delete(installedAppId);
-        return { items: [], note: null };
+        return { items: [], note: null, pending: false };
     });
     loads.set(installedAppId, { at: Date.now(), load });
     return load;
@@ -129,7 +145,19 @@ async function fetchModItems(installedAppId: string, t: ModItemsText): Promise<M
         const picture = modItemPicture(item, installedAppId, names);
         if (picture !== null) pictures.set(item.id, picture);
     }
-    if (items.length > 0) {
+    const variants = readModVariants(payload);
+    for (const variant of variants) {
+        const scope = variant.item ?? "*";
+        const picture = modItemPicture(
+            { id: variant.value, label: "", mod: "", build: variant.build, icon: variant.icon },
+            installedAppId,
+            names
+        );
+        if (picture === null) continue;
+        variantPictures.set(`${scope}|${variant.key}|${variant.value}`, picture);
+        variantKeys.set(scope, (variantKeys.get(scope) ?? new Set()).add(variant.key));
+    }
+    if (items.length > 0 || variants.length > 0) {
         filled += 1;
         for (const listener of listeners) listener();
     }
@@ -137,11 +165,10 @@ async function fetchModItems(installedAppId: string, t: ModItemsText): Promise<M
     // A half-read answer is kept only until the next open: the server reads what
     // it did not reach then, and a five-minute cache would be the rest of the
     // server's mods missing until somebody reloaded the tab.
-    if ((payload as { complete?: unknown } | null)?.complete === false) {
-        loads.delete(installedAppId);
-    }
+    const pending = (payload as { complete?: unknown } | null)?.complete === false;
+    if (pending) loads.delete(installedAppId);
 
-    return { items: modCatalogItems(items), note: noteFor(payload, items.length, t) };
+    return { items: modCatalogItems(items), note: noteFor(payload, items.length, t), pending };
 }
 
 /**
@@ -150,7 +177,7 @@ async function fetchModItems(installedAppId: string, t: ModItemsText): Promise<M
  * Which says the modded items are there at all, and that is the point of it: they
  * are ranked behind the vanilla ones, so an operator who types nothing sees the
  * same 120 vanilla tiles they saw before and concludes their mods are still
- * missing. Naming the mod to type is what turns the catalogue into something
+ * missing. Naming the mod to type is what turns the catalog into something
  * findable rather than something that has to be guessed at.
  *
  * Nothing at all on a server with no mods, which is where this started.
@@ -183,10 +210,28 @@ function namesIn(t: ModItemsText, list: unknown): string | null {
 export function forgetModItems(): void {
     loads.clear();
     pictures.clear();
+    variantPictures.clear();
+    variantKeys.clear();
 }
 
-/** The picture for a modded item, once its server's catalogue has been read. */
-export function modItemPictureFor(id: string): ItemPicture | null {
+/**
+ * The picture for a modded item, once its server's catalog has been read.
+ *
+ * `tag` is the item's data as SNBT, when the caller has it: an item whose kinds
+ * are told apart by a tag (a TaCZ gun's `GunId`) is drawn as the kind it is, and
+ * falls back to the item's own picture when the tag names nothing known.
+ */
+export function modItemPictureFor(id: string, tag?: string | null): ItemPicture | null {
+    if (tag) {
+        for (const scope of [id, "*"]) {
+            for (const key of variantKeys.get(scope) ?? []) {
+                const value = itemTagString(tag, key);
+                const picture =
+                    value === null ? undefined : variantPictures.get(`${scope}|${key}|${value}`);
+                if (picture) return picture;
+            }
+        }
+    }
     return pictures.get(id) ?? null;
 }
 

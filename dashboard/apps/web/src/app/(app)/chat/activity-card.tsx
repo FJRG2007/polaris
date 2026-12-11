@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { Joystick } from "lucide-react";
 import { Button, pollWhileVisible } from "@polaris/ui";
 import { Avatar } from "@/components/avatar";
+import { PersonPressable } from "@/components/person-press";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import type { ActivityCardView, JoinRefusal } from "@/lib/chat/activity-card";
@@ -82,10 +83,10 @@ export function ActivityCard({
     };
 
     return (
-        <div className="py-1 pl-14 pr-4">
+        <div className="py-1 ps-14 pe-4">
             <div className="flex min-w-0 max-w-md flex-wrap items-center gap-3 rounded-md border bg-card p-3">
                 <Joystick className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <p
                         className="truncate text-sm"
                         title={t("activityCard.started", { name: starter, game })}
@@ -102,12 +103,12 @@ export function ActivityCard({
                                       count: view.playing,
                                       max: view.max
                                   })}{" "}
-                            <MessageTime iso={message.createdAt} />
+                            <MessageTime iso={message.createdAt} inline />
                         </p>
                     )}
                     {view && !view.ended && view.players.length > 0 && (
                         <ul
-                            className="mt-1.5 flex min-w-0 -space-x-1.5"
+                            className="mt-1.5 flex min-w-0 -space-x-1.5 rtl:space-x-reverse"
                             aria-label={t("activityCard.whoIsPlaying")}
                         >
                             {view.players.map((player) => (
@@ -116,18 +117,23 @@ export function ActivityCard({
                                     title={player.name}
                                     className="rounded-full ring-2 ring-card"
                                 >
-                                    <Avatar
+                                    <PersonPressable
                                         person={{ id: player.id, name: player.name }}
-                                        size={20}
-                                        status={false}
-                                    />
+                                        className="flex rounded-full"
+                                    >
+                                        <Avatar
+                                            person={{ id: player.id, name: player.name }}
+                                            size={20}
+                                            status={false}
+                                        />
+                                    </PersonPressable>
                                 </li>
                             ))}
                         </ul>
                     )}
                 </div>
                 {view && !view.ended && (
-                    <div className="flex shrink-0 flex-col items-end gap-1">
+                    <div className="ms-auto flex shrink-0 flex-col items-end gap-1">
                         <Button
                             size="sm"
                             disabled={
@@ -142,7 +148,7 @@ export function ActivityCard({
                                 : t("callGames.join")}
                         </Button>
                         {reason && (
-                            <span className="max-w-48 text-right text-xs text-muted-foreground">
+                            <span className="max-w-48 text-end text-xs text-muted-foreground">
                                 {reason}
                             </span>
                         )}

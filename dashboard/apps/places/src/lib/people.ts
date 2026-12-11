@@ -191,7 +191,7 @@ export async function addFace(
     const form = new FormData();
     // Sent as what it is, name and all. The recognizer Home installs reads the
     // bytes and would not care, but the address field is still there for a house
-    // running its own - and a service handed WebP bytes labelled as a JPEG is
+    // running its own - and a service handed WebP bytes labeled as a JPEG is
     // entitled to refuse them.
     form.append(
         "file",

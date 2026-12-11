@@ -14,16 +14,19 @@
  * so, rather than hanging on a shell that will not connect.
  */
 
+import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
 import { useState } from "react";
 import { EdgePanel } from "../edge-panel";
 import { SharedHostPanel } from "../shared-host-panel";
 import { ServerGpu } from "../server-gpu";
+import { ServerModels } from "../server-models";
+import { LOCAL_SERVER_ID } from "@polaris/core";
 import { ServerUsage } from "../server-usage";
 import { ServerStorage } from "../server-storage";
 import { ServerWorkload } from "./server-workload";
 import { environmentWords } from "../environment-meta";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ServerMetrics } from "@/lib/server-probe";
 import { ServerSshKeys } from "../server-ssh-keys";
@@ -48,7 +51,8 @@ import {
     DialogContent,
     DialogFooter,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    ScrollRow
 } from "@polaris/ui";
 
 /** The same cadence the table polls at - a server going down is worth noticing
@@ -109,6 +113,7 @@ export function ServerDetail({
     const tc = useTranslations("components");
     const router = useRouter();
     const findServer = useFindServer();
+    const terminalLayout = useTerminalLayout();
     const query = useSearchParams();
     const [tab, setTab] = useState<TabId>(() => tabFromQuery(query.get("tab")) ?? "overview");
     const [shellOpen, setShellOpen] = useState(false);
@@ -140,7 +145,7 @@ export function ServerDetail({
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <Link
+                    <Link data-swipe-back
                         href="/apps/servers"
                         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                     >
@@ -162,7 +167,7 @@ export function ServerDetail({
                     >
                         {reach}
                         {server.os ? (
-                            <span className="ml-1.5 border-l border-border pl-1.5">
+                            <span className="ms-1.5 border-s border-border ps-1.5">
                                 {server.os}
                             </span>
                         ) : null}
@@ -196,7 +201,7 @@ export function ServerDetail({
                 </div>
             </div>
 
-            <div className="flex gap-1 border-b border-border/60">
+            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border/60">
                 {TABS.filter(
                     (entry) =>
                         (!("needsHost" in entry) || server.hostId) &&
@@ -208,7 +213,7 @@ export function ServerDetail({
                         onClick={() => setTab(entry.id)}
                         aria-current={tab === entry.id ? "page" : undefined}
                         className={cn(
-                            "-mb-px border-b-2 px-3 py-1.5 text-sm transition-colors",
+                            "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm transition-colors",
                             tab === entry.id
                                 ? "border-primary font-medium text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -217,7 +222,7 @@ export function ServerDetail({
                         {t(`detail.tabs.${entry.id}`)}
                     </button>
                 ))}
-            </div>
+            </ScrollRow>
 
             {tab === "notes" && server.hostId ? (
                 <ServerNotesPanel hostId={server.hostId} />
@@ -288,6 +293,12 @@ export function ServerDetail({
                         One line where it has none. */}
                     <ServerGpu metricsId={metricsId} />
 
+                    {/* The models Polar answers with on this machine, and the
+                        model server that runs them. */}
+                    {server.kind === "local" || server.hostId ? (
+                        <ServerModels serverId={server.kind === "local" ? LOCAL_SERVER_ID : server.hostId!} />
+                    ) : null}
+
                     <section className="flex flex-col gap-1">
                         <h2 className="text-sm font-medium">{t("detail.load")}</h2>
                         <MetricsHistory
@@ -318,7 +329,7 @@ export function ServerDetail({
                             <h2 className="text-sm font-medium">{t("insights.heading")}</h2>
                             <Link
                                 href={`/apps/servers/compare?ids=${encodeURIComponent(server.id)}`}
-                                className="ml-auto text-xs text-primary hover:underline"
+                                className="ms-auto text-xs text-primary hover:underline"
                             >
                                 {t("compare.withOthers")}
                             </Link>
@@ -411,7 +422,7 @@ export function ServerDetail({
             {/* Mounted only while open, so closing it tears the SSH session down
                 rather than leaving one attached in the background. */}
             <Dialog open={shellOpen} onOpenChange={setShellOpen}>
-                <DialogContent className="max-w-3xl">
+                <DialogContent className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}>
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             {server.name}
@@ -438,6 +449,8 @@ export function ServerDetail({
                             asRoot={asRoot}
                             login={server.detail}
                             address={server.address}
+                            machine={server.name}
+                            maximize={{ on: terminalLayout.layout.maximized, set: (on) => terminalLayout.change({ maximized: on }) }}
                             findServer={() => findServer(server.hostId ?? server.id)}
                         />
                     ) : null}

@@ -118,6 +118,7 @@ export function TimeSeriesChart({
     summary = "last",
     label,
     height = 132,
+    markers,
     className
 }: {
     points: TimePoint[];
@@ -138,6 +139,9 @@ export function TimeSeriesChart({
     summary?: SeriesSummary;
     label?: string;
     height?: number;
+    /** Moments to flag on the plot (a release, a campaign), drawn as dashed
+     *  vertical lines. What they say belongs in the matching point's `note`. */
+    markers?: readonly number[];
     className?: string;
 }) {
     const color = TONE_VAR[tone];
@@ -229,12 +233,13 @@ export function TimeSeriesChart({
 
     return (
         <div className={cn("rounded-lg border border-border/60 p-3", className)}>
-            <div className="flex items-baseline justify-between gap-2">
-                {label ? <span className="text-sm font-medium">{label}</span> : <span />}
-                <span className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                {label ? <span className="min-w-0 truncate text-sm font-medium" title={label}>{label}</span> : <span />}
+                <span className="ms-auto flex flex-wrap items-baseline justify-end gap-x-2">
                     {stats.map((stat) => (
                         <span key={stat.label} className="text-xs text-muted-foreground/70">
-                            {stat.label} {format(stat.value)}
+                            {stat.label === "avg" ? words.seriesAverage : words.seriesPeak}{" "}
+                            {format(stat.value)}
                         </span>
                     ))}
                     <span className="text-sm text-muted-foreground">
@@ -252,11 +257,14 @@ export function TimeSeriesChart({
             ) : (
                 <div
                     ref={plotRef}
-                    className="relative mt-2 touch-none"
+                    className="relative mt-2 touch-pan-y"
                     style={{ height }}
                     onPointerMove={trackPointer}
                     onPointerDown={trackPointer}
-                    onPointerLeave={() => setHoverIndex(null)}
+                    onPointerLeave={(event) => {
+                        // A lifted finger leaves too; its readout stays until the next tap.
+                        if (event.pointerType !== "touch") setHoverIndex(null);
+                    }}
                     onPointerCancel={() => setHoverIndex(null)}
                 >
                     <svg
@@ -288,6 +296,21 @@ export function TimeSeriesChart({
                                 opacity={0.5}
                             />
                         ))}
+                        {(markers ?? [])
+                            .filter((at) => at >= from && at <= to)
+                            .map((at) => (
+                                <line
+                                    key={`m${at}`}
+                                    x1={x(at)}
+                                    x2={x(at)}
+                                    y1={0}
+                                    y2={height}
+                                    stroke="hsl(var(--warning))"
+                                    strokeWidth={1.5}
+                                    strokeDasharray="4 3"
+                                    vectorEffect="non-scaling-stroke"
+                                />
+                            ))}
                         {runs.map((segment, index) => (
                             <path
                                 key={`a${index}`}
@@ -349,7 +372,7 @@ export function TimeSeriesChart({
     );
 }
 
-/** The colours a multi-series chart hands out in order. Four is as many lines as
+/** The colors a multi-series chart hands out in order. Four is as many lines as
  *  one plot stays readable with, which is also the most it is asked to draw. */
 export const SERIES_COLORS = [
     "hsl(var(--primary))",
@@ -363,7 +386,7 @@ export interface ChartSeries {
     key: string;
     label: string;
     points: TimePoint[];
-    /** A colour that means something (blocked in danger, say); the next of
+    /** A color that means something (blocked in danger, say); the next of
      *  SERIES_COLORS otherwise. */
     color?: string;
 }
@@ -481,11 +504,13 @@ export function MultiSeriesChart({
             ) : (
                 <div
                     ref={plotRef}
-                    className="relative mt-2 touch-none"
+                    className="relative mt-2 touch-pan-y"
                     style={{ height }}
                     onPointerMove={trackPointer}
                     onPointerDown={trackPointer}
-                    onPointerLeave={() => setHoverAt(null)}
+                    onPointerLeave={(event) => {
+                        if (event.pointerType !== "touch") setHoverAt(null);
+                    }}
                     onPointerCancel={() => setHoverAt(null)}
                 >
                     <svg

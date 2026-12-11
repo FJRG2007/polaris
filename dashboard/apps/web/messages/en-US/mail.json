@@ -166,7 +166,10 @@
         "serverRefused": "The mail server did not accept that.",
         "moveFailed": "Those could not be moved.",
         "filesCarry": "Those files could not be carried over.",
-        "shortcutsSave": "Those shortcuts could not be saved."
+        "shortcutsSave": "Those shortcuts could not be saved.",
+        "notBlockable": "Enter an email address or a domain like example.com.",
+        "blockedList": "The blocked list could not be loaded.",
+        "blockedImport": "That list could not be imported."
     },
     "refusals": {
         "folderNotYours": "That folder is not yours.",
@@ -192,6 +195,12 @@
         "folderIsStructural": "That folder is one this mailbox is built out of.",
         "folderHasChildren": "That folder has folders inside it. Delete those first.",
         "credentialsRefused": "The mail server refused this account's credentials.",
+        "actionQuota": "The mail server refused: this mailbox is full. Nothing was moved.",
+        "actionFolderGone": "The mail server refused: that folder is not there any more. Nothing was moved.",
+        "actionReadOnly": "The mail server refused: this mailbox does not allow changes. Nothing was moved.",
+        "actionLimit": "The mail server refused: too many at once. Try fewer messages.",
+        "actionServer": "The mail server refused to do that. Nothing was moved.",
+        "signedOut": "This mailbox is not signed in, so its mail cannot be changed. Reconnect it from its notice.",
         "serverUnreachable": "Polaris could not reach this mail server.",
         "alreadySendsAs": "This mailbox can already send as that address.",
         "addressNotHere": "That address is not on this mailbox.",
@@ -238,7 +247,8 @@
         "forwardUnverified": "Forward only to an address you have verified on your account.",
         "filtersFull": "This mailbox has as many filters as it can hold.",
         "noLongerShared": "Not sent. This mailbox is no longer shared with you.",
-        "shareUnchecked": "Not sent yet. Polaris could not check this mailbox is still shared, and will try again."
+        "shareUnchecked": "Not sent yet. Polaris could not check this mailbox is still shared, and will try again.",
+        "blockedFull": "This mailbox has as many blocked senders as it can hold."
     },
     "schema": {
         "matchOn": "Add something to match on",
@@ -286,7 +296,10 @@
         "noCapitals": "That comparison has no capitals to tell apart",
         "alternativeInvalid": "One of those patterns is not valid",
         "alternativeUnsafe": "One of those patterns could take too long to check. Make it simpler",
-        "tooManyValues": "That is more values than one condition can hold"
+        "tooManyValues": "That is more values than one condition can hold",
+        "addressedAs": "Choose how it was addressed",
+        "ageDays": "Give an age as a whole number of days",
+        "spamScore": "Give a score as a number, like 5 or 4.5"
     },
     "noSubject": "(no subject)",
     "notify": {
@@ -403,7 +416,8 @@
         "copy": "Copy address",
         "newMessage": "New message",
         "findMail": "Find their mail",
-        "block": "Block them"
+        "block": "Block them",
+        "filterFrom": "Filter their mail"
     },
     "onboarding": {
         "title": "Read your mail here",
@@ -414,7 +428,7 @@
         },
         "private": {
             "title": "Nothing loads until you say so",
-            "body": "Polaris fetches every picture for you, so a sender learns that a server asked and nothing about you - not your address, not your browser, not when you opened it."
+            "body": "Polaris fetches every image for you, so a sender learns that a server asked and nothing about you - not your address, not your browser, not when you opened it."
         },
         "local": {
             "title": "It stays on your Polaris",
@@ -591,7 +605,40 @@
         "link": "Has a link",
         "clearAll": "Clear everything",
         "search": "Search",
-        "syntax": "Anything here can be typed into the box instead: <code>from:ana</code>, <code>has:attachment</code>, <code>after:2026-01-01</code>, <code>\"exact words\"</code>, <code>-excluded</code>."
+        "syntax": "Anything here can be typed into the box instead: <code>from:ana</code>, <code>has:attachment</code>, <code>after:2026-01-01</code>, <code>\"exact words\"</code>, <code>-excluded</code>.",
+        "matchCount": "{count, plural, one {# match} other {# matches}}",
+        "matchOf": "{at} of {count}",
+        "previousMatch": "Previous match",
+        "nextMatch": "Next match",
+        "matchesHere": "{count, plural, one {# message matches} other {# messages match}}",
+        "removeFilter": "Remove {filter}",
+        "recent": "Recent searches",
+        "clearRecent": "Clear recent",
+        "order": "Order",
+        "byDate": "Newest",
+        "byRelevance": "Best match",
+        "operators": "Search operators",
+        "op": {
+            "from": "From a sender",
+            "to": "Sent to",
+            "cc": "Copied to",
+            "subject": "In the subject",
+            "hasAttachment": "Has an attachment",
+            "hasLink": "Has a link",
+            "filename": "Attachment name",
+            "label": "Has a label",
+            "unread": "Unread",
+            "read": "Read",
+            "starred": "Starred",
+            "after": "After a date",
+            "before": "Before a date",
+            "newer": "In the last week"
+        },
+        "filename": "Attachment name",
+        "label": "Label",
+        "anyLabel": "Any label",
+        "findLabel": "Find a label",
+        "noLabel": "No labels"
     },
     "rail": {
         "all": "All mailboxes",
@@ -805,12 +852,12 @@
         "machinePath": "A link points into a part of a site that is meant for machines, not people",
         "mostlyLinks": "It is mostly links",
         "alert": "The subject is dressed up as an alert",
-        "pictures": "The subject is decorated with pictures",
+        "pictures": "The subject is decorated with images",
         "money": "The subject promises an amount of money",
         "confirmAccount": "It asks you to go and confirm your account details",
         "capitals": "The subject is all capitals",
         "shouting": "The subject is shouting",
-        "onlyPictures": "It has no text in it at all, only pictures",
+        "onlyPictures": "It has no text in it at all, only images",
         "nobody": "It is not addressed to anybody",
         "deadLinks": "Its Privacy and Terms links do not go anywhere",
         "sameLink": "Every link under it goes to the same page, whatever it says",
@@ -822,6 +869,7 @@
         "learned": "Its wording matches what you have marked as junk",
         "blocked": "You blocked this sender",
         "marked": "You marked this as junk",
+        "dymoSpam": "Dymo API lists this sender as spam",
         "linkSays": "A link says {said} and goes to {target}",
         "subjectAddress": "The subject has an email address in it ({address})",
         "subjectUrgent": "The subject pushes for a decision (\"{words}\")",

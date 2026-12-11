@@ -24,7 +24,8 @@ import {
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    Input
+    Input,
+    useResetOnOpen
 } from "@polaris/ui";
 import type { DriveEntry } from "./types";
 import { extractArchiveAction, previewArchiveAction } from "./actions";
@@ -100,6 +101,12 @@ export function ArchiveDialog({
     const [pending, setPending] = useState(false);
     const [previewError, setPreviewError] = useState<string | null>(null);
     const [extractError, setExtractError] = useState<string | null>(null);
+    useResetOnOpen(target !== null, () => {
+        setPassword("");
+        setDest(currentPath ? `${currentPath}/${base}` : base);
+        setPreviewError(null);
+        setExtractError(null);
+    });
 
     async function loadPreview() {
         if (!target) return;
@@ -230,7 +237,7 @@ export function ArchiveDialog({
                                                     onClick={() =>
                                                         setCwd(cwd ? `${cwd}/${folder}` : folder)
                                                     }
-                                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-muted"
+                                                    className="flex w-full items-center gap-2 px-3 py-1.5 text-start hover:bg-muted"
                                                 >
                                                     <Folder className="size-4 shrink-0 text-muted-foreground" />
                                                     <span className="truncate">{folder}</span>

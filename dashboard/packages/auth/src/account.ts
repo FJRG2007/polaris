@@ -9,6 +9,7 @@
 
 import { prisma } from "@polaris/db";
 import type { Auth } from "./auth.js";
+import { repairCredentialAccounts } from "./provision.js";
 import {
     companyField,
     descriptionField,
@@ -67,6 +68,7 @@ export async function updateUserProfile(
         name?: string;
         firstName?: string | null;
         lastName?: string | null;
+        secondLastName?: string | null;
         username?: string | null;
         company?: string | null;
         description?: string | null;
@@ -77,6 +79,7 @@ export async function updateUserProfile(
         name?: string;
         firstName?: string | null;
         lastName?: string | null;
+        secondLastName?: string | null;
         username?: string | null;
         usernameChangedAt?: Date;
         company?: string | null;
@@ -90,7 +93,7 @@ export async function updateUserProfile(
             return { error: parsed.error.issues[0]?.message ?? "Check the display name." };
         data.name = parsed.data;
     }
-    for (const half of ["firstName", "lastName"] as const) {
+    for (const half of ["firstName", "lastName", "secondLastName"] as const) {
         const value = input[half];
         if (value === undefined) continue;
         const parsed = nameHalfField.safeParse(value ?? "");
@@ -360,12 +363,16 @@ export async function setUserEmailRecovery(
  * re-verifies the password like any other email change. The outgoing primary is
  * kept as an alternate rather than dropped: losing it silently would strip an
  * address the account still owns.
+ *
+ * `{ proven: true }` stands for a password the caller already proved without
+ * receiving it (an OPAQUE proof finished on this session); a string is checked
+ * against the hash as before.
  */
 export async function promoteUserEmail(
     auth: Auth,
     userId: string,
     emailId: string,
-    currentPassword: string
+    currentPassword: string | { readonly proven: true }
 ): Promise<{ error?: string }> {
     const [user, alternate] = await Promise.all([
         prisma.user.findUnique({
@@ -378,7 +385,11 @@ export async function promoteUserEmail(
         })
     ]);
     if (!user || !alternate) return { error: "That address is no longer on your account." };
-    if (!(await verifyPassword(auth, userId, currentPassword))) {
+    const proven =
+        typeof currentPassword === "string"
+            ? await verifyPassword(auth, userId, currentPassword)
+            : currentPassword.proven === true;
+    if (!proven) {
         return { error: "Current password is incorrect." };
     }
     // Both addresses keep whatever they had proved: verification says the owner
@@ -421,5 +432,6 @@ export async function changeUserPassword(
         where: { userId, providerId: "credential" },
         data: { password: hash }
     });
+    await repairCredentialAccounts(userId);
     return {};
 }

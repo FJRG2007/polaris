@@ -17,7 +17,7 @@
 
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
-import { getSetting } from "@/lib/setting-store";
+import { forgetSettingReads, getSetting } from "@/lib/setting-store";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
 import {
     createPrivateKey,
@@ -33,8 +33,6 @@ export interface EdgeSigningKey {
     /** Raw 32-byte public key, base64url - the form a route's rule carries. */
     readonly publicKey: string;
 }
-
-let cached: Promise<EdgeSigningKey> | null = null;
 
 /** Sealed with the master key, as every other stored credential is. The same envelope
  *  the managed certificates use, written here rather than imported so the deploy path
@@ -79,8 +77,8 @@ function readKey(raw: string | null): EdgeSigningKey | null {
     }
 }
 
-async function loadOrCreate(): Promise<EdgeSigningKey> {
-    const raw = await getSetting(KEY_SETTING);
+async function loadOrCreate(setting: string): Promise<EdgeSigningKey> {
+    const raw = await getSetting(setting);
     const existing = readKey(raw);
     if (existing) return existing;
     // Missing, or unreadable (a master key that changed): make a new pair. Tokens signed
@@ -89,28 +87,82 @@ async function loadOrCreate(): Promise<EdgeSigningKey> {
     const value = seal(privateKey.export({ format: "pem", type: "pkcs8" }).toString());
     if (raw === null) {
         await prisma.setting.createMany({
-            data: [{ key: KEY_SETTING, value, scope: "global" }],
+            data: [{ key: setting, value, scope: "global" }],
             skipDuplicates: true
         });
     } else {
         await prisma.setting.updateMany({
-            where: { key: KEY_SETTING, value: raw },
+            where: { key: setting, value: raw },
             data: { value }
         });
     }
-    const settled = readKey(await getSetting(KEY_SETTING));
-    if (!settled) throw new Error("The edge signing key could not be stored");
+    // Read back by a fresh query, never one another caller started before this write.
+    forgetSettingReads();
+    const settled = readKey(await getSetting(setting));
+    if (!settled) throw new Error(`The signing key ${setting} could not be stored`);
     return settled;
 }
 
-/** The signing key, made on first use. */
-export function edgeSigningKey(): Promise<EdgeSigningKey> {
-    cached ??= loadOrCreate().catch((error: unknown) => {
-        cached = null;
-        throw error;
+/**
+ * An Ed25519 key kept the way this file keeps the edge's - sealed in `setting`,
+ * made on first use, cached per process - for anything else Polaris signs with
+ * and has to keep across restarts with no `.env` key (the chat key log's tree
+ * heads). One getter per setting.
+ */
+export function storedSigningKey(setting: string): StoredSigningKey {
+    let cached: Promise<EdgeSigningKey> | null = null;
+    const read = () => {
+        cached ??= loadOrCreate(setting).catch((error: unknown) => {
+            cached = null;
+            throw error;
+        });
+        return cached;
+    };
+    return Object.assign(read, {
+        forget(): void {
+            cached = null;
+            forgetSettingReads();
+        },
+        async rotate(handOver: Rotation): Promise<EdgeSigningKey> {
+            forgetSettingReads();
+            const raw = await getSetting(setting);
+            const previous = readKey(raw);
+            if (!raw || !previous) throw new Error(`The signing key ${setting} cannot be read, so it cannot hand over`);
+            const { privateKey } = generateKeyPairSync("ed25519");
+            const undo = await handOver(previous, publicKeyOf(privateKey));
+            // Only over the value read here: a rotation racing another one stores exactly one of them.
+            const written = await prisma.setting.updateMany({
+                where: { key: setting, value: raw },
+                data: { value: seal(privateKey.export({ format: "pem", type: "pkcs8" }).toString()) }
+            });
+            cached = null;
+            forgetSettingReads();
+            if (!written.count) {
+                await undo();
+                throw new Error(`The signing key ${setting} changed while it was being rotated`);
+            }
+            return read();
+        }
     });
-    return cached;
 }
+
+/**
+ * Called with the key being replaced and the new public key, before the new key
+ * is stored - so whatever announces the change exists before anybody can see
+ * the new key. Answers how to take that back if the new key is not stored.
+ */
+export type Rotation = (previous: EdgeSigningKey, nextPublicKey: string) => Promise<() => Promise<void>>;
+
+/** A stored signing key's getter, and the one way to replace it while the old one still reads. */
+export type StoredSigningKey = (() => Promise<EdgeSigningKey>) & {
+    /** Drops this process's copy: the next call reads the setting again. */
+    forget(): void;
+    /** Replaces the key, `handOver` first; refuses when the key being replaced does not read. */
+    rotate(handOver: Rotation): Promise<EdgeSigningKey>;
+};
+
+/** The signing key, made on first use. */
+export const edgeSigningKey: () => Promise<EdgeSigningKey> = storedSigningKey(KEY_SETTING);
 
 /** The public keys a login-protected route trusts, current first. Empty when the key
  *  cannot be read, which leaves routes on the HMAC token they always used. */

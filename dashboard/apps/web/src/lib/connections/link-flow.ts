@@ -29,6 +29,7 @@ import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
+import * as hostCookies from "@/lib/host-cookies";
 import { requireUser } from "@/lib/session";
 import { markConnectionProven } from "./proven";
 import { clientIp } from "@/lib/request-context";
@@ -72,7 +73,7 @@ const CALENDAR_SCREEN = "/calendar/settings/accounts";
 const OFFICE_SCREEN = "/office";
 
 /** The services the Calendar links accounts of. A calendar link is exempt from
- *  the per-person cap, so it is honoured for these and no others. */
+ *  the per-person cap, so it is honored for these and no others. */
 const CALENDAR_PROVIDERS: Record<CalendarLinkProvider, true> = { google: true, microsoft: true };
 
 function linksCalendars(provider: string): boolean {
@@ -299,7 +300,8 @@ async function begin(
     );
 
     const response = NextResponse.redirect(authorize);
-    response.cookies.set(STATE_COOKIE, JSON.stringify(payload), {
+    const transport = hostCookies.transportAt(origin);
+    hostCookies.setOwnedResponseCookie(response, transport, STATE_COOKIE, JSON.stringify(payload), {
         httpOnly: true,
         sameSite: "lax",
         secure: origin.startsWith("https:"),
@@ -356,7 +358,8 @@ function beginSteam(origin: string, mode: ConnectionMode, target?: string): Resp
     returnTo.searchParams.set("state", state);
 
     const response = NextResponse.redirect(steamAuthorizeUrl(returnTo.toString(), `${origin}/`));
-    response.cookies.set(STATE_COOKIE, JSON.stringify(payload), {
+    const transport = hostCookies.transportAt(origin);
+    hostCookies.setOwnedResponseCookie(response, transport, STATE_COOKIE, JSON.stringify(payload), {
         httpOnly: true,
         sameSite: "lax",
         secure: origin.startsWith("https:"),
@@ -688,7 +691,7 @@ async function finishSignIn(
     // suspended account never holds a session for even a moment.
     if (match.banned) {
         const response = NextResponse.redirect(new URL(`${LOGIN_SCREEN}?banned=1`, origin));
-        response.cookies.delete(STATE_COOKIE);
+        hostCookies.clearOwnedResponseCookie(response, hostCookies.transportAt(origin), STATE_COOKIE);
         return response;
     }
 
@@ -701,7 +704,7 @@ async function finishSignIn(
                 provider,
                 challenge: await connectionSignInChallenged(match.userId)
             },
-            request.headers
+            hostCookies.stemmedHeaders(request.headers)
         );
     } catch {
         // The account was there a moment ago, so this is one that has just been
@@ -711,9 +714,10 @@ async function finishSignIn(
     const response = NextResponse.redirect(
         new URL(issued.challenged ? CHALLENGE_SCREEN : (target ?? DEFAULT_TARGET), origin)
     );
+    const transport = hostCookies.transportAt(origin);
     for (const cookie of issued.cookies)
-        response.cookies.set(cookie.name, cookie.value, cookie.options);
-    response.cookies.delete(STATE_COOKIE);
+        hostCookies.setOwnedResponseCookie(response, transport, cookie.name, cookie.value, cookie.options);
+    hostCookies.clearOwnedResponseCookie(response, transport, STATE_COOKIE);
     return response;
 }
 
@@ -735,24 +739,20 @@ function endLink(
     const response = NextResponse.redirect(
         backToConnections(origin, provider, outcome, screen, extra)
     );
-    response.cookies.delete(STATE_COOKIE);
+    hostCookies.clearOwnedResponseCookie(response, hostCookies.transportAt(origin), STATE_COOKIE);
     return response;
 }
 
 function endSignIn(origin: string, provider: string, outcome: SignInOutcome): Response {
     const response = NextResponse.redirect(backToLogin(origin, provider, outcome));
-    response.cookies.delete(STATE_COOKIE);
+    hostCookies.clearOwnedResponseCookie(response, hostCookies.transportAt(origin), STATE_COOKIE);
     return response;
 }
 
 /** The flow this browser started, or null when there is none Polaris wrote. */
 function readState(request: Request): FlowState | null {
-    const raw = request.headers
-        .get("cookie")
-        ?.split(";")
-        .map((part) => part.trim())
-        .find((part) => part.startsWith(`${STATE_COOKIE}=`))
-        ?.slice(STATE_COOKIE.length + 1);
+    // Under whichever name it was written (`__Host-` over HTTPS, lib/host-cookies).
+    const raw = hostCookies.ownedCookieValue(request.headers.get("cookie"), STATE_COOKIE);
     if (!raw) return null;
     try {
         const parsed: unknown = JSON.parse(decodeURIComponent(raw));

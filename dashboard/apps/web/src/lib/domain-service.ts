@@ -11,12 +11,15 @@
  */
 
 import { loadEnv } from "@polaris/config";
+import { normalizeSiteAddress } from "@polaris/core";
 import { getSetting, setSetting } from "./setting-store";
 import { getHostLanIp, isLanAddress } from "./host-address";
 import { getPolarisPublicUrl } from "./polaris-tunnel-service";
 import { decryptSecret, encryptSecret } from "@polaris/storage";
+import { activeCloudHostname } from "./polaris-cloud/state";
 import { polarisZoneHost, zoneReachable } from "./domain-zones";
-import { publicHostname, syncDashboardRoute } from "./domain-edge";
+import { API_DOMAIN_KEY, apiHostname, syncApiHostRoute } from "./api-host-edge";
+import { dashboardHosts, publicHostname, syncDashboardRoute } from "./domain-edge";
 import { magicDomain, DEFAULT_SUBDOMAIN_BASE } from "@polaris/deploy";
 
 const KEYS = {
@@ -46,12 +49,17 @@ export interface DomainConfig {
     publicIp: string;
 }
 
-/** Normalize a user-typed domain into an https base URL with no trailing slash. */
+/**
+ * A stored domain as an https base URL with no trailing slash, or null when it is
+ * not an address. Null lets the caller fall through to the next address it knows:
+ * a value saved before the Domains page checked its fields (`////`) would otherwise
+ * become `https://`, and every share link with it.
+ */
 function normalizeUrl(value: string | null): string | null {
     if (!value || !value.trim()) return null;
-    let url = value.trim().replace(/\/+$/, "");
-    if (!/^https?:\/\//.test(url)) url = `https://${url}`;
-    return url;
+    const address = normalizeSiteAddress(value);
+    if (address === null) return null;
+    return /^https?:\/\//.test(address) ? address : `https://${address}`;
 }
 
 /** How many extra hostnames one deployment may route, so the generated edge rule
@@ -222,9 +230,11 @@ export async function autoSubdomainUrl(name: string): Promise<string | null> {
 
 /**
  * The best address Polaris is actually reachable at from outside the LAN, or null
- * when none is known. In order: the operator's own Polaris zone, a running Polaris
- * Cloudflare tunnel (the NAT fallback, since a DuckDNS/auto name does not resolve
- * to a reachable box behind NAT), a DuckDNS subdomain, then a free auto subdomain.
+ * when none is known. In order: the operator's own Polaris zone, the Polaris Cloud
+ * name while the instance is linked (the edge serves it the moment the link is
+ * good, so it needs no DNS check of its own), a running Polaris Cloudflare tunnel
+ * (the NAT fallback, since a DuckDNS/auto name does not resolve to a reachable box
+ * behind NAT), a DuckDNS subdomain, then a free auto subdomain.
  *
  * `autoName` is the label the free subdomain is built from, so the app and the
  * sharing surface get distinguishable hostnames.
@@ -238,6 +248,9 @@ async function reachableBaseUrl(autoName: string): Promise<string | null> {
         const zone = await polarisZoneHost();
         if (zone) return `https://${zone}`;
     }
+
+    const cloud = await activeCloudHostname();
+    if (cloud) return `https://${cloud}`;
 
     const tunnel = normalizeUrl(await getPolarisPublicUrl());
     if (tunnel) return tunnel;
@@ -273,6 +286,43 @@ export async function appBaseUrl(): Promise<string> {
 export async function publicAppUrl(): Promise<string | null> {
     const url = await appBaseUrl();
     return publicHostname(url) ? url.replace(/\/+$/, "") : null;
+}
+
+/**
+ * Give the developer API a hostname of its own, or take it away (an empty value).
+ * The name has to be a public one, and not one the dashboard already answers on:
+ * the API host serves nothing but the API, so sharing a name with the dashboard
+ * would take the dashboard off it. Published to the edge before returning.
+ */
+export async function setApiDomain(
+    input: string
+): Promise<{ ok: true; host: string | null } | { ok: false; reason: "invalid" | "taken" }> {
+    const typed = input.trim();
+    if (!typed) {
+        await setSetting(API_DOMAIN_KEY, null);
+        await syncApiHostRoute();
+        return { ok: true, host: null };
+    }
+    const host = publicHostname(typed);
+    if (!host) return { ok: false, reason: "invalid" };
+    if ((await dashboardHosts()).includes(host)) return { ok: false, reason: "taken" };
+    await setSetting(API_DOMAIN_KEY, host);
+    await syncApiHostRoute();
+    return { ok: true, host };
+}
+
+/** The developer API's own base URL, or null when it has no hostname of its own. */
+export async function apiHostUrl(): Promise<string | null> {
+    const host = await apiHostname();
+    return host ? `https://${host}` : null;
+}
+
+/**
+ * Where a developer reaches the public API: its own hostname when the owner chose
+ * one, otherwise the dashboard's address, where the same paths keep answering.
+ */
+export async function apiBaseUrl(): Promise<string> {
+    return (await apiHostUrl()) ?? (await appBaseUrl());
 }
 
 /**

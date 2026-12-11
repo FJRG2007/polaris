@@ -68,6 +68,31 @@ export function agentWord(
  * printed - passes through.
  */
 const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
+    "Canceled before it started.": "text.queueCancelled",
+    // The spelling runs finished before the catalogs moved to US English were stored with.
+    "Cancelled before it started.": "text.queueCancelled",
+    "The agent could not reopen this conversation, so it was given a summary of it.": "text.resumeSummary",
+    "Polaris could not write the earlier conversation into this session. The agent was given a summary of it.":
+        "text.handoffFileFailed",
+    "The agent is still on the last message. Stop it or wait for it to finish.": "text.acpBusy",
+    "This agent has no such mode in Chat.": "text.acpNoMode",
+    "The agent exited as soon as it started.": "text.acpExited",
+    "The agent did not start in time.": "text.acpSlow",
+    "This agent's version here is too old for Chat. Use Terminal for this session.": "text.acpTooOld",
+    "This agent cannot be used in Chat here.": "text.acpUnavailable",
+    "The agent stopped before it answered.": "text.acpTurnFailed",
+    "The agent declined to carry on.": "text.acpRefused",
+    "That task is not waiting on a decision.": "text.runGateGone",
+    "That question has been answered.": "text.runAnswered",
+    "No question with that id in this run.": "text.runAnswered",
+    "That task is not one of several variants.": "text.runNotVariant",
+    "The session ended before it reported.": "text.runSessionEnded",
+    "Rejected at its gate.": "text.runRejected",
+    "The run was canceled.": "text.runCancelled",
+    // The spelling runs finished before the catalogs moved to US English were stored with.
+    "The run was cancelled.": "text.runCancelled",
+    "Polaris could not start a session for it.": "text.runNoSession",
+    "That run is not going any more.": "text.runOver",
     "Pick a repository": "text.pickRepository",
     "Not a repository name": "text.notRepository",
     "Pick a model": "text.pickModel",
@@ -112,6 +137,8 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "its agent never opened a terminal to type into": "text.noTerminal",
     "The machine running this session stopped reporting.": "text.machineSilent",
     "The container running this session was deleted.": "text.containerDeleted",
+    "This session never got a machine: Polaris was interrupted while starting it. Send a message to start it again.":
+        "text.startLost",
     "The server restarted, so Polaris reopened this session on its checkout.":
         "text.serverReopened",
     "Preparing your machine": "boot.workspace",
@@ -142,6 +169,7 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
 };
 
 const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly string[]])[] = [
+    [/^Installing Enigma (\d+(?:\.\d+){1,3})$/, "boot.enigmaVersion", ["version"]],
     [
         /^Polaris has no GitHub App installation for (.+), so it cannot write the workflow file\.$/,
         "text.noInstallationWorkflow",
@@ -182,6 +210,27 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
         "text.accountFull",
         ["count"]
     ],
+    [
+        /^You already have (\d+) sessions waiting to start, which is as many as one account may queue\. Cancel one, or wait for one to start\.$/,
+        "text.queueFull",
+        ["count"]
+    ],
+    [
+        /^You already have (\d+) runs going, which is as many as one account may have at once\. Finish or cancel one first\.$/,
+        "text.runsFull",
+        ["count"]
+    ],
+    [/^Pick between 2 and (\d+) agents to compare\.$/, "text.runVariants", ["max"]],
+    [
+        /^This run already has (\d+) tasks, and it was created to hold at most (\d+)\.$/,
+        "text.runTasksFull",
+        ["count", "max"]
+    ],
+    [
+        /^That would put the task (\d+) steps down a chain of dependencies, and this run allows (\d+)\.$/,
+        "text.runTooDeep",
+        ["depth", "max"]
+    ],
     [/^Polaris no longer knows an agent called (.+)\.$/, "text.unknownAgent", ["cli"]],
     [/^GitHub returned (\d+) starting the workflow$/, "text.githubStart", ["status"]],
     [/^GitHub returned (\d+) reading the repository$/, "text.githubRead", ["status"]],
@@ -189,7 +238,45 @@ const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly strin
         /^The workflow finished as (.+)\. Its log is on the run in GitHub Actions\.$/,
         "text.workflowFinished",
         ["conclusion"]
-    ]
+    ],
+    // A session moving between accounts on a usage limit (`account-rotation.ts`).
+    [/^Switched to (.+) - (.+) hit its limit, resets at (\S+)\.$/, "text.accountSwitched", ["to", "from", "at"]],
+    [
+        /^Switched to (.+) - (.+) hit its limit, back in rotation at (\S+)\.$/,
+        "text.accountSwitchedBack",
+        ["to", "from", "at"]
+    ],
+    [
+        /^Every account for this agent is at its limit \((.+)\)\. The session waits and carries on at (\S+) on (.+)\.$/,
+        "text.accountsCooling",
+        ["accounts", "at", "account"]
+    ],
+    [
+        /^Every account for this agent is at its limit or refused \((.+)\)\. The session waits until one is linked again or put back in rotation\.$/,
+        "text.accountsOut",
+        ["accounts"]
+    ],
+    [/^Carrying on with (.+) now that its limit has reset\.$/, "text.accountResumed", ["account"]],
+    [/^Moved to (.+) from (.+)\.$/, "text.accountMoved", ["to", "from"]],
+    [/^Moved to (.+)\.$/, "text.accountMovedFresh", ["to"]],
+    [/^Send your last message again to carry on\.$/, "text.resendYourself", []],
+    // A start that never came up (`session-start-deadline.ts`, BUG-0279).
+    [
+        /^The machine for this session took more than (\d+) minutes to come up, so Polaris stopped waiting\. Send a message to try again\.$/,
+        "text.startTimedOut",
+        ["minutes"]
+    ],
+    [
+        /^The agent did not come up within (\d+) minutes, so Polaris stopped the session\. Send a message to try again\.$/,
+        "text.bootStalled",
+        ["minutes"]
+    ],
+    [
+        /^The agent did not come up within (\d+) minutes, so Polaris stopped the session\. Send a message to try again\. Last step: (.+)$/,
+        "text.bootStalledStep",
+        ["minutes", "step"]
+    ],
+    [/^The provider is overloaded\. Polaris sends the turn again in (\d+) seconds\.$/, "text.overloadedRetry", ["count"]]
 ];
 
 /** The usage-limit refusal, which names whose limit, what and over what window. */

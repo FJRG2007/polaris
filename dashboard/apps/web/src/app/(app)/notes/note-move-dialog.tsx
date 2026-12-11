@@ -30,7 +30,8 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    Select
+    Select,
+    useResetOnOpen
 } from "@polaris/ui";
 
 /** Where a note can be put. `parentId` and `folderId` are exclusive: a nested
@@ -62,6 +63,10 @@ export function NoteMoveDialog({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [shelfId, setShelfId] = useState(from.spaceId ?? "");
+    useResetOnOpen(open, () => {
+        setError("");
+        setShelfId(from.spaceId ?? "");
+    });
 
     const shelf = useMemo(
         () => shelves.find((entry) => (entry.space?.id ?? "") === shelfId) ?? shelves[0],
@@ -238,7 +243,7 @@ function Destination({
             disabled={busy || here}
             onClick={onSelect}
             style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
-            className="flex w-full items-center gap-2 rounded-md py-1.5 pr-2 text-left text-sm transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+            className="flex w-full items-center gap-2 rounded-md py-1.5 pe-2 text-start text-sm transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
         >
             {icon}
             <span className="flex min-w-0 flex-1 flex-col">
@@ -251,7 +256,7 @@ function Destination({
                     </span>
                 )}
             </span>
-            {here && <span className="shrink-0 text-xs text-muted-foreground">{t("move.here")}</span>}
+            {here && <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("move.here")}>{t("move.here")}</span>}
         </button>
     );
 }

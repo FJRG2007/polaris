@@ -6,7 +6,7 @@
  *
  * Pure, and no further than it needs to go: an operator wants to see what is in
  * the bag and in which slot, so slots, ids and counts are read and everything
- * else in an entry is stepped over rather than modelled.
+ * else in an entry is stepped over rather than modeled.
  */
 
 import type { Translator } from "@polaris/core";
@@ -24,9 +24,9 @@ import {
  * What a stack carries besides its id: enchantments, a name somebody typed, the
  * damage on a tool, the contents of a shulker.
  *
- * Kept as the raw span the server wrote rather than modelled, because nothing
+ * Kept as the raw span the server wrote rather than modeled, because nothing
  * here needs to understand it - it is read out of one reply and written back into
- * one command, unchanged. Modelling it would mean modelling every component
+ * one command, unchanged. Modeling it would mean modeling every component
  * Minecraft has, and being wrong about one of them would quietly destroy it.
  *
  * The era is the reply's own: a server that answered `components` takes the
@@ -41,7 +41,7 @@ export interface ItemData {
 
 /** One stack, as the server reported it. */
 export interface InventoryItem {
-    /** Where it sits. 0-8 is the hotbar, 100-103 the armour, -106 the offhand. */
+    /** Where it sits. 0-8 is the hotbar, 100-103 the armor, -106 the offhand. */
     readonly slot: number;
     /** The namespaced id, e.g. "minecraft:diamond_pickaxe". */
     readonly id: string;
@@ -53,7 +53,7 @@ export interface InventoryItem {
 /** The offhand, which the game numbers well outside the rest. */
 export const OFFHAND_SLOT = -106;
 
-/** Armour from the head down, which is the order it is worn and shown in. */
+/** Armor from the head down, which is the order it is worn and shown in. */
 export const ARMOUR_SLOTS: readonly number[] = [103, 102, 101, 100];
 
 /** The row that is on screen while playing. */
@@ -194,7 +194,7 @@ function readItem(entry: string): InventoryItem | null {
     }
     const id = unquote(fields.get("id") ?? "");
     if (!id) return null;
-    // "Count" in the old shape, "count" in the componentised one; a stack that
+    // "Count" in the old shape, "count" in the componentized one; a stack that
     // names neither is a single item, which is how the game writes one.
     return {
         slot: readInt(fields.get("slot")) ?? 0,
@@ -213,4 +213,29 @@ function readData(fields: ReadonlyMap<string, string>): ItemData | null {
         if (raw && raw.startsWith("{") && raw.endsWith("}")) return { era, snbt: raw };
     }
     return null;
+}
+
+/**
+ * A string one item's data holds under `key`, or null.
+ *
+ * Read at the top of the tag, where a 1.20 item keeps what a mod gives it, and
+ * inside `minecraft:custom_data`, where the same thing lives once items carry
+ * components. Which picture a TaCZ gun is drawn with is its `GunId`.
+ */
+export function itemTagString(snbt: string, key: string, depth = 0): string | null {
+    const trimmed = snbt.trim();
+    if (depth > 1 || !trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
+    let nested: string | null = null;
+    for (const field of splitTopLevel(trimmed.slice(1, -1))) {
+        const colon = topLevelColon(field);
+        if (colon === -1) continue;
+        const name = unquote(field.slice(0, colon));
+        const value = field.slice(colon + 1).trim();
+        if (name === key) {
+            const text = /^["']/.test(value) ? unquote(value) : "";
+            return text.length > 0 ? text : null;
+        }
+        if (name === "minecraft:custom_data" || name === "custom_data") nested = value;
+    }
+    return nested === null ? null : itemTagString(nested, key, depth + 1);
 }

@@ -40,7 +40,7 @@ function TreeBranch({
                         onClick={() => onOpen(node.id)}
                         style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
                         className={cn(
-                            "flex w-full items-center gap-2 rounded-md py-1 pr-2 text-left text-sm transition-colors hover:bg-muted",
+                            "flex w-full items-center gap-2 rounded-md py-1 pe-2 text-start text-sm transition-colors hover:bg-muted",
                             activeId === node.id ? "bg-muted font-medium" : "text-muted-foreground"
                         )}
                     >
@@ -144,7 +144,7 @@ export function DocsView({
                                 if (result?.id) open(result.id);
                                 else router.refresh();
                             }}
-                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                             <Plus className="size-3.5" />
                         </button>
@@ -152,13 +152,13 @@ export function DocsView({
                 </div>
 
                 <div className="relative">
-                    <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder={t("docs.find")}
                         aria-label={t("docs.find")}
-                        className="h-8 w-full rounded-md border border-border bg-field pl-7 pr-2 text-xs hover:border-border-strong focus:border-border-strong"
+                        className="h-8 w-full rounded-md border border-border bg-field ps-7 pe-2 text-xs hover:border-border-strong focus:border-border-strong"
                     />
                 </div>
 
@@ -214,10 +214,14 @@ export function DocsView({
                                 {doc.updatedByName
                                     ? t.rich("docs.updatedBy", {
                                           name: doc.updatedByName,
-                                          time: () => <RelativeTime key="time" iso={doc.updatedAt} />
+                                          time: () => (
+                                              <RelativeTime key="time" iso={doc.updatedAt} />
+                                          )
                                       })
                                     : t.rich("docs.updated", {
-                                          time: () => <RelativeTime key="time" iso={doc.updatedAt} />
+                                          time: () => (
+                                              <RelativeTime key="time" iso={doc.updatedAt} />
+                                          )
                                       })}
                             </span>
                             <span className="flex-1" />
@@ -228,7 +232,11 @@ export function DocsView({
                                         disabled={!dirty || saving}
                                         onClick={() => void save()}
                                     >
-                                        {saving ? t("docs.saving") : dirty ? tc("actions.save") : t("docs.saved")}
+                                        {saving
+                                            ? t("docs.saving")
+                                            : dirty
+                                              ? tc("actions.save")
+                                              : t("docs.saved")}
                                     </Button>
                                     <button
                                         type="button"
@@ -241,7 +249,7 @@ export function DocsView({
                                             );
                                             router.push("/tasks/docs");
                                         }}
-                                        className="rounded p-1 transition-colors hover:bg-muted hover:text-danger"
+                                        className="tap-target rounded p-1 transition-colors hover:bg-muted hover:text-danger"
                                     >
                                         <Trash2 className="size-3.5" />
                                     </button>

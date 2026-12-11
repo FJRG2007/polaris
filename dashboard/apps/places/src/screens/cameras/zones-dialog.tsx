@@ -62,10 +62,10 @@ interface Draft {
     enabled: boolean;
 }
 
-/** The colours areas are drawn in, so two next to each other can be told apart.
+/** The colors areas are drawn in, so two next to each other can be told apart.
  *  Ignore areas are always the same red whatever their position in the list -
  *  "this one is off" is the thing being said, and it should not be a different
- *  colour on each camera. */
+ *  color on each camera. */
 const WATCH_COLORS = ["#8b5cf6", "#22d3ee", "#f59e0b", "#34d399", "#f472b6", "#60a5fa"];
 const IGNORE_COLOR = "#f43f5e";
 
@@ -229,7 +229,7 @@ export function ZonesDialog({
                     <DialogDescription>{t("zones.intro")}</DialogDescription>
                 </DialogHeader>
 
-                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_20rem]">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_20rem]">
                     <div className="flex flex-col gap-2">
                         <div
                             ref={frameRef}

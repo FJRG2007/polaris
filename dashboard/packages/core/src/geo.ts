@@ -66,7 +66,7 @@ const REGION_NAMES: Intl.DisplayNames | null = (() => {
 /**
  * The country's name in English.
  *
- * Deliberately not localised to the reader: the rest of the dashboard is in
+ * Deliberately not localized to the reader: the rest of the dashboard is in
  * English, and a breakdown whose row labels change language halfway down -
  * because some are translated and the codes underneath are not - reads as a bug.
  * Anything that is not a country code reads as "Unknown", which is what a row in

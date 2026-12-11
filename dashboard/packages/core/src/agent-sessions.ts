@@ -13,7 +13,7 @@
  *     window title to say whether they are thinking or waiting, which is enough
  *     to separate working from idle and nothing more.
  *
- * Both are normalised into the one vocabulary below before anything stores or
+ * Both are normalized into the one vocabulary below before anything stores or
  * renders them, so a screen never branches on which vendor it is looking at, and
  * a tool gaining hooks later does not change a single consumer.
  *
@@ -36,6 +36,7 @@
  * is a session you may come back to whenever you like.
  */
 export const AGENT_SESSION_STATES = [
+    "queued",
     "starting",
     "working",
     "waiting",
@@ -46,6 +47,7 @@ export const AGENT_SESSION_STATES = [
 export type AgentSessionState = (typeof AGENT_SESSION_STATES)[number];
 
 export const AGENT_SESSION_STATE_LABELS: Record<AgentSessionState, string> = {
+    queued: "Queued",
     starting: "Starting",
     working: "Working",
     waiting: "Needs you",
@@ -59,9 +61,25 @@ export function isSessionOver(state: AgentSessionState): boolean {
     return state === "stopped" || state === "failed";
 }
 
-/** A session that is not computing but is still alive, so a prompt would land. */
+/** A session waiting for a free slot. It has no machine yet, so nothing can be
+ *  sent to it and nothing has to be torn down to cancel it. */
+export function isSessionQueued(state: AgentSessionState): boolean {
+    return state === "queued";
+}
+
+/**
+ * A session that finished its turn and is at its prompt, so a message typed
+ * now lands as the next turn. Not `waiting`: an agent blocked on a permission
+ * prompt or a question is not listening for a new turn - what is typed there
+ * would land in the prompt itself - so that request is answered first.
+ */
 export function isSessionListening(state: AgentSessionState): boolean {
-    return state === "waiting" || state === "idle";
+    return state === "idle";
+}
+
+/** A session blocked on a permission prompt or a question it put to somebody. */
+export function isSessionAsking(state: AgentSessionState): boolean {
+    return state === "waiting";
 }
 
 // ---------------------------------------------------------------------------
@@ -73,7 +91,7 @@ export function isSessionListening(state: AgentSessionState): boolean {
  *
  * Named for what happened rather than for the vendor event that produced it:
  * Claude's `Stop`, another tool's `turn_complete` and a terminal going quiet are
- * all `turn.end` here, and the adapter that normalises them is the only code that
+ * all `turn.end` here, and the adapter that normalizes them is the only code that
  * has to know the difference.
  */
 export const AGENT_SESSION_EVENTS = [
@@ -326,15 +344,17 @@ export function promptSubmitDelayMs(byteLength: number): number {
  * picks when the work needs the machine that already has the toolchain, the caches
  * and the agent's own login on it.
  *
- * There is no third option that runs on the operator's laptop. Polaris is a
- * control plane and cannot reach into a machine that has not enrolled with it.
+ * `computer` is the starter's own PC, through the runner they paired with it
+ * (`runner-protocol.ts`): it dials out to Polaris, so Polaris never reaches into
+ * it, and the agent runs on that machine's own sign-ins.
  */
-export const AGENT_SESSION_PLACES = ["local", "host"] as const;
+export const AGENT_SESSION_PLACES = ["local", "host", "computer"] as const;
 export type AgentSessionPlace = (typeof AGENT_SESSION_PLACES)[number];
 
 export const AGENT_SESSION_PLACE_LABELS: Record<AgentSessionPlace, string> = {
     local: "This Polaris box",
-    host: "An enrolled server"
+    host: "An enrolled server",
+    computer: "This computer"
 };
 
 /**
@@ -384,6 +404,10 @@ export function sessionStateLabel(state: AgentSessionState, hasReported: boolean
 export function agentResumeStyle(cliId: string): "flag" | "subcommand" | "" {
     if (cliId === "claude") return "flag";
     if (cliId === "codex") return "subcommand";
+    // `gemini --resume <session id>`, from its session-management docs.
+    if (cliId === "gemini") return "flag";
+    // Polaris's own agent (`polaris-native`) takes Claude Code's `--resume`.
+    if (cliId === "polaris-native") return "flag";
     return "";
 }
 
@@ -401,13 +425,15 @@ export function isVendorSessionId(value: unknown): value is string {
 /**
  * Where an agent says it keeps a conversation's transcript, as its hooks report it.
  *
- * Only stored, never opened or typed anywhere today, but it is still text from
- * the agent's machine: an absolute path of printable characters with no `..`
- * segment, short enough for a column, or nothing.
+ * Text from the agent's machine, opened only by readers that hold it to a
+ * shape of their own: an absolute path of printable characters with no `..`
+ * segment, short enough for a column, or nothing. A Windows path (`C:\...`)
+ * counts, since a session can run on the person's own computer.
  */
 export function isTranscriptPath(value: unknown): value is string {
-    if (typeof value !== "string" || value.length > 1024 || !value.startsWith("/")) return false;
+    if (typeof value !== "string" || value.length > 1024) return false;
+    if (!value.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(value)) return false;
     // eslint-disable-next-line no-control-regex
     if (/[\u0000-\u001f\u007f]/.test(value)) return false;
-    return !value.split("/").includes("..");
+    return !value.split(/[\\/]/).includes("..");
 }

@@ -27,7 +27,8 @@ import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight } from './vehicle-lights.js';
 import {
   HELI_CRUISE_SPEED, KEY_BINDINGS, PERSON_MOVE, approachVelocity, arrivalFor, cameraRelativeMove, createJumpState, createTurnSignal,
-  heliTopSpeed, playerBrakeLamp, settleBody, slideVelocity, stepJump, stepTurbo, stepTurnSignal, turnLamps, turnToward, wrapAngle
+  heliTopSpeed, playerBrakeLamp, settleBody, signalTurn, slideVelocity, stepJump, stepTurbo, stepTurnSignal, toggleHazard,
+  turnLamps, turnToward, wrapAngle
 } from './player-rules.js';
 import { bryantParkLawn } from './landmarks.js';
 import { polygonContact } from './building-collision.js';
@@ -265,10 +266,9 @@ class ThirdPersonControllerManager {
 
     const onKey = (e, isDown) => {
       const action = actionsByCode.get(e.code);
-      if (!action || (isDown && isTypingInField(e))) return;
-      // Ctrl descends, so Ctrl with a flying key must not save, bookmark or select the page instead. The browser keeps
-      // Ctrl+W, Ctrl+T and Ctrl+N for itself whatever a page does; outside full screen those still reach it.
-      if (isDown && e.ctrlKey && !e.altKey && !e.metaKey) e.preventDefault();
+      // A key pressed with Ctrl or Cmd is the browser's shortcut, not a move: Ctrl+W must not also drive forward while
+      // the tab asks whether to close.
+      if (!action || (isDown && (isTypingInField(e) || e.ctrlKey || e.metaKey))) return;
       if (isDown) this._pressedCodes.add(e.code);
       else this._pressedCodes.delete(e.code);
       // Releasing one binding must not cancel another key held for the same action.
@@ -373,6 +373,20 @@ class ThirdPersonControllerManager {
 
   getActiveEntity() {
     return this.entities[this.activeMode];
+  }
+
+  /** The taxi's indicator stalk set by hand: 1 left, -1 right (the side already showing turns it off). Car only. */
+  signalTurn(side) {
+    const car = this.entities.car;
+    if (this.activeMode !== 'car' || !car?.carState) return;
+    signalTurn(car.turnSignal ??= createTurnSignal(), side);
+  }
+
+  /** The taxi's hazard lamps on or off. Car only. */
+  toggleHazard() {
+    const car = this.entities.car;
+    if (this.activeMode !== 'car' || !car?.carState) return;
+    toggleHazard(car.turnSignal ??= createTurnSignal());
   }
 
   /**

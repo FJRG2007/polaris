@@ -20,7 +20,7 @@
  * - **Environment** is a label its owner sorts by, and says so plainly rather
  *   than implying a separate Polaris behind it.
  * - **App** is where a key came from - a token minted in an app's settings is
- *   listed and revoked there, and this is so it can be recognised here.
+ *   listed and revoked there, and this is so it can be recognized here.
  * - **Calls today** is the difference between a key that answered one request in
  *   April and one answering a thousand an hour. Both used to read "last used".
  * - **Compromised** is not implemented, and says so, because a column that
@@ -35,7 +35,7 @@
  */
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
@@ -43,7 +43,8 @@ import { useDisplayFormat } from "@/components/display-format";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ApiKeyView } from "@polaris/auth";
-import { deleteApiKeyAction, revokeApiKeyAction, toggleApiKeyAction } from "./actions";
+import { deleteApiKeyAction, deleteApiKeysAction, revokeApiKeyAction, toggleApiKeyAction } from "./actions";
+import { SelectionBar } from "@/components/selection-bar";
 import { Ban, BarChart3, BookOpen, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { API_KEY_ENVIRONMENTS, describeDevice, type ApiKeyEnvironment } from "@polaris/core";
 import * as list from "./api-keys-filter";
@@ -58,7 +59,10 @@ import {
     Input,
     Select,
     Switch,
-    cn
+    cn,
+    Checkbox,
+    useRowSelection,
+    settingType
 } from "@polaris/ui";
 
 /** The one line that says a key is narrower than it looks, or nothing when it is
@@ -127,6 +131,38 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
     const apps = useMemo(() => list.appsInKeys(keys), [keys]);
     const shown = useMemo(() => list.filterKeys(keys, filters), [keys, filters]);
     const narrowed = shown.length !== keys.length;
+    const shownIds = useMemo(() => shown.map((key) => key.id), [shown]);
+    const selection = useRowSelection(shownIds);
+    const [bulkBusy, setBulkBusy] = useState(false);
+
+    // One write for every chosen key; the rows leave at once and any the server
+    // kept come back.
+    async function removeChosen() {
+        const ids = selection.chosen;
+        if (ids.length === 0) return;
+        const ok = await confirm({
+            title: t("apiKeys.list.bulkDeleteTitle", { count: ids.length }),
+            description: t("apiKeys.list.deleteDescription"),
+            confirmLabel: t("apiKeys.list.delete"),
+            danger: true
+        });
+        if (!ok) return;
+        const previous = keys;
+        setKeys(keys.filter((row) => !ids.includes(row.id)));
+        setError(null);
+        setBulkBusy(true);
+        const result = await deleteApiKeysAction({ ids }).catch(() => null);
+        setBulkBusy(false);
+        if (!result) {
+            setKeys(previous);
+            return;
+        }
+        const gone = new Set(result.done);
+        setKeys(previous.filter((row) => !gone.has(row.id)));
+        selection.forget(result.done);
+        if (result.error) setError(result.error);
+        router.refresh();
+    }
 
     function change<K extends keyof list.KeyFilters>(field: K, value: list.KeyFilters[K]) {
         setFilters((current) => ({ ...current, [field]: value }));
@@ -178,12 +214,12 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
 
     return (
         <div className="flex flex-col gap-4">
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className={settingType.error}>{error}</p> : null}
 
             <div className="flex flex-wrap items-end justify-between gap-2">
                 <div className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
                     <label className="flex min-w-[10rem] flex-1 flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("apiKeys.list.search")}
                         </span>
                         <Input
@@ -194,7 +230,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                         />
                     </label>
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("apiKeys.list.environment")}
                         </span>
                         <Select
@@ -215,7 +251,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                         not need a picker whose every option is "all". */}
                     {apps.length > 0 && (
                         <label className="flex flex-col gap-1">
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {t("apiKeys.list.app")}
                             </span>
                             <Select
@@ -234,7 +270,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                         </label>
                     )}
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("apiKeys.list.expiryLabel")}
                         </span>
                         <Select
@@ -248,7 +284,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                         />
                     </label>
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("apiKeys.list.sortBy")}
                         </span>
                         <Select
@@ -263,6 +299,14 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                     </label>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    {keys.length > 0 ? (
+                        <Button size="sm" variant="outline" asChild>
+                            <Link href="/account/api-keys/usage" className="no-underline">
+                                <BarChart3 className="size-4" />
+                                {t("apiKeys.list.allUsage")}
+                            </Link>
+                        </Button>
+                    ) : null}
                     <Button size="sm" variant="outline" asChild>
                         <Link href="/account/api-keys/reference" className="no-underline">
                             <BookOpen className="size-4" />
@@ -278,7 +322,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                 </div>
             </div>
 
-            <p className="text-xs text-muted-foreground">
+            <p className={settingType.hint}>
                 {keys.length === 0
                     ? t("apiKeys.list.none")
                     : narrowed
@@ -287,15 +331,35 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
             </p>
 
             {keys.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("apiKeys.list.emptyHint")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("apiKeys.list.emptyHint")}</p>
             ) : (
                 // Scrolls sideways rather than shrinking: nine columns on a phone
                 // would be nine unreadable ones. The same table every list in
                 // Polaris is drawn as - servers, containers, game servers.
-                <div className="overflow-x-auto rounded-lg border border-border">
-                    <table className="w-full min-w-[62rem] text-sm">
-                        <thead className="bg-surface/60 text-left text-xs text-muted-foreground">
+                <div className="flex flex-col gap-2">
+                {selection.chosen.length > 0 ? (
+                    <SelectionBar
+                        count={selection.chosen.length}
+                        label={t("apiKeys.list.selectionLabel")}
+                        busy={bulkBusy}
+                        onDelete={() => void removeChosen()}
+                        onClear={selection.clear}
+                    />
+                ) : null}
+                {/* Ctrl+A and Escape are heard here, as Drive's file list hears them. */}
+                <div className="overflow-x-auto rounded-lg border border-border" onKeyDown={selection.onKeyDown}>
+                    <table className={cn(settingType.body, "w-full min-w-[62rem]")}>
+                        <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
                             <tr>
+                                <th scope="col" className="w-8 px-2 py-2">
+                                    <Checkbox
+                                        aria-label={t("apiKeys.list.selectAll")}
+                                        checked={selection.all}
+                                        indeterminate={selection.some}
+                                        disabled={shownIds.length === 0}
+                                        onChange={selection.toggleAll}
+                                    />
+                                </th>
                                 <th scope="col" className="w-full max-w-0 px-3 py-2 font-medium">
                                     {t("apiKeys.list.columns.name")}
                                 </th>
@@ -317,7 +381,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                                 <th scope="col" className="px-3 py-2 font-medium">
                                     {t("apiKeys.list.columns.lastUsed")}
                                 </th>
-                                <th scope="col" className="px-3 py-2 text-right font-medium">
+                                <th scope="col" className="px-3 py-2 text-end font-medium">
                                     {t("apiKeys.list.columns.callsToday")}
                                 </th>
                                 <th scope="col" className="px-3 py-2 font-medium">
@@ -339,13 +403,15 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                                     onRevoke={() => void revoke(key)}
                                     onToggle={(enabled) => void toggle(key, enabled)}
                                     onDelete={() => void remove(key)}
+                                    chosen={selection.isChosen(key.id)}
+                                    onChoose={(event) => selection.pressBox(key.id, event)}
                                 />
                             ))}
                             {shown.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan={10}
-                                        className="px-3 py-10 text-center text-sm text-muted-foreground"
+                                        colSpan={11}
+                                        className={cn(settingType.body, "px-3 py-10 text-center text-muted-foreground")}
                                     >
                                         <span className="flex flex-col items-center gap-2">
                                             {t("apiKeys.list.noMatch")}
@@ -363,6 +429,7 @@ export function ApiKeysView({ keys: served }: { keys: ApiKeyView[] }) {
                         </tbody>
                     </table>
                 </div>
+                </div>
             )}
 
             {confirmElement}
@@ -375,13 +442,17 @@ function KeyRow({
     date,
     onRevoke,
     onToggle,
-    onDelete
+    onDelete,
+    chosen,
+    onChoose
 }: {
     entry: ApiKeyView;
     date: (iso: string) => string;
     onRevoke: () => void;
     onToggle: (enabled: boolean) => void;
     onDelete: () => void;
+    chosen: boolean;
+    onChoose: (event: ReactMouseEvent) => void;
 }) {
     const t = useTranslations("account");
     const href = `/account/api-keys/${entry.id}`;
@@ -390,43 +461,27 @@ function KeyRow({
     const limits = describeLimits(entry, t);
 
     return (
-        <tr className="border-t border-border hover:bg-card-hover">
+        <tr aria-selected={chosen} className={`border-t border-border hover:bg-card-hover ${chosen ? "bg-primary/5" : ""}`}>
+            <td className="px-2 py-2 align-top">
+                <Checkbox
+                    aria-label={t("apiKeys.list.selectNamed", { name: entry.name })}
+                    checked={chosen}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onChoose(event);
+                    }}
+                    onChange={() => undefined}
+                />
+            </td>
             <td className="max-w-0 px-3 py-2 align-top">
                 <span className="flex min-w-0 items-center gap-2">
                     <Link
                         href={href}
-                        className="min-w-0 truncate text-left font-medium no-underline hover:underline"
+                        className="min-w-0 truncate text-start font-medium no-underline hover:underline"
                         title={t("apiKeys.list.editNamed", { name: entry.name })}
                     >
                         {entry.name}
                     </Link>
-                    {/* Which keys a terminal is holding, so somebody cleaning up
-                        the list can tell a laptop's sign-in from a pipeline's key. */}
-                    {/* The key is the sign-in; Sessions lists the same row as a
-                        session, so the badge leads there. */}
-                    {entry.kind === "cli" ? (
-                        <Link
-                            href="/account/sessions"
-                            className="shrink-0 no-underline"
-                            title={t("apiKeys.list.cli.title")}
-                        >
-                            <Badge variant="neutral">{t("apiKeys.list.cli.badge")}</Badge>
-                        </Link>
-                    ) : entry.kind === "streamdeck" ? (
-                        // Connected decks are listed, and disconnected, under
-                        // Downloads too, where the plugin is installed from.
-                        <Link
-                            href="/account/downloads"
-                            className="shrink-0 no-underline"
-                            title={t("apiKeys.list.streamdeck.title")}
-                        >
-                            <Badge variant="neutral">{t("apiKeys.list.streamdeck.badge")}</Badge>
-                        </Link>
-                    ) : entry.kind === "tv" ? (
-                        <span className="shrink-0" title={t("apiKeys.list.tv.title")}>
-                            <Badge variant="neutral">{t("apiKeys.list.tv.badge")}</Badge>
-                        </span>
-                    ) : null}
                     {/* Only when it is not what a key normally is. A row that
                         says "Active" on every line says nothing on any of
                         them. */}
@@ -441,18 +496,18 @@ function KeyRow({
                     )}
                 </span>
                 {entry.description ? (
-                    <p className="truncate text-xs" title={entry.description}>
+                    <p className={cn(settingType.small, "truncate")} title={entry.description}>
                         {entry.description}
                     </p>
                 ) : null}
-                <p className="truncate text-xs text-muted-foreground">
+                <p className={cn(settingType.hint, "truncate")}>
                     {limits
                         ? t("apiKeys.list.scopesLimited", { count: entry.scopes.length, limits })
                         : t("apiKeys.list.scopes", { count: entry.scopes.length })}
                 </p>
                 {entry.lastUsedUserAgent ? (
                     <p
-                        className="truncate text-xs text-muted-foreground"
+                        className={cn(settingType.hint, "truncate")}
                         title={entry.lastUsedUserAgent}
                     >
                         {entry.lastUsedIp
@@ -477,7 +532,7 @@ function KeyRow({
             </td>
             {/* The same tone as the two date columns beside it. A date that is
                 merely a date has nothing to say, and reading brighter than
-                "Created" made it look like it did; the colour is kept for the
+                "Created" made it look like it did; the color is kept for the
                 two cases that do - it has run out, or it is about to. */}
             <td
                 className={cn(
@@ -506,7 +561,7 @@ function KeyRow({
                 )}
             </td>
             <td
-                className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums"
+                className="whitespace-nowrap px-3 py-2 text-end align-top tabular-nums"
                 title={t("apiKeys.list.callsRecently", { count: entry.usedRecently })}
             >
                 {entry.usedToday === 0 ? (
@@ -515,7 +570,7 @@ function KeyRow({
                     entry.usedToday
                 )}
             </td>
-            <td className="whitespace-nowrap px-3 py-2 align-top text-xs text-muted-foreground">
+            <td className={cn(settingType.hint, "whitespace-nowrap px-3 py-2 align-top")}>
                 {t("apiKeys.list.comingSoon")}
             </td>
             <td className="px-3 py-2 align-top">
@@ -523,7 +578,7 @@ function KeyRow({
                     {/* Gone for a revoked key: that one is over, and a switch
                         would promise it could come back. */}
                     {state === "revoked" ? null : (
-                        <span className="mr-1 inline-flex" title={t("apiKeys.list.offHint")}>
+                        <span className="me-1 inline-flex" title={t("apiKeys.list.offHint")}>
                             <Switch
                                 checked={entry.enabled}
                                 onChange={onToggle}

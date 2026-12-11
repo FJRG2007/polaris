@@ -20,7 +20,8 @@
         "offline": "Its names answer again once it is running.",
         "taken": "{service} already answers to this name, so this service is deployed without it. Give one of them another name.",
         "kept": "It keeps previous deployments running, so each is reached by its own address and these names are not given out. Turn off Keep previous deployments to use them.",
-        "unsupported": "This server's Polaris predates private names. Update it from <link>Settings</link> to turn them on."
+        "unsupported": "This server's Polaris predates private names. Update it from <link>Updates</link> to turn them on.",
+        "unsupportedAdmin": "This server's Polaris predates private names. An administrator has to update it to turn them on."
     },
     "shortName": "Also reachable as <code>{name}</code>",
     "portless": "<code>{url}</code> reaches port {port}. Adding <code>:{port}</code> works too.",
@@ -88,5 +89,8 @@
         "unreachable": "Their server did not answer, so the link is still open. Try again once it is online.",
         "tooMany": "One of the two services already has as many links to other projects as it can take. Remove one first.",
         "unsupported": "This server runs Swarm, which links between projects do not support."
-    }
+    },
+    "addAliasButton": "Add a name",
+    "addAliasTitle": "Add another name",
+    "aliasName": "Name"
 }

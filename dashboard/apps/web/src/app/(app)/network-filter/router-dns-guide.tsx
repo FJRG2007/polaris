@@ -4,7 +4,7 @@
  * Pointing the network at the network filter, in the menus of the router in front of
  * the operator, and whether it worked.
  *
- * The steps come from the same catalogue as the port-forwarding guide on the
+ * The steps come from the same catalog as the port-forwarding guide on the
  * Domains page (`lib/router-guide`), so a brand is described once. The check
  * underneath reads the engine's own query log: a device that asked the blocker
  * in the last 24 hours is a device that is using it, which is the only proof that the router
@@ -165,7 +165,7 @@ export function RouterDnsSteps({ brand, address }: { brand: RouterBrand; address
         setting.save ? <> {t.rich("routerGuide.save", { button: setting.save, b: bold })}</> : null;
 
     return dns === null ? (
-        <ol className="flex list-decimal flex-col gap-1 pl-5">
+        <ol className="flex list-decimal flex-col gap-1 ps-5">
             <li>{t("router.step1")}</li>
             <li>{t("router.step2", { address: address ?? "-" })}</li>
             <li>{t("router.step3")}</li>
@@ -173,7 +173,7 @@ export function RouterDnsSteps({ brand, address }: { brand: RouterBrand; address
         </ol>
     ) : (
         <>
-            <ol className="flex list-decimal flex-col gap-2 pl-5">
+            <ol className="flex list-decimal flex-col gap-2 ps-5">
                 <li>{t("routerGuide.signIn")}</li>
                 <li>
                     {t.rich(dns.mode === "relay" ? "routerGuide.relay" : "routerGuide.lan", {

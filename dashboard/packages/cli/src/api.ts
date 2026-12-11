@@ -2,10 +2,11 @@
  * Talking to a Polaris: one request, one schema, one sentence when it fails.
  *
  * The token travels in the Authorization header and nowhere else - never in a
- * URL, never in a message. Certificates are verified (Node's default); a
- * Polaris on a private CA is trusted by pointing `NODE_EXTRA_CA_CERTS` at it,
- * which is said in the error rather than offered as a switch that turns
- * verification off.
+ * URL, never in a message. Certificates are verified (Node's default); on the
+ * same Polaris's local addresses the chain must end in the local CA it published
+ * over its usual address (`pinned-fetch.ts`). A Polaris on another private CA is
+ * trusted by pointing `NODE_EXTRA_CA_CERTS` at it, which is said in the error
+ * rather than offered as a switch that turns verification off.
  */
 
 import type { z } from "zod";
@@ -22,6 +23,7 @@ import {
     USING_LOCAL_WORDS,
     type Failover
 } from "../../core/src/instance-fallback.js";
+import { pinnedFetch } from "../../core/src/pinned-fetch.js";
 
 export interface Connection {
     /** The Polaris address, without a trailing slash. */
@@ -43,7 +45,10 @@ function failoverFor(connection: Connection, doFetch: Fetch, timeoutMs: number):
     const key = [connection.url, instance.id, instance.publicKey, ...instance.addresses].join(" ");
     let failover = failovers.get(key);
     if (!failover) {
-        failover = createFailover({ primary: connection.url, instance, fetch: doFetch, timeoutMs });
+        // Its local addresses answer with the instance's own CA, accepted only
+        // when the chain ends in the one learned over the usual address.
+        const pinned = pinnedFetch(connection.url, instance, doFetch);
+        failover = createFailover({ primary: connection.url, instance, fetch: pinned, timeoutMs });
         failovers.set(key, failover);
     }
     return failover;
@@ -226,7 +231,16 @@ export async function call<Schema extends z.ZodTypeAny>(
     schema: Schema,
     options: CallOptions = {}
 ): Promise<z.infer<Schema>> {
-    const response = await send(connection, method, path, options);
+    return answer(connection, await send(connection, method, path, options), schema);
+}
+
+/** What `call` does with an answer it was sent: for a caller that looked at the
+ *  status first (`send`) and wants the same refusals and parsing after. */
+export async function answer<Schema extends z.ZodTypeAny>(
+    connection: Connection,
+    response: Response,
+    schema: Schema
+): Promise<z.infer<Schema>> {
     // First: a server on a different API can answer anything at all, and the
     // only useful thing to say then is how to get the two back in step.
     requireCompatible(connection, response);
@@ -239,7 +253,7 @@ export async function call<Schema extends z.ZodTypeAny>(
     const parsed = schema.safeParse(await response.json().catch(() => undefined));
     if (!parsed.success) {
         throw new CliError(
-            `${connection.url} answered in a shape this CLI does not understand. Check that it is a Polaris address; if it is, run plr cli update.`
+            `${connection.url} answered in a shape this CLI does not understand. Check that it is a Polaris address; if it is, run plr update.`
         );
     }
     return parsed.data;

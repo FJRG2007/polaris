@@ -22,7 +22,7 @@ describe("a service that speaks HTTP", () => {
         expect(speaksHttp({ hostProtocol: "tcp" }, undefined)).toBe(true);
     });
 
-    it("is a catalogue app that declares HTTP", () => {
+    it("is a catalog app that declares HTTP", () => {
         expect(speaksHttp({}, "http")).toBe(true);
     });
 });
@@ -38,12 +38,12 @@ describe("a service that does not", () => {
         expect(speaksHttp({ hostProtocol: "udp" }, undefined)).toBe(false);
     });
 
-    it("is a catalogue app that declares TCP or UDP", () => {
+    it("is a catalog app that declares TCP or UDP", () => {
         expect(speaksHttp({}, "tcp")).toBe(false);
         expect(speaksHttp({}, "udp")).toBe(false);
     });
 
-    it("includes the Minecraft server the catalogue installs", () => {
+    it("includes the Minecraft server the catalog installs", () => {
         const minecraft = findApp("minecraft");
         expect(minecraft?.template?.ports?.[0]?.protocol).toBe("tcp");
         expect(speaksHttp({}, minecraft?.template?.ports?.[0]?.protocol)).toBe(false);

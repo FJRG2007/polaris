@@ -23,7 +23,8 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { activitySettingsFor } from "./settings";
 import { clearActivity, putActivity } from "./service";
-import { SPOTIFY_PROVIDER } from "@/lib/connections/spotify";
+import { LOCAL_KEY_PREFIX } from "@/lib/connections/spotify-search";
+import { SPOTIFY_PROVIDER, findSpotifyCover } from "@/lib/connections/spotify";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
 import {
     LASTFM_PROVIDER,
@@ -37,7 +38,7 @@ import {
 const HERE_MS = 3 * 60_000;
 
 /** The shortest gap between two questions about one person. */
-export const LASTFM_WINDOW_MS = 30_000;
+export const LASTFM_WINDOW_MS = 10_000;
 
 /** How long a stored song is believed past the next time it is due. */
 const GRACE_MS = 45_000;
@@ -161,7 +162,7 @@ export async function pollLastfm(now: number = Date.now()): Promise<LastfmPass> 
                 held.due.delete(userId);
                 held.idle.delete(userId);
                 held.started.delete(userId);
-                await clearActivity(userId, "spotify").catch(() => undefined);
+                await clearActivity(userId, "spotify", new Date(), LOCAL_KEY_PREFIX).catch(() => undefined);
             }
             continue;
         }
@@ -203,7 +204,7 @@ async function askOne(
     const track = await readLastfmPlaying(apiKey, entry.name);
     if (!track) {
         held.started.delete(entry.userId);
-        await clearActivity(entry.userId, "spotify", new Date(now));
+        await clearActivity(entry.userId, "spotify", new Date(now), LOCAL_KEY_PREFIX);
         const streak = (held.idle.get(entry.userId) ?? 0) + 1;
         held.idle.set(entry.userId, streak);
         held.due.set(entry.userId, {
@@ -225,7 +226,8 @@ async function askOne(
             name: track.name,
             details: track.artists,
             state: track.album,
-            imageUrl: track.imageUrl,
+            // Last.fm often has no art, or a gray star: Spotify's own cover then.
+            imageUrl: track.imageUrl ?? (await findSpotifyCover(track.name, track.artists, now)),
             linkUrl: track.linkUrl,
             startedAt: new Date(startedAt),
             // Last.fm says nothing about a song's length, so the card counts

@@ -20,12 +20,26 @@ function clamp(value: number, min = -1, max = 1): number {
     return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : 0;
 }
 
-/** The stick's axes for a touch `dx, dy` pixels from its centre, on a stick of `radius` pixels. */
+/** The stick's axes for a touch `dx, dy` pixels from its center, on a stick of `radius` pixels. */
 export function stickAxes(dx: number, dy: number, radius: number): { x: number; y: number } {
     if (!(radius > 0)) return { x: 0, y: 0 };
     const length = Math.hypot(dx, dy);
     const scale = length > radius ? radius / length : 1;
     return { x: clamp((dx * scale) / radius), y: clamp((dy * scale) / radius) };
+}
+
+/** Below this much of the stick's travel a thumb resting on it is not a push. */
+export const STICK_DEAD_ZONE = 0.12;
+
+/**
+ * The stick past its dead zone, rescaled so the edge of the dead zone is 0 and
+ * the rim is still 1: no creeping from a resting thumb, and no jump past it.
+ */
+export function stickDeadZone(stick: { x: number; y: number }): { x: number; y: number } {
+    const length = Math.hypot(stick.x, stick.y);
+    if (length <= STICK_DEAD_ZONE) return { x: 0, y: 0 };
+    const scale = Math.min(1, (length - STICK_DEAD_ZONE) / (1 - STICK_DEAD_ZONE)) / length;
+    return { x: clamp(stick.x * scale), y: clamp(stick.y * scale) };
 }
 
 /**
@@ -63,7 +77,17 @@ export function phonePadLink(appUrl: string, origin: string, code: string): stri
     return `${base}/games/pad?code=${code}`;
 }
 
-/** An SVG element as an image the sandboxed game can show without markup of its own. */
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
+/**
+ * An SVG element as an image the sandboxed game can show without markup of its
+ * own. An `<svg>` drawn into an HTML page serializes without its namespace, and
+ * as an image it is parsed as XML, where an `<svg>` with none is not an SVG at
+ * all: the image fails to load. So the namespace is written in when it is missing.
+ */
 export function svgDataUrl(svg: string): string {
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    const markup = /^\s*<svg\b[^>]*\sxmlns\s*=/i.test(svg)
+        ? svg
+        : svg.replace(/^\s*<svg\b/i, `<svg xmlns="${SVG_NAMESPACE}"`);
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
 }

@@ -38,7 +38,7 @@ const SPEED_LABEL: Readonly<Record<side.SidebarSpeed, GameKey<"minecraft">>> = {
     500: "lineEditor.speeds.fast"
 };
 
-/** Which of an effect's colours can be chosen, and what each is called. */
+/** Which of an effect's colors can be chosen, and what each is called. */
 const EFFECT_COLORS: Readonly<
     Partial<Record<side.SidebarEffectKind, readonly GameKey<"minecraft">[]>>
 > = {

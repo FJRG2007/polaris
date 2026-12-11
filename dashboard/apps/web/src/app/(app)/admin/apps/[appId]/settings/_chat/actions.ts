@@ -8,6 +8,7 @@
  * and silently replaced by a default.
  */
 
+import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/session";
@@ -18,8 +19,13 @@ import { setOrgChatOffered } from "@/lib/chat/isolation";
 import { isDriveShare, setDriveShare } from "@/lib/chat/drive-share";
 import * as calls from "@/lib/chat/call-server";
 import { recordAudit } from "@/lib/audit-service";
+import { setModerationPolicy } from "@/lib/chat/moderation-policy";
+import { moderationPolicySchema } from "@/lib/chat/moderation-policy-rules";
 import { syncCallServerRoute } from "@/lib/chat/call-edge";
 import { saveLinkSafetySettings } from "@/lib/chat/link-safety";
+import { isDmRuleMode, isVanishDuration } from "@/lib/chat/vanish-rules";
+import { setDeleteChatLineShown, setDmRuleMode, setStartingRules } from "@/lib/chat/vanish";
+import { setDirectThreadsAllowed } from "@/lib/chat/dm-threads";
 
 export async function setChatRulesAction(
     scope: unknown,
@@ -156,6 +162,109 @@ export async function setCallServerAction(
         targetType: "setting",
         targetId: "chat.calls",
         metadata: { cleared: String(url ?? "").trim() === "" }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+/**
+ * How direct conversations decide their rules: "open", where either person
+ * changes them, or "agreement", where a change waits for everybody to accept.
+ * Going back to open keeps each conversation's accepted rules as they are.
+ */
+export async function setDmRuleModeAction(mode: unknown): Promise<{ error?: string }> {
+    const admin = await requireAdmin();
+    if (!isDmRuleMode(mode)) return { error: (await getTranslations("admin"))("chat.directRules.invalid") };
+    await setDmRuleMode(mode);
+    await recordAudit({
+        actorId: admin.id,
+        action: "chat.dmRules.set",
+        targetType: "setting",
+        targetId: "chat.dmRules",
+        metadata: { mode }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+const startingRulesSchema = z
+    .object({
+        receipts: core.chatPrivacyRuleSchema.optional(),
+        typing: core.chatPrivacyRuleSchema.optional(),
+        // Null is each person's own default timer.
+        vanishAfter: z
+            .number()
+            .int()
+            .refine((value) => isVanishDuration(value))
+            .nullable()
+            .optional()
+    })
+    .strict();
+
+/** What a new direct message or group starts with: read receipts, typing and
+ *  the disappearing-messages timer. Existing chats keep what they have. */
+export async function setStartingRulesAction(input: unknown): Promise<{ error?: string }> {
+    const admin = await requireAdmin();
+    const parsed = startingRulesSchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("admin"))("chat.directRules.invalid") };
+    await setStartingRules(parsed.data);
+    await recordAudit({
+        actorId: admin.id,
+        action: "chat.startingRules.set",
+        targetType: "setting",
+        targetId: "chat.defaults",
+        metadata: { ...parsed.data }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+/** Whether deleting a chat for everybody leaves a line saying who did it. */
+export async function setDeleteChatLineAction(shown: unknown): Promise<{ error?: string }> {
+    const admin = await requireAdmin();
+    if (typeof shown !== "boolean") return { error: (await getTranslations("admin"))("chat.directRules.invalid") };
+    await setDeleteChatLineShown(shown);
+    await recordAudit({
+        actorId: admin.id,
+        action: "chat.deleteChatLine.set",
+        targetType: "setting",
+        targetId: "chat.deleteChatLine",
+        metadata: { shown }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+/** Whether new threads may be started in direct messages and groups. Threads
+ *  already there stay readable and answerable either way. */
+export async function setDirectThreadsAction(allowed: unknown): Promise<{ error?: string }> {
+    const admin = await requireAdmin();
+    if (typeof allowed !== "boolean") return { error: (await getTranslations("admin"))("chat.directRules.invalid") };
+    await setDirectThreadsAllowed(allowed);
+    await recordAudit({
+        actorId: admin.id,
+        action: "chat.directThreads.set",
+        targetType: "setting",
+        targetId: "chat.directThreads",
+        metadata: { allowed }
+    });
+    revalidatePath(CHAT_SETTINGS_PATH);
+    return {};
+}
+
+/** The instance's moderation policy for Chat: keeping disappearing messages
+ *  and the automatic restriction on accounts many people block or report. */
+export async function setModerationPolicyAction(input: unknown): Promise<{ error?: string }> {
+    const admin = await requireAdmin();
+    const parsed = moderationPolicySchema.safeParse(input);
+    if (!parsed.success) return { error: (await getTranslations("admin"))("chat.directRules.invalid") };
+    await setModerationPolicy(parsed.data);
+    await recordAudit({
+        actorId: admin.id,
+        action: "chat.moderationPolicy.set",
+        targetType: "setting",
+        targetId: "chat.policy.moderation",
+        metadata: { ...parsed.data }
     });
     revalidatePath(CHAT_SETTINGS_PATH);
     return {};

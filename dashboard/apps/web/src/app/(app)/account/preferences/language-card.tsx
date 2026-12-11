@@ -9,16 +9,15 @@
  * Every other tab the account has open follows on its own (`LocaleWatcher`).
  *
  * Each language is listed in itself, so somebody who picked the wrong one by
- * mistake can still find their own.
+ * mistake can still find their own - and found by typing its English name too.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { Card, CardBody, Select } from "@polaris/ui";
+import { Card, CardBody, cn, LanguageSelect, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { isLocale, LOCALE_INFO, LOCALES, type Locale } from "@polaris/core";
-
-const OPTIONS = LOCALES.map((locale) => ({ value: locale, label: LOCALE_INFO[locale].name }));
+import { isLocale, type Locale } from "@polaris/core";
+import { localeChoices } from "@/lib/i18n/language-choices";
 
 export function LanguageCard({
     current,
@@ -29,6 +28,8 @@ export function LanguageCard({
     save: (locale: Locale) => Promise<{ error?: string }>;
 }) {
     const t = useTranslations("account");
+    const common = useTranslations("common");
+    const languages = useMemo(() => localeChoices(common("languagePicker.partial")), [common]);
     const [chosen, setChosen] = useState<Locale>(current);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
@@ -53,14 +54,17 @@ export function LanguageCard({
         <Card>
             <CardBody className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <div className="min-w-0">
-                    <p className="text-sm font-medium">{t("language.title")}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{t("language.hint")}</p>
-                    {error ? <p className="mt-1 text-xs text-danger">{error}</p> : null}
+                    <p className={cn(settingType.body, "font-medium")}>{t("language.title")}</p>
+                    <p className={cn(settingType.hint, "mt-0.5")}>{t("language.hint")}</p>
+                    {error ? <p className={cn(settingType.error, "mt-1")}>{error}</p> : null}
                 </div>
-                <Select
+                <LanguageSelect
                     value={chosen}
                     onValueChange={(value) => void pick(value)}
-                    options={OPTIONS}
+                    languages={languages}
+                    readerLocale={chosen}
+                    searchPlaceholder={common("languagePicker.search")}
+                    emptyText={common("languagePicker.empty")}
                     disabled={saving}
                     aria-label={t("language.title")}
                     className="sm:w-56"

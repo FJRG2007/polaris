@@ -14,8 +14,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { clearResourceGrants } from "@polaris/auth";
 import { findMap } from "../lib/minecraft/maps";
-import { flushGameWorld } from "../lib/games-flush";
-import { setServerRunning } from "../lib/games-operations";
+import { runPowerAction } from "../lib/games-power";
 import { gameDomainSuffix } from "../lib/minecraft/address";
 import { clearQueue } from "../lib/minecraft/queue-service";
 import { clearSnapshots } from "../lib/minecraft/inventory-service";
@@ -35,9 +34,9 @@ import { isTemplateName, type ServerTemplateView } from "../lib/game-templates";
 import { adoptGameServersApp, installGameServersApp } from "../lib/game-install";
 import * as duplicatePlan from "../lib/duplicate-plan";
 import * as duplicateService from "../lib/duplicate-service";
-import { refuseWhileCopying } from "../lib/duplicate-busy";
 import { createGameServerSchema, type CreateGameServerInput } from "../lib/games-schema";
-import { GAME_BLUEPRINTS, formatMemory } from "../lib/minecraft/blueprints";
+import { openShelf } from "../lib/shelf";
+import { GAME_BLUEPRINTS, formatMemory, releaseFor } from "../lib/minecraft/blueprints";
 import {
     deleteServerTemplate,
     listServerTemplates,
@@ -50,7 +49,6 @@ const { clientIp } = host.requestContext;
 const { requirePermission, userHasManage } = host.session;
 const { recordAudit } = host.auditService;
 const { uninstallApp } = host.appsInstallService;
-const { deployApplication } = host.deployService;
 const { installRef, requireGameServer, requireGameServerOwner } = host.appsInstallAccess;
 const { measureInstallData } = host.appsInstallDuplicate;
 
@@ -65,6 +63,33 @@ export interface GameSetup {
     /** The address this operator is on right now, offered as the one their own
      *  player is registered to - it is where they would connect from too. */
     readonly yourAddress: string | null;
+    /** The game accounts this operator linked to Polaris, offered as the
+     *  player they register on their own server. Null where none is linked. */
+    readonly yourAccounts: LinkedGameAccounts;
+}
+
+export interface LinkedGameAccounts {
+    /** The Minecraft: Java Edition name. */
+    readonly minecraft: string | null;
+    /** The SteamID64, which is what ARK knows a player by. */
+    readonly steam: string | null;
+    /** The Discord user id, one of the identifiers FiveM accepts. */
+    readonly discord: string | null;
+}
+
+/** The accounts somebody linked, newest of each kind. One read. */
+async function linkedGameAccounts(userId: string): Promise<LinkedGameAccounts> {
+    const rows = await prisma.userConnection.findMany({
+        where: { userId, provider: { in: ["minecraft", "steam", "discord"] } },
+        select: { provider: true, accountId: true, label: true },
+        orderBy: { linkedAt: "desc" }
+    });
+    const first = (provider: string) => rows.find((row) => row.provider === provider);
+    return {
+        minecraft: first("minecraft")?.label || null,
+        steam: first("steam")?.accountId || null,
+        discord: first("discord")?.accountId || null
+    };
 }
 
 /**
@@ -77,17 +102,19 @@ export interface GameSetup {
  */
 export async function gameSetupAction(): Promise<GameSetup> {
     const user = await requirePermission("games.manage");
-    const [suffixes, games, yourAddress] = await Promise.all([
+    const [suffixes, games, yourAddress, yourAccounts] = await Promise.all([
         Promise.all(GAMES.map((game) => gameDomainSuffix(game.domainLabel).catch(() => null))),
         installedGameIds(user.id),
-        clientIp()
+        clientIp(),
+        linkedGameAccounts(user.id)
     ]);
     return {
         domainSuffixes: Object.fromEntries(
             GAMES.map((game, index) => [game.id, suffixes[index] ?? null])
         ) as Record<GameId, string | null>,
         games,
-        yourAddress: yourAddress ?? null
+        yourAddress: yourAddress ?? null,
+        yourAccounts
     };
 }
 
@@ -149,6 +176,8 @@ async function installedGameIds(ownerId: string): Promise<GameId[]> {
 }
 
 const expectedMemorySchema = z.object({
+    /** An uploaded server pack, whose mods cost memory the list does not show. */
+    packArchive: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     edition: z.enum(["java", "bedrock"]),
     blueprintId: z.string().trim().min(1).max(64),
     software: z.string().trim().min(1).max(32).optional(),
@@ -218,6 +247,10 @@ export async function blueprintVersionsAction(
     const blueprint = GAME_BLUEPRINTS.find((entry) => entry.id === blueprintId);
     if (!blueprint) return { versions: [], latest: null, pinned: false };
     const map = findMap(mapId);
+    // A blueprint that runs on one release is answered with it, the way a map
+    // pinned to one is: there is nothing else it could be built on.
+    const release = releaseFor(blueprint, map);
+    if (release) return { versions: [release], latest: release, pinned: true };
     const versions = await blueprintVersions(blueprint, crossplay, undefined, map).catch(() => []);
     // A blueprint that constrains nothing still needs a list to pick from, so it
     // gets Minecraft's own releases.
@@ -245,6 +278,10 @@ export async function createGameServerAction(
                 (await issueText(parsed.error.issues[0]?.message)) ??
                 (await gameWords("games"))("errors.checkTheDetailsAndTry")
         };
+    // A new server goes on the workspace the person has open, and only a member
+    // whose organization role runs its deployments may put one there.
+    const shelf = await openShelf(user);
+    if (!shelf.canCreate) return { error: (await gameWords("games"))("errors.notAllowedInOrganization") };
     try {
         // A saved server's settings, if this one is being built from one. Read here
         // rather than trusted from the form: what the browser sends is which
@@ -252,10 +289,15 @@ export async function createGameServerAction(
         const template = input.templateId
             ? await readServerTemplate(user.id, input.templateId)
             : null;
-        const created = await createGameServer(user.id, user.id, {
-            ...parsed.data,
-            ...(template ? { templateSettings: template.settings } : {})
-        });
+        const created = await createGameServer(
+            user.id,
+            user.id,
+            {
+                ...parsed.data,
+                ...(template ? { templateSettings: template.settings } : {})
+            },
+            shelf.orgId
+        );
         await recordAudit({
             actorId: user.id,
             action: "games.create",
@@ -389,8 +431,7 @@ export async function setGameServerRunningAction(
     running: boolean
 ): Promise<{ error?: string }> {
     try {
-        const { user, access } = await requireGameServer("games.manage", installedAppId);
-        await setServerRunning(user, access, running);
+        await runPowerAction(installedAppId, running ? "start" : "stop");
         revalidatePath("/game-servers");
         return {};
     } catch (caught) {
@@ -408,14 +449,7 @@ export async function redeployGameServerAction(
     installedAppId: string
 ): Promise<{ error?: string }> {
     try {
-        const { user, access } = await requireGameServer("games.manage", installedAppId);
-        if (!access.install.applicationId)
-            throw new Error((await gameWords("games"))("errors.thisServerHasNotBeen"));
-        await refuseWhileCopying(installedAppId);
-        // A redeploy tears the container down and builds it again, so it costs the
-        // same unwritten minutes a stop does - and used to take them silently.
-        await flushGameWorld(access.ownerId, installedAppId);
-        await deployApplication(access.install.applicationId, access.ownerId, user.id);
+        await runPowerAction(installedAppId, "redeploy");
         revalidatePath("/game-servers");
         return {};
     } catch (caught) {
@@ -476,7 +510,7 @@ export async function deleteGameServerAction(installedAppId: string): Promise<{ 
         // And so is everything that only described this server: the bags it was
         // keeping copies of, and the decisions still waiting for players who will
         // never join it again.
-        // Including where it sat on somebody's list: a favourite of a server that
+        // Including where it sat on somebody's list: a favorite of a server that
         // is gone is a row nothing will ever read again - and the passwords its
         // players set, which nothing can ask about any more.
         await Promise.all([
@@ -696,8 +730,11 @@ export async function automationServerOptionsAction(
     try {
         const { permission, ...request } = parsed.data;
         const user = await host.session.requireUser();
-        const granted = await host.appsInstallAccess.reachableInstallIds(user, permission);
-        return await gamesService.gameServerOptionsPage(user.id, granted, request);
+        const [granted, shelf] = await Promise.all([
+            host.appsInstallAccess.reachableInstallIds(user, permission),
+            openShelf(user)
+        ]);
+        return await gamesService.gameServerOptionsPage(user.id, granted, { ...request, shelf });
     } catch (caught) {
         return {
             error:

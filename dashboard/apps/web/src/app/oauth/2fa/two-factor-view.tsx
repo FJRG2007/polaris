@@ -14,10 +14,17 @@
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { abandonChallengeAction } from "./actions";
-import { KeyRound, Mail, Smartphone } from "lucide-react";
-import { WhatsAppLogo } from "@/app/(app)/admin/inbox/channel-logos";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { dropHeldPassword, holdsPassword, settleAfterSecondFactor } from "@/lib/chat/e2ee/held-password";
+import { landAfterSignIn } from "../login/post-login-target";
+import { KeyRound, Mail, MessageSquare, Smartphone } from "lucide-react";
+import { WhatsAppLogo } from "./whatsapp-logo";
+import { TelegramLogo } from "./telegram-logo";
 import type { ChallengeOptions } from "@/lib/two-factor-delivery";
-import { useEffect, useState, type ComponentType, type FormEvent } from "react";
+import { PhoneApproval } from "./phone-approval";
+import { useCallback, useState, type ComponentType, type FormEvent } from "react";
+import { useCodeSending } from "@/components/use-code-sending";
+import { TWO_FACTOR_RESEND_SECONDS } from "@/lib/two-factor-resend";
 import {
     Button,
     Card,
@@ -41,51 +48,60 @@ function target(): string {
 const METHOD_ICON: Record<TwoFactorMethod, ComponentType<{ className?: string }>> = {
     totp: Smartphone,
     email: Mail,
-    whatsapp: WhatsAppLogo
+    whatsapp: WhatsAppLogo,
+    sms: MessageSquare,
+    telegram: TelegramLogo
 };
 
-/** How long the resend button stays quiet, so a code that is simply slow does not
- *  get asked for four more times before the first one lands. */
-const RESEND_COOLDOWN_SECONDS = 30;
-
-export function TwoFactorView({ options }: { options: ChallengeOptions }) {
+export function TwoFactorView({
+    options,
+    phoneApproval,
+    steps = 1
+}: {
+    options: ChallengeOptions;
+    phoneApproval: boolean;
+    /** How many steps this sign-in is expected to take, the account's policy
+     *  applied. Only shown when there is more than one. */
+    steps?: number;
+}) {
     const router = useRouter();
     const t = useTranslations("auth");
     const [method, setMethod] = useState<TwoFactorMethod>(options.preferred ?? "totp");
     const [backup, setBackup] = useState(false);
     const [code, setCode] = useState("");
     const [trustDevice, setTrustDevice] = useState(false);
-    const [sent, setSent] = useState<string | null>(null);
-    const [cooldown, setCooldown] = useState(0);
     const [pending, setPending] = useState(false);
+    const [securing, setSecuring] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        if (cooldown <= 0) return;
-        const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
-        return () => clearTimeout(timer);
-    }, [cooldown]);
-
-    /** Only the sent-code methods need a round trip before the field is useful. */
+    /** Only the sent-code methods need a round trip before the field is useful;
+     *  an authenticator or a backup code never sends anything. */
     const needsSending = !backup && method !== "totp";
     const entry = options.methods.find((option) => option.method === method);
 
-    async function send() {
-        setPending(true);
-        setError(null);
-        const { error: sendError } = await authClient.twoFactor.sendOtp({
-            fetchOptions: { headers: { [TWO_FACTOR_METHOD_HEADER]: method } }
-        });
-        setPending(false);
-        if (sendError) {
-            setError(t("twoFactor.sendFailed"));
-            return;
+    // Sent by itself on entering a method that delivers, once; the button is the
+    // resend, quiet for the wait (components/use-code-sending.ts).
+    const sending = useCodeSending({
+        scope: needsSending ? `sign-in:${method}` : null,
+        auto: true,
+        send: async () => {
+            const { error: sendError } = await authClient.twoFactor.sendOtp({
+                fetchOptions: { headers: { [TWO_FACTOR_METHOD_HEADER]: method } }
+            });
+            if (!sendError) return {};
+            if (sendError.status === 429) {
+                const wait = Number((sendError as { retryAfterSeconds?: unknown }).retryAfterSeconds);
+                return { retryAfterSeconds: Number.isFinite(wait) && wait > 0 ? wait : TWO_FACTOR_RESEND_SECONDS };
+            }
+            return { error: t("twoFactor.sendFailed") };
         }
-        setCooldown(RESEND_COOLDOWN_SECONDS);
-        setSent(
-            entry?.target ? t("twoFactor.sentTo", { target: entry.target }) : t("twoFactor.sent")
-        );
-    }
+    });
+    const sent = sending.sent
+        ? entry?.target
+            ? t("twoFactor.sentTo", { target: entry.target })
+            : t("twoFactor.sent")
+        : null;
+    const shownError = error ?? sending.error;
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -101,26 +117,45 @@ export function TwoFactorView({ options }: { options: ChallengeOptions }) {
             setError(backup ? t("twoFactor.backupInvalid") : t("twoFactor.codeInvalid"));
             return;
         }
-        router.push(target());
-        router.refresh();
+        setPending(true);
+        setSecuring(holdsPassword());
+        await settleAfterSecondFactor();
+        landAfterSignIn(router, target());
     }
+
+    /** The phone approved: spend the code it handed over, exactly as a typed one. */
+    const approvedOnPhone = useCallback(
+        async (approved: string) => {
+            const { error: verifyError } = await authClient.twoFactor.verifyOtp({ code: approved, trustDevice });
+            if (verifyError) return false;
+            await settleAfterSecondFactor();
+            landAfterSignIn(router, target());
+            return true;
+        },
+        [router, trustDevice]
+    );
 
     function choose(next: TwoFactorMethod) {
         setMethod(next);
         setBackup(false);
         setCode("");
-        setSent(null);
         setError(null);
     }
 
     return (
-        <main className="grid min-h-dvh place-items-center p-4">
+        <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />
                     <CardTitle>{t("twoFactor.title")}</CardTitle>
+                    {steps > 1 ? (
+                        <p className="text-xs text-muted-foreground">{t("stepUp.progress", { current: 1, total: steps })}</p>
+                    ) : null}
                 </CardHeader>
                 <CardBody>
+                    {phoneApproval && !backup ? (
+                        <PhoneApproval disabled={pending} onApproved={approvedOnPhone} />
+                    ) : null}
                     {options.methods.length > 1 && !backup ? (
                         <div className="mb-4 flex flex-col gap-1">
                             {options.methods.map((option) => {
@@ -132,7 +167,7 @@ export function TwoFactorView({ options }: { options: ChallengeOptions }) {
                                         type="button"
                                         onClick={() => choose(option.method)}
                                         aria-pressed={active}
-                                        className={`flex items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition ${
+                                        className={`flex items-center gap-3 rounded-md border px-3 py-2 text-start text-sm transition ${
                                             active
                                                 ? "border-primary bg-primary/5"
                                                 : "border-border hover:bg-muted/40"
@@ -161,14 +196,16 @@ export function TwoFactorView({ options }: { options: ChallengeOptions }) {
                             <Button
                                 type="button"
                                 variant="outline"
-                                disabled={pending || cooldown > 0}
-                                onClick={() => void send()}
+                                disabled={pending || sending.sending || sending.cooldown > 0}
+                                onClick={sending.resend}
                             >
-                                {cooldown > 0
-                                    ? t("twoFactor.sendAgainIn", { seconds: cooldown })
-                                    : sent
-                                      ? t("twoFactor.sendAgain")
-                                      : t("twoFactor.sendCode")}
+                                {sending.sending
+                                    ? t("twoFactor.sending")
+                                    : sending.cooldown > 0
+                                      ? t("twoFactor.sendAgainIn", { seconds: sending.cooldown })
+                                      : sent
+                                        ? t("twoFactor.sendAgain")
+                                        : t("twoFactor.sendCode")}
                             </Button>
                         ) : null}
                         {sent ? <p className="text-sm text-success">{sent}</p> : null}
@@ -209,12 +246,16 @@ export function TwoFactorView({ options }: { options: ChallengeOptions }) {
                                 {t("twoFactor.trustDevice")}
                             </label>
                         )}
-                        {error ? <p className="text-sm text-danger">{error}</p> : null}
+                        {shownError ? <p className="text-sm text-danger">{shownError}</p> : null}
                         <Button
                             type="submit"
                             disabled={pending || (backup ? code.trim() === "" : !isWholeCode(code))}
                         >
-                            {pending ? t("twoFactor.verifying") : t("twoFactor.verify")}
+                            {pending ? (
+                                <SlowSubmitLabel busyLabel={t("twoFactor.verifying")} protecting={false} securing={securing} />
+                            ) : (
+                                t("twoFactor.verify")
+                            )}
                         </Button>
                     </form>
 
@@ -224,7 +265,6 @@ export function TwoFactorView({ options }: { options: ChallengeOptions }) {
                         onClick={() => {
                             setBackup(!backup);
                             setCode("");
-                            setSent(null);
                             setError(null);
                         }}
                     >
@@ -240,7 +280,10 @@ export function TwoFactorView({ options }: { options: ChallengeOptions }) {
                         type="button"
                         disabled={pending}
                         className="mt-2 w-full text-center text-xs text-muted-foreground underline-offset-2 hover:underline"
-                        onClick={() => void abandonChallengeAction()}
+                        onClick={() => {
+                            dropHeldPassword();
+                            void abandonChallengeAction();
+                        }}
                     >
                         {t("twoFactor.someoneElse")}
                     </button>

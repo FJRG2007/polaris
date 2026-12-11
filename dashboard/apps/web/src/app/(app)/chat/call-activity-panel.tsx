@@ -15,6 +15,7 @@
  * only for whoever may use it.
  */
 
+import { useGameAway } from "./use-game-away";
 import type { CallState } from "./call-state";
 import {
     Expand,
@@ -218,14 +219,21 @@ export function useCallActivity(
 
     // Renew the pass while playing. The server asks everything again, so a
     // player whose permission was taken away is refused here and leaves.
+    // Stepping away is said on the next renewal, and a change in it brings that
+    // renewal forward, so the card reads "Idle" within a minute of leaving.
+    const away = useGameAway();
+    const sentAway = useRef(false);
     useEffect(() => {
         if (!mine) return;
         const due =
-            callGame.passExpiresAt(mine.pass) - callGame.RENEW_BEFORE_MS - (Date.now() + skew);
+            away !== sentAway.current
+                ? 0
+                : callGame.passExpiresAt(mine.pass) - callGame.RENEW_BEFORE_MS - (Date.now() + skew);
         const timer = window.setTimeout(
             () => {
+                sentAway.current = away;
                 void api
-                    .renewCallGame(meetingId, mine)
+                    .renewCallGame(meetingId, mine, away)
                     .then((result) => {
                         if ("claim" in result) {
                             setSkew(skewFrom(result.claim));
@@ -244,7 +252,7 @@ export function useCallActivity(
             Math.max(0, due)
         );
         return () => window.clearTimeout(timer);
-    }, [mine, meetingId, clock, skew, setActivity, api]);
+    }, [mine, meetingId, clock, skew, setActivity, api, away]);
 
     // Asked afresh every time, so a permission given back or a seat admitted
     // since shows the next time anybody looks.
@@ -423,6 +431,8 @@ function usePoseSync({
     useEffect(
         () => () => {
             if (timer.current !== null) window.clearTimeout(timer.current);
+            // A timer cleared and still marked as running would hold back every update after it
+            timer.current = null;
         },
         []
     );
@@ -664,7 +674,7 @@ export function CallGameOffer({ activity }: { activity: CallActivity }) {
         <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
             <Joystick className="size-4 shrink-0 text-muted-foreground" />
             <span
-                className="min-w-0 flex-1 truncate"
+                className="min-w-0 flex-[1_1_16rem] truncate"
                 title={t("callGames.started", { name: starter, game })}
             >
                 {t("callGames.started", { name: starter, game })}
@@ -673,7 +683,7 @@ export function CallGameOffer({ activity }: { activity: CallActivity }) {
                     {t("callGames.playing", { count: session.players.length })}
                 </span>
             </span>
-            <ul className="flex shrink-0 -space-x-1.5" aria-label={t("activityCard.whoIsPlaying")}>
+            <ul className="flex shrink-0 -space-x-1.5 rtl:space-x-reverse" aria-label={t("activityCard.whoIsPlaying")}>
                 {session.players.slice(0, 6).map((seat) => (
                     <li
                         key={seat}
@@ -690,6 +700,7 @@ export function CallGameOffer({ activity }: { activity: CallActivity }) {
             </ul>
             {answer === null ? null : answer.ok ? (
                 <Button
+                    className="ms-auto"
                     size="sm"
                     disabled={activity.busy}
                     onClick={() => activity.play(session.game)}
@@ -769,7 +780,7 @@ export function CallGameView({
                 <span className="min-w-0 flex-1 truncate font-medium" title={game}>
                     {game}
                 </span>
-                <span className="shrink-0 text-xs text-muted-foreground">
+                <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("callGames.playing", { count: session.players.length })}>
                     {t("callGames.playing", { count: session.players.length })}
                 </span>
                 <button

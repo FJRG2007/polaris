@@ -664,6 +664,7 @@ export const CORE_NODE_OUTPUT_PATHS: Readonly<Record<graphs.CoreNodeType, readon
     "core.wait": ["waitedUntil"],
     "core.notify": ["sent", "delivered", "missed"],
     "core.http": ["status", "ok", "headers", "body"],
+    "core.package": ["data", "status"],
     "core.chat": ["status", "ok"],
     "core.called": ["id", "at", "inputs"],
     "core.onEvent": ["id", "at", "name", "payload"],
@@ -710,7 +711,16 @@ export const CORE_NODE_OUTPUT_PATHS: Readonly<Record<graphs.CoreNodeType, readon
         "publicIp"
     ],
     "core.redeploy": ["deploymentId", "applicationId"],
-    "core.code": ["items", "count", "logs"]
+    "core.alert": ["started"],
+    "core.alertIn": ["id", "at", "title", "message", "priority", "tags", "click", "dedupKey", "source"],
+    "core.alertNotify": ["recipients", "priority"],
+    "core.agentWork": ["runId", "sessionId", "repo"],
+    "core.askAgent": ["text", "agent"],
+    "core.code": ["items", "count", "logs"],
+    "core.aiWrite": ["text", "model"],
+    "core.aiAgent": ["text", "steps", "model"],
+    "core.aiDecide": ["outcome", "label", "reason", "failed"],
+    "core.aiExtract": ["fields", "missing"]
 };
 
 export interface ReferenceOption {

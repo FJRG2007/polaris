@@ -209,7 +209,7 @@ export async function goTo(
 }
 
 /** The name the privacy position is saved under on the camera, so it is
- *  recognisable in the camera's own app. */
+ *  recognizable in the camera's own app. */
 const PRIVACY_PRESET_NAME = "Polaris privacy";
 
 async function privacyRow(installedAppId: string, cameraId: string) {

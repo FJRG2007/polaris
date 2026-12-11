@@ -32,7 +32,10 @@
         "moveTo": "Mover a...",
         "shareLink": "Compartir enlace...",
         "archive": "Archivar",
-        "delete": "Borrar"
+        "delete": "Borrar",
+        "templates": "Plantillas",
+        "waiting": "Por enviar",
+        "notSent": "No enviado"
     },
     "notebook": {
         "roles": {
@@ -74,6 +77,20 @@
         "wikiLinks": "Los enlaces escritos como [[otra nota]] se conectan cuando todo está dentro.",
         "bringIn": "Importar"
     },
+    "offline": {
+        "waiting": "Guardada en este dispositivo. Se envía al volver Polaris.",
+        "notSaved": "No se pudo guardar la nota. Tu texto sigue aquí.",
+        "conflict": "La nota cambió en otro sitio mientras la tuya esperaba a enviarse.",
+        "keepMine": "Usar la mía",
+        "retry": "Reintentar",
+        "discard": "Descartar",
+        "keptCopy": "La nota cambió en otro sitio mientras la tuya esperaba. Tu versión se guardó como <link>otra nota</link>.",
+        "conflictTitle": "{title} (copia sin conexión)",
+        "notMade": "No se pudo añadir la nota a Polaris.",
+        "notMoved": "No se pudo mover la nota.",
+        "notDeleted": "No se pudo borrar la nota.",
+        "notChanged": "No se pudo guardar este cambio en la nota."
+    },
     "view": {
         "sharedWithYou": "Compartido contigo",
         "publicLink": "Enlace público",
@@ -98,7 +115,10 @@
         "deleteTitle": "Borrar nota",
         "deleteQuestion": "¿Borrar <strong>{name}</strong>?",
         "deleteChildren": "{count, plural, one {Hay una nota} other {Hay # notas}} debajo de esta. Se conservan y suben a donde estaba esta nota.",
-        "deleteAlone": "Nada más enlaza con ella."
+        "deleteAlone": "Nada más enlaza con ella.",
+        "backlinksTitle": "{count, plural, =0 {Enlazada desde} one {Enlazada desde # nota} other {Enlazada desde # notas}}",
+        "backlinksEmpty": "Ninguna nota enlaza aquí todavía. Menciona esta nota en otra para conectarlas.",
+        "needsPolaris": "Disponible cuando la nota llegue a Polaris"
     },
     "errors": {
         "linkUnavailable": "Este enlace no está disponible.",
@@ -134,7 +154,8 @@
         "settingsRead": "No se pudieron leer esos ajustes",
         "linkRead": "No se pudo leer el enlace",
         "linkShow": "No se pudo mostrar el enlace",
-        "linkDown": "No se pudo retirar el enlace"
+        "linkDown": "No se pudo retirar el enlace",
+        "templateSave": "No se pudo guardar la plantilla."
     },
     "share": {
         "title": "Compartir esta nota",
@@ -172,5 +193,26 @@
         "description": "Notas que has guardado. Aquí no se borra nada. Al recuperar una vuelve a donde estaba, o a la raíz si esa nota sigue archivada.",
         "notesTitle": "Notas",
         "notesDescription": "Solo tuyas salvo que las pongas en una libreta. Menciona a personas y tareas como en cualquier otra parte de Polaris."
+    },
+    "templates": {
+        "blank": "En blanco",
+        "pickTitle": "Empezar desde una plantilla",
+        "pickDescription": "La nota nueva copia el título y el texto de la plantilla.",
+        "default": "Inicial",
+        "cancel": "Cancelar",
+        "create": "Crear nota",
+        "saveTitle": "Usar como plantilla",
+        "saveDescription": "Las notas nuevas de este cuaderno pueden empezar con el título y el texto de esta nota.",
+        "name": "Nombre",
+        "save": "Guardar plantilla",
+        "useAsTemplate": "Usar como plantilla",
+        "manageTitle": "Plantillas de {name}",
+        "manageDescription": "La predeterminada aparece preseleccionada al crear una nota aquí.",
+        "empty": "Aún no hay plantillas. Abre una nota y elige Usar como plantilla.",
+        "setDefault": "Por defecto",
+        "unsetDefault": "Quitar como predeterminada",
+        "delete": "Eliminar plantilla",
+        "confirmDelete": "Eliminar",
+        "done": "Listo"
     }
 }

@@ -575,7 +575,7 @@ export async function frameOrReason(
 ): Promise<{ frame: Buffer } | { reason: string }> {
     const query = new URLSearchParams({ src: streamName(cameraId, quality) });
     const response = await askFrame(endpoint, query, 15_000);
-    if (response === "paused") return { reason: "The camera is not sending a picture." };
+    if (response === "paused") return { reason: "The camera is not sending video." };
     if (!response) return { reason: "The relay did not answer." };
     if (response.ok) {
         const frame = response.body;
@@ -666,7 +666,7 @@ export function isHlsFile(value: string): value is HlsFile {
  * The first playlist a player fetches, which is also what opens the session.
  *
  * `mp4` asks for fragmented-MP4 segments instead of the legacy transport stream.
- * That is the flavour that carries H265 and audio, and Safari - the only reason
+ * That is the flavor that carries H265 and audio, and Safari - the only reason
  * any of this is HLS rather than a plain MP4 - plays it.
  */
 export function hlsMasterPath(cameraId: string, quality: "main" | "sub"): string {
@@ -738,7 +738,7 @@ const RELAY_LOOPBACK_RTSP = "rtsp://127.0.0.1:8554";
  * The stream a camera's talk is pushed into, made ready to take a push.
  *
  * A push only lands in a stream that exists, and a stream cannot be written
- * without a source. This one is a door nothing answers at: dialling it fails at
+ * without a source. This one is a door nothing answers at: dialing it fails at
  * once and is skipped, which leaves the pushed voice as the stream's only
  * producer.
  */

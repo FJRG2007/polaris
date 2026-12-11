@@ -3,11 +3,11 @@
  *
  * Every answer records the provider's own token counts (the AI SDK's
  * `totalUsage`, summed over every step of the turn) in `PolarUsage`. The cost
- * is worked out from the model catalogue's prices, which `model-catalog.ts`
+ * is worked out from the model catalog's prices, which `model-catalog.ts`
  * downloads from https://models.dev/api.json - an index that copies each
  * provider's published per-million-token prices (input and output, USD). A
  * model the index carries no price for gets no cost at all: tokens only, never
- * a guess. Cached-input and reasoning discounts are not modelled, so the cost
+ * a guess. Cached-input and reasoning discounts are not modeled, so the cost
  * is an estimate and the screen says so.
  *
  * The ceilings are the administrator's existing agent usage rules
@@ -21,12 +21,14 @@
  * Server-only.
  */
 
+import { noteKeyTokens } from "@/lib/polar/router/limits";
 import { prisma } from "@polaris/db";
 import type { LanguageModelUsage } from "ai";
 import type { Payer } from "@/lib/polar/shared";
 import type { PolarModelOption } from "@/lib/polar/models";
 import { since, appliesToPerson, roleAndGroupIds } from "@/lib/agents/agent-usage-limits";
 import type { LimitPeriod, LimitSubject } from "@polaris/core";
+import { toolNameOf, type ActivityPart } from "@/components/polar/motion/orb-activity";
 
 /** What one answer spent, as its message metadata carries it. */
 export interface AnswerUsage {
@@ -39,7 +41,7 @@ export interface AnswerUsage {
     /** What the turn's last step read and wrote: the conversation as the
      *  next turn will send it, for the context bar. */
     contextTokens?: number;
-    /** Estimated from the catalogue's prices; null when it has none. */
+    /** Estimated from the catalog's prices; null when it has none. */
     costUsd: number | null;
 }
 
@@ -105,6 +107,18 @@ export async function recordPolarUsage(input: {
     usage: AnswerUsage;
     /** A transcription's length; absent for a chat answer. */
     audioSeconds?: number;
+    /** The stored key that paid (`ChatCredential.keyId`), when one did. */
+    keyId?: string | null;
+    /** Where the call came from (`PolarUsage.surface`). Defaults to "chat". */
+    surface?: PolarUsageSurface;
+    /** Set when a fallback answered: what was asked first, and why it moved on. */
+    fellBack?: { from: string; kind: string } | null;
+    /** How long a streamed answer took, in ms; absent when it was not timed. */
+    timing?: AnswerTiming | null;
+    /** Who called through the gateway (`lib/polar/gateway`), when it was. */
+    gateway?: GatewayUsageClient | null;
+    /** Answered from the gateway's response cache: no provider was called. */
+    cached?: boolean;
 }): Promise<void> {
     await prisma.polarUsage.create({
         data: {
@@ -116,10 +130,85 @@ export async function recordPolarUsage(input: {
             payer: input.payer,
             inputTokens: input.usage.inputTokens,
             outputTokens: input.usage.outputTokens,
+            cachedTokens: input.usage.cachedTokens ?? 0,
             costUsd: input.usage.costUsd,
-            audioSeconds: Math.max(0, Math.round(input.audioSeconds ?? 0))
+            audioSeconds: Math.max(0, Math.round(input.audioSeconds ?? 0)),
+            keyId: input.keyId ?? null,
+            surface: input.surface ?? "chat",
+            fellBackFrom: input.fellBack?.from ?? null,
+            fellBackKind: input.fellBack?.kind ?? null,
+            firstTokenMs: input.timing?.firstTokenMs ?? null,
+            answerMs: input.timing?.answerMs ?? null,
+            apiKeyId: input.gateway?.apiKeyId ?? null,
+            urlTokenId: input.gateway?.urlTokenId ?? null,
+            profileId: input.gateway?.profileId ?? null,
+            cached: input.cached === true
         }
     });
+    // The key's tokens-a-minute limit counts what it just spent.
+    if (input.keyId && input.cached !== true) {
+        noteKeyTokens(input.keyId, input.usage.inputTokens + input.usage.outputTokens);
+    }
+}
+
+/** The gateway caller a usage row names: the Polaris API key or URL token,
+ *  and the client profile it was bound to. */
+export interface GatewayUsageClient {
+    apiKeyId: string | null;
+    urlTokenId: string | null;
+    profileId: string | null;
+}
+
+/** How long one answer took: to its first token (null when it wrote none) and to its end. */
+export interface AnswerTiming {
+    firstTokenMs: number | null;
+    answerMs: number;
+}
+
+/** The longest time a column holds, about 24 days: past it a reading is not a response time. */
+const TIMING_MAX = 2_147_483_647;
+
+/**
+ * An answer's timing from the moment it was asked, the moment its first token
+ * arrived and the moment it ended, all `Date.now()` readings. Pure.
+ */
+export function answerTiming(startedAt: number, firstTokenAt: number | undefined, endedAt: number): AnswerTiming {
+    const span = (at: number) => Math.min(TIMING_MAX, Math.max(0, Math.round(at - startedAt)));
+    return { firstTokenMs: firstTokenAt === undefined ? null : span(firstTokenAt), answerMs: span(endedAt) };
+}
+
+/** Where a recorded call came from. */
+export const POLAR_USAGE_SURFACES = ["chat", "helper", "api", "voice", "translate", "widget"] as const;
+export type PolarUsageSurface = (typeof POLAR_USAGE_SURFACES)[number];
+
+/**
+ * What a routed answer records about how it was routed: the stored key that
+ * paid, and - when a fallback answered - the model first asked and the kind
+ * of refusal that moved the call on. Pure.
+ */
+export function routeRecord(resolved: {
+    option: { provider: string; model: string };
+    credential: { keyId?: string };
+    routed?: {
+        answered: () => { option: { provider: string; model: string }; credential: { keyId?: string } } | null;
+        firstRefusal: () => string | null;
+    };
+}): { keyId: string | null; fellBack: { from: string; kind: string } | null } {
+    const answered = resolved.routed?.answered() ?? null;
+    const paid = answered ?? resolved;
+    const moved =
+        answered !== null &&
+        (answered.option.provider !== resolved.option.provider ||
+            answered.option.model !== resolved.option.model ||
+            answered.credential.keyId !== resolved.credential.keyId);
+    const kind = resolved.routed?.firstRefusal() ?? null;
+    return {
+        keyId: paid.credential.keyId ?? null,
+        fellBack:
+            moved && kind
+                ? { from: `${resolved.option.provider}/${resolved.option.model}`, kind }
+                : null
+    };
 }
 
 /** The first moment of the current calendar month, in UTC. */
@@ -139,16 +228,54 @@ export interface UsageByModel {
     unpriced: number;
 }
 
+export interface UsageByTool {
+    tool: string;
+    calls: number;
+}
+
 export interface MonthUsage {
     from: string;
     models: UsageByModel[];
+    /** The tools Polar called most this month, most called first. */
+    tools: UsageByTool[];
+    /** The chats that spent anything this month. */
+    chats: number;
+}
+
+/** How many tools the month's listing names at most. */
+export const MONTH_TOOLS_SHOWN = 20;
+/** The longest tool name kept; a longer one is cut. */
+const TOOL_NAME_CHARS = 120;
+
+/** How often an answer called each tool, from its message parts. Pure. */
+export function toolCallCounts(parts: readonly ActivityPart[]): UsageByTool[] {
+    const counts = new Map<string, number>();
+    for (const part of parts) {
+        const tool = toolNameOf(part)?.slice(0, TOOL_NAME_CHARS);
+        if (tool) counts.set(tool, (counts.get(tool) ?? 0) + 1);
+    }
+    return [...counts].map(([tool, calls]) => ({ tool, calls }));
+}
+
+/** Record the tools one answer called. Nothing is written for an answer that
+ *  called none. */
+export async function recordPolarToolUse(input: {
+    userId: string;
+    threadId: string | null;
+    parts: readonly ActivityPart[];
+}): Promise<void> {
+    const counts = toolCallCounts(input.parts);
+    if (counts.length === 0) return;
+    await prisma.polarToolUse.createMany({
+        data: counts.map((count) => ({ userId: input.userId, threadId: input.threadId, ...count }))
+    });
 }
 
 /** This person's Polar spend since the month began, per model and payer. */
 export async function polarMonthUsage(userId: string, now = new Date()): Promise<MonthUsage> {
     const from = monthStart(now);
     const where = { userId, createdAt: { gte: from } };
-    const [rows, unpriced] = await Promise.all([
+    const [rows, unpriced, tools, chats] = await Promise.all([
         prisma.polarUsage.groupBy({
             by: ["provider", "model", "payer"],
             where,
@@ -159,7 +286,16 @@ export async function polarMonthUsage(userId: string, now = new Date()): Promise
             by: ["provider", "model", "payer"],
             where: { ...where, costUsd: null },
             _count: { _all: true }
-        })
+        }),
+        prisma.polarToolUse.groupBy({
+            by: ["tool"],
+            where,
+            _sum: { calls: true },
+            orderBy: { _sum: { calls: "desc" } },
+            take: MONTH_TOOLS_SHOWN
+        }),
+        // One row per chat, grouped in the database.
+        prisma.polarUsage.groupBy({ by: ["threadId"], where: { ...where, threadId: { not: null } } })
     ]);
     const missing = new Map(
         unpriced.map((row) => [
@@ -179,7 +315,12 @@ export async function polarMonthUsage(userId: string, now = new Date()): Promise
             unpriced: missing.get(`${row.provider}\u0000${row.model}\u0000${row.payer}`) ?? 0
         }))
         .sort((a, b) => b.inputTokens + b.outputTokens - (a.inputTokens + a.outputTokens));
-    return { from: from.toISOString(), models };
+    return {
+        from: from.toISOString(),
+        models,
+        tools: tools.map((row) => ({ tool: row.tool, calls: row._sum.calls ?? 0 })),
+        chats: chats.length
+    };
 }
 
 /** What one chat has spent, every answer and compaction in it. */

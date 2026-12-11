@@ -16,6 +16,7 @@
 import { z } from "zod";
 import { useEffect, useRef } from "react";
 import { CHAT_ACTIVITIES } from "@polaris/core";
+import { MOST_SEATED_NAMED } from "@/lib/chat/missed-call";
 import { subscribeSharedStream } from "@/lib/shared-stream";
 import { useSessionScope } from "@/components/session-scope";
 
@@ -44,6 +45,8 @@ const frameSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("game-invite"), sessionId: z.string() }),
     // A call that rang for you was declined on another of your devices.
     z.object({ kind: z.literal("call-settled"), meetingId: z.string() }),
+    // A device of this account asked for its end-to-end key, or such a request was answered.
+    z.object({ kind: z.literal("device-key") }),
     // Somebody caught up. Theirs to take an unread count down with, and the
     // other side's to move the ticks under their own messages.
     z.object({
@@ -54,6 +57,23 @@ const frameSchema = z.discriminatedUnion("kind", [
         // unread. Absent from a server that predates it, which is a tab left
         // open across a deploy, and absent means the ordinary catch-up.
         unread: z.literal(true).optional()
+    }),
+    // A device of somebody here now holds what arrived: the ticks under this
+    // reader's own messages go from one to two. Unknown to a server before it.
+    z.object({ kind: z.literal("delivered"), channelId: z.string(), userId: z.string() }),
+    // Sealed chat: somebody here is waiting for the keys of earlier messages (`wanted`), or this
+    // reader was just given some. Unknown to a server before it.
+    z.object({ kind: z.literal("keys"), channelId: z.string(), wanted: z.literal(true).optional() }),
+    // Polar's answer to a mention as far as it has written it: the whole text
+    // so far, never a piece. Empty takes it back; `messageId` is the answer
+    // posted, which the draft stands in for until it is on screen.
+    z.object({
+        kind: z.literal("draft"),
+        channelId: z.string(),
+        key: z.string().max(64),
+        parentId: z.string().max(64).nullable(),
+        text: z.string().max(100_000),
+        messageId: z.string().max(64).optional()
     }),
     z.object({
         kind: z.literal("typing"),
@@ -83,7 +103,10 @@ const frameSchema = z.discriminatedUnion("kind", [
         // The group it rings in, for the card that says where as well as who.
         group: z
             .object({ name: z.string().max(200).nullable(), size: z.number().int().min(0) })
-            .optional()
+            .optional(),
+        // Who is seated, so sitting with somebody answers their missed call
+        // wherever the call is. Absent from an older server and a large room.
+        seated: z.array(z.string().max(64)).max(MOST_SEATED_NAMED).optional()
     })
 ]);
 
@@ -109,10 +132,17 @@ export interface FrameContext {
  * re-subscribing on every render - a subscription that tore down and reopened
  * per keystroke would spend its life reconnecting.
  */
-export function useChatStream(onFrame: (frame: ChatFrame, context: FrameContext) => void): void {
+export function useChatStream(
+    onFrame: (frame: ChatFrame, context: FrameContext) => void,
+    /** The stream came back after a gap, so frames were lost - see
+     *  `subscribeSharedStream`. */
+    onReopen?: () => void
+): void {
     const scope = useSessionScope();
     const handler = useRef(onFrame);
     handler.current = onFrame;
+    const reopened = useRef(onReopen);
+    reopened.current = onReopen;
 
     useEffect(() => {
         return subscribeSharedStream(STREAM_PATH, scope, (event) => {
@@ -124,6 +154,6 @@ export function useChatStream(onFrame: (frame: ChatFrame, context: FrameContext)
             }
             const frame = frameSchema.safeParse(parsed);
             if (frame.success) handler.current(frame.data, { owner: event.owner });
-        });
+        }, () => reopened.current?.());
     }, [scope]);
 }

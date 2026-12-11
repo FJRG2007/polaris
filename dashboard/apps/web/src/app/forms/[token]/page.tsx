@@ -15,8 +15,20 @@ import { gateTaskForm } from "@/lib/tasks/form-access";
 import { linkDenialMessage } from "@/lib/link-denial";
 import { LinkPasswordForm } from "@/components/link-password-form";
 import { unlockFormAction } from "./actions";
+import type { Metadata } from "next";
+import { linkPreviewMetadata } from "@/lib/link-preview/metadata";
 
 export const dynamic = "force-dynamic";
+
+/** What a chat app shows under a pasted link: the kind, and the name only when
+ *  anybody holding the link could open it (see `lib/link-preview`). */
+export async function generateMetadata({
+    params
+}: {
+    params: Promise<{ token: string }>;
+}): Promise<Metadata> {
+    return linkPreviewMetadata("form", (await params).token);
+}
 
 export default async function PublicFormPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
@@ -31,7 +43,7 @@ export default async function PublicFormPage({ params }: { params: Promise<{ tok
     const t = await getTranslations("publicPages");
 
     return (
-        <main className="flex min-h-dvh items-center justify-center bg-background p-6">
+        <main className="flex min-h-dvh items-center justify-center bg-background safe-p-6">
             {form ? (
                 <Messages namespaces={["publicPages"]}>
                     <PublicForm

@@ -26,14 +26,17 @@ import { formatAge, STALE_AFTER_MS } from "../freshness";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLiveResource } from "@/components/use-live-resource";
+import { CONSUMPTION_METRICS, MetricsHistory } from "@/components/metrics-history";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { containerAction, removeContainerAction } from "../actions";
 import { containerStateLabel } from "../container-words";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
+import { LogViewer } from "@/components/log-viewer";
 import { TerminalPanel } from "@/app/(app)/apps/deploy/terminal-panel";
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 import {
+    ProductMark,
     Badge,
     Button,
     Card,
@@ -57,7 +60,6 @@ import {
     ChevronRight,
     Cpu,
     Download,
-    ExternalLink,
     FileText,
     Folder,
     HardDrive,
@@ -85,6 +87,10 @@ const TABS: Array<{ id: ContainerTab; icon: ReactNode }> = [
     { id: "files", icon: <Folder className="size-4" /> },
     { id: "console", icon: <TerminalSquare className="size-4" /> }
 ];
+
+/** What a container's stored history charts. Storage is left out: what a
+ *  container writes lands on its volumes, which are measured on their own. */
+const HISTORY_METRICS = CONSUMPTION_METRICS.filter((metric) => metric.key !== "disk");
 
 const REFRESH_MS = 5000;
 /** How much history the charts hold: ten minutes at one sample every five
@@ -262,7 +268,7 @@ export function ContainerView({
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                    <Link
+                    <Link data-swipe-back
                         href={listHref}
                         className="mb-1 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                     >
@@ -424,9 +430,25 @@ export function ContainerView({
                 />
             </div>
 
-            {running ? <Usage samples={samples} /> : null}
+            {/* The machines the collector measures keep a minute-by-minute history
+                of every container on them, so the chart covers the range picked
+                rather than the seconds this page has been open - and still has
+                something to say about a container that has stopped. A connection
+                it does not measure only has what this page watches. */}
+            {connection.local || connection.host ? (
+                <Card>
+                    <CardBody>
+                        <MetricsHistory
+                            endpoint={`/api/containers/history?${query}`}
+                            metrics={HISTORY_METRICS}
+                        />
+                    </CardBody>
+                </Card>
+            ) : running ? (
+                <Usage samples={samples} />
+            ) : null}
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <RunsOn connection={connection} host={host} networks={detail?.networks ?? null} />
                 <Storage detail={detail} sizes={sizes} />
             </div>
@@ -441,7 +463,7 @@ export function ContainerView({
                             aria-selected={tab === entry.id}
                             onClick={() => setTab(entry.id)}
                             className={cn(
-                                "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-muted",
+                                "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-muted",
                                 tab === entry.id ? "bg-muted font-medium" : "text-muted-foreground"
                             )}
                         >
@@ -505,7 +527,7 @@ function Usage({ samples }: { samples: Sample[] }) {
     }));
 
     return (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
                 <CardBody>
                     <TimeSeriesChart
@@ -775,9 +797,13 @@ function LogsTab({ query }: { query: string }) {
             {logs === null && !error ? (
                 <Skeleton className="h-64 w-full" />
             ) : (
-                <pre className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-md bg-[#0b0e14] p-3 text-xs leading-relaxed text-[#c9d1d9]">
-                    {logs?.trim() ? logs : t("logs.empty")}
-                </pre>
+                <LogViewer
+                    log={logs?.trim() ? logs : ""}
+                    name="container"
+                    searchable
+                    emptyText={t("logs.empty")}
+                    className="h-[26rem]"
+                />
             )}
         </div>
     );
@@ -879,7 +905,7 @@ function FilesTab({
                 {driveHref ? (
                     <Button size="sm" variant="secondary" asChild className="shrink-0">
                         <Link href={driveHref}>
-                            <ExternalLink className="size-4" />
+                            <ProductMark app="drive" />
                             {t("files.openInDrive")}
                         </Link>
                     </Button>
@@ -908,7 +934,7 @@ function FilesTab({
                                         <Folder className="size-4 shrink-0 text-muted-foreground" />
                                         <button
                                             type="button"
-                                            className="flex-1 truncate text-left hover:underline"
+                                            className="flex-1 truncate text-start hover:underline"
                                             onClick={() => setPath(full)}
                                             title={entry.name}
                                         >

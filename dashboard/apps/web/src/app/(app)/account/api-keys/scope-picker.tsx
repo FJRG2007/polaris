@@ -1,49 +1,32 @@
 "use client";
 
 /**
- * Choosing what a key may do, at a size that keeps growing.
+ * Choosing what a key may do: the shared permission list
+ * (`components/permission-picker.tsx`) in a key's vocabulary - its permissions,
+ * filed under the areas of `SCOPE_GROUPS`, an installed app's own permissions
+ * under that app's name, and anything else under "Other".
  *
- * There are thirty-five permissions today and there will be a hundred: every app
- * Polaris grows adds two or three, and a flat checklist of a hundred boxes is a
- * form nobody reads - people tick the broadest thing they recognise and move on,
- * which is exactly how keys end up carrying half an account.
- *
- * So the list behaves like a list rather than like a form. It opens closed, one
- * row per area with a count beside it, and only what somebody actually opens is
- * on screen. A search box narrows to matching permissions across every area at
- * once and opens the areas that matched, which is how somebody who knows they
- * want "deploy" gets there without scrolling. What has been chosen is drawn as
- * chips at the top, so the answer to "what does this key carry" is one line and
- * never a scroll back through the sections.
- *
- * Picking a broad permission ticks the narrower ones it cannot work without -
- * writing files you cannot read back is not a real grant - and those stay ticked
- * and locked while the broader one is held, so the list always shows what the key
- * will actually carry rather than what was clicked.
- *
- * Only scopes the owner holds are offered; the server re-checks that anyway.
+ * Only scopes the owner holds are offered; the server re-checks that anyway. A
+ * coarse app permission an app has since split into finer ones is offered only
+ * to a key that already carries it, so it can still be taken away.
  */
 
-import { useMemo, useState } from "react";
-import type { NamespaceKey } from "@/lib/i18n/types";
-import { ChevronRight, Search, X } from "lucide-react";
-import { Badge, Button, Checkbox, Input, cn } from "@polaris/ui";
+import { useMemo } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { expandPermissions, impliedBy, type Permission } from "@polaris/core";
-import { SCOPE_GROUPS, SCOPE_HINTS, SCOPE_LABELS, scopeGroupKey } from "@/lib/api-key-scopes";
+import { readsByName } from "@/lib/permission-groups";
+import { PermissionPicker, areaTitle, type PermissionArea } from "@/components/permission-picker";
+import {
+    expandPermissions,
+    impliedBy,
+    isAppWritePermission,
+    isDangerousPermission,
+    isLegacyPermission,
+    type Permission
+} from "@polaris/core";
+import { SCOPE_GROUPS, scopeAppArea, scopeHint, scopeLabel } from "@/lib/api-key-scopes";
 
-/** Which held scope pulled an implied one in, for the "Included with" note. */
-function includedBy(scope: Permission, selected: readonly Permission[]): Permission | null {
-    return selected.find((entry) => entry !== scope && impliedBy(entry).includes(scope)) ?? null;
-}
-
-/** Whether a permission answers what was typed. The name people search by is the
- *  label, but the scope itself is what appears in documentation and in a token's
- *  own error messages, so both count. */
-function matches(scope: Permission, needle: string): boolean {
-    if (!needle) return true;
-    return `${scope} ${SCOPE_LABELS[scope]} ${SCOPE_HINTS[scope]}`.toLowerCase().includes(needle);
-}
+const expand = (scopes: readonly Permission[]) => expandPermissions(scopes);
+const isWrite = (scope: Permission) => isAppWritePermission(scope) || !readsByName(scope);
 
 export function ScopePicker({
     available,
@@ -56,239 +39,45 @@ export function ScopePicker({
     onChange: (scopes: Permission[]) => void;
 }) {
     const t = useTranslations("account");
-    const [search, setSearch] = useState("");
-    /** Which areas the reader has opened. Closed is the default: the point of
-     *  the sections is that a hundred permissions are not on screen at once. */
-    const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
 
-    const offered = useMemo(() => new Set(available), [available]);
-    const groups = useMemo(() => {
-        const named = SCOPE_GROUPS.map((group) => ({
-            title: scopeGroupTitle(t, group.title),
-            scopes: group.scopes.filter((scope) => offered.has(scope))
+    const areas = useMemo(() => {
+        const current = new Set(selected);
+        const shown = available.filter((scope) => !isLegacyPermission(scope) || current.has(scope));
+        const offered = new Set(shown);
+        const named: PermissionArea<Permission>[] = SCOPE_GROUPS.map((group) => ({
+            title: areaTitle(t, group.title),
+            scopes: group.scopes.filter((scope) => offered.has(scope)),
+            app: group.app,
+            levels: group.levels
         })).filter((group) => group.scopes.length > 0);
         const listed = new Set(named.flatMap((group) => group.scopes));
-        const rest = available.filter((scope) => !listed.has(scope));
-        return rest.length > 0
-            ? [...named, { title: t("apiKeys.scopes.other"), scopes: rest }]
-            : named;
-    }, [available, offered, t]);
-
-    const needle = search.trim().toLowerCase();
-    const effective = useMemo(() => new Set(expandPermissions(selected)), [selected]);
-
-    function toggle(scope: Permission, checked: boolean) {
-        onChange(checked ? [...selected, scope] : selected.filter((entry) => entry !== scope));
-    }
-
-    if (available.length === 0) {
-        return <p className="text-sm text-muted-foreground">{t("apiKeys.scopes.noneHeld")}</p>;
-    }
+        // An installed app's own permissions, one area per app under its name.
+        const apps = new Map<string, { title: string; scopes: Permission[]; app: string }>();
+        for (const scope of shown) {
+            const area = listed.has(scope) ? null : scopeAppArea(scope);
+            if (!area) continue;
+            const group = apps.get(area.app) ?? { title: area.title, scopes: [], app: area.app };
+            group.scopes.push(scope);
+            apps.set(area.app, group);
+            listed.add(scope);
+        }
+        named.push(...apps.values());
+        const rest = shown.filter((scope) => !listed.has(scope));
+        return rest.length > 0 ? [...named, { title: t("apiKeys.scopes.other"), scopes: rest }] : named;
+    }, [available, selected, t]);
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-                <span className="relative min-w-[12rem] flex-1">
-                    <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder={t("apiKeys.scopes.filter")}
-                        aria-label={t("apiKeys.scopes.filter")}
-                        autoComplete="off"
-                        className="pl-8"
-                    />
-                </span>
-                <span className="text-xs text-muted-foreground">
-                    {t("apiKeys.scopes.selected", {
-                        count: effective.size,
-                        total: available.length
-                    })}
-                </span>
-            </div>
-
-            {/* What the key will carry, in one line. The chips are the answer to
-                the only question this section is really asked, and each one is
-                the way to take a permission back off without finding its row
-                again. Implied permissions are shown but not removable: they go
-                when the one that pulled them in goes. */}
-            {effective.size > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                    {[...effective].map((scope) => {
-                        const source = includedBy(scope, selected);
-                        return source ? (
-                            <Badge
-                                key={scope}
-                                variant="neutral"
-                                title={t("apiKeys.scopes.includedWith", {
-                                    scope: SCOPE_LABELS[source]
-                                })}
-                            >
-                                {SCOPE_LABELS[scope]}
-                            </Badge>
-                        ) : (
-                            <button
-                                key={scope}
-                                type="button"
-                                onClick={() => toggle(scope, false)}
-                                aria-label={t("apiKeys.scopes.remove", {
-                                    scope: SCOPE_LABELS[scope]
-                                })}
-                                title={t("apiKeys.scopes.remove", { scope: SCOPE_LABELS[scope] })}
-                                className="inline-flex items-center gap-1 rounded border border-transparent bg-primary/15 px-1.5 py-px text-[0.6875rem] font-medium leading-[18px] text-primary transition-colors hover:bg-primary/25"
-                            >
-                                {SCOPE_LABELS[scope]}
-                                <X className="size-3 shrink-0" />
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-
-            <div className="flex flex-col rounded-md border border-border">
-                {groups.map((group) => {
-                    const shown = group.scopes.filter((scope) => matches(scope, needle));
-                    if (shown.length === 0) return null;
-                    // A search opens what it found: hiding matches behind a
-                    // closed row would be a search that answers nothing.
-                    const expanded = needle.length > 0 || open.has(group.title);
-                    const chosen = group.scopes.filter((scope) => effective.has(scope)).length;
-                    // The section's box acts on what can be ticked by hand: a
-                    // scope another one pulled in goes when that one goes.
-                    const bulk = group.scopes.filter(
-                        (scope) => includedBy(scope, selected) === null
-                    );
-                    const allHeld = bulk.every((scope) => effective.has(scope));
-
-                    return (
-                        <div key={group.title} className="border-b border-border last:border-b-0">
-                            <div className="flex min-w-0 items-center gap-2 pl-3">
-                                <Checkbox
-                                    checked={allHeld}
-                                    indeterminate={!allHeld && chosen > 0}
-                                    aria-label={t("apiKeys.scopes.allInGroup", {
-                                        group: group.title
-                                    })}
-                                    title={t("apiKeys.scopes.allInGroup", { group: group.title })}
-                                    onChange={() =>
-                                        onChange(
-                                            allHeld
-                                                ? selected.filter((entry) => !bulk.includes(entry))
-                                                : [
-                                                      ...selected,
-                                                      ...bulk.filter(
-                                                          (scope) => !selected.includes(scope)
-                                                      )
-                                                  ]
-                                        )
-                                    }
-                                />
-                                <button
-                                    type="button"
-                                    aria-expanded={expanded}
-                                    onClick={() =>
-                                        setOpen((current) => {
-                                            const next = new Set(current);
-                                            if (next.has(group.title)) next.delete(group.title);
-                                            else next.add(group.title);
-                                            return next;
-                                        })
-                                    }
-                                    className="flex min-w-0 flex-1 items-center gap-2 py-2 pr-3 text-left text-sm transition-colors hover:bg-muted/40"
-                                >
-                                    <ChevronRight
-                                        className={cn(
-                                            "size-4 shrink-0 text-muted-foreground transition-transform duration-fast",
-                                            expanded && "rotate-90"
-                                        )}
-                                    />
-                                    <span
-                                        className="min-w-0 flex-1 truncate font-medium"
-                                        title={group.title}
-                                    >
-                                        {group.title}
-                                    </span>
-                                    <span
-                                        className={cn(
-                                            "shrink-0 text-xs",
-                                            chosen > 0 ? "text-primary" : "text-muted-foreground"
-                                        )}
-                                    >
-                                        {chosen > 0
-                                            ? t("apiKeys.scopes.ofGroup", {
-                                                  count: chosen,
-                                                  total: group.scopes.length
-                                              })
-                                            : t("apiKeys.scopes.none")}
-                                    </span>
-                                </button>
-                            </div>
-
-                            {expanded && (
-                                <div className="flex flex-col gap-2 px-3 pb-3 pl-9">
-                                    {shown.map((scope) => {
-                                        const source = includedBy(scope, selected);
-                                        return (
-                                            <label
-                                                key={scope}
-                                                className={cn(
-                                                    "flex items-start gap-2 text-sm",
-                                                    source ? "cursor-default" : "cursor-pointer"
-                                                )}
-                                            >
-                                                <Checkbox
-                                                    className="mt-0.5"
-                                                    checked={effective.has(scope)}
-                                                    disabled={source !== null}
-                                                    onChange={(event) =>
-                                                        toggle(scope, event.target.checked)
-                                                    }
-                                                />
-                                                <span className="min-w-0">
-                                                    <span className="flex flex-wrap items-center gap-x-2">
-                                                        {SCOPE_LABELS[scope]}
-                                                        <code className="text-[0.6875rem] text-muted-foreground">
-                                                            {scope}
-                                                        </code>
-                                                        {source ? (
-                                                            <span className="text-xs text-muted-foreground">
-                                                                {t("apiKeys.scopes.includedWith", {
-                                                                    scope: SCOPE_LABELS[source]
-                                                                })}
-                                                            </span>
-                                                        ) : null}
-                                                    </span>
-                                                    <span className="block text-xs text-muted-foreground">
-                                                        {SCOPE_HINTS[scope]}
-                                                    </span>
-                                                </span>
-                                            </label>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })}
-                {groups.every((group) =>
-                    group.scopes.every((scope) => !matches(scope, needle))
-                ) && (
-                    <div className="flex items-center justify-between gap-2 px-3 py-3">
-                        <p className="text-sm text-muted-foreground">
-                            {t("apiKeys.scopes.noMatch")}
-                        </p>
-                        <Button size="sm" variant="ghost" onClick={() => setSearch("")}>
-                            {t("apiKeys.scopes.clear")}
-                        </Button>
-                    </div>
-                )}
-            </div>
-        </div>
+        <PermissionPicker<Permission>
+            areas={areas}
+            selected={selected}
+            onChange={onChange}
+            expand={expand}
+            implies={impliedBy}
+            label={scopeLabel}
+            hint={scopeHint}
+            isWrite={isWrite}
+            dangerous={isDangerousPermission}
+            emptyText={t("apiKeys.scopes.noneHeld")}
+        />
     );
-}
-
-/** An area's name in the reader's words, falling back to its English. */
-function scopeGroupTitle(t: ReturnType<typeof useTranslations<"account">>, title: string): string {
-    const key = scopeGroupKey(title);
-    return t.has(key) ? t(key as NamespaceKey<"account">) : title;
 }

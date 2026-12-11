@@ -61,7 +61,7 @@ describe("where a row dropped on another one lands", () => {
         expect(landing("b", "c", "after")).toEqual(["a", "c", "b", "d"]);
     });
 
-    it("never names the dragged row as its own neighbour", () => {
+    it("never names the dragged row as its own neighbor", () => {
         expect(neighbours(ROWS, "b", "a", "before")).toEqual({ beforeId: null, afterId: "b" });
         expect(neighbours(ROWS, "b", "c", "after")).toEqual({ beforeId: "b", afterId: "d" });
     });
@@ -71,7 +71,7 @@ describe("where a row dropped on another one lands", () => {
     });
 
     it("names no place when a row is let go on itself, which is not the end of the list", () => {
-        // Two empty neighbours would be read as "no position given", and every
+        // Two empty neighbors would be read as "no position given", and every
         // server here answers that with the bottom of the container - so a row
         // dropped back where it was would travel to the end of it.
         expect(neighbours(ROWS, "b", "b", "before")).toBeNull();

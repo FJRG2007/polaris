@@ -63,7 +63,7 @@ const { PolarChat } = await import("@/components/polar/polar-panel");
 const UNAVAILABLE = "Speaking to Polar needs a speech-to-text key, like Groq or OpenAI.";
 
 async function ready() {
-    await waitFor(() => expect(screen.getByText("Model One", { exact: false })).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("Automatic", { exact: false })[0]).toBeTruthy());
 }
 
 describe("voice in the composer", () => {
@@ -82,11 +82,11 @@ describe("voice in the composer", () => {
         const alert = screen.getByRole("alert");
         expect(alert.textContent).toContain(UNAVAILABLE);
         expect(screen.getByRole("link", { name: "Add your own key" }).getAttribute("href")).toBe(
-            "/account/ai-keys"
+            "/polar/settings/providers"
         );
         expect(
             screen.getByRole("link", { name: "Manage this Polaris's keys" }).getAttribute("href")
-        ).toBe("/admin/integrations/models");
+        ).toBe("/admin/apps/polar/settings/providers");
         fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
         expect(screen.queryByRole("alert")).toBeNull();
     });
@@ -133,7 +133,7 @@ describe("voice in the composer", () => {
         expect(box.disabled).toBe(false);
         fireEvent.change(box, { target: { value: "Typed during the call" } });
         expect(box.value).toBe("Typed during the call");
-        const attach = screen.getByRole("button", { name: "Attach files" }) as HTMLButtonElement;
+        const attach = screen.getByRole("button", { name: "Add files, commands and more" }) as HTMLButtonElement;
         expect(attach.disabled).toBe(false);
         expect(screen.getByRole("button", { name: "Send (Enter)" })).toBeTruthy();
         // Only a second microphone rests while the call has one, and says why.

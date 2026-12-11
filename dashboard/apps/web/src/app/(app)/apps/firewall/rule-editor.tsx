@@ -17,7 +17,7 @@
 import { useState } from "react";
 import * as core from "@polaris/core";
 import { TriangleAlert } from "lucide-react";
-import { PageHeader, Section } from "./page-parts";
+import { PageHeader, Section } from "@/components/rules/page-parts";
 import { ConditionBuilder } from "./condition-builder";
 import { Button, Checkbox, Input, Select, isDirty } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -66,7 +66,7 @@ export function emptyRule(count: number, t: Words): WafCustomRule {
 /** Whether any test anywhere in the tree is still waiting for a value. A half-written
  *  condition matches nothing or everything depending on its operator, which is the one
  *  thing that must never reach the edge. A signature check has no value to wait for. */
-function anyEmpty(conditions: readonly WafCondition[]): boolean {
+export function anyEmpty(conditions: readonly WafCondition[]): boolean {
     return conditions.some((condition) => {
         if (core.isWafSignalCondition(condition)) return false;
         return core.isWafConditionGroup(condition)
@@ -171,6 +171,26 @@ export function RuleEditor({
                         {t(`editor.effects.${rule.action}`)}
                     </p>
                 </div>
+
+                {/* Only a block shows a visitor anything. Kept across action changes,
+                    like the skip choice below. */}
+                {rule.action === "block" ? (
+                    <div className="flex min-w-0 flex-col gap-1.5 border-t border-border pt-3">
+                        <span className="text-xs font-medium text-muted-foreground">
+                            {t("editor.message")}
+                        </span>
+                        <Input
+                            value={rule.message ?? ""}
+                            maxLength={200}
+                            aria-label={t("editor.message")}
+                            className="max-w-xl"
+                            onChange={(event) =>
+                                setRule({ ...rule, message: event.target.value || undefined })
+                            }
+                        />
+                        <p className="text-xs text-muted-foreground">{t("editor.messageHint")}</p>
+                    </div>
+                ) : null}
 
                 {/* Only under the action that gives them meaning. The choice is kept
                     either way, so switching to block and back comes back to what was
@@ -294,7 +314,12 @@ export function RuleEditor({
                     type="button"
                     disabled={blocked !== null || unchanged}
                     title={blocked ?? undefined}
-                    onClick={() => onSave({ ...rule, name: rule.name.trim() }, position)}
+                    onClick={() =>
+                        onSave(
+                            { ...rule, name: rule.name.trim(), message: rule.message?.trim() || undefined },
+                            position
+                        )
+                    }
                 >
                     {tcommon("actions.save")}
                 </Button>
@@ -311,7 +336,7 @@ function startingPosition(index: number | null): RulePosition {
 }
 
 /** A radio, styled to match the design system. Native input so the arrow-key
- *  behaviour, the label association and the announcement come for free. */
+ *  behavior, the label association and the announcement come for free. */
 function Radio({
     name,
     label,

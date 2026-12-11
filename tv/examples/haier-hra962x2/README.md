@@ -58,7 +58,7 @@ holds Home.
   the file manager) before building.
 - **No signal at boot.** After a reboot the firmware opens its "no signal" overlay
   (`com.haier.tv.menusetting/.RootActivity`) over the last input; one press of Home goes to
-  the launcher. That is stock behaviour, not a debloat side effect.
+  the launcher. That is stock behavior, not a debloat side effect.
 
 The dock this set was set up with lives in `config.json` beside this file: the local media
 player and the file manager, both installed on the set.

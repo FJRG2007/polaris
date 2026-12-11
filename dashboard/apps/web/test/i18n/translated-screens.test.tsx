@@ -11,7 +11,7 @@
  *
  * The language picker is exercised through a stand-in for the design system's
  * dropdown (a native one, which jsdom can operate): what is under test is the
- * card's own behaviour - it moves at once, and moves back with the reason when
+ * card's own behavior - it moves at once, and moves back with the reason when
  * the save is refused.
  */
 
@@ -39,8 +39,8 @@ vi.mock("@/app/(app)/account/preferences/actions", () => ({
 }));
 vi.mock("@polaris/ui", async (original) => ({
     ...(await original<typeof import("@polaris/ui")>()),
-    // A native dropdown in place of the design system's, so the test can pick
-    // from it. Only the language card is operated through it.
+    // Native dropdowns in place of the design system's, so the test can read
+    // and pick from them. Only the language card is operated through one.
     Select: ({
         value,
         onValueChange,
@@ -63,6 +63,32 @@ vi.mock("@polaris/ui", async (original) => ({
             {options.map((option) => (
                 <option key={option.value} value={option.value}>
                     {option.label}
+                </option>
+            ))}
+        </select>
+    ),
+    LanguageSelect: ({
+        value,
+        onValueChange,
+        languages,
+        disabled,
+        "aria-label": label
+    }: {
+        value: string;
+        onValueChange: (value: string) => void;
+        languages: { value: string; label?: string }[];
+        disabled?: boolean;
+        "aria-label"?: string;
+    }) => (
+        <select
+            aria-label={label}
+            value={value}
+            disabled={disabled}
+            onChange={(event) => onValueChange(event.target.value)}
+        >
+            {languages.map((language) => (
+                <option key={language.value} value={language.value}>
+                    {language.label}
                 </option>
             ))}
         </select>
@@ -103,16 +129,18 @@ describe("the rail", () => {
         const markup = renderToStaticMarkup(withMessages(<AppSidebar />));
         expect(markup).toContain("My account</p>");
         expect(markup).toContain("Security</p>");
-        expect(markup).toContain(">Sessions<");
-        expect(markup).toContain(">Password &amp; 2FA<");
+        expect(markup).toContain(">Sessions &amp; devices<");
+        expect(markup).toContain(">Password &amp; sign-in<");
+        expect(markup).toContain(">Recovery<");
     });
 
     it("reads in Spanish for a Spanish reader", () => {
         const markup = renderToStaticMarkup(withMessages(<AppSidebar />, "es-ES"));
         expect(markup).toContain("Mi cuenta</p>");
         expect(markup).toContain("Seguridad</p>");
-        expect(markup).toContain(">Sesiones<");
-        expect(markup).not.toContain(">Sessions<");
+        expect(markup).toContain(">Sesiones y dispositivos<");
+        expect(markup).toContain(">Recuperar<");
+        expect(markup).not.toContain(">Sessions &amp; devices<");
     });
 });
 

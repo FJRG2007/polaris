@@ -1,6 +1,6 @@
 # Ajustes
 
-[Read in English](settings.md) - [Volver al README](../../README.es.md)
+[Read in English](settings.md) - [Volver al README](../README.es.md)
 
 Dos tipos de ajustes: los del despliegue, para quien administra Polaris, y los
 de la cuenta de cada persona.
@@ -62,6 +62,29 @@ cuenta conectada, bloqueo por inactividad y límites de sesión, y un sucesor
 para tus organizaciones. La cuenta también tiene su perfil, las insignias
 ganadas por la actividad en las aplicaciones, privacidad, notificaciones,
 sesiones, claves de API y los asistentes de IA que pueden actuar por ti.
+
+Las reglas de acceso deciden desde dónde y en qué se puede usar la cuenta: un
+país, una lista de direcciones guardada, un navegador, una hora del día. Una
+regla de ubicación puede hacer una excepción para una VPN, para que un viaje no
+te cierre la sesión. Polaris lo decide con su propia comprobación de la
+dirección que ve (reputación de direcciones, en Integraciones), nunca con lo que
+dice tu dispositivo, y la opción más estricta además pide un dispositivo en el
+que la cuenta ya confía: Polaris Desktop con la sesión ya iniciada, la app de
+Android (demuestra su sesión con una clave guardada en el móvil), o un navegador
+recordado en la verificación en dos pasos. Cada vez que la excepción deja pasar
+una sesión, el registro de actividad lo anota.
+
+La VPN del propio Polaris nunca te cierra la sesión. Mientras uno de tus
+dispositivos está conectado a un servidor VPN de esta instancia, una sesión que
+llega a Polaris por ese servidor sigue funcionando: las reglas de dirección,
+país o red se apartan, y una sesión atada a su dirección sigue atada a la que
+tenía antes de conectarte, así que apagar la VPN tampoco cuenta como moverse.
+Polaris lo sabe por sus propios registros de sus servidores y de tu conexión, no
+por lo que diga el dispositivo. También en un servidor que saca el tráfico por
+Tor: tu tráfico hacia el propio Polaris sale directo desde ese servidor, así que
+Polaris ve la dirección del servidor para él, mientras cualquier otra web sigue
+viendo solo Tor. Una dirección de Tor como tal se juzga como cualquier otra. Los
+límites de un administrador siguen aplicándose.
 
 ## Todo lo demás también se configura
 

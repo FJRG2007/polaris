@@ -13,13 +13,17 @@
  * leave, escape to leave - so opening a clip and opening a photograph are the
  * same gesture with the same way out. The player inside is the one every screen
  * in Polaris uses, so the controls, the keyboard and the download are the ones
- * already learnt.
+ * already learned.
  */
 
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { clearWindowControls, windowControlsBand } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { MediaPlayer } from "@/components/media-player";
+
+/** The viewer's padding and the close button's row: the height a video may not use. */
+const CHROME = "6rem";
 
 export function VideoViewer({
     src,
@@ -34,6 +38,7 @@ export function VideoViewer({
     poster?: string;
     onClose: () => void;
 }) {
+    const [shape, setShape] = useState<number | null>(null);
     const t = useTranslations("components");
     useEffect(() => {
         const key = (event: KeyboardEvent) => {
@@ -62,8 +67,9 @@ export function VideoViewer({
             // The ground closes it; the player does not. A press that landed on
             // the pause button must not also put the video away.
             onClick={onClose}
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+            className={clearWindowControls("fixed inset-0 z-[60] flex items-center justify-center bg-black/90 safe-p-4 backdrop-blur-sm")}
         >
+            <div aria-hidden className={windowControlsBand("bg-black/90 backdrop-blur-sm")} />
             <button
                 type="button"
                 onClick={onClose}
@@ -80,7 +86,14 @@ export function VideoViewer({
                 </p>
             )}
 
-            <div className="w-full max-w-5xl" onClick={(event) => event.stopPropagation()}>
+            {/* As wide as the picture's shape allows at the height there is,
+                the way every messenger opens a video: an upright clip is a
+                narrow player, not a narrow picture between wide black bars. */}
+            <div
+                className="w-full max-w-5xl"
+                style={shape ? { width: `min(100%, calc((100dvh - ${CHROME}) * ${shape}))` } : undefined}
+                onClick={(event) => event.stopPropagation()}
+            >
                 <MediaPlayer
                     autoPlay
                     kind="video"
@@ -95,6 +108,10 @@ export function VideoViewer({
                     // without this the space bar scrolls the conversation
                     // underneath instead of pausing what is being watched.
                     keyboard="global"
+                    // The whole picture on any screen: the window's height less
+                    // the padding and the close button's row above it.
+                    maxVideoHeight={`calc(100dvh - ${CHROME})`}
+                    onShape={setShape}
                     className="overflow-hidden rounded-lg bg-black"
                 />
             </div>

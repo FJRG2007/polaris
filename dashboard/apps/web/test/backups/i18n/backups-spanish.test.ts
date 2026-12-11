@@ -25,7 +25,8 @@ const SHAPED = [
     "The dump failed inside db-1: pg_dump: error: connection refused",
     "Archiving /data failed: tar: short read",
     "Nothing was restored: a copy of what is there now could not be taken first (NAS: timed out).",
-    "A game world cannot be put back from here - download it instead"
+    // Named by core's own English label: a kind an app brings words its own.
+    "A polaris database cannot be put back from here - download it instead"
 ];
 
 describe("the English that lib/backups writes", () => {
@@ -53,8 +54,8 @@ describe("in Spanish", () => {
         expect(backupRefusalText(spanish, "2 of the cluster's 3 masters answered, so no backup was taken: a copy of part of a cluster is not a backup of it.")).toBe(
             "Respondieron 2 de los 3 maestros del clúster, así que no se hizo copia: copiar parte de un clúster no es una copia de él."
         );
-        expect(backupRefusalText(spanish, "A game world cannot be put back from here - download it instead")).toBe(
-            "No se puede restaurar desde aquí un mundo de juego: descárgalo"
+        expect(backupRefusalText(spanish, "A polaris database cannot be put back from here - download it instead")).toBe(
+            "No se puede restaurar desde aquí la base de datos de Polaris: descárgalo"
         );
     });
 

@@ -16,7 +16,7 @@ const {
     stringifyNotificationPreferences
 } = notifications;
 
-describe("event catalogue", () => {
+describe("event catalog", () => {
     it("declares every event with a unique id", () => {
         const ids = NOTIFICATION_EVENTS.map((event) => event.id);
         expect(new Set(ids).size).toBe(ids.length);
@@ -40,7 +40,7 @@ describe("event catalogue", () => {
 });
 
 describe("rule resolution", () => {
-    it("falls back to the catalogue default for an event never configured", () => {
+    it("falls back to the catalog default for an event never configured", () => {
         expect(resolveRule({}, "watch.alarm")).toEqual({
             inapp: true,
             email: true,
@@ -100,19 +100,28 @@ describe("stored preferences", () => {
         );
     });
 
-    it("survives a null column, malformed JSON, and a rule for a dropped event", () => {
+    it("survives a null column, malformed JSON, and a broken rule beside good ones", () => {
         expect(parseNotificationPreferences(null)).toEqual({});
         expect(parseNotificationPreferences("{not json")).toEqual({});
+        expect(parseNotificationPreferences("[]")).toEqual({});
+        const rule = { inapp: true, email: false, destinations: [] };
         expect(
             parseNotificationPreferences(
-                '{"gone.event":{"inapp":true,"email":false,"destinations":[]}}'
+                JSON.stringify({ "deploy.failed": rule, "deploy.succeeded": { inapp: "yes" }, "Not An Id": rule })
             )
-        ).toEqual({});
+        ).toEqual({ "deploy.failed": rule });
+    });
+
+    it("keeps a rule for a kind no app has registered yet, and applies it to nothing until one does", () => {
+        const rule = { inapp: false, email: true, destinations: [] };
+        const parsed = parseNotificationPreferences(JSON.stringify({ "later.kind": rule }));
+        expect(parsed).toEqual({ "later.kind": rule });
+        expect(resolveRule(parsed, "later.kind")).toEqual({ inapp: true, email: false, destinations: [] });
     });
 });
 
 describe("webhook targets", () => {
-    it("recognises the platforms whose body shape it knows", () => {
+    it("recognizes the platforms whose body shape it knows", () => {
         expect(detectWebhookFormat("https://discord.com/api/webhooks/1/abc")).toBe("discord");
         expect(detectWebhookFormat("https://canary.discord.com/api/webhooks/1/abc")).toBe(
             "discord"
@@ -122,7 +131,7 @@ describe("webhook targets", () => {
         expect(detectWebhookFormat("not a url")).toBe("generic");
     });
 
-    it("recognises Teams connectors and workflows, and Telegram's Bot API", () => {
+    it("recognizes Teams connectors and workflows, and Telegram's Bot API", () => {
         expect(
             detectWebhookFormat(
                 "https://contoso.webhook.office.com/webhookb2/a/IncomingWebhook/b/c"

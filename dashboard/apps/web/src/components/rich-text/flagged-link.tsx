@@ -12,6 +12,7 @@
  */
 
 import { useState } from "react";
+import { openLink } from "@/lib/open-link";
 import { TriangleAlert } from "lucide-react";
 import {
     Button,
@@ -40,7 +41,7 @@ export function FlaggedAnchor({
 
     const proceed = () => {
         setOpen(false);
-        window.open(href, "_blank", "noopener,noreferrer");
+        openLink(href);
     };
 
     return (
@@ -67,7 +68,7 @@ export function FlaggedAnchor({
             >
                 <TriangleAlert
                     aria-label={t("linkWarning.flaggedBy", { provider: name })}
-                    className="mr-0.5 inline size-[1em] shrink-0 align-[-0.125em]"
+                    className="me-0.5 inline size-[1em] shrink-0 align-[-0.125em]"
                 />
                 {children}
             </a>

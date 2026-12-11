@@ -32,7 +32,14 @@
 import { gameMessage } from "../game-message";
 import { prisma } from "@polaris/db";
 import { noteReachedFrom } from "./reach";
-import { parseJoinAddresses, parseProperties, parseWhitelistRefusal } from "./parse";
+import {
+    playerOfEntry,
+    parseJoinAddresses,
+    parseProperties,
+    parseWhitelistRefusal,
+    saysNoSuchPlayer
+} from "./parse";
+import { mojangKnowsName } from "./skin-service";
 import { readContainerFile, readContainerFileState, writeContainerFile } from "../container-files";
 import {
     isReadableRoster,
@@ -53,6 +60,7 @@ import {
     type ServerContainer
 } from "./service";
 import { signInAddresses } from "../game-sign-in-addresses";
+import { tellLinkedPlayer, type PlayerToldIn } from "./player-notice";
 import {
     ANY_ADDRESS,
     accessRefusal,
@@ -64,17 +72,12 @@ import {
     type PlayerAccess
 } from "./access";
 import { host } from "@polaris/app-host";
+import { playerAddressesShared } from "../player-address-setting";
+import { addressRef, addressRefKey, isAddressRef, resolveAddressRef } from "./address-refs";
 
 const { patchInstallConfig, readInstallConfig } = host.appsInstallConfig;
-const { getSetting } = host.settingStore;
 const { requireUser } = host.session;
-
-/**
- * The instance setting an administrator sets under Management > Security. The
- * same key the host's `lib/player-address-policy.ts` writes; unset means
- * shared, which is how this behaved before the setting existed.
- */
-const PLAYER_ADDRESSES_SETTING = "games.share-player-addresses";
+const { countryForAddress } = host.geoip;
 
 /** What a session-followed address reads as to somebody not allowed to see it. */
 export const HIDDEN_SIGN_IN_ADDRESS = gameMessage("games", "lib.hiddenSignIn");
@@ -95,26 +98,112 @@ export async function viewerSeesSignInAddresses(viewer?: {
     } catch {
         return false;
     }
-    return (await getSetting(PLAYER_ADDRESSES_SETTING).catch(() => null)) !== "false";
+    return playerAddressesShared();
 }
 
 /**
- * The list as the person asking may see it. Addresses the server copied from a
- * linked account's sign-ins are that account's network location, so they are
- * replaced with a label when the instance keeps them from the people running
- * servers. Enforcement never goes through here - it reads the rows themselves.
+ * The list as the person asking may see it. Unless they may see addresses,
+ * every address on it is replaced with an opaque reference (`address-refs.ts`):
+ *
+ * - An address the server observed - copied from a linked account's sign-ins,
+ *   or one a refused player arrived from - reads as the reference of the
+ *   address on this server, so two players on one line read as one.
+ * - An address somebody typed reads as a reference of its own row, never of the
+ *   address. Otherwise typing a guess and comparing it with what is listed
+ *   would tell a manager where a player connects from.
+ *
+ * The country of a reference stays on (`countries`) for an address a person
+ * typed or one a refused player arrived from, as an anonymous visitor's does in
+ * a link's access log. Never for a player linked to an account: that account
+ * is named, and where it is from is its own.
+ *
+ * Enforcement never goes through here - it reads the rows themselves.
  */
 export async function forViewer(
     view: PlayerAccessView,
-    viewer?: { readonly isAdmin: boolean }
+    viewer: { readonly isAdmin: boolean } | undefined,
+    installedAppId: string
 ): Promise<PlayerAccessView> {
     if (await viewerSeesSignInAddresses(viewer)) return view;
-    return {
-        ...view,
-        rules: view.rules.map((rule) =>
-            rule.source === "session" ? { ...rule, address: HIDDEN_SIGN_IN_ADDRESS } : rule
-        )
+    const key = await addressRefKey();
+    const countries: Record<string, string> = {};
+    // A refused join from a line a linked account signs in from shares that
+    // sign-in's reference, so it carries no country either; nor does an address
+    // typed for a linked player, which is that account's too.
+    const linked = new Set(view.links.map((link) => link.username.toLowerCase()));
+    const signIns = new Set(
+        view.rules
+            .filter((rule) => rule.source === "session")
+            .map((rule) => ruleReference(key, installedAppId, rule))
+    );
+    const located = async (ref: string, address: string): Promise<string> => {
+        if (signIns.has(ref)) return ref;
+        const country = await countryForAddress(address);
+        if (country) countries[ref] = country;
+        return ref;
     };
+    const rules = await Promise.all(
+        view.rules.map(async (rule) => {
+            const ref = ruleReference(key, installedAppId, rule);
+            const address =
+                rule.source === "manual" &&
+                ref !== rule.address &&
+                !linked.has(rule.username.toLowerCase())
+                    ? await located(ref, rule.address)
+                    : ref;
+            return { ...rule, address };
+        })
+    );
+    const refusals = await Promise.all(
+        view.refusals.map(async (refusal) =>
+            refusal.address
+                ? {
+                      ...refusal,
+                      address: await located(
+                          addressRef(key, installedAppId, refusal.address),
+                          refusal.address
+                      )
+                  }
+                : refusal
+        )
+    );
+    return { ...view, rules, refusals, countries };
+}
+
+/** What a rule's address reads as to somebody not allowed to see it. */
+function ruleReference(
+    key: string,
+    installedAppId: string,
+    rule: Pick<PlayerAccessRule, "id" | "address" | "source">
+): string {
+    if (rule.address === ANY_ADDRESS) return rule.address;
+    return rule.source === "session"
+        ? addressRef(key, installedAppId, rule.address)
+        : addressRef(key, installedAppId, `rule:${rule.id}`);
+}
+
+/**
+ * The address an action was sent, with a reference turned back into the
+ * address it stands for on this server. Only what the server already lists -
+ * its rules and the places refused players arrived from - can be reached this
+ * way; a reference to anything else is refused. A literal address is returned
+ * as typed: whoever typed it already knows it.
+ */
+export async function resolveAddressInput(
+    ownerId: string,
+    installedAppId: string,
+    value: string
+): Promise<string> {
+    if (!isAddressRef(value)) return value;
+    const view = await listPlayerAccess(ownerId, installedAppId);
+    const key = await addressRefKey();
+    for (const rule of view.rules) {
+        if (ruleReference(key, installedAppId, rule) === value) return rule.address;
+    }
+    const observed = view.refusals.flatMap((refusal) => (refusal.address ? [refusal.address] : []));
+    const found = resolveAddressRef(key, installedAppId, value, observed);
+    if (!found) throw new Error(gameMessage("games", "lib.addressRefUnknown"));
+    return found;
 }
 
 export interface PlayerAccessRule extends PlayerAccess {
@@ -132,6 +221,8 @@ export interface PlayerLinkView {
     readonly userId: string;
     /** What Polaris calls that account. */
     readonly name: string;
+    /** The account's handle, which opens its profile; null when it has none. */
+    readonly profile: string | null;
     /** Whether their addresses are the account's sign-ins, or the ones typed for
      *  them - see `linkPlayerAccount`. */
     readonly followSignIns: boolean;
@@ -156,7 +247,11 @@ export interface PlayerRefusal {
     readonly address: string | null;
     /** What they were told. */
     readonly why: string;
+    /** The latest time. */
     readonly at: string;
+    /** How many times it happened: the same player refused from the same place
+     *  for the same reason is one row, counted, rather than one row a pass. */
+    readonly count: number;
 }
 
 /** Where the last few live on the install, beside the rest of its settings. */
@@ -171,43 +266,90 @@ const REFUSALS_KEPT = 12;
  *  noise where the point is to be read. */
 const REFUSAL_WINDOW_MS = 10 * 60 * 1000;
 
+/** Whether two refusals are the same thing happening again. */
+type RefusalKey = Omit<PlayerRefusal, "at" | "count">;
+
+function sameRefusal(one: RefusalKey, other: RefusalKey): boolean {
+    return (
+        one.player.toLowerCase() === other.player.toLowerCase() &&
+        one.address === other.address &&
+        one.why === other.why
+    );
+}
+
+/**
+ * The refusals kept, newest first, one row per repeated refusal. Read the same
+ * way from lists written before rows were counted: their repeats fold into the
+ * newest, and a "player" that is no name at all - the rank symbol `✦` a team
+ * prefix put where the name was before `list` was read through it - is dropped.
+ */
 export function readRefusals(config: Record<string, unknown>): PlayerRefusal[] {
     const raw = config[REFUSALS_KEY];
     if (!Array.isArray(raw)) return [];
-    return raw.flatMap((entry) => {
-        if (typeof entry !== "object" || entry === null) return [];
+    const folded: PlayerRefusal[] = [];
+    for (const entry of raw) {
+        if (typeof entry !== "object" || entry === null) continue;
         const row = entry as Record<string, unknown>;
-        if (typeof row.player !== "string" || typeof row.at !== "string") return [];
-        return [
-            {
-                player: row.player,
-                address: typeof row.address === "string" ? row.address : null,
-                why: typeof row.why === "string" ? row.why : "",
-                at: row.at
-            }
-        ];
-    });
+        if (typeof row.player !== "string" || typeof row.at !== "string") continue;
+        if (playerOfEntry(row.player) === null) continue;
+        const one: PlayerRefusal = {
+            player: row.player,
+            address: typeof row.address === "string" ? row.address : null,
+            why: typeof row.why === "string" ? row.why : "",
+            at: row.at,
+            count:
+                typeof row.count === "number" && Number.isInteger(row.count) && row.count > 0
+                    ? row.count
+                    : 1
+        };
+        const index = folded.findIndex((held) => sameRefusal(held, one));
+        const held = folded[index];
+        if (!held) {
+            folded.push(one);
+            continue;
+        }
+        folded[index] = {
+            ...held,
+            at: Date.parse(one.at) > Date.parse(held.at) ? one.at : held.at,
+            count: held.count + one.count
+        };
+    }
+    return folded;
 }
 
 /** Write one down, newest first, without repeating the retry of one arrival. */
 export async function noteRefusal(
     installedAppId: string,
-    refusal: Omit<PlayerRefusal, "at">,
+    refusal: Omit<PlayerRefusal, "at" | "count">,
     now: Date = new Date()
 ): Promise<void> {
     const row = await prisma.installedApp
         .findUnique({ where: { id: installedAppId }, select: { config: true } })
         .catch(() => null);
     const held = readRefusals(readInstallConfig(row?.config));
-    const same = held.find(
-        (one) =>
-            one.player.toLowerCase() === refusal.player.toLowerCase() &&
-            one.address === refusal.address &&
-            now.getTime() - Date.parse(one.at) < REFUSAL_WINDOW_MS
-    );
-    if (same) return;
-    const kept = [{ ...refusal, at: now.toISOString() }, ...held].slice(0, REFUSALS_KEPT);
+    const kept = withRefusal(held, refusal, now);
+    if (kept === held) return;
     await patchInstallConfig(installedAppId, { [REFUSALS_KEY]: kept }).catch(() => undefined);
+}
+
+/**
+ * The list with one more refusal: a retry inside the window is the same arrival
+ * and changes nothing (the same list back); the same refusal later moves its row
+ * to the top and counts it; anything else is a new row. Pure, for the tests.
+ */
+export function withRefusal(
+    held: readonly PlayerRefusal[],
+    refusal: Omit<PlayerRefusal, "at" | "count">,
+    now: Date
+): readonly PlayerRefusal[] {
+    const same = held.find((one) => sameRefusal(one, refusal));
+    if (same && now.getTime() - Date.parse(same.at) < REFUSAL_WINDOW_MS) return held;
+    const next: PlayerRefusal = {
+        ...refusal,
+        at: now.toISOString(),
+        count: (same?.count ?? 0) + 1
+    };
+    return [next, ...held.filter((one) => one !== same)].slice(0, REFUSALS_KEPT);
 }
 
 /** Take off the list every refusal `drop` picks. Nothing is written when none is. */
@@ -255,6 +397,9 @@ export interface PlayerAccessView {
     /** False on Bedrock, whose log carries no address to check against. */
     readonly addressesAvailable: boolean;
     readonly edition: MinecraftEdition;
+    /** The country of each reference that may carry one, by reference - see
+     *  `forViewer`. Absent when the addresses themselves are shown. */
+    readonly countries?: Readonly<Record<string, string>>;
 }
 
 interface AccessInstall {
@@ -306,6 +451,11 @@ export async function listPlayerAccess(
     const names = new Map(
         people.map((person) => [person.id, person.name || person.username || ""])
     );
+    const handles = new Map(
+        people.flatMap((person) =>
+            person.username?.trim() ? [[person.id, person.username.trim()] as const] : []
+        )
+    );
     return {
         refusals: install.refusals,
         rules: rows.map((row) => ({
@@ -320,6 +470,7 @@ export async function listPlayerAccess(
             username: link.player,
             userId: link.userId,
             name: names.get(link.userId) || gameMessage("games", "lib.aPolarisAccount"),
+            profile: handles.get(link.userId) ?? null,
             followSignIns: follows(link)
         })),
         bindAddresses: install.bindAddresses,
@@ -450,8 +601,40 @@ async function spellingsSeen(installedAppId: string): Promise<string[]> {
     return rows.map((row) => row.name);
 }
 
+/** Waits before asking the game again when its own Mojang lookup came back empty. */
+const LOOKUP_RETRY_MS = [1_500, 4_000];
+
 /**
- * Put names on the game's own whitelist, in a way it will still honour after a
+ * `whitelist add` on a server that asks Mojang. The game answers "That player
+ * does not exist" both for a name Mojang does not know and for a lookup that
+ * timed out, so that answer is checked with Mojang here: a real name is asked
+ * for again, and only a name Mojang denies is called unknown. Without this, a
+ * slow moment at Mojang told the operator to check the spelling of a name that
+ * was right, and to turn authentication off.
+ */
+export async function addThroughGame(server: ServerContainer, name: string): Promise<void> {
+    let answer = await server.say(["whitelist", "add", name]);
+    if (!saysNoSuchPlayer(answer)) {
+        const refusal = parseWhitelistRefusal(answer);
+        if (refusal !== null) throw new WhitelistRefused(refusal);
+        return;
+    }
+    const known = await mojangKnowsName(name);
+    if (known === "no") throw new WhitelistRefused(gameMessage("games", "lib.unknownName"));
+    for (const wait of known === "yes" ? LOOKUP_RETRY_MS : []) {
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        answer = await server.say(["whitelist", "add", name]);
+        if (!saysNoSuchPlayer(answer)) {
+            const refusal = parseWhitelistRefusal(answer);
+            if (refusal !== null) throw new WhitelistRefused(refusal);
+            return;
+        }
+    }
+    throw new WhitelistRefused(gameMessage("games", "lib.mojangSlow"));
+}
+
+/**
+ * Put names on the game's own whitelist, in a way it will still honor after a
  * restart.
  *
  * On a server with authentication off this does not ask the game to add anybody.
@@ -466,10 +649,7 @@ async function putOnWhitelist(server: ServerContainer, names: readonly string[])
     if (names.length === 0) return "";
     const added = gameMessage("games", "lib.whitelistAdded", { names: names.join(", ") });
     if (!(await inventsIdentities(server))) {
-        for (const name of names) {
-            const refusal = parseWhitelistRefusal(await server.say(["whitelist", "add", name]));
-            if (refusal !== null) throw new WhitelistRefused(refusal);
-        }
+        for (const name of names) await addThroughGame(server, name);
         return added;
     }
     const current = await readRoster(server, WHITELIST_FILE);
@@ -852,7 +1032,7 @@ export async function linkPlayerAccount(
     installedAppId: string,
     actorId: string,
     input: { username: string; userId: string; followSignIns?: boolean }
-): Promise<void> {
+): Promise<{ readonly told: PlayerToldIn }> {
     const install = await resolve(ownerId, installedAppId);
     const username = asSeenSpelling(input.username, await spellingsSeen(installedAppId));
     const followSignIns = input.followSignIns !== false;
@@ -904,6 +1084,19 @@ export async function linkPlayerAccount(
         );
     });
     await enforcePlayerAddresses(ownerId, installedAppId).catch(() => null);
+    // Only a link that is new to this account is news to it: saving the same one
+    // again, or changing how it is held, tells nobody anything.
+    if (existing?.userId === input.userId) return { told: null };
+    const told = await tellLinkedPlayer({
+        ownerId,
+        installedAppId,
+        actorId,
+        userId: input.userId,
+        player: username,
+        followSignIns,
+        bindAddresses: install.bindAddresses
+    });
+    return { told };
 }
 
 /** Untie a player from their Polaris account. Their sign-in addresses go with
@@ -979,7 +1172,14 @@ export async function grantPlayerAccess(
     ownerId: string,
     installedAppId: string,
     actorId: string,
-    input: { username: string; address: string; note?: string }
+    input: {
+        username: string;
+        address: string;
+        note?: string;
+        /** Whether this answers a refusal the caller was shown. A typed address
+         *  never clears one: a refusal vanishing would confirm a guess. */
+        answersRefusal?: boolean;
+    }
 ): Promise<void> {
     const install = await resolve(ownerId, installedAppId);
     // The spelling the server has seen, not the one that was typed: on a server
@@ -1012,7 +1212,7 @@ export async function grantPlayerAccess(
         update: input.note?.trim() ? { note: input.note.trim() } : {}
     });
     // A refusal from the address just allowed has been answered.
-    await dropRefusals(
+    if (input.answersRefusal) await dropRefusals(
         installedAppId,
         (one) => one.player.toLowerCase() === username.toLowerCase() && one.address === address
     ).catch(() => undefined);

@@ -1,6 +1,6 @@
 # Conectar asistentes de IA (MCP)
 
-[Read in English](connecting-ai-assistants.md) - [Volver al README](../README.es.md)
+[Read in English](connecting-ai-assistants.md) - [Volver al README](README.es.md)
 
 Polaris es un servidor MCP. Claude, ChatGPT, Cursor, VS Code y cualquier otro
 cliente que hable MCP remoto (Streamable HTTP o SSE, o stdio a través de
@@ -447,6 +447,7 @@ ambos y se le pide el que quiere decir; nunca elige.
 | `chat_conversations`, `chat_messages`                                                                                                           | `chat.use`                 | lee                                     |
 | `chat_send`                                                                                                                                     | `chat.use`                 | añade                                   |
 | `drive_sources`, `drive_list`, `drive_stat`                                                                                                     | `drive.read`               | lee                                     |
+| `read_document`, `read_receipt`                                                                                                                 | `drive.read`               | lee                                     |
 | `drive_share_create`                                                                                                                            | `shares.create`            | cambia (publica un archivo)             |
 | `mail_mailboxes`                                                                                                                                | `mail.read` o `mail.send`  | lee                                     |
 | `mail_list`, `mail_read`                                                                                                                        | `mail.read`                | lee                                     |

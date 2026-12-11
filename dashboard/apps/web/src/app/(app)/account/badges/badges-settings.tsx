@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { BadgeIcon } from "@/components/badges/badge-icon";
 import { AudienceDialog } from "../privacy/audience-dialog";
 import { Eye, EyeOff, GripVertical, Info } from "lucide-react";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { BadgeDetail, badgeName } from "@/components/badges/badges-dialog";
 import type { BadgeArrangement, BadgeView } from "@/lib/badges/badge-service";
 import { loadMyBadgesAction, saveBadgeArrangementAction, type MyBadges } from "./actions";
@@ -31,7 +31,8 @@ import {
     Skeleton,
     useListOrder,
     moved,
-    useToast
+    useToast,
+    settingType
 } from "@polaris/ui";
 
 /** The Select value for "follow the account's badges setting". */
@@ -90,6 +91,7 @@ function writeCache(userId: string, data: MyBadges): void {
 
 export function BadgesSettings({ userId }: { userId: string }) {
     const t = useTranslations("badges");
+    const locale = useLocale();
     const tp = useTranslations("accountPrivacy");
     const toast = useToast();
     const [data, setData] = useState<MyBadges | null>(null);
@@ -168,7 +170,7 @@ export function BadgesSettings({ userId }: { userId: string }) {
                 {rows.length > 0 && (
                     <ul className="flex flex-col divide-y divide-border" {...order.listProps}>
                         {rows.map((row, index) => {
-                            const name = badgeName(t, row.badge);
+                            const name = badgeName(t, locale, row.badge);
                             return (
                                 <li
                                     key={row.badge.key}
@@ -196,19 +198,20 @@ export function BadgesSettings({ userId }: { userId: string }) {
                                     </button>
                                     <BadgeIcon
                                         icon={row.badge.icon}
+                                        glyph={row.badge.glyph}
                                         kind={row.badge.kind}
                                         level={row.badge.level}
                                         locked={row.hidden}
                                         className="size-9 shrink-0"
                                     />
                                     <span
-                                        className="min-w-0 flex-1 truncate text-[0.8125rem]"
+                                        className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] truncate")}
                                         title={name}
                                     >
                                         {name}
                                     </span>
                                     <Select
-                                        className="h-8 w-full shrink-0 text-xs sm:w-52"
+                                        className={cn(settingType.body, "h-8 w-full shrink-0 sm:w-52")}
                                         aria-label={t("settings.audience", { name })}
                                         value={row.audience ?? FOLLOW}
                                         disabled={row.hidden}
@@ -233,6 +236,7 @@ export function BadgesSettings({ userId }: { userId: string }) {
                                         core.audienceNeedsList(row.audience) &&
                                         !row.hidden && (
                                             <Button
+                                                className="ms-auto"
                                                 size="sm"
                                                 variant="secondary"
                                                 onClick={() => setEditing(row.badge.key)}
@@ -276,7 +280,7 @@ export function BadgesSettings({ userId }: { userId: string }) {
                     </ul>
                 )}
             </Card>
-            <p className="text-xs text-muted-foreground">
+            <p className={settingType.hint}>
                 {t.rich("settings.privacyLink", {
                     link: (chunks) => (
                         <Link href="/account/privacy" className="underline underline-offset-2">
@@ -318,7 +322,7 @@ export function BadgesSettings({ userId }: { userId: string }) {
                 <Dialog open onOpenChange={(open) => !open && setDetails(null)}>
                     <DialogContent className="max-w-md">
                         <DialogHeader>
-                            <DialogTitle>{badgeName(t, details)}</DialogTitle>
+                            <DialogTitle>{badgeName(t, locale, details)}</DialogTitle>
                         </DialogHeader>
                         <BadgeDetail
                             badge={details}

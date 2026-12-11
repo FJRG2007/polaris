@@ -8,7 +8,7 @@
  * height the pictures and the controls needed - three of them only that one
  * fault seen from the microphone's side. Calling software that people use every
  * day settled on the same answer for this: the connection is one compact line
- * with a coloured signal, the detail is behind a press, and what is wrong with
+ * with a colored signal, the detail is behind a press, and what is wrong with
  * your microphone is marked on the microphone.
  *
  * So the notices are collected here, weighed by `call-notices`, and the most
@@ -21,7 +21,7 @@ import { cn } from "@polaris/ui";
 import type { CallState } from "./call-state";
 import { useQuietMic } from "./quiet-mic-notice";
 import { useNoAudioWarning } from "./no-audio-notice";
-import { useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useNetworkState } from "@enigmax/primitives/react/network";
@@ -65,7 +65,14 @@ export interface ShownNotice extends CallNotice {
     readonly icon: ComponentType<LucideProps>;
     /** The one thing that fixes it from here, drawn beside the words. */
     readonly action?: { readonly label: string; readonly run: () => void };
+    /** Closes it. Every notice the strip draws has one - see `useCallNotices`. */
     readonly dismiss?: () => void;
+}
+
+/** A notice as what was dismissed of it: the same notice saying something else
+ *  is news, and is shown again. */
+function dismissalOf(notice: ShownNotice): string {
+    return `${notice.id}\u0000${notice.full}`;
 }
 
 type ChatT = NamespaceTranslator<"chat">;
@@ -148,6 +155,10 @@ function diagnosisNotice(audio: CallAudioReport, t: ChatT, rejoin: () => void): 
  */
 export function useCallNotices(call: CallState): NoticeOrder<ShownNotice> {
     const t = useTranslations("chat");
+    /** What the reader closed, as `dismissalOf` words it. Kept only while that
+     *  exact notice stands: once it goes - the device opened, the call came
+     *  back - it is forgotten, so the next time it happens it is said again. */
+    const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
     const tc = useTranslations("components");
     const { online, slow } = useNetworkState();
     // Watching what is published rather than the device behind it: with a noise
@@ -232,10 +243,36 @@ export function useCallNotices(call: CallState): NoticeOrder<ShownNotice> {
             icon: Monitor
         });
     }
-    return arbitrateNotices(found);
+    const standing = found.map(dismissalOf);
+    const present = standing.join("\u0001");
+    useEffect(() => {
+        setDismissed((was) => {
+            const kept = new Set([...was].filter((key) => standing.includes(key)));
+            return kept.size === was.size ? was : kept;
+        });
+        // Keyed by what stands, not by the array rebuilt on every render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [present]);
+
+    // A notice with a closer of its own keeps it - a hint that remembers being
+    // closed for longer than this call. Every other one gets one here: a line
+    // somebody cannot close stays on top of their call until it fixes itself,
+    // and some never do.
+    const closable = found.map((notice) =>
+        notice.dismiss
+            ? notice
+            : {
+                  ...notice,
+                  dismiss: () => setDismissed((was) => new Set(was).add(dismissalOf(notice)))
+              }
+    );
+    const shown = arbitrateNotices(closable.filter((notice) => !dismissed.has(dismissalOf(notice))));
+    // The microphone button still carries what is wrong with the microphone:
+    // closing the line about it is not the microphone working again.
+    return { ...shown, mic: arbitrateNotices(closable).mic };
 }
 
-/** How a notice of each weight is coloured. Status tokens only - see
+/** How a notice of each weight is colored. Status tokens only - see
  *  `test/design/status-tokens`. */
 const TONE: Readonly<Record<CallNotice["severity"], string>> = {
     // i18n-ignore: class names
@@ -406,7 +443,7 @@ export function CallNoticeStrip({ order }: { order: NoticeOrder<ShownNotice> }) 
                     ))}
                     {consequences.length > 0 && (
                         <>
-                            <p className="shrink-0 px-1 text-[11px] text-muted-foreground">
+                            <p className="min-w-0 max-w-full shrink-0 truncate px-1 text-[11px] text-muted-foreground" title={t("callNotices.followsFrom")}>
                                 {t("callNotices.followsFrom")}
                             </p>
                             {consequences.map((notice) => (

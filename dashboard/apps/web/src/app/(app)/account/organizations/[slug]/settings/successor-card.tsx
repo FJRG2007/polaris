@@ -30,17 +30,22 @@ import type { StepUpProofInput } from "@polaris/core";
 import { AccountInput } from "@/components/account-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { StepUpFields } from "@/components/step-up-fields";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import { HeartHandshake, Loader2, Trash2, UserPlus } from "lucide-react";
 import { clearOrgSuccessorAction, setOrgSuccessorAction } from "./successor-actions";
 import {
     Button,
     Card,
     CardBody,
+    cn,
     Dialog,
     DialogContent,
     DialogFooter,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    settingType,
+    useResetOnOpen
 } from "@polaris/ui";
 
 export interface OrgSuccessorPerson {
@@ -79,7 +84,7 @@ export function OrgSuccessorCard({
                         <h2 className="flex items-center gap-2 text-sm font-medium">
                             <HeartHandshake className="size-4 shrink-0" /> {t("successor.title")}
                         </h2>
-                        <p className="text-muted-foreground text-xs">{t("successor.intro")}</p>
+                        <p className={settingType.hint}>{t("successor.intro")}</p>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                         <Button size="sm" variant="secondary" onClick={() => setMode("set")}>
@@ -107,24 +112,24 @@ export function OrgSuccessorCard({
                     <div className="border-border flex items-center gap-3 rounded-md border px-3 py-2">
                         <Avatar person={{ id: successor.userId, name: successor.name }} size={32} />
                         <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm" title={successor.name}>
+                            <p className={cn(settingType.body, "truncate")} title={successor.name}>
                                 {successor.name}
                             </p>
                             <p
-                                className="text-muted-foreground truncate text-xs"
+                                className={cn(settingType.hint, "truncate")}
                                 title={successor.contact}
                             >
                                 {successor.contact}
                             </p>
                         </div>
                         {successor.inherited ? (
-                            <span className="text-muted-foreground shrink-0 text-[0.6875rem]">
+                            <span className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")} title={t("successor.fromAccount")}>
                                 {t("successor.fromAccount")}
                             </span>
                         ) : null}
                     </div>
                 ) : (
-                    <p className="border-border text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center text-xs">
+                    <p className={cn(settingType.small, "border-border text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center")}>
                         {t("successor.nobody")}
                     </p>
                 )}
@@ -160,8 +165,14 @@ function OrgSuccessorDialog({
     const [proof, setProof] = useState<StepUpProofInput | null>(null);
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
 
     const open = mode !== null;
+    useResetOnOpen(open, () => {
+        setIdentifier("");
+        setProof(null);
+        setError("");
+    });
     const clearing = mode === "clear";
     const ready = proof !== null && (clearing || identifier.trim().length > 0);
 
@@ -175,10 +186,12 @@ function OrgSuccessorDialog({
     const submit = async () => {
         if (!proof) return;
         setBusy(true);
+        setProtecting(false);
         setError("");
+        const sent = await stepUpProofToSend(proof, () => setProtecting(true));
         const result = clearing
-            ? await clearOrgSuccessorAction({ orgId, proof })
-            : await setOrgSuccessorAction({ orgId, identifier: identifier.trim(), proof });
+            ? await clearOrgSuccessorAction({ orgId, proof: sent })
+            : await setOrgSuccessorAction({ orgId, identifier: identifier.trim(), proof: sent });
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -208,12 +221,12 @@ function OrgSuccessorDialog({
                     }}
                 >
                     {clearing ? (
-                        <p className="text-muted-foreground text-sm">
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
                             {t("successor.dialog.removeBody", { name: current?.name ?? "", org: orgName })}
                         </p>
                     ) : (
                         <>
-                            <label className="flex flex-col gap-1 text-sm">
+                            <label className={cn(settingType.body, "flex flex-col gap-1")}>
                                 {t("successor.dialog.who")}
                                 <AccountInput
                                     autoFocus
@@ -227,14 +240,14 @@ function OrgSuccessorDialog({
                             {/* Said before the button rather than behind a tick
                                 box: the press is the consent, and a box beside it
                                 is one more thing to tick without reading. */}
-                            <p className="text-muted-foreground text-xs">
+                            <p className={settingType.hint}>
                                 {t("successor.dialog.warning", { org: orgName })}
                             </p>
                         </>
                     )}
 
                     <StepUpFields open={open} purpose="organization-successor" onChange={setProof} />
-                    {error ? <p className="text-danger text-sm">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
 
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={close}>
@@ -242,7 +255,16 @@ function OrgSuccessorDialog({
                         </Button>
                         <Button type="submit" disabled={!ready || busy}>
                             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-                            {clearing ? t("form.remove") : t("successor.dialog.nameThem")}
+                            {busy ? (
+                                <SlowSubmitLabel
+                                    busyLabel={clearing ? t("form.remove") : t("successor.dialog.nameThem")}
+                                    protecting={protecting}
+                                />
+                            ) : clearing ? (
+                                t("form.remove")
+                            ) : (
+                                t("successor.dialog.nameThem")
+                            )}
                         </Button>
                     </DialogFooter>
                 </form>

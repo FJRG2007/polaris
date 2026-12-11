@@ -75,7 +75,7 @@ type Tab = "protected" | "plans" | "destinations" | "keys" | "activity";
 /** The tabs, in order; each one's name is `tabs.<id>` in the catalog. */
 const TABS: readonly Tab[] = ["protected", "plans", "destinations", "keys", "activity"];
 
-export function BackupsView() {
+export function BackupsView({ appKinds = [] }: { appKinds?: readonly { value: string; label: string }[] }) {
     const t = useTranslations("backups");
     const tc = useTranslations("components");
     const [tab, setTab] = useState<Tab>("protected");
@@ -134,6 +134,7 @@ export function BackupsView() {
                 <ProtectedTable
                     plans={(overview?.plans ?? []).filter((plan) => !plan.shared)}
                     destinations={overview?.destinations ?? []}
+                    appKinds={appKinds}
                     onChanged={loadOverview}
                 />
             ) : null}
@@ -171,7 +172,7 @@ function SummaryStrip({ overview, failed }: { overview: BackupOverview | null; f
     // is on its way, and it is not.
     const missing = failed ? "-" : null;
     return (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat
                 label={t("summary.protected")}
                 value={summary ? String(summary.protectedCount) : missing}
@@ -227,10 +228,13 @@ interface Page {
 function ProtectedTable({
     plans,
     destinations,
+    appKinds,
     onChanged
 }: {
     plans: PlanSummary[];
     destinations: DestinationSummary[];
+    /** The kinds the installed apps bring, already worded by each app. */
+    appKinds: readonly { value: string; label: string }[];
     onChanged: () => Promise<void>;
 }) {
     const t = useTranslations("backups");
@@ -339,12 +343,12 @@ function ProtectedTable({
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-48 flex-1">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder={t("table.search")}
-                        className="pl-8"
+                        className="ps-8"
                         aria-label={t("table.search")}
                     />
                 </div>
@@ -359,7 +363,8 @@ function ProtectedTable({
                         ...RESOURCE_KINDS.map((entry) => ({
                             value: entry,
                             label: kindLabel(t, entry)
-                        }))
+                        })),
+                        ...appKinds
                     ]}
                 />
                 <Button onClick={() => setProtecting(true)}>
@@ -373,7 +378,7 @@ function ProtectedTable({
             <Card>
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
-                        <thead className="border-b border-border text-left text-xs text-muted-foreground">
+                        <thead className="border-b border-border text-start text-xs text-muted-foreground">
                             <tr>
                                 <th className="px-3 py-2 font-medium">{t("table.columns.name")}</th>
                                 <th className="px-3 py-2 font-medium">{t("table.columns.type")}</th>
@@ -382,10 +387,10 @@ function ProtectedTable({
                                     {t("table.columns.lastCopy")}
                                 </th>
                                 <th className="px-3 py-2 font-medium">{t("table.columns.next")}</th>
-                                <th className="px-3 py-2 text-right font-medium">
+                                <th className="px-3 py-2 text-end font-medium">
                                     {t("summary.copies")}
                                 </th>
-                                <th className="px-3 py-2 text-right font-medium">
+                                <th className="px-3 py-2 text-end font-medium">
                                     {t("table.columns.size")}
                                 </th>
                                 <th className="px-3 py-2 font-medium">{t("tabs.destinations")}</th>
@@ -557,8 +562,8 @@ function ResourceLine({
                             <span className="text-xs">-</span>
                         )}
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{row.copyCount}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">
+                    <td className="px-3 py-2.5 text-end tabular-nums">{row.copyCount}</td>
+                    <td className="px-3 py-2.5 text-end tabular-nums text-muted-foreground">
                         {formatBytes(BigInt(row.sizeBytes))}
                     </td>
                     <td className="px-3 py-2.5 text-xs text-muted-foreground">

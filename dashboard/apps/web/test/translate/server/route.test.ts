@@ -18,8 +18,11 @@ const mocks = vi.hoisted(() => ({
     serverDetect: vi.fn(async () => "pt-br"),
     // Nothing set up to read pictures or recordings unless a test says so.
     serverMediaStatus: vi.fn(async () => ({ images: false, audio: false })),
-    serverReadImage: vi.fn(async () => ({
-        lines: [{ text: "SALIDA", box: [0.1, 0.2, 0.3, 0.05] }]
+    readDocument: vi.fn(async () => ({
+        lines: [{ text: "SALIDA", box: [0.1, 0.2, 0.3, 0.05], confidence: null }],
+        text: "SALIDA",
+        source: "polar",
+        warnings: []
     })),
     serverTranscribe: vi.fn(async () => ({ text: "hola" }))
 }));
@@ -31,12 +34,12 @@ vi.mock("@polaris/app-host", () => ({
         rateLimitService: { rateLimit: async () => mocks.rate },
         settingStore: { getSetting: async () => mocks.settings },
         i18nRequest: { getLocale: async () => "en-US" },
+        documents: { readDocument: mocks.readDocument },
         translateEngines: {
             serverEngineStatus: async () => mocks.status,
             serverTranslate: mocks.serverTranslate,
             serverDetect: mocks.serverDetect,
             serverMediaStatus: mocks.serverMediaStatus,
-            serverReadImage: mocks.serverReadImage,
             serverTranscribe: mocks.serverTranscribe
         }
     }
@@ -230,11 +233,10 @@ describe("POST /api/translate/image", () => {
         expect(await response.json()).toEqual({
             lines: [{ text: "SALIDA", box: [0.1, 0.2, 0.3, 0.05] }]
         });
-        expect(mocks.serverReadImage).toHaveBeenCalledWith(
-            "user-1",
-            expect.any(Uint8Array),
-            "image/png"
-        );
+        expect(mocks.readDocument).toHaveBeenCalledWith("user-1", {
+            bytes: expect.any(Uint8Array),
+            surface: "translate"
+        });
     });
 
     it("refuses what is not a picture, and a body past the cap", async () => {
@@ -244,7 +246,17 @@ describe("POST /api/translate/image", () => {
         const big = new Uint8Array(8 * 1024 * 1024 + 1);
         big.set(PNG);
         expect((await IMAGE(file("/api/translate/image", big))).status).toBe(413);
-        expect(mocks.serverReadImage).not.toHaveBeenCalled();
+        expect(mocks.readDocument).not.toHaveBeenCalled();
+    });
+
+    it("words the document reader's refusals as Translate does", async () => {
+        const refusal = (code: string) => Object.assign(new Error(code), { name: "DocumentReadRefusal", code });
+        mocks.readDocument.mockRejectedValueOnce(refusal("not-configured"));
+        expect((await IMAGE(file("/api/translate/image", PNG))).status).toBe(409);
+        mocks.readDocument.mockRejectedValueOnce(refusal("limit"));
+        expect((await IMAGE(file("/api/translate/image", PNG))).status).toBe(429);
+        mocks.readDocument.mockRejectedValueOnce(refusal("provider-error"));
+        expect((await IMAGE(file("/api/translate/image", PNG))).status).toBe(502);
     });
 
     it("refuses a caller without the permission before reading anything", async () => {

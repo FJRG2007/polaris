@@ -2,7 +2,7 @@
 
 /**
  * Announce: a title across the middle of every screen, a line under it, one
- * above the hotbar and a message in the chat - written with colours and styles,
+ * above the hotbar and a message in the chat - written with colors and styles,
  * previewed as the game will draw it, and kept as templates to send again.
  *
  * Before this the way to do it was typing `title @a title [{"text":...}]` into
@@ -41,7 +41,7 @@ import {
 } from "../../lib/minecraft/announcement";
 import { COMMAND_BYTES_MAX, commandBytes } from "../../lib/minecraft/command-size";
 import {
-    VARIABLES,
+    textVariables,
     previewText,
     visibleLength,
     type KnownValues
@@ -100,10 +100,7 @@ export function insertsFor(
     edition: MinecraftEdition,
     scope: "all" | "server" = "all"
 ) {
-    return VARIABLES.filter(
-        (spec) =>
-            (edition !== "bedrock" || spec.bedrock) && (scope === "all" || spec.kind === "server")
-    ).map((spec) => ({
+    return textVariables(edition, scope).map((spec) => ({
         label: spec.label,
         text: `{${spec.name}}`,
         title:
@@ -404,7 +401,7 @@ export function MinecraftAnnounce({
     const java = edition !== "bedrock";
 
     return (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-4">
                 <Card>
                     <CardBody className="flex flex-col gap-4">
@@ -496,7 +493,7 @@ export function MinecraftAnnounce({
                                                         name: template.name
                                                     })}
                                                     disabled={!templatesHeard}
-                                                    className="border-l border-border px-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                                                    className="border-s border-border px-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
                                                 >
                                                     <MoreHorizontal className="size-3.5" />
                                                 </button>
@@ -667,7 +664,7 @@ export function MinecraftAnnounce({
 
                         <div className="flex flex-col gap-1 text-sm">
                             <span className="font-medium">{t("announce.staysOnScreen")}</span>
-                            <div className="grid gap-2 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 <Select
                                     value={draft.hold}
                                     onValueChange={(value) =>
@@ -1088,7 +1085,7 @@ function AnnouncementPreview({
                     </div>
 
                     {chat.some((spans) => spans.length > 0) && (
-                        <div className="absolute bottom-[14%] left-1 flex max-w-[60%] flex-col text-[10px] leading-snug">
+                        <div className="absolute bottom-[14%] start-1 flex max-w-[60%] flex-col text-[10px] leading-snug">
                             {chat.map((spans, index) => (
                                 <p key={index} className="whitespace-pre-wrap bg-black/40 px-1">
                                     {index === 0 && tagged && (

@@ -26,6 +26,10 @@ const state = vi.hoisted(() => ({
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_AUTH_SECRET: SECRET }) }));
 vi.mock("@/lib/session", () => ({ resolveSession: async () => state.session }));
 vi.mock("@/lib/session-guard", () => ({ guardSession: async () => ({ ok: true }) }));
+vi.mock("@/lib/deploy/wireguard/share-service", () => ({
+    routedShareTarget: async () => null,
+    mayOpenShare: async () => false
+}));
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => "203.0.113.9" }));
 vi.mock("@/lib/edge-signing-key", () => ({
     edgeSigningKey: async () => {
@@ -99,7 +103,20 @@ describe("signing in to a private address", () => {
         expect(response.headers.get("content-type")).toContain("text/html");
         expect(response.headers.get("location")).toBeNull();
         expect(response.headers.get("set-cookie")).toBeNull();
-        expect(await response.text()).toContain("does not have access");
+        const page = await response.text();
+        expect(page).toContain("does not have access");
+        // The other accounts on this browser are one link away, on this same host.
+        const href = `/oauth/switch?redirect=${encodeURIComponent("https://shop.example.com/")}`;
+        expect(page).toContain(`<a class="action primary" href="${href}">Switch account</a>`);
+        // A link and nothing else: the page still runs no script.
+        expect(page).not.toContain("<script");
+    });
+
+    it("adds nothing to the answer an admitted account gets", async () => {
+        const response = await call("https://shop.example.com/");
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")?.startsWith("https://shop.example.com/edge/callback?")).toBe(true);
+        expect(await response.text()).toBe("");
     });
 
     it("hands an allowed member a short-lived token bound to that one host, and sets no cookie", async () => {

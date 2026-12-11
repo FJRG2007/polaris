@@ -29,12 +29,17 @@
  */
 
 import { z } from "zod";
+import { isMyInstantsSlug } from "./myinstants";
 
 /** Discord's own limits for one sound. */
 export const SOUND_MAX_BYTES = 512 * 1024;
 export const SOUND_MAX_MS = 5_200;
 export const SOUND_NAME_MIN = 2;
 export const SOUND_NAME_MAX = 32;
+
+/** The largest file a clip is cut from at all - a long WAV is big before
+ *  anything is cut - whether it was chosen here or fetched for somebody. */
+export const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
 
 /** How many sounds one space holds: Discord's ceiling at boost level three. */
 export const SOUNDBOARD_SLOTS = 48;
@@ -49,6 +54,13 @@ export const SOUNDBOARD_SLOTS = 48;
  */
 export const SOUND_COOLDOWN_MS = 3_000;
 
+/**
+ * The longest a MyInstants sound plays in a call. Played as it is, not cut to
+ * a clip first, so a long one is stopped here: a few seconds of a meme, not a
+ * whole song nobody in the call asked for.
+ */
+export const MYINSTANTS_PLAY_MAX_MS = 15_000;
+
 /** The topic a play travels under on the call's data channel. */
 export const SOUNDBOARD_TOPIC = "polaris.soundboard";
 
@@ -61,7 +73,7 @@ export const SOUNDBOARD_TOPIC = "polaris.soundboard";
  * upload becomes. Where each one came from is in `sources.json` there. The name
  * each one is shown under lives in the catalogs, under `soundboard.defaults`.
  *
- * The ids are what plays and favourites store (`default:<id>`), so they never
+ * The ids are what plays and favorites store (`default:<id>`), so they never
  * change, whatever recording is behind them.
  */
 export const DEFAULT_SOUNDS = [
@@ -91,7 +103,7 @@ export function defaultSoundUrl(id: DefaultSoundId): string {
  *  for an uploaded one's id. */
 const DEFAULT_PREFIX = "default:";
 
-/** One sound, as a play and a favourite name it: a default by its id, or a
+/** One sound, as a play and a favorite name it: a default by its id, or a
  *  space's sound by its row id. */
 export type SoundRef = `default:${DefaultSoundId}` | string;
 
@@ -99,10 +111,26 @@ export function defaultRef(id: DefaultSoundId): SoundRef {
     return `${DEFAULT_PREFIX}${id}`;
 }
 
+/** The prefix a MyInstants sound played straight from a search carries: never
+ *  saved anywhere, fetched by this server and played as it is. */
+const MYINSTANTS_PREFIX = "myinstants:";
+
+export function myInstantsRef(slug: string): SoundRef {
+    return `${MYINSTANTS_PREFIX}${slug.toLowerCase()}`;
+}
+
 /** What a reference points at, or null for one that points at nothing. */
 export function parseSoundRef(
     ref: string
-): { kind: "default"; id: DefaultSoundId } | { kind: "space"; id: string } | null {
+):
+    | { kind: "default"; id: DefaultSoundId }
+    | { kind: "space"; id: string }
+    | { kind: "myinstants"; slug: string }
+    | null {
+    if (ref.startsWith(MYINSTANTS_PREFIX)) {
+        const slug = ref.slice(MYINSTANTS_PREFIX.length).toLowerCase();
+        return isMyInstantsSlug(slug) ? { kind: "myinstants", slug } : null;
+    }
     if (ref.startsWith(DEFAULT_PREFIX)) {
         const id = ref.slice(DEFAULT_PREFIX.length);
         return (DEFAULT_SOUND_IDS as readonly string[]).includes(id)
@@ -116,7 +144,7 @@ export function parseSoundRef(
 
 export const soundRefSchema = z
     .string()
-    .max(64)
+    .max(160)
     .refine((ref) => parseSoundRef(ref) !== null);
 
 // ---------------------------------------------------------------------------
@@ -394,10 +422,11 @@ export function soundRefusal(facts: SoundboardFacts, origin: SoundOrigin): Sound
 // A play, on the wire
 // ---------------------------------------------------------------------------
 
-/** Where a space's sound is read from by everybody in the call. Signed for the
- *  call it was played in, so somebody who is not in the sound's space can
+/** Where a space's sound, or a MyInstants one played from a search, is read
+ *  from by everybody in the call. Signed for the call it was played in, so somebody who is not in the sound's space can
  *  still hear it - see `soundboard-ticket`. */
-const SOUND_URL = /^\/api\/chat\/sounds\/[0-9a-f-]{36}\?m=[0-9a-f-]{36}&t=[A-Za-z0-9_.-]{10,200}$/;
+const SOUND_URL =
+    /^\/api\/chat\/(?:sounds\/[0-9a-f-]{36}|myinstants\/clip\/[a-z0-9][a-z0-9_-]{0,119})\?m=[0-9a-f-]{36}&t=[A-Za-z0-9_.-]{10,200}$/;
 
 /**
  * What the call server hands every browser in the room when somebody plays a
@@ -439,13 +468,27 @@ export const soundStoppedSchema = z.object({
 
 export type SoundStopped = z.infer<typeof soundStoppedSchema>;
 
-/** How loud one play is for one listener: the sound's own volume times theirs,
- *  and nothing at all from somebody they muted. */
+/** What one listener chose about other people's sounds. `enabled` and
+ *  `people` are optional so a caller written before them still reads the
+ *  same: on, and everybody at full. */
+export interface SoundListener {
+    readonly volume: number;
+    readonly muted: ReadonlySet<string>;
+    /** Whether this listener plays soundboard sounds at all. */
+    readonly enabled?: boolean;
+    /** One person's sounds, 0 to 1, by account, on top of `volume`. */
+    readonly people?: Readonly<Record<string, number>>;
+}
+
+/** How loud one play is for one listener: the sound's own volume times theirs
+ *  and times what they set for its player, and nothing at all from somebody
+ *  they muted or while their soundboard is off. */
 export function playbackVolume(
     played: Pick<SoundPlayed, "volume" | "userId">,
-    listener: { readonly volume: number; readonly muted: ReadonlySet<string> }
+    listener: SoundListener
 ): number {
-    if (listener.muted.has(played.userId)) return 0;
-    const value = played.volume * listener.volume;
+    if (listener.enabled === false || listener.muted.has(played.userId)) return 0;
+    const person = listener.people?.[played.userId] ?? 1;
+    const value = played.volume * listener.volume * person;
     return Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0));
 }

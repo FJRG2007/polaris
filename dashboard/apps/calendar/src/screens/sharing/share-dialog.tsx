@@ -9,6 +9,7 @@
  * code). Every change is drawn at once and taken back if the server refuses.
  */
 
+import "../../lib/share-subjects";
 import { useCalendarT } from "../i18n";
 import { StatusNote } from "../public/kit";
 import type { ShareView } from "../../lib/wire";
@@ -39,7 +40,7 @@ const { ShareDialog } = hostUi.accessShareDialog;
 
 const LEVELS: readonly ShareLevel[] = ["freebusy", "read", "write", "manage"];
 
-type Target =
+export type Target =
     | { kind: "user"; id: string; name: string; detail: string }
     | { kind: "team"; id: string; name: string; detail: string };
 
@@ -221,7 +222,7 @@ function SharePanel({
                         aria-label={t("shareDialog.levelLabel")}
                         className="sm:w-52"
                     />
-                    <Button type="submit" disabled={!target || busy} className="sm:ml-auto">
+                    <Button type="submit" disabled={!target || busy} className="sm:ms-auto">
                         {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
                         {t("shareDialog.add")}
                     </Button>
@@ -318,13 +319,18 @@ function SharePanel({
     );
 }
 
-/** A field that finds people and teams, with the matches as a listbox under it. */
-function TargetSearch({
+/** A field that finds people and teams, with the matches as a listbox under it.
+ *  `peopleOnly` leaves the teams out, for something only a person can receive. */
+export function TargetSearch({
     value,
-    onChange
+    onChange,
+    peopleOnly = false,
+    label
 }: {
     value: Target | null;
     onChange: (target: Target | null) => void;
+    peopleOnly?: boolean;
+    label?: string;
 }) {
     const t = useCalendarT();
     const listId = useId();
@@ -360,7 +366,7 @@ function TargetSearch({
                             name: person.name,
                             detail: person.username ? `@${person.username}` : ""
                         })),
-                        ...answer.teams.map((team): Target => ({
+                        ...(peopleOnly ? [] : answer.teams).map((team): Target => ({
                             kind: "team",
                             id: team.id,
                             name: team.name,
@@ -371,7 +377,7 @@ function TargetSearch({
                 });
         }, 250);
         return () => clearTimeout(timer);
-    }, [query, open, value, t]);
+    }, [query, open, value, t, peopleOnly]);
 
     function pick(target: Target): void {
         onChange(target);
@@ -385,7 +391,7 @@ function TargetSearch({
                 htmlFor={`${listId}-input`}
                 className="text-xs font-medium text-muted-foreground"
             >
-                {t("shareDialog.searchLabel")}
+                {label ?? t("shareDialog.searchLabel")}
             </label>
             <Input
                 id={`${listId}-input`}
@@ -422,7 +428,7 @@ function TargetSearch({
                 <ul
                     id={listId}
                     role="listbox"
-                    aria-label={t("shareDialog.searchLabel")}
+                    aria-label={label ?? t("shareDialog.searchLabel")}
                     className="max-h-56 overflow-y-auto rounded-md border border-border bg-card py-1"
                 >
                     {searching && results.length === 0 ? (

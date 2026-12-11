@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 import { useVaultSession } from "./vault-session";
 import { useVaultCollections } from "./use-vault-collections";
 import { PasswordGenerator, generate } from "@/components/password-generator";
-import { QrScanDialog } from "./qr-scan";
+import { QrScanPanel, useQrScanTitle } from "./qr-scan";
 import { RecoveryCodes } from "./recovery-codes";
 import { PasswordState } from "@/components/password-state";
 import {
@@ -51,6 +51,9 @@ import {
 } from "./vault-model";
 import { IDENTITY_GROUPS, identityHintKey, identityLabelKey } from "./identity-fields";
 import { CountryField, RegionField } from "./identity-place-fields";
+import { IdentityPersonFields } from "./identity-person-fields";
+import { IdentityStreetFields } from "./identity-street-fields";
+import { contactProblem, IdentityContactList } from "./identity-contact-list";
 import { countryCodeOf } from "./identity-places";
 import { cipherTypeLabel, uriMatchLabel } from "./vault-labels";
 import { accountIdentityAction } from "./vault-actions";
@@ -66,6 +69,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    newOption,
     Select,
     Textarea,
     cn,
@@ -116,7 +120,27 @@ function openedAs(item: VaultItem) {
         bank: core.fieldValue(item.fields, core.BANK_FIELD),
         codes: core.fieldValue(item.fields, core.RECOVERY_CODES_FIELD),
         email: core.fieldValue(item.fields, core.EMAIL_FIELD),
-        apiKey: core.readApiKey(item.fields)
+        apiKey: core.readApiKey(item.fields),
+        // An identity's personal details, kept in custom fields - see `PERSON_FIELDS`.
+        person: core.readPerson(item.fields),
+        // The street in its parts: stored ones while they still make up the
+        // street line, else that line read again - see `streetParts`.
+        address: core.streetParts(
+            core.readAddress(item.fields),
+            item.identity.address1 ?? "",
+            item.identity.country ?? ""
+        ),
+        // The emails and phones beyond the main ones - see `contactField`.
+        contacts: core.readContacts(item.fields)
+    };
+}
+
+/** The extra emails and phones as they are compared and stored: empty rows,
+ *  which are only unfinished, left out. */
+function filledContacts(contacts: core.ExtraContacts): core.ExtraContacts {
+    return {
+        emails: contacts.emails.filter((one) => one.trim() !== ""),
+        phones: contacts.phones.filter((one) => one.trim() !== "")
     };
 }
 
@@ -139,6 +163,7 @@ export function ItemDialog({
 }) {
     const t = useTranslations("vault");
     const tc = useTranslations("common");
+    const scanTitle = useQrScanTitle();
     const locale = useLocale();
     const problem = (said: string | null): string | null => {
         if (!said) return null;
@@ -172,6 +197,12 @@ export function ItemDialog({
     const [email, setEmail] = useState("");
     /** An API key's parts, kept in custom fields - see `API_KEY_FIELDS`. */
     const [apiKey, setApiKey] = useState<core.ApiKeyParts>({ key: "", secret: "", endpoint: "" });
+    /** An identity's personal details, kept in custom fields - see `PERSON_FIELDS`. */
+    const [person, setPerson] = useState<core.PersonValues>(() => core.readPerson([]));
+    /** An identity's street in its parts, kept in custom fields - see `ADDRESS_FIELDS`. */
+    const [address, setAddress] = useState<core.AddressParts>(() => core.readAddress([]));
+    /** An identity's emails and phones beyond the main ones. */
+    const [contacts, setContacts] = useState<core.ExtraContacts>({ emails: [], phones: [] });
     const [newFolder, setNewFolder] = useState<string | null>(null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -205,14 +236,19 @@ export function ItemDialog({
         setCodes(opened.codes);
         setEmail(opened.email);
         setApiKey(opened.apiKey);
+        setPerson(opened.person);
+        setAddress(opened.address);
+        setContacts(opened.contacts);
     }, [item]);
     // An item that exists, edited back to what it holds, has nothing to save.
     // Compared exactly: a space in a password is part of the password.
     const unchanged =
         item !== null &&
         Boolean(item.id) &&
-        !isDirty(openedAs(item), { draft, expiry, bank, codes, email, apiKey }, (value) =>
-            JSON.stringify(value)
+        !isDirty(
+            { ...openedAs(item), contacts: filledContacts(openedAs(item).contacts) },
+            { draft, expiry, bank, codes, email, apiKey, person, address, contacts: filledContacts(contacts) },
+            (value) => JSON.stringify(value)
         );
 
     /**
@@ -266,7 +302,7 @@ export function ItemDialog({
     // an id belonging to the vault chosen before it.
     useEffect(() => {
         setCollectionId(collections[0]?.id ?? "");
-    }, [collections]);
+    }, [collections, item]);
 
     /** Make the folder that was just typed and file this item in it. */
     async function createFolder(): Promise<void> {
@@ -330,8 +366,35 @@ export function ItemDialog({
         typedEmail !== "" &&
         !core.looksLikeEmail(typedEmail);
 
+    /** An identity's email or phone row that is not one; empty rows are only unfinished. */
+    const contactInvalid =
+        draft.type === core.CIPHER_IDENTITY &&
+        ([draft.identity.email ?? "", ...contacts.emails].some((one) => contactProblem("email", one) !== null) ||
+            [draft.identity.phone ?? "", ...contacts.phones].some((one) => contactProblem("phone", one) !== null));
+
+    /** The street parts changed from what the identity opened with: only then
+     *  is the street line rewritten, so an identity opened and saved again
+     *  keeps the line it was stored with. */
+    const addressEdited =
+        item !== null &&
+        draft.type === core.CIPHER_IDENTITY &&
+        JSON.stringify(core.normalizeAddress(address)) !== JSON.stringify(core.normalizeAddress(openedAs(item).address));
+
+    /** The identity as it is stored: the street line composed from its parts
+     *  where they changed, the main email and phone normalized. */
+    function identityToSave(from: VaultItem): VaultItem["identity"] {
+        if (from.type !== core.CIPHER_IDENTITY) return from.identity;
+        const parts = core.normalizeAddress(address);
+        return {
+            ...from.identity,
+            email: core.normalizeContactEmail(from.identity.email ?? ""),
+            phone: core.normalizeContactPhone(from.identity.phone ?? ""),
+            ...(addressEdited ? { address1: core.composeStreet(parts, countryCodeOf(from.identity.country ?? "", [locale]) ?? from.identity.country ?? "") } : {})
+        };
+    }
+
     async function onSubmit(): Promise<void> {
-        if (emailInvalid) return;
+        if (emailInvalid || contactInvalid) return;
         const intoVault = !draft.id && draft.organizationId !== null;
         if (intoVault && !collectionId) {
             setError(t("item.pickCollection"));
@@ -351,7 +414,7 @@ export function ItemDialog({
                       type: core.CIPHER_SECURE_NOTE,
                       fields: core.writeApiKey(draft.fields, apiKey)
                   }
-                : { ...draft, fields: foldFields(draft) };
+                : { ...draft, identity: identityToSave(draft), fields: foldFields(draft) };
         const failure = await onSave(saving, intoVault ? [collectionId] : []);
         setPending(false);
         if (failure) {
@@ -365,6 +428,15 @@ export function ItemDialog({
     function foldFields(from: VaultItem): VaultItem["fields"] {
         if (from.type === core.CIPHER_CARD) {
             return core.withChangedField(from.fields, core.BANK_FIELD, bank, core.FIELD_TEXT);
+        }
+        if (from.type === core.CIPHER_IDENTITY) {
+            const extras = filledContacts(contacts);
+            const withPerson = core.writePerson(from.fields, core.normalizePerson(person));
+            const withContacts = core.writeContacts(withPerson, {
+                emails: extras.emails.map(core.normalizeContactEmail),
+                phones: extras.phones.map(core.normalizeContactPhone)
+            });
+            return addressEdited ? core.writeAddress(withContacts, core.normalizeAddress(address)) : withContacts;
         }
         if (from.type !== core.CIPHER_LOGIN) return from.fields;
         // Hidden, because a recovery code is a password and belongs behind the
@@ -388,14 +460,38 @@ export function ItemDialog({
     const managed = managedFieldNames(draft);
 
     return (
-        <Dialog open={item !== null} onOpenChange={(open) => !open && onClose()}>
+        <Dialog open={item !== null} onOpenChange={(open) => !open && (scanning ? setScanning(false) : onClose())}>
             <DialogContent>
+                {/* The scanner takes this dialog's place while it runs: one modal at a time. */}
+                {scanning ? (
+                    <div className="flex flex-col gap-4">
+                        <DialogHeader>
+                            <DialogTitle>{scanTitle}</DialogTitle>
+                        </DialogHeader>
+                        <QrScanPanel
+                            onFound={(value) => {
+                                // Whatever the square said, as it said it. An otpauth link
+                                // carries the issuer, the digits and the period as well as
+                                // the secret, and throwing those away to keep the secret
+                                // alone would break a site that uses eight digits.
+                                patch({ login: { ...draft.login, totp: value.trim() } });
+                            }}
+                            onDone={() => setScanning(false)}
+                        />
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setScanning(false)}>
+                                {tc("actions.cancel")}
+                            </Button>
+                        </DialogFooter>
+                    </div>
+                ) : (
+                <>
                 <DialogHeader>
                     <DialogTitle>{draft.id ? t("item.editTitle") : t("item.newTitle")}</DialogTitle>
                     <DialogDescription>{t("item.description")}</DialogDescription>
                 </DialogHeader>
 
-                <div className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
+                <div className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto overscroll-contain pe-1">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label className="flex min-w-0 flex-col gap-1 text-sm">
                             {t("item.kind")}
@@ -428,7 +524,7 @@ export function ItemDialog({
                                         value: folder.id,
                                         label: folder.name || t("labels.untitled")
                                     })),
-                                    { value: NEW_FOLDER, label: t("item.newFolder") }
+                                    newOption(NEW_FOLDER, t("item.newFolder"))
                                 ]}
                                 aria-label={t("item.folder")}
                             />
@@ -859,12 +955,12 @@ export function ItemDialog({
                                                 }
                                             })
                                         }
-                                        className="pr-12 font-mono"
+                                        className="pe-12 font-mono"
                                         autoComplete="off"
                                         placeholder="4111 1111 1111 1111"
                                     />
                                     {cardMark ? (
-                                        <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center">
+                                        <span className="pointer-events-none absolute inset-y-0 end-2 flex items-center">
                                             {cardMark}
                                         </span>
                                     ) : null}
@@ -974,7 +1070,7 @@ export function ItemDialog({
                                         {t("identity.fromAccount")}
                                     </Button>
                                     {fromAccount === "failed" ? (
-                                        <p role="alert" className="text-xs text-destructive">
+                                        <p role="alert" className="text-xs text-danger">
                                             {t("identity.fromAccountFailed")}
                                         </p>
                                     ) : null}
@@ -986,7 +1082,62 @@ export function ItemDialog({
                                         {t(`identity.groups.${group.id}`)}
                                     </legend>
                                     <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-                                        {group.fields.map(({ field, span }) => (
+                                        {group.fields.map(({ field, span }) =>
+                                            field === "email" || field === "phone" ? (
+                                                <div
+                                                    key={field}
+                                                    className="flex min-w-0 flex-col gap-1 text-sm min-[400px]:col-span-2"
+                                                >
+                                                    {t(identityLabelKey(field))}
+                                                    <IdentityContactList
+                                                        kind={field}
+                                                        label={t(identityLabelKey(field))}
+                                                        values={[
+                                                            draft.identity[field] ?? "",
+                                                            ...(field === "email" ? contacts.emails : contacts.phones)
+                                                        ]}
+                                                        onChange={(rows) => {
+                                                            patch({
+                                                                identity: { ...draft.identity, [field]: rows[0] ?? "" }
+                                                            });
+                                                            setContacts({
+                                                                ...contacts,
+                                                                [field === "email" ? "emails" : "phones"]: rows.slice(1)
+                                                            });
+                                                        }}
+                                                    />
+                                                    {field === "email" && accountEmails.length > 1 ? (
+                                                        <Select
+                                                            value={
+                                                                accountEmails.includes(draft.identity.email ?? "")
+                                                                    ? (draft.identity.email ?? "")
+                                                                    : ""
+                                                            }
+                                                            onValueChange={(picked) =>
+                                                                patch({ identity: { ...draft.identity, email: picked } })
+                                                            }
+                                                            options={accountEmails.map((one) => ({
+                                                                value: one,
+                                                                label: one
+                                                            }))}
+                                                            placeholder={t("identity.pickEmail")}
+                                                            aria-label={t("identity.pickEmail")}
+                                                        />
+                                                    ) : null}
+                                                </div>
+                                            ) : field === "address1" ? (
+                                                <div key={field} className="min-w-0 min-[400px]:col-span-2">
+                                                    <IdentityStreetFields
+                                                        value={address}
+                                                        country={
+                                                            countryCodeOf(draft.identity.country ?? "", [locale]) ??
+                                                            draft.identity.country ??
+                                                            ""
+                                                        }
+                                                        onChange={setAddress}
+                                                    />
+                                                </div>
+                                            ) : (
                                             <label
                                                 key={field}
                                                 className={cn(
@@ -1049,36 +1200,13 @@ export function ItemDialog({
                                                         autoComplete="off"
                                                     />
                                                 )}
-                                                {field === "email" && accountEmails.length > 1 ? (
-                                                    <Select
-                                                        value={
-                                                            accountEmails.includes(
-                                                                draft.identity.email ?? ""
-                                                            )
-                                                                ? (draft.identity.email ?? "")
-                                                                : ""
-                                                        }
-                                                        onValueChange={(email) =>
-                                                            patch({
-                                                                identity: {
-                                                                    ...draft.identity,
-                                                                    email
-                                                                }
-                                                            })
-                                                        }
-                                                        options={accountEmails.map((email) => ({
-                                                            value: email,
-                                                            label: email
-                                                        }))}
-                                                        placeholder={t("identity.pickEmail")}
-                                                        aria-label={t("identity.pickEmail")}
-                                                    />
-                                                ) : null}
                                             </label>
-                                        ))}
+                                            )
+                                        )}
                                     </div>
                                 </fieldset>
                             ))}
+                            <IdentityPersonFields value={person} onChange={setPerson} />
                         </div>
                     ) : null}
 
@@ -1331,27 +1459,15 @@ export function ItemDialog({
                     <Button
                         type="button"
                         onClick={onSubmit}
-                        disabled={pending || emailInvalid || unchanged}
+                        disabled={pending || emailInvalid || contactInvalid || unchanged}
                     >
                         {pending ? <Loader2 className="size-4 animate-spin" /> : null}
                         {tc("actions.save")}
                     </Button>
                 </DialogFooter>
+                </>
+                )}
             </DialogContent>
-
-            {/* On top of this one rather than inside it: a camera preview in a
-                form that already scrolls is a camera nobody can aim. */}
-            <QrScanDialog
-                open={scanning}
-                onOpenChange={setScanning}
-                onFound={(value) => {
-                    // Whatever the square said, as it said it. An otpauth link
-                    // carries the issuer, the digits and the period as well as
-                    // the secret, and throwing those away to keep the secret
-                    // alone would break a site that uses eight digits.
-                    patch({ login: { ...draft.login, totp: value.trim() } });
-                }}
-            />
         </Dialog>
     );
 }

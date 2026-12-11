@@ -6,7 +6,14 @@
  */
 
 export { cn } from "./lib/cn";
+export { listenForRowMenus, rowMenuTrigger } from "./lib/row-context-menu";
+// Menus, selects and tabs read the reading direction from this, not from
+// `<html dir>`: the dashboard wraps every page in it (see I18nProvider).
+export { DirectionProvider, useDirection } from "@radix-ui/react-direction";
+export { PUBLIC_DOCS, publicDocHref } from "./lib/public-docs";
 export { OverlayPortal, useOverlayRoot } from "./lib/overlay-root";
+export { listenForTitles } from "./lib/title-tooltips";
+export { TitleTooltips } from "./components/title-tooltips";
 export { applePlatform, formatShortcut } from "./lib/shortcut";
 export { KeyNamesProvider, useKeyNames } from "./lib/key-names";
 export { keepFocusOnClose } from "./lib/menu-focus";
@@ -39,6 +46,7 @@ export { isDirty, sameValue } from "./lib/dirty";
 export { Button, buttonVariants, type ButtonProps } from "./components/button";
 export { Input, type InputProps } from "./components/input";
 export { SizeField, type SizeFieldProps } from "./components/size-field";
+export { ListField, type ListFieldProps } from "./components/list-field";
 export { Textarea, type TextareaProps } from "./components/textarea";
 export { Badge, TagList, statusChipClass, type BadgeProps } from "./components/badge";
 export { CopyButton, CopyIcon, useCopied } from "./components/copy-button";
@@ -61,7 +69,10 @@ export {
 } from "./components/dns-record-table";
 export { Card, CardHeader, CardTitle, CardBody } from "./components/card";
 export { Skeleton } from "./components/skeleton";
+export { ProgressBar, type ProgressBarProps, type ProgressTone } from "./components/progress-bar";
 export { EmptyState } from "./components/empty-state";
+export { SettingRow, settingType } from "./components/setting-row";
+export { FloatingSaveBar } from "./components/floating-save-bar";
 export {
     arrangeFindings,
     SEVERITY_ORDER,
@@ -79,6 +90,20 @@ export {
     type ResponsiveLayout
 } from "./components/bone-skeleton";
 export { Checkbox, type CheckboxProps } from "./components/checkbox";
+export {
+    CODE_LENGTH,
+    CodeInput,
+    codeDigits,
+    exampleCode,
+    isWholeCode,
+    justCompleted,
+    pasteInto,
+    settleSelection,
+    slotAt,
+    submitOwnForm,
+    type CodeInputProps,
+    type CodeSelection
+} from "./components/code-input";
 export {
     DateInput,
     type DateInputChange,
@@ -134,12 +159,30 @@ export {
     type SearchableSelectProps
 } from "./components/searchable-select";
 export {
+    LanguageSelect,
+    languageName,
+    languageListName,
+    languageOptions,
+    type LanguageChoice,
+    type LanguageSelectProps
+} from "./components/language-select";
+export { LanguageFlag, languageFlagCode } from "./components/language-flag";
+export { CountryFlag, flagKey } from "./components/country-flag";
+export {
+    findPhoneCountries,
+    PhoneInput,
+    phoneCountryOptions,
+    PhoneRegionProvider,
+    type PhoneInputProps
+} from "./components/phone-input";
+export {
     AsyncSelect,
     AsyncMultiSelect,
     type AsyncFixedOption,
     type AsyncSelectProps,
     type AsyncMultiSelectProps
 } from "./components/async-select";
+export { newOption, NewOptionIcon, type NewOption } from "./components/new-option";
 export {
     useAsyncOptions,
     dropAsyncOptions,
@@ -147,6 +190,32 @@ export {
     type AsyncPage
 } from "./lib/use-async-options";
 export { SegmentedControl, type SegmentedOption } from "./components/segmented-control";
+export {
+    SearchField,
+    SortHeader,
+    nextSort,
+    type SortDirection as TableSortDirection
+} from "./components/table-toolbar";
+export {
+    CatalogList,
+    CatalogPicked,
+    ChoiceCard,
+    foldSearch,
+    type CatalogEntry
+} from "./components/catalog-list";
+export { ControlSlider, type ControlSliderProps } from "./components/control-slider";
+export { Slider, useSliderFormat, type SliderProps } from "./components/slider";
+export { formatSliderValue, sliderFormat } from "./lib/slider-format";
+export { KEY_SETTLE_MS, useReleasedValue } from "./lib/use-released-value";
+export {
+    bigStep,
+    fractionOf,
+    keyedValue,
+    snapValue,
+    stepPlaces,
+    valueAt,
+    type ValueRange
+} from "./lib/control-values";
 export {
     MultiSeriesChart,
     RadialGauge,
@@ -156,10 +225,17 @@ export {
     type GaugeTone,
     type TimePoint
 } from "./components/charts";
-export { summarizeSeries, type SeriesStats, type SeriesSummary } from "./lib/series-summary";
+export {
+    summarizeSeries,
+    type SeriesStatLabel,
+    type SeriesStats,
+    type SeriesSummary
+} from "./lib/series-summary";
 export * from "./components/dropdown-menu";
 export * from "./components/context-menu";
+export * from "./components/confirm-name";
 export * from "./components/dialog";
+export * from "./components/bottom-tabs";
 export * from "./shell/capabilities";
 export {
     AppSwitcher,
@@ -175,15 +251,26 @@ export {
     hasAppLogo,
     type AppLogoPalette
 } from "./shell/app-logo";
+export { ProductMark, type PolarisProduct } from "./shell/product-mark";
 export {
     AppShell,
     PolarisMark,
+    PolarisStar,
     PageHeader,
     PAGE_FILL,
     PAGE_BLEED,
     PAGE_NOTICES,
+    PHONE_TABS_HIDE,
     shellScroller
 } from "./shell/app-shell";
+export {
+    clearOfWindowControls,
+    clearWindowControls,
+    windowControlsBand,
+    windowControlsHeight
+} from "./shell/window-controls";
+export type { CollisionPadding } from "./shell/window-controls";
+export { SWIPE_BACK_EDGE } from "./shell/swipe-back";
 export {
     fitBoard,
     useBoardGestures,
@@ -196,3 +283,11 @@ export {
 } from "./lib/board-gestures";
 export { StatusIcon } from "./components/status-icon";
 export * from "./shortcuts/shortcuts";
+export {
+    refusalOf,
+    useOptimisticToggle,
+    useOptimisticValue,
+    type OptimisticOptions,
+    type OptimisticToggleOptions
+} from "./lib/use-optimistic-toggle";
+export { DIALOG_WIPE_MS, useResetOnOpen } from "./lib/use-reset-on-open";

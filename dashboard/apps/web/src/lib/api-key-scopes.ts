@@ -9,7 +9,8 @@
  * @polaris/auth.
  */
 
-import type { Permission } from "@polaris/core";
+import { permissionMeta, type Permission } from "@polaris/core";
+import type { ScopeLevels } from "@/lib/scope-levels";
 
 export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "drive.read": "Read files",
@@ -32,6 +33,7 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "translate.use": "Translate text",
     "automations.use": "Read and change automations",
     "automations.secrets": "Store automation secrets",
+    "alerts.topics": "Manage alert addresses",
     "status.manage": "Run status pages and their checks",
     "mailserver.manage": "Run mail servers",
     "chat.use": "Use chat",
@@ -44,6 +46,8 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "arcade.calls": "Play games in calls",
     "polar.use": "Talk to Polar",
     "polar.spend": "Spend this deployment's keys on Polar",
+    "polar.servers": "Use models on this deployment's servers",
+    "terminal.control": "Control your terminals",
     "deploy.read": "Read deployments",
     "deploy.manage": "Manage deployments",
     "games.read": "Read game servers",
@@ -52,6 +56,7 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "games.manage": "Manage game servers",
     "agents.read": "Read agent runs",
     "agents.manage": "Manage agent repositories",
+    "agents.environments": "Keep shared Code environments",
     "home.read": "Watch cameras",
     "home.control": "Move cameras",
     "home.manage": "Manage cameras",
@@ -93,6 +98,7 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "translate.use": "Translate text and detect its language with the engines this Polaris offers.",
     "automations.use": "List, create, change, publish and run the owner's automations.",
     "automations.secrets": "Store secrets for automations. A stored secret is never read back.",
+    "alerts.topics": "Create the addresses other systems post alerts to, in Automations.",
     "status.manage": "Create status pages, run their checks, and post incidents and maintenance.",
     "mailserver.manage":
         "Set up the mail servers the owner runs, and manage their domains, mailboxes and records.",
@@ -105,6 +111,8 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "arcade.calls": "Start a game inside a call, or join one somebody started.",
     "polar.use": "Open Polar and talk to it.",
     "polar.spend": "Run Polar on the deployment's own provider keys instead of your own.",
+    "polar.servers": "Pick the models running on this deployment's servers in Polar.",
+    "terminal.control": "Reach your signed-in Polaris Terminals from elsewhere and run their actions.",
     "chat.meetings": "Create meetings anybody holding the link can join, and host them.",
     "deploy.read": "Inspect apps, deployments, and logs.",
     "deploy.manage": "Deploy, restart, and remove apps.",
@@ -114,6 +122,7 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "games.manage": "Create servers, run console commands, and change settings.",
     "agents.read": "List enabled repositories and read run history.",
     "agents.manage": "Enable repositories, change how they run, and start runs.",
+    "agents.environments": "Create, change and delete the organization's Code environments.",
     "home.read": "Open a live view, take a snapshot, and read detections and clips.",
     "home.control": "Pan, tilt and zoom a camera, and dismiss what it reported.",
     "home.manage": "Add and remove cameras, and change how they detect and record.",
@@ -133,33 +142,46 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
 export interface ScopeGroup {
     readonly title: string;
     readonly scopes: readonly Permission[];
+    /** The app whose logo is drawn beside the area, when it has one. */
+    readonly app?: string;
+    /** None / read / read and write, for an area where those are the choice. */
+    readonly levels?: ScopeLevels;
 }
 
 /** Resource sections, in the order the dialog shows them. */
 export const SCOPE_GROUPS: readonly ScopeGroup[] = [
-    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Files", scopes: ["drive.read", "drive.write", "drive.delete"] },
-    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Storage", scopes: ["connections.manage"] },
     {
+        // Everything Drive does - files, storage connections, sharing, drop points
+        // and snippets - is one app, so it is one area, as the roles editor files it.
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-        title: "Sharing",
-        scopes: ["shares.create", "shares.manage", "requests.create", "requests.manage"]
+        title: "Drive",
+        scopes: [
+            "drive.read",
+            "drive.write",
+            "drive.delete",
+            "connections.manage",
+            "shares.create",
+            "shares.manage",
+            "requests.create",
+            "requests.manage",
+            "snippets.read",
+            "snippets.write"
+        ],
+        app: "drive",
+        levels: { read: ["drive.read"], write: ["drive.read", "drive.write", "drive.delete"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Snippets", scopes: ["snippets.read", "snippets.write"] },
+    { title: "Vault", scopes: ["vault.use"], app: "vault" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Vault", scopes: ["vault.use"] },
+    { title: "Notes", scopes: ["notes.use"], app: "notes" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Notes", scopes: ["notes.use"] },
+    { title: "Office", scopes: ["office.use"], app: "office" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Office", scopes: ["office.use"] },
+    { title: "VPN", scopes: ["vpn.use"], app: "vpn" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "VPN", scopes: ["vpn.use"] },
+    { title: "Mail", scopes: ["mail.use", "mailserver.manage"], app: "mail" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Mail", scopes: ["mail.use", "mailserver.manage"] },
-    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Calendar", scopes: ["calendar.use"] },
+    { title: "Calendar", scopes: ["calendar.use"], app: "calendar" },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Chat",
@@ -170,31 +192,79 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
             "chat.attach",
             "chat.call",
             "chat.meetings"
-        ]
+        ],
+        app: "chat"
     },
-    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Deployments", scopes: ["deploy.read", "deploy.manage"] },
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Deployments",
+        scopes: ["deploy.read", "deploy.manage"],
+        levels: { read: ["deploy.read"], write: ["deploy.read", "deploy.manage"] }
+    },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Game servers",
-        scopes: ["games.read", "games.moderate", "games.console", "games.manage"]
+        scopes: ["games.read", "games.moderate", "games.console", "games.manage"],
+        app: "games",
+        levels: {
+            read: ["games.read"],
+            write: ["games.read", "games.moderate", "games.console", "games.manage"]
+        }
+    },
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Agents",
+        scopes: ["agents.read", "agents.manage", "agents.environments"],
+        levels: { read: ["agents.read"], write: ["agents.read", "agents.manage"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Agents", scopes: ["agents.read", "agents.manage"] },
+    { title: "Polar", scopes: ["polar.use", "polar.spend", "polar.servers"], app: "polar" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Polar", scopes: ["polar.use", "polar.spend"] },
+    { title: "Terminal", scopes: ["terminal.control"] },
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Home",
+        scopes: ["home.read", "home.control", "home.manage"],
+        app: "home",
+        levels: { read: ["home.read"], write: ["home.read", "home.control", "home.manage"] }
+    },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Home", scopes: ["home.read", "home.control", "home.manage"] },
+    { title: "Tools", scopes: ["tools.use", "tools.manage"], app: "tools" },
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Tasks",
+        scopes: ["tasks.read", "tasks.manage"],
+        app: "tasks",
+        levels: { read: ["tasks.read"], write: ["tasks.read", "tasks.manage"] }
+    },
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Inbox",
+        scopes: ["inbox.read", "inbox.manage"],
+        levels: { read: ["inbox.read"], write: ["inbox.read", "inbox.manage"] }
+    },
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Automations",
+        scopes: ["automations.use", "automations.secrets", "alerts.topics"],
+        app: "automations"
+    },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Tools", scopes: ["tools.use", "tools.manage"] },
+    { title: "CRM", scopes: ["crm.use"], app: "crm" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Tasks", scopes: ["tasks.read", "tasks.manage"] },
+    { title: "Translate", scopes: ["translate.use"], app: "translate" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Inbox", scopes: ["inbox.read", "inbox.manage"] },
+    { title: "Status pages", scopes: ["status.manage"], app: "status-pages" },
+    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+    { title: "Games", scopes: ["arcade.open", "arcade.calls"], app: "arcade" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Family", scopes: ["family.manage"] },
-    // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Administration", scopes: ["users.manage", "settings.manage", "system.manage"] }
+    {
+        // i18n-ignore said in the reader's words by account/api-keys/scope-picker
+        title: "Administration",
+        scopes: ["users.manage", "settings.manage", "system.manage"],
+        app: "admin"
+    }
 ];
 
 /** Where an area's name is in the `account` catalog: `SCOPE_GROUPS` names each
@@ -227,4 +297,20 @@ export function groupScopes(
     }).filter((group) => group.scopes.length > 0);
     const listed = new Set<string>(groups.flatMap((group) => group.scopes));
     return { groups, rest: scopes.filter((scope) => !listed.has(scope)) };
+}
+
+/** What a scope is called: the table's words, or an installed app's own label from its manifest. */
+export function scopeLabel(scope: Permission): string {
+    return (SCOPE_LABELS as Readonly<Record<string, string>>)[scope] ?? permissionMeta(scope).label;
+}
+
+/** The longer sentence under a scope: the table's, or the one an installed app's manifest gives it. */
+export function scopeHint(scope: Permission): string {
+    return (SCOPE_HINTS as Readonly<Record<string, string>>)[scope] ?? permissionMeta(scope).hint ?? "";
+}
+
+/** The area an installed app's own permission is filed under (its name), or null for a built-in one. */
+export function scopeAppArea(scope: Permission): { title: string; app: string } | null {
+    const meta = permissionMeta(scope);
+    return meta.app && !(scope in SCOPE_LABELS) ? { title: meta.area, app: meta.app } : null;
 }

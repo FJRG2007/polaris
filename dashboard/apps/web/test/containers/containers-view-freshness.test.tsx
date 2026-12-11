@@ -173,7 +173,7 @@ describe("containers table freshness", () => {
 
         expect(markup).toContain("usage from 3m ago");
         // The numbers stay on screen: an old reading is worth more than a blank,
-        // as long as it is labelled.
+        // as long as it is labeled.
         expect(markup).toContain("0.34%");
     });
 });

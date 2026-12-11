@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * The item picker, holding Minecraft's half of it: where the catalogue is, what
+ * The item picker, holding Minecraft's half of it: where the catalog is, what
  * draws a picture, and that a written-out id is worth offering.
  *
- * Two catalogues rather than one. The vanilla set is a static file, the same on
+ * Two catalogs rather than one. The vanilla set is a static file, the same on
  * every server, and it is what the grid draws the instant it opens. What the
  * server's own mods add is a question only that server can answer - it means
  * reading the jars on its mod list - so it arrives second and is appended, which

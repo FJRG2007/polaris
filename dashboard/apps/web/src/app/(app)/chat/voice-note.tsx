@@ -3,7 +3,7 @@
 /**
  * Playing a voice message.
  *
- * A recording arriving as a grey chip saying `voice-message.webm` with a
+ * A recording arriving as a gray chip saying `voice-message.webm` with a
  * download arrow is a file, not a message - somebody has to save it and open it
  * elsewhere to hear seven seconds of speech. So an audio attachment gets a
  * player: press, hear it, drag to the part that mattered.
@@ -20,7 +20,7 @@
  * file once it is playing.
  */
 
-import { cn } from "@polaris/ui";
+import { Slider, cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useAudioVolume } from "./audio-volume";
 import { useEffect, useRef, useState } from "react";
@@ -219,7 +219,7 @@ export function VoiceNote({
     const done = length > 0 ? Math.min(1, at / length) : 0;
 
     return (
-        <span className="inline-flex max-w-full flex-col gap-1 rounded-md border border-border bg-card px-2 py-1.5">
+        <span className="inline-flex min-w-0 max-w-full flex-col gap-1 rounded-md border border-border bg-card px-2 py-1.5">
             {!recorded && (
                 <span
                     className="max-w-[16rem] truncate text-[0.6875rem] text-muted-foreground"
@@ -233,7 +233,9 @@ export function VoiceNote({
                 and "the NAS is not answering" looks exactly like a broken
                 player from here. */}
             {broken && <span className="text-[0.6875rem] text-danger">{broken}</span>}
-            <span className="flex items-center gap-2">
+            {/* On a phone the row is narrower than its parts: the waveform gives
+                way, so the time, the speed and the volume always stay inside. */}
+            <span className="flex min-w-0 items-center gap-1.5 sm:gap-2">
                 <button
                     type="button"
                     onClick={toggle}
@@ -285,7 +287,7 @@ export function VoiceNote({
                         // Nothing selects and nothing scrolls under the finger:
                         // a drag along a waveform on a phone is a drag along a
                         // waveform, not a scroll of the conversation.
-                        className="flex h-7 w-44 max-w-[45vw] shrink-0 touch-none select-none items-center gap-px"
+                        className="flex h-7 w-44 min-w-12 shrink touch-none select-none items-center gap-px"
                     >
                         {bars.map((level, index) => (
                             <span
@@ -299,30 +301,37 @@ export function VoiceNote({
                         ))}
                     </button>
                 ) : (
-                    <input
-                        type="range"
+                    <Slider
                         min={0}
                         max={length || 0}
                         step={0.05}
                         value={at}
                         disabled={length === 0}
                         aria-label={t("voiceNote.position")}
-                        onChange={(event) => seekTo(Number(event.target.value) / (length || 1))}
+                        format={(position) =>
+                            length > 0 ? spokenLength(length - position) : spokenLength(position)
+                        }
+                        onValueChange={(position) => seekTo(position / (length || 1))}
                         style={{ backgroundSize: `${done * 100}% 100%` }}
-                        className={cn(
-                            "h-1 w-40 max-w-[45vw] cursor-pointer appearance-none rounded-full bg-muted",
+                        className="min-w-12 shrink"
+                        inputClassName={cn(
+                            "h-1 w-40 flex-initial",
                             "bg-gradient-to-r from-primary to-primary bg-no-repeat",
                             "[&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none",
                             "[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary",
                             "[&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:border-0",
                             "[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-primary"
                         )}
+                        valueClassName="text-[0.6875rem]"
                     />
                 )}
 
-                <span className="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground">
-                    {length > 0 ? spokenLength(length - at) : spokenLength(at)}
-                </span>
+                {/* The bar draws its own time beside it; the waveform has none. */}
+                {bars.length > 0 ? (
+                    <span className="shrink-0 text-[0.6875rem] tabular-nums text-muted-foreground">
+                        {length > 0 ? spokenLength(length - at) : spokenLength(at)}
+                    </span>
+                ) : null}
 
                 <button
                     type="button"
@@ -356,23 +365,18 @@ export function VoiceNote({
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" side="top" className="w-56 p-3">
-                        <span className="flex items-center justify-between gap-2 pb-2 text-xs">
-                            <span className="font-medium text-foreground-subtle">
-                                {t("voiceNote.recordingsVolume")}
-                            </span>
-                            <span className="tabular-nums text-muted-foreground">
-                                {Math.round(volume * 100)}%
-                            </span>
+                        <span className="block pb-2 text-xs font-medium text-foreground-subtle">
+                            {t("voiceNote.recordingsVolume")}
                         </span>
-                        <input
-                            type="range"
+                        <Slider
                             min={0}
                             max={100}
                             step={5}
                             value={Math.round(volume * 100)}
                             aria-label={t("voiceNote.recordingsVolume")}
-                            onChange={(event) => setVolume(Number(event.target.value) / 100)}
-                            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-border accent-primary"
+                            format={(level) => `${level}%`}
+                            onValueChange={(level) => setVolume(level / 100)}
+                            inputClassName="bg-border"
                         />
                         <p className="pt-2 text-[0.6875rem] text-muted-foreground">
                             {t("voiceNote.everyRecordingInEveryConversation")}

@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useAppUrl } from "@/components/app-url";
 import { curlCommand } from "@/lib/api-docs/curl";
 import { ArrowLeft, Download } from "lucide-react";
-import { Badge, Button, CopyButton, cn } from "@polaris/ui";
+import { Badge, Button, CopyButton, cn, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { CodeView, JsonView } from "@/components/json-view";
 
@@ -44,13 +44,17 @@ const METHOD_TONE: Record<string, string> = {
 
 export function ApiReferenceView({
     entries,
-    placeholder
+    placeholder,
+    apiBase
 }: {
     entries: ReferenceEntry[];
     placeholder: string;
+    /** The API's own hostname as a base URL, when the owner gave it one. */
+    apiBase: string | null;
 }) {
     const t = useTranslations("account");
-    const base = useAppUrl();
+    const appBase = useAppUrl();
+    const base = apiBase ?? appBase;
     const tags = [...new Set(entries.map((entry) => entry.tag))];
     // i18n-ignore: an HTTP header, typed as is
     const header = `Authorization: Bearer ${placeholder}`;
@@ -59,9 +63,9 @@ export function ApiReferenceView({
         <div className="mx-auto flex max-w-6xl flex-col gap-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <Link
+                    <Link data-swipe-back
                         href="/account/api-keys"
-                        className="inline-flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground"
+                        className={cn(settingType.small, "inline-flex items-center gap-1 text-muted-foreground no-underline hover:text-foreground")}
                     >
                         <ArrowLeft className="size-3.5 shrink-0" />
                         {t("apiKeys.reference.back")}
@@ -69,7 +73,7 @@ export function ApiReferenceView({
                     <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                         {t("apiKeys.reference.title")}
                     </h1>
-                    <p className="text-sm text-muted-foreground">{t("apiKeys.reference.intro")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("apiKeys.reference.intro")}</p>
                 </div>
                 <Button size="sm" variant="outline" asChild>
                     {/* A plain anchor: a router link would prefetch an API route. */}
@@ -86,7 +90,7 @@ export function ApiReferenceView({
 
             <section className="flex flex-col gap-2">
                 <h2 className="text-sm font-semibold">{t("apiKeys.reference.auth")}</h2>
-                <p className="text-sm text-muted-foreground">{t("apiKeys.reference.authBody")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("apiKeys.reference.authBody")}</p>
                 <div className="flex items-start gap-2">
                     <CodeView
                         value={header}
@@ -99,7 +103,27 @@ export function ApiReferenceView({
                 </div>
             </section>
 
-            <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+            <section className="flex flex-col gap-2">
+                <h2 className="text-sm font-semibold">{t("apiKeys.reference.address")}</h2>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {apiBase
+                        ? t("apiKeys.reference.addressOwn", { dashboard: appBase })
+                        : t("apiKeys.reference.addressShared")}
+                </p>
+                <div className="flex items-start gap-2">
+                    {/* An address, not code: a highlighter has nothing to paint in
+                        a bare URL, so it is a value in the code blocks' frame. */}
+                    <code
+                        title={base}
+                        className={cn(settingType.small, "min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 p-3 font-mono leading-relaxed")}
+                    >
+                        {base}
+                    </code>
+                    <CopyButton value={base} />
+                </div>
+            </section>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
                 <nav
                     aria-label={t("apiKeys.reference.contents")}
                     className="lg:sticky lg:top-4 lg:self-start"
@@ -110,14 +134,14 @@ export function ApiReferenceView({
                     <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto overscroll-contain">
                         {tags.map((tag) => (
                             <div key={tag} className="flex flex-col gap-0.5">
-                                <span className="text-xs font-semibold">{tag}</span>
+                                <span className={cn(settingType.small, "font-semibold")}>{tag}</span>
                                 {entries
                                     .filter((entry) => entry.tag === tag)
                                     .map((entry) => (
                                         <a
                                             key={entry.id}
                                             href={`#${entry.id}`}
-                                            className="truncate text-xs text-muted-foreground no-underline hover:text-foreground"
+                                            className={cn(settingType.small, "truncate text-muted-foreground no-underline hover:text-foreground")}
                                             title={`${entry.method} ${entry.path}`}
                                         >
                                             {entry.summary}
@@ -166,13 +190,13 @@ function Operation({
                 ) : null}
             </div>
             <p className="min-w-0 break-all font-mono text-xs">
-                <span className={cn("mr-2 font-semibold", METHOD_TONE[entry.method])}>
+                <span className={cn("me-2 font-semibold", METHOD_TONE[entry.method])}>
                     {entry.method}
                 </span>
                 {entry.path}
             </p>
             {entry.description ? (
-                <p className="text-sm text-muted-foreground">{entry.description}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{entry.description}</p>
             ) : null}
 
             {entry.parameters.length > 0 ? (
@@ -181,25 +205,25 @@ function Operation({
                         {t("apiKeys.reference.parameters")}
                     </h4>
                     <div className="overflow-x-auto overscroll-x-contain">
-                        <table className="w-full text-left text-xs">
+                        <table className={cn(settingType.small, "w-full text-start")}>
                             <tbody>
                                 {entry.parameters.map((parameter) => (
                                     <tr
                                         key={`${parameter.where}:${parameter.name}`}
                                         className="border-b border-border/60 align-top"
                                     >
-                                        <td className="whitespace-nowrap py-1.5 pr-3 font-mono">
+                                        <td className="whitespace-nowrap py-1.5 pe-3 font-mono">
                                             {parameter.name}
                                             {parameter.required ? (
-                                                <span className="ml-1 text-[0.6875rem] text-muted-foreground">
+                                                <span className={cn(settingType.hint, "ms-1")}>
                                                     {t("apiKeys.reference.required")}
                                                 </span>
                                             ) : null}
                                         </td>
-                                        <td className="whitespace-nowrap py-1.5 pr-3 text-muted-foreground">
+                                        <td className="whitespace-nowrap py-1.5 pe-3 text-muted-foreground">
                                             {t(`apiKeys.reference.where.${parameter.where}`)}
                                         </td>
-                                        <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-muted-foreground">
+                                        <td className="whitespace-nowrap py-1.5 pe-3 font-mono text-muted-foreground">
                                             {parameter.type}
                                         </td>
                                         <td className="w-full py-1.5 text-muted-foreground">
@@ -215,13 +239,13 @@ function Operation({
 
             {entry.body ? (
                 <details className="flex flex-col gap-1">
-                    <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                    <summary className={cn(settingType.small, "cursor-pointer font-medium text-muted-foreground")}>
                         {t("apiKeys.reference.body")}
                     </summary>
                     <JsonView value={entry.body} className="mt-1 max-h-80" />
                 </details>
             ) : entry.binaryType ? (
-                <p className="text-xs text-muted-foreground">
+                <p className={settingType.hint}>
                     {t("apiKeys.reference.body")}:{" "}
                     {t("apiKeys.reference.binaryBody", { type: entry.binaryType })}
                 </p>
@@ -234,13 +258,13 @@ function Operation({
                 {entry.responses.map((response) =>
                     response.schema ? (
                         <details key={response.status}>
-                            <summary className="cursor-pointer text-xs">
-                                <span className="mr-2 font-mono font-semibold">
+                            <summary className={cn(settingType.small, "cursor-pointer")}>
+                                <span className="me-2 font-mono font-semibold">
                                     {response.status}
                                 </span>
                                 {response.description}
                                 {response.text ? (
-                                    <span className="ml-2 text-muted-foreground">
+                                    <span className="ms-2 text-muted-foreground">
                                         ({t("apiKeys.reference.textToo")})
                                     </span>
                                 ) : null}
@@ -248,8 +272,8 @@ function Operation({
                             <JsonView value={response.schema} className="mt-1 max-h-80" />
                         </details>
                     ) : (
-                        <p key={response.status} className="text-xs">
-                            <span className="mr-2 font-mono font-semibold">{response.status}</span>
+                        <p key={response.status} className={settingType.small}>
+                            <span className="me-2 font-mono font-semibold">{response.status}</span>
                             {response.description}
                         </p>
                     )

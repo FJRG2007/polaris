@@ -19,7 +19,10 @@
  * section in the address changes.
  */
 
+import { sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
+import { PUBLIC_CHANNELS_OPEN } from "@/lib/chat/e2ee/encryption-mode";
 import Link from "next/link";
+import { ForumSettings } from "./forum-settings";
 import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { useChat } from "./chat-context";
@@ -34,6 +37,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { InvitesSection, WebhooksSection } from "./channel-settings-links";
 import { NewcomerHistorySetting } from "./newcomer-history-setting";
+import { RoomMentionSetting } from "./room-mention-setting";
+import { SpaceModerationSetting } from "./space-moderation-setting";
 import type { ChatChannelView, ChatMemberView } from "@/lib/chat/chat-service";
 import {
     ArrowLeft,
@@ -42,6 +47,7 @@ import {
     Link2,
     Loader2,
     Lock,
+    Megaphone,
     ShieldCheck,
     SlidersHorizontal,
     Trash2,
@@ -102,6 +108,10 @@ interface Draft {
     /** The voice room's limit as typed, so an emptied box reads as no limit. */
     readonly limitText: string;
     readonly private: boolean;
+    /** Off is an announcement channel: only its administrators post. */
+    readonly membersMaySend: boolean;
+    /** Advanced chat privacy: no Polar, downloads or forwarding. */
+    readonly advancedPrivacy: boolean;
 }
 
 function draftOf(channel: ChatChannelView): Draft {
@@ -111,7 +121,9 @@ function draftOf(channel: ChatChannelView): Draft {
         slowmode: channel.slowmode,
         contentMode: channel.contentMode,
         limitText: channel.userLimit > 0 ? String(channel.userLimit) : "",
-        private: channel.private
+        private: channel.private,
+        membersMaySend: channel.membersMaySend,
+        advancedPrivacy: channel.advancedPrivacy
     };
 }
 
@@ -158,6 +170,8 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
             draft.slowmode !== now.slowmode ||
             draft.contentMode !== now.contentMode ||
             draft.private !== now.private ||
+            draft.membersMaySend !== now.membersMaySend ||
+            draft.advancedPrivacy !== now.advancedPrivacy ||
             (voice && userLimit !== null && userLimit !== channel.userLimit)
         );
     }, [draft, channel, stored, voice, userLimit]);
@@ -183,10 +197,26 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
                     slowmode: draft.slowmode,
                     contentMode: draft.contentMode,
                     ...(draft.private !== channel.private ? { private: draft.private } : {}),
+                    ...(draft.membersMaySend !== channel.membersMaySend
+                        ? { membersMaySend: draft.membersMaySend }
+                        : {}),
                     ...(voice && userLimit !== null ? { userLimit } : {})
                 }),
             setError
         );
+        // Its own write: it is any member's call outside a space, so it is not
+        // part of the channel update an administrator saves.
+        if (result && !result.error && draft.advancedPrivacy !== channel.advancedPrivacy) {
+            const shielded = await runAction(
+                () =>
+                    actions.setAdvancedPrivacyAction({
+                        channelId: channel.id,
+                        on: draft.advancedPrivacy
+                    }),
+                setError
+            );
+            if (shielded?.error) setError(shielded.error);
+        }
         setBusy(false);
         if (!result || result.error) {
             if (result?.error) setError(result.error);
@@ -248,7 +278,7 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
         <nav
             aria-label={t("channelSettings.sections.label")}
             className={cn(
-                "min-h-0 w-full flex-col gap-0.5 overflow-y-auto overscroll-contain border-border bg-card/40 p-3 md:flex md:w-56 md:shrink-0 md:border-r",
+                "min-h-0 w-full flex-col gap-0.5 overflow-y-auto overscroll-contain border-border bg-card/40 p-3 md:flex md:w-56 md:shrink-0 md:border-e",
                 section ? "hidden" : "flex"
             )}
         >
@@ -310,7 +340,7 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
                 type="button"
                 disabled={!channel}
                 onClick={() => setConfirmDelete(true)}
-                className="flex items-center gap-2 rounded-md px-2 py-2 text-left text-sm text-danger transition-colors hover:bg-danger-soft md:py-1.5"
+                className="flex items-center gap-2 rounded-md px-2 py-2 text-start text-sm text-danger transition-colors hover:bg-danger-soft md:py-1.5"
             >
                 <Trash2 className="size-4 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">
@@ -331,11 +361,11 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
                 )}
             >
                 <header className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5 md:border-b-0 md:px-8 md:pt-6">
-                    <Link
+                    <Link data-swipe-back
                         href={base}
                         aria-label={t("channelSettings.back")}
                         title={t("channelSettings.back")}
-                        className="-ml-2 flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-card-hover hover:text-foreground md:hidden"
+                        className="-ms-2 flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-card-hover hover:text-foreground md:hidden"
                     >
                         <ArrowLeft className="size-4 shrink-0" />
                     </Link>
@@ -399,14 +429,15 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
                         <div
                             role="status"
                             className={cn(
-                                "pointer-events-auto flex w-full max-w-2xl flex-wrap items-center gap-2 rounded-lg border border-border bg-popover px-3 py-2 shadow-lg transition-colors",
+                                "pointer-events-auto flex w-full max-w-2xl flex-wrap items-center gap-2 rounded-lg border border-border bg-elevated px-3 py-2 shadow-lg transition-colors",
                                 nudge && "border-danger bg-danger-soft"
                             )}
                         >
-                            <span className="min-w-0 flex-1 text-sm font-medium">
+                            <span className="min-w-0 flex-[1_1_16rem] text-sm font-medium">
                                 {error || t("channelSettings.unsaved")}
                             </span>
                             <Button
+                                className="ms-auto"
                                 size="sm"
                                 variant="ghost"
                                 disabled={busy}
@@ -456,7 +487,7 @@ export function ChannelSettings({ channelId }: { channelId: string }) {
     );
 }
 
-/** A labelled field with a hint under it. */
+/** A labeled field with a hint under it. */
 function Field({
     label,
     hint,
@@ -514,7 +545,7 @@ function Overview({
                     // Said whenever what is typed is not what is kept, because a
                     // name is rewritten on the way in: a name with nothing left
                     // after that is refused here rather than by a Save that
-                    // silently stays grey, and one that comes out as the name the
+                    // silently stays gray, and one that comes out as the name the
                     // channel already has is said to be that, not to be saved.
                     !stored ? (
                         <span className="text-danger">{t("channelSettings.nameNeedsLetters")}</span>
@@ -573,6 +604,11 @@ function Overview({
 
             <NewcomerHistorySetting channel={channel} />
 
+            <RoomMentionSetting channel={channel} />
+            <SpaceModerationSetting channel={channel} />
+
+            {core.isForumKind(channel.kind) && <ForumSettings channelId={channel.id} />}
+
             <Field label={t("channelSettings.content")} hint={t(MODE_HINT_KEYS[draft.contentMode])}>
                 <Select
                     value={draft.contentMode}
@@ -615,7 +651,7 @@ function Overview({
             {/* Archiving acts at once rather than joining the draft: it is a
                 thing done to the room, and the bar is for how it is set up. */}
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-3">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-[1_1_16rem]">
                     <p className="text-sm font-medium">
                         {channel.archived
                             ? t("channelSettings.reopenTitle")
@@ -628,6 +664,7 @@ function Overview({
                     </p>
                 </div>
                 <Button
+                    className="ms-auto"
                     size="sm"
                     variant="secondary"
                     disabled={archiving}
@@ -697,6 +734,36 @@ function Permissions({
     return (
         <>
             <div className="flex items-start gap-3 rounded-lg border border-border px-3 py-3">
+                <Megaphone className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{t("channelSettings.announcement")}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {t("channelSettings.announcementHint")}
+                    </p>
+                </div>
+                <Switch
+                    checked={!draft.membersMaySend}
+                    onChange={(checked) => onEdit({ membersMaySend: !checked })}
+                    aria-label={t("channelSettings.announcement")}
+                />
+            </div>
+
+            <div className="flex items-start gap-3 rounded-lg border border-border px-3 py-3">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">{t("channelView.advancedPrivacy")}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {t("channelView.advancedPrivacyHint")}
+                    </p>
+                </div>
+                <Switch
+                    checked={draft.advancedPrivacy}
+                    onChange={(checked) => onEdit({ advancedPrivacy: checked })}
+                    aria-label={t("channelView.advancedPrivacy")}
+                />
+            </div>
+
+            <div className="flex items-start gap-3 rounded-lg border border-border px-3 py-3">
                 <Lock className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium">{t("channelSettings.private")}</p>
@@ -705,6 +772,9 @@ function Permissions({
                             ? t("channelSettings.privateHint")
                             : t("channelSettings.publicNote")}
                     </p>
+                    {PUBLIC_CHANNELS_OPEN && sealedChatActive() && (
+                        <p className="mt-1 text-xs text-muted-foreground">{t("channelSettings.privateSealedNote")}</p>
+                    )}
                     {!channel.mayChangePrivacy && (
                         <p id="privacy-locked" className="mt-1 text-xs text-muted-foreground">
                             {t("channelSettings.privacySpaceAdminOnly")}
@@ -725,12 +795,13 @@ function Permissions({
             {draft.private && (
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="min-w-0 flex-1 text-[0.75rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                        <h2 className="min-w-0 flex-[1_1_16rem] text-[0.75rem] font-semibold uppercase tracking-wide text-muted-foreground">
                             {t("channelSettings.whoCanReach")}
                         </h2>
                         {channel.private && (
                             <>
                                 <Button
+                                    className="ms-auto"
                                     size="sm"
                                     variant="secondary"
                                     onClick={() => setSharing(true)}

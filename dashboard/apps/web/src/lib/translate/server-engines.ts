@@ -20,10 +20,11 @@ import { CredentialDecryptError, decryptSecret, encryptSecret } from "@polaris/s
 import { generateText } from "ai";
 import { PLAIN_TURN } from "@/lib/polar/automatic";
 import { automaticChoice } from "@/lib/polar/shared";
-import { resolvePolarModel } from "@/lib/polar/models";
+import { checkedAnswer } from "@/lib/translate/written-in";
+import { answeredBy, resolvePolarModel } from "@/lib/polar/models";
 import { deeplTranslate } from "@/lib/integrations/deepl";
 import { deeplSource, deeplTarget, googleCode } from "@/lib/translate/provider-codes";
-import { answerUsage, recordPolarUsage } from "@/lib/polar/usage";
+import { answerUsage, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
 import { googleDetect, googleTranslate } from "@/lib/integrations/google-translate";
 import { getIntegrationSecret, getIntegrationState } from "@/lib/integration-service";
 import { classifyProviderFailure, failureLogLine } from "@/lib/polar/provider-failure";
@@ -102,9 +103,13 @@ export async function openEngineKey(sealed: string): Promise<string | null> {
     }
 }
 
-/** The model Polar would run a quick job on for this person, or null. */
-async function polarHelper(userId: string): Promise<PolarHelper | null> {
-    const resolved = await resolvePolarModel(userId, automaticChoice("fast"), PLAIN_TURN);
+/** The model Polar would run a quick job on for this person, or null. A text
+ *  the quick model would not translate goes once more to the balanced one. */
+async function polarHelper(
+    userId: string,
+    intelligence: "fast" | "balanced" = "fast"
+): Promise<PolarHelper | null> {
+    const resolved = await resolvePolarModel(userId, automaticChoice(intelligence), PLAIN_TURN);
     return typeof resolved === "string" ? null : { resolved, source: "automatic" };
 }
 
@@ -167,13 +172,31 @@ async function polarTranslate(
     from: string | null,
     to: string
 ): Promise<EngineAnswer> {
-    const helper = await polarHelper(userId);
+    const quick = await polarAsk(userId, "fast", texts, from, to);
+    const checked = checkedAnswer(texts, quick, to);
+    if (checked) return checked;
+    const again = checkedAnswer(texts, await polarAsk(userId, "balanced", texts, from, to), to);
+    if (!again) throw new EngineRefusal("failed");
+    return again;
+}
+
+async function polarAsk(
+    userId: string,
+    intelligence: "fast" | "balanced",
+    texts: readonly string[],
+    from: string | null,
+    to: string
+): Promise<EngineAnswer> {
+    const helper = await polarHelper(userId, intelligence);
     if (!helper) throw new EngineRefusal("unavailable");
     if (!(await helperMaySpend(userId, helper))) throw new EngineRefusal("limit");
-    const { option, credential } = helper.resolved;
+    const { option } = helper.resolved;
     let text: string;
     try {
         const answer = await generateText({
+            // The router retries and walks keys and fallbacks itself
+            // (`router/chain.ts`); the SDK's own retries would walk it all again.
+            maxRetries: 0,
             model: helper.resolved.model,
             system: SYSTEM,
             prompt: JSON.stringify({ from: from ?? "auto", to, texts }),
@@ -186,14 +209,16 @@ async function polarTranslate(
             userId,
             threadId: null,
             messageId: null,
-            provider: option.provider,
-            model: option.model,
-            payer: credential.source === "instance" ? "instance" : "own",
-            usage: answerUsage(answer.totalUsage, option)
+            provider: answeredBy(helper.resolved).option.provider,
+            model: answeredBy(helper.resolved).option.model,
+            payer: answeredBy(helper.resolved).credential.source === "instance" ? "instance" : "own",
+            usage: answerUsage(answer.totalUsage, answeredBy(helper.resolved).option),
+            surface: "translate",
+            ...routeRecord(helper.resolved)
         }).catch((error: unknown) => console.error("translate: could not record usage", error));
     } catch (error) {
         console.warn(
-            failureLogLine("translating", option.providerName, classifyProviderFailure(error))
+            failureLogLine("translating", option.providerName, classifyProviderFailure(error), error)
         );
         throw new EngineRefusal("failed");
     }

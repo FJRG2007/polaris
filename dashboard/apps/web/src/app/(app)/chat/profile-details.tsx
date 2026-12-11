@@ -10,7 +10,7 @@
  *
  * The shape is Discord's: a band across the top, the face cut out of its lower
  * edge on the left, and everything about them reading down from there. Almost
- * nobody uploads a banner, so the band is a colour taken from their own face -
+ * nobody uploads a banner, so the band is a color taken from their own face -
  * see `ProfileBanner`.
  *
  * What it shows is what the server decided this reader may be told (see
@@ -20,7 +20,7 @@
  */
 
 import Link from "next/link";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { useTranslations } from "@/components/i18n/i18n-provider";
 import { AtSign, Lock } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
@@ -30,10 +30,12 @@ import { ProfileLink } from "@/components/profile-link";
 import { useRouter } from "next/navigation";
 import { useChat } from "./chat-context";
 import type { ChatProfile } from "@/lib/chat/profiles";
+import { LastSeen } from "@/components/last-seen";
 import { usePresence } from "@/components/presence-store";
 import { ActivityCards } from "@/components/activity-card";
 import { ProfileBanner } from "@/components/profile-banner";
 import { BadgeStrip } from "@/components/badges/badges-dialog";
+import { ProfileSectionHeading, SinceRow } from "@/components/profile-sections";
 import * as polls from "./chat-reads";
 
 /** Somebody, as far as the screen already knows them. */
@@ -53,23 +55,39 @@ export function useChatProfile(
     channelId: string,
     userId: string | null,
     /** Also what they did lately - only the larger view has a place for it. */
-    recent = false
+    recent = false,
+    /** A meeting with no conversation, asked through in place of one. */
+    meetingId?: string
 ): { profile: ChatProfile | null; loading: boolean } {
-    const [profile, setProfile] = useState<ChatProfile | null>(null);
+    const base = userId ? `${meetingId ? `m:${meetingId}` : channelId}|${userId}` : null;
+    const key = base ? `${base}|${recent ? 1 : 0}` : null;
+    /** The larger view opened from the card starts from the card's answer: the
+     *  same person, minus what they did lately, which the read then adds. */
+    const known = (): ChatProfile | null =>
+        key && base ? (seen.get(key) ?? (recent ? (seen.get(`${base}|0`) ?? null) : null)) : null;
+    // The last answer for this person in this place, drawn at once: the card
+    // opens already holding what the page knew (their name and face, from what
+    // was pressed) and what it was told last time, and the read below only
+    // fills in or corrects the rest.
+    const [profile, setProfile] = useState<ChatProfile | null>(known);
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        if (!userId) {
+        if (!userId || !key) {
             setProfile(null);
             return;
         }
         let live = true;
-        setLoading(true);
-        setProfile(null);
+        const cached = known();
+        setProfile(cached);
+        // Still loading while what they did lately is missing from it.
+        setLoading(cached === null || (recent && cached.recent === null));
         void polls
-            .chatProfile(channelId, userId, undefined, { recent })
+            .chatProfile(channelId, userId, undefined, { recent, meetingId })
             .then((result) => {
-                if (live) setProfile(result.profile ?? null);
+                const fresh = result.profile ?? null;
+                remember(key, fresh);
+                if (live) setProfile(fresh);
             })
             .catch(() => undefined)
             .finally(() => {
@@ -78,9 +96,23 @@ export function useChatProfile(
         return () => {
             live = false;
         };
-    }, [channelId, userId, recent]);
+    }, [channelId, userId, recent, meetingId, key]);
 
     return { profile, loading };
+}
+
+/** Profiles read this session, newest last, so a card opened twice opens full.
+ *  Bounded: a long session presses a lot of names. */
+const seen = new Map<string, ChatProfile | null>();
+const SEEN_MAX = 200;
+
+function remember(key: string, profile: ChatProfile | null): void {
+    seen.delete(key);
+    // A refusal is not kept: it would be drawn as "nothing to show" the next
+    // time, before the read that might now say otherwise.
+    if (!profile) return;
+    seen.set(key, profile);
+    if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
 }
 
 /** How big it is drawn. The column and the card are the same size; the expanded
@@ -136,7 +168,7 @@ export function ProfileDetails({
                     className={cn("shrink-0", full ? "h-28" : panel ? "h-24" : "h-16")}
                 />
                 {bannerActions ? (
-                    <div className="absolute right-2 top-2 flex items-center gap-1">
+                    <div className="absolute end-2 top-2 flex items-center gap-1">
                         {bannerActions}
                     </div>
                 ) : null}
@@ -211,10 +243,7 @@ export function ProfileDetails({
                                     <span className="min-w-0 truncate">{profile.username}</span>
                                 </Link>
                             ) : null}
-                            <BadgeStrip
-                                badges={profile.badges}
-                                className="rounded-md bg-muted/40 px-0.5"
-                            />
+                            <BadgeStrip badges={profile.badges} />
                         </div>
                     ) : null}
                     {/* Their name, when it is not already what they are called
@@ -250,6 +279,8 @@ export function ProfileDetails({
                 {/* What they are showing, and only that. Where they are is
                     already on the face above; the note is what this person chose
                     to say, and only there while they are here. */}
+                {/* Away: when they were last here, if they and the reader allow it. */}
+                <LastSeen personId={person.id} />
                 {where?.note && (
                     <p className="w-full whitespace-pre-wrap break-words rounded-md bg-muted/40 px-3 py-2 text-xs text-foreground">
                         {where.note}
@@ -264,10 +295,8 @@ export function ProfileDetails({
                 {full ? null : <ActivityCards personId={person.id} />}
 
                 {profile?.description && (
-                    <div className="w-full text-left">
-                        <p className="text-[0.6875rem] font-medium uppercase tracking-[0.04em] text-foreground-subtle">
-                            {t("profileDetails.about")}
-                        </p>
+                    <div className="w-full text-start">
+                        <ProfileSectionHeading>{t("profileDetails.about")}</ProfileSectionHeading>
                         {panel ? (
                             <ClampedBio text={profile.description} />
                         ) : (
@@ -304,7 +333,7 @@ export function ProfileDetails({
                 ) : null}
 
                 {profile?.restricted ? (
-                    <p className="flex w-full items-center gap-1.5 text-left text-xs text-muted-foreground">
+                    <p className="flex w-full items-center gap-1.5 text-start text-xs text-muted-foreground">
                         <Lock className="size-3.5 shrink-0" />
                         {t("profileDetails.restricted")}
                     </p>
@@ -312,21 +341,6 @@ export function ProfileDetails({
 
                 {footer}
             </div>
-        </div>
-    );
-}
-
-/** A date under a small heading: when they joined, when you became friends. */
-function SinceRow({ label, iso, large }: { label: string; iso: string; large: boolean }) {
-    const locale = useLocale();
-    return (
-        <div className="w-full text-left">
-            <p className="text-[0.6875rem] font-medium uppercase tracking-[0.04em] text-foreground-subtle">
-                {label}
-            </p>
-            <p className={cn("mt-1 text-muted-foreground", large ? "text-sm" : "text-xs")}>
-                {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso))}
-            </p>
         </div>
     );
 }
@@ -412,13 +426,13 @@ export function MutualLine({
     const spaces = mutual.spaces.total;
     if (friends === 0 && spaces === 0) return null;
     const link =
-        "flex min-w-0 items-center gap-1.5 rounded text-left hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+        "flex min-w-0 items-center gap-1.5 rounded text-start hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
             {friends > 0 ? (
                 <button type="button" onClick={() => onOpen("friends")} className={link}>
-                    <span aria-hidden className="flex shrink-0 -space-x-1">
+                    <span aria-hidden className="flex shrink-0 -space-x-1 rtl:space-x-reverse">
                         {mutual.friends.people.slice(0, 3).map((person) => (
                             <Avatar
                                 key={person.id}
@@ -493,7 +507,7 @@ export function SpaceRows({ spaces }: { spaces: Shared["spaces"]["spaces"] }) {
                     <button
                         type="button"
                         onClick={() => openSpace(space.id)}
-                        className="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-left text-sm transition-colors hover:bg-muted"
+                        className="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-start text-sm transition-colors hover:bg-muted"
                     >
                         <span
                             aria-hidden

@@ -13,7 +13,7 @@
  * does not change with the server's clock zone.
  */
 
-import { impliedBy, PERMISSIONS, type Permission } from "./permissions.js";
+import { impliedBy, knownPermissions, PERMISSIONS, type Permission } from "./permissions.js";
 
 /** The stages in order, youngest first. An adult has no stage: no row. */
 export const MINOR_STAGES = ["baby", "child", "preteen", "teen", "olderTeen"] as const;
@@ -280,7 +280,7 @@ const BUILDER: StageLevels = [O, O, O, G, G];
 
 /**
  * The defaults per stage. Typed over every non-floor key, so a permission added
- * to the catalogue does not compile until somebody decides what a child gets.
+ * to the catalog does not compile until somebody decides what a child gets.
  */
 export const STAGE_PRESETS: Readonly<Record<PresetCapability, StageLevels>> = {
     "drive.read": EVERYDAY,
@@ -299,6 +299,7 @@ export const STAGE_PRESETS: Readonly<Record<PresetCapability, StageLevels>> = {
     "crm.use": BUILDER,
     "translate.use": EVERYDAY,
     "automations.use": BUILDER,
+    "alerts.topics": BUILDER,
     "chat.use": [O, C, C, Y, Y],
     "chat.spaces": [O, O, O, Y, Y],
     "chat.groups": [O, O, C, Y, Y],
@@ -315,6 +316,7 @@ export const STAGE_PRESETS: Readonly<Record<PresetCapability, StageLevels>> = {
     "games.manage": BUILDER,
     "agents.read": BUILDER,
     "agents.manage": BUILDER,
+    "agents.environments": BUILDER,
     "home.read": [O, O, G, Y, Y],
     "home.control": BUILDER,
     "tools.use": EVERYDAY,
@@ -322,6 +324,10 @@ export const STAGE_PRESETS: Readonly<Record<PresetCapability, StageLevels>> = {
     "tasks.read": EVERYDAY,
     "tasks.manage": EVERYDAY,
     "polar.use": PUBLIC_ADDRESS,
+    // Models on the deployment's own servers: nothing billed, same reach as Polar.
+    "polar.servers": PUBLIC_ADDRESS,
+    // A shell on the child's own computer, reached from another device.
+    "terminal.control": BUILDER,
     "app:polar": PUBLIC_ADDRESS,
     "feature:polarMemories": [O, O, O, O, Y],
     "feature:publicLinks": PUBLIC_ADDRESS,
@@ -341,6 +347,84 @@ export function isFloorCapability(key: MinorCapability): key is MinorFloorCapabi
     return FLOOR_SET.has(key);
 }
 
+// ---------------------------------------------------------------------------
+// An installed app's own permissions (BUG-0230)
+// ---------------------------------------------------------------------------
+
+/**
+ * What a stage gives one of an app's own permissions, as its manifest says it
+ * (`permissionDefs[].minor`): one of the shapes Polaris's own permissions use,
+ * or a level per stage. `floor` - and saying nothing - is what every app
+ * permission was before apps could say: never on a minor's account, whatever a
+ * guardian allows.
+ */
+export const APP_MINOR_PRESETS = {
+    everyday: EVERYDAY,
+    publicAddress: PUBLIC_ADDRESS,
+    builder: BUILDER
+} as const satisfies Readonly<Record<string, StageLevels>>;
+
+export type AppMinorSetting = keyof typeof APP_MINOR_PRESETS | "floor" | StageLevels;
+
+type AppMinorRegistry = Map<string, ReadonlyMap<string, StageLevels>>;
+
+const appMinors = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.minors.apps")] ??=
+    new Map()) as AppMinorRegistry;
+
+function stageLevelsOf(setting: unknown): StageLevels | null {
+    if (typeof setting === "string") return (APP_MINOR_PRESETS as Readonly<Record<string, StageLevels>>)[setting] ?? null;
+    if (
+        Array.isArray(setting) &&
+        setting.length === MINOR_STAGES.length &&
+        setting.every((level) => (MINOR_LEVELS as readonly unknown[]).includes(level))
+    )
+        return setting as unknown as StageLevels;
+    return null;
+}
+
+/**
+ * Register (or replace) what a minor may hold of an app's own permissions. A key
+ * outside the app's own id, one of Polaris's own, or a setting that is not one
+ * is left at the floor: an app can open its own permissions to a child as far
+ * as its manifest says, never anybody else's, and never further than a guardian
+ * agrees where it says `guardian`.
+ */
+export function registerAppPermissionMinors(
+    app: string,
+    definitions: readonly { readonly key: string; readonly minor?: unknown }[]
+): void {
+    const levels = new Map<string, StageLevels>();
+    for (const definition of definitions) {
+        if (!definition.key.startsWith(`${app}.`) || BUILT_IN_CAPABILITIES.has(definition.key)) continue;
+        const stages = stageLevelsOf(definition.minor);
+        if (stages) levels.set(definition.key, stages);
+    }
+    if (levels.size === 0) appMinors.delete(app);
+    else appMinors.set(app, levels);
+}
+
+/** Forget every app's minor levels except those of `keep`. */
+export function retainAppPermissionMinors(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const app of [...appMinors.keys()]) if (!kept.has(app)) appMinors.delete(app);
+}
+
+function appStageLevels(key: string): StageLevels | null {
+    for (const levels of appMinors.values()) {
+        const found = levels.get(key);
+        if (found) return found;
+    }
+    return null;
+}
+
+const BUILT_IN_CAPABILITIES: ReadonlySet<string> = new Set(MINOR_CAPABILITIES);
+
+/** Every key a ceiling decides: Polaris's own, then the app permissions an app gave a level. */
+function ceilingKeys(): MinorCapability[] {
+    const own = [...appMinors.values()].flatMap((levels) => [...levels.keys()]);
+    return own.length === 0 ? [...MINOR_CAPABILITIES] : [...MINOR_CAPABILITIES, ...(own as MinorCapability[])];
+}
+
 /** The level a stage gives one key, or `floor` for a key nobody can open. */
 export function stageLevel(
     stage: MinorStage,
@@ -348,7 +432,10 @@ export function stageLevel(
     belowConsentAge: boolean
 ): MinorLevel | "floor" {
     if (isFloorCapability(key)) return "floor";
-    const level = STAGE_PRESETS[key][MINOR_STAGES.indexOf(stage)] as MinorLevel;
+    // An app's own permission: the level its manifest gave it, the floor otherwise.
+    const ladder = (STAGE_PRESETS as Readonly<Record<string, StageLevels>>)[key] ?? appStageLevels(key);
+    if (!ladder) return "floor";
+    const level = ladder[MINOR_STAGES.indexOf(stage)] as MinorLevel;
     if (belowConsentAge && level === "on" && CONSENT_GATED.includes(key)) return "guardian";
     return level;
 }
@@ -395,7 +482,7 @@ export function minorCeiling(input: {
     const allowed = new Set<MinorCapability>();
     const contactsOnly = new Set<MinorCapability>();
     const ignored: { override: MinorOverride; reason: IgnoredReason }[] = [];
-    for (const key of MINOR_CAPABILITIES) {
+    for (const key of ceilingKeys()) {
         const level = stageLevel(input.stage, key, input.belowConsentAge);
         const effect = effects.get(key);
         if (level === "floor" || level === "off") {
@@ -416,7 +503,7 @@ export function minorCeiling(input: {
     while (changed) {
         changed = false;
         for (const key of [...allowed]) {
-            if (!(PERMISSIONS as readonly string[]).includes(key)) continue;
+            if (!(knownPermissions() as readonly string[]).includes(key)) continue;
             if (impliedBy(key as Permission).every((implied) => allowed.has(implied))) continue;
             allowed.delete(key);
             contactsOnly.delete(key);
@@ -428,10 +515,12 @@ export function minorCeiling(input: {
     return { stage: input.stage, allowed, contactsOnly, ignored };
 }
 
-/** The permissions the ceiling denies, in catalogue order: what the server adds
+/** The permissions the ceiling denies, in catalog order: what the server adds
  *  as deny statements over whatever the account's roles grant. */
 export function deniedPermissions(ceiling: MinorCeiling): Permission[] {
-    return PERMISSIONS.filter((permission) => !ceiling.allowed.has(permission));
+    // Every known permission, an app's own included: one the ceiling does not
+    // name is denied, so an app's permissions stay off a minor until allowed.
+    return knownPermissions().filter((permission) => !ceiling.allowed.has(permission));
 }
 
 /** What a guardian may see about a minor's account. Never message contents. */

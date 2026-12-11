@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, ImageUp, Loader2, MapPin } from "lucide-react";
-import { Button, Input, Select, Switch, cn, useToast } from "@polaris/ui";
+import { Slider, Button, Input, Select, Switch, cn, useToast } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 
@@ -185,7 +185,7 @@ export function ImagesView() {
                     {t("images.drop")}
                 </button>
             ) : (
-                <div className="grid gap-4 lg:grid-cols-[1fr_18rem]">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_18rem]">
                     <div className="flex min-w-0 flex-col gap-3">
                         <div className="relative flex min-h-56 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface/40 p-2">
                             {made ? (
@@ -202,7 +202,7 @@ export function ImagesView() {
                                 />
                             )}
                             {working && made ? (
-                                <span className="absolute right-2 top-2 rounded bg-background/80 px-2 py-1 text-xs text-foreground-subtle">
+                                <span className="absolute end-2 top-2 rounded bg-background/80 px-2 py-1 text-xs text-foreground-subtle">
                                     {t("images.working")}
                                 </span>
                             ) : null}
@@ -263,21 +263,15 @@ export function ImagesView() {
 
                         {format !== "png" ? (
                             <label className="flex flex-col gap-1.5 text-sm">
-                                <span className="flex items-center justify-between gap-2">
-                                    {t("images.quality")}
-                                    <span className="tabular-nums text-foreground-subtle">
-                                        {quality}
-                                    </span>
-                                </span>
-                                <input
-                                    type="range"
+                                <span>{t("images.quality")}</span>
+                                <Slider
                                     min={1}
                                     max={100}
                                     step={1}
                                     value={quality}
                                     aria-label={t("images.quality")}
-                                    onChange={(event) => setQuality(Number(event.target.value))}
-                                    className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                                    format={String}
+                                    onValueChange={setQuality}
                                 />
                             </label>
                         ) : (

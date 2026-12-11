@@ -6,8 +6,10 @@
  * Every byte goes through `connectorFetch`, so the SDK never opens a socket
  * of its own: the private-range check, the timeout and the byte ceiling hold
  * for the MCP traffic and for every OAuth request alike. The token is sent
- * in the `Authorization` header and nowhere else, as the spec requires, and
- * an OAuth token close to its end is refreshed first and stored again.
+ * in the `Authorization` header and nowhere else, as the spec requires (a
+ * server that asks for its own headers instead gets the stored ones), and
+ * an OAuth token close to its end - or one the server turns away - is refreshed
+ * first and stored again.
  *
  * Server-only. Anything a person sees from here is a code
  * (`ConnectorFailure`), never the server's own words: an error message from
@@ -19,10 +21,15 @@ import * as oauth from "@/lib/polar/connectors/oauth";
 import * as store from "@/lib/polar/connectors/store";
 import { hostAllowed } from "@/lib/polar/connectors/shared";
 import { connectorFetch } from "@/lib/polar/connectors/fetch";
+import { paramHeadersFor, withParamHeaders } from "@/lib/polar/connectors/param-headers";
 import type { PolarConnectorPolicy } from "@/lib/polar/access";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { toCachedTools, CONNECTOR_TOOL_LIMIT } from "@/lib/polar/connectors/policy";
+import {
+    toCachedTools,
+    connectorRequestHeaders,
+    CONNECTOR_TOOL_LIMIT
+} from "@/lib/polar/connectors/policy";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 /** How long one tool call may take, end to end. */
@@ -71,6 +78,10 @@ async function bearerFor(
 ): Promise<string | null> {
     const { row, secret } = found;
     if (row.auth === "none") return null;
+    if (row.auth === "headers") {
+        if (!Object.keys(secret?.headers ?? {}).length) throw new ConnectorError("sign_in");
+        return null;
+    }
     if (row.auth === "bearer") {
         if (!secret?.token) throw new ConnectorError("sign_in");
         return secret.token;
@@ -83,19 +94,34 @@ async function bearerFor(
 /** Refreshes in flight, by connector: one refresh token is spent once. */
 const refreshing = new Map<string, Promise<string>>();
 
-function refreshOnce(row: store.ConnectorRow, policy: PolarConnectorPolicy): Promise<string> {
+/**
+ * `rejected` is an access token the server just answered 401 to: it is
+ * refreshed whatever its stored expiry says - a server that gave none, a
+ * token revoked early, a clock that disagrees - unless another call has
+ * already replaced it.
+ */
+function refreshOnce(
+    row: store.ConnectorRow,
+    policy: PolarConnectorPolicy,
+    rejected: string | null = null
+): Promise<string> {
     const running = refreshing.get(row.id);
     if (running) return running;
-    const started = refresh(row, policy).finally(() => refreshing.delete(row.id));
+    const started = refresh(row, policy, rejected).finally(() => refreshing.delete(row.id));
     refreshing.set(row.id, started);
     return started;
 }
 
-async function refresh(row: store.ConnectorRow, policy: PolarConnectorPolicy): Promise<string> {
+async function refresh(
+    row: store.ConnectorRow,
+    policy: PolarConnectorPolicy,
+    rejected: string | null
+): Promise<string> {
     // Read again: another call may have refreshed since this one read it.
     const secret = (await store.ownConnector(row.ownerId, row.id))?.secret;
     if (!secret?.tokens || !secret.client) throw new ConnectorError("sign_in");
-    if (!oauth.tokenExpiring(secret.tokens)) return secret.tokens.accessToken;
+    const stale = rejected !== null && secret.tokens.accessToken === rejected;
+    if (!stale && !oauth.tokenExpiring(secret.tokens)) return secret.tokens.accessToken;
     const spent = secret.tokens.refreshToken;
     if (!spent) throw new ConnectorError("sign_in");
     let tokens: oauth.ConnectorTokens;
@@ -114,18 +140,53 @@ async function refresh(row: store.ConnectorRow, policy: PolarConnectorPolicy): P
     return stored;
 }
 
+/** The `tools/call` a client is opened for, and the `Mcp-Param-*` headers it carries. */
+interface ToolCallHeaders {
+    tool: string;
+    headers: Record<string, string>;
+}
+
 /** Opens the connector, runs `run`, and always closes it again. */
 async function withClient<T>(
     found: { row: store.ConnectorRow; secret: store.ConnectorSecret | null },
     policy: PolarConnectorPolicy,
-    run: (client: Client) => Promise<T>
+    run: (client: Client) => Promise<T>,
+    call?: ToolCallHeaders
 ): Promise<T> {
     // Checked again on every use: an administrator may have narrowed the
     // hosts since this connector was added.
     if (!hostAllowed(found.row.url, policy.hosts)) throw new ConnectorError("host");
     const token = await bearerFor(found, policy);
+    try {
+        return await openAndRun(found, policy, token, run, call);
+    } catch (error) {
+        // An OAuth token the server turned away is refreshed once and the
+        // request made again, before the person is asked to sign in.
+        const refreshable =
+            error instanceof ConnectorError &&
+            error.code === "sign_in" &&
+            found.row.auth === "oauth" &&
+            token !== null &&
+            Boolean(found.secret?.tokens?.refreshToken);
+        if (!refreshable) throw error;
+        const fresh = await refreshOnce(found.row, policy, token);
+        return openAndRun(found, policy, fresh, run, call);
+    }
+}
+
+async function openAndRun<T>(
+    found: { row: store.ConnectorRow; secret: store.ConnectorSecret | null },
+    policy: PolarConnectorPolicy,
+    token: string | null,
+    run: (client: Client) => Promise<T>,
+    call?: ToolCallHeaders
+): Promise<T> {
     const url = new URL(found.row.url);
-    const requestInit: RequestInit = token ? { headers: { authorization: `Bearer ${token}` } } : {};
+    const headers = connectorRequestHeaders(found.row.auth, {
+        bearer: token,
+        headers: found.secret?.headers ?? null
+    });
+    const requestInit: RequestInit = Object.keys(headers).length ? { headers } : {};
     const transport =
         found.row.transport === "sse"
             ? new SSEClientTransport(url, {
@@ -134,7 +195,9 @@ async function withClient<T>(
                   eventSourceInit: { fetch: fetchFor(policy, "sse") } as never
               })
             : new StreamableHTTPClientTransport(url, {
-                  fetch: fetchFor(policy, "http"),
+                  fetch: call
+                      ? withParamHeaders(fetchFor(policy, "http"), call.tool, call.headers)
+                      : fetchFor(policy, "http"),
                   requestInit
               });
     const client = new Client({ name: "Polaris", version: "1.0.0" }, { capabilities: {} });
@@ -177,7 +240,10 @@ export async function checkConnector(
             }
             return tools;
         });
-        await store.recordCheck(ownerId, id, { status: "ok", tools: toCachedTools(listed) });
+        await store.recordCheck(ownerId, id, {
+            status: "ok",
+            tools: toCachedTools(listed, found.row.transport)
+        });
     } catch (error) {
         const code = failureOf(error);
         await store.recordCheck(ownerId, id, {
@@ -200,11 +266,21 @@ export async function callConnectorTool(
     const found = await store.ownConnector(ownerId, id);
     if (!found || !found.row.enabled) throw new ConnectorError("failed");
     const policy = await store.connectorPolicy();
-    return withClient(found, policy, (client) =>
-        client.callTool({ name: tool, arguments: input }, undefined, {
-            timeout: CALL_TIMEOUT_MS,
-            ...(signal ? { signal } : {})
-        })
+    // Built from the tool list stored at the last check, the most recent
+    // `inputSchema` Polaris has; a tool never listed sends none. Only Streamable
+    // HTTP carries them, as the spec scopes them.
+    const listed = found.row.tools.find((entry) => entry.name === tool);
+    const headers =
+        found.row.transport === "http" && listed ? paramHeadersFor(listed.inputSchema, input) : {};
+    return withClient(
+        found,
+        policy,
+        (client) =>
+            client.callTool({ name: tool, arguments: input }, undefined, {
+                timeout: CALL_TIMEOUT_MS,
+                ...(signal ? { signal } : {})
+            }),
+        { tool, headers }
     );
 }
 

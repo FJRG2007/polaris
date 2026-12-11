@@ -16,12 +16,18 @@ import { toWire } from "@/lib/app-bundles/wire";
 const POLL_ROUTES: Record<string, { action: string; args: readonly string[] }> = {
     "/api/account/step-up/remaining": { action: "stepUpRemainingAction", args: ["purpose"] },
     "/api/admin/own-vulnerabilities": { action: "ownVulnerabilitiesAction", args: [] },
+    "/api/analytics/overview": {
+        action: "getAnalyticsOverviewAction",
+        args: ["scopeType", "scopeId", "range", "filters", "compare"]
+    },
+    "/api/analytics/sites": { action: "listAnalyticsSitesAction", args: [] },
     "/api/apps/installed/redeploy-strategy": {
         action: "redeployStrategyAction",
         args: ["installId"]
     },
     "/api/chat/calls-unavailable": { action: "callsUnavailableAction", args: [] },
     "/api/chat/calls-outside": { action: "callsOutsideAction", args: [] },
+    "/api/chat/channel-list": { action: "listChannelsAction", args: [] },
     "/api/chat/elsewhere": { action: "conversationsElsewhereAction", args: [] },
     "/api/chat/meeting-list": { action: "listMeetingsAction", args: [] },
     "/api/chat/profile": { action: "profileAction", args: ["channelId", "userId"] },
@@ -43,6 +49,8 @@ const POLL_ROUTES: Record<string, { action: string; args: readonly string[] }> =
     },
     "/api/office/google-link": { action: "officeGoogleLinkAction", args: ["documentId"] },
     "/api/tasks/detail": { action: "getTaskDetailAction", args: ["taskId"] },
+    "/api/telemetry/projects": { action: "projectsPageAction", args: ["input"] },
+    "/api/tasks/agent-handoff": { action: "agentHandoffChoicesAction", args: [] },
     "/api/vault/item-uses": { action: "itemUsesAction", args: ["itemId"] }
 };
 

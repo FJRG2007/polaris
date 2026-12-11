@@ -51,7 +51,7 @@ describe("codes pasted out of whatever a site printed", () => {
 });
 
 describe("what is in the username box", () => {
-    it("is recognised as an address when it is one", () => {
+    it("is recognized as an address when it is one", () => {
         expect(looksLikeEmail("ada@example.com")).toBe(true);
         expect(looksLikeEmail(" ada.lovelace+vault@example.co.uk ")).toBe(true);
     });

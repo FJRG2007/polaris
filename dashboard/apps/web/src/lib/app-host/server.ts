@@ -36,11 +36,18 @@ import * as backupsSourcesTypes from "@/lib/backups/sources/types";
 import { readInstallConfig } from "@/lib/apps/install-config-value";
 import type { InstalledSlotHost } from "@/components/app-extensions/installed-client";
 import type {
+    AppApiRoute,
     AppAutomationsFilter,
     AppDeckAction,
     AppExtension,
     AppJob,
     AppWidgetDefinition,
+    AppStepHandler,
+    AppFeedHandler,
+    AppMcpToolHandler,
+    AppMcpSearchHandler,
+    AppMcpResourceHandler,
+    AppChatCommandHandler,
     AppWidgetView,
     AppSlot,
     CallActivityHost,
@@ -58,9 +65,11 @@ import type { InstallAccessEntry, InstallAccessView } from "@/lib/apps/install-s
 import type {
     GamePort,
     GamePortRow,
+    GamePortsPage,
     GamePortsReading,
     GameReachAdvice
 } from "@/lib/apps/port-advice";
+import type { GamePortsQuery } from "@/lib/apps/game-ports-query";
 import type {
     BackupSource,
     DiscoveredTarget,
@@ -69,6 +78,7 @@ import type {
     StagedArtifact
 } from "@/lib/backups/sources/types";
 import type { SessionUser } from "@/lib/session";
+import type { ApiKeyPrincipal } from "@/lib/api-key-auth";
 import type { TargetRow } from "@/lib/deploy/runtime";
 import type { InstallCopyProgress, InstallCopySource } from "@/lib/apps/install-duplicate";
 import type {
@@ -81,7 +91,7 @@ import type {
 import type { CrmShelf, CrmShelfPerson } from "@/lib/crm-host";
 import type { CloudEnrollment } from "@/lib/cloud-servers-host";
 import type { AppStorageView } from "@/lib/storage-moves/app-storage";
-import type { StorageChoice } from "@/lib/storage-moves/placement";
+import type { StorageChoice, StoragePolicy } from "@/lib/storage-moves/placement";
 
 /** A service that is loaded when it is first called, so it always answers later. */
 type Later<F> = F extends (...args: infer A) => infer R
@@ -103,11 +113,18 @@ function once<M>(load: () => Promise<M>): () => Promise<M> {
 
 const load = {
     accessGrants: once(() => import("@/lib/access/grants")),
+    accessHolders: once(() => import("@/lib/access/holders")),
+    receiptPrinters: once(() => import("@/lib/receipt-print/printers")),
+    receiptDeviceJobs: once(() => import("@/lib/receipt-print/device-jobs")),
+    receiptDiscover: once(() => import("@/lib/receipt-print/discover")),
+    accessForget: once(() => import("@/lib/access/forget")),
     activityLive: once(() => import("@/lib/presence-activity/live")),
+    apiKeyAuth: once(() => import("@/lib/api-key-auth")),
     apiSession: once(() => import("@/lib/api-session")),
     automations: once(() => import("@/lib/automations/app-bridge")),
     automationsAppEvents: once(() => import("@/lib/automations/app-events")),
     automationsGameServerEvents: once(() => import("@/lib/automations/game-server-events")),
+    appBundleMigrations: once(() => import("@/lib/app-bundles/migrations")),
     appContainerMetrics: once(() => import("@/lib/app-container-metrics")),
     appsInstallAccess: once(() => import("@/lib/apps/install-access")),
     appsInstallConfig: once(() => import("@/lib/apps/install-config")),
@@ -124,19 +141,27 @@ const load = {
     backupsManage: once(() => import("@/lib/backups/manage")),
     calendarHost: once(() => import("@/lib/calendar-host")),
     crmHost: once(() => import("@/lib/crm-host")),
+    workspaceHost: once(() => import("@/lib/workspace-host")),
+    appFeedsHost: once(() => import("@/lib/app-feeds-host")),
+    notesHost: once(() => import("@/lib/notes-host")),
     cloudServersHost: once(() => import("@/lib/cloud-servers-host")),
+    remoteDesktopsHost: once(() => import("@/lib/remote-desktops-host")),
     chatGameLinks: once(() => import("@/lib/chat/game-links")),
+    chatGameBridge: once(() => import("@/lib/chat/e2ee/sealed-game")),
+    chatGameInvites: once(() => import("@/lib/chat/game-server-card-post")),
     chatLive: once(() => import("@/lib/chat/live")),
     chatMeetingEvents: once(() => import("@/lib/chat/meeting-events")),
     chatMeetings: once(() => import("@/lib/chat/meetings")),
     containerFilesService: once(() => import("@/lib/container-files-service")),
     cronOwners: once(() => import("@/lib/cron/owners")),
+    cronPass: once(() => import("@/lib/cron/job-context")),
     deckLive: once(() => import("@/lib/deck/live")),
     deployDial: once(() => import("@/lib/deploy/dial")),
     deployReleases: once(() => import("@/lib/deploy/releases")),
     deployRuntime: once(() => import("@/lib/deploy/runtime")),
     sidecarSwitch: once(() => import("@/lib/sidecar-switch")),
     deployService: once(() => import("@/lib/deploy-service")),
+    terminalService: once(() => import("@/lib/terminal-service")),
     domainDns: once(() => import("@/lib/domain-dns")),
     appEdge: once(() => import("@/lib/app-edge")),
     domainService: once(() => import("@/lib/domain-service")),
@@ -159,6 +184,7 @@ const load = {
     networkService: once(() => import("@/lib/network-service")),
     notificationService: once(() => import("@/lib/notification-service")),
     notificationsDispatch: once(() => import("@/lib/notifications/dispatch")),
+    webPush: once(() => import("@/lib/notifications/web-push")),
     automationsNotice: once(() => import("@/lib/automations/notice")),
     notificationsPreferences: once(() => import("@/lib/notifications/preferences")),
     rateLimitService: once(() => import("@/lib/rate-limit-service")),
@@ -166,7 +192,9 @@ const load = {
     requestContext: once(() => import("@/lib/request-context")),
     safeFetch: once(() => import("@/lib/safe-fetch")),
     seasonalService: once(() => import("@/lib/seasonal-service")),
+    geoip: once(() => import("@/lib/analytics-geoip")),
     serverMetricsService: once(() => import("@/lib/server-metrics-service")),
+    peopleSearch: once(() => import("@/lib/people-search")),
     session: once(() => import("@/lib/session")),
     sessionDirectory: once(() => import("@/lib/session-directory")),
     settingStore: once(() => import("@/lib/setting-store")),
@@ -174,12 +202,36 @@ const load = {
     storageTarget: once(() => import("@/lib/storage-target")),
     translateEngines: once(() => import("@/lib/translate/server-engines")),
     translateMedia: once(() => import("@/lib/translate/server-media")),
+    documentReader: once(() => import("@/lib/documents/reader")),
     wafService: once(() => import("@/lib/waf-service"))
 };
 
 export const serverHost = {
+    // Who holds a permission now, for an app's alert to the people who can act on it.
+    accessHolders: {
+        usersWithPermission: later(load.accessHolders, "usersWithPermission")
+    },
+    // Host API 1.8: the one document reader - a PDF's text layer, what the
+    // person's device already read, then Polar's vision model - for the lines
+    // of a picture or a PDF, or a receipt's checked fields.
+    documents: {
+        documentReaderStatus: later(load.documentReader, "documentReaderStatus"),
+        readDocument: later(load.documentReader, "readDocument"),
+        readReceipt: later(load.documentReader, "readReceipt")
+    },
+    receiptPrinters: {
+        listPrinters: later(load.receiptPrinters, "listPrinters"),
+        savePrinter: later(load.receiptPrinters, "savePrinter"),
+        removePrinter: later(load.receiptPrinters, "removePrinter"),
+        printTicket: later(load.receiptPrinters, "printTicket"),
+        openDrawer: later(load.receiptPrinters, "openDrawer"),
+        claimDeviceJobs: later(load.receiptDeviceJobs, "claimDeviceJobs"),
+        settleDeviceJob: later(load.receiptDeviceJobs, "settleDeviceJob"),
+        discoverPrinters: later(load.receiptDiscover, "discoverPrinters")
+    },
     accessGrants: {
         dropGrantsFor: later(load.accessGrants, "dropGrantsFor"),
+        sweepOrphanGrants: later(load.accessForget, "sweepOrphanGrants"),
         grantedActions: later(load.accessGrants, "grantedActions"),
         grantedSubjects: later(load.accessGrants, "grantedSubjects"),
         linkReach: later(load.accessGrants, "linkReach"),
@@ -194,8 +246,50 @@ export const serverHost = {
     activityLive: {
         announceActivity: later(load.activityLive, "announceActivity")
     },
+    // Host API 1.3: an app's own tables, in the schema its migrations made
+    // (`app_<id>`), with parameters bound and the search path pinned to it.
+    appData: {
+        openAppDatabase: later(load.appBundleMigrations, "openAppDatabase")
+    },
+    // Host API 1.12: the shelf the reader works from (theirs or an
+    // organization's) and what their role there holds, for any app that keeps both.
+    workspaceScope: {
+        currentShelf: later(load.workspaceHost, "currentShelf"),
+        orgAccess: later(load.workspaceHost, "orgAccess"),
+        activeAccount: later(load.workspaceHost, "activeAccount")
+    },
+    // Host API 1.12: a credential an app keeps in its own tables, sealed with the
+    // master key so a database dump holds nothing usable. The same sealing Cloud
+    // servers uses; `open` answers null when the key it was sealed under is gone.
+    appSecrets: {
+        seal: later(load.cloudServersHost, "sealCloudSecret"),
+        open: later(load.cloudServersHost, "openCloudSecret")
+    },
+    // Host API 1.12: one app reading another's data feed, a contract declared in
+    // both manifests (`feeds`); core names neither app. The consumer passes its
+    // own id; the provider's permission is checked for the person every read.
+    appFeeds: {
+        providers: later(load.appFeedsHost, "feedProviders"),
+        read: later(load.appFeedsHost, "readFeed")
+    },
+    // Host API 1.12: Notes as any app links to it - notes by id, a search by
+    // title, where one can be written, and writing one - each as far as the
+    // account may use Notes itself. The app keeps only the note's id.
+    notes: {
+        mayUse: later(load.notesHost, "mayUseNotes"),
+        byIds: later(load.notesHost, "notesByIds"),
+        search: later(load.notesHost, "searchNotes"),
+        shelves: later(load.notesHost, "noteShelves"),
+        create: later(load.notesHost, "createNote")
+    },
     apiSession: {
         apiUser: later(load.apiSession, "apiUser")
+    },
+    // Host API 1.5: an app's own REST routes answer a Polaris API key, with the
+    // same checks /api/v1 runs (the owner's network rules, the key's scopes cut
+    // to what the owner holds now) and the call counted on the key's usage.
+    apiKeyAuth: {
+        authenticateApiKey: later(load.apiKeyAuth, "authenticateApiKey")
     },
     // Something a deck key shows changed - a Calendar timer paused - so that
     // account's decks read it now rather than on their next tick.
@@ -283,7 +377,11 @@ export const serverHost = {
     },
     appStorage: {
         appStorageView: later(load.appStorage, "appStorageView"),
-        chooseAppStorage: later(load.appStorage, "chooseAppStorage")
+        chooseAppStorage: later(load.appStorage, "chooseAppStorage"),
+        readPolicy: later(load.appStorage, "readPolicy"),
+        writePolicy: later(load.appStorage, "writePolicy"),
+        gameServersOutOfReach: later(load.appStorage, "gameServersOutOfReach"),
+        nasLocations: later(load.appStorage, "nasLocations")
     },
     auditService: {
         recordAudit: later(load.auditService, "recordAudit")
@@ -320,10 +418,18 @@ export const serverHost = {
         openCalendarSecret: later(load.calendarHost, "openCalendarSecret"),
         peopleByIds: later(load.calendarHost, "peopleByIds"),
         peopleInReach: later(load.calendarHost, "peopleInReach"),
+        publicAvatar: later(load.calendarHost, "publicAvatar"),
+        signedInPerson: later(load.calendarHost, "signedInPerson"),
+        bookerAllowed: later(load.calendarHost, "bookerAllowed"),
         scheduleTask: later(load.calendarHost, "scheduleTask"),
         sealCalendarSecret: later(load.calendarHost, "sealCalendarSecret"),
         searchPeople: later(load.calendarHost, "searchPeople"),
         sendCalendarEmail: later(load.calendarHost, "sendCalendarEmail"),
+        // Text reminders of a booking page, through its owner's SMS sender. The
+        // calendar asks for these defensively, so an app newer than the
+        // dashboard sends no text rather than failing.
+        calendarSmsAvailable: later(load.calendarHost, "calendarSmsAvailable"),
+        sendCalendarSms: later(load.calendarHost, "sendCalendarSms"),
         taskListsFor: later(load.calendarHost, "taskListsFor"),
         teamIdsOf: later(load.calendarHost, "teamIdsOf"),
         teamMemberIds: later(load.calendarHost, "teamMemberIds"),
@@ -331,6 +437,27 @@ export const serverHost = {
     },
     // What Cloud servers reaches: its credentials sealed with the master key,
     // and the same enrollment a server added by hand goes through.
+    // Host API 1.10: Remote desktops - a computer's password sealed and opened,
+    // and the ticket the desktop gateway admits one session with.
+    remoteDesktopsHost: {
+        mintDesktopTicket: later(load.remoteDesktopsHost, "mintDesktopTicket"),
+        openRemoteSecret: later(load.remoteDesktopsHost, "openRemoteSecret"),
+        sealRemoteSecret: later(load.remoteDesktopsHost, "sealRemoteSecret"),
+        // Host API 1.15: network paths - a path's sign-in sealed, a reachability
+        // check through the gateway, a jump host tried before it is saved, and the
+        // organizations a person may keep paths for.
+        sealPathSecret: later(load.remoteDesktopsHost, "sealPathSecret"),
+        probeRemoteDesktop: later(load.remoteDesktopsHost, "probeRemoteDesktop"),
+        testSshPath: later(load.remoteDesktopsHost, "testSshPath"),
+        networkOrgs: later(load.remoteDesktopsHost, "networkOrgs"),
+        // Also 1.15: a tailnet path's connector, started, read and taken down
+        // through the host daemon in the full edition.
+        tailnetSupport: later(load.remoteDesktopsHost, "tailnetSupport"),
+        startTailnetPath: later(load.remoteDesktopsHost, "startTailnetPath"),
+        tailnetPathStatus: later(load.remoteDesktopsHost, "tailnetPathStatus"),
+        removeTailnetPath: later(load.remoteDesktopsHost, "removeTailnetPath"),
+        sealTailnetKey: later(load.remoteDesktopsHost, "sealTailnetKey")
+    },
     cloudServersHost: {
         cloudConnectionOrgs: later(load.cloudServersHost, "cloudConnectionOrgs"),
         cloudEnrollmentStatus: later(load.cloudServersHost, "cloudEnrollmentStatus"),
@@ -373,7 +500,10 @@ export const serverHost = {
     // the linked channel when an announcement is repeated there.
     chatLinks: {
         linkableConversations: later(load.chatGameLinks, "linkableConversations"),
-        postAppNotice: later(load.chatGameLinks, "postAppNotice")
+        postAppNotice: later(load.chatGameLinks, "postAppNotice"),
+        // A link that now shows a sealed conversation in a game, or no longer
+        // does: the game bridge joins its group now, or forgets it.
+        syncGameBridge: later(load.chatGameBridge, "syncGameBridge")
     },
     chatLive: {
         publishChatChange: later(load.chatLive, "publishChatChange")
@@ -391,6 +521,9 @@ export const serverHost = {
     },
     cronOwners: {
         ownersWithApps: later(load.cronOwners, "ownersWithApps")
+    },
+    cronPass: {
+        passContext: later(load.cronPass, "passContext")
     },
     deployDial: {
         localDialHost: later(load.deployDial, "localDialHost")
@@ -411,6 +544,9 @@ export const serverHost = {
         hostPortForApp,
         readAppRuntimeLog: later(load.deployService, "readAppRuntimeLog"),
         setApplicationRunning: later(load.deployService, "setApplicationRunning")
+    },
+    terminalService: {
+        mintConsoleTicket: later(load.terminalService, "mintConsoleTicket")
     },
     domainDns: {
         provisionHostnameDns: later(load.domainDns, "provisionHostnameDns")
@@ -452,7 +588,7 @@ export const serverHost = {
     serverOptions: {
         readServerOptions: later(load.serverOptions, "readServerOptions")
     },
-    // The host's neighbour table (IP -> hardware address), for an app that is
+    // The host's neighbor table (IP -> hardware address), for an app that is
     // given a device by its MAC and has to find the address it was lent. Empty
     // where it cannot be read (no host daemon, no host-network container).
     hostNetwork: {
@@ -464,7 +600,10 @@ export const serverHost = {
     // player, the recipient of a notification). See docs/i18n.md.
     i18nLocaleService: {
         getUserLocale: later(load.i18nLocaleService, "getUserLocale"),
-        storedLocale: later(load.i18nLocaleService, "storedLocale")
+        storedLocale: later(load.i18nLocaleService, "storedLocale"),
+        // For somebody with no account to ask - a visitor's legacy booking, an
+        // outside organizer: the operator's default language, or the built-in one.
+        deploymentLocale: later(load.i18nLocaleService, "deploymentLocale")
     },
     i18nRequest: {
         getLocale: later(load.i18nRequest, "getLocale"),
@@ -520,10 +659,21 @@ export const serverHost = {
         networkPublicIp: later(load.networkService, "networkPublicIp")
     },
     notificationService: {
-        createNotification: later(load.notificationService, "createNotification")
+        createNotification: later(load.notificationService, "createNotification"),
+        resolveCondition: later(load.notificationService, "resolveCondition")
+    },
+    // The invite a player gets in Chat from whoever added them to a server.
+    chatGameInvites: {
+        sendGamePlayerInvite: later(load.chatGameInvites, "sendGamePlayerInvite")
     },
     notificationsDispatch: {
         notify: later(load.notificationsDispatch, "notify")
+    },
+    // Host API 1.4: Web Push to subscriptions an app keeps itself - a guest
+    // with no account told on their phone that their takeaway is ready.
+    webPush: {
+        vapidPublicKey: later(load.webPush, "vapidPublicKey"),
+        pushToSubscriptions: later(load.webPush, "pushToSubscriptions")
     },
     automationsNotice: {
         deliverAutomationNotice: later(load.automationsNotice, "deliverAutomationNotice")
@@ -560,6 +710,8 @@ export const serverHost = {
         announceGameServerEvent: later(load.automationsGameServerEvents, "announceGameServerEvent"),
         anyListening: later(load.automationsAppEvents, "anyListening"),
         emitAppEvent: later(load.automationsAppEvents, "emitAppEvent"),
+        // Host API 1.3: an app emits the events its own manifest declared.
+        emitOwnAppEvent: later(load.automationsAppEvents, "emitOwnAppEvent"),
         appTriggers: later(load.automations, "appTriggers"),
         automationForLegacy: later(load.automations, "automationForLegacy"),
         automationsForLegacy: later(load.automations, "automationsForLegacy"),
@@ -586,6 +738,16 @@ export const serverHost = {
     sessionDirectory: {
         userSessionAddresses: later(load.sessionDirectory, "userSessionAddresses")
     },
+    // Naming one account by what was typed, under the same rule as every
+    // people search - so no app's "add by email" is an account-existence oracle.
+    peopleSearch: {
+        resolveNamedAccount: later(load.peopleSearch, "resolveNamedAccount")
+    },
+    // The country an address is in, for a screen that shows a reference to an
+    // address instead of the address.
+    geoip: {
+        countryForAddress: later(load.geoip, "countryForAddress")
+    },
     settingStore: {
         getSetting: later(load.settingStore, "getSetting"),
         setSetting: later(load.settingStore, "setSetting")
@@ -599,6 +761,7 @@ export const serverHost = {
     storageTarget: {
         driverForTarget: later(load.storageTarget, "driverForTarget"),
         placeFile: later(load.storageTarget, "placeFile"),
+        resolveTargetChoice: later(load.storageTarget, "resolveTargetChoice"),
         safeName: later(load.storageTarget, "safeName"),
         storageTargetOptions: later(load.storageTarget, "storageTargetOptions")
     },
@@ -626,10 +789,18 @@ declare module "@polaris/app-host" {
     interface AppHost extends ServerHost {}
     interface AppHostTypes {
         AppAutomationsFilter: AppAutomationsFilter;
+        ApiKeyPrincipal: ApiKeyPrincipal;
         AppExtension: AppExtension;
         AppDeckAction: AppDeckAction;
         AppJob: AppJob;
         AppWidgetDefinition: AppWidgetDefinition;
+        AppStepHandler: AppStepHandler;
+        AppFeedHandler: AppFeedHandler;
+        AppApiRoute: AppApiRoute;
+        AppMcpToolHandler: AppMcpToolHandler;
+        AppMcpSearchHandler: AppMcpSearchHandler;
+        AppMcpResourceHandler: AppMcpResourceHandler;
+        AppChatCommandHandler: AppChatCommandHandler;
         AppWidgetView: AppWidgetView;
         AppSlot: AppSlot;
         ConnectionsViewer: ConnectionsViewer;
@@ -648,6 +819,8 @@ declare module "@polaris/app-host" {
         GamePort: GamePort;
         GamePortRow: GamePortRow;
         GamePortsReading: GamePortsReading;
+        GamePortsPage: GamePortsPage;
+        GamePortsQuery: GamePortsQuery;
         GameReachAdvice: GameReachAdvice;
         InPlaceCopy: InPlaceCopy;
         InstallAccessEntry: InstallAccessEntry;
@@ -672,6 +845,7 @@ declare module "@polaris/app-host" {
         SourceResource: SourceResource;
         StagedArtifact: StagedArtifact;
         StorageChoice: StorageChoice;
+        StoragePolicy: StoragePolicy;
         TargetRow: TargetRow;
     }
 }

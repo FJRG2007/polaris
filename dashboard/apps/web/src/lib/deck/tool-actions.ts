@@ -3,7 +3,7 @@
  *
  * Rather than one hand-written deck action per tool, a key can be set to any
  * tool an assistant could call with this key, and the press goes through
- * `callTool` - the live catalogue, the key's scope, the tool's own schema, its
+ * `callTool` - the live catalog, the key's scope, the tool's own schema, its
  * budgets and its audit, exactly as the MCP endpoint applies them. The fields
  * are read from the tool's input schema; a field that names one of the
  * person's own things (a device, a conversation) is a picker of them.
@@ -139,7 +139,7 @@ export async function deckTools(caller: DeckCaller): Promise<DeckTool[]> {
     return offered;
 }
 
-/** The listings one catalogue has already asked for, by tool, so a picker
+/** The listings one catalog has already asked for, by tool, so a picker
  *  many tools share is read once. */
 export type ToolListings = Map<string, Promise<{ value: string; label: string }[]>>;
 
@@ -158,7 +158,7 @@ function listing(
     return pending;
 }
 
-/** One tool as the catalogue hands it out. The tool's title, and a field
+/** One tool as the catalog hands it out. The tool's title, and a field
  *  named only by its schema, are English: MCP tools are named for the model
  *  and the client, which have no locale. */
 export async function toolView(

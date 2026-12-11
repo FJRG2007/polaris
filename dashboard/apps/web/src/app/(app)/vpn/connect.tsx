@@ -14,7 +14,9 @@ import { Power, Trash2 } from "lucide-react";
 import * as actions from "./connect-actions";
 import { openProfileAction } from "./profile-actions";
 import { desktopBridge } from "@/lib/desktop-bridge";
-import { countryName, WorldMap, type MapPlace } from "./world-map";
+import { onPhoneVpnChange, phoneVpn } from "@/lib/mobile-bridge";
+import { countryName } from "@/components/map/country-name";
+import { WorldMap, type MapPlace } from "@/components/map/world-map";
 import type { DesktopVpnStatus } from "@/lib/desktop-bridge";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
@@ -25,11 +27,12 @@ const GIB = 1024 ** 3;
 const CONNECTED_MS = 3 * 60_000;
 
 type Node = actions.ConnectAnswer["nodes"][number];
-type TunnelCode = "denied" | "failed" | "noAnswer" | "unreachable";
+type TunnelCode = "denied" | "failed" | "handedOff" | "noAnswer" | "unreachable";
 
 const TUNNEL_CODES: ReadonlySet<string> = new Set<TunnelCode>([
     "denied",
     "failed",
+    "handedOff",
     "noAnswer",
     "unreachable"
 ]);
@@ -51,13 +54,18 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
     const [pending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
     const data = read.data;
-    const desktop = desktopBridge()?.vpn ?? null;
+    // The computer's app or the phone's: both run the tunnel themselves, the same way.
+    const desktop = useMemo(() => desktopBridge()?.vpn ?? phoneVpn(), []);
     const blocked = data && data.standing !== "active" ? data.standing : null;
     const nodes = data?.nodes ?? [];
     const profiles = data?.profiles ?? [];
 
     useEffect(() => {
-        void desktop?.status().then(setTunnel);
+        if (!desktop) return;
+        const refresh = (): void => void desktop.status().then(setTunnel);
+        refresh();
+        // The phone's Quick Settings tile turns the tunnel on and off without this page.
+        return onPhoneVpnChange(refresh);
     }, [desktop]);
 
     const where = (node: Node): string =>
@@ -66,9 +74,13 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
             .join(", ");
     const places = useMemo<MapPlace[]>(
         () =>
-            [...nodes.filter((node) => node.exit !== "tor"), ...profiles].flatMap((place) =>
-                place.country ? [{ id: place.id, country: place.country, label: place.name }] : []
-            ),
+            [...nodes.filter((node) => node.exit !== "tor"), ...profiles].map((place) => ({
+                id: place.id,
+                country: place.country,
+                latitude: place.latitude,
+                longitude: place.longitude,
+                label: [place.name, place.city].filter(Boolean).join(", ")
+            })),
         [nodes, profiles]
     );
     // A place whose server nothing reaches is said so up front, not after a try.
@@ -185,9 +197,10 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
                 </p>
             ) : null}
 
-            <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <div className="grid grid-cols-1 min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
                 <ui.Card className="min-w-0 p-3">
                     <WorldMap
+                        label={t("connect.map")}
                         places={places}
                         selected={selected}
                         active={active}
@@ -224,7 +237,7 @@ export function ConnectSection({ isAdmin }: { isAdmin: boolean }) {
                                     aria-checked={node.id === selected}
                                     onClick={() => setPicked(node.id)}
                                     className={ui.cn(
-                                        "flex min-w-0 items-center gap-2 rounded-md px-3 py-2 text-left text-sm",
+                                        "flex min-w-0 items-center gap-2 rounded-md px-3 py-2 text-start text-sm",
                                         node.id === selected ? "bg-muted" : "hover:bg-muted/60"
                                     )}
                                 >

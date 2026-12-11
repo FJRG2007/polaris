@@ -15,13 +15,13 @@
  */
 
 import { claimForDevice } from "@/lib/device-once";
-import { notifyDesktop } from "@/lib/desktop-notify";
+import { closeDesktopNotice, notifyDesktop } from "@/lib/desktop-notify";
 import { noticeAllowed } from "@/lib/notifications/browser-notices";
 import { arrivalsMayAlert } from "@polaris/core";
 import { useSessionScope } from "@/components/session-scope";
 import type { NotificationView } from "@/lib/notification-service";
 import { notificationStreamPath } from "@/lib/notifications/stream-path";
-import { noteStreamConnection, reportDesktopAttention } from "@/lib/notifications/attention-report";
+import { noteStreamConnection, reportAttention } from "@/lib/notifications/attention-report";
 import { noteSounder } from "@/lib/notifications/sounding-client";
 import { arrivedDeployResults, desktopBridge } from "@/lib/desktop-bridge";
 import { openPeerChannel, subscribeSharedStream, type PeerChannel } from "@/lib/shared-stream";
@@ -186,10 +186,10 @@ export function NotificationsProvider({
      * address for it; two spellings alive at once would be two connections with
      * only one of them elected. See `notifications/stream-path`.
      */
-    // Inside the desktop app, say whether anybody is at this computer, so the
-    // sounds go to a browser somebody is using while the desk sits empty. See
+    // Say whether anybody is at this client - the app from the system, a
+    // browser from the last touch - so the sounds go where somebody is. See
     // `notifications/attention-report`.
-    useEffect(() => reportDesktopAttention(), []);
+    useEffect(() => reportAttention(), []);
 
     const [soundChanged, setSoundChanged] = useState(0);
     useEffect(() => {
@@ -251,7 +251,7 @@ export function NotificationsProvider({
                     // install served over plain http every tab holds one of its
                     // own; see `device-once`.
                     // Two gates, because there are two ways to end up with one
-                    // event and several Polarises. The server says which CLIENT
+                    // event and several Polarizes. The server says which CLIENT
                     // makes the sound, which is the only place the browser and the
                     // desktop app can be compared at all; `claimForDevice` then
                     // says which TAB of that client does, which no server can see.
@@ -276,6 +276,18 @@ export function NotificationsProvider({
             }),
         [scope, shelf, soundChanged]
     );
+
+    // A notice the system is still showing for an alert that has since been read
+    // - here, in another tab, or in the desktop app - is taken down with it, as
+    // Chat and Mail do for theirs. Only a row still listed and now read: one that
+    // left the list because the shelf changed is not answered.
+    const unreadBefore = useRef(new Set(initial.filter((row) => !row.read).map((row) => row.id)));
+    useEffect(() => {
+        for (const row of items) {
+            if (row.read && unreadBefore.current.has(row.id)) closeDesktopNotice(`notification:${row.id}`);
+        }
+        unreadBefore.current = new Set(items.filter((row) => !row.read).map((row) => row.id));
+    }, [items]);
 
     /** Apply a change here and in the other tabs, run it on the server, and
      *  restore this tab on failure. */

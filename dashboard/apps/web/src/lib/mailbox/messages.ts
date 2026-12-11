@@ -24,6 +24,7 @@ import { prisma } from "@polaris/db";
 import { publishMail } from "./live";
 import * as core from "@polaris/core";
 import { addressesFrom } from "./json";
+import { answerHeaders } from "./answer-headers";
 import { readShape, type MessageShape } from "./structure";
 import { reconcileAttachments } from "./attachment-rows";
 import type { ImapFlow } from "imapflow";
@@ -32,9 +33,11 @@ import { folderForRole } from "./folder-roles";
 import { recordSubscription } from "./subscriptions";
 import { catchUpFolder, refreshThreads } from "./sync";
 import { forgetTrashOrigins, rememberTrashOrigins, restoreFromTrash } from "./trash";
+import * as refusal from "./action-refusal";
 import { withImap, type MailConnectionSource } from "./imap";
 import { sameFolderSiblings } from "./folder-scope";
 import { addDelta, nudgeFolderUnread, unseenByFolder } from "./folder-counts";
+import { rememberRemoved } from "./removed-uids";
 import {
     ACCOUNT_COLUMNS,
     MailAccessError,
@@ -180,13 +183,13 @@ export async function setFolderRole(
 }
 
 /**
- * Give a folder a colour, or take one off.
+ * Give a folder a color, or take one off.
  *
  * Polaris' own and nothing to do with the mail server: IMAP has no notion of a
- * folder's colour, so this is a column here and a resync leaves it alone.
+ * folder's color, so this is a column here and a resync leaves it alone.
  *
  * Worth having because folders are how people actually file mail, and a rail of
- * twenty identical grey rows is one nobody scans - the two or three that matter
+ * twenty identical gray rows is one nobody scans - the two or three that matter
  * are the ones worth being able to find without reading.
  */
 export async function setFolderColor(
@@ -208,7 +211,7 @@ export async function setFolderColor(
  *
  * The only path that writes a folder into somebody else's mailbox, and it is
  * reached from a button that says so. The English name is used because that is
- * what the SPECIAL-USE flag attaches to, so every other client will recognise it.
+ * what the SPECIAL-USE flag attaches to, so every other client will recognize it.
  */
 export async function createFolderForRole(
     userId: string,
@@ -288,7 +291,7 @@ export interface MailActionOptions {
      * screen that lists conversations - a row in the list, the header of the
      * pane - and the action is meant for everything in them.
      *
-     * Honoured for Read and Unread alone, and deliberately not for a move: a
+     * Honored for Read and Unread alone, and deliberately not for a move: a
      * conversation lives in several folders at once, and archiving "the
      * conversation" would be a promise about mail the screen is not showing.
      * Read is the opposite - a conversation with one message left unread is a
@@ -331,7 +334,7 @@ export async function actOnMessages(
             options.scope === "folder"
                 ? (await widenToFolder(userId, messageIds)).map((message) => message.id)
                 : messageIds;
-        return await restoreFromTrash(userId, named);
+        return await restoreFromTrash(userId, named, { strict: options.strict });
     }
 
     const messages =
@@ -383,12 +386,16 @@ export async function actOnMessages(
      *  Answering "done" over them is what made a deleted message come back: the
      *  row left the screen, the server still had it, and the next list put it
      *  back. */
-    const refused: string[] = [];
+    const refused: refusal.MailRefusalCode[] = [];
     for (const [accountId, mine] of groupByAccount(messages)) {
         const account = await ownedAccount(userId, accountId);
+        // Its sign-in is refused, so the server would refuse this too - and a
+        // list still showing that mailbox's last copy is exactly where somebody
+        // presses Delete. Said before a connection is tried, not after.
+        refusal.refuseWhileSignedOut(account);
         /** Where the messages went, so it can be read again before anybody looks
          *  for them there. */
-        const landed = new Set<string>();
+        const landed = new Map<string, number[]>();
         /** What each folder's unread number owes this action, so the rail is
          *  right the moment the answer lands rather than at the next sync. */
         const deltas = new Map<string, number>();
@@ -402,7 +409,9 @@ export async function actOnMessages(
                 const uids = rows.map((row) => Number(row.uid));
                 const lock = await client.getMailboxLock(folder.path);
                 let target = "";
+                let arrived: readonly number[] = [];
                 try {
+                    refusal.forgetRefusal(client);
                     const outcome = await applyOne(
                         client,
                         account.id,
@@ -414,7 +423,8 @@ export async function actOnMessages(
                     );
                     done += outcome.done;
                     target = outcome.movedTo;
-                    if (outcome.refused) refused.push(folder.path);
+                    arrived = outcome.arrived ?? [];
+                    if (outcome.refused) refused.push(refusal.lastRefusal(client));
                     // Unread mail leaving is unread mail the folder no longer
                     // has, whether it went to Trash or was destroyed outright.
                     addDelta(deltas, folderId, -outcome.unseen);
@@ -422,7 +432,7 @@ export async function actOnMessages(
                 } finally {
                     lock.release();
                 }
-                if (target) landed.add(target);
+                if (target) landed.set(target, [...(landed.get(target) ?? []), ...arrived]);
             }
         });
         await nudgeFolderUnread(deltas);
@@ -440,13 +450,13 @@ export async function actOnMessages(
         // It is not skipped, only moved: the stream frame that follows is what
         // redraws the screen once the new home is readable, and until then the
         // list somebody is looking at is already right.
-        if (options.settle !== false) settle(account, [...landed], userId);
+        if (options.settle !== false) settle(account, landed, userId);
     }
     if (options.settle !== false) {
         await refreshThreadsFor(messages.map((message) => message.accountId));
     }
     if (options.strict && refused.length > 0) {
-        throw new Error(`the mail server refused to ${action} messages in ${refused.join(", ")}`);
+        throw new refusal.MailActionRefused(refused[0] ?? "server");
     }
     return done;
 }
@@ -466,14 +476,15 @@ export async function actOnMessages(
  */
 function settle(
     account: MailConnectionSource & { id: string },
-    folderIds: readonly string[],
+    /** Each destination folder, with the uids the move said landed there. */
+    folders: ReadonlyMap<string, readonly number[]>,
     userId: string
 ): void {
-    if (folderIds.length === 0) return;
+    if (folders.size === 0) return;
     const read = async (): Promise<void> => {
         await withImap(account, async (client) => {
-            for (const folderId of folderIds) {
-                await catchUpFolder(client, account.id, folderId).catch(() => undefined);
+            for (const [folderId, arrived] of folders) {
+                await catchUpFolder(client, account.id, folderId, arrived).catch(() => undefined);
             }
         }).catch(() => undefined);
         await refreshThreadsFor([account.id]).catch(() => undefined);
@@ -622,6 +633,9 @@ async function setFlag(
 interface Applied {
     readonly done: number;
     readonly movedTo: string;
+    /** The uids the server said the moved messages have in `movedTo` (COPYUID),
+     *  so its read can wait until they are there. Empty when it did not say. */
+    readonly arrived?: readonly number[];
     /** How many of them were unread, so the folder they left and the folder they
      *  arrived in can both say so before the next sync. */
     readonly unseen: number;
@@ -659,6 +673,7 @@ async function applyOne(
         // folder's own Delete button and from Empty trash, both of which say so.
         const removed = await client.messageDelete(uids, { uid: true });
         if (!removed) return { done: 0, movedTo: "", unseen: 0, refused: true };
+        rememberRemoved(folderId, uids);
         await prisma.mailMessage.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
         if (leaving === "trash") {
             await forgetTrashOrigins(
@@ -675,6 +690,7 @@ async function applyOne(
     if (target.id === folderId) return { done: 0, movedTo: "", unseen: 0 };
     const moved = await client.messageMove(uids, target.path, { uid: true });
     if (!moved) return { done: 0, movedTo: "", unseen: 0, refused: true };
+    rememberRemoved(folderId, uids);
     // Where these were, written down now that they have actually left - so that
     // taking them out of the trash later puts them back in this folder rather
     // than in the inbox. And the other way for a message leaving the trash by
@@ -696,7 +712,12 @@ async function applyOne(
     // server actually gave them, and a guessed uid is a row that points at
     // somebody else's message.
     await prisma.mailMessage.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
-    return { done: rows.length, movedTo: target.id, unseen };
+    return {
+        done: rows.length,
+        movedTo: target.id,
+        unseen,
+        arrived: typeof moved === "object" && moved.uidMap ? [...moved.uidMap.values()] : []
+    };
 }
 
 function groupByAccount<T extends { accountId: string }>(rows: readonly T[]): Map<string, T[]> {
@@ -737,11 +758,12 @@ export async function moveMessages(
     if (messages.length === 0) return 0;
 
     const account = await ownedAccount(userId, destination.accountId);
+    refusal.refuseWhileSignedOut(account);
     let moved = 0;
     /** Folders whose server refused the move. Answered as an error rather than
      *  as done: the screen has already taken the rows away, and a refusal it is
      *  not told about is mail that comes back on the next list. */
-    const refused: string[] = [];
+    const refused: refusal.MailRefusalCode[] = [];
     /** What the move owes each folder's unread number - see `folder-counts`. */
     const deltas = new Map<string, number>();
     await withImap(account, async (client) => {
@@ -754,15 +776,17 @@ export async function moveMessages(
             if (!source) continue;
             const lock = await client.getMailboxLock(source.path);
             try {
+                refusal.forgetRefusal(client);
                 const ok = await client.messageMove(
                     rows.map((row) => Number(row.uid)),
                     destination.path,
                     { uid: true }
                 );
                 if (!ok) {
-                    refused.push(source.path);
+                    refused.push(refusal.lastRefusal(client));
                     continue;
                 }
+                rememberRemoved(sourceId, rows.map((row) => row.uid));
                 await prisma.mailMessage.deleteMany({
                     where: { id: { in: rows.map((row) => row.id) } }
                 });
@@ -778,7 +802,7 @@ export async function moveMessages(
     await refreshThreads(destination.accountId);
     publishMail({ accountId: destination.accountId, kind: "messages", actorId: userId });
     if (options.strict && refused.length > 0) {
-        throw new Error(`the mail server refused to move messages in ${refused.join(", ")}`);
+        throw new refusal.MailActionRefused(refused[0] ?? "server");
     }
     return moved;
 }
@@ -789,7 +813,7 @@ export async function moveMessages(
  * Kept entirely here rather than on the server, because IMAP has no notion of
  * it: the message stays exactly where it is and this app stops listing it in the
  * inbox until the hour comes round. That means a snoozed message is still in the
- * inbox on somebody's phone, which is the honest behaviour - the alternative is
+ * inbox on somebody's phone, which is the honest behavior - the alternative is
  * moving their mail into a folder they never asked for.
  */
 export async function snoozeMessages(
@@ -824,7 +848,7 @@ export interface MailBody {
  *
  * `\Seen` is not set here. Whether opening something marks it read is a decision
  * the screen makes - a preview pane that marks everything read as you arrow
- * through it is the most complained-about behaviour in any mail client - so the
+ * through it is the most complained-about behavior in any mail client - so the
  * fetch peeks and the marking is a separate action the browser asks for.
  */
 export async function loadBody(userId: string, messageId: string): Promise<MailBody> {
@@ -1046,6 +1070,7 @@ export async function messageForReading(userId: string, messageId: string) {
         }
     });
     if (!message) return null;
+    const answering = await answerHeaders(message.headers);
     return {
         accountId: message.accountId,
         policy: message.account,
@@ -1061,6 +1086,8 @@ export async function messageForReading(userId: string, messageId: string) {
             cc: addressesFrom(message.ccJson),
             replyTo: addressesFrom(message.replyToJson),
             listId: message.listId,
+            followupTo: answering.followupTo,
+            listPost: answering.listPost,
             sentAt: message.sentAt.toISOString()
         },
         row: {

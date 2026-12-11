@@ -8,11 +8,11 @@
  */
 
 import { getTranslations } from "@/lib/i18n/request";
+import { captchaRefusal } from "@/lib/captcha/action-guard";
 import { clientIp, clientUserAgent } from "@/lib/request-context";
 import { validationMessage } from "@/components/i18n/validation-message";
-import { recoveryLookupSchema, recoveryRequestSchema, recoveryResetSchema, type AccountRecoveryStatus } from "@polaris/core";
+import { recoveryRequestSchema, recoveryResetSchema, type AccountRecoveryStatus } from "@polaris/core";
 import {
-    accountRecoveryQuestions,
     accountRecoveryStatus,
     completeAccountRecovery,
     requestAccountRecovery
@@ -24,22 +24,12 @@ async function formError(message: string | undefined): Promise<string> {
     return validationMessage(await getTranslations("validation"), message);
 }
 
-/** The questions the account set, if it set any and if anyone is asking. */
-export async function lookupRecoveryAction(input: unknown): Promise<{ questions: string[]; error?: string }> {
-    const parsed = recoveryLookupSchema.safeParse(input);
-    if (!parsed.success) return { questions: [], error: await formError(parsed.error.issues[0]?.message) };
-    const result = await accountRecoveryQuestions(parsed.data.identifier, (await clientIp()) ?? null);
-    if (result.retryAfterMs > 0) {
-        const t = await getTranslations("auth");
-        return { questions: [], error: t("recover.errors.tooMany", { minutes: Math.ceil(result.retryAfterMs / 60000) }) };
-    }
-    return { questions: result.questions };
-}
-
 /** Raise the request and hand back the ticket that redeems it once approved. */
-export async function requestRecoveryAction(input: unknown): Promise<{ ticket: string; error?: string }> {
+export async function requestRecoveryAction(input: unknown, proof?: unknown): Promise<{ ticket: string; error?: string }> {
     const parsed = recoveryRequestSchema.safeParse(input);
     if (!parsed.success) return { ticket: "", error: await formError(parsed.error.issues[0]?.message) };
+    const refused = await captchaRefusal(proof, parsed.data.identifier);
+    if (refused) return { ticket: "", error: refused };
     return requestAccountRecovery({
         identifier: parsed.data.identifier,
         answers: parsed.data.answers,

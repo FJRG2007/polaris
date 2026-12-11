@@ -6,11 +6,23 @@ name: Dashboard cache
 # CI runs for pull requests and never saves anything on main - the publish workflow
 # calls it with the app build skipped - so every pull request used to start with an
 # empty Next cache ("No build cache found") and spent about six minutes compiling what
-# had not changed. This saves, on main, the two things a pull request's run can then
-# restore: the built packages and the Next build cache.
+# had not changed. This saves, on main, what a pull request's run can then restore:
+# the built packages.
 #
-# It gates nothing and nothing waits on it. A newer push cancels an older run: only
+# It no longer builds the web app to save a Next build cache. Every web build in CI
+# runs with webpack's compile cache off (POLARIS_BUILD_COMPILE_CACHE, BUG-0308):
+# holding and serializing it is what took the compile past the runner's memory, so
+# there is nothing left for that copy to warm.
+#
+# It gates nothing and nothing waits on it. A newer run cancels an older one: only
 # the latest copy is worth keeping.
+#
+# Not on every push to main. It used to be, and from 2026-11-13 to 11-20 it ran 207
+# times - about 56 runner hours, 123 of the runs cancelled by the next push - to warm
+# the cache for the two pull requests opened that week. The daily run keeps the entry
+# from expiring after seven days unread, and a push that changes the lockfile or the
+# patches still warms at once. The built packages are saved on main by every workflow that builds them
+# (.github/actions/workspace-packages), the publish's own Dashboard CI call included.
 #
 # And it must never fail. A host that builds its own checkout asks GitHub for every
 # check on main's head and holds back an update when any of them failed
@@ -23,15 +35,19 @@ on:
   push:
     branches: [main]
     paths:
-      - "dashboard/**"
-      - "!dashboard/docs/**"
-      - "!dashboard/*.md"
+      - "dashboard/package-lock.json"
+      - "dashboard/patches/**"
       - ".github/workflows/dashboard-cache.yml"
+      - ".github/scripts/npm-lock-reaches.mjs"
+  schedule:
+    - cron: "41 4 * * *"
   workflow_dispatch:
 
+# Per ref, and never cancelled on main: that is where the caches every branch
+# starts from are saved, and a warm-up stopped halfway saves nothing.
 concurrency:
-  group: dashboard-cache
-  cancel-in-progress: true
+  group: dashboard-cache-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -51,16 +67,54 @@ env:
   NPM_CONFIG_FOREGROUND_SCRIPTS: "true"
 
 jobs:
+  # The lockfile records every workspace's own version, and the extension's is
+  # bumped by nearly every pull request, so the path filter above matched almost
+  # every merge. A push warms only when the installed packages changed (see
+  # .github/scripts/npm-lock-reaches.mjs), the patches did, or this file did; the
+  # schedule and a dispatch always warm.
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      warm: ${{ steps.diff.outputs.warm }}
+    steps:
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        if: ${{ github.event_name == 'push' }}
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        continue-on-error: true
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          warm=true
+          if [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+             && git fetch --no-tags --depth=1 origin "$BEFORE" 2>/dev/null \
+             && git diff --name-only "$BEFORE" HEAD > "$RUNNER_TEMP/changed.txt"; then
+            if ! grep -qE '^dashboard/patches/|^\.github/workflows/dashboard-cache\.yml$|^\.github/scripts/npm-lock-reaches\.mjs$' "$RUNNER_TEMP/changed.txt" \
+               && [ "$(node .github/scripts/npm-lock-reaches.mjs "$BEFORE" HEAD || echo true)" = false ]; then
+              warm=false
+              echo "Only workspace versions moved in the lockfile; the caches still hold."
+            fi
+          fi
+          echo "warm=$warm" >> "$GITHUB_OUTPUT"
+
   warm:
     name: warm the build caches
+    needs: changes
+    # A broken `changes` leaves no answer, and no answer warms.
+    if: ${{ always() && needs.changes.outputs.warm != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       contents: read
-      # To delete main's older Next caches once the new one is saved.
-      actions: write
     steps:
-      # The install and the web build outgrow the runner's free disk: a run died
+      # The install outgrows the runner's free disk: a run died
       # with "No space left on device" and a crashed runner fails the job even
       # under continue-on-error - which is the one thing this job must not do.
       # The preinstalled SDKs below are never used here and hold over 20 GB.
@@ -88,68 +142,8 @@ jobs:
       - run: npm run db:generate
         continue-on-error: true
 
-      # The key must match Dashboard CI's character for character, or a pull
-      # request will never find this copy. Restored and saved as two steps rather
-      # than one, so a build that failed - which this job lets through - is never
-      # saved as the packages every pull request then trusts and skips building.
+      # Saved only from a build that succeeded (see the action), so one this job
+      # lets fail is never what a pull request then trusts and skips building.
       - id: packages
         continue-on-error: true
-        uses: actions/cache/restore@v6
-        with:
-          path: dashboard/packages/*/dist
-          key: packages-v1-${{ runner.os }}-node22-${{ hashFiles('dashboard/packages/**', 'dashboard/package-lock.json', 'dashboard/patches/**', 'dashboard/tsconfig.base.json', 'dashboard/scripts/build-packages.mjs', 'dashboard/scripts/scope-editor-styles.mjs', '!dashboard/packages/*/dist/**', '!dashboard/packages/**/node_modules/**', '!dashboard/packages/db/generated/**') }}
-      - id: build-packages
-        if: steps.packages.outputs.cache-hit != 'true'
-        continue-on-error: true
-        run: npm run build:packages
-      - if: steps.build-packages.outcome == 'success'
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          path: dashboard/packages/*/dist
-          key: packages-v1-${{ runner.os }}-node22-${{ hashFiles('dashboard/packages/**', 'dashboard/package-lock.json', 'dashboard/patches/**', 'dashboard/tsconfig.base.json', 'dashboard/scripts/build-packages.mjs', 'dashboard/scripts/scope-editor-styles.mjs', '!dashboard/packages/*/dist/**', '!dashboard/packages/**/node_modules/**', '!dashboard/packages/db/generated/**') }}
-
-      - uses: actions/cache/restore@v6
-        continue-on-error: true
-        with:
-          path: dashboard/apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-
-            next-${{ runner.os }}-
-
-      # Built the way Dashboard CI builds it, so the cache it leaves is the one a
-      # pull request's build asks for.
-      - id: build
-        if: steps.packages.outputs.cache-hit == 'true' || steps.build-packages.outcome == 'success'
-        continue-on-error: true
-        run: npm run build -w @polaris/web
-        env:
-          NODE_OPTIONS: --max-old-space-size=10240
-          POLARIS_BUILD_SKIP_LINT: "1"
-          POLARIS_BUILD_SKIP_TYPECHECK: "1"
-
-      - id: save
-        if: steps.build.outcome == 'success'
-        continue-on-error: true
-        uses: actions/cache/save@v6
-        with:
-          path: dashboard/apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-${{ github.sha }}
-
-      # Each copy is about 350 MB and the repository holds 10 GB of caches in all;
-      # older copies on main would only push out ones still in use. Only once the
-      # new one is saved, so main is never left with none.
-      - name: Delete main's older Next caches
-        if: steps.save.outcome == 'success'
-        continue-on-error: true
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEEP: next-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-${{ github.sha }}
-        run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key "next-${RUNNER_OS}-" --limit 100 --json id,key \
-            --jq ".[] | select(.key != \"$KEEP\") | .id" |
-            while read -r id; do
-              gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || echo "::warning::Could not delete cache $id."
-            done
+        uses: ./.github/actions/workspace-packages

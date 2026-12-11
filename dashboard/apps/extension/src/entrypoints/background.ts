@@ -21,13 +21,30 @@ import type { SymmetricKey } from "@polaris/vault-crypto";
 import { ACCOUNT_LOCALE, words } from "@/lib/locale-store";
 import { offerFor, type CaptureOffer } from "@/lib/capture";
 import { generatePassword } from "@polaris/core/password-generator";
-import { EMAIL_FIELD, hostOf, readUriMatch, type UriMatch } from "@polaris/core";
+import { EMAIL_FIELD } from "@polaris/core/vault-items";
+import { hostOf, readUriMatch, type UriMatch } from "@polaris/core/vault-uris";
+import { mergeHostLists, readHostList } from "@polaris/core/host-list";
+import { z } from "zod";
+import {
+    ADDRESS_FIELDS,
+    isContactField,
+    PERSON_FIELDS,
+    readAddress,
+    readContacts,
+    readPerson,
+    streetParts
+} from "@polaris/core/identity-person";
 import { totpCode, totpRemaining } from "@polaris/vault-crypto/totp";
 import { GENERATOR_KEY, readGeneratorOptions } from "@/lib/generator";
 import { openVault, unlockRefusal, type UnlockOutcome } from "@/lib/unlock";
 import * as update from "@/lib/update";
+import * as devicePairing from "@/lib/device-pairing";
 import { displayHost, isBlockedHost, matchesPage, rankForPage } from "@/lib/matching";
+import { servedPath, sriDigest } from "@polaris/core/integrity";
+import { checkPage, originPattern, readFiles } from "@/lib/integrity";
+import { INTEGRITY_CHECK, type IntegrityReply } from "@/lib/integrity-messages";
 import { BLOCKED_HOSTS_KEY, PAGE_FILLING_KEY } from "@/lib/page-filling";
+import * as launcherStore from "@/lib/launcher-settings";
 import { DEFAULT_TIMEOUT_MS, deadlineFrom, hasExpired, readTimeout } from "@/lib/lock";
 import {
     MENU,
@@ -51,6 +68,8 @@ import {
     symmetricKeyFromBytes
 } from "@polaris/vault-crypto";
 import * as servers from "@/lib/servers";
+import * as seasonIcon from "@/lib/season-icon";
+import * as siteLogos from "@/lib/site-logo";
 import * as selfUpdate from "@/lib/self-update";
 import {
     currentOrigin,
@@ -66,6 +85,7 @@ import {
     vaultBase
 } from "@/lib/server";
 import { learnOver, reachOrigin, reachStatus } from "@/lib/reach";
+import { installIpAccessFetch, parseAccessLink } from "@/lib/access-link";
 import { BrowserVpn, type VpnApi, type VpnLogin, type VpnRoute } from "@/lib/vpn";
 
 /**
@@ -98,7 +118,7 @@ import { BrowserVpn, type VpnApi, type VpnLogin, type VpnRoute } from "@/lib/vpn
  * - The **user key** and the private half of the pair: memory only, in this
  *   worker. Locking drops them; so does the worker being recycled, which under
  *   manifest v3 happens whenever the browser feels like it. That is a lock that
- *   happens on its own, and it is the correct behaviour rather than a bug to work
+ *   happens on its own, and it is the correct behavior rather than a bug to work
  *   around - the alternative is key material at rest. It is not something to
  *   RELY on, though, and this comment used to imply it was: a manifest v2
  *   background page is persistent, so on Firefox nothing recycles this and an
@@ -112,7 +132,7 @@ import { BrowserVpn, type VpnApi, type VpnLogin, type VpnRoute } from "@/lib/vpn
  *   that comes back needs the master password again to read them - and until then
  *   it can still say how many there are and when they came down.
  * - The **server address and the email**: `storage.local`, because they are not
- *   secrets and asking for them on every browser start would be theatre.
+ *   secrets and asking for them on every browser start would be theater.
  *
  * There is deliberately no "never lock" setting. It would mean keeping the key
  * where a restart cannot take it, which is the one thing this design is for - so
@@ -134,6 +154,10 @@ let open: OpenVault | null = null;
 async function say(key: WordKey, params?: Record<string, string | number>): Promise<string> {
     return (await words())(key, params);
 }
+
+/** A list of hosts as the popup or the scan page sends it: text, and never more
+ *  than a full list could take. */
+const HOST_LIST_TEXT = z.string().max(64 * 1024);
 
 const serverCheck = createServerCheck();
 
@@ -270,6 +294,11 @@ const LINK_SHELF = storage.defineItem<string | null>("local:link.shelf", { fallb
 const LINK_CHECKED = storage.defineItem<number | null>("session:link.checkedAt", {
     fallback: null
 });
+/** The last attempt to pair this connection with Polaris Desktop on the same
+ *  computer (`lib/device-pairing`). */
+const DEVICE_PAIRING = storage.defineItem<devicePairing.PairingMemory | null>("local:link.devicePairing", {
+    fallback: null
+});
 
 const BLOCKED = storage.defineItem<string[]>(BLOCKED_HOSTS_KEY, { fallback: [] });
 const DEVICE = storage.defineItem<string | null>("local:vault.device", { fallback: null });
@@ -286,6 +315,17 @@ const UPDATE = storage.defineItem<update.UpdateNotice | null>("local:update.noti
 /** The newest version this Polaris last said is out, newer or not: what lets the
  *  popup say "up to date" only once somebody has actually answered. */
 const LATEST = storage.defineItem<string | null>("local:update.latest", { fallback: null });
+/** The version whose popup notice was dismissed: it is said once per version. */
+const DISMISSED = storage.defineItem<string | null>("local:update.dismissed", { fallback: null });
+/** When the last check nobody asked for went out, so a worker started many times
+ *  an hour does not ask every time (`update.checkDue`). */
+const CHECKED_AT = storage.defineItem<number | null>("local:update.checkedAt", { fallback: null });
+/** When this running version first heard of a newer one (`update.effectiveKind`). */
+const BEHIND = storage.defineItem<update.BehindSince | null>("local:update.behindSince", {
+    fallback: null
+});
+/** A version as a dismissal names it: what the popup was shown, nothing longer. */
+const VERSION_TEXT = z.string().min(1).max(64);
 /**
  * A login somebody has just submitted on a page, waiting to be offered.
  *
@@ -317,8 +357,9 @@ const SECOND_STEP = storage.defineItem<SecondStep | null>("session:vault.secondS
 /**
  * The username typed on the first page of a sign-in that asks for it alone and
  * the password on the next. Without it, the login offered for saving on the
- * second page has no name. A username, never a password; tied to the tab and
- * the site, and gone after the same few minutes as a capture.
+ * second page has no name. A username, never a password; tied to the tab - not
+ * the site, since the password page is often on the account provider's own
+ * domain - and gone after the same few minutes as a capture.
  */
 const FIRST_STEP = storage.defineItem<{
     tabId: number;
@@ -326,6 +367,22 @@ const FIRST_STEP = storage.defineItem<{
     username: string;
     until: number;
 } | null>("session:vault.firstStep", { fallback: null });
+/**
+ * A login submitted while the vault could not take it - locked, or this browser
+ * not connected to one. Without it the sign-in passes in silence and the new
+ * password is never saved, which is how a changed password goes missing. Held in
+ * session memory for the tab and site it was typed on, for the same few minutes
+ * as a capture, and dropped on an explicit lock, a sign-out or "Not now"; once
+ * the vault opens it is weighed like any capture and offered as save or update.
+ */
+const LOCKED_CAPTURE = storage.defineItem<{
+    tabId: number;
+    url: string;
+    username: string;
+    password: string;
+    newAccount: boolean;
+    until: number;
+} | null>("session:vault.captureWaiting", { fallback: null });
 /** The wrapped keys, kept so unlocking does not need the network. */
 const WRAPPED = storage.defineItem<{ key: string; privateKey: string | null; kdf: unknown } | null>(
     "session:vault.wrapped",
@@ -926,7 +983,7 @@ async function collect(): Promise<void> {
 
         await sleep(waiting.pollMs);
 
-        // Read again after the wait: the popup may have cancelled it, or asked for
+        // Read again after the wait: the popup may have canceled it, or asked for
         // another, and this must not answer for a code nothing is waiting on.
         const still = await WAITING.getValue();
         if (!still || still.state !== "pending" || still.deviceCode !== waiting.deviceCode) return;
@@ -1111,6 +1168,28 @@ async function closeForbiddenVault(): Promise<void> {
  * everything, and an unreachable server changes nothing at all - a Polaris
  * somebody is behind a tunnel from is not a connection that was revoked.
  */
+/**
+ * Pair this connection with Polaris Desktop when it is due - once it pairs,
+ * never again for this connection. Quiet whatever happens: no desktop app, an
+ * old server or a refusal just leaves the sessions screen as it was.
+ */
+async function pairWithDesktopIfDue(origin: string, token: string, accountId: string): Promise<void> {
+    const connection = `${origin} ${accountId}`;
+    const now = Date.now();
+    if (!devicePairing.pairingDue(await DEVICE_PAIRING.getValue(), connection, now)) return;
+    const runtime = browser.runtime as typeof browser.runtime & {
+        sendNativeMessage?: (host: string, message: unknown) => Promise<unknown>;
+    };
+    const outcome = await devicePairing
+        .pairWithDesktop(origin, token, {
+            fetch: (input, init) => fetch(input, init),
+            sendNative: typeof runtime.sendNativeMessage === "function" ? (host, message) => runtime.sendNativeMessage!(host, message) : null,
+            runtimeId: browser.runtime.id ?? null
+        })
+        .catch((): devicePairing.PairingOutcome => "failed");
+    await DEVICE_PAIRING.setValue(devicePairing.rememberPairing(connection, outcome, now));
+}
+
 async function refreshLink(force = false, floorMs = LINK_CHECK_FLOOR_MS): Promise<void> {
     const [origin, token, checkedAt] = await Promise.all([
         reachOrigin(),
@@ -1127,6 +1206,7 @@ async function refreshLink(force = false, floorMs = LINK_CHECK_FLOOR_MS): Promis
         await dropLink();
         return;
     }
+    void pairWithDesktopIfDue(origin, token, state.account.id);
     const [held, shelf, spoken] = await Promise.all([
         LINK_FACES.getValue(),
         LINK_SHELF.getValue(),
@@ -1313,7 +1393,7 @@ async function requestVault(
         `${origin}/vault/authorize?code=${encodeURIComponent(opened.userCode)}`,
         reuse
     );
-    // Written back only onto the same request: somebody cancelling in the
+    // Written back only onto the same request: somebody canceling in the
     // meantime has already moved it on.
     const held = await WAITING.getValue();
     if (held?.deviceCode === opened.deviceCode) await WAITING.setValue({ ...held, tab });
@@ -1414,6 +1494,9 @@ async function readLogin(cipher: Record<string, unknown>): Promise<Login | null>
     };
 }
 
+/** The custom fields an identity's personal details are kept in. */
+const PERSON_FIELD_NAMES = new Set<string>([...Object.values(PERSON_FIELDS), ...Object.values(ADDRESS_FIELDS)]);
+
 /** The identity type, as the wire numbers it. */
 const CIPHER_IDENTITY = 4;
 
@@ -1431,13 +1514,26 @@ async function readIdentity(
         typeof value === "string" && value !== "" ? ((await decrypt(value, key)) ?? "") : "";
     const values = identity.blankIdentity();
     for (const field of identity.IDENTITY_KEYS) values[field] = (await say(held[field])).trim();
+    // The personal details live in custom fields with agreed names.
+    const custom: Array<{ name: string; value: string }> = [];
+    for (const field of Array.isArray(cipher["fields"]) ? (cipher["fields"] as unknown[]) : []) {
+        const one = (field ?? {}) as Record<string, unknown>;
+        const name = await say(one["name"]);
+        if (PERSON_FIELD_NAMES.has(name) || isContactField(name)) {
+            custom.push({ name, value: await say(one["value"]) });
+        }
+    }
+    Object.assign(values, readPerson(custom));
+    // The street in its parts, read off the line where they were never stored.
+    Object.assign(values, streetParts(readAddress(custom), values.address1, values.country));
+    const extras = readContacts(custom);
     return {
         id,
         name: (await say(cipher["name"])) || "Untitled",
         organizationId:
             typeof cipher["organizationId"] === "string" ? cipher["organizationId"] : null,
         isDefault: cipher["defaultIdentity"] === true,
-        values
+        values: { ...values, otherEmails: extras.emails, otherPhones: extras.phones }
     };
 }
 
@@ -1462,7 +1558,12 @@ async function shelfIdentities(): Promise<identity.OpenIdentity[]> {
 async function ownIdentity(): Promise<messages.IdentityValues | null> {
     const account = await readAccount();
     const email = account?.email ?? (await EMAIL.getValue());
-    return identity.accountIdentity({ name: account?.name ?? null, email: email ?? null });
+    return identity.accountIdentity({
+        name: account?.name ?? null,
+        email: email ?? null,
+        firstName: account?.firstName ?? null,
+        lastName: account?.lastName ?? null
+    });
 }
 
 /** Every login this account can open, decrypted. */
@@ -1482,7 +1583,7 @@ async function logins(): Promise<Login[]> {
  * The logins saved for a page, best first.
  *
  * Matching is `@polaris/core`'s, the same function the Polaris screens use, so a
- * URI that matches in the dashboard matches here. `never` is honoured and the two
+ * URI that matches in the dashboard matches here. `never` is honored and the two
  * dangerous strategies are not offered by this client at all - a stored regular
  * expression that matches more than its author expected hands a password to a
  * site that only had to put the right word in its query string.
@@ -1552,7 +1653,8 @@ function describeOffer(offer: CaptureOffer, host: string | null): messages.Offer
     return {
         kind: offer.kind,
         name: offer.kind === "update" ? offer.name : host,
-        username: offer.username
+        username: offer.username,
+        passwordLength: [...offer.password].length
     };
 }
 
@@ -1572,11 +1674,12 @@ async function capture(
     submitted: Extract<messages.Request, { kind: "captured" }>
 ): Promise<messages.Reply> {
     const quiet: messages.Reply = { ok: true, offer: { kind: "none", name: null, username: null } };
-    if (!(await vault())) return quiet;
     if (isBlockedHost(await BLOCKED.getValue(), page.url)) return quiet;
 
     // A username with no password is the first page of a two-page sign-in: kept
-    // for the page that asks for the password, and nothing offered yet.
+    // for the page that asks for the password, and nothing offered yet. Kept
+    // while the vault is locked too - it is a name, not a secret, and the
+    // password page is where the vault gets unlocked.
     if (submitted.password === "") {
         const typed = submitted.username.trim();
         if (typed !== "") {
@@ -1589,22 +1692,42 @@ async function capture(
         }
         return quiet;
     }
+    // The name typed on the step before, in this tab. Not held to the same site:
+    // an identifier-first sign-in often takes the email on the brand's own
+    // address and the password on its account provider's, two different
+    // registrable domains. The bar shows the name before anything is saved, and
+    // it can be corrected there.
     const first = await FIRST_STEP.getValue();
     const earlier =
-        first &&
-        first.tabId === page.tabId &&
-        first.until > Date.now() &&
-        sameSite(first.url, page.url)
-            ? first.username
-            : "";
+        first && first.tabId === page.tabId && first.until > Date.now() ? first.username : "";
+    const username = submitted.username.trim() || earlier;
+
+    if (!(await vault())) {
+        // Not weighed yet - that needs the vault's items - but not dropped either:
+        // the page is told why it cannot be saved and how to fix it, and the login
+        // waits for the vault to open.
+        await LOCKED_CAPTURE.setValue({
+            tabId: page.tabId,
+            url: page.url,
+            username,
+            password: submitted.password,
+            newAccount: submitted.newAccount === true,
+            until: Date.now() + CAPTURE_FOR_MS
+        });
+        return { ok: true, offer: await waitingOffer(page.url, username) };
+    }
 
     // Every vault this account can open, and deliberately not only the shelf that
     // happens to be in front of somebody: the question here is whether this login
     // is already saved anywhere, and a shelf-filtered answer would offer to save a
     // second copy of an item that is sitting in an organization's vault.
+    // What this browser holds may be older than an edit made on Polaris a moment
+    // ago - the login somebody just corrected by hand - and weighing against that
+    // is what offered to save a second copy of it.
+    await freshBeforeListing();
     const offer = offerFor(
         {
-            username: submitted.username.trim() || earlier,
+            username,
             password: submitted.password,
             // Strictly a yes: this arrives from a page.
             newAccount: submitted.newAccount === true
@@ -1624,6 +1747,43 @@ async function capture(
         offer
     });
     return { ok: true, offer: describeOffer(offer, hostOf(page.url)) };
+}
+
+/** Why a login cannot be offered yet: no connection at all, or a locked vault. */
+async function waitingOffer(url: string, username: string): Promise<messages.OfferedCapture> {
+    const linked = (await LINK_TOKEN.getValue()) !== null && (await LINK_VAULT.getValue());
+    return { kind: linked ? "locked" : "unlinked", name: hostOf(url), username: username || null };
+}
+
+/**
+ * The page asking what it has to show: a capture already weighed, or one that
+ * waited for the vault and is weighed now that it is open, or still waiting.
+ */
+async function pendingOffer(page: PageContext): Promise<messages.OfferedCapture> {
+    const held = await heldFor(page);
+    if (held) return describeOffer(held.offer, hostOf(held.url));
+    const waiting = await LOCKED_CAPTURE.getValue();
+    if (!waiting) return { kind: "none", name: null, username: null };
+    if (waiting.until <= Date.now()) {
+        await LOCKED_CAPTURE.setValue(null);
+        return { kind: "none", name: null, username: null };
+    }
+    if (waiting.tabId !== page.tabId || !sameSite(waiting.url, page.url)) {
+        return { kind: "none", name: null, username: null };
+    }
+    if (!(await vault())) return waitingOffer(waiting.url, waiting.username);
+    await LOCKED_CAPTURE.setValue(null);
+    // Weighed against the address it was typed on, as it would have been then.
+    const reply = await capture(
+        { ...page, url: waiting.url },
+        {
+            kind: "captured",
+            username: waiting.username,
+            password: waiting.password,
+            newAccount: waiting.newAccount
+        }
+    );
+    return reply.ok && "offer" in reply ? reply.offer : { kind: "none", name: null, username: null };
 }
 
 /**
@@ -1662,21 +1822,42 @@ async function heldFor(page: PageContext): Promise<HeldCapture | null> {
  * A save goes into the account's own vault for the same reason every other save
  * here does - see `save` - and an update replaces one password and nothing else.
  */
-async function saveCaptured(page: PageContext): Promise<messages.Reply> {
+async function saveCaptured(
+    page: PageContext,
+    edits: Extract<messages.Request, { kind: "saveCaptured" }>
+): Promise<messages.Reply> {
     const held = await heldFor(page);
     if (!held || held.offer.kind === "none") {
         return { ok: false, error: await say("errors.nothingToSave") };
     }
     const { offer } = held;
+    const corrected = correctedCapture(edits);
+    if (!corrected) return { ok: false, error: await say("errors.notSaved") };
+    const username = (corrected.username ?? offer.username ?? "").trim();
+    const password = corrected.password ?? offer.password;
+    // A new login with no name is one that is never offered by name again, and
+    // is exactly what a capture that missed the username used to save. The bar
+    // asks for it; this refuses to go ahead without it.
+    if (offer.kind === "save" && username === "") {
+        return { ok: false, error: await say("errors.typeUsername") };
+    }
     await CAPTURE.setValue(null);
 
+    // An update names the item only when it had no name, or somebody corrected
+    // the one shown - never a quiet rename of a login that already has one.
+    const renamed =
+        offer.kind === "update" &&
+        (offer.setUsername === true || corrected.username !== undefined) &&
+        username !== ""
+            ? username
+            : undefined;
     const done =
         offer.kind === "update"
-            ? await changePassword(offer.id, offer.password)
+            ? await changePassword(offer.id, password, renamed)
             : await save({
                   name: hostOf(held.url) ?? "Login",
-                  username: offer.username ?? "",
-                  password: offer.password,
+                  username,
+                  password,
                   // The origin, never the address the form was submitted to: a
                   // sign-in URL carries a query string often enough, and a token
                   // in one would be saved into the vault and shown on every screen
@@ -1688,6 +1869,35 @@ async function saveCaptured(page: PageContext): Promise<messages.Reply> {
     // those functions answer with the whole vault status - which server, which
     // account, which addresses are signed in here - and none of that is a page's.
     return done.ok ? { ok: true } : done;
+}
+
+/** The longest username or password the bar may hand back. */
+const CORRECTION_MOST = 1024;
+
+/** A character no box on a page can hold, which a correction never carries. */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+/**
+ * What somebody corrected on the bar, read as untrusted: it arrives from a page.
+ * Null for something that is not a correction at all - a value that is not text,
+ * is longer than any login, or carries a control character no box can hold.
+ */
+function correctedCapture(
+    edits: Extract<messages.Request, { kind: "saveCaptured" }>
+): { username?: string; password?: string } | null {
+    const read = (value: unknown): string | undefined | null => {
+        if (value === undefined) return undefined;
+        if (typeof value !== "string" || value.length > CORRECTION_MOST) return null;
+        return CONTROL.test(value) ? null : value;
+    };
+    const username = read(edits.username);
+    const password = read(edits.password);
+    if (username === null || password === null) return null;
+    return {
+        ...(username === undefined ? {} : { username: username.trim() }),
+        ...(password === undefined || password === "" ? {} : { password })
+    };
 }
 
 /** The scheme and host of a page, as an address an item can be saved for. */
@@ -1741,13 +1951,18 @@ async function readAccount(): Promise<messages.ExtensionAccount | null> {
             credentials: "omit"
         });
         if (!reply.ok) return null;
-        const body = (await reply.json()) as { user?: { name?: unknown; email?: unknown } };
-        const name = typeof body.user?.name === "string" ? body.user.name : null;
-        const email = typeof body.user?.email === "string" ? body.user.email : null;
+        const body = (await reply.json()) as {
+            user?: { name?: unknown; email?: unknown; firstName?: unknown; lastName?: unknown };
+        };
+        const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
+        const name = text(body.user?.name);
+        const email = text(body.user?.email);
+        const firstName = text(body.user?.firstName);
+        const lastName = text(body.user?.lastName);
         // Neither half is worth keeping on its own account of nothing: a record
         // with two nulls in it says the same as no record and costs a read.
         if (name === null && email === null) return null;
-        const account: messages.ExtensionAccount = { name, email };
+        const account: messages.ExtensionAccount = { name, email, firstName, lastName };
         await ACCOUNT.setValue(account);
         return account;
     } catch {
@@ -1882,6 +2097,7 @@ async function clearActive(): Promise<void> {
     await abandonRequest();
     await Promise.all([
         CAPTURE.setValue(null),
+        LOCKED_CAPTURE.setValue(null),
         SECOND_STEP.setValue(null),
         FIRST_STEP.setValue(null),
         LOCK_AT.setValue(null),
@@ -1945,7 +2161,7 @@ async function makeActive(account: accounts.ParkedAccount): Promise<void> {
         SYNCED_AT.setValue(null),
         REVISION.setValue(null),
         LOCK_AT.setValue(alive ? (held?.lockAt ?? null) : null),
-        // Whether Polaris could be reached is learnt again for this account.
+        // Whether Polaris could be reached is learned again for this account.
         UNREACHABLE.setValue(null),
         // And its connection, which is the credential that says whose extension
         // this is while that account is in front. Null where it has none, so the
@@ -2009,6 +2225,7 @@ async function bringServer(origin: string): Promise<void> {
     // Polaris's own pages are kept out of the inline script, and which pages
     // those are has just changed.
     void syncAutofill();
+    void syncLauncher();
 }
 
 /**
@@ -2048,6 +2265,7 @@ async function removeServer(origin: string): Promise<void> {
         if (other && (await holdsOrigin(other.origin))) await rememberOrigin(other.origin);
     }
     void syncAutofill();
+    void syncLauncher();
 }
 
 async function status(): Promise<messages.VaultStatus> {
@@ -2314,7 +2532,7 @@ async function badge(): Promise<void> {
             held && update.isNewer(held.version, browser.runtime.getManifest().version)
                 ? held
                 : null;
-        const shown = update.badgeFor(count, notice);
+        const shown = update.badgeFor(count, notice, await DISMISSED.getValue());
         // The count and the update notice say more, so the VPN only takes an
         // empty badge. The tooltip below says it either way.
         const onVpn = await vpn.isConnected();
@@ -2504,7 +2722,7 @@ function typeIntoPage(
         return length !== 1 && (short || digits);
     };
     const single = inputs.find(isCode) ?? null;
-    // A username box that says nothing a rule recognises is still the last plain
+    // A username box that says nothing a rule recognizes is still the last plain
     // text box before the password - the same fallback `readForm` settles on.
     const plain = (field: HTMLInputElement): boolean => {
         const token = tokenOf(field);
@@ -2910,7 +3128,12 @@ async function save(item: {
  * the password being written, and the old one is never decrypted at all: it moves
  * into the history as the ciphertext it already was.
  */
-async function changePassword(id: string, password: string): Promise<messages.Reply> {
+async function changePassword(
+    id: string,
+    password: string,
+    /** A username to give the item at the same time, for one saved without. */
+    username?: string
+): Promise<messages.Reply> {
     const opened = await vault();
     if (!opened) return { ok: false, error: await say("errors.vaultLocked") };
     if (password === "") return { ok: false, error: await say("errors.typePassword") };
@@ -2932,7 +3155,12 @@ async function changePassword(id: string, password: string): Promise<messages.Re
     // browser last saw attached. It is a module of its own and under test because
     // the vault takes an item whole, so a field left out of it is a field deleted
     // from somebody's vault by a save that reported success.
-    const rewritten = withNewPassword(item, await encrypt(password, key), new Date().toISOString());
+    const rewritten = withNewPassword(
+        item,
+        await encrypt(password, key),
+        new Date().toISOString(),
+        username === undefined ? undefined : await encrypt(username, key)
+    );
     const outcome = await protocol.updateLogin(base, access, id, rewritten);
 
     if (!outcome.ok) {
@@ -2956,9 +3184,10 @@ async function changePassword(id: string, password: string): Promise<messages.Re
     return { ok: true, status: await status() };
 }
 
-/** How often the server is asked whether a newer extension has been published.
- *  Twice a day: the answer changes a few times a year. */
-const UPDATE_EVERY_MINUTES = 12 * 60;
+/** How often the server is asked whether a newer extension has been published:
+ *  every few hours, so a release is known about the same day. The server caches
+ *  the answer, and `update.checkDue` keeps a worker's own starts from adding to it. */
+const UPDATE_EVERY_MINUTES = update.UPDATE_CHECK_EVERY_MINUTES;
 
 /** Long enough for a server on the other side of a tunnel, short enough that a
  *  worker is not held open by it. */
@@ -2987,6 +3216,12 @@ async function ownFile(path: string): Promise<unknown> {
 /** How this copy was installed, as the browser says. Null when it will not. */
 async function installType(): Promise<string | null> {
     return (await browser.management.getSelf().catch(() => null))?.installType ?? null;
+}
+
+/** Where the browser fetches new versions of this copy from, or null when it names none. */
+async function updateUrl(): Promise<string | null> {
+    const self = (await browser.management.getSelf().catch(() => null)) as { updateUrl?: unknown } | null;
+    return typeof self?.updateUrl === "string" && self.updateUrl !== "" ? self.updateUrl : null;
 }
 
 /**
@@ -3044,16 +3279,39 @@ async function updaterCovers(): Promise<boolean> {
 }
 
 /**
+ * Whether the updater keeping this folder says it is not working, or has not
+ * run for hours while a newer version is out (`selfUpdate.updaterTrouble`).
+ * `behind` is that newer version, not already waiting on disk.
+ */
+async function updaterTroubleFor(behind: boolean): Promise<selfUpdate.UpdaterTrouble | null> {
+    if ((await installType()) !== "development") return null;
+    return selfUpdate.updaterTrouble(await ownFile(selfUpdate.UPDATER_MARKER), Date.now(), behind);
+}
+
+/** `updaterTroubleFor`, behind the stored notice. */
+async function updaterTroubleNow(): Promise<selfUpdate.UpdaterTrouble | null> {
+    const held = await UPDATE.getValue();
+    const newer = held !== null && update.isNewer(held.version, browser.runtime.getManifest().version);
+    return updaterTroubleFor(newer && (await diskVersion()) === null);
+}
+
+/**
  * The stored notice, as it stands now: gone once this version is the one out,
  * and with how this copy is kept current read again.
  */
 async function currentNotice(): Promise<update.UpdateNotice | null> {
     const held = await UPDATE.getValue();
     if (!held || !update.isNewer(held.version, browser.runtime.getManifest().version)) return null;
-    const kind = update.installKind(
-        await installType(),
-        await updaterCovers(),
-        update.managedByDesktop()
+    const kind = update.effectiveKind(
+        update.installKind(
+            await installType(),
+            await updaterCovers(),
+            update.managedByDesktop(),
+            await updateUrl()
+        ),
+        await BEHIND.getValue(),
+        Date.now(),
+        (await updaterTroubleNow()) !== null
     );
     if (kind === held.kind) return held;
     const current = { ...held, kind };
@@ -3086,6 +3344,7 @@ async function currentNotice(): Promise<update.UpdateNotice | null> {
 async function checkForUpdate(): Promise<boolean> {
     const origin = await reachOrigin();
     if (!origin) return false;
+    await CHECKED_AT.setValue(Date.now());
     try {
         const response = await fetch(`${origin}/api/polaris/extension`, {
             signal: AbortSignal.timeout(UPDATE_TIMEOUT_MS),
@@ -3094,14 +3353,25 @@ async function checkForUpdate(): Promise<boolean> {
         if (!response.ok) return false;
         const answer = (await response.json()) as { version?: unknown; url?: unknown };
         await LATEST.setValue(update.publishedVersion(answer));
+        const running = browser.runtime.getManifest().version;
+        const found = update.noticeFor(
+            answer,
+            running,
+            await installType(),
+            await updaterCovers(),
+            update.managedByDesktop(),
+            await updateUrl()
+        );
+        // How long this copy has been behind, so a folder the updater marked as
+        // its own stops being promised an update that has not come.
+        const now = Date.now();
+        const since = update.behindSince(await BEHIND.getValue(), running, found !== null, now);
+        await BEHIND.setValue(since);
+        // And whether the updater says it has stopped, which is sooner and says why.
+        const broken =
+            found !== null && (await updaterTroubleFor((await diskVersion()) === null)) !== null;
         await UPDATE.setValue(
-            update.noticeFor(
-                answer,
-                browser.runtime.getManifest().version,
-                await installType(),
-                await updaterCovers(),
-                update.managedByDesktop()
-            )
+            found ? { ...found, kind: update.effectiveKind(found.kind, since, now, broken) } : null
         );
         // The toolbar icon is where somebody with the popup closed finds out.
         await badge();
@@ -3130,7 +3400,10 @@ async function checkUpdateNow(): Promise<{
     };
     let store: "update_available" | "no_update" | "throttled" | null = null;
     let storeVersion: string | null = null;
-    if ((await installType()) === "normal" && typeof runtime.requestUpdateCheck === "function") {
+    if (
+        update.updatedByBrowser(await installType(), await updateUrl()) &&
+        typeof runtime.requestUpdateCheck === "function"
+    ) {
         try {
             const answer = await runtime.requestUpdateCheck();
             // Chrome answers an object; Firefox has answered `[status, details]`.
@@ -3145,6 +3418,24 @@ async function checkUpdateNow(): Promise<{
         }
     }
     return { store, storeVersion, polaris: await checkForUpdate() };
+}
+
+/** The check a worker start makes, unless one went out within the hour. */
+async function checkForUpdateIfDue(): Promise<void> {
+    if (update.checkDue(await CHECKED_AT.getValue(), Date.now())) await checkForUpdate();
+}
+
+/**
+ * The periodic check, created only when it is missing or on another period.
+ *
+ * `alarms.create` with a name that exists replaces it and starts its period
+ * again, and a manifest v3 worker runs this on every start - many times an hour.
+ * Created unconditionally, a period of hours never once came round.
+ */
+async function scheduleUpdateCheck(): Promise<void> {
+    const held = await browser.alarms.get(update.UPDATE_CHECK_ALARM).catch(() => undefined);
+    if (!update.alarmNeedsCreating(held)) return;
+    await browser.alarms.create(update.UPDATE_CHECK_ALARM, { periodInMinutes: UPDATE_EVERY_MINUTES });
 }
 
 /** Polar using this browser (`lib/polar-browser.ts`): asks for each site when it first needs it. */
@@ -3212,6 +3503,9 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
             page &&
             !ours &&
             request.kind !== "polarBrowserStop" &&
+            request.kind !== "launcherIndex" &&
+            request.kind !== "launcherOpen" &&
+            request.kind !== "launcherShow" &&
             (!(await PAGE_FILLING.getValue()) || !(await LINK_VAULT.getValue()))
         ) {
             return request.kind === "blocked"
@@ -3219,6 +3513,28 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 : { ok: false, error: await say("errors.offForSite") };
         }
         switch (request.kind) {
+            case "launcherIndex":
+                return launcherEntries();
+
+            case "launcherShow": {
+                // Only into the top frame of the tab that asked, which is where
+                // the key was pressed (launcher.ts ignores frames).
+                if (!sender.tab?.id) return { ok: false, error: "" };
+                await browser.scripting
+                    .executeScript({ target: { tabId: sender.tab.id, frameIds: [0] }, files: ["/launcher-ui.js"] })
+                    .catch(() => undefined);
+                return { ok: true };
+            }
+
+            case "launcherOpen": {
+                const home = await currentOrigin();
+                const origin = home ? readOrigin(home) : null;
+                if (!origin || typeof request.href !== "string" || !launcherPath(request.href))
+                    return { ok: false, error: await say("launcher.unreachable") };
+                await browser.tabs.create({ url: `${origin}${request.href}` });
+                return { ok: true };
+            }
+
             case "status":
                 // Asked at most once a minute, and never awaited: the popup draws
                 // from what is held, and a connection that ended a moment ago
@@ -3342,7 +3658,7 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 // The connection comes first. A vault is something a connected
                 // extension is let into, so being let into one without a
                 // connection would be the old way round - and the server binds
-                // the two, so a token it does not recognise is refused there too.
+                // the two, so a token it does not recognize is refused there too.
                 const connection = await LINK_TOKEN.getValue();
                 if (!connection) {
                     return { ok: false, error: await say("errors.connectFirst") };
@@ -3395,7 +3711,7 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
             }
 
             case "authorizeCancel": {
-                // The key material goes with the request: somebody who cancelled is
+                // The key material goes with the request: somebody who canceled is
                 // not waiting on it, and the loop stops on its next look.
                 await abandonRequest();
                 return { ok: true };
@@ -3422,7 +3738,7 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                     // would answer a different question than the one the button asks:
                     // being set aside is disuse, and so is being locked.
                     parkedVaults.clear();
-                    await CAPTURE.setValue(null);
+                    await Promise.all([CAPTURE.setValue(null), LOCKED_CAPTURE.setValue(null)]);
                     await LOCK_AT.setValue(null);
                 });
                 await badge();
@@ -3536,6 +3852,9 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 if (!(await holdsOrigin(origin))) {
                     return { ok: false, error: await say("errors.noPermission") };
                 }
+                // An access link: the popup kept its credential while checking it, so
+                // the address is asked afresh rather than from an answer without it.
+                if (parseAccessLink(request.typed)) serverCheck.forget(origin);
                 const refusal = await notPolaris(origin);
                 if (refusal) return { ok: false, error: refusal };
                 await inTurn(async () => {
@@ -3582,6 +3901,27 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 await inTurn(() => removeServer(request.origin));
                 await badge();
                 return { ok: true, status: await status() };
+            }
+
+            case "importHosts": {
+                const text = HOST_LIST_TEXT.safeParse(request.text);
+                const incoming = text.success ? readHostList(text.data) : null;
+                if (!incoming) return { ok: false, error: await say("errors.notAHostList") };
+                // Merged in turn, so a rename or an add sent at the same moment
+                // is never written over by a list read before it. No permission
+                // is asked for: `grant` does that on the switch to each one.
+                const imported = await inTurn(async () => {
+                    const merged = mergeHostLists(
+                        await savedServers(),
+                        incoming,
+                        servers.SERVERS_MAX
+                    );
+                    if (merged.added + merged.named > 0) {
+                        await saveServers(servers.readServers(merged.hosts));
+                    }
+                    return { added: merged.added, named: merged.named, skipped: merged.skipped };
+                });
+                return { ok: true, imported };
             }
 
             case "setShelf": {
@@ -3759,24 +4099,18 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
 
             case "pendingCapture": {
                 if (!page) return { ok: false, error: await say("errors.noPage") };
-                const held = await heldFor(page);
-                return {
-                    ok: true,
-                    offer: held
-                        ? describeOffer(held.offer, hostOf(held.url))
-                        : { kind: "none", name: null, username: null }
-                };
+                return { ok: true, offer: await inTurn(() => pendingOffer(page)) };
             }
 
             case "saveCaptured":
                 return page
-                    ? inTurn(() => saveCaptured(page))
+                    ? inTurn(() => saveCaptured(page, request))
                     : { ok: false, error: await say("errors.noPage") };
 
             case "dismissCapture": {
-                await CAPTURE.setValue(null);
+                await Promise.all([CAPTURE.setValue(null), LOCKED_CAPTURE.setValue(null)]);
                 // "Never here" is the same instruction the popup's switch gives,
-                // so it is kept in the same place and honoured by everything that
+                // so it is kept in the same place and honored by everything that
                 // reads it - no suggestions, no badge, nothing to fill.
                 if (request.never && page) {
                     const host = hostOf(page.url);
@@ -3799,7 +4133,9 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                     ok: true,
                     update: await currentNotice(),
                     pending: await diskVersion(),
-                    latest: await LATEST.getValue()
+                    latest: await LATEST.getValue(),
+                    dismissed: await DISMISSED.getValue(),
+                    updater: await updaterTroubleNow()
                 };
 
             case "checkUpdate":
@@ -3808,8 +4144,28 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                     checked: await checkUpdateNow(),
                     update: await currentNotice(),
                     pending: await diskVersion(),
-                    latest: await LATEST.getValue()
+                    latest: await LATEST.getValue(),
+                    dismissed: await DISMISSED.getValue(),
+                    updater: await updaterTroubleNow()
                 };
+
+            case "dismissUpdate": {
+                // Said once per version: the next release is announced again.
+                const version = VERSION_TEXT.safeParse(request.version);
+                if (!version.success) return { ok: false, error: "" };
+                await DISMISSED.setValue(version.data);
+                await badge();
+                return { ok: true };
+            }
+
+            case "openExtensionsPage": {
+                // Chromium only: Firefox refuses to open its add-ons debugging
+                // page from an extension, and the popup says where it is instead.
+                const page = update.extensionsPage(import.meta.env.BROWSER, browser.runtime.id);
+                if (!page) return { ok: false, error: "" };
+                const opened = await browser.tabs.create({ url: page }).catch(() => null);
+                return opened ? { ok: true } : { ok: false, error: "" };
+            }
 
             case "restartNow": {
                 // Only into a version that is actually waiting: a restart with
@@ -3930,6 +4286,13 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
 
             case "changePassword":
                 return inTurn(() => changePassword(request.id, request.password));
+
+            case "siteLogo": {
+                if (!ours || typeof request.host !== "string") return { ok: true, logo: null };
+                const [origin, key] = await Promise.all([reachOrigin(), ACCOUNT_KEY.getValue()]);
+                if (!origin || !key) return { ok: true, logo: null };
+                return { ok: true, logo: await siteLogos.siteLogo(origin, key, request.host) };
+            }
 
             case "copy": {
                 const login = (await logins()).find((one) => one.id === request.id);
@@ -4336,6 +4699,24 @@ function closePanel(tab: { id?: number; windowId?: number }): void {
     }
 }
 
+/**
+ * The toolbar button in the season's dress (`lib/season-icon`), settled across
+ * every Polaris this browser knows. `browserAction` on Firefox's manifest v2.
+ */
+const refreshSeasonIcon = seasonIcon.createSeasonIcon({
+    origins: polarisOrigins,
+    fetch: (input, init) => fetch(input, init),
+    now: () => new Date(),
+    rasterize: seasonIcon.rasterize,
+    setIcon: async (details) => {
+        const api = browser as unknown as Record<
+            "action" | "browserAction",
+            { setIcon?: (details: seasonIcon.IconDetails) => Promise<void> } | undefined
+        >;
+        await (api.action ?? api.browserAction)?.setIcon?.(details);
+    }
+});
+
 /** Read what the decisions above are made from, and keep it current. */
 function followPolar(): void {
     const readOrigins = (): void =>
@@ -4361,6 +4742,7 @@ function followPolar(): void {
         vaultAllowed = next;
         void rebuildMenus();
         void syncAutofill();
+        void syncLauncher();
         if (!next) void closeForbiddenVault();
     };
     void LINK_VAULT.getValue().then(followVault);
@@ -4601,7 +4983,177 @@ async function syncAutofill(): Promise<void> {
         .catch(() => undefined);
 }
 
+/** The id the page code check is registered under. */
+const INTEGRITY_ID = "polaris-integrity";
+
+/**
+ * Keep the page code check (`src/entrypoints/integrity.ts`) registered on every
+ * Polaris server somebody added, and only there. Always on: it is what stands
+ * between a changed page and a password typed into it (docs/integrity.md).
+ * Firefox has no runtime registration under manifest v2, as for filling.
+ */
+async function syncIntegrity(): Promise<void> {
+    if (!browser.scripting?.registerContentScripts) return;
+    const servers = await savedServers().catch(() => []);
+    const matches = [...new Set(servers.map((server) => originPattern(server.origin)).filter((p): p is string => p !== null))];
+    await browser.scripting.unregisterContentScripts({ ids: [INTEGRITY_ID] }).catch(() => undefined);
+    if (matches.length === 0) return;
+    await browser.scripting
+        .registerContentScripts([
+            { id: INTEGRITY_ID, js: ["integrity.js"], matches, runAt: "document_idle", persistAcrossSessions: true }
+        ])
+        .catch(() => undefined);
+}
+
+/**
+ * The page check's question. Answered only for a page whose own address - taken
+ * from the browser, not the message - is one of the saved servers, so no other
+ * site can use this to make the worker fetch anything.
+ */
+async function answerIntegrity(raw: unknown, senderUrl: string | undefined): Promise<IntegrityReply> {
+    let origin: string;
+    try {
+        origin = new URL(senderUrl ?? "").origin;
+    } catch {
+        return { ok: false };
+    }
+    const servers = await savedServers().catch(() => []);
+    if (!servers.some((server) => server.origin === origin)) return { ok: false };
+    const files = readFiles((raw as { files?: unknown }).files);
+    if (!files) return { ok: false };
+    // A page on plain http has no WebCrypto: its files are hashed here.
+    const hashed = await Promise.all(
+        files.map(async (file) => {
+            if (file.digest) return file;
+            try {
+                const response = await fetch(`${origin}${servedPath(file.path)}`, { credentials: "omit", cache: "force-cache" });
+                return { path: file.path, digest: response.ok ? await sriDigest(await response.arrayBuffer()) : "" };
+            } catch {
+                return file;
+            }
+        })
+    );
+    const verdict = await checkPage(
+        origin,
+        hashed.filter((file) => file.digest !== ""),
+        (raw as { build?: unknown }).build
+    );
+    return {
+        ok: true,
+        verdict,
+        words: {
+            title: await say("integrity.title"),
+            body: await say("integrity.body"),
+            files: await say("integrity.files"),
+            dismiss: await say("integrity.dismiss")
+        },
+        outdated: {
+            body: await say("integrity.outdated"),
+            reload: await say("integrity.reload"),
+            later: await say("integrity.later")
+        }
+    };
+}
+
+browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
+    if (sender.id !== browser.runtime.id || (raw as { kind?: unknown })?.kind !== INTEGRITY_CHECK) return false;
+    if (sender.tab?.id === undefined || sender.frameId !== 0) return false;
+    void answerIntegrity(raw, sender.url).then(sendResponse, () => sendResponse({ ok: false }));
+    return true;
+});
+
+/** The id the on-page launcher is registered under. */
+const LAUNCHER_ID = "polaris-launcher";
+
+/**
+ * Keep the on-page launcher (`src/entrypoints/launcher.ts`) registered where its
+ * settings say: every page this extension may reach, minus the Polaris instance
+ * and the skipped sites, or only the kept ones. Off registers nothing. Firefox
+ * has no runtime registration under manifest v2, as for filling.
+ */
+async function syncLauncher(): Promise<void> {
+    if (!browser.scripting?.registerContentScripts) return;
+    const [held, home, settings] = await Promise.all([
+        browser.permissions.getAll().catch(() => ({ origins: [] as string[] })),
+        currentOrigin(),
+        launcherStore.readLauncher(browser).catch(() => null)
+    ]);
+    await browser.scripting.unregisterContentScripts({ ids: [LAUNCHER_ID] }).catch(() => undefined);
+    if (!settings) return;
+    const homeOrigin = home ? readOrigin(home) : null;
+    const { matches, excludeMatches } = launcherStore.launcherPatterns(held.origins ?? [], settings, homeOrigin);
+    if (matches.length === 0) return;
+    await browser.scripting
+        .registerContentScripts([
+            {
+                id: LAUNCHER_ID,
+                js: ["launcher.js"],
+                matches,
+                ...(excludeMatches.length > 0 ? { excludeMatches } : {}),
+                runAt: "document_idle",
+                persistAcrossSessions: true
+            }
+        ])
+        .catch(() => undefined);
+}
+
+/** The launcher's index, kept briefly so opening it in one tab after another
+ *  does not ask the instance every time. */
+let launcherIndex: { origin: string; at: number; entries: messages.LauncherEntry[] } | null = null;
+const LAUNCHER_INDEX_TTL_MS = 30_000;
+
+/** A path on the instance, and nothing that could leave it ("//host", "javascript:"). */
+function launcherPath(href: string): boolean {
+    return /^\/(?![/\\])/.test(href) && !/[\u0000-\u001f]/.test(href);
+}
+
+/** What the on-page launcher lists: the dashboard palette's own index for this
+ *  browser's Polaris session, with "Open Polaris" first. */
+async function launcherEntries(): Promise<messages.Reply> {
+    const home = await currentOrigin();
+    const origin = home ? readOrigin(home) : null;
+    if (!origin) return { ok: false, error: await say("launcher.unreachable") };
+    const words: messages.LauncherWords = {
+        placeholder: await say("launcher.placeholder"),
+        empty: await say("launcher.empty"),
+        results: await say("launcher.results"),
+        hintMove: await say("launcher.hintMove"),
+        hintClose: await say("launcher.hintClose"),
+        close: await say("launcher.close")
+    };
+    const first: messages.LauncherEntry = { label: await say("launcher.openPolaris"), context: "", href: "/" };
+    const fresh = launcherIndex && launcherIndex.origin === origin && Date.now() - launcherIndex.at < LAUNCHER_INDEX_TTL_MS;
+    if (fresh && launcherIndex) return { ok: true, launcher: { entries: [first, ...launcherIndex.entries], words } };
+    try {
+        // The browser's own Polaris session, as the dashboard's palette asks: the
+        // extension's account key reaches the vault only.
+        const reply = await fetch(`${origin}/api/search`, {
+            signal: AbortSignal.timeout(10_000),
+            credentials: "include",
+            cache: "no-store"
+        });
+        if (reply.status === 401) {
+            const signIn: messages.LauncherEntry = { label: await say("launcher.signIn"), context: "", href: "/" };
+            return { ok: true, launcher: { entries: [signIn], words } };
+        }
+        if (!reply.ok) return { ok: false, error: await say("launcher.unreachable") };
+        const body = (await reply.json()) as { resources?: unknown };
+        const text = (value: unknown, max: number): string => (typeof value === "string" ? value.slice(0, max) : "");
+        const entries = (Array.isArray(body.resources) ? body.resources : [])
+            .map((raw) => (typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {}))
+            .map((raw) => ({ label: text(raw.label, 200), context: text(raw.context, 200), href: text(raw.href, 2048) }))
+            .filter((entry) => entry.label !== "" && launcherPath(entry.href));
+        launcherIndex = { origin, at: Date.now(), entries };
+        return { ok: true, launcher: { entries: [first, ...entries], words } };
+    } catch {
+        return { ok: false, error: await say("launcher.unreachable") };
+    }
+}
+
 export default defineBackground(() => {
+    // Every request the worker makes to an address reached by an access link
+    // carries its credential (`lib/access-link`).
+    void installIpAccessFetch();
     // The hosts list brought up to date with what this browser already holds -
     // the address in front written onto it for an install from before the list.
     // In a turn, so it cannot interleave with a switch the popup asks for.
@@ -4612,7 +5164,17 @@ export default defineBackground(() => {
     // and on every change because the browser's own extension settings page can
     // give and take access without this extension being asked.
     void syncAutofill();
+    void syncLauncher();
+    void syncIntegrity();
+    browser.storage.onChanged.addListener((changes, area) => {
+        if (area === "local" && changes["servers.list"]) void syncIntegrity();
+    });
     browser.permissions.onAdded.addListener(() => void syncAutofill());
+    browser.permissions.onAdded.addListener(() => void syncLauncher());
+    browser.permissions.onRemoved.addListener(() => void syncLauncher());
+    browser.storage.onChanged.addListener((changes, area) => {
+        if (area === "local" && changes[launcherStore.LAUNCHER_KEY.slice("local:".length)]) void syncLauncher();
+    });
     browser.permissions.onRemoved.addListener(() => void syncAutofill());
 
     // Registered here rather than beside the others above, and not by preference:
@@ -4651,20 +5213,34 @@ export default defineBackground(() => {
     // And a far slower one, for a question whose answer changes a few times a
     // year. An extension loaded by hand never updates itself, so this is the only
     // thing that would ever tell somebody they are months behind.
-    browser.alarms.create("update-check", { periodInMinutes: UPDATE_EVERY_MINUTES });
+    void scheduleUpdateCheck();
+    // And at browser start, whenever the last check was: a browser closed all
+    // weekend has not heard anything since.
+    browser.runtime.onStartup.addListener(() => void checkForUpdate());
     // And the one that makes ending a connection from Polaris mean something in
     // this browser: there is nothing to push it here, so it has to ask.
     browser.alarms.create("link-check", { periodInMinutes: LINK_CHECK_MINUTES });
     // And Polar's poll, restarted if a recycle took it: half a minute is the
-    // shortest period Chrome honours. It does nothing while Polar is off.
+    // shortest period Chrome honors. It does nothing while Polar is off.
     browser.alarms.create(POLAR_BROWSER_ALARM, { periodInMinutes: 0.5 });
     void polarBrowser.loop();
+    // And the season on the toolbar button: asked now, whenever the servers
+    // change, and every few hours so the dress comes and goes with its dates.
+    browser.alarms.create(seasonIcon.SEASON_ICON_ALARM, {
+        periodInMinutes: seasonIcon.SEASON_ICON_EVERY_MINUTES
+    });
+    void refreshSeasonIcon();
+    watchPolarisOrigins(() => void refreshSeasonIcon());
     browser.alarms.onAlarm.addListener((alarm) => {
+        if (alarm.name === seasonIcon.SEASON_ICON_ALARM) {
+            void refreshSeasonIcon();
+            return;
+        }
         if (alarm.name === POLAR_BROWSER_ALARM) {
             void polarBrowser.loop();
             return;
         }
-        if (alarm.name === "update-check") {
+        if (alarm.name === update.UPDATE_CHECK_ALARM) {
             void checkForUpdate();
             return;
         }
@@ -4709,8 +5285,9 @@ export default defineBackground(() => {
     void badge();
     // Except this, which needs no key and nothing typed: a browser that starts
     // once a day would otherwise wait for the alarm's whole period before finding
-    // out anything at all.
-    void checkForUpdate();
+    // out anything at all. Held to once an hour, because a worker starts far
+    // more often than that.
+    void checkForUpdateIfDue();
     // And this, which is what a browser that was disconnected while it was closed
     // finds out on the way back up.
     void refreshLink(true);

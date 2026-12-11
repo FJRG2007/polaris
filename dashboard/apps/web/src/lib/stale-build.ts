@@ -15,6 +15,9 @@
  * in the browser.
  */
 
+/** How many of the patterns below are the server-action ones, which lead the list. */
+const ACTION_PATTERNS = 2;
+
 /** What Next and the bundler say when the build underneath has moved on. */
 const STALE_BUILD_PATTERNS: readonly RegExp[] = [
     // A server action id from a build that is no longer deployed.
@@ -74,6 +77,81 @@ export function reloadForNewBuild(): boolean {
     return true;
 }
 
+/** The two families of stale-build failure, which deserve different trust. */
+export type StaleBuildKind = "action" | "chunk";
+
+/**
+ * Which family a failure belongs to, or null when it is not one.
+ *
+ * A server action id the server has never heard of only happens across a
+ * deploy. A chunk that failed to load also happens on a dropped connection, a
+ * proxy hiccup or an aborted prefetch, so on its own it proves nothing about the
+ * build and has to be confirmed by asking what is being served.
+ */
+export function staleBuildKind(
+    error: { name?: string; message?: string } | null | undefined
+): StaleBuildKind | null {
+    if (!isStaleBuildError(error)) return null;
+    const message = error?.message ?? "";
+    const actions = STALE_BUILD_PATTERNS.slice(0, ACTION_PATTERNS);
+    return actions.some((pattern) => pattern.test(message)) ? "action" : "chunk";
+}
+
+/**
+ * What a stale-looking failure actually was.
+ *
+ * - "updated": the deployment really moved on - an action id was refused, or the
+ *   server answers with a build other than the one this document was given.
+ * - "transient": the same build is still served, or nothing could be learned
+ *   (the check failed, the build carries no stamp). A blip, not an update - and
+ *   never announced as one.
+ */
+export type StaleVerdict = "updated" | "transient";
+
+export function decideStaleRecovery(
+    kind: StaleBuildKind,
+    served: string | null,
+    current: string | null | undefined
+): StaleVerdict {
+    if (kind === "action") return "updated";
+    return served && current && served !== current ? "updated" : "transient";
+}
+
+/** Where the tab remembers the recovery reloads it has spent, per target. */
+const RECOVERY_KEY = "polaris.staleBuildReload";
+
+/** The least time between two recovery reloads for the same target. */
+const RECOVERY_GAP_MS = 10_000;
+
+/**
+ * Claim one recovery reload toward `target`, at most `limit` times.
+ *
+ * The target is the build being moved to, so a second deploy later gets its own
+ * budget, while a reload that keeps landing on the same failure stops after the
+ * limit instead of looping. A few tries for a real update cover the rollover
+ * window, where a reload can still be answered by the old container. False when
+ * storage is refused: with nowhere to keep the count there is no loop guard.
+ */
+export function claimStaleReload(target: string, limit: number, now: number = Date.now()): boolean {
+    try {
+        const storage = window.sessionStorage;
+        let record: { target?: unknown; count?: unknown; at?: unknown } = {};
+        try {
+            record = JSON.parse(storage.getItem(RECOVERY_KEY) ?? "{}") ?? {};
+        } catch {
+            record = {};
+        }
+        const same = record.target === target;
+        const count = same && typeof record.count === "number" ? record.count : 0;
+        const at = same && typeof record.at === "number" ? record.at : 0;
+        if (same && (count >= limit || now - at < RECOVERY_GAP_MS)) return false;
+        storage.setItem(RECOVERY_KEY, JSON.stringify({ target, count: count + 1, at: now }));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /**
  * Reload a page whose own scripts never arrived.
  *
@@ -94,7 +172,7 @@ export function reloadForNewBuild(): boolean {
  *
  * Bounded by its own count in session storage, so a build that is genuinely
  * missing a file is a page that stops trying, not a page that reloads forever.
- * Written in plain ES5 with no outside references, because it is serialised
+ * Written in plain ES5 with no outside references, because it is serialized
  * with `toString` - see `CHUNK_RECOVERY_SCRIPT`.
  */
 export function recoverMissingChunks(): void {

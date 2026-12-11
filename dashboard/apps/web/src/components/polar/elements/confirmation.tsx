@@ -17,7 +17,7 @@
  */
 
 import { Button, cn } from "@polaris/ui";
-import { JsonView } from "@/components/json-view";
+import { CodeView, JsonView } from "@/components/json-view";
 import { useEffect, useState, type ReactNode } from "react";
 import { Check, ShieldAlert, UserRound, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -65,6 +65,8 @@ export function Confirmation({
     onReject,
     site,
     onAlwaysSite,
+    command,
+    onAlwaysServer,
     className
 }: {
     state: ToolState;
@@ -84,6 +86,11 @@ export function Confirmation({
      *  the site the way Claude in Chrome does: once, always, or not. */
     site?: string;
     onAlwaysSite?: () => void;
+    /** A server command: its exact text, where and as whom. Given with
+     *  `onAlwaysServer`, the card offers once, always for this server in this
+     *  chat, or not - never a stored grant. */
+    command?: { text: string; cwd: string | null; server: string; root: boolean };
+    onAlwaysServer?: () => void;
     className?: string;
 }) {
     const t = useTranslations("polar");
@@ -144,7 +151,10 @@ export function Confirmation({
         ) : (
             <p className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground">
                 <X className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0 break-words">{t("approval.rejected")}</span>
+                <span className="min-w-0 break-words">
+                    {/* Denied by a message sent instead (`denyPending` in the panel). */}
+                    {approval.reason === t("queue.deniedReason") ? t("approval.rejectedForMessage") : t("approval.rejected")}
+                </span>
             </p>
         );
     }
@@ -163,7 +173,26 @@ export function Confirmation({
                     {t("approval.siteAsk", { site })}
                 </p>
             ) : null}
-            {summary ? (
+            {command ? (
+                <div className="min-w-0 space-y-1">
+                    <p className="min-w-0 break-words text-xs text-muted-foreground">
+                        {t(command.root ? "approval.serverAskRoot" : "approval.serverAsk", {
+                            server: command.server
+                        })}
+                    </p>
+                    <CodeView
+                        value={command.text}
+                        language="bash"
+                        label={t("approval.serverCommand")}
+                        className="max-h-48 text-xs"
+                    />
+                    {command.cwd ? (
+                        <p className="min-w-0 break-all text-xs text-muted-foreground">
+                            {t("approval.serverCwd", { cwd: command.cwd })}
+                        </p>
+                    ) : null}
+                </div>
+            ) : summary ? (
                 <p className="min-w-0 break-words text-sm text-foreground">{summary}</p>
             ) : affects.length > 0 ? (
                 <p className="min-w-0 text-xs text-muted-foreground">
@@ -237,7 +266,19 @@ export function Confirmation({
                             <span className="truncate">{t("approval.siteAlways", { site })}</span>
                         </Button>
                     ) : null}
-                    {asking && read?.scope !== "none" ? (
+                    {command && onAlwaysServer ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="min-w-0 max-w-full"
+                            title={t("approval.serverAlwaysHint", { server: command.server })}
+                            onClick={onAlwaysServer}
+                        >
+                            <span className="truncate">{t("approval.serverAlways")}</span>
+                        </Button>
+                    ) : null}
+                    {asking && !command && read?.scope !== "none" ? (
                         <Button
                             type="button"
                             variant="outline"
@@ -255,7 +296,7 @@ export function Confirmation({
                         size="sm"
                         onClick={onApprove}
                     >
-                        {site && onAlwaysSite ? t("approval.siteOnce") : t("approval.run")}
+                        {(site && onAlwaysSite) || command ? t("approval.siteOnce") : t("approval.run")}
                     </Button>
                 </div>
             ) : null}

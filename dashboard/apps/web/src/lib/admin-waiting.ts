@@ -37,7 +37,8 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { loadEnv } from "@polaris/config";
 import { getSetting } from "@/lib/setting-store";
-import { getAutoUpdatePolicy } from "@/lib/update-watcher";
+import { appsWaitingOnUpdate } from "@/lib/app-bundles/auto-update";
+import { autoUpdatePolicyHere } from "@/lib/update-watcher";
 import { badgeMarks, DISMISSED_KEYS, markSeen, type BadgeScreen } from "@/lib/badge-seen";
 
 /** The key the update watcher claims once per published build, holding the short
@@ -55,6 +56,8 @@ export interface AdminWaiting {
     readonly update: boolean;
     /** Google APIs recorded as switched off for this Polaris. */
     readonly apis: number;
+    /** Installed apps whose newest release waits on an administrator. */
+    readonly apps: number;
     /** The three as one number, which is what a badge has room for. */
     readonly total: number;
 }
@@ -64,6 +67,7 @@ export const NOTHING_WAITING: AdminWaiting = {
     cases: 0,
     update: false,
     apis: 0,
+    apps: 0,
     total: 0
 };
 
@@ -123,7 +127,7 @@ export function updateIsWaiting(input: {
     readonly running: string | null;
     /** The short sha the watcher last announced, or null before it has. */
     readonly announced: string | null;
-    /** What the deployment does about updates by itself: off, immediate, daily. */
+    /** What the deployment does about updates by itself: off, immediate, quiet, daily. */
     readonly autoUpdate: string;
 }): boolean {
     if (!input.running || !input.announced) return false;
@@ -143,7 +147,7 @@ async function announcedBuild(): Promise<string | null> {
 async function updateWaiting(): Promise<string | null> {
     const running = loadEnv().POLARIS_BUILD_SHA ?? null;
     if (!running) return null;
-    const [announced, policy] = await Promise.all([announcedBuild(), getAutoUpdatePolicy()]);
+    const [announced, policy] = await Promise.all([announcedBuild(), autoUpdatePolicyHere()]);
     return updateIsWaiting({ running, announced, autoUpdate: policy.mode }) ? announced : null;
 }
 
@@ -182,7 +186,7 @@ export async function adminWaiting(userId?: string): Promise<AdminWaiting> {
         const at = laterOf(visit, seenAt(marks?.dismissed.get(key)));
         return at ? { createdAt: { gt: at } } : {};
     };
-    const [reports, cases, build, apiMarks] = await Promise.all([
+    const [reports, cases, build, apiMarks, appIds] = await Promise.all([
         prisma.chatReport
             .count({ where: { status: "open", ...since(DISMISSED_KEYS.reports) } })
             .catch(() => 0),
@@ -190,14 +194,23 @@ export async function adminWaiting(userId?: string): Promise<AdminWaiting> {
             .count({ where: { status: "open", ...since(DISMISSED_KEYS.cases) } })
             .catch(() => 0),
         updateWaiting().catch(() => null),
-        apisOff().catch(() => [] as string[])
+        apisOff().catch(() => [] as string[]),
+        appsWaitingOnUpdate().catch(() => [] as string[])
     ]);
     const apis = unseenApisOff(apiMarks, marks?.dismissed.get(DISMISSED_KEYS.apis));
     const update =
         build !== null &&
         marks?.seen?.get("admin.update") !== build &&
         marks?.dismissed.get(DISMISSED_KEYS.update) !== build;
-    return { reports, cases, update, apis, total: reports + cases + (update ? 1 : 0) + apis };
+    const apps = appIds.length;
+    return {
+        reports,
+        cases,
+        update,
+        apis,
+        apps,
+        total: reports + cases + (update ? 1 : 0) + apis + apps
+    };
 }
 
 /**
@@ -230,7 +243,7 @@ export async function dismissAdminWaiting(
  * that on later does not raise a badge for something already looked at.
  */
 export async function markScreenSeen(userId: string, screen: BadgeScreen): Promise<void> {
-    if (screen === "/admin/settings") {
+    if (screen === "/admin/updates") {
         const build = await announcedBuild();
         if (build) await markSeen(userId, "admin.update", build);
         return;

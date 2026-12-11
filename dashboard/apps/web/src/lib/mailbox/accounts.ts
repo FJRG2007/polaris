@@ -57,6 +57,9 @@ export interface MailAccountView {
     readonly lastOkAt: string | null;
     readonly refusedSince: string | null;
     readonly lastRefusedAt: string | null;
+    /** An authorized mailbox whose provider refused the grant: the one refusal
+     *  reconnecting fixes. */
+    readonly grantRefused: boolean;
     readonly notify: boolean;
     readonly unified: boolean;
     readonly appendToSent: boolean;
@@ -79,6 +82,8 @@ export interface MailAccountView {
     readonly vacationEnabled: boolean;
     readonly pollSeconds: number;
     readonly position: number;
+    /** The organization whose work this mailbox is part of, or null. */
+    readonly orgId: string | null;
 }
 
 type AccountRow = Awaited<ReturnType<typeof ownedAccount>>;
@@ -107,6 +112,7 @@ export function accountView(row: AccountRow): MailAccountView {
         lastOkAt: row.lastOkAt?.toISOString() ?? null,
         refusedSince: row.refusedSince?.toISOString() ?? null,
         lastRefusedAt: row.lastRefusedAt?.toISOString() ?? null,
+        grantRefused: row.grantRefused,
         notify: row.notify,
         unified: row.unified,
         appendToSent: row.appendToSent,
@@ -123,7 +129,8 @@ export function accountView(row: AccountRow): MailAccountView {
         delegateSendAs: row.delegateSendAs,
         vacationEnabled: row.vacationEnabled,
         pollSeconds: row.pollSeconds,
-        position: row.position
+        position: row.position,
+        orgId: row.orgId ?? null
     };
 }
 
@@ -315,7 +322,7 @@ async function tryServer(check: () => Promise<void>, field: string): Promise<voi
  * A blank password keeps the stored one, and it is that stored one that is
  * tried - but only against the servers and login it was entered for. A change to
  * any of them needs the password typed again: a stored secret is never sent to a
- * server nobody entered it for. When only the name, the label or the colour
+ * server nobody entered it for. When only the name, the label or the color
  * changed, nothing is tried at all: renaming a mailbox must not fail because its
  * server is having a bad minute. A refused mailbox is always tried, because
  * pressing save on it is somebody asking whether it works now.

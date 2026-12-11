@@ -1,6 +1,6 @@
 # Deploy
 
-[Read in English](deploy.md) - [Volver al README](../../README.es.md)
+[Read in English](deploy.md) - [Volver al README](../README.es.md)
 
 Ejecuta apps en tus propias máquinas desde un repositorio Git, una imagen o una
 subida, con sus bases de datos, volúmenes y dominios. Los proyectos de Vercel,
@@ -52,3 +52,88 @@ una red privada propia. Cada ruta puede ir detrás del firewall y de un muro de
 inicio de sesión opcional, y cada dominio se vigila. Las bases de datos -
 Postgres, MySQL, MariaDB, MongoDB y Redis - se exploran, consultan y respaldan
 desde el mismo sitio.
+
+## Variables, referencias y la red privada
+
+Cada servicio tiene sus propias variables, y un entorno tiene **variables
+compartidas** que cualquier servicio suyo puede usar. Un valor puede apuntar a
+otro en lugar de repetirlo:
+
+- `${{shared.CLAVE}}` - una variable compartida del entorno.
+- `${{servicio.CLAVE}}` - una variable de otro servicio del mismo entorno,
+  por el nombre del servicio. Una base de datos responde igual, con
+  `DATABASE_URL` y el resto de sus datos de conexión.
+- `${{servicio.POLARIS_PRIVATE_DOMAIN}}` - el nombre al que responde el
+  servicio en la red privada.
+
+Las referencias se resuelven cuando el servicio se despliega, así que siempre
+arranca con el valor actual. Una referencia solo alcanza servicios del mismo
+entorno: un servicio de staging no puede leer uno de producción. Si una
+referencia no se puede resolver, el despliegue se detiene y nombra la variable.
+
+**Guardar y redesplegar** en un servicio también redespliega cada servicio del
+entorno que lee alguna de las variables cambiadas con una referencia, así una
+contraseña rotada llega en un paso a todo lo que la usa.
+
+El menú de una variable tiene además:
+
+- **Compartir con todos** - pasa el valor a las variables compartidas del
+  entorno y deja `${{shared.CLAVE}}` en su lugar.
+- **Sellar** - el valor se puede reemplazar pero nunca volver a ver, ni aquí, ni
+  en el editor en bruto, ni por la API. Los servicios lo siguen recibiendo y las
+  referencias lo siguen resolviendo. Un entorno nuevo o una copia del servicio
+  lo recibe vacío, marcado *Falta el valor*. Sellar no se puede deshacer.
+- **Generador** - `${{ secret() }}` (32 letras y dígitos), `${{ secret(16) }}`
+  o `${{ secret(8, "abc") }}`. Cada entorno creado a partir de este, incluidas
+  las vistas previas, recibe un valor aleatorio nuevo generado así. Escribir uno
+  de estos como valor hace lo mismo.
+
+Cada servicio responde a `<nombre>.polaris.internal`, y a su nombre a secas, en
+una red privada. Los entornos creados desde Deploy se quedan esa red para
+ellos: a un servicio sin dominio público solo llegan los demás servicios de su
+entorno. Su nombre privado se edita en **Ajustes > Red**.
+
+### Ejemplo: un servicio que solo usan los demás
+
+Un proyecto tiene dos servicios: `egress-proxy`, un proxy HTTP con contraseña,
+y `worker`, que envía sus peticiones de salida a través de él.
+
+1. En `egress-proxy`, añade una variable `PROXY_PASSWORD` con un valor
+   aleatorio largo, y no le des dominio público. Nada fuera del entorno llega
+   a él.
+2. En `worker`, añade:
+
+   ```
+   HTTPS_PROXY=http://worker:${{egress-proxy.PROXY_PASSWORD}}@${{egress-proxy.POLARIS_PRIVATE_DOMAIN}}:3128
+   ```
+
+3. Despliega `worker`. Arranca con la contraseña ya puesta y llega al proxy
+   por su nombre privado. La contraseña se escribe una vez, en un solo sitio.
+
+Para cambiar la contraseña, cámbiala en `egress-proxy` y vuelve a desplegar los
+dos servicios: `worker` recoge el valor nuevo al desplegarse.
+
+## Servidores seguros
+
+**Servidores > Seguridad** mantiene parcheada y cerrada cada máquina que
+gestiona Polaris, sin que lo pidas:
+
+- **Firewall.** Un servidor sin firewall recibe uno, siempre que no corte nada de
+  lo que ya sirve y que no mande otro firewall. Si el servidor deja de
+  responder, el cambio se deshace solo en dos minutos. Si lo apagas tú, se
+  respeta para siempre.
+- **Actualizaciones de seguridad.** Se activan una vez, salvo que alguien ya
+  eligiera. Cuando una necesita reiniciar, Polaris lo programa a las 04:30 hora
+  del servidor. Si hubo jugadores en un servidor de juegos el último día, o hay
+  un despliegue en marcha, te pregunta antes.
+- **Reiniciar ya.** En la pestaña **Sistema**, **Reiniciar ya** reinicia el
+  servidor un minuto después para terminar las actualizaciones; **Cancelar
+  reinicio** aún lo anula en ese minuto. El aviso se cierra solo cuando el
+  servidor vuelve.
+- **Acceso SSH.** La revisión lista cada llave que seguirá entrando, por cuenta
+  y huella, y marca la que usa Polaris. El acceso con contraseña solo se apaga
+  si una llave sigue entrando, y se deshace solo si no.
+
+Cada aviso abre el ajuste exacto del que habla. Si la máquina donde corre
+Polaris necesita una actualización de Polaris para algo de esto, la pantalla lo
+dice y ofrece la actualización.

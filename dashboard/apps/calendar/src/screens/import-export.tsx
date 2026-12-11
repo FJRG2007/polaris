@@ -98,7 +98,6 @@ export function ImportExport({
                 problems: answer.problems
             });
             setFile(null);
-            if (input.current) input.current.value = "";
             onImported();
         } catch (caught) {
             setProblem(caught instanceof Error ? caught.message : String(caught));
@@ -204,7 +203,7 @@ export function ImportExport({
                             })}
                         </p>
                         {outcome.problems.length > 0 ? (
-                            <ul className="list-disc pl-4 text-muted-foreground">
+                            <ul className="list-disc ps-4 text-muted-foreground">
                                 {outcome.problems.slice(0, 20).map((line, index) => (
                                     <li key={index}>{line}</li>
                                 ))}
@@ -218,11 +217,11 @@ export function ImportExport({
                 <div className="flex flex-wrap items-center gap-2">
                     <h3
                         id={`${ids}-export`}
-                        className="min-w-0 flex-1 text-[0.8125rem] font-medium"
+                        className="min-w-0 flex-[1_1_16rem] text-[0.8125rem] font-medium"
                     >
                         {t("transferSection.export")}
                     </h3>
-                    <Button asChild size="sm" variant="outline">
+                    <Button className="ms-auto" asChild size="sm" variant="outline">
                         <a
                             href="/api/calendar/export/all"
                             download

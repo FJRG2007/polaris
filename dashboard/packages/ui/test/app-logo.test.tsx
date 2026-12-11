@@ -79,7 +79,7 @@ describe("app logos", () => {
         expect(mail.filter((id) => tasks.includes(id))).toEqual([]);
     });
 
-    it("gives every app a colour of its own", () => {
+    it("gives every app a color of its own", () => {
         const middles = APP_LOGO_IDS.map((id) => appLogoPalette(id)![1]);
         expect(new Set(middles).size).toBe(middles.length);
     });

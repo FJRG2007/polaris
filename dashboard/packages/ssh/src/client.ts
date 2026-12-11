@@ -10,7 +10,7 @@
  * a mismatch is refused. During "add host" no key is pinned yet, so the first key
  * is accepted once and reported via `onHostKey` for the caller to store.
  *
- * `sock` connects over an already-open stream instead of dialling a new TCP
+ * `sock` connects over an already-open stream instead of dialing a new TCP
  * socket - a `direct-tcpip` channel opened on another SSH connection, so a
  * target reachable only through a jump host is reached the same way as one
  * reachable directly.

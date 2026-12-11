@@ -177,7 +177,7 @@ export function SprintsView({
                                         <div className="min-w-0 flex-1 basis-64">
                                             <p className="truncate font-medium">
                                                 {sprint.name}
-                                                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                                <span className="ms-2 text-xs font-normal text-muted-foreground">
                                                     {sprint.spaceName}
                                                 </span>
                                             </p>
@@ -248,7 +248,7 @@ export function SprintsView({
                                                         asked: { kind: "sprint", name: sprint.name }
                                                     })
                                                 }
-                                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                                className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                             >
                                                 <Users className="size-3.5" />
                                             </button>
@@ -271,7 +271,7 @@ export function SprintsView({
                                                     );
                                                     if (result?.error) setError(result.error);
                                                 }}
-                                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                                className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                             >
                                                 <Trash2 className="size-3.5" />
                                             </button>
@@ -391,7 +391,7 @@ export function GoalsView({
                             placeholder={t("goals.placeholder")}
                             aria-label={t("create.goal.name")}
                             onChange={(event) => setName(event.target.value)}
-                            className="h-8 w-64 text-sm"
+                            className="h-8 w-full text-sm sm:w-64"
                         />
                         <Select
                             value={spaceId}
@@ -439,7 +439,7 @@ export function GoalsView({
                 />
             )}
 
-            <ul className="grid gap-3 md:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {goals.map((goal) => (
                     <li key={goal.id}>
                         <Card>
@@ -482,7 +482,7 @@ export function GoalsView({
                                                 );
                                                 if (result?.error) setError(result.error);
                                             }}
-                                            className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                            className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                         >
                                             <Trash2 className="size-3.5" />
                                         </button>
@@ -531,7 +531,7 @@ export function GoalsView({
                                                     className="h-7 w-20 rounded-md border border-border bg-field px-2 text-xs"
                                                 />
                                             )}
-                                            <span className="w-10 text-right text-muted-foreground">
+                                            <span className="w-10 text-end text-muted-foreground">
                                                 {target.percent}%
                                             </span>
                                             {canEdit && (
@@ -551,7 +551,7 @@ export function GoalsView({
                                                         );
                                                         if (result?.error) setError(result.error);
                                                     }}
-                                                    className="rounded p-0.5 text-muted-foreground transition-colors hover:text-danger"
+                                                    className="tap-target rounded p-0.5 text-muted-foreground transition-colors hover:text-danger"
                                                 >
                                                     <Trash2 className="size-3" />
                                                 </button>

@@ -10,6 +10,8 @@ type AppExtension = AppHostTypes["AppExtension"];
 
 export const arcadeExtension: AppExtension = {
     id: "arcade",
+    // The number behind its progress badge, counted when somebody's badges are.
+    badgeValues: async (userId) => (await import("./badge-values")).arcadeBadgeValues(userId),
     // The games a call can play together, named for the reader. Loaded when a
     // call asks, so nothing of the registry or the messages rides along with
     // the extension.
@@ -22,7 +24,8 @@ export const arcadeExtension: AppExtension = {
         return GAMES.filter((game) => game.multiplayer).map((game) => ({
             id: game.id,
             name: t(`games.${game.id}.name` as never),
-            src: gameFrameSrc(game)
+            src: gameFrameSrc(game),
+            ...(game.rooms ? { rooms: game.rooms } : {})
         }));
     }
 };

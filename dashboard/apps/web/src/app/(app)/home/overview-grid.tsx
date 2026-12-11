@@ -16,14 +16,14 @@
  * contents, so the page does not move under the reader when it does.
  */
 
-import { firstName } from "@polaris/core";
+import { firstName, packOverviewSpans } from "@polaris/core";
 import { sizeLabel, widgetDescription, widgetLabel } from "./widget-names";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { WidgetCard } from "./widget-card";
 import { ShortcutPicker } from "./shortcut-picker";
+import { MailWidget } from "./widgets/mail";
 import { CustomizeDialog, type CustomizeRow } from "./customize-dialog";
 import { saveOverviewPreferencesAction } from "./actions";
-import { packOverviewSpans } from "@/lib/overview/pack";
 import { useShelfScope } from "@/components/shelf-scope";
 import { clearRecentPlaces } from "@/lib/overview/recent-places";
 import { overviewRequestGroups } from "@/lib/overview/request-groups";
@@ -43,7 +43,7 @@ import {
 import type { AppWidgetKind } from "@/lib/overview/app-widgets";
 import type { OverviewData } from "@/lib/overview/overview-service";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { overviewSize, overviewWidget } from "@/lib/overview/catalog";
+import { overviewSize, overviewWidget, overviewWidgetApp } from "@/lib/overview/catalog";
 import { AppsWidget, NotificationsWidget, RecentWidget, ShortcutsWidget } from "./widgets/personal";
 import {
     AlarmsWidget,
@@ -193,7 +193,7 @@ export function OverviewGrid({
      *  written away the next time anything is saved. */
     preferences: OverviewPreferences;
     available: readonly OverviewWidgetId[];
-    /** The stored arrangement, already resolved against the catalogue and this
+    /** The stored arrangement, already resolved against the catalog and this
      *  account's permissions. */
     layout: OverviewWidgetPreference[];
     apps: OverviewApp[];
@@ -642,6 +642,7 @@ export function OverviewGrid({
                   label: card.kind.label,
                   description: card.kind.hint,
                   icon: Blocks,
+                  appId: card.kind.app,
                   sizes: OVERVIEW_WIDGET_SIZES,
                   size: card.app.size,
                   hidden: card.app.hidden
@@ -651,6 +652,7 @@ export function OverviewGrid({
                   label: widgetLabel(t, card.key, overviewWidget(card.key).label),
                   description: widgetDescription(t, card.key, overviewWidget(card.key).description),
                   icon: overviewWidget(card.key).icon,
+                  appId: overviewWidgetApp(card.key),
                   sizes: overviewWidget(card.key).sizes,
                   size: card.widget.size,
                   hidden: card.widget.hidden
@@ -909,6 +911,8 @@ function WidgetBody({
                     data={data === undefined ? undefined : (data.dnsBlocker ?? null)}
                 />
             );
+        case "mail":
+            return <MailWidget data={data === undefined ? undefined : (data.mail ?? null)} />;
     }
 }
 

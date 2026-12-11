@@ -21,8 +21,15 @@
 
 import { CONNECTION_PROVIDERS, type ConnectionProviderSlug } from "./connection-providers.js";
 
-/** The ways in that Polaris itself proves. */
-const OWN_SIGN_IN_METHODS = ["password", "passkey", "email-link", "qr-code", "sso"] as const;
+/**
+ * The ways in that Polaris itself proves.
+ *
+ * `address-handoff` is a session carried to another address of the same Polaris
+ * (the public domain to the local one, when the internet drops) by a ticket the
+ * session already signed in there asked for. It proves nothing new: it is the
+ * same person, on the same device, still signed in the way that session was.
+ */
+const OWN_SIGN_IN_METHODS = ["password", "passkey", "email-link", "qr-code", "sso", "address-handoff"] as const;
 
 /**
  * How the account was identified. A linked outside account is one of these too,
@@ -51,9 +58,12 @@ export const SECOND_FACTORS = [
     "totp",
     "email-code",
     "whatsapp-code",
+    "sms-code",
+    "telegram-code",
     "code",
     "backup-code",
-    "trusted-device"
+    "trusted-device",
+    "phone-approval"
 ] as const;
 
 export type SecondFactor = (typeof SECOND_FACTORS)[number];
@@ -67,6 +77,7 @@ export const SIGN_IN_METHOD_LABELS: Record<SignInMethod, string> = {
     "email-link": "Email link",
     "qr-code": "QR code",
     sso: "Single sign-on",
+    "address-handoff": "Moved from another address",
     ...(Object.fromEntries(
         CONNECTION_PROVIDERS.map((provider) => [provider.slug, provider.name])
     ) as Record<ConnectionProviderSlug, string>)
@@ -76,9 +87,12 @@ export const SECOND_FACTOR_LABELS: Record<SecondFactor, string> = {
     totp: "Authenticator app",
     "email-code": "Emailed code",
     "whatsapp-code": "WhatsApp code",
+    "sms-code": "Text message code",
+    "telegram-code": "Telegram code",
     code: "Sent code",
     "backup-code": "Backup code",
-    "trusted-device": "Remembered device"
+    "trusted-device": "Remembered device",
+    "phone-approval": "Approved on phone"
 };
 
 /**
@@ -88,7 +102,9 @@ export const SECOND_FACTOR_LABELS: Record<SecondFactor, string> = {
  */
 export const SECOND_FACTOR_BY_DELIVERY: Record<string, SecondFactor> = {
     email: "email-code",
-    whatsapp: "whatsapp-code"
+    whatsapp: "whatsapp-code",
+    sms: "sms-code",
+    telegram: "telegram-code"
 };
 
 /** How one sign-in proved itself, as stored. Either half can be absent: an old

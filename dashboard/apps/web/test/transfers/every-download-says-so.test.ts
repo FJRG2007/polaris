@@ -5,7 +5,7 @@
  * address and the page is told nothing at all. The only signal is the cookie the
  * response sets for the ticket in the request - so a route that forgets it leaves
  * the bar in the corner saying "waiting for the server" for two minutes and then
- * apologising, for a file that arrived immediately.
+ * apologizing, for a file that arrived immediately.
  *
  * That is worse than the silence it replaced, which is why this is a rule over the
  * whole directory rather than a note in a review: the next route that serves a file
@@ -68,6 +68,10 @@ function saysSo(source: string): boolean {
  * is not a browser with somebody in front of it.
  */
 const NOT_DOWNLOADS = new Map<string, string>([
+    [
+        "chat/attachments/[attachmentId]/once/route.ts",
+        "a photo or video meant to be seen once, fetched by the phone app's own viewer and never saved, rather than downloaded by a reader at a screen"
+    ],
     [
         "system/local-ca/route.ts",
         "this instance's certificate, fetched by a machine being set up rather than by a reader waiting at a screen"

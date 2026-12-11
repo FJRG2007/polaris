@@ -27,6 +27,7 @@
  * Server-only.
  */
 
+import { noteGameAway } from "./game-away";
 import { publishChatChange } from "./live";
 import { prisma, type Prisma } from "@polaris/db";
 import { PASS_TTL_MS } from "./call-activity";
@@ -230,6 +231,7 @@ export async function leaveLobbyPlay(sessionId: string, userId: string): Promise
 }
 
 async function leaveWhere(where: Prisma.ArcadeSessionWhereInput, userId: string): Promise<void> {
+    noteGameAway(userId, false);
     try {
         const sessions = await prisma.arcadeSession.findMany({
             where: { ...where, endedAt: null, players: { some: { userId, leftAt: null } } },
@@ -428,13 +430,14 @@ export const PUBLIC_ROOMS_MAX = 30;
 
 /** The public rooms still running, newest first, each with what it needs to be
  *  judged over or full. The caller drops the ones that are. */
-export async function publicRooms(now = Date.now()) {
+export async function publicRooms(now = Date.now(), game?: string) {
     // Live in the database already: somebody still renewing a pass, or opened
     // too recently for anybody to have sat down - so rooms left without a
     // goodbye never crowd the running ones out of the page.
     return prisma.arcadeSession.findMany({
         where: {
             isPublic: true,
+            ...(game === undefined ? {} : { game }),
             meetingId: null,
             endedAt: null,
             OR: [

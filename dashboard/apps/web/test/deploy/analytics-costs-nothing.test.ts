@@ -3,7 +3,7 @@
  *
  * The tracker is pasted into somebody else's site, and a site owner who finds
  * that Polaris made their first paint worse removes it and never comes back -
- * so the properties below are not an optimisation, they are the terms on which
+ * so the properties below are not an optimization, they are the terms on which
  * the script is allowed to exist at all.
  *
  * Asserted against the source rather than by running it: it has no build step
@@ -17,7 +17,7 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 const TRACKER = new URL("../../public/analytics.js", import.meta.url);
-const PANEL = new URL("../../src/app/(app)/apps/analytics/analytics-view.tsx", import.meta.url);
+const PANEL = new URL("../../src/app/(app)/analytics/analytics-view.tsx", import.meta.url);
 
 const tracker = await readFile(TRACKER, "utf8");
 const panel = await readFile(PANEL, "utf8");
@@ -66,7 +66,7 @@ describe("the screen that reads the numbers", () => {
         // and it fills one dropdown. It used to be awaited before the first
         // paint, so opening Analytics waited on it.
         const page = await readFile(
-            new URL("../../src/app/(app)/apps/analytics/page.tsx", import.meta.url),
+            new URL("../../src/app/(app)/analytics/page.tsx", import.meta.url),
             "utf8"
         );
         expect(page).not.toContain("listProjectScopes");
@@ -76,6 +76,9 @@ describe("the screen that reads the numbers", () => {
     it("tells an empty account apart from a list that has not arrived", () => {
         // The failure this replaced: a dropdown saying "no services yet" to
         // somebody who has forty, for as long as the query took.
-        expect(panel).toContain("services !== null && services.length === 0");
+        // A list still on its way draws a placeholder; only an arrived, empty one
+        // says there is nothing to measure.
+        expect(panel).toContain("choices === null ? (");
+        expect(panel).toContain("choices.length > 0 ? (");
     });
 });

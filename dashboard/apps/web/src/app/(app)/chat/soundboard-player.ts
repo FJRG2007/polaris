@@ -22,7 +22,8 @@
 
 import { speakerDevice } from "@/lib/speaker-choice";
 import { playThroughChosenSpeaker } from "./speaker-device";
-import { defaultSoundUrl, parseSoundRef } from "@/lib/chat/soundboard";
+import { SOUNDBOARD_PREFS_CHANGED } from "./soundboard-prefs";
+import { defaultSoundUrl, MYINSTANTS_PLAY_MAX_MS, parseSoundRef } from "@/lib/chat/soundboard";
 
 /** Every clip this tab has, by reference, as an object URL. */
 const clips = new Map<string, Promise<string>>();
@@ -55,10 +56,13 @@ function clipFor(ref: string, url: string | null): Promise<string> | null {
     if (cached) return cached;
     const parsed = parseSoundRef(ref);
     if (!parsed) return null;
+    // A MyInstants sound has no address of its own here: only the one a play
+    // carried, or the one the person who pressed it was handed.
     const from =
         parsed.kind === "default"
             ? defaultSoundUrl(parsed.id)
-            : (url ?? `/api/chat/sounds/${parsed.id}`);
+            : (url ?? (parsed.kind === "space" ? `/api/chat/sounds/${parsed.id}` : null));
+    if (!from) return null;
     return remember(
         ref,
         fetch(from, { cache: "force-cache" }).then(async (answer) => {
@@ -120,6 +124,39 @@ async function take(ref: string, src: string): Promise<HTMLAudioElement> {
  */
 const playing = new Map<string, HTMLAudioElement>();
 
+/**
+ * How loud each playing clip should be now, for the ones played from the room:
+ * asked again whenever the listener changes the soundboard, so turning it down,
+ * muting the person or switching sounds off reaches a clip already sounding
+ * instead of only the next one.
+ */
+const tunes = new WeakMap<HTMLAudioElement, () => number>();
+let listening = false;
+
+function retune(): void {
+    let stopped = false;
+    for (const [channel, element] of playing) {
+        const tune = tunes.get(element);
+        if (!tune) continue;
+        const volume = tune();
+        if (volume > 0) {
+            element.volume = Math.min(1, volume);
+            continue;
+        }
+        element.pause();
+        playing.delete(channel);
+        stopped = true;
+    }
+    if (stopped) changed();
+}
+
+function listen(): void {
+    if (listening || typeof window === "undefined") return;
+    listening = true;
+    window.addEventListener(SOUNDBOARD_PREFS_CHANGED, retune);
+    window.addEventListener("storage", retune);
+}
+
 /** Whoever is drawing a stop control, told each time what is playing changes. */
 const listeners = new Set<() => void>();
 
@@ -131,6 +168,18 @@ function changed(): void {
 export function onClipsChanged(listener: () => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);
+}
+
+/**
+ * Clips still being fetched, by channel: a MyInstants sound is played whole
+ * rather than cut, so it can take seconds to arrive, and its cue must not be
+ * gone by the time it starts (BUG-0324).
+ */
+const fetching = new Map<string, symbol>();
+
+/** Whether this person's sound is still on its way or still sounding here. */
+export function clipBusy(channel: string): boolean {
+    return playing.has(channel) || fetching.has(channel);
 }
 
 /** Whether anything is playing here - from `channel` alone when one is named. */
@@ -149,24 +198,50 @@ export function stopClips(channel?: string): void {
     changed();
 }
 
+/**
+ * @param options.tune - How loud it should be now, for a clip the room played:
+ *   asked again each time the listener changes the soundboard.
+ */
 export async function playClip(
     ref: string,
-    options: { url?: string | null; volume: number; channel: string }
+    options: { url?: string | null; volume: number; channel: string; tune?: () => number }
 ): Promise<void> {
     await start(ref, options);
 }
 
 async function start(
     ref: string,
-    { url = null, volume, channel }: { url?: string | null; volume: number; channel: string }
+    {
+        url = null,
+        volume,
+        channel,
+        tune
+    }: { url?: string | null; volume: number; channel: string; tune?: () => number }
 ): Promise<HTMLAudioElement | null> {
     if (volume <= 0) return null;
     const clip = clipFor(ref, url);
     if (!clip) return null;
-    const src = await clip;
-    const element = await take(ref, src);
+    const token = Symbol(ref);
+    fetching.set(channel, token);
+    const fetched = () => {
+        if (fetching.get(channel) !== token) return;
+        fetching.delete(channel);
+        changed();
+    };
+    let element: HTMLAudioElement;
+    try {
+        element = await take(ref, await clip);
+    } catch (caught) {
+        fetched();
+        throw caught;
+    }
+    if (fetching.get(channel) === token) fetching.delete(channel);
     playing.get(channel)?.pause();
     element.volume = Math.min(1, Math.max(0, volume));
+    if (tune) {
+        tunes.set(element, tune);
+        listen();
+    } else tunes.delete(element);
     playing.set(channel, element);
     changed();
     const done = () => {
@@ -180,6 +255,14 @@ async function start(
         () => true,
         () => false
     );
+    if (played && parseSoundRef(ref)?.kind === "myinstants") {
+        // Played as it is rather than cut to a clip, so a long one stops here.
+        window.setTimeout(() => {
+            if (playing.get(channel) !== element) return;
+            element.pause();
+            done();
+        }, MYINSTANTS_PLAY_MAX_MS);
+    }
     if (played) return element;
     done();
     return null;
@@ -205,12 +288,12 @@ const echoKey = (channel: string, ref: string) => `${channel} ${ref}`;
  */
 export function playOwnClip(
     ref: string,
-    { volume, channel }: { volume: number; channel: string }
+    { volume, channel, url = null }: { volume: number; channel: string; url?: string | null }
 ): { readonly settle: () => void; readonly undo: () => void } {
     const key = echoKey(channel, ref);
     const until = Date.now() + ECHO_MS;
     echoes.set(key, until);
-    const started = start(ref, { volume, channel }).catch(() => null);
+    const started = start(ref, { volume, channel, url }).catch(() => null);
     // Nothing sounded here, so the room's copy is what the reader hears.
     void started.then((element) => {
         if (!element && echoes.get(key) === until) echoes.delete(key);
@@ -245,7 +328,8 @@ export function ownEcho(from: string, ref: string): boolean {
     return until >= Date.now();
 }
 
-/** Hear a sound here, before playing it to anybody. */
-export function previewSound(ref: string, volume: number): Promise<void> {
-    return playClip(ref, { volume, channel: "preview" });
+/** Hear a sound here, before playing it to anybody. `url` is where a sound
+ *  with no address of its own is read (one from the online library). */
+export function previewSound(ref: string, volume: number, url: string | null = null): Promise<void> {
+    return playClip(ref, { volume, channel: "preview", url });
 }

@@ -4,14 +4,58 @@
         "saving": "Saving...",
         "cancel": "Cancel"
     },
+    "optimistic": {
+        "failed": "That change was not saved. It is back to how it was."
+    },
     "meta": {
         "description": "Home-lab control plane - drive, connections, and more."
     },
+    "linkPreview": {
+        "files": "{count} files",
+        "kinds": {
+            "share": "Shared from Drive",
+            "transfer": "File transfer",
+            "snippet": "Snippet",
+            "fileRequest": "File request",
+            "textRequest": "Text request",
+            "note": "Note",
+            "task": "Task",
+            "document": "Document",
+            "form": "Shared form",
+            "meeting": "Call invitation",
+            "chat": "Shared chat",
+            "analytics": "Analytics",
+            "send": "Secure send",
+            "access": "Shared access",
+            "profile": "Profile",
+            "org": "Organization"
+        },
+        "descriptions": {
+            "share": "Open the link to see what was shared.",
+            "transfer": "Files sent to you for download.",
+            "snippet": "Text shared with you.",
+            "fileRequest": "Upload your files with this link.",
+            "textRequest": "Send your text with this link.",
+            "note": "A note shared with you.",
+            "task": "A task shared with you.",
+            "document": "A document shared with you.",
+            "form": "Fill in the form with this link.",
+            "meeting": "Join the call with this link.",
+            "chat": "A conversation shared with you.",
+            "analytics": "Site statistics shared with you.",
+            "send": "Encrypted - only the link can open it.",
+            "access": "Access shared with you.",
+            "profile": "A profile on Polaris.",
+            "org": "An organization on Polaris."
+        }
+    },
     "pages": {
         "error": {
+            "offlineTitle": "Can't reach Polaris right now",
+            "offlineBody": "It'll retry as soon as the connection is back.",
             "updatedTitle": "Polaris was updated while this page was open",
             "brokeTitle": "This page stopped working",
-            "updatedBody": "{surface, select, app {This window is still running the old build, and the server no longer answers it. Reloading picks up the new one; anything typed into the page is lost.} other {This tab is still running the old build, and the server no longer answers it. Reloading picks up the new one; anything typed into the page is lost.}}",
+            "updatedBody": "{surface, select, app {This window is still running the old build, and the server no longer answers it. Reloading picks up the new one; anything typed into the page is kept.} other {This tab is still running the old build, and the server no longer answers it. Reloading picks up the new one; anything typed into the page is kept.}}",
             "againBody": "It failed the same way again, so trying once more will not clear it. Reload to pick up a new build, or send what is below to whoever is looking at it.",
             "brokeBody": "{surface, select, app {The rest of Polaris is still running. Try again - and if an update landed under this window, Polaris says so at the corner of the screen.} other {The rest of Polaris is still running. Try again - and if an update landed under this tab, Polaris says so at the corner of the screen.}}",
             "reference": "Reference: {digest}",
@@ -29,6 +73,8 @@
             "toOverview": "Go to the overview"
         },
         "globalError": {
+            "offlineTitle": "Can't reach Polaris right now",
+            "offlineBody": "It'll retry as soon as the connection is back.",
             "updatedTitle": "Polaris was updated while this page was open",
             "brokeTitle": "Polaris could not start this page",
             "updatedBody": "{surface, select, app {This window is still running the old build. Reload to pick up the new one.} other {This tab is still running the old build. Reload to pick up the new one.}}",
@@ -63,11 +109,6 @@
             "place.panel": "a wall panel",
             "watch.connectivity": "the connectivity record",
             "watch.alarm": "an alarm",
-            "status.page": "a public status page",
-            "calendar.calendar": "a calendar",
-            "calendar.booking": "a page for bookings",
-            "crm.record": "a record in the CRM",
-            "crm.dashboard": "a CRM dashboard",
             "automation.automation": "a saved automation",
             "analytics.site": "a site's visitor numbers",
             "telemetry.project": "a telemetry project's issues",
@@ -75,6 +116,8 @@
             "note.note": "a note",
             "dns.filter": "the network filter's statistics",
             "agents.session": "an agent session",
+            "terminal.instance": "a terminal",
+            "agents.artifact": "a session file",
             "polar.project": "a Polar project",
             "task.task": "one task",
             "place.place": "a place",
@@ -91,7 +134,9 @@
             "connected": "connected",
             "disconnected": "disconnected",
             "couldNotConnect": "could not connect",
-            "couldNotAuthorize": "could not authorize terminal"
+            "couldNotAuthorize": "could not authorize terminal",
+            "looking": "looking for it...",
+            "connectingTo": "found at {address}, connecting..."
         },
         "refused": "The server refused the session: {reason}.",
         "untrusted": "{surface, select, app {The app would not open the connection. A terminal needs this address's certificate trusted, and accepting the warning on the page is not enough. <download>Download Polaris's certificate</download> and add it to this device's trusted roots, then reload.} other {The browser would not open the connection. A terminal needs this address's certificate trusted, and accepting the warning on the page is not enough. <download>Download Polaris's certificate</download> and add it to this device's trusted roots, then reload.}}",
@@ -128,6 +173,68 @@
             "loadFailed": "Could not load your terminals on this server.",
             "changeFailed": "That change to the terminal did not save.",
             "keepsRunning": "Terminals keep running when you close this, and end after {minutes} min with nobody on them."
+        },
+        "keys": {
+            "bar": "Extra keys",
+            "esc": "Esc",
+            "escName": "Escape",
+            "tab": "Tab",
+            "tabName": "Tab",
+            "ctrl": "Ctrl",
+            "ctrlName": "Control, for the next key",
+            "up": "Up arrow",
+            "down": "Down arrow",
+            "left": "Left arrow",
+            "right": "Right arrow",
+            "alt": "Alt",
+            "altName": "Alt, for the next key",
+            "pipe": "Pipe",
+            "tilde": "Tilde",
+            "slash": "Slash",
+            "dash": "Dash",
+            "ctrlC": "Interrupt (Ctrl+C)",
+            "ctrlD": "End of input (Ctrl+D)",
+            "ctrlL": "Clear the screen (Ctrl+L)"
+        },
+        "searching": "{label} did not answer. Looking for it on this network...",
+        "toolbar": {
+            "askPolar": "Ask Polar about this terminal",
+            "typeHere": "Open the keyboard",
+            "showKeys": "Show extra keys",
+            "hideKeys": "Hide extra keys",
+            "maximize": "Fill the window",
+            "restore": "Back to normal size",
+            "fullscreen": "Full screen",
+            "exitFullscreen": "Leave full screen",
+            "find": "Find in output"
+        },
+        "menu": {
+            "copy": "Copy",
+            "paste": "Paste",
+            "selectAll": "Select all",
+            "clear": "Clear",
+            "askPolar": "Ask Polar about the output",
+            "askPolarSelection": "Ask Polar about this",
+            "copied": "Copied",
+            "copyFailed": "Could not copy",
+            "pasteBlocked": "The browser blocked reading the clipboard. Press Ctrl+V in the terminal instead.",
+            "find": "Find"
+        },
+        "polar": {
+            "aboutSelection": "This is from my terminal on {place}. What does it mean, and what should I do?",
+            "aboutOutput": "This is the latest output of my terminal on {place}. What does it mean, and what should I do?",
+            "aboutNothing": "I am in a terminal on {place}. Help me with it."
+        },
+        "find": {
+            "label": "Find in terminal",
+            "placeholder": "Find",
+            "matchCase": "Match case",
+            "previous": "Previous match",
+            "next": "Next match",
+            "close": "Close find",
+            "count": "{current} of {total}",
+            "none": "No matches",
+            "tooMany": "Over {limit}"
         }
     },
     "storage": {
@@ -139,6 +246,7 @@
         "withDetail": "{sentence} ({detail})"
     },
     "selectionMenu": {
+        "cut": "Cut",
         "copy": "Copy",
         "paste": "Paste",
         "selectAll": "Select all",
@@ -148,8 +256,31 @@
         "askPolarSelection": "Ask Polar about the selection",
         "copied": "Copied to the clipboard",
         "copyFailed": "Copying was blocked. Use your keyboard's copy shortcut.",
-        "pasteFailed": "{surface, select, app {The app didn't allow pasting. Use your keyboard's paste shortcut.} other {The browser didn't allow pasting. Use your keyboard's paste shortcut.}}",
-        "browserMenu": "Shift+right-click opens the browser's own menu"
+        "openLink": "Open",
+        "openNewTab": "{surface, select, app {Open in your browser} other {Open in new tab}}",
+        "openNewWindow": "Open in new window",
+        "copyLink": "Copy link address",
+        "copyAddress": "Copy email address",
+        "askPolarLink": "Ask Polar about it"
+    },
+    "contextMenu": {
+        "undo": "Undo edit",
+        "redo": "Redo",
+        "pastePlain": "Paste as plain text",
+        "pasteRefused": "{surface, select, app {The app did not share the clipboard. Press {keys} to paste.} other {The browser did not share the clipboard. Press {keys} to paste.}}",
+        "pasteEmpty": "Nothing to paste",
+        "pasteNoText": "Only text can be pasted here",
+        "pasteNoPicture": "No image on the clipboard to upload",
+        "pasteBlocked": "Clipboard blocked here. Press {keys}.",
+        "noSuggestions": "No spelling suggestions",
+        "addToDictionary": "Add to dictionary",
+        "openImage": "Open image",
+        "copyImage": "Copy image",
+        "saveImage": "Save image",
+        "copyImageAddress": "Copy image address",
+        "imageCopied": "Image copied",
+        "imageCopyFailed": "Couldn't copy the image. Save it instead.",
+        "imageSaveFailed": "Couldn't save the image. Open it and save it from there."
     },
     "permissionSections": {
         "search": "Search permissions",
@@ -159,6 +290,11 @@
         "empty": "Nothing to show.",
         "areaCount": "{count} of {total}",
         "areaAll": "All of {area}"
+    },
+    "languagePicker": {
+        "search": "Search languages",
+        "empty": "No language matches",
+        "partial": "Partially translated"
     },
     "textTranslation": {
         "translate": "Translate",
@@ -183,5 +319,22 @@
         "loadFailed": "This could not be loaded.",
         "retry": "Try again",
         "notFound": "This is no longer here."
+    },
+    "slowSubmit": {
+        "securing": "Securing this device",
+        "protecting": "Securing your account with encryption",
+        "working": "Almost there..."
+    },
+    "copyFallback": {
+        "title": "Copy it by hand",
+        "description": "The copy was blocked. The text is selected: press and hold it and choose Copy, or use your keyboard's copy shortcut.",
+        "valueLabel": "Text to copy",
+        "copy": "Copy",
+        "close": "Close",
+        "stillBlocked": "Still blocked. Press and hold the text, then choose Copy."
+    },
+    "listFilter": {
+        "search": "Search this list",
+        "noMatch": "Nothing matches \"{query}\"."
     }
 }

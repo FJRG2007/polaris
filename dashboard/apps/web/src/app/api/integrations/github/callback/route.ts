@@ -8,6 +8,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { clearOwnedResponseCookie, ownedCookieValue, transportOf } from "@/lib/host-cookies";
 import { apiAdmin } from "@/lib/api-session";
 
 import { exchangeManifestCode, refreshInstallations } from "@/lib/github-service";
@@ -47,17 +48,12 @@ export async function GET(request: Request): Promise<Response> {
 
     // Step 1: the app was just created. Verify state, exchange the code, install.
     if (code) {
-        const expected = request.headers
-            .get("cookie")
-            ?.split(";")
-            .map((part) => part.trim())
-            .find((part) => part.startsWith("gh_manifest_state="))
-            ?.slice("gh_manifest_state=".length);
+        const expected = ownedCookieValue(request.headers.get("cookie"), "gh_manifest_state");
         if (!expected || !state || expected !== state) return backToIntegrations("state_error");
         try {
             const { htmlUrl } = await exchangeManifestCode(code);
             const response = NextResponse.redirect(new URL(`${htmlUrl}/installations/new`));
-            response.cookies.delete("gh_manifest_state");
+            clearOwnedResponseCookie(response, transportOf(request), "gh_manifest_state");
             return response;
         } catch {
             return backToIntegrations("error");

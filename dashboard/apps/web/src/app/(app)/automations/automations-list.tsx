@@ -14,16 +14,17 @@ import {
     Plus,
     Tags,
     Share2,
+    Copy,
     Trash2,
-    UserPlus,
     Wifi,
     Workflow,
     Rocket,
-    Gamepad2,
-    CalendarClock,
+    Puzzle,
+    Siren,
     X,
     type LucideIcon
 } from "lucide-react";
+import { findApp } from "@/lib/apps/catalog";
 import {
     Badge,
     Button,
@@ -61,6 +62,7 @@ import {
     createFolderAction,
     creatableShelvesAction,
     deleteAutomationAction,
+    duplicateAutomationAction,
     deleteFolderAction,
     listAutomationsAction,
     moveToFolderAction,
@@ -69,6 +71,7 @@ import {
     setEnabledAction,
     setTagsAction
 } from "./actions";
+import { PolarAssist } from "./polar-assist";
 
 const ALL = "all";
 const NONE = "none";
@@ -80,6 +83,14 @@ const NONE = "none";
  * offers no blank one of its own there: `actions` is what the app offers
  * instead, in the toolbar, and `after` what it draws under the list.
  */
+/**
+ * The name of the app that made an automation, from its manifest; null for one
+ * the catalog does not list, which the list then neither names nor narrows to.
+ */
+function originName(app: string): string | null {
+    return core.appNodesAppName(app) ?? findApp(app)?.name ?? null;
+}
+
 export function AutomationsList({
     from,
     actions,
@@ -90,6 +101,7 @@ export function AutomationsList({
     after?: ReactNode;
 } = {}) {
     const t = useTranslations("automations");
+    const router = useRouter();
     const locale = useLocale();
     const toast = useToast();
     const origin = from?.origin ?? null;
@@ -131,6 +143,17 @@ export function AutomationsList({
         [data?.rows]
     );
     const allTags = useMemo(() => [...new Set(rows.flatMap((row) => row.tags))].sort(), [rows]);
+    // The apps that made some of these, each a chip that narrows the list to theirs.
+    const madeBy = useMemo(
+        () =>
+            origin
+                ? []
+                : [...new Set(rows.flatMap((row) => (row.origin ? [row.origin] : [])))].flatMap((app) => {
+                      const name = originName(app);
+                      return name ? [{ app, name }] : [];
+                  }),
+        [rows, origin]
+    );
     // A filter on a folder or tag that no longer exists shows everything rather than nothing.
     const folderFilter = folder === ALL || folder === NONE || folderName.has(folder) ? folder : ALL;
     const tagFilter = tag && allTags.includes(tag) ? tag : null;
@@ -185,6 +208,17 @@ export function AutomationsList({
         toast.show({ title: answer.ok ? t("editor.runStarted") : answer.error });
     };
 
+    /** The copy opens in the editor, where it is renamed and switched on. */
+    const duplicate = async (row: AutomationRow) => {
+        const answer = await duplicateAutomationAction(row.id).catch(() => ({
+            ok: false as const,
+            error: t("errors.generic")
+        }));
+        if (!answer.ok) return void toast.show({ title: answer.error ?? t("errors.generic") });
+        toast.show({ title: t("list.duplicated") });
+        router.push(`/automations/${answer.id}`);
+    };
+
     /** Gone from the list at once, and back where it was when the server says no. */
     const remove = async (row: AutomationRow) => {
         setDeleting(null);
@@ -230,7 +264,7 @@ export function AutomationsList({
                         {t("folders.manage")}
                     </Button>
                 ) : null}
-                <div className="ml-auto flex items-center gap-2">
+                <div className="ms-auto flex items-center gap-2">
                     {actions}
                     {mayCreate ? (
                         <Button onClick={createNew}>
@@ -240,6 +274,25 @@ export function AutomationsList({
                     ) : null}
                 </div>
             </div>
+            {madeBy.length > 0 ? (
+                <div
+                    className="flex flex-wrap items-center gap-1"
+                    role="group"
+                    aria-label={t("list.apps")}
+                >
+                    <span className="text-xs text-muted-foreground">{t("list.apps")}</span>
+                    {madeBy.map(({ app, name }) => (
+                        <Button key={app} asChild variant="ghost" size="sm" className="h-7 px-2">
+                            <Link
+                                href={core.automationsListHref(app)}
+                                title={t("list.showApp", { name })}
+                            >
+                                {name}
+                            </Link>
+                        </Button>
+                    ))}
+                </div>
+            ) : null}
             {allTags.length > 0 ? (
                 <div
                     className="flex flex-wrap items-center gap-1"
@@ -290,8 +343,9 @@ export function AutomationsList({
                 />
             ) : shown.length === 0 ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-                    <span className="min-w-0 flex-1">{t("folders.nothingMatches")}</span>
+                    <span className="min-w-0 flex-[1_1_16rem]">{t("folders.nothingMatches")}</span>
                     <Button
+                        className="ms-auto"
                         variant="outline"
                         size="sm"
                         onClick={() => {
@@ -319,6 +373,14 @@ export function AutomationsList({
                                         `modes.${(core.AUTOMATION_MODES as readonly string[]).includes(row.mode) ? (row.mode as core.AutomationMode) : "single"}`
                                     )}
                                     {" - "}
+                                    {row.origin && core.appOriginRef(row.origin, row.originRef) ? (
+                                        <>
+                                            {originName(row.origin) ?? row.origin}
+                                            {": "}
+                                            {core.appOriginRef(row.origin, row.originRef)}
+                                            {" - "}
+                                        </>
+                                    ) : null}
                                     {row.lastRunAt
                                         ? t("list.lastRun", { when: when(row.lastRunAt, locale) })
                                         : t("list.never")}
@@ -460,6 +522,12 @@ export function AutomationsList({
                                         <DropdownMenuItem onSelect={() => setSharing(row)}>
                                             <Share2 aria-hidden="true" />
                                             {t("list.share")}
+                                        </DropdownMenuItem>
+                                    ) : null}
+                                    {data.canEdit && !row.shared ? (
+                                        <DropdownMenuItem onSelect={() => void duplicate(row)}>
+                                            <Copy aria-hidden="true" />
+                                            {t("list.duplicate")}
                                         </DropdownMenuItem>
                                     ) : null}
                                     {data.canEdit && !row.shared ? <DropdownMenuSeparator /> : null}
@@ -670,7 +738,7 @@ function FoldersDialog({
                                         title={folder.name}
                                     >
                                         {folder.name}
-                                        <span className="ml-2 text-xs text-muted-foreground">
+                                        <span className="ms-2 text-xs text-muted-foreground">
                                             {t("folders.count", { count: counts(folder.id) })}
                                         </span>
                                     </span>
@@ -857,12 +925,10 @@ function TagsDialog({
     );
 }
 
-const TEMPLATE_ICONS: Record<core.AutomationTemplate, LucideIcon> = {
+const TEMPLATE_ICONS: Record<core.BuiltInTemplate, LucideIcon> = {
     internetBack: Wifi,
-    gameServerCrashed: Gamepad2,
-    playerJoined: UserPlus,
     deployFailed: Rocket,
-    calendarStarting: CalendarClock
+    forwardAlerts: Siren
 };
 
 /**
@@ -878,8 +944,17 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
     const [pending, start] = useTransition();
     const shelves = useCachedAction("polaris.automations.shelves", creatableShelvesAction);
     const loaded = shelves.data?.ok ? shelves.data : null;
-    // A cached answer from before templates existed has none.
-    const templates = loaded?.templates ?? [];
+    // A cached answer from before templates existed has none; one from before app templates has no words for them.
+    const appTemplates = new Map((loaded?.appTemplates ?? []).map((card) => [card.key, card]));
+    const templates = (loaded?.templates ?? []).filter(
+        (template) => appTemplates.has(template) || Object.hasOwn(TEMPLATE_ICONS, template)
+    );
+    const templateWords = (template: core.AutomationTemplate) => {
+        const own = appTemplates.get(template);
+        if (own) return { name: own.name, description: own.description };
+        const key = template as core.BuiltInTemplate;
+        return { name: t(`templates.${key}.name`), description: t(`templates.${key}.description`) };
+    };
 
     const create = (template?: core.AutomationTemplate) =>
         start(async () => {
@@ -887,7 +962,7 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
             const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
             const answer = await createAutomationAction(
                 {
-                    name: template ? t(`templates.${template}.name`) : t("create.untitled"),
+                    name: template ? templateWords(template).name : t("create.untitled"),
                     description: "",
                     orgId: orgId === "personal" ? null : orgId,
                     template
@@ -930,6 +1005,15 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
                         onPick={() => create()}
                     />
                 </ul>
+                <PolarAssist
+                    target={{
+                        kind: "create",
+                        orgId: orgId === "personal" ? null : orgId,
+                        orgName: options.find((option) => option.value === orgId)?.label
+                    }}
+                    disabled={pending}
+                    onSent={onClose}
+                />
                 {(loaded && templates.length === 0) ||
                 (!shelves.data && shelves.error !== null) ? null : (
                     <section className="space-y-1">
@@ -944,13 +1028,17 @@ export function CreateDialog({ onClose }: { onClose: () => void }) {
                         ) : (
                             <ul className="space-y-1">
                                 {templates.map((template) => {
-                                    const Icon = TEMPLATE_ICONS[template];
+                                    // An app's template wears the app's own icon, from its manifest.
+                                    const own = appTemplates.get(template);
+                                    const Icon =
+                                        (own ? findApp(own.app)?.icon : TEMPLATE_ICONS[template as core.BuiltInTemplate]) ?? Puzzle;
+                                    const words = templateWords(template);
                                     return (
                                         <StartOption
                                             key={template}
                                             icon={<Icon aria-hidden="true" />}
-                                            label={t(`templates.${template}.name`)}
-                                            description={t(`templates.${template}.description`)}
+                                            label={words.name}
+                                            description={words.description}
                                             disabled={pending}
                                             onPick={() => create(template)}
                                         />
@@ -995,7 +1083,7 @@ function StartOption({
                 type="button"
                 disabled={disabled}
                 onClick={onPick}
-                className="flex w-full min-w-0 items-start gap-3 rounded-md border border-border px-3 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+                className="flex w-full min-w-0 items-start gap-3 rounded-md border border-border px-3 py-2 text-start hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
             >
                 <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
                     {icon}

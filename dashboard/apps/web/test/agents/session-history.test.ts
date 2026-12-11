@@ -162,7 +162,7 @@ vi.mock("@/lib/github-app-reach", () => ({
     installGapMessage: vi.fn()
 }));
 vi.mock("@/lib/agents/session-work", () => ({ saveSessionWork: vi.fn() }));
-vi.mock("@/lib/agents/session-review", () => ({}));
+vi.mock("@/lib/agents/session-review", () => ({ pullRequestToken: vi.fn() }));
 vi.mock("@/lib/agents/repo-options", () => ({}));
 vi.mock("@/lib/tasks/access", () => ({}));
 vi.mock("@/lib/tasks/task-detail-service", () => ({ addComment: vi.fn() }));
@@ -184,7 +184,7 @@ vi.mock("@/lib/agents/session-service", () => ({
     sharedSession: vi.fn(async () => (db.shared ? { id: "s-1" } : null))
 }));
 
-import { sessionHistoryAction } from "@/app/(app)/apps/agents/sessions/actions";
+import { sessionHistoryAction } from "@/components/agents/sessions/actions";
 import {
     MAX_ROWS_PER_SYNC,
     SYNC_DEBOUNCE_MS,
@@ -327,7 +327,7 @@ describe("syncSessionHistory", () => {
             "skipped"
         );
         db.session!.transcriptPath = db.virtual;
-        db.session!.cli = "codex";
+        db.session!.cli = "copilot";
         expect(await syncSessionHistory(SESSION, { now: later(SYNC_DEBOUNCE_MS * 5) })).toBe(
             "skipped"
         );

@@ -3,7 +3,7 @@
  *
  * A deck action that changes something runs the tool an assistant would call
  * for it, through the same three gates the MCP endpoint applies: the tool must
- * be in the live catalogue (an uninstalled app's are not), the key must hold its
+ * be in the live catalog (an uninstalled app's are not), the key must hold its
  * scope, and its input must parse against its own schema. A change also
  * spends the key's MCP and Deploy budgets and is written to its owner's
  * activity, as one made through the endpoint is. What the tool then checks - the screens' own reach and permission rules - is not repeated here.
@@ -66,6 +66,6 @@ export async function callTool(
         console.error(`deck: ${name} failed`, caught);
         return { ok: false, message: null };
     }
-    await auditToolChange(tool, mcp, "streamdeck");
+    await auditToolChange(tool, mcp, caller.via ?? "streamdeck");
     return { ok: true, structured };
 }

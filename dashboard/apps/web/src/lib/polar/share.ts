@@ -22,6 +22,7 @@ import {
     storedAddressRules
 } from "@/lib/link-guards";
 import { linkLimitColumns } from "@/lib/link-limits";
+import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
 import * as core from "@polaris/core";
 import { randomUUID } from "node:crypto";
 import { prisma, Prisma, VISIBLE_USER } from "@polaris/db";
@@ -32,6 +33,7 @@ import { generateToken, hashToken } from "@polaris/core/tokens";
 import { blockedBetween } from "@/lib/blocks";
 import { translatorFor } from "@/lib/i18n/translate";
 import { discoverableBy } from "@/lib/privacy-service";
+import { shownParts } from "@/lib/polar/control-tags";
 import { compactionOf } from "@/lib/polar/compaction";
 import { polarAttachmentId } from "@/lib/polar/shared";
 import { isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
@@ -254,7 +256,7 @@ function textOf(parts: unknown): string {
     return parts
         .map((part) => {
             if (part && typeof part === "object" && (part as { type?: unknown }).type === "text") {
-                return String((part as { text?: unknown }).text ?? "");
+                return withoutPseudoToolCalls(String((part as { text?: unknown }).text ?? ""));
             }
             const visual = visualPartMarkdown(part as never);
             return visual ? `\n\n${visual}\n\n` : "";
@@ -271,7 +273,7 @@ function blocksOf(parts: unknown): SharedPolarBlock[] | undefined {
     let drew = false;
     for (const part of parts) {
         if (part && typeof part === "object" && (part as { type?: unknown }).type === "text") {
-            const text = String((part as { text?: unknown }).text ?? "");
+            const text = withoutPseudoToolCalls(String((part as { text?: unknown }).text ?? ""));
             const last = blocks.at(-1);
             if (last?.kind === "text") last.text += text;
             else if (text.trim()) blocks.push({ kind: "text", text });
@@ -375,13 +377,16 @@ async function snapshotOf(share: SnapshotShare): Promise<SharedPolarThread> {
         )
             .filter((row) => row.role === "user" || row.role === "assistant")
             .filter((row) => !compactionOf(row))
-            .map((row) => ({
-                id: row.id,
-                role: row.role as "user" | "assistant",
-                text: textOf(row.parts),
-                files: filesOf(row.parts),
-                blocks: blocksOf(row.parts)
-            }))
+            .map((row) => {
+                const parts = shownParts(row.role, Array.isArray(row.parts) ? row.parts : []);
+                return {
+                    id: row.id,
+                    role: row.role as "user" | "assistant",
+                    text: textOf(parts),
+                    files: filesOf(parts),
+                    blocks: blocksOf(parts)
+                };
+            })
             .filter((row) => row.text.length > 0 || row.files.length > 0)
     };
 }

@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { buttonVariants, cn } from "@polaris/ui";
 import { asset, href, siteData, words } from "@/lib/site";
+import { highlightInline } from "@/lib/highlight";
 import { InstallCommand } from "@/components/install-command";
 import type { ShowcaseItem, SiteLocale } from "@/data/builders";
 import { ShotGallery, type Shot } from "@/components/shot-gallery";
@@ -78,13 +79,26 @@ function tourFeatures(locale: SiteLocale): { main: Feature[]; more: Feature[] } 
     return { main: MAIN_FEATURES.flatMap(feature), more: MORE_FEATURES.flatMap(feature) };
 }
 
-export function HomeView({ locale }: { locale: SiteLocale }) {
+export async function HomeView({ locale }: { locale: SiteLocale }) {
     const all = words(locale);
     const t = all.home;
     const data = siteData();
     const { replaces, showcase } = data.locales[locale];
     const commands = { unix: data.install.unix ?? "", windows: data.install.windows ?? "" };
-    const installWords = { unix: t.unix, windows: t.windows, system: t.system, copy: t.copy };
+    const [unix, windows] = await Promise.all([
+        highlightInline(commands.unix, "bash"),
+        highlightInline(commands.windows, "powershell")
+    ]);
+    const painted = { unix, windows };
+    const installWords = {
+        unix: t.unix,
+        windows: t.windows,
+        system: t.system,
+        copy: t.copy,
+        windowsWarning: t.windowsWarning,
+        requirements: t.requirements
+    };
+    const requirementsHref = `https://github.com/${data.repo}#requirements`;
     const lead = showcase[0]?.items[0];
     const steps = [
         { icon: TerminalSquare, title: t.step1Title, body: t.step1Body },
@@ -103,10 +117,17 @@ export function HomeView({ locale }: { locale: SiteLocale }) {
                 <p className="max-w-2xl text-pretty text-lg text-muted-foreground">{t.intro}</p>
                 <InstallCommand
                     commands={commands}
+                    painted={painted}
                     labels={installWords}
-                    className="max-w-3xl text-left"
+                    requirementsHref={requirementsHref}
+                    className="max-w-3xl text-start"
                 />
-                <p className="text-xs text-muted-foreground">{t.installHint}</p>
+                <p className="max-w-2xl text-pretty text-xs text-muted-foreground">
+                    {t.installHint}{" "}
+                    <Link href={href(locale, "downloads/")} className="underline underline-offset-2">
+                        {t.installClients}
+                    </Link>
+                </p>
                 <div className="flex flex-wrap justify-center gap-2">
                     <Link
                         href={href(locale, "docs/")}
@@ -232,8 +253,10 @@ export function HomeView({ locale }: { locale: SiteLocale }) {
                 <p className="max-w-xl text-muted-foreground">{t.ctaBody}</p>
                 <InstallCommand
                     commands={commands}
+                    painted={painted}
                     labels={installWords}
-                    className="max-w-3xl text-left"
+                    requirementsHref={requirementsHref}
+                    className="max-w-3xl text-start"
                 />
                 <div className="flex flex-wrap justify-center gap-2">
                     <Link

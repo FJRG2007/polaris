@@ -1,0 +1,102 @@
+{
+    "name": "@polaris/chat-crypto",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Chat end-to-end encryption, client side: the account key, the locks that wrap it, and the hybrid post-quantum envelope for stored keys.",
+    "exports": {
+        "./account-key": {
+            "types": "./dist/account-key.d.ts",
+            "import": "./dist/account-key.js"
+        },
+        "./generations": {
+            "types": "./dist/generations.d.ts",
+            "import": "./dist/generations.js"
+        },
+        "./locks": {
+            "types": "./dist/locks.d.ts",
+            "import": "./dist/locks.js"
+        },
+        "./device-lock": {
+            "types": "./dist/device-lock.d.ts",
+            "import": "./dist/device-lock.js"
+        },
+        "./password-lock": {
+            "types": "./dist/password-lock.d.ts",
+            "import": "./dist/password-lock.js"
+        },
+        "./passkey-lock": {
+            "types": "./dist/passkey-lock.d.ts",
+            "import": "./dist/passkey-lock.js"
+        },
+        "./hybrid-envelope": {
+            "types": "./dist/hybrid-envelope.d.ts",
+            "import": "./dist/hybrid-envelope.js"
+        },
+        "./file-content": {
+            "types": "./dist/file-content.d.ts",
+            "import": "./dist/file-content.js"
+        },
+        "./message-content": {
+            "types": "./dist/message-content.d.ts",
+            "import": "./dist/message-content.js"
+        },
+        "./recovery-code": {
+            "types": "./dist/recovery-code.d.ts",
+            "import": "./dist/recovery-code.js"
+        },
+        "./device-handover": {
+            "types": "./dist/device-handover.d.ts",
+            "import": "./dist/device-handover.js"
+        },
+        "./qr-approval": {
+            "types": "./dist/qr-approval.d.ts",
+            "import": "./dist/qr-approval.js"
+        },
+        "./platform-store": {
+            "types": "./dist/platform-store.d.ts",
+            "import": "./dist/platform-store.js"
+        },
+        "./key-log": {
+            "types": "./dist/key-log.d.ts",
+            "import": "./dist/key-log.js"
+        },
+        "./safety-number": {
+            "types": "./dist/safety-number.d.ts",
+            "import": "./dist/safety-number.js"
+        },
+        "./opaque-server": {
+            "types": "./dist/opaque-server.d.ts",
+            "import": "./dist/opaque-server.js"
+        },
+        "./shamir": {
+            "types": "./dist/shamir.d.ts",
+            "import": "./dist/shamir.js"
+        },
+        "./drive-content": {
+            "types": "./dist/drive-content.d.ts",
+            "import": "./dist/drive-content.js"
+        },
+        "./drive-keys": {
+            "types": "./dist/drive-keys.d.ts",
+            "import": "./dist/drive-keys.js"
+        },
+        "./recovery": {
+            "types": "./dist/recovery.d.ts",
+            "import": "./dist/recovery.js"
+        }
+    },
+    "scripts": {
+        "build": "tsup src/account-key.ts src/locks.ts src/device-lock.ts src/password-lock.ts src/passkey-lock.ts src/hybrid-envelope.ts src/message-content.ts src/file-content.ts src/opaque-server.ts src/qr-approval.ts src/device-handover.ts src/platform-store.ts src/safety-number.ts src/key-log.ts src/shamir.ts src/recovery.ts src/recovery-code.ts src/drive-content.ts src/drive-keys.ts src/generations.ts --format esm --dts --clean",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run --passWithNoTests"
+    },
+    "dependencies": {
+        "@hpke/core": "1.10.1",
+        "@hpke/hybridkem-x-wing": "0.7.1",
+        "@serenity-kit/opaque": "1.1.0"
+    },
+    "devDependencies": {
+        "fake-indexeddb": "6.2.8"
+    }
+}

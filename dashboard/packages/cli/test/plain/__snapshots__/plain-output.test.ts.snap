@@ -50,6 +50,12 @@ Environment variables (values are never shown)
   plr env remove|rm SERVICE NAME [--yes] [--restart]
                          Remove one. --restart redeploys so the change applies
 
+Polaris Terminal (on this computer, or anywhere you signed one in)
+  plr terminal list|ls   Every terminal you can reach, and whether it is ready
+  plr terminal run ACTION [--params JSON] [--instance ID] [--window W] [--tab T] [--pane P]
+                         Run one terminal action (e.g. pane.list, input.insert)
+                         and print its answer as JSON
+
 Dashboard
   plr dashboard open [home|deploy|keys|downloads]
                          Open the dashboard in your browser
@@ -58,6 +64,18 @@ Terminal UI (also plr on its own, at a terminal)
   plr tui open [--profile NAME]
                          Browse projects, services, deployments, logs and
                          variables; deploy and restart
+
+Agent sessions
+  plr session run "PROMPT" [--repo OWNER/NAME] [--agent ID] [--model P/M] [--continue|--resume ID] [--output-format text|json|stream-json] [--format json] [--stop]
+                         Put a coding agent on a task and follow it to the end
+                         of its turn
+
+Sharing a port
+  plr tunnel share PORT [--tcp|--udp] [--name NAME] [--password|--org-only [--org ID]|--public] [--expires 2h] [--keep] [--server ID]
+                         Put a port of this computer on a public address until
+                         Ctrl+C
+  plr tunnel list|ls     Your shared ports
+  plr tunnel stop ID     Stop a shared port
 
 This CLI
   plr cli update [--url URL]

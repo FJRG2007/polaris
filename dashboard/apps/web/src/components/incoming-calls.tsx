@@ -8,7 +8,7 @@
  * is not a call, it is a notice. Whoever is reading a log or a task board has to
  * be told, which is what every messenger does and what Polaris did not.
  *
- * It rings, once, for as long as a telephone would. The sound is synthesised
+ * It rings, once, for as long as a telephone would. The sound is synthesized
  * rather than fetched - see `call-sounds` - so it needs no asset and no network,
  * and it is refused rather than played on a tab the reader has never touched,
  * which is every browser's rule and not one worth fighting.
@@ -34,6 +34,7 @@
  */
 
 import { whereLine } from "@/lib/chat/call-place";
+import { callersMet } from "@/lib/chat/missed-call";
 import Link from "next/link";
 import { Avatar } from "./avatar";
 import { avatarUrl } from "@/lib/avatar-url";
@@ -66,7 +67,8 @@ import { declineCall } from "@/app/(app)/chat/call-requests";
 import { publishCardRings, shownStages, stageShown, subscribeStages } from "@/lib/chat/call-stage";
 import { BellOff, Phone, PhoneMissed, PhoneOff, X } from "lucide-react";
 import { openPeerChannel, type PeerChannel } from "@/lib/shared-stream";
-import { RING_FOR_MS, playCallSound, startRinging, willBeHeard } from "@/lib/call-sounds";
+import { RING_FOR_MS, willBeHeard } from "@/lib/call-sounds";
+import { playCue, startCueRing } from "@/lib/call-cues";
 import { CALLS_CHANNEL, callTabMessageSchema, type CallTabMessage } from "@/lib/chat/call-tabs";
 
 /** How often a ringing telephone checks whether it was answered somewhere else.
@@ -97,7 +99,7 @@ interface Ringing {
      *  every case except a person pressing the button. */
     readonly name: string;
     /** Their account, for the face on the card. A name on its own is read; a
-     *  face is recognised, which is the whole of what somebody deciding whether
+     *  face is recognized, which is the whole of what somebody deciding whether
      *  to answer is doing. */
     readonly userId: string;
     /** The group it rings in; absent for a one-to-one. */
@@ -377,6 +379,17 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                 // call from that conversation is answered. Every tab and every
                 // device hears the frame, so none of them needs telling.
                 if (answersMissedCall(frame, viewerId)) clearMissed(frame.channelId, false);
+                // Sitting in a call with whoever rang answers their missed call
+                // too, in whichever conversation the call is: calling them from
+                // a group, or them joining yours, is having talked to them.
+                const met = callersMet(frame.seated, viewerId);
+                if (met.length > 0) {
+                    setMissed((current) =>
+                        current.some((one) => met.includes(one.userId))
+                            ? current.filter((one) => !met.includes(one.userId))
+                            : current
+                    );
+                }
                 // Who is in the room, before anything is decided about it: the
                 // decision below cannot see this, and it is what tells a call
                 // nobody answered from one somebody else did.
@@ -494,7 +507,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
         let stop: (() => void) | null = null;
         let dropped = false;
         void alertClaim(sounding).then((ours) => {
-            if (ours && !dropped) stop = startRinging("ring");
+            if (ours && !dropped) stop = startCueRing("ring");
         });
         return () => {
             dropped = true;
@@ -674,7 +687,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                     {index === 0 && standing === "askable" ? (
                         <button
                             type="button"
-                            className="text-left text-xs text-primary hover:underline"
+                            className="text-start text-xs text-primary hover:underline"
                             onClick={() =>
                                 void mayNotify().finally(() => setStanding(noticeStanding()))
                             }
@@ -784,7 +797,7 @@ export function IncomingCalls({ viewerId }: { viewerId: string }) {
                                 // missed call and a refused one look the same
                                 // from the other end and Polaris has no business
                                 // saying which it was.
-                                playCallSound("hangUp");
+                                playCue("hangUp");
                                 settle(entry.meetingId);
                                 void declineCall(entry.meetingId).catch(() => undefined);
                             }}

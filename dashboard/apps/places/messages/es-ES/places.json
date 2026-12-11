@@ -1,6 +1,5 @@
 {
     "network": {
-        "title": "Red",
         "address": "Dirección IP",
         "mac": "Dirección MAC",
         "failed": "No se pudieron leer los datos de red."
@@ -79,7 +78,6 @@
     },
     "common": {
         "cancel": "Cancelar",
-        "required": " *",
         "save": "Guardar",
         "deleteQuestion": "¿Borrar <em>{name}</em>?"
     },
@@ -171,6 +169,10 @@
         "clips": {
             "description": "Grabaciones, de la más reciente a la más antigua. Lo que conserves sobrevive al periodo de retención.",
             "title": "Clips"
+        },
+        "deviceAccounts": {
+            "description": "Las nubes de fabricante, puentes y hubs de los que vienen los dispositivos.",
+            "title": "Cuentas"
         },
         "devices": {
             "description": "Las cerraduras, interruptores y luces de este sitio: qué están haciendo, quién los ha usado y los botones para manejarlos.",
@@ -279,7 +281,9 @@
             "latitude": "Usa una latitud entre -90 y 90.",
             "longitude": "Usa una longitud entre -180 y 180.",
             "both": "Rellena las dos o deja ambas vacías."
-        }
+        },
+        "advanced": "Coordenadas",
+        "located": "Fijado en {latitude}, {longitude}"
     },
     "placeKinds": {
         "house": "Casa",
@@ -389,7 +393,7 @@
         "tapoPassword": "Contraseña de Tapo",
         "noOwnAlerts": "Una cámara así no puede contarle a Polaris lo que vio, así que sus propios avisos se quedan en la app Tapo. Polaris se conecta al abrirla y la suelta al salir.",
         "facesOn": "El reconocimiento facial está activado. Enséñale quién vive aquí en Personas y esta cámara empezará a usar sus nombres.",
-        "sensitivity": "Sensibilidad: {value}",
+        "sensitivity": "Sensibilidad",
         "noAnswer": "La cámara no respondió.",
         "videoMainOnly": "El vídeo se abrió. Esta cámara solo publica su flujo a tamaño completo, así que Polaris usa ese.",
         "videoWorks": "El vídeo se abrió. Esta cámara funciona.",
@@ -784,7 +788,11 @@
         "labelGone": "Etiqueta eliminada",
         "labelTaken": "Ya hay una etiqueta con ese nombre",
         "labelsFull": "Este lugar ya tiene todas las etiquetas posibles",
-        "labelElsewhere": "Esa etiqueta es de otro lugar"
+        "labelElsewhere": "Esa etiqueta es de otro lugar",
+        "tuyaLapsed": "Tuya ha detenido la suscripción IoT Core del proyecto en la nube, así que rechaza cada orden. Amplíala en la plataforma de desarrolladores de Tuya en Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, y Polaris lo notará en cuanto Tuya la apruebe. La prueba gratuita es limitada, así que hay que ampliarla de nuevo cada vez que termine, o conecta la app Smart Life, que no necesita suscripción.",
+        "upsGone": "SAI inexistente",
+        "nasGone": "NAS inexistente",
+        "deviceDisconnected": "Ese dispositivo ya no está conectado"
     },
     "connections": {
         "nuki-web": {
@@ -887,7 +895,7 @@
         "tuya-cloud": {
             "label": "Proyecto de Tuya Cloud",
             "summary": "Todo lo de la cuenta de la app Smart Life o Tuya, lleve la marca que lleve: interruptores, enchufes y luces.",
-            "note": "Tuya es lo que hay dentro de unos miles de marcas, así que un enchufe con otro nombre en la caja suele ser esto. Las claves salen de su consola de desarrollo, que es gratuita, y la cuenta de la app tiene que estar vinculada al proyecto allí: unas claves que funcionan sin la cuenta vinculada son la única forma de que esto falle en silencio, así que Polaris lo dice en lugar de mostrar una lista vacía.",
+            "note": "Tuya es lo que hay dentro de unos miles de marcas, así que un enchufe con otro nombre en la caja suele ser esto. Las claves salen de su consola de desarrollo, que es gratuita, y la cuenta de la app tiene que estar vinculada al proyecto allí: unas claves que funcionan sin la cuenta vinculada son la única forma de que esto falle en silencio, así que Polaris lo dice en lugar de mostrar una lista vacía. La prueba gratuita de IoT Core del proyecto es limitada y hay que ampliarla a mano cada vez que termina (Cloud, Cloud Services, IoT Core, Extend Trial Period), o Tuya deja de responder; la conexión con la app Smart Life no tiene ese límite.",
             "steps": {
                 "s0": "Abre la consola de Tuya IoT y crea un proyecto en la nube, eligiendo el centro de datos en el que está tu cuenta de la app.",
                 "s1": "En la pestaña Devices del proyecto, vincula la cuenta de la app Smart Life o Tuya en la que están tus dispositivos.",
@@ -1636,7 +1644,8 @@
             "reset-deodorizer": "Ambientador a cero",
             "bin-full": "Cubo lleno",
             "litter-low": "Queda poca arena",
-            "fault": "Parado por un fallo"
+            "fault": "Parado por un fallo",
+            "moved": "Llegó desde otra conexión"
         },
         "event": "{what}{hasActor, select, yes { por {actor}} other {}}{hasHow, select, yes { {how}} other {}}",
         "failedBecause": "{line} - {note}",
@@ -1836,6 +1845,7 @@
             "litterLevel": "Arena {percent}%"
         },
         "colorValue": "Tono {hue} grados, saturación {saturation}%",
+        "kelvinValue": "{value} K",
         "reach": {
             "local": "Conectado en tu red",
             "cloud": "No está en esta red, se usa la nube",
@@ -1863,12 +1873,14 @@
         }
     },
     "devicesView": {
+        "accounts": "Cuentas",
+        "noAccountsManage": "Conecta la cuenta de un fabricante, un puente o un hub para traer sus dispositivos.",
+        "noAccountsTitle": "Aún no hay cuentas",
+        "noAccountsView": "Nadie ha conectado aún una cuenta aquí.",
         "rooms": "Salas",
-        "disconnectName": "Desconectar {name}",
         "refused": "{name} rechaza lo que Polaris usa para abrirla, así que sus dispositivos no se están leyendo. Probablemente se revocó.",
         "unreachable": "No se pudo contactar con {name}, así que sus dispositivos siguen como estaban la última vez que respondió.",
         "unplacedNote": "Una cuenta llega sabiendo lo que tiene pero no dónde está, así que todo lo marcado como sin ubicar aparece en la lista de todos los sitios. Abre uno para decir a cuál pertenece.",
-        "batteryPercent": "Batería {percent} %",
         "disconnectTitle": "Borrar conexión",
         "disconnectQuestion": "¿Borrar <em>{name}</em>?",
         "connect": "Conectar dispositivo",
@@ -1876,8 +1888,6 @@
         "emptyManage": "Conecta la cuenta de tus cerraduras, interruptores y luces y aparecerán aquí, con su estado, sus controles y todo lo que han hecho.",
         "emptyView": "Quien administre Places puede conectar la cuenta de los dispositivos.",
         "notChecked": "sin comprobar",
-        "refusing": "rechaza lo que se le dio",
-        "notAnswering": "no responde",
         "updated": "Actualizado",
         "checkAgain": "Comprobar",
         "reconnect": "Reconectar",
@@ -1891,9 +1901,64 @@
         "filterNow": "Cambiar filtro",
         "tankFull": "Tanque lleno",
         "tankFullHint": "Vacía el depósito de agua para que vuelva a funcionar",
-        "connectLocally": "Conectar {name} en local",
         "accountSettings": "Ajustes de {name}",
-        "batteryLowTitle": "Batería al {percent}% o menos"
+        "batteryLowTitle": "Batería al {percent}% o menos",
+        "lapsed": "{name} ha dejado de funcionar porque su plan con el fabricante caducó, y sus dispositivos no responden.",
+        "openWhere": "Abrir {where}",
+        "connectInstead": "Conectar {label}",
+        "movedIn": "{count, plural, one {# dispositivo pasó} other {# dispositivos pasaron}} de {from} a {to}, con sus nombres, salas, automatizaciones e historial.",
+        "movedOut": "{from} ya no tiene dispositivos: pasaron a {to}, con todo lo que tenían.",
+        "removeEmpty": "Quitar {name}",
+        "disconnectMovedBody": "Sus dispositivos ya pasaron a {to} y se quedan allí, con su historial.",
+        "goneTitle": "Ya no están aquí",
+        "goneAway": "Su cuenta dejó de mostrarlo: vendido, regalado o dejado atrás. Nada actúa sobre él.",
+        "goneBack": "Ha vuelto a una de tus conexiones. Recupera sus ajustes e historial, o empieza de cero.",
+        "goneRestore": "Recuperar",
+        "goneFresh": "Empezar de cero",
+        "goneRemove": "Quitar",
+        "goneRemoveTitle": "Quitar aparato",
+        "goneRemoveQuestion": "¿Quitar <em>{name}</em> para siempre?",
+        "goneRemoveBody": "Su historial y lo que se haya compartido de él se van con él. Si vuelve, llega como uno nuevo.",
+        "kinds": {
+            "camera": "Cámaras",
+            "ups": "SAI",
+            "nas": "Discos NAS"
+        },
+        "search": "Buscar equipos",
+        "typeFilter": "Tipo",
+        "allTypes": "Todos",
+        "noMatchTitle": "Nada coincide",
+        "noMatchBody": "Prueba otra búsqueda u otro tipo.",
+        "showMore": "Mostrar {count} más",
+        "moreFor": "Más de {name}",
+        "open": "Abrir",
+        "moveToRoom": "Mover a sala",
+        "noRoom": "Sin sala",
+        "createAutomation": "Crear automatización",
+        "sharedAddress": "Se llega por {account}, compartida con otros dispositivos.",
+        "accountsLabel": "Cuentas conectadas",
+        "searchAccounts": "Buscar cuentas",
+        "integrationFilter": "Integración",
+        "allIntegrations": "Todas",
+        "statusFilter": "Estado",
+        "allStatuses": "Todos",
+        "columnAccount": "Cuenta",
+        "columnIntegration": "Integración",
+        "columnStatus": "Estado",
+        "columnDevices": "Equipos",
+        "columnLastSync": "Comprobada",
+        "statusOk": "Conectada",
+        "statusUnauthorized": "Hay que reconectar",
+        "statusLapsed": "Plan caducado",
+        "statusUnreachable": "No responde",
+        "noAccountMatch": "Ninguna cuenta coincide",
+        "noAccountMatchBody": "Prueba otra búsqueda u otro filtro.",
+        "showDevices": "Ver sus dispositivos",
+        "devicesOf": "Dispositivos de {name}",
+        "showAllDevices": "Ver todos",
+        "settingsItem": "Ajustes",
+        "connectLocallyItem": "Conectar en local",
+        "deviceCount": "{count, plural, one {# dispositivo} other {# dispositivos}}"
     },
     "devicePanel": {
         "watchOnly": "Configurado para vigilarse, no para manejarse.",
@@ -1921,10 +1986,9 @@
             "modeName": "Modo de {name}",
             "fanName": "Ventilador de {name}",
             "targetName": "Temperatura objetivo de {name}",
-            "lower": "Bajar el objetivo de {name}",
-            "raise": "Subir el objetivo de {name}",
             "typeTarget": "Escribir el objetivo de {name}",
             "typeTargetNow": "{value}, escribir el objetivo de {name}",
+            "roomNow": "Sala {value}",
             "typedNumber": "Escribe un número",
             "typedRange": "Entre {min} y {max}",
             "typedStep": "En pasos de {step}",
@@ -1941,8 +2005,6 @@
             "speedName": "Velocidad de {name}",
             "target": "Humedad objetivo",
             "targetName": "Humedad objetivo de {name}",
-            "lower": "Bajar la humedad objetivo de {name}",
-            "raise": "Subir la humedad objetivo de {name}",
             "switches": "Opciones",
             "optionName": "{option} en {name}",
             "readings": "Lecturas",
@@ -2082,6 +2144,7 @@
         "reconnectIntro": "Los dispositivos conservan sus nombres, sus sitios y todo lo que han hecho. Solo cambia lo que Polaris usa para abrirlos.",
         "intro": "Elige lo que tienes y cómo debe llegar Polaris. Lo que encuentre llega como dispositivos a los que puedes dar nombre y sitio.",
         "make": "Marca",
+        "apps": "{count, plural, one {app {apps}} other {apps {apps}}}",
         "search": "Busca una marca o un dispositivo",
         "noMatch": "Nada coincide con «{query}». Lo que use MQTT o ya esté en Home Assistant puede entrar por ahí.",
         "change": "Cambiar",
@@ -2936,6 +2999,16 @@
             "body": "Ha dicho: {fault}"
         }
     },
+    "connectionAlerts": {
+        "lapsed": {
+            "title": "{name} ha dejado de funcionar",
+            "body": "Su plan con el fabricante caducó y sus dispositivos no responden. Abre Places para ver cómo renovarlo."
+        },
+        "refused": {
+            "title": "Hay que volver a conectar {name}",
+            "body": "Rechazó lo que Polaris usa para abrirla y sus dispositivos no responden. Abre Places para reconectarla."
+        }
+    },
     "privacy": {
         "on": "Privada",
         "tile": "Privada: Polaris no la mira",
@@ -3000,8 +3073,6 @@
         "rename": "Renombrar {name}",
         "renameTitle": "Renombrar panel",
         "save": "Guardar",
-        "saved": "Guardado",
-        "saving": "Guardando",
         "notSaved": "El panel no se ha guardado.",
         "edit": "Organizar",
         "done": "Listo",
@@ -3031,7 +3102,6 @@
         "cardGone": "El dispositivo o la sala de esta tarjeta ya no está.",
         "roomEmpty": "No hay dispositivos en esta sala.",
         "clock": "Reloj",
-        "picker": "Paneles",
         "panelsAt": "Paneles de este lugar",
         "addCamera": "Cámara",
         "addAction": "Automatismo",
@@ -3052,7 +3122,26 @@
         "runConfirm": "Lanzar",
         "runFailed": "Esa automatización no pudo empezar. Vuelve a intentarlo.",
         "sensorSince": "Desde las {time}",
-        "sensorOffline": "No responde"
+        "sensorOffline": "No responde",
+        "weather": "Tiempo",
+        "addWeather": "Tiempo",
+        "style": "Estilo: {name}",
+        "preview": "Vista",
+        "previewHint": "Como lo ve una tableta, con su aspecto.",
+        "tableName": "Nombre",
+        "tablePlace": "Lugar",
+        "tableCards": "Tarjetas",
+        "tableLayout": "Diseño",
+        "tableOpened": "Abierto",
+        "neverOpened": "Nunca",
+        "search": "Buscar paneles",
+        "noMatch": "Ningún panel",
+        "openFull": "Pantalla completa",
+        "duplicate": "Duplicar",
+        "duplicateName": "{name} (copia)",
+        "actionsFor": "Acciones de {name}",
+        "back": "Paneles",
+        "layoutValue": "{size}, {orientation}"
     },
     "panelWall": {
         "nightDark": "Oscuro de noche",
@@ -3061,7 +3150,17 @@
         "fullscreen": "Ampliar",
         "exitFullscreen": "Ventana normal",
         "reconnecting": "Reconectando",
-        "empty": "Aún no hay nada en este panel."
+        "empty": "Aún no hay nada en este panel.",
+        "view": "Vista",
+        "viewGrid": "Tarjetas",
+        "viewList": "Lista",
+        "wake": "Activar pantalla",
+        "close": "Cerrar",
+        "more": "Abrir {name}",
+        "notAllowed": "Sin permiso",
+        "roomOn": "{on} de {count} activos",
+        "pages": "Páginas",
+        "page": "Página {page} de {count}"
     },
     "battery": {
         "level": "Batería {percent}%",
@@ -3108,5 +3207,132 @@
         "failed": "No se pudo empezar a hablar. Vuelve a probar.",
         "ended": "Se ha dejado de hablar.",
         "rtsp": "Para hablar a través de esta cámara, edítala y elige TP-Link Tapo (contraseña de Tapo)."
+    },
+    "panelWeather": {
+        "clear": "Despejado",
+        "partly": "Algo nublado",
+        "cloudy": "Nublado",
+        "fog": "Niebla",
+        "drizzle": "Llovizna",
+        "rain": "Lluvia",
+        "snow": "Nieve",
+        "storm": "Tormenta",
+        "unknown": "Tiempo",
+        "range": "Máx. {high}, mín. {low}",
+        "failed": "El tiempo no está disponible ahora.",
+        "noLocation": "Indica dónde está este lugar para ver su tiempo."
+    },
+    "panelList": {
+        "search": "Buscar en el panel",
+        "count": "{count, plural, one {# dispositivo} other {# dispositivos}}",
+        "label": "Dispositivos del panel",
+        "noMatch": "Sin resultados.",
+        "empty": "Sin dispositivos en el panel.",
+        "noRoom": "Sin sala",
+        "roomOnFloor": "{room}, {floor}"
+    },
+    "panelStyle": {
+        "title": "Apariencia",
+        "description": "Cómo se ve este panel en la pared.",
+        "theme": "Tema",
+        "accent": "Acento",
+        "density": "Densidad",
+        "background": "Fondo",
+        "screensaver": "Salvapantallas",
+        "screensaverOff": "Nunca",
+        "screensaverAfter": "{count, plural, one {Tras # minuto} other {Tras # minutos}}",
+        "themes": {
+            "auto": "Igual que la app",
+            "light": "Claro",
+            "dark": "Oscuro"
+        },
+        "accents": {
+            "default": "Del tema",
+            "blue": "Azul",
+            "teal": "Turquesa",
+            "green": "Verde",
+            "amber": "Ámbar",
+            "rose": "Rosa"
+        },
+        "densities": {
+            "comfortable": "Holgada",
+            "compact": "Compacta"
+        },
+        "backgrounds": {
+            "plain": "Liso",
+            "tinted": "Teñido",
+            "gradient": "Degradado"
+        },
+        "textScale": "Texto",
+        "textScaleValue": "{percent}%",
+        "cardSize": "Tarjetas",
+        "cardSizes": {
+            "small": "Pequeñas",
+            "medium": "Medianas",
+            "large": "Grandes"
+        },
+        "orientation": "Orientación",
+        "orientations": {
+            "auto": "Girar con tableta",
+            "landscape": "Horizontal",
+            "portrait": "Vertical"
+        }
+    },
+    "readings": {
+        "title": "Lecturas",
+        "range": "Periodo",
+        "measure": "Medida",
+        "ranges": {
+            "24h": "24 h",
+            "7d": "7 días",
+            "30d": "30 días",
+            "1y": "1 año"
+        },
+        "measures": {
+            "temperature": "Temperatura",
+            "humidity": "Humedad",
+            "target": "Objetivo",
+            "pm25": "PM2,5",
+            "allergen": "Alérgenos",
+            "gas": "Gases (COV)",
+            "filter": "Filtro",
+            "power": "Potencia",
+            "energy": "Energía",
+            "co2": "CO2",
+            "reading": "Lectura"
+        },
+        "stats": {
+            "min": "Mín",
+            "avg": "Media",
+            "max": "Máx"
+        },
+        "empty": "Aún no hay nada registrado en este periodo.",
+        "failed": "No se pudieron cargar las lecturas.",
+        "tracking": "Lecturas pasadas",
+        "trackingHint": "Qué medidas se guardan con el tiempo.",
+        "trackName": "Guardar el historial de {measure}",
+        "offTitle": "¿Dejar de guardar {measure}?",
+        "offBody": "Su historial se borra ahora, para ahorrar espacio o por privacidad, y no se registra nada nuevo hasta que lo vuelvas a activar.",
+        "offConfirm": "Parar y borrar"
+    },
+    "locationSearch": {
+        "placeholder": "Busca una ciudad o dirección",
+        "failed": "La búsqueda no está disponible. Inténtalo de nuevo.",
+        "none": "Ningún lugar con ese nombre.",
+        "results": "Resultados"
+    },
+    "weatherCard": {
+        "title": "El tiempo",
+        "description": "De dónde es el tiempo que muestra y si enseña los próximos días.",
+        "where": "Ubicación",
+        "placeOwn": "Este lugar",
+        "other": "Otra ubicación",
+        "pickBelow": "Busca una ciudad abajo",
+        "showing": "Mostrando {name}",
+        "thisDevice": "Este equipo",
+        "forecast": "Ver los próximos días",
+        "nextDays": "Próximos",
+        "pick": "Elegir ubicación",
+        "settings": "Ajustes del tiempo"
     }
 }

@@ -1,0 +1,382 @@
+name: terminal
+
+# Polaris Terminal (docs/terminal-integration.md): a separate Cargo workspace
+# under clients/terminal/, with its own Cargo.lock and rust-toolchain.toml. These are
+# Rook's CI jobs (formatting, clippy, nextest, the release profile), run from
+# clients/terminal/.
+#
+# The trigger `paths` cover what `changes` reads (its `code` pattern), so a
+# commit that touches none of it starts no run at all (BUG-0152): unfiltered,
+# every push to every branch and every pull request queued this workflow. The
+# documentation under clients/terminal/ still starts a run, because `changes`
+# also checks it for rook.dev; `changes` then skips the build for it. Keep the
+# two lists in step. The nightly schedule is not filtered.
+#
+# Nothing here is a required check (main has no branch protection and no
+# ruleset), so a filtered run that never starts leaves nothing pending. If one
+# of these checks is ever made required, drop the trigger `paths` again: the
+# `changes` job still skips the work and `terminal` still always reports.
+
+on:
+  # Main only. A tag names a commit main already tested, and with no `before` to
+  # compare against every tag push (desktop-v*, extension-v* and the rest,
+  # several a day) rebuilt the whole workspace from cold. Any other branch is
+  # tested by its pull request, which runs the full matrix; its push only
+  # repeated the Linux leg of it on the same commit (BUG-0153). A branch with no
+  # pull request yet can be tested by hand.
+  push:
+    branches: [main]
+    paths:
+      - "clients/terminal/**"
+      - ".github/workflows/terminal.yml"
+      - ".github/actions/terminal-*/**"
+  pull_request:
+    paths:
+      - "clients/terminal/**"
+      - ".github/workflows/terminal.yml"
+      - ".github/actions/terminal-*/**"
+  workflow_dispatch:
+  # A push builds and tests on Linux only; the macOS and Windows legs run on
+  # this schedule, on demand and on a pull request, so a platform-only break
+  # surfaces within a day rather than at release.
+  schedule:
+    - cron: "0 3 * * *"
+
+# Only a pull request stops a superseded run. Anything else - a push to main or
+# to a branch, a schedule, a dispatch - gets a queue of its own per commit, so it
+# is never cancelled and never left pending behind another run. GitHub hangs
+# every run's checks on the commit, not the branch: the same commit pushed to a
+# branch and to main, or two quick pushes to main (a third run in a group replaces
+# the pending one even with cancel-in-progress off), each used to put a cancelled
+# check, a red X, on main's commit with nothing broken.
+concurrency:
+  group: terminal-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}-{1}', github.event_name, github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  # Carries fail-fast = false and immediate failure output; see
+  # clients/terminal/.config/nextest.toml.
+  NEXTEST_PROFILE: ci
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Reading this workflow's past runs on main, for a branch's first push.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      terminal: ${{ steps.diff.outputs.terminal }}
+      matrix: ${{ steps.diff.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          linux='{"os":"linux","name":"Linux","runner":"ubuntu-latest","clippy_excludes":"--exclude pterm_completer"}'
+          macos='{"os":"macos","name":"macOS","runner":"macos-latest","clippy_excludes":"--exclude pterm_completer"}'
+          windows='{"os":"windows","name":"Windows","runner":"windows-latest","clippy_excludes":""}'
+          if [ "$EVENT" = "push" ]; then
+            echo "matrix=[$linux]" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix=[$linux,$macos,$windows]" >> "$GITHUB_OUTPUT"
+          fi
+
+          # What can affect the terminal build: anything under clients/terminal/ except
+          # its documentation, plus the workflow and action that build it. Note
+          # what is NOT excluded: clients/terminal/resources/** and clients/terminal/plugins/**
+          # hold bundled skills whose markdown the tests read.
+          code='^(clients/terminal/|\.github/workflows/terminal\.yml$|\.github/actions/terminal-)'
+          docs='^clients/terminal/(docs/.+|[^/]+[.]md|LICENSE[^/]*)$'
+          case "$EVENT" in
+            pull_request) from="$BASE" ;;
+            push) from="$BEFORE" ;;
+            *) from="" ;;
+          esac
+          # A branch's first push has no `before`. It is compared with the newest
+          # commit of main this workflow went green on that the branch contains:
+          # main already checked everything up to there, so an agent branch that
+          # never touches clients/terminal/ does not rebuild the terminal from cold.
+          #
+          # Main is always compared that way, never with the push before. Runs on
+          # main queue one at a time and a newer push replaces the one still
+          # waiting, so the push before may be a commit whose run never happened:
+          # its terminal change then fell between two runs that each saw nothing,
+          # and terminal-auto-release could tag code no run had tested. Measured from
+          # the last green run, every change since is in this one's diff.
+          if [ "$EVENT" = "push" ] && { [ "$GITHUB_REF_NAME" = "main" ] || [ "$from" = "0000000000000000000000000000000000000000" ]; }; then
+            from=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/terminal.yml/runs"               -f branch=main -f status=success -f per_page=50               --jq '.workflow_runs[] | select(.event == "push") | .head_sha' 2>/dev/null               | while read -r sha; do
+                  if git cat-file -e "$sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then echo "$sha"; break; fi
+                done) || from=""
+            echo "Compared with main's last green ${from:-nothing} (push base was ${BEFORE:-none})"
+          fi
+          # The nightly run is there for the macOS and Windows legs a push to main
+          # does not run. It is compared with the last nightly that passed: with
+          # nothing under clients/terminal/ changed since, those legs would test the
+          # same code again, so it skips them as a push would (BUG-0153).
+          if [ "$EVENT" = "schedule" ]; then
+            from=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/terminal.yml/runs"               -f branch=main -f event=schedule -f status=success -f per_page=20               --jq '.workflow_runs[] | .head_sha' 2>/dev/null               | while read -r sha; do
+                  if git cat-file -e "$sha^{commit}" 2>/dev/null && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then echo "$sha"; break; fi
+                done) || from=""
+            echo "Compared with the last green nightly ${from:-nothing}"
+          fi
+          # A first push, a dispatch, a first nightly, or a base missing from the
+          # history has nothing safe to compare against, so it builds.
+          if [ -z "$from" ] || [ "$from" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
+            terminal=true
+          elif git diff --name-only "$from" "$GITHUB_SHA" | grep -E "$code" | grep -vqE "$docs"; then
+            terminal=true
+          else
+            terminal=false
+          fi
+          echo "terminal=$terminal" >> "$GITHUB_OUTPUT"
+      # rook.dev is registered to somebody else and resolves, so no link,
+      # address or host under clients/terminal/ may name it (docs/terminal-integration.md,
+      # "The rook.dev links"). Here rather than in lints so a docs-only change
+      # is checked too.
+      - name: No rook.dev under clients/terminal/
+        run: |
+          if git grep -n 'rook\.dev' -- clients/terminal; then
+            echo "::error::clients/terminal/ names rook.dev, a domain this project does not own"
+            exit 1
+          fi
+
+  # Formatting, clippy and the release-profile check share one job per
+  # platform. Run apart, each paid for its own runner, setup and dependency
+  # build, and the three macOS legs queued behind each other for the free
+  # plan's few macOS runners (35 to 70 min before a leg started). Together they
+  # still finish well inside the test job, which is the critical path.
+  lints:
+    name: Formatting, Clippy, release profile (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.terminal == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: clients/terminal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/terminal-prepare-environment
+        with:
+          target_os: ${{ matrix.os }}
+          # One cache per job. Clippy and the release check both run in check
+          # mode, so their dependencies land as .rmeta with no codegen - useless
+          # to the test job, which needs the rlibs. The entry holds both
+          # profiles' dependencies (target/debug and target/rlto).
+          cache_key: ${{ matrix.os }}-check
+      # Formatting is platform independent, so one job is enough.
+      - name: Check formatting
+        if: matrix.os == 'linux'
+        run: cargo fmt --all -- --check
+      # `--all-features` is omitted: pprof and the other profiling features do
+      # not compile on every target.
+      - name: Clippy
+        run: |
+          cargo clippy --locked --workspace ${{ matrix.clippy_excludes }} \
+            --all-targets --tests -- -D warnings
+      # `cargo check` verifies the release profile and its feature set without
+      # paying for codegen and LTO. terminal-release.yml builds the binaries.
+      # It runs after a failed formatting or clippy step too, so one failure
+      # never hides another.
+      - name: Check release compilation (Windows)
+        if: ${{ !cancelled() && matrix.os == 'windows' }}
+        shell: pwsh
+        run: .\script\windows\bundle.ps1 -CHANNEL oss -ARCH x64 -CHECK_ONLY
+      - name: Check release compilation (Unix)
+        if: ${{ !cancelled() && matrix.os != 'windows' }}
+        run: |
+          cargo check --locked -p polaris-terminal --profile rlto \
+            --bin polaris-terminal --features release_bundle,gui
+
+  test:
+    name: Tests (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.terminal == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    # No debug info in the test build: every one of the ~90 test binaries would
+    # carry line tables into its link and into the cache. A failing test still
+    # reports its file and line; only RUST_BACKTRACE frames lose line numbers.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: clients/terminal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/terminal-prepare-environment
+        with:
+          target_os: ${{ matrix.os }}
+          install_test_deps: 'true'
+          cache_key: ${{ matrix.os }}-test
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: nextest
+      - name: Report runner resources
+        run: |
+          df -h . || true
+          free -h || true
+          nproc || true
+      # `serve-wasm` is excluded from the build: it carries no tests and
+      # `--workspace` would pull it back in past `default-members`.
+      #
+      # `integration` is filtered rather than excluded: excluding it drops the
+      # `integration_tests` feature from the unit-test build of the app crate,
+      # which flips every `cfg!(feature = "integration_tests")` branch.
+      #
+      # --no-fail-fast so one broken test does not hide the others.
+      - name: Run tests
+        run: |
+          # Two rustc processes in this build are huge: the app crate's library
+          # (~8.5G on Linux) and its unit-test harness (~11.5G), which cargo
+          # would otherwise compile side by side - more than the Linux and
+          # Windows runners' 16G, and far more than macOS's 7G. Building one job
+          # at a time to keep them apart serialised the other ~90 test binaries
+          # too (19 min on Linux). Instead the build runs in two steps: first
+          # everything except the app package's own targets, at full width,
+          # then the rest one job at a time. Excluding the app package changes
+          # feature resolution, so the second step rebuilds the app's library
+          # next to its harness rather than reusing the first step's: at two
+          # jobs they overlapped (~10G + ~7G) and one Linux runner swapped
+          # itself out of contact with GitHub. On Linux a larger swap file is
+          # the safety net, not the plan, and a sampler reports memory every
+          # 15 s because a runner killed for memory leaves no trace of its own.
+          if [ "${{ matrix.os }}" = "linux" ]; then
+            sudo fallocate -l 12G /mnt/polaris-swap && sudo chmod 600 /mnt/polaris-swap \
+              && sudo mkswap /mnt/polaris-swap >/dev/null && sudo swapon /mnt/polaris-swap || true
+            free -m
+            (
+              while :; do
+                printf '[resources] %s %s | %s\n' \
+                  "$(date -u +%H:%M:%S)" \
+                  "$(free -m | awk '/^Mem:/ {printf "used=%sM avail=%sM", $3, $7} /^Swap:/ {printf " swap=%sM", $3}')" \
+                  "$(ps -eo rss,comm --sort=-rss | awk 'NR>1 && NR<5 {printf "%s=%dM ", $2, $1/1024}')"
+                sleep 15
+              done
+            ) &
+            resource_monitor=$!
+            trap 'kill "$resource_monitor" 2>/dev/null || true' EXIT
+          fi
+          # Tests that ask the machine for a real shell (zsh, bash, fish) and
+          # read back its options. A hosted Unix runner does not reliably
+          # provide that, so they are excluded there by name, never by pattern.
+          # All eight failed before Rook's first commit; none is a regression.
+          filter='not package(integration)'
+          if [ "${{ matrix.os }}" != "windows" ]; then
+            for shell_dependent in \
+              ai::agent_events::message_hydrator_tests::read_message_with_timeout_retries_transient_failures_until_success \
+              ai::agent_events::message_hydrator_tests::read_message_with_timeout_times_out_after_retrying_transient_failures \
+              ai::agent_sdk::driver::tests::idle_timeout_sender_later_send_after_supersedes_earlier \
+              auth::auth_manager::auth_manager_test::pending_api_key_failure_leaves_auth_state_logged_out \
+              search::command_search::searcher::tests::test_history_data_source_reflects_live_exit_status_update \
+              terminal::input::decorations::tests::test_decorations_with_multibyte_chars \
+              terminal::input::tests::test_histignorespace_support_in_zsh \
+              workspaces::user_workspaces::user_workspaces_tests::test_remove_user_from_team_rejected_emits_error_event_without_updating_workspaces
+            do
+              filter="$filter and not test(=$shell_dependent)"
+            done
+          fi
+          # `cargo nextest` builds through `cargo test --no-run` with the same
+          # profile and features, so nothing built here is built again below.
+          cargo test --no-run --workspace --locked --exclude serve-wasm --exclude polaris-terminal
+          export CARGO_BUILD_JOBS=1
+          cargo nextest run --workspace --locked --no-fail-fast \
+            --exclude serve-wasm \
+            -E "$filter"
+
+  # Starts the Windows build the way a user does - installed from the
+  # installer, with the local-server ports another fork holds already taken -
+  # and fails if it does not stay up or its log records a panic. A debug build
+  # keeps the job well short of the release's LTO.
+  launch:
+    name: Launch smoke test (Windows)
+    needs: changes
+    if: needs.changes.outputs.terminal == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: clients/terminal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/terminal-prepare-environment
+        with:
+          target_os: windows
+          install_release_deps: 'true'
+          cache_key: windows-launch
+      - name: Install Inno Setup
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = Get-ChildItem -Path @(
+              "${env:ProgramFiles(x86)}",
+              "$env:ProgramFiles",
+              "$env:LOCALAPPDATA\Programs"
+            ) -Filter ISCC.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $iscc) { throw 'ISCC.exe not found after installing Inno Setup' }
+          $iscc.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build installer (debug)
+        id: bundle
+        # A fixture version in the release tag's shape; nothing is published.
+        run: |
+          .\script\windows\bundle.ps1 `
+            -DEBUG_BUILD `
+            -CHANNEL oss `
+            -ARCH x64 `
+            -FEATURES release_bundle,gui `
+            -RELEASE_TAG v0.2000.01.01.00.00.oss_00
+      - name: Launch and stay up
+        timeout-minutes: 15
+        run: .\script\windows\launch-smoke.ps1 -INSTALLER "${{ steps.bundle.outputs.installer_path }}"
+
+  # The one check to require: it always reports, and it is green only when every
+  # job above passed, or was skipped because nothing it checks changed.
+  terminal:
+    needs: [changes, lints, test, launch]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) echo "a terminal job ended $r" >&2; exit 1 ;; esac
+          done

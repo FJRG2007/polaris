@@ -5,7 +5,7 @@
  * you move between them - drawn the way Google's launcher is: one grid of icons
  * with the name under each, no headings and no description. A description under
  * every app made the list a page to read; an icon and a name is a thing to
- * recognise, and one grid is one place to look.
+ * recognize, and one grid is one place to look.
  *
  * It has to stay that with thirty apps as much as with three, so it borrows what
  * the launchers built for many apps do:
@@ -34,7 +34,7 @@
 
 import { cn } from "../lib/cn";
 import { MenuSearch } from "../components/menu-search";
-import { ChevronDown, Lock, type LucideIcon } from "lucide-react";
+import { BellOff, ChevronDown, Lock, type LucideIcon } from "lucide-react";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import {
     Fragment,
@@ -66,6 +66,9 @@ export interface PolarisApp {
      *  a count, or "9+". The switcher only draws it; what counts as waiting is
      *  the app's business. */
     readonly badge?: string;
+    /** Set while the app's notifications are muted: the words that say so, as
+     *  the accessible name and tooltip of the small bell drawn on the tile. */
+    readonly muted?: string;
     /** More words the search finds this app by - its name in another language,
      *  its category. Never drawn. */
     readonly keywords?: readonly string[];
@@ -219,9 +222,11 @@ export function AppSwitcher({
     // control that does nothing - so it becomes a plain label instead.
     if (apps.length === 0) {
         return (
-            <span className="flex shrink-0 items-center gap-2 px-1.5 py-1.5 text-sm font-medium sm:px-2">
+            <span className="flex min-w-0 shrink-0 items-center gap-2 px-1.5 py-1.5 text-sm font-medium sm:px-2">
                 <CurrentMark app={current} />
-                <span className="sr-only sm:not-sr-only">{current.label}</span>
+                <span className="sr-only sm:not-sr-only sm:max-w-[12rem] sm:truncate" title={current.label}>
+                    {current.label}
+                </span>
             </span>
         );
     }
@@ -392,18 +397,20 @@ export function AppSwitcher({
                 trigger keeps its glyph and drops the app name and the chevron. */}
             <DropdownMenuTrigger
                 data-tour="shell.switcher"
-                className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1.5 text-sm font-medium transition-colors hover:bg-muted sm:px-2"
+                className="flex min-w-0 shrink-0 items-center gap-2 rounded-md px-1.5 py-1.5 text-sm font-medium transition-colors hover:bg-muted sm:px-2"
             >
                 <span className="relative grid size-6 shrink-0 place-items-center">
                     <CurrentMark app={current} />
                     {alert ? (
                         <span
                             aria-hidden="true"
-                            className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-primary ring-2 ring-surface"
+                            className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-primary ring-2 ring-surface"
                         />
                     ) : null}
                 </span>
-                <span className="sr-only sm:not-sr-only">{current.label}</span>
+                <span className="sr-only sm:not-sr-only sm:max-w-[12rem] sm:truncate" title={current.label}>
+                    {current.label}
+                </span>
                 <ChevronDown className="hidden size-4 text-muted-foreground sm:block" />
             </DropdownMenuTrigger>
             {/* Height, width and scrolling come from the menu itself, which keeps
@@ -603,7 +610,7 @@ function AppTile({
                         drag && "cursor-grab active:cursor-grabbing"
                     )}
                 >
-                    {/* A logo stands on its own, with no tile behind it: its colour is
+                    {/* A logo stands on its own, with no tile behind it: its color is
                         what tells it apart. An app without one keeps its icon on the
                         accent tile. */}
                     <span
@@ -614,12 +621,23 @@ function AppTile({
                     >
                         <AppLogo appId={app.id} size={34} fallback={<Icon className="!size-5" />} />
                         {app.badge ? (
-                            <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] font-medium leading-4 text-primary-foreground ring-2 ring-elevated">
+                            <span className="absolute -end-2 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[0.625rem] font-medium leading-4 text-primary-foreground ring-2 ring-elevated">
                                 {app.badge}
                             </span>
                         ) : null}
                         {app.locked ? (
-                            <Lock className="absolute -bottom-1 -right-1 !size-3.5 rounded-full bg-elevated p-0.5 text-muted-foreground" />
+                            <Lock className="absolute -bottom-1 -end-1 !size-3.5 rounded-full bg-elevated p-0.5 text-muted-foreground" />
+                        ) : null}
+                        {app.muted ? (
+                            <span
+                                role="img"
+                                aria-label={app.muted}
+                                title={app.muted}
+                                data-app-muted=""
+                                className="absolute -bottom-1 -start-1 grid place-items-center rounded-full bg-elevated p-0.5 text-muted-foreground"
+                            >
+                                <BellOff className="!size-2.5" aria-hidden="true" />
+                            </span>
                         ) : null}
                     </span>
                     <span
@@ -639,7 +657,7 @@ function AppTile({
                         event.preventDefault();
                         action.onSelect();
                     }}
-                    className="absolute left-0.5 top-0.5 size-6 justify-center rounded-full bg-elevated p-0 text-muted-foreground opacity-0 shadow-sm ring-1 ring-border transition-opacity hover:text-foreground focus:text-foreground focus:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100 [&_svg]:!size-3.5"
+                    className="absolute start-0.5 top-0.5 size-6 justify-center rounded-full bg-elevated p-0 text-muted-foreground opacity-0 shadow-sm ring-1 ring-border transition-opacity hover:text-foreground focus-visible:text-foreground focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100 [&_svg]:!size-3.5"
                 >
                     {action.icon}
                 </DropdownMenuItem>

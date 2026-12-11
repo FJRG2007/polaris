@@ -4,7 +4,7 @@
  * The two shapes every appearance option is offered in.
  *
  * A chip when the answer fits in a word painted the way it will be - an effect,
- * a face, a colour - and a tile when the answer is a picture and the word under
+ * a face, a color - and a tile when the answer is a picture and the word under
  * it is only there so a screen reader has something to say and so two people can
  * name the same one out loud.
  *
@@ -13,7 +13,7 @@
  * button is how two rows of the same screen end up a pixel apart.
  */
 
-import { cn } from "@polaris/ui";
+import { cn, settingType } from "@polaris/ui";
 import type { CSSProperties, ReactNode } from "react";
 
 /** One option. The picture on it is the answer; the word beside it is only there
@@ -30,7 +30,7 @@ export function Choice({
     onClick: () => void;
     label: string;
     style?: CSSProperties;
-    /** For a treatment that needs keyframes as well as properties - the colours
+    /** For a treatment that needs keyframes as well as properties - the colors
      *  of a moving name are a class, since a `style` attribute cannot hold one. */
     labelClass?: string;
     children?: ReactNode;
@@ -41,7 +41,7 @@ export function Choice({
             onClick={onClick}
             aria-pressed={chosen}
             className={cn(
-                "flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors",
+                settingType.small, "flex items-center gap-1.5 rounded-md border px-2 py-1 transition-colors",
                 chosen
                     ? "border-primary bg-primary/10 text-foreground"
                     : "border-border text-muted-foreground hover:bg-card-hover hover:text-foreground"
@@ -90,7 +90,7 @@ export function Tile({
             )}
         >
             {children}
-            <span className="w-full truncate px-1 text-center text-[0.6875rem] leading-tight">
+            <span className={cn(settingType.small, "w-full truncate px-1 text-center leading-tight")}>
                 {label}
             </span>
             {/* Only on the ones it is true of, so the row of words under the

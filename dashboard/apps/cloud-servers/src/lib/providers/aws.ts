@@ -6,7 +6,10 @@
  *   DescribeImages, DescribeSecurityGroups, CreateSecurityGroup,
  *   AuthorizeSecurityGroupIngress, RunInstances, DescribeInstances,
  *   StartInstances, StopInstances, RebootInstances, ModifyInstanceAttribute,
- *   TerminateInstances.
+ *   TerminateInstances, RevokeSecurityGroupIngress.
+ * Firewall sync: each server gets its own group, `polaris-fw-<instance id>`,
+ * attached beside the shared SSH one. Only ingress entries whose range
+ * description is `polaris` are Polaris's; anything else in it is left alone.
  * Query parameters: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/Query-Requests.html
  * Image owners: Canonical 099720109477, Debian 136693071363 (the IDs each
  * publisher documents for its official AMIs).
@@ -19,6 +22,7 @@ import { z } from "zod";
 import { signV4 } from "../auth/sigv4";
 import { awsHourlyPrice } from "../pricing/aws-pricing";
 import { parseWith, send, ProviderError } from "../http";
+import { ANYWHERE, RULE_MARK, diffRules, type FirewallRule } from "../firewall-rules";
 import { child, items, parseXml, textOf, type XmlNode } from "../xml";
 import type { CloudMachine, Credentials, MachineStatus, ProviderAdapter } from "./types";
 
@@ -86,9 +90,61 @@ function machine(i: z.infer<typeof instanceSchema>): CloudMachine {
     };
 }
 
+/** Every instance in a DescribeInstances answer, across its reservations. */
+export function machinesOf(root: XmlNode): CloudMachine[] {
+    return items(root, "reservationSet").flatMap((reservation) =>
+        items(reservation, "instancesSet").map((node) => machine(readInstance(node)))
+    );
+}
+
+/** The DescribeInstances filter for the machines that can be switched on or off. */
+export const POWERABLE_FILTER: Readonly<Record<string, string>> = {
+    "Filter.1.Name": "instance-state-name",
+    "Filter.1.Value.1": "pending",
+    "Filter.1.Value.2": "running",
+    "Filter.1.Value.3": "stopping",
+    "Filter.1.Value.4": "stopped",
+    MaxResults: "200"
+};
+
 /** The form body of one action, parameters in the order given. */
 export function queryBody(action: string, params: Readonly<Record<string, string>>): string {
     return new URLSearchParams({ Action: action, Version: VERSION, ...params }).toString();
+}
+
+/** The ingress rules in one security group that Polaris added, by their description. */
+export function ownedRules(group: XmlNode | undefined): FirewallRule[] {
+    const rules: FirewallRule[] = [];
+    for (const permission of items(group, "ipPermissions")) {
+        const protocol = textOf(permission, "ipProtocol");
+        const from = Number(textOf(permission, "fromPort"));
+        const to = Number(textOf(permission, "toPort"));
+        if ((protocol !== "tcp" && protocol !== "udp") || !from || !to) continue;
+        const marked = [
+            ...items(permission, "ipRanges").filter((r) => textOf(r, "cidrIp") === ANYWHERE.ipv4),
+            ...items(permission, "ipv6Ranges").filter(
+                (r) => textOf(r, "cidrIpv6") === ANYWHERE.ipv6
+            )
+        ].some((r) => textOf(r, "description") === RULE_MARK);
+        if (marked) rules.push({ protocol, from, to });
+    }
+    return rules;
+}
+
+/** `IpPermissions.N.*` for each rule, open to every IPv4 and IPv6 source. */
+export function permissionParams(rules: readonly FirewallRule[]): Record<string, string> {
+    const params: Record<string, string> = {};
+    rules.forEach((rule, index) => {
+        const at = `IpPermissions.${index + 1}`;
+        params[`${at}.IpProtocol`] = rule.protocol;
+        params[`${at}.FromPort`] = String(rule.from);
+        params[`${at}.ToPort`] = String(rule.to);
+        params[`${at}.IpRanges.1.CidrIp`] = ANYWHERE.ipv4;
+        params[`${at}.IpRanges.1.Description`] = RULE_MARK;
+        params[`${at}.Ipv6Ranges.1.CidrIpv6`] = ANYWHERE.ipv6;
+        params[`${at}.Ipv6Ranges.1.Description`] = RULE_MARK;
+    });
+    return params;
 }
 
 export function createAdapter(credentials: Credentials<"aws">): ProviderAdapter {
@@ -233,6 +289,9 @@ export function createAdapter(credentials: Credentials<"aws">): ProviderAdapter 
                 throw caught;
             }
         },
+        async listMachines(region) {
+            return machinesOf(await call(region, "DescribeInstances", { ...POWERABLE_FILTER }));
+        },
         async action(ref, action) {
             const verb =
                 action === "power_on"
@@ -250,6 +309,54 @@ export function createAdapter(credentials: Credentials<"aws">): ProviderAdapter 
         },
         async destroy(ref) {
             await call(ref.region, "TerminateInstances", ids(ref));
+        },
+        async syncFirewall(ref, rules) {
+            const root = await call(ref.region, "DescribeInstances", ids(ref));
+            const node = items(items(root, "reservationSet")[0], "instancesSet")[0];
+            if (!node) throw new ProviderError("AWS no longer has this instance.", 404);
+            const vpcId = textOf(node, "vpcId");
+            const attached = items(node, "groupSet")
+                .map((g) => textOf(g, "groupId"))
+                .filter((id): id is string => !!id);
+            const name = `polaris-fw-${ref.providerId}`;
+            const found = await call(ref.region, "DescribeSecurityGroups", {
+                "Filter.1.Name": "group-name",
+                "Filter.1.Value.1": name,
+                ...(vpcId ? { "Filter.2.Name": "vpc-id", "Filter.2.Value.1": vpcId } : {})
+            });
+            const group = items(found, "securityGroupInfo")[0];
+            let groupId = textOf(group, "groupId");
+            if (!groupId) {
+                const created = await call(ref.region, "CreateSecurityGroup", {
+                    GroupName: name,
+                    GroupDescription: "Ports Polaris opened on this server",
+                    ...(vpcId ? { VpcId: vpcId } : {})
+                });
+                groupId = textOf(created, "groupId");
+                if (!groupId)
+                    throw new ProviderError("AWS did not return the security group it created.", null);
+            }
+            const { toAdd, toRemove } = diffRules(rules, ownedRules(group));
+            if (toRemove.length > 0)
+                await call(ref.region, "RevokeSecurityGroupIngress", {
+                    GroupId: groupId,
+                    ...permissionParams(toRemove)
+                });
+            if (toAdd.length > 0)
+                await call(ref.region, "AuthorizeSecurityGroupIngress", {
+                    GroupId: groupId,
+                    ...permissionParams(toAdd)
+                });
+            if (!attached.includes(groupId)) {
+                const groups: Record<string, string> = {};
+                [...attached, groupId].forEach((id, index) => {
+                    groups[`GroupId.${index + 1}`] = id;
+                });
+                await call(ref.region, "ModifyInstanceAttribute", {
+                    InstanceId: ref.providerId,
+                    ...groups
+                });
+            }
         },
         async monthlyCost(region, size) {
             const hourly = await awsHourlyPrice(credentials, size, region);

@@ -14,12 +14,11 @@
  */
 
 import { z } from "zod";
-import { prisma } from "@polaris/db";
-import { after } from "next/server";
 import * as core from "@polaris/core";
 import { McpRefusal, type McpTool } from "../protocol";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
+import { promptRefusal, startAgentSession } from "@/lib/agents/session-api";
 
 const listInput = z.object({
     live: z.boolean().default(true).describe("Only sessions that have not ended.")
@@ -121,15 +120,40 @@ const promptSessionTool: McpTool<z.infer<typeof promptInput>> = {
     async run(input, caller) {
         const session = await sessions.getSession(input.sessionId, caller.userId);
         if (!session) throw new McpRefusal("No session with that id that this key can reach.");
-        if (core.isSessionOver(session.state)) throw new McpRefusal("That session has ended.");
-        await sessions.addSessionMessage(session.id, "user", input.text, caller.userId);
-        await runtime.promptSession(session.id, input.text);
+        if (session.id === caller.sessionId)
+            throw new McpRefusal("That is this session. Send it to another one.");
+        const refused = promptRefusal(session);
+        if (refused) throw new McpRefusal(refused);
+        const sender = caller.sessionId
+            ? await sessions.getSession(caller.sessionId, caller.userId)
+            : null;
+        const text = sender ? fromSession(sender, input.text) : input.text;
+        await sessions.addSessionMessage(session.id, "user", text, caller.userId);
+        await runtime.promptSession(session.id, text);
         return { text: "Sent." };
     }
 };
 
+/**
+ * A message one agent sends another, as the receiving agent reads it.
+ *
+ * Says who sent it and how to answer, because the receiver has no other way to
+ * know the prompt came from an agent rather than from its person, or where a
+ * reply should go: an answer is just another `agent_session_prompt`, back.
+ */
+export function fromSession(sender: { id: string; title: string }, text: string): string {
+    return `[Message from the agent session "${sender.title}" (${sender.id}). To reply, call agent_session_prompt with sessionId ${sender.id}.]\n\n${text}`;
+}
+
 const startInput = z.object({
-    repo: z.string().trim().min(3).max(140).describe('The repository, as "owner/name".'),
+    repo: z
+        .string()
+        .trim()
+        .max(140)
+        .default("")
+        .describe(
+            'The repository, as "owner/name". Empty starts it where the calling session works: the same repository, or the same workspace directory.'
+        ),
     title: z.string().trim().min(1).max(80).describe("What the session is for, in a few words."),
     prompt: z.string().trim().min(1).max(20_000).describe("What to ask it to do."),
     agent: core.agentCliIdSchema.default("claude"),
@@ -138,7 +162,15 @@ const startInput = z.object({
         .trim()
         .max(200)
         .default("")
-        .describe("Branch to start from. Empty takes the repository's default.")
+        .describe("Branch to start from. Empty takes the repository's default."),
+    environment: z
+        .string()
+        .trim()
+        .max(80)
+        .default("")
+        .describe(
+            'A Code environment by id or name, or "none". Empty takes the one kept for the repository, else the default. Started from a session, it always runs in that session\'s environment.'
+        )
 });
 
 const startSessionTool: McpTool<z.infer<typeof startInput>> = {
@@ -147,62 +179,30 @@ const startSessionTool: McpTool<z.infer<typeof startInput>> = {
     title: "Start an agent session",
     description:
         // i18n-ignore read by the calling model, not shown to a person
-        "Put a coding agent on a piece of work in its own branch. Use this to hand off something separable from what you are doing - not to split the work you were asked to do yourself.",
+        "Put another coding agent on a piece of work, in its own branch or beside you in the same workspace. Use this to hand off something separable from what you are doing - not to split the work you were asked to do yourself.",
     input: startInput,
     category: "development",
     scope: "agents.manage",
     readOnly: false,
     destructive: false,
     async run(input, caller) {
-        const repo = await prisma.agentRepo.findFirst({
-            where: { ownerId: caller.userId, repoFullName: input.repo, enabled: true },
-            select: { id: true }
-        });
-        if (!repo)
-            throw new McpRefusal(
-                `${input.repo} is not a repository the Agents app reaches for this key.`
-            );
-
-        const { session, token } = await sessions.createSession({
-            repoId: repo.id,
-            startedById: caller.userId,
-            title: input.title,
-            cli: input.agent,
-            command: null,
-            // Not the agent's to choose. A session started over MCP runs in a
-            // container, where the default already applies; letting a tool call
-            // ask for more would be an agent widening its own permissions.
-            unattended: null,
-            // Whichever resolves. Choosing between somebody's subscriptions is
-            // not a thing to hand a model.
-            accountId: null,
-            // Whichever stored credential resolves, as it always did. Asking the
-            // machine to answer for itself is a choice a person makes on the
-            // form about a machine they signed in; a tool call has no machine in
-            // mind and would be choosing it blind.
-            useMachineLogin: false,
-            // Always on the Polaris box. A session started by a model is not the
-            // moment to be choosing somebody's server for them.
-            place: "local",
-            // Never the shared machine. A tool call is an agent acting for one
-            // person, and putting that on a container holding everybody's logins
-            // is not something an agent gets to decide.
-            sharedHome: false,
-            hostId: null,
-            baseRef: input.baseRef,
-            taskId: null,
-            enigma: null
-        });
-        await runtime.startSession(session, token);
-        await sessions.addSessionMessage(session.id, "user", input.prompt, caller.userId);
-        // After the answer, not before it: the container is still cloning and
-        // installing, and a model held for that would spend its turn waiting on
-        // apt-get. The delivery waits for the agent's terminal and records what
-        // happened on the session either way.
-        after(() => runtime.deliverFirstPrompt(session.id, input.prompt));
+        let started: Awaited<ReturnType<typeof startAgentSession>>;
+        try {
+            started = await startAgentSession(caller, input);
+        } catch (error) {
+            if (error instanceof sessions.SessionRefusal) throw new McpRefusal(error.message);
+            throw error;
+        }
+        const { session, queuedAt } = started;
+        if (queuedAt !== null) {
+            return {
+                text: `Queued ${session.id} on ${session.branch}: every slot is taken, and it is number ${queuedAt} in line. It starts by itself when one frees, and gets the prompt then.`,
+                structured: { id: session.id, branch: session.branch, queuedAt }
+            };
+        }
         return {
             text: `Started ${session.id} on ${session.branch}. It gets the prompt as soon as it is up; check on it with agent_session_get.`,
-            structured: { id: session.id, branch: session.branch }
+            structured: { id: session.id, branch: session.branch, queuedAt: null }
         };
     }
 };

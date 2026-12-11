@@ -1,14 +1,14 @@
 /**
- * The colour the sixteen do not have.
+ * The color the sixteen do not have.
  *
- * Minecraft's modern colour is fourteen characters that draw nothing: a marker, an
+ * Minecraft's modern color is fourteen characters that draw nothing: a marker, an
  * `x`, and six digits each behind a marker of its own. Every one of those has to be
  * consumed rather than shown - and, less obviously, has to be consumed when the
- * line is measured, because centring counts pixels of drawn glyphs and fourteen
+ * line is measured, because centering counts pixels of drawn glyphs and fourteen
  * stray characters push a line half a screen off.
  *
  * The half-typed case is the one worth being strict about. A sequence that is not
- * complete is not a colour, and reading it as one would eat the characters after it.
+ * complete is not a color, and reading it as one would eat the characters after it.
  */
 
 import { describe, expect, it } from "vitest";
@@ -17,7 +17,7 @@ import { applyMotdHex, hexColorAt, hexMotdCode, motdLineWidth, motdSpans } from 
 const S = "§";
 const ORANGE = `${S}x${S}f${S}f${S}8${S}8${S}0${S}0`;
 
-describe("reading a six-digit colour", () => {
+describe("reading a six-digit color", () => {
     it("draws the text in it, and does not draw the code", () => {
         const [line] = motdSpans(`${ORANGE}Welcome`);
         expect(line).toEqual([
@@ -26,12 +26,12 @@ describe("reading a six-digit colour", () => {
     });
 
     it("measures the line as if the code were not there", () => {
-        // Centring is pixels of drawn glyphs. Counted as text, fourteen invisible
+        // Centering is pixels of drawn glyphs. Counted as text, fourteen invisible
         // characters put the line most of a screen off to one side.
         expect(motdLineWidth(`${ORANGE}Welcome`)).toBe(motdLineWidth("Welcome"));
     });
 
-    it("clears the styles the way a named colour does", () => {
+    it("clears the styles the way a named color does", () => {
         const [line] = motdSpans(`${S}lBold${ORANGE}plain`);
         expect(line?.[1]).toEqual(expect.objectContaining({ text: "plain", color: "#ff8800", bold: false }));
     });
@@ -59,17 +59,17 @@ describe("writing one", () => {
         expect(hexMotdCode("orange")).toBeNull();
     });
 
-    it("colours everything from the caret onwards", () => {
+    it("colors everything from the caret onwards", () => {
         const applied = applyMotdHex("Hello there", 6, "#ff8800");
         expect(applied.text).toBe(`Hello ${ORANGE}there`);
         // Reading it back is the real check: the visible text is unchanged and only
-        // the second half is coloured.
+        // the second half is colored.
         const [line] = motdSpans(applied.text);
         expect(line?.map((span) => span.text).join("")).toBe("Hello there");
         expect(line?.at(-1)?.color).toBe("#ff8800");
     });
 
-    it("changes nothing when the colour is not one", () => {
+    it("changes nothing when the color is not one", () => {
         expect(applyMotdHex("Hello", 0, "nope").text).toBe("Hello");
     });
 });

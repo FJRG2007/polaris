@@ -42,7 +42,7 @@ function names(value: unknown): string[] {
     return value.filter((entry): entry is string => typeof entry === "string" && entry.length > 0);
 }
 
-/** Bans out of a stored list, with the two nullable halves normalised back. */
+/** Bans out of a stored list, with the two nullable halves normalized back. */
 function bans(value: unknown): BanEntry[] {
     if (!Array.isArray(value)) return [];
     const found: BanEntry[] = [];

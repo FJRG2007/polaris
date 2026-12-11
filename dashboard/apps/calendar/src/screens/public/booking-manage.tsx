@@ -9,7 +9,8 @@
 import { useState } from "react";
 import { browserZone } from "../time";
 import { useCalendarT } from "../i18n";
-import { BookingSummary } from "./booking-flow";
+import { Linkified } from "../ui";
+import { BookingSummary, HostLine } from "./booking-flow";
 import { hostUi } from "@polaris/app-host/client";
 import { SlotPicker } from "./booking-slot-picker";
 import { Button, buttonVariants } from "@polaris/ui";
@@ -25,6 +26,7 @@ import {
 type Outcome =
     | { kind: "none" }
     | { kind: "confirmed"; manageToken: string | null }
+    | { kind: "requested" }
     | { kind: "taken" }
     | { kind: "expired" }
     | { kind: "cancelled" }
@@ -36,7 +38,9 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
     const [confirmDialog, confirmNode] = hostUi.confirmDialog.useConfirm();
     const [state, setState] = useState(booking.state);
     const [when, setWhen] = useState({ start: booking.start, end: booking.end });
-    const [zone, setZone] = useState(() => booking.timezone || browserZone());
+    const [zone, setZone] = useState(() =>
+        booking.page.lockTimezone ? booking.page.timezone : booking.timezone || browserZone()
+    );
     const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
@@ -45,6 +49,7 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
     const [revision, setRevision] = useState(0);
     const page = booking.page;
     const bookAgain = `/cal/book/${page.slug}`;
+    const length = Math.round((Date.parse(booking.end) - Date.parse(booking.start)) / 60_000);
 
     async function call<T extends { ok: boolean }>(
         work: () => Promise<T>
@@ -67,6 +72,11 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
         if (answer.status === "confirmed") {
             setState("confirmed");
             setOutcome({ kind: "confirmed", manageToken: answer.manageToken });
+            // Where the host asked visitors to go next, once it is booked.
+            if (booking.redirectUrl) window.location.assign(booking.redirectUrl);
+        } else if (answer.status === "requested") {
+            setState("requested");
+            setOutcome({ kind: "requested" });
         } else {
             setState(answer.status === "taken" ? "cancelled" : answer.status);
             setOutcome({ kind: answer.status });
@@ -117,10 +127,7 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
     );
 
     return (
-        <PublicFrame
-            title={page.title}
-            subtitle={page.ownerName ? t("booking.with", { name: page.ownerName }) : undefined}
-        >
+        <PublicFrame title={page.title} subtitle={<HostLine page={page} />}>
             {confirmNode}
             <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
                 <span className="font-medium">
@@ -143,6 +150,33 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
                         </a>
                     ) : null}
                 </StatusNote>
+            ) : null}
+            {outcome.kind === "confirmed" && booking.confirmationMessage ? (
+                <Linkified text={booking.confirmationMessage} className="text-muted-foreground" />
+            ) : null}
+            {state === "requested" ? (
+                <div className="flex flex-col gap-2">
+                    <StatusNote tone="neutral">{t("booking.awaitingApproval")}</StatusNote>
+                    {booking.via === "manage" && booking.canCancel ? (
+                        <div>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={busy}
+                                onClick={() => void cancel()}
+                            >
+                                <CalendarX />
+                                {t("booking.withdraw")}
+                            </Button>
+                        </div>
+                    ) : null}
+                </div>
+            ) : null}
+            {state === "declined" ? (
+                <div className="flex flex-col gap-2">
+                    <StatusNote tone="neutral">{t("booking.isDeclined")}</StatusNote>
+                    <div>{again}</div>
+                </div>
             ) : null}
             {outcome.kind === "moved" ? (
                 <StatusNote tone="success">{t("booking.movedNow")}</StatusNote>
@@ -205,9 +239,25 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
                 </div>
             ) : null}
 
-            {state === "confirmed" && booking.via === "manage" ? (
+            {state === "confirmed" &&
+            booking.via === "manage" &&
+            !booking.canCancel &&
+            !booking.canReschedule ? (
+                <StatusNote tone="neutral">
+                    {booking.cutoffMinutes > 0
+                        ? t("booking.changeClosedCutoff", {
+                              hours: Math.round((booking.cutoffMinutes / 60) * 10) / 10
+                          })
+                        : t("booking.changeClosed")}
+                </StatusNote>
+            ) : null}
+
+            {state === "confirmed" &&
+            booking.via === "manage" &&
+            (booking.canCancel || booking.canReschedule) ? (
                 <div className="flex flex-col gap-3">
                     <div className="flex flex-wrap gap-2">
+                        {booking.canReschedule ? (
                         <Button
                             variant="outline"
                             size="sm"
@@ -218,6 +268,8 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
                             <Repeat />
                             {t("booking.reschedule")}
                         </Button>
+                        ) : null}
+                        {booking.canCancel ? (
                         <Button
                             variant="outline"
                             size="sm"
@@ -227,6 +279,7 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
                             <CalendarX />
                             {t("booking.cancelBooking")}
                         </Button>
+                        ) : null}
                     </div>
                     {moving ? (
                         <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
@@ -238,10 +291,14 @@ export function BookingManage({ token, booking }: { token: string; booking: Mana
                                 selected={picked?.start ?? null}
                                 onPick={setPicked}
                                 revision={revision}
+                                manageToken={token}
+                                // A move keeps the length the visitor picked.
+                                duration={length !== page.durationMinutes ? length : undefined}
+                                zoneLocked={page.lockTimezone}
                             />
                             {picked ? (
                                 <div className="flex flex-wrap items-center justify-end gap-2">
-                                    <span className="mr-auto text-muted-foreground">
+                                    <span className="me-auto text-muted-foreground">
                                         {formatRange(picked.start, picked.end, zone, locale)}
                                     </span>
                                     <Button size="sm" disabled={busy} onClick={() => void move()}>

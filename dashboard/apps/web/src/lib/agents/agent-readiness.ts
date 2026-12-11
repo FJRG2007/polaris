@@ -2,7 +2,7 @@
  * Whether a person can actually start a session with a given tool.
  *
  * The question a screen has to answer BEFORE the button is pressed. Everything
- * needed to answer it was already in Polaris - the catalogue says what each tool
+ * needed to answer it was already in Polaris - the catalog says what each tool
  * reads, the key store says what this account holds - and nothing was asking. A
  * session was therefore started with an empty environment, the agent came up at
  * its own login prompt inside a container nobody is looking at, and the session
@@ -15,8 +15,9 @@
  */
 
 import * as core from "@polaris/core";
-import { ANTHROPIC_HEADERS_ENV, MODEL_PROVIDERS } from "@/lib/agents/agent-providers";
+import { ANTHROPIC_HEADERS_ENV, modelProviders } from "@/lib/agents/agent-providers";
 import {
+    apiKeyOptionsFor,
     keySourcesFor,
     signinAccountsFor,
     signinEnvsFor,
@@ -38,7 +39,7 @@ export async function credentialsHeldBy(userId: string | null): Promise<Set<stri
     const held = new Set<string>(ALWAYS_PRESENT);
     if (userId) {
         const sources = await keySourcesFor(userId);
-        for (const provider of MODEL_PROVIDERS) {
+        for (const provider of modelProviders()) {
             if (sources.has(provider.slug)) held.add(provider.envVar);
         }
     }
@@ -71,7 +72,7 @@ export interface AgentChoice {
     readonly signedInAs: { label: string; mine: boolean } | null;
 }
 
-/** The catalogue, answered for this person. */
+/** The catalog, answered for this person. */
 export async function agentChoicesFor(userId: string | null): Promise<AgentChoice[]> {
     const [held, accounts] = await Promise.all([
         credentialsHeldBy(userId),
@@ -134,15 +135,47 @@ export function credentialsForAgent(
     available: Record<string, string>
 ): Record<string, string> {
     const chosen: Record<string, string> = {};
-    for (const credential of cli.credentials) {
-        const value = available[credential.env];
-        if (value) chosen[credential.env] = value;
+    // A plan and a key for the same tool are alternatives, not a pair: the tool
+    // reads the key first (Claude Code takes ANTHROPIC_API_KEY over
+    // CLAUDE_CODE_OAUTH_TOKEN), so handing both silently bills the key - or
+    // fails on it - while the plan sits unused. The plan wins when there is one.
+    const held = cli.credentials.filter((credential) => available[credential.env]);
+    const plan = held.some((credential) => credential.subscription);
+    for (const credential of held) {
+        if (plan && !credential.subscription) continue;
+        chosen[credential.env] = available[credential.env]!;
     }
     // The workspace an Anthropic key acts in travels with that key and nothing
     // else: without it a key not tied to one workspace is refused every request.
     const headers = available[ANTHROPIC_HEADERS_ENV];
     if (chosen.ANTHROPIC_API_KEY && headers) chosen[ANTHROPIC_HEADERS_ENV] = headers;
     return chosen;
+}
+
+/**
+ * What a session's agent is signed in with, given what the person picked.
+ *
+ * - The machine's own login: nothing at all. The home is signed in already,
+ *   and a stored token injected over it is how a credential revoked months ago
+ *   comes to beat a login that works.
+ * - An API key: that key alone (and what travels with it). Handed the stored
+ *   subscription as well, the tool would use whichever it reads first, and the
+ *   bill would not be the one chosen.
+ * - A sign-in account: that account alone. The tool reads an API key before
+ *   its sign-in, so a stored key carried beside the picked account is the key
+ *   doing the work - or being refused - instead of the account.
+ * - Nothing picked: whatever resolves, the plan over a key.
+ */
+export function sessionCredentials(
+    cli: core.AgentCli,
+    available: Record<string, string>,
+    chosen: { env: string; secret: string; apiKey: boolean; extra: Record<string, string> } | null,
+    machineLogin: boolean
+): Record<string, string> {
+    if (machineLogin) return {};
+    if (chosen?.apiKey) return { [chosen.env]: chosen.secret, ...chosen.extra };
+    if (chosen) return { [chosen.env]: chosen.secret };
+    return credentialsForAgent(cli, available);
 }
 
 /**
@@ -178,27 +211,35 @@ export interface AgentOption {
      *  answer". Not an account, so `accountId` stays null - but a different
      *  answer from null on its own, which means "whichever of mine resolves". */
     readonly machine: boolean;
+    /** True for a provider's API key (billed per use) rather than the tool's
+     *  own sign-in, so the picker can say which of the two it is. */
+    readonly apiKey: boolean;
+    /** The credential the account or key signs in with; null for the
+     *  machine's own login and for a tool with nothing linked. */
+    readonly env: string | null;
     readonly missing: AgentChoice["missing"];
 }
 
-/** The catalogue crossed with the accounts, as the picker lists it. */
+/** The catalog crossed with the accounts, as the picker lists it. */
 export async function agentOptionsFor(userId: string | null): Promise<AgentOption[]> {
-    const [choices, accounts] = await Promise.all([
+    const [choices, accounts, apiKeys] = await Promise.all([
         agentChoicesFor(userId),
-        signinOptionsFor(userId)
+        signinOptionsFor(userId),
+        apiKeyOptionsFor(userId)
     ]);
     const options: AgentOption[] = [];
     for (const choice of choices) {
         const cli = core.agentCliById(choice.id);
         const envs = new Set((cli?.credentials ?? []).map((credential) => credential.env));
         const mine = accounts.filter((account) => envs.has(account.env));
+        const keys = apiKeys.filter((key) => envs.has(key.env));
         // Offered for every tool Polaris could sign in itself, because it is the
         // only true answer for a machine somebody signed in themselves - and the
         // only way to stop a stored token that was revoked months ago being
         // injected over a login that works. Its readiness is `unknown` rather
         // than `ready`: Polaris cannot see inside that home, and claiming
         // otherwise would be inventing evidence.
-        // A tool the catalogue names no credential for is handed nothing
+        // A tool the catalog names no credential for is handed nothing
         // already, so its plain row means exactly this - and a second row saying
         // it again is one tool listed twice with nothing to tell the two apart.
         if (envs.size > 0) {
@@ -213,10 +254,14 @@ export async function agentOptionsFor(userId: string | null): Promise<AgentOptio
                 account: "This machine's own login",
                 mine: null,
                 machine: true,
+                apiKey: false,
+                env: null,
                 missing: []
             });
         }
-        if (mine.length === 0) {
+        // The plain row means "whichever resolves", which says nothing a row of
+        // its own does not where a key or an account is listed.
+        if (mine.length === 0 && keys.length === 0) {
             options.push({
                 key: choice.id,
                 cli: choice.id,
@@ -228,9 +273,10 @@ export async function agentOptionsFor(userId: string | null): Promise<AgentOptio
                 account: null,
                 mine: null,
                 machine: false,
+                apiKey: false,
+                env: null,
                 missing: choice.missing
             });
-            continue;
         }
         for (const account of mine) {
             options.push({
@@ -246,6 +292,28 @@ export async function agentOptionsFor(userId: string | null): Promise<AgentOptio
                 account: account.identity ?? account.name,
                 mine: account.source === "own",
                 machine: false,
+                apiKey: false,
+                env: account.env,
+                missing: []
+            });
+        }
+        // Each API key the tool reads, beside the subscriptions rather than only
+        // in their absence: somebody signed in on a plan can still choose to run
+        // this one on their key.
+        for (const key of keys) {
+            options.push({
+                key: `${choice.id}:${key.id}`,
+                cli: choice.id,
+                label: choice.label,
+                vendor: choice.vendor,
+                docs: choice.docs,
+                readiness: "ready",
+                accountId: key.id,
+                account: key.name,
+                mine: key.source === "own",
+                machine: false,
+                apiKey: true,
+                env: key.env,
                 missing: []
             });
         }

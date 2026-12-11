@@ -7,12 +7,17 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { SiteLocale } from "@/data/builders";
-import { href, siteData, words } from "@/lib/site";
-import { ArrowLeft, ArrowRight, ChevronRight } from "lucide-react";
+import { SITE_ORIGIN, asset, href, siteData, words } from "@/lib/site";
+import { ArrowLeft, ArrowRight, Bug, ChevronRight, GitPullRequest, Lightbulb, Pencil } from "lucide-react";
 import { docNeighbors, type DocPage, type DocSection } from "@/data/docs";
 import { DocsSearch, type DocsSearchWords } from "@/components/docs-search";
+import { HostField, HostedHtml } from "@/components/example-host";
+import { EXAMPLE_HOST } from "@/lib/example-origin";
 import { SiteTvChecker, SiteTvGallery } from "@/components/site-tv-checker";
 import { TV_COMPAT_SLUG, TV_PRIVACY_SLUG } from "@/data/builders";
+import { PageToc, PageTocFolded, RAIL_HEADING, type TocItem } from "@/components/page-toc";
+import { apiPath, markdownPath } from "@/data/api-pages";
+import { PageActions, type PageActionsWords } from "@/components/page-actions";
 
 /** The sidebar's groups in a locale, as the site was generated with them. */
 export function docSections(locale: SiteLocale): readonly DocSection[] {
@@ -39,69 +44,256 @@ export function searchWords(locale: SiteLocale): DocsSearchWords {
     };
 }
 
+/**
+ * A docs page: the search and a sidebar list on the left, the page in the
+ * middle and, on a wide screen, a column on the right with "Copy page", the
+ * page's sections and "Contribute". Below that width "Copy page" heads the page
+ * (`PageHead`) and "Contribute" closes it. The guides and the API reference
+ * share it, each with its own list.
+ */
+export function DocsLayout({
+    locale,
+    label,
+    sidebar,
+    page,
+    source,
+    toc,
+    copy = true,
+    children
+}: {
+    locale: SiteLocale;
+    /** The sidebar list's name, read aloud and shown on its folded form. */
+    label: string;
+    sidebar: ReactNode;
+    /** The page's path in the locale (`docs/chat/`), named in the issues filed from it. */
+    page: string;
+    /** The page's file in the repository, when it has one, for "Edit this page". */
+    source?: string;
+    /** The page's sections, for "On this page". */
+    toc?: readonly TocItem[];
+    /** Whether the page has a Markdown copy, for "Copy page". */
+    copy?: boolean;
+    children: ReactNode;
+}) {
+    const t = words(locale).docs;
+    return (
+        <div className="flex flex-col gap-8 lg:flex-row">
+            <nav
+                aria-label={label}
+                className="flex shrink-0 flex-col gap-3 text-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:w-56 lg:self-start lg:overflow-y-auto"
+            >
+                <DocsSearch locale={locale} words={searchWords(locale)} className="w-full" />
+                <SideList label={label}>{sidebar}</SideList>
+            </nav>
+            <div className="flex min-w-0 flex-1 flex-col gap-6">
+                {children}
+                <Contribute
+                    locale={locale}
+                    page={page}
+                    source={source}
+                    className="border-t border-border pt-4 xl:hidden"
+                />
+            </div>
+            <aside className="hidden shrink-0 flex-col gap-6 xl:sticky xl:top-20 xl:flex xl:max-h-[calc(100vh-6rem)] xl:w-56 xl:self-start xl:overflow-y-auto">
+                {copy ? <CopyPage locale={locale} page={page} className="w-full" /> : null}
+                {toc?.length ? <PageToc label={t.onThisPage} items={toc} /> : null}
+                <Contribute locale={locale} page={page} source={source} />
+            </aside>
+        </div>
+    );
+}
+
+/** A page's address as a reader shares it. */
+export function pageUrl(locale: SiteLocale, page: string): string {
+    return `${SITE_ORIGIN}${asset(href(locale, page))}`;
+}
+
+/**
+ * "Contribute": an issue or a feature request filed against the repository's
+ * own templates with this page already named, and the page's file to edit
+ * when it has one.
+ */
+function Contribute({
+    locale,
+    page,
+    source,
+    className
+}: {
+    locale: SiteLocale;
+    page: string;
+    source?: string;
+    className?: string;
+}) {
+    const t = words(locale).docs;
+    const { repo } = siteData();
+    const body = t.issueBody.replace("{url}", pageUrl(locale, page));
+    const issue = (template: string, field: string) =>
+        `https://github.com/${repo}/issues/new?template=${template}&${field}=${encodeURIComponent(body)}`;
+    const links = [
+        { to: issue("bug_report.yml", "what-happened"), label: t.reportIssue, Icon: Bug },
+        { to: issue("feature_request.yml", "problem"), label: t.requestFeature, Icon: Lightbulb },
+        ...(source
+            ? [{ to: `https://github.com/${repo}/edit/main/${source}`, label: t.editPage, Icon: Pencil }]
+            : [])
+    ];
+    return (
+        <div className={`flex min-w-0 flex-col gap-2 text-sm ${className ?? ""}`}>
+            <p className={RAIL_HEADING}>
+                <GitPullRequest className="size-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{t.contribute}</span>
+            </p>
+            {links.map(({ to, label, Icon }) => (
+                <a
+                    key={label}
+                    href={to}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={label}
+                    className="flex min-w-0 items-center gap-2 text-muted-foreground hover:text-foreground"
+                >
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 truncate">{label}</span>
+                </a>
+            ))}
+        </div>
+    );
+}
+
+/** The words of "Copy page" and its menu. */
+export function pageActionWords(locale: SiteLocale): PageActionsWords {
+    const t = words(locale).docs;
+    return {
+        copyPage: t.copyPage,
+        pageActions: t.pageActions,
+        copyMarkdown: t.copyMarkdown,
+        copyMarkdownHint: t.copyMarkdownHint,
+        openClaude: t.openClaude,
+        openChatGpt: t.openChatGpt,
+        askHint: t.askHint,
+        copied: t.copied,
+        copyFailed: t.copyFailed,
+        prompt: t.prompt
+    };
+}
+
+/** "Copy page" for a page, from the Markdown the build wrote beside it. */
+function CopyPage({ locale, page, className }: { locale: SiteLocale; page: string; className?: string }) {
+    return (
+        <PageActions
+            markdown={asset(`${locale}/${markdownPath(page)}`)}
+            url={pageUrl(locale, page)}
+            words={pageActionWords(locale)}
+            className={className}
+        />
+    );
+}
+
+/**
+ * A page's first row: where it sits on the left and, on a screen too narrow
+ * for the column beside the page, "Copy page" on the right.
+ */
+export function PageHead({
+    locale,
+    page,
+    children
+}: {
+    locale: SiteLocale;
+    page: string;
+    children?: ReactNode;
+}) {
+    return (
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="min-w-0 flex-1">{children}</div>
+            <CopyPage locale={locale} page={page} className="shrink-0 xl:hidden" />
+        </div>
+    );
+}
+
+/** A folding group in a sidebar list, open when it holds the current page. */
+export function SideSection({
+    label,
+    open,
+    children
+}: {
+    label: string;
+    open: boolean;
+    children: ReactNode;
+}) {
+    return (
+        <details open={open} className="group/section">
+            <summary className="flex cursor-pointer select-none list-none items-center gap-1 rounded-md px-2 py-1 text-xs font-medium uppercase tracking-wide text-foreground-subtle hover:text-foreground [&::-webkit-details-marker]:hidden">
+                <ChevronRight
+                    className="size-3.5 shrink-0 transition-transform group-open/section:rotate-90"
+                    aria-hidden="true"
+                />
+                <span className="min-w-0 truncate" title={label}>
+                    {label}
+                </span>
+            </summary>
+            <ul className="mt-0.5 flex flex-col gap-0.5 ps-3">{children}</ul>
+        </details>
+    );
+}
+
+/** A sidebar link, marked when it is the page being read. */
+export const SIDE_LINK =
+    "flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=page]:bg-surface aria-[current=page]:text-foreground";
+
 function DocsFrame({
     locale,
     current,
-    aside,
+    source,
+    toc,
     children
 }: {
     locale: SiteLocale;
     current: string | null;
-    aside?: ReactNode;
+    source?: string;
+    toc?: readonly TocItem[];
     children: ReactNode;
 }) {
     const t = words(locale).docs;
     const pages = new Map(siteData().docs[locale].map((page) => [page.slug, page]));
     return (
-        <div className="flex flex-col gap-8 lg:flex-row">
-            <nav
-                aria-label={t.guides}
-                className="flex shrink-0 flex-col gap-3 text-sm lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:w-56 lg:self-start lg:overflow-y-auto"
-            >
-                <DocsSearch locale={locale} words={searchWords(locale)} className="w-full" />
-                <SideList label={t.guides}>
+        <DocsLayout
+            locale={locale}
+            label={t.guides}
+            page={current ? `docs/${current}/` : "docs/"}
+            source={source}
+            toc={toc}
+            copy={current !== null}
+            sidebar={
+                <>
                     {docSections(locale).map((section) => (
-                        <details
+                        <SideSection
                             key={section.label}
+                            label={section.label}
                             open={current === null || section.slugs.includes(current)}
-                            className="group/section"
                         >
-                            <summary className="flex cursor-pointer select-none list-none items-center gap-1 rounded-md px-2 py-1 text-xs font-medium uppercase tracking-wide text-foreground-subtle hover:text-foreground [&::-webkit-details-marker]:hidden">
-                                <ChevronRight
-                                    className="size-3.5 shrink-0 transition-transform group-open/section:rotate-90"
-                                    aria-hidden="true"
-                                />
-                                <span className="min-w-0 truncate" title={section.label}>
-                                    {section.label}
-                                </span>
-                            </summary>
-                            <ul className="mt-0.5 flex flex-col gap-0.5 pl-3">
-                                {section.slugs.map((slug) => (
-                                    <li key={slug}>
-                                        <Link
-                                            href={href(locale, `docs/${slug}/`)}
-                                            aria-current={slug === current ? "page" : undefined}
-                                            title={pages.get(slug)?.title}
-                                            className="block truncate rounded-md px-2 py-1 text-muted-foreground hover:text-foreground aria-[current=page]:bg-surface aria-[current=page]:text-foreground"
-                                        >
+                            {section.slugs.map((slug) => (
+                                <li key={slug}>
+                                    <Link
+                                        href={href(locale, `docs/${slug}/`)}
+                                        aria-current={slug === current ? "page" : undefined}
+                                        title={pages.get(slug)?.title}
+                                        className={SIDE_LINK}
+                                    >
+                                        <span className="min-w-0 truncate">
                                             {pages.get(slug)?.title ?? slug}
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
-                        </details>
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </SideSection>
                     ))}
-                    <Link
-                        href={href(locale, "docs/api/")}
-                        className="rounded-md px-2 py-1 text-muted-foreground hover:text-foreground"
-                    >
+                    <Link href={href(locale, apiPath.overview())} className={SIDE_LINK}>
                         {words(locale).api.title}
                     </Link>
-                </SideList>
-            </nav>
-            <div className="flex min-w-0 flex-1 flex-col gap-6">{children}</div>
-            {aside}
-        </div>
+                </>
+            }
+        >
+            {children}
+        </DocsLayout>
     );
 }
 
@@ -121,7 +313,7 @@ export function SideList({ label, children }: { label: string; children: ReactNo
     );
 }
 
-const CARD =
+export const CARD =
     "flex h-full min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4 hover:border-foreground/30";
 
 export function DocsIndexView({ locale }: { locale: SiteLocale }) {
@@ -136,7 +328,7 @@ export function DocsIndexView({ locale }: { locale: SiteLocale }) {
             {docSections(locale).map((section) => (
                 <section key={section.label} className="flex flex-col gap-3">
                     <h2 className="text-lg font-semibold tracking-tight">{section.label}</h2>
-                    <ul className="grid gap-3 sm:grid-cols-2">
+                    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {section.slugs.map((slug) => {
                             const page = pages.get(slug);
                             return page ? (
@@ -153,7 +345,7 @@ export function DocsIndexView({ locale }: { locale: SiteLocale }) {
                     </ul>
                 </section>
             ))}
-            <Link href={href(locale, "docs/api/")} className={CARD}>
+            <Link href={href(locale, apiPath.overview())} className={CARD}>
                 <span className="flex items-center gap-1 font-medium">
                     {words(locale).api.title}
                     <ArrowRight className="size-4 shrink-0" />
@@ -168,23 +360,23 @@ export function findDoc(locale: SiteLocale, slug: string): DocPage | undefined {
     return siteData().docs[locale].find((page) => page.slug === slug);
 }
 
-function Neighbor({
-    locale,
-    slug,
+/** The previous or next page, at the foot of a page. */
+export function NeighborLink({
+    to,
+    title,
     label,
     next
 }: {
-    locale: SiteLocale;
-    slug: string;
+    to: string;
+    title: string;
     label: string;
     next?: boolean;
 }) {
-    const title = findDoc(locale, slug)?.title ?? slug;
     return (
         <Link
-            href={href(locale, `docs/${slug}/`)}
+            href={to}
             rel={next ? "next" : "prev"}
-            className={`flex min-w-0 flex-col gap-0.5 rounded-xl border border-border p-3 hover:border-foreground/30 ${next ? "items-end text-right sm:col-start-2" : ""}`}
+            className={`flex min-w-0 flex-col gap-0.5 rounded-xl border border-border p-3 hover:border-foreground/30 ${next ? "items-end text-end sm:col-start-2" : ""}`}
         >
             <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 {next ? null : <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />}
@@ -198,87 +390,87 @@ function Neighbor({
     );
 }
 
+/** Where a page sits: each step a link but the last, which is the page itself. */
+export function Breadcrumb({
+    label,
+    trail
+}: {
+    label: string;
+    trail: readonly { label: string; to?: string }[];
+}) {
+    return (
+        <nav aria-label={label}>
+            <ol className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted-foreground">
+                {trail.map((step, at) => (
+                    <li key={`${at}-${step.label}`} className="flex min-w-0 items-center gap-1">
+                        {at ? (
+                            <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
+                        ) : null}
+                        {at === trail.length - 1 ? (
+                            <span
+                                aria-current="page"
+                                className="truncate text-foreground"
+                                title={step.label}
+                            >
+                                {step.label}
+                            </span>
+                        ) : step.to ? (
+                            <Link
+                                href={step.to}
+                                className="truncate hover:text-foreground"
+                                title={step.label}
+                            >
+                                {step.label}
+                            </Link>
+                        ) : (
+                            <span className="truncate" title={step.label}>
+                                {step.label}
+                            </span>
+                        )}
+                    </li>
+                ))}
+            </ol>
+        </nav>
+    );
+}
+
 export function DocView({ locale, page }: { locale: SiteLocale; page: DocPage }) {
     const t = words(locale).docs;
     const { repo } = siteData();
     const { previous, next, section } = docNeighbors(docSections(locale), page.slug);
+    const neighbor = (slug: string, label: string, isNext?: boolean) => (
+        <NeighborLink
+            to={href(locale, `docs/${slug}/`)}
+            title={findDoc(locale, slug)?.title ?? slug}
+            label={label}
+            next={isNext}
+        />
+    );
     return (
         <DocsFrame
             locale={locale}
             current={page.slug}
-            aside={
-                page.headings.length ? (
-                    <nav
-                        aria-label={t.onThisPage}
-                        className="hidden shrink-0 flex-col gap-1 text-sm xl:sticky xl:top-20 xl:flex xl:max-h-[calc(100vh-6rem)] xl:w-48 xl:self-start xl:overflow-y-auto"
-                    >
-                        <p className="text-xs font-medium uppercase tracking-wide text-foreground-subtle">
-                            {t.onThisPage}
-                        </p>
-                        {page.headings.map((heading) => (
-                            <a
-                                key={heading.id}
-                                href={`#${heading.id}`}
-                                className="truncate text-muted-foreground hover:text-foreground"
-                                title={heading.text}
-                            >
-                                {heading.text}
-                            </a>
-                        ))}
-                    </nav>
-                ) : null
-            }
+            source={page.source}
+            toc={page.headings}
         >
             <article className="flex min-w-0 flex-col gap-4">
-                <nav aria-label={t.breadcrumb}>
-                    <ol className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted-foreground">
-                        <li>
-                            <Link href={href(locale, "docs/")} className="hover:text-foreground">
-                                {t.title}
-                            </Link>
-                        </li>
-                        {section ? (
-                            <li className="flex min-w-0 items-center gap-1">
-                                <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
-                                <span className="truncate" title={section}>
-                                    {section}
-                                </span>
-                            </li>
-                        ) : null}
-                        <li className="flex min-w-0 items-center gap-1">
-                            <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
-                            <span aria-current="page" className="truncate text-foreground">
-                                {page.title}
-                            </span>
-                        </li>
-                    </ol>
-                </nav>
+                <PageHead locale={locale} page={`docs/${page.slug}/`}>
+                    <Breadcrumb
+                        label={t.breadcrumb}
+                        trail={[
+                            { label: t.title, to: href(locale, "docs/") },
+                            ...(section ? [{ label: section }] : []),
+                            { label: page.title }
+                        ]}
+                    />
+                </PageHead>
                 <h1 className="text-3xl font-semibold tracking-tight">{page.title}</h1>
                 {page.headings.length ? (
-                    <details className="rounded-md border border-border text-sm xl:hidden">
-                        <summary className="cursor-pointer select-none px-3 py-2">
-                            {t.onThisPage}
-                        </summary>
-                        <ul className="flex flex-col gap-1 border-t border-border p-3">
-                            {page.headings.map((heading) => (
-                                <li key={heading.id} className="min-w-0">
-                                    <a
-                                        href={`#${heading.id}`}
-                                        className="block truncate text-muted-foreground hover:text-foreground"
-                                        title={heading.text}
-                                    >
-                                        {heading.text}
-                                    </a>
-                                </li>
-                            ))}
-                        </ul>
-                    </details>
+                    <PageTocFolded label={t.onThisPage} items={page.headings} />
                 ) : null}
-                <div
-                    className="doc-prose"
-                    // Rendered at build time from this repository's own Markdown.
-                    dangerouslySetInnerHTML={{ __html: page.html }}
-                />
+                {page.html.includes(EXAMPLE_HOST) ? <HostField words={words(locale).host} /> : null}
+                {/* Rendered at build time from this repository's own Markdown. */}
+                <HostedHtml className="doc-prose" html={page.html} viewer={words(locale).viewer} />
                 {page.slug === TV_COMPAT_SLUG || page.slug === TV_PRIVACY_SLUG ? (
                     <SiteTvChecker
                         locale={locale}
@@ -291,6 +483,7 @@ export function DocView({ locale, page }: { locale: SiteLocale; page: DocPage })
                         locale={locale}
                         messages={siteData().downloadsPage.messages[locale].tvCompat}
                         items={siteData().downloadsPage.tvGallery ?? []}
+                        viewer={words(locale).viewer}
                     />
                 ) : null}
                 <a
@@ -300,11 +493,9 @@ export function DocView({ locale, page }: { locale: SiteLocale; page: DocPage })
                     {t.source}
                 </a>
                 {previous || next ? (
-                    <nav className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-                        {previous ? (
-                            <Neighbor locale={locale} slug={previous} label={t.previous} />
-                        ) : null}
-                        {next ? <Neighbor locale={locale} slug={next} label={t.next} next /> : null}
+                    <nav className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-2">
+                        {previous ? neighbor(previous, t.previous) : null}
+                        {next ? neighbor(next, t.next, true) : null}
                     </nav>
                 ) : null}
             </article>

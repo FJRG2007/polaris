@@ -3,7 +3,7 @@
  * invited, in any case; only calendars the reader may read in full, and never a
  * private event on a read-only share; a series answers with its next occurrence.
  * Also the calendar list around it: a first calendar made for a newcomer, and
- * a reader's own order and colour.
+ * a reader's own order and color.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -160,7 +160,7 @@ describe("calendar search", () => {
         expect(await eventTitles(alice.id, ids)).toEqual({});
     });
 
-    it("makes a newcomer a calendar of their own, lists what they reach, and keeps their order and colour", async () => {
+    it("makes a newcomer a calendar of their own, lists what they reach, and keeps their order and color", async () => {
         const list = await calendars.listCalendars(bob);
         expect(list.map((entry) => [entry.name, entry.reach])).toEqual([
             [world.en("calendars.personal"), "owner"]

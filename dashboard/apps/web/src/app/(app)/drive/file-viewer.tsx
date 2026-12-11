@@ -17,7 +17,8 @@
  */
 
 import { viewerKind } from "./viewer/kind";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { cachedPicture, recordView } from "@/lib/drive/picture-cache";
 import * as flying from "@polaris/ui/image-flight";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { formatBytes } from "@polaris/core";
@@ -68,7 +69,7 @@ export function FilePreview({
     urlFor?: ViewerUrlFor;
     /** The share this is being viewed through, when it is one. A presentation is
      *  rendered by the server, and that request needs the same pass the bytes
-     *  came through - a share visitor has no session to authorise it. */
+     *  came through - a share visitor has no session to authorize it. */
     token?: string;
     readOnly?: boolean;
     /** Whether the file may be saved from here. A view-only share link says no,
@@ -148,7 +149,13 @@ function PreviewPicture({
     // was handed in.
     const fromRef = useRef(from);
     fromRef.current = from;
-    const image = useMemo(() => ({ url: src, name: alt }), [src, alt]);
+    // A picture read ahead while the last one was open is shown from this
+    // browser, and its view recorded on its own - see `picture-cache`.
+    const shown = useMemo(() => cachedPicture(src) ?? src, [src]);
+    useEffect(() => {
+        if (shown !== src) recordView(src);
+    }, [shown, src]);
+    const image = useMemo(() => ({ url: shown, name: alt }), [shown, alt]);
     const labels: ViewerLabels = {
         zoomIn: t("picture.zoomIn"),
         zoomOut: t("picture.zoomOut"),
@@ -314,7 +321,7 @@ export function FileViewer({
                 <DialogHeader className="flex flex-row items-center justify-between gap-3 px-4 py-3">
                     <DialogTitle className="min-w-0 truncate text-sm">{target?.name}</DialogTitle>
                     {target ? (
-                        <div className="mr-8 flex shrink-0 items-center gap-2">
+                        <div className="me-8 flex shrink-0 items-center gap-2">
                             {stepping ? (
                                 <StepControls
                                     index={stepping.index}
@@ -390,7 +397,7 @@ export function FileViewer({
                                 aria-hidden
                                 aria-label={t("viewer.previousFile")}
                                 title={t("viewer.previousFile")}
-                                className="absolute left-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-elevated/90 text-foreground shadow-modal hover:bg-elevated"
+                                className="absolute start-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-elevated/90 text-foreground shadow-modal hover:bg-elevated"
                                 onClick={() => stepping?.onStep(-1)}
                             >
                                 <ChevronLeft className="size-5 shrink-0" aria-hidden />
@@ -405,7 +412,7 @@ export function FileViewer({
                                 aria-hidden
                                 aria-label={t("viewer.nextFile")}
                                 title={t("viewer.nextFile")}
-                                className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-elevated/90 text-foreground shadow-modal hover:bg-elevated"
+                                className="absolute end-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-elevated/90 text-foreground shadow-modal hover:bg-elevated"
                                 onClick={() => stepping?.onStep(1)}
                             >
                                 <ChevronRight className="size-5 shrink-0" aria-hidden />
@@ -413,7 +420,7 @@ export function FileViewer({
                         ) : null}
                     </div>
                     {target ? (
-                        <aside className="hidden w-56 shrink-0 flex-col gap-2 border-l border-border p-4 text-sm md:flex">
+                        <aside className="hidden w-56 shrink-0 flex-col gap-2 border-s border-border p-4 text-sm md:flex">
                             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                                 {t("viewer.properties")}
                             </p>

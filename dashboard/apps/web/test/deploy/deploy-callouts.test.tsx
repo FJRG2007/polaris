@@ -142,7 +142,7 @@ describe("the attention dots", () => {
         expect(tabAttention(undefined, serviceT)).toEqual({});
     });
 
-    it("is named by its reason, not only its colour", () => {
+    it("is named by its reason, not only its color", () => {
         const html = renderToStaticMarkup(withMessages(<TabAttentionDot label="A scheduled job is failing" />));
         expect(html).toContain('aria-label="A scheduled job is failing"');
         expect(html).toContain("bg-danger-solid");

@@ -118,17 +118,17 @@ export function ImagesPanel({
                             <tr>
                                 <th
                                     scope="col"
-                                    className="w-full max-w-0 px-2 py-1.5 text-left font-medium"
+                                    className="w-full max-w-0 px-2 py-1.5 text-start font-medium"
                                 >
                                     {t("images.image")}
                                 </th>
                                 <th
                                     scope="col"
-                                    className="hidden px-2 py-1.5 text-left font-medium lg:table-cell"
+                                    className="hidden px-2 py-1.5 text-start font-medium lg:table-cell"
                                 >
                                     {t("images.who")}
                                 </th>
-                                <th scope="col" className="px-2 py-1.5 text-left font-medium">
+                                <th scope="col" className="px-2 py-1.5 text-start font-medium">
                                     {t("images.lastScan")}
                                 </th>
                                 <th scope="col" className="px-2 py-1.5">
@@ -270,7 +270,7 @@ export function ImagesPanel({
                                                       </TagList>
                                                   )}
                                               </td>
-                                              <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                                              <td className="whitespace-nowrap px-2 py-1.5 text-end">
                                                   {image.home ? (
                                                       <Button asChild size="xs" variant="ghost">
                                                           <a
@@ -323,7 +323,12 @@ export function ImagesPanel({
                                           </tr>,
                                           expanded && scan ? (
                                               <tr key={`${image.imageId}-findings`}>
-                                                  <td colSpan={4} className="px-2 pb-3">
+                                                  {/* Three columns are drawn at every width and the
+                                                      Who column only from lg, so the span covers three
+                                                      and a cell of its own fills the fourth where it
+                                                      exists. A span of four below lg added a column of
+                                                      its own, empty, that the table handed width to. */}
+                                                  <td colSpan={3} className="px-2 pb-3">
                                                       <FindingsTable
                                                           t={t}
                                                           findings={findings}
@@ -331,6 +336,7 @@ export function ImagesPanel({
                                                           onRetry={() => void readFindings(scan.id)}
                                                       />
                                                   </td>
+                                                  <td className="hidden lg:table-cell" />
                                               </tr>
                                           ) : null
                                       ];

@@ -9,7 +9,7 @@
  * its source before adding spans of its own.
  *
  * Rendered on the server, where no grammar has loaded, which is also the state
- * of the first paint in a browser. Colour arrives afterwards and cannot change
+ * of the first paint in a browser. Color arrives afterwards and cannot change
  * what the text is.
  */
 
@@ -85,5 +85,11 @@ describe("markdown the editor has no node for", () => {
         const markup = render("<div>raw</div>");
         expect(markup).toContain("<pre>");
         expect(markup).not.toContain("Copy this code");
+    });
+});
+
+describe("downloading a fence", () => {
+    it("offers to save it as a file named after its language", () => {
+        expect(render("```py\nprint(1)\n```")).toContain("Download as code.py");
     });
 });

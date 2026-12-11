@@ -20,7 +20,7 @@ import { MessagesWrapper } from "../setup/i18n";
 
 afterEach(cleanup);
 
-/** The real catalogue, answered as it would be for an account holding only a
+/** The real catalog, answered as it would be for an account holding only a
  *  Claude subscription token - so `claude` reads ready and every other tool
  *  with sourced credentials reads "Not linked", the same split the picker was
  *  built to show. */
@@ -79,10 +79,22 @@ describe("AgentSelect", () => {
         // Codex has its own credential (OPENAI_API_KEY) that nothing here holds,
         // so it is the row that has to say it cannot sign in - the whole reason
         // this component exists over a plain listbox.
-        const codexRow = screen.getByRole("option", { name: /codex/i });
+        const codexRow = screen.getByRole("option", { name: /^codex/i });
         expect(codexRow.textContent).toContain("Not linked");
         const claudeRow = screen.getByRole("option", { name: /claude code/i });
         expect(claudeRow.textContent).not.toContain("Not linked");
+    });
+
+    it("lists every cataloged tool by its own name", async () => {
+        render(<AgentSelect options={choicesFor(new Set())} value="" onChange={() => {}} />, {
+            wrapper: MessagesWrapper
+        });
+        await userEvent.click(screen.getByRole("button", { name: /pick an agent/i }));
+
+        const rows = screen.getAllByRole("option").map((row) => row.textContent ?? "");
+        for (const cli of core.AGENT_CLIS) {
+            expect(rows.some((row) => row.includes(cli.label)), cli.id).toBe(true);
+        }
     });
 
     it("narrows the list by vendor, not only by the tool's own name", async () => {
@@ -94,7 +106,7 @@ describe("AgentSelect", () => {
 
         await userEvent.type(screen.getByPlaceholderText("Search agents"), "openai");
 
-        expect(screen.getByRole("option", { name: /codex/i })).not.toBeNull();
+        expect(screen.getByRole("option", { name: /^codex/i })).not.toBeNull();
         expect(screen.queryByRole("option", { name: /claude code/i })).toBeNull();
     });
 
@@ -130,10 +142,10 @@ describe("SignInNotice", () => {
         const { container } = render(<SignInNotice agent={codex} />, { wrapper: MessagesWrapper });
 
         expect(screen.getByText(/Nothing here signs Codex in/i)).not.toBeNull();
-        const link = screen.getByRole("link", { name: /sign in under ai keys/i });
-        // Connected accounts, at its AI keys section.
+        const link = screen.getByRole("link", { name: /sign in under ai providers/i });
+        // Connected accounts, at its AI providers section.
         expect(link.getAttribute("href")).toBe("/account/connections?provider=ai-keys");
-        // The credential's own label from the catalogue, not a name invented
+        // The credential's own label from the catalog, not a name invented
         // here. Read out of the sentence rather than as its own node: it is
         // named in a line of prose now, since the notice sends people to the
         // button that signs it in rather than listing places to go and get one.

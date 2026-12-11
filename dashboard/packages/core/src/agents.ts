@@ -181,11 +181,31 @@ export function recommendExecution(input: ExecutionAdviceInput): ExecutionAdvice
  * review comment or an issue body) and because the list is what an operator
  * reads on a form. The mapping to GitHub events lives in the webhook.
  */
+/** The runtime's own modes, by the names it reads (agent-runtime/modes.ts).
+ *  None picked, the agent chooses from what it was handed. */
+export const AGENT_RUN_MODES = [
+    "Build",
+    "AddressReviews",
+    "Review",
+    "IncrementalReview",
+    "Plan",
+    "Fix",
+    "ResolveConflicts",
+    "Task"
+] as const;
+export type AgentRunMode = (typeof AGENT_RUN_MODES)[number];
+
+/** What an agent step starts: a run that answers once, or a session somebody
+ *  can watch and steer. */
+export const AGENT_WORK_TARGETS = ["run", "session"] as const;
+
 export const AGENT_TRIGGERS = [
     "mention",
     "issue.opened",
     "issue.labeled",
     "pr.opened",
+    "pr.updated",
+    "pr.merged",
     "pr.review_requested",
     "pr.review_submitted",
     "ci.failed",
@@ -198,6 +218,8 @@ export const AGENT_TRIGGER_LABELS: Record<AgentTrigger, string> = {
     "issue.opened": "Issue opened",
     "issue.labeled": "Issue labeled",
     "pr.opened": "Pull request opened",
+    "pr.updated": "Pull request updated",
+    "pr.merged": "Pull request merged",
     "pr.review_requested": "Review requested",
     "pr.review_submitted": "Review submitted",
     "ci.failed": "Checks failed",
@@ -209,6 +231,8 @@ export const AGENT_TRIGGER_NOTES: Record<AgentTrigger, string> = {
     "issue.opened": "A new issue. Useful for triage, or for attempting a fix straight away.",
     "issue.labeled": "A label is added to an issue. Pair it with a label so only the ones you mark are picked up.",
     "pr.opened": "A new pull request, for an automatic review.",
+    "pr.updated": "New commits on a pull request, for a review of what changed. Only when new pushes are reviewed.",
+    "pr.merged": "A pull request was merged, for follow-up work such as release notes or a backport.",
     "pr.review_requested": "The app is asked for a review by name.",
     "pr.review_submitted": "Somebody reviewed a pull request, so their feedback can be addressed.",
     "ci.failed": "A check run failed, so the logs can be read and a fix attempted.",

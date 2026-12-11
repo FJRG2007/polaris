@@ -2,14 +2,16 @@
 
 /**
  * An app's node in the central editor: drawn by the app's own slot where the app
- * is installed, and greyed with the install action where it is not - named in
+ * is installed, and grayed with the install action where it is not - named in
  * words either way, with its icon and its ports.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: vi.fn() }));
+vi.mock("@/app/(app)/automations/alert-actions", () => ({}));
 vi.mock("@/app/(app)/automations/actions", () => ({ rotateHookAction: vi.fn() }));
 const drawn = vi.hoisted(() => ({ slots: [] as unknown[] }));
 vi.mock("@/components/app-extensions/installed-client", () => ({
@@ -25,6 +27,11 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AutomationDetail } from "@/lib/automations/service";
 import { nodeTitle, portLabel } from "@/app/(app)/automations/shared";
 import { NodeFields, configValid } from "@/app/(app)/automations/[id]/node-fields";
+import { deliverApps, deliverManifests } from "../helpers/app-manifests";
+
+// The nodes Places, CRM and Game servers run come from their manifests, as the dashboard reads them.
+beforeAll(() => deliverManifests(["places", "crm", "game-servers"]));
+afterAll(() => deliverApps([]));
 
 afterEach(() => {
     cleanup();
@@ -43,7 +50,7 @@ function Words({ type, port }: { type: string; port?: string }) {
 }
 
 describe("an app's node in the central editor", () => {
-    it("is greyed with the install action where the app is not installed", () => {
+    it("is grayed with the install action where the app is not installed", () => {
         render(
             <NodeFields
                 node={node("home.trigger.change", { placeId: "p" })}

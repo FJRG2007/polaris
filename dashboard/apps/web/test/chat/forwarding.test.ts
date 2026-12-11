@@ -9,8 +9,8 @@
  *
  * What it is honestly worth is stated in the copy on the screen and not
  * pretended at here: anybody who can read a message can retype it. This takes
- * away the one-press way, which is the difference between something travelling
- * because somebody meant it to and something travelling because it was easy.
+ * away the one-press way, which is the difference between something traveling
+ * because somebody meant it to and something traveling because it was easy.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +33,8 @@ vi.mock("@/lib/privacy-service", () => ({
         new Set(ids.filter((id) => !refusing.includes(id)))
 }));
 
+vi.mock("@/lib/chat/auto-download", () => ({ autoLoadAuthors: async () => "all" }));
+
 /** The conversations the reader can open, for a forward's quote. */
 let reachable: string[] = [];
 
@@ -51,6 +53,14 @@ vi.mock("@/lib/chat/rules", () => ({
     })
 }));
 vi.mock("@/lib/chat/live", () => ({ publishChatChange: () => undefined }));
+
+/** Whether the conversation the original is in has advanced chat privacy on. */
+let shieldedSource = false;
+
+vi.mock("@/lib/chat/advanced-privacy", async () => {
+    const actual = await vi.importActual<typeof import("@/lib/chat/advanced-privacy")>("@/lib/chat/advanced-privacy");
+    return { ...actual, isShielded: async (channelId: string) => shieldedSource && channelId === "channel-1" };
+});
 vi.mock("@/lib/chat/room-mentions", () => ({
     announceRoomMention: async () => undefined,
     refuseRoomMention: async () => undefined
@@ -64,16 +74,35 @@ vi.mock("@/lib/orgs/org-service", () => ({ memberOrgIds: async () => [] }));
 
 const SENT = new Date("2026-08-16T09:00:00Z");
 
+/** The rest of a stored place, whatever its mode. */
+const LOCATION_ROW = {
+    latitude: 40.4,
+    longitude: -3.7,
+    accuracy: 10,
+    placeName: null,
+    address: null,
+    liveUntil: null,
+    endedAt: null,
+    movedAt: SENT
+};
+
 /** The message being forwarded. Grace wrote it; Ada is reading. */
 const original = {
     id: "message-1",
     channelId: "channel-1",
     authorId: "grace" as string | null,
-    kind: "text",
+    kind: "text" as string,
     body: "the thing she said",
     parentId: null,
     replyToId: null,
     forwarded: false,
+    // None of its files is one to be seen once.
+    attachments: [] as { id: string }[],
+    // Not a location unless a test makes it one.
+    location: null as { mode: string } | null,
+    // No app buttons, and shown to everybody, unless a test says otherwise.
+    components: null as unknown,
+    audience: null as unknown,
     replyCount: 0,
     lastReplyAt: null,
     editedAt: null,
@@ -121,9 +150,23 @@ vi.mock("@polaris/db", () => {
             updateMany: async () => undefined,
             upsert: async () => undefined
         },
+        // The disappearing-messages mode, read on every send: never set here.
+        setting: { findUnique: async () => null },
+        // A location message's place, read from the original as the list reads it.
+        chatLocation: {
+            findMany: vi.fn(async () =>
+                original.location ? [{ messageId: original.id, ...LOCATION_ROW, mode: original.location.mode }] : []
+            )
+        },
         chatMessage: {
             findUnique: async () => original,
-            findFirst: async () => null,
+            // The readable check looks the message up by id; nothing else asked
+            // here finds one.
+            findFirst(args: { where?: { id?: unknown } } = {}) {
+                return typeof args.where?.id === "string"
+                    ? this.findUnique(args as never)
+                    : Promise.resolve(null);
+            },
             findMany: async ({ where }: { where?: { id?: { in?: string[] } } }) =>
                 where?.id?.in?.includes(original.id) ? [original] : [],
             count: async () => 0,
@@ -134,7 +177,7 @@ vi.mock("@polaris/db", () => {
             },
             update: async () => original
         },
-        chatReaction: { findMany: async () => [] },
+        chatReaction: { findMany: async () => [], groupBy: async () => [] },
         chatAttachment: { findMany: async () => [] },
         chatStar: { findMany: async () => [] },
         user: { findMany: async () => [{ id: "grace", name: "Grace" }] },
@@ -148,17 +191,26 @@ vi.mock("@polaris/db", () => {
 // in this file paid for compiling it out of its own budget - which is fine on an
 // idle machine and times out on a busy one, and reads as this test being broken
 // rather than as the suite being loaded.
-const { decorateMessages, forward } = await import("@/lib/chat/messages");
+const { decorateMessages, forward, requireSealedForward } = await import("@/lib/chat/messages");
+const { activityMark } = await import("@/lib/chat/activity-card");
+const { forwardBlock, isPrivateInvitation } = await import("@/lib/chat/private-invitation");
+const { gameInviteMark, gameServerMark } = await import("@/lib/chat/game-server-card");
 
 const ada = { id: "ada" };
 
 beforeEach(() => {
     refusing = [];
+    shieldedSource = false;
     reachable = ["channel-2"];
     created = 0;
     written = undefined;
     original.deletedAt = null;
     original.authorId = "grace";
+    original.body = "the thing she said";
+    original.location = null;
+    original.kind = "text";
+    original.components = null;
+    original.audience = null;
 });
 
 describe("a message from somebody who allows it", () => {
@@ -230,6 +282,91 @@ describe("a message from somebody who does not", () => {
     });
 });
 
+describe("an invitation meant for one person", () => {
+    const server = "0190a1b2-0000-7000-8000-0000000000aa";
+
+    it.each([
+        ["a game server invite", () => gameInviteMark(server, "Steve")],
+        ["the card that lets somebody onto a server", () => gameServerMark(server)],
+        ["an invite to a game in a call", () => activityMark(server)]
+    ])("is not offered when it is %s", async (_, body) => {
+        original.body = body();
+        const [view] = await decorateMessages(ada, [original]);
+        expect(view?.forwardable).toBe(false);
+        expect(isPrivateInvitation(original.body)).toBe(true);
+    });
+
+    it("is refused if it is asked for anyway", async () => {
+        original.body = gameInviteMark(server, "Steve");
+        await expect(
+            forward(ada, { messageId: "message-1", channelId: "channel-2", note: "" })
+        ).rejects.toThrow();
+        expect(created).toBe(0);
+    });
+
+    it("leaves an ordinary message that only mentions an invite alone", () => {
+        expect(isPrivateInvitation("join us: polaris-game-invite:nothing")).toBe(false);
+    });
+});
+
+describe("a location", () => {
+    it("is refused when it is live, even asked for without the menu", async () => {
+        original.body = "";
+        original.location = { mode: "live" };
+        await expect(
+            forward(ada, { messageId: "message-1", channelId: "channel-2", note: "" })
+        ).rejects.toThrow(/live location/i);
+        expect(created).toBe(0);
+        expect(forwardBlock(original)).toBe("liveLocation");
+    });
+
+    it("stays forwardable when it is a pin dropped once", async () => {
+        original.body = "";
+        original.location = { mode: "pin" };
+        expect(forwardBlock(original)).toBeNull();
+        await forward(ada, { messageId: "message-1", channelId: "channel-2", note: "" });
+        expect(created).toBe(1);
+    });
+});
+
+describe("what only means something where it was sent", () => {
+    it("refuses a request for somebody's location, from the menu and without it", async () => {
+        original.body = "";
+        original.kind = "location";
+        original.location = { mode: "request" };
+        expect(forwardBlock(original)).toBe("locationRequest");
+        const [view] = await decorateMessages(ada, [original]);
+        expect(view?.forwardable).toBe(false);
+        await expect(
+            forward(ada, { messageId: "message-1", channelId: "channel-2", note: "" })
+        ).rejects.toThrow();
+        expect(created).toBe(0);
+    });
+
+    it.each(["system", "call"])("refuses a %s line Polaris wrote itself", async (kind) => {
+        original.kind = kind;
+        expect(forwardBlock(original)).toBe("notice");
+        await expect(
+            forward(ada, { messageId: "message-1", channelId: "channel-2", note: "" })
+        ).rejects.toThrow();
+        expect(created).toBe(0);
+    });
+
+    it("refuses a message carrying an app's buttons", async () => {
+        original.components = [{ type: "button", id: "approve", label: "Approve" }];
+        expect(forwardBlock({ ...original, components: [{}] })).toBe("interactive");
+        await expect(
+            forward(ada, { messageId: "message-1", channelId: "channel-2", note: "" })
+        ).rejects.toThrow();
+        expect(created).toBe(0);
+    });
+
+    it("keeps a poll forwardable, as Telegram does", () => {
+        original.kind = "poll";
+        expect(forwardBlock(original)).toBeNull();
+    });
+});
+
 describe("a message nobody is left to ask", () => {
     it("is forwardable when its author deleted their account", async () => {
         original.authorId = null;
@@ -259,5 +396,35 @@ describe("the quote on a forward", () => {
             excerpt: "the thing she said",
             deleted: false
         });
+    });
+});
+
+describe("a forward into a sealed conversation", () => {
+    // The page seals the copy itself; the server answers only whether the original may travel.
+    const into = { messageId: "message-1", channelId: "channel-2" };
+
+    it("is allowed for a message its author lets travel, and writes nothing", async () => {
+        await expect(requireSealedForward(ada, into)).resolves.toBeUndefined();
+        expect(created).toBe(0);
+    });
+
+    it("is refused when the author does not allow it", async () => {
+        refusing = ["grace"];
+        await expect(requireSealedForward(ada, into)).rejects.toThrow(/passed on/);
+    });
+
+    it("is refused out of a conversation under advanced chat privacy", async () => {
+        shieldedSource = true;
+        await expect(requireSealedForward(ada, into)).rejects.toThrow();
+    });
+
+    it("is refused for a live location, as a plain forward is", async () => {
+        original.location = { mode: "live" };
+        await expect(requireSealedForward(ada, into)).rejects.toThrow();
+    });
+
+    it("is refused for a message that is gone", async () => {
+        original.deletedAt = SENT;
+        await expect(requireSealedForward(ada, into)).rejects.toThrow();
     });
 });

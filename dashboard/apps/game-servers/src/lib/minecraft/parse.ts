@@ -6,6 +6,7 @@
  */
 
 import { gameMessage } from "../game-message";
+import { PLAYER_NAME } from "./ranks";
 import { z } from "zod";
 
 /** Who is on the server right now, as `list` reports it. */
@@ -22,7 +23,7 @@ export interface BanEntry {
     readonly source: string | null;
 }
 
-/** Minecraft colours its console output with section-sign codes, and a terminal
+/** Minecraft colors its console output with section-sign codes, and a terminal
  *  in the middle may add ANSI on top. Neither is content. */
 export function stripFormatting(text: string): string {
     return text.replace(/\[[0-9;]*m/g, "").replace(/[§&][0-9a-fk-orA-FK-OR]/g, "");
@@ -112,13 +113,31 @@ export function parsePlayerLevels(
     return found;
 }
 
-/** The trailing "Alice, Bob" of a list answer. Essentials-style suffixes and
- *  blank entries are dropped; a name Minecraft accepts has no spaces. */
+/**
+ * The player in one entry of a list answer. `list` prints DISPLAY names, so a
+ * rank's team prefix comes with it - `✦ [VIP] Steve` (see `ranks`) - and an
+ * Essentials-style suffix may follow, `Steve (AFK)`. Bracketed tags are not
+ * names, and of the words left the name is the last one a name can be, the rule
+ * `nameIn` applies to event replies. An entry with no such word is dropped
+ * rather than recorded as a player called `✦`.
+ */
+export function playerOfEntry(entry: string): string | null {
+    return (
+        entry
+            .replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
+            .trim()
+            .split(/\s+/)
+            .filter((word) => PLAYER_NAME.test(word))
+            .at(-1) ?? null
+    );
+}
+
+/** The trailing "Alice, Bob" of a list answer, one real name per entry. */
 function parseNameList(tail: string): string[] {
     return tail
         .split(",")
-        .map((entry) => entry.trim().split(/\s+/)[0] ?? "")
-        .filter((name) => name.length > 0 && name.length <= 32);
+        .map(playerOfEntry)
+        .filter((name): name is string => name !== null);
 }
 
 /** `whitelist list` answers "There are 2 whitelisted players: Alice, Bob". */
@@ -126,6 +145,15 @@ export function parseWhitelistAnswer(output: string): string[] {
     const text = stripFormatting(output).trim();
     const match = /whitelisted players:?(.*)/s.exec(text);
     return match ? parseNameList(match[1] ?? "") : [];
+}
+
+/**
+ * Whether the game answered that it found no player by that name. On a server
+ * that asks Mojang, this is also what it says when Mojang did not answer in
+ * time, so a caller checks the name itself before believing it.
+ */
+export function saysNoSuchPlayer(output: string): boolean {
+    return /(does not exist|that player does not exist|no player was found)/i.test(stripFormatting(output));
 }
 
 /**
@@ -137,16 +165,14 @@ export function parseWhitelistAnswer(output: string): string[] {
  * refused at the login screen with both halves insisting they are welcome.
  *
  * Only a refusal the server actually stated is treated as one. An answer this
- * does not recognise is not invented into a failure: plugins reword these, and a
+ * does not recognize is not invented into a failure: plugins reword these, and a
  * grant that worked must not be reported as broken because the wording moved.
  */
 export function parseWhitelistRefusal(output: string): string | null {
     const text = stripFormatting(output).trim();
     // Already on the list is the command declining to do something already done.
     if (/already whitelisted/i.test(text)) return null;
-    if (/(does not exist|that player does not exist|no player was found)/i.test(text)) {
-        return gameMessage("games", "lib.unknownName");
-    }
+    if (saysNoSuchPlayer(text)) return gameMessage("games", "lib.unknownName");
     // The third is the parser's own wording and is kept to what it actually
     // prints: a bare "expected" is a word an answer that worked can carry too.
     if (/(unknown or incomplete command|incorrect argument|expected (?:whitespace|end of|quote|value|integer|float|bool|literal|string))/i.test(text)) {
@@ -228,8 +254,17 @@ export function parseProperties(content: string): Record<string, string> {
  */
 export function parseJoinAddresses(log: string): Map<string, string> {
     const found = new Map<string, string>();
-    const pattern = /([A-Za-z0-9_]{3,16})\[\/((?:\d{1,3}\.){3}\d{1,3}):\d+\]\s+logged in/g;
-    for (const match of stripFormatting(log).matchAll(pattern)) {
+    // Only a server login record is connection evidence. Chat can quote a whole
+    // login line, so neither the envelope nor the message may match a substring.
+    // Paper, vanilla and Forge/NeoForge, optionally stamped by the container.
+    const envelope =
+        /^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z )?(?:\[\d{2}:\d{2}:\d{2} INFO\]: |\[(?:\d{2}[A-Z][a-z]{2}\d{4} )?\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?\] \[Server thread\/INFO\](?: \[[^\]\r\n]+\])?: )(.*)$/;
+    const pattern =
+        /^([A-Za-z0-9_]{3,16})\[\/((?:\d{1,3}\.){3}\d{1,3}):\d+\] logged in with entity id \d+(?: at [^\r\n]+)?$/;
+    for (const line of stripFormatting(log).split(/\r?\n/)) {
+        const message = envelope.exec(line)?.[1];
+        const match = message === undefined ? null : pattern.exec(message);
+        if (!match) continue;
         const [, name, address] = match;
         if (name && address) found.set(name.toLowerCase(), address);
     }
@@ -254,7 +289,7 @@ const LOG_SIGNAL = /^(?:\S+\s+)?(?:\[init\]|\[mc-image-helper\]|.*\bERROR\b|.*\b
  * So the loudest thing in a broken server's log is Polaris talking to itself, and
  * any rule that reads the last error line reads that: a real server was reported as
  * having died of "Asynchronous command dispatch", which is the question rather than
- * the answer. Recognised in one place because two rules quote log lines back to
+ * the answer. Recognized in one place because two rules quote log lines back to
  * people, and both have to skip these.
  */
 export function isPollNoise(line: string): boolean {
@@ -291,7 +326,7 @@ export function lastStartupSignal(log: string): string | null {
  *
  * Read backwards for the last line that names a step, because the newest one is the
  * step it is on. Every phrase here is matched against a line these images actually
- * print; a log that says nothing recognisable gets null and the caller falls back
+ * print; a log that says nothing recognizable gets null and the caller falls back
  * to quoting the line itself, which is what it did before any of this.
  */
 const STARTUP_PHASES: readonly (readonly [RegExp, string])[] = [

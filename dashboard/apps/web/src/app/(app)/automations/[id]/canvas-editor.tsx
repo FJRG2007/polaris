@@ -7,6 +7,7 @@
  */
 
 import * as core from "@polaris/core";
+import * as editing from "@/lib/context-menu/editing";
 import { ReferenceScope } from "./references";
 import {
     ClipboardPaste,
@@ -14,12 +15,11 @@ import {
     CopyPlus,
     Database,
     GitBranch,
-    House,
     Hourglass,
+    Blocks,
     Send,
     Server,
     Workflow,
-    Gamepad2,
     ListChecks,
     MessagesSquare,
     Rocket,
@@ -40,19 +40,24 @@ import {
     Trash2,
     Undo2,
     X,
+    Sparkles,
     Zap,
     ZoomIn,
     ZoomOut,
     Mail,
     HardDrive,
-    CalendarClock,
+    FolderGit2,
+    Puzzle,
     type LucideIcon
 } from "lucide-react";
+import { appEventLabel, rememberAppEvents, rememberAppSteps } from "../app-step-words";
+import type { AppStepView } from "@/lib/automations/app-steps";
+import type { AppEventView } from "@/lib/automations/app-events";
 import type { SecretSummary } from "@/lib/automations/secrets";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { JsonEditor, JsonView } from "@/components/json-view";
 import type { AutomationDetail } from "@/lib/automations/service";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
     CanvasBoard,
     NO_SELECTION,
@@ -64,9 +69,13 @@ import { comparatorSymbol } from "@/lib/automations/threshold-form";
 import { NodeFields, configValid, newNode, type T } from "./node-fields";
 import * as catalog from "./node-catalog";
 import { AddBlockDialog, type AddGroup } from "@polaris/ui/automation-add";
+import { PolarAssist, assistEdgeOf } from "../polar-assist";
 import { FailureFields, WhenFields } from "./flow-fields";
-import { NodeIcon, nodeHint, nodeTitle } from "../shared";
+import { NodeIcon, nodeHint, nodeTitle, type NodeIssue } from "../shared";
+import { scheduleSummary } from "./schedule-words";
 import {
+    AppLogo,
+    PolarisMark,
     Button,
     ContextMenuGroup,
     ContextMenuItem,
@@ -84,8 +93,13 @@ import {
     Textarea,
     isDirty,
     shortcutPressed,
-    useToast
+    useToast,
+    hasAppLogo
 } from "@polaris/ui";
+import { aliasedAppId } from "@/lib/app-aliases";
+import { findApp } from "@/lib/apps/catalog";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { packageStepLabel } from "./package-fields";
 
 type Change = (
     update: (graph: core.AutomationGraph) => core.AutomationGraph,
@@ -104,13 +118,17 @@ export function nodeSubtitle(t: T, node: core.GraphNode): string | null {
         return typeof config.body === "string" && config.body ? config.body : null;
     if (node.type === "core.threshold" && typeof config.value === "number")
         return `${comparatorSymbol(String(config.comparator ?? "gt"))} ${config.value}`;
-    if (node.type === "core.schedule" && config.kind === "cron")
-        return String(config.expression ?? "");
+    if (node.type === "core.schedule") return scheduleSummary(t, node.config);
+    if (node.type === "core.package") return packageStepLabel(node.config);
     return null;
 }
 
 export function nodeLabel(t: T, node: core.GraphNode | undefined): string {
-    return node ? node.alias || nodeTitle(t, node.type) : t("nodes.unknown");
+    if (!node) return t("nodes.unknown");
+    if (node.alias) return node.alias;
+    // An app's own event is named as its manifest words it.
+    const event = node.type === "core.onEvent" ? (node.config as { name?: unknown } | null)?.name : null;
+    return (typeof event === "string" ? appEventLabel(event) : null) ?? nodeTitle(t, node.type);
 }
 
 /** Anything copied on this page when the system clipboard is out of reach (no permission, an insecure origin). */
@@ -126,6 +144,7 @@ export function CanvasEditor({
     secrets,
     samples,
     states,
+    issues,
     onChanged,
     onAdded,
     onRunFrom
@@ -139,6 +158,8 @@ export function CanvasEditor({
     secrets: SecretSummary[];
     samples: Readonly<Record<string, unknown>>;
     states?: Readonly<Record<string, string>>;
+    /** What the validator found on each node, worded. */
+    issues?: Readonly<Record<string, NodeIssue>>;
     onChanged: () => void;
     /** A node of this type was just added: the first trigger names an unnamed automation. */
     onAdded?: (type: string) => void;
@@ -164,7 +185,7 @@ export function CanvasEditor({
         const text = core.fragmentText(core.copyFragment(graph, selection.nodes, selection.notes));
         pageClipboard = text;
         try {
-            await navigator.clipboard.writeText(text);
+            await writeClipboardText(text);
         } catch {
             // The page copy above is enough to paste here.
         }
@@ -174,12 +195,9 @@ export function CanvasEditor({
 
     const paste = async (at: { x: number; y: number }) => {
         let text = pageClipboard;
-        try {
-            const read = await navigator.clipboard.readText();
-            if (core.parseFragment(read)) text = read;
-        } catch {
-            // No permission to read: whatever this page copied still pastes.
-        }
+        // No permission to read: whatever this page copied still pastes.
+        const read = await editing.readClipboard();
+        if (read.ok && core.parseFragment(read.contents.text)) text = read.contents.text;
         const fragment = text ? core.parseFragment(text) : null;
         if (!fragment || fragment.nodes.length + fragment.notes.length === 0)
             return void toast.show({ title: t("canvas.nothingToPaste") });
@@ -654,6 +672,7 @@ export function CanvasEditor({
                     subtitle={(node) => nodeSubtitle(t, node)}
                     incomplete={(node) => !configValid(node)}
                     states={states}
+                    issues={issues}
                     menu={nodeMenu}
                     boardMenu={boardMenu}
                 />
@@ -721,6 +740,23 @@ export function CanvasEditor({
                 open={palette}
                 stepsOnly={insertOn !== null}
                 apps={[...Object.keys(detail.appNodes ?? {}), ...(detail.eventApps ?? [])]}
+                appSteps={detail.appSteps}
+                appEvents={detail.appEvents}
+                assist={
+                    readOnly ? undefined : (
+                        <PolarAssist
+                            target={{
+                                kind: "nodes",
+                                automationId: detail.id,
+                                edge: assistEdgeOf(insertOn)
+                            }}
+                            onSent={() => {
+                                setPalette(false);
+                                setInsertOn(null);
+                            }}
+                        />
+                    )
+                }
                 onOpenChange={(open) => {
                     setPalette(open);
                     if (!open) setInsertOn(null);
@@ -790,23 +826,24 @@ function RenameDialog({
     );
 }
 
-const GROUP_ICONS: Record<catalog.CatalogGroupId, LucideIcon> = {
+const GROUP_ICONS: Partial<Record<catalog.CatalogGroupId, LucideIcon>> = {
     basics: Zap,
     polaris: Server,
     automations: Workflow,
-    places: House,
-    "game-servers": Gamepad2,
+    polar: Sparkles,
     deploy: Rocket,
     chat: MessagesSquare,
     tasks: ListChecks,
     mail: Mail,
     drive: HardDrive,
-    calendar: CalendarClock,
+    code: FolderGit2,
     logic: GitBranch,
     timing: Hourglass,
     data: Database,
-    send: Send
+    send: Send,
+    integrations: Blocks
 };
+
 
 /** The node picker: the shared add dialog, its groups from the catalog, each item with its icon. */
 export function Palette({
@@ -815,44 +852,88 @@ export function Palette({
     triggersOnly = false,
     title,
     apps,
+    appSteps = [],
+    appEvents = [],
+    assist,
     onOpenChange,
     onPick
 }: {
     open: boolean;
     stepsOnly: boolean;
+    /** "Build with Polar", under the lists. */
+    assist?: ReactNode;
     /** Only triggers: the list view's triggers, where a step has no place. */
     triggersOnly?: boolean;
     title?: string;
     apps: readonly string[];
+    /** The steps installed apps declare in their manifests, this account may add. */
+    appSteps?: readonly AppStepView[];
+    /** The events installed apps declare in their manifests, this account may start automations on. */
+    appEvents?: readonly AppEventView[];
     onOpenChange: (open: boolean) => void;
     onPick: (value: string) => void;
 }) {
     const t = useTranslations("automations");
+    rememberAppSteps(appSteps);
+    rememberAppEvents(appEvents);
+    const stepApps = new Map([
+        ...core.appNodesOf(apps).map((node) => [node.app, node.appName] as const),
+        ...appSteps.map((step) => [step.app, step.appName] as const),
+        ...appEvents.map((event) => [event.app, event.appName] as const)
+    ]);
     const groups = useMemo<AddGroup[]>(
         () =>
             catalog
-                .catalogGroups({ triggers: !stepsOnly, steps: !triggersOnly, apps })
+                .catalogGroups({ triggers: !stepsOnly, steps: !triggersOnly, apps, appSteps, appEvents })
                 .map((group) => {
-                    const Icon = GROUP_ICONS[group.id];
+                    // An app's group wears the app's own icon, from its manifest.
+                    const Icon = GROUP_ICONS[group.id] ?? findApp(group.id)?.icon ?? Puzzle;
+                    const appName = stepApps.get(group.id);
                     return {
                         id: group.id,
-                        label: t(`picker.groups.${group.id}`),
-                        icon: <Icon aria-hidden="true" />,
+                        label: appName ?? t(`picker.groups.${group.id}` as "picker.groups.basics"),
+                        icon:
+                            group.id === "polaris" ? (
+                                <PolarisMark nameClassName="hidden" />
+                            ) : hasAppLogo(aliasedAppId(group.id)) ? (
+                                // The app a group is, through the one alias table
+                                // every screen draws app logos by; the icon stays on
+                                // the groups that are not an app.
+                                <AppLogo
+                                    appId={aliasedAppId(group.id)}
+                                    size={16}
+                                    fallback={<Icon aria-hidden="true" />}
+                                />
+                            ) : (
+                                <Icon aria-hidden="true" />
+                            ),
                         items: group.items.map((item) => ({
                             value: item.value,
-                            label: item.preset
+                            label: item.appEvent
+                                ? (appEventLabel(item.appEvent) ?? item.appEvent)
+                                : item.preset
                                 ? t(`picker.presets.${item.preset}`)
-                                : nodeTitle(t, item.type),
-                            description: item.preset
+                                : item.schedule
+                                  ? t(`picker.schedules.${item.schedule}`)
+                                  : item.form
+                                    ? t("picker.websiteForm")
+                                    : nodeTitle(t, item.type),
+                            description: item.appEvent
+                                ? t("picker.presetHint", { name: item.appEvent })
+                                : item.preset
                                 ? t("picker.presetHint", {
                                       name: catalog.EVENT_PRESETS[item.preset].name
                                   })
-                                : (nodeHint(t, item.type) ?? undefined),
+                                : item.schedule
+                                  ? t(`picker.scheduleHints.${item.schedule}`)
+                                  : item.form
+                                    ? t("picker.websiteFormHint")
+                                    : (nodeHint(t, item.type) ?? undefined),
                             icon: <NodeIcon type={item.type} />
                         }))
                     };
                 }),
-        [stepsOnly, triggersOnly, apps.join(","), t]
+        [stepsOnly, triggersOnly, apps.join(","), appSteps, appEvents, t]
     );
     return (
         <AddBlockDialog
@@ -870,6 +951,7 @@ export function Palette({
                 more: (count) => t("picker.more", { count })
             }}
             groups={groups}
+            assist={assist}
             onPick={(value) => onPick(value)}
             onClose={() => onOpenChange(false)}
         />

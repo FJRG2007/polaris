@@ -11,6 +11,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { LINKED_RECORD_CLASS, useLinkedRecord } from "@/components/use-linked-record";
 import { alarmInputSchema } from "@/lib/watch/watch-schema";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -70,6 +71,12 @@ export function WatchView({
     const router = useRouter();
     const format = useDisplayFormat();
     const t = useTranslations("watch");
+    // An alarm's notice opens this list on that alarm.
+    const linked = useLinkedRecord(
+        "alarm",
+        (wanted) => initialAlarms.some((alarm) => alarm.id === wanted),
+        (wanted) => `alarm-${wanted}`
+    );
     const [creating, setCreating] = useState(false);
     const [sharing, setSharing] = useState<AlarmView | null>(null);
 
@@ -123,7 +130,12 @@ export function WatchView({
                 ) : (
                     <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
                         {initialAlarms.map((alarm) => (
-                            <Card key={alarm.id}>
+                            <Card
+                                key={alarm.id}
+                                id={`alarm-${alarm.id}`}
+                                aria-current={linked === alarm.id ? "true" : undefined}
+                                className={cn(linked === alarm.id && LINKED_RECORD_CLASS)}
+                            >
                                 <CardBody className="flex items-center justify-between gap-3 py-3">
                                     <div className="flex min-w-0 items-center gap-2">
                                         <Activity className="size-4 shrink-0 text-muted-foreground" />
@@ -245,7 +257,7 @@ export function WatchView({
                                 <span className="truncate text-muted-foreground">
                                     {event.detail ? watchText(t, event.detail) : null}
                                 </span>
-                                <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                                <span className="ms-auto shrink-0 text-xs text-muted-foreground">
                                     {format.dateTime(event.createdAt)}
                                 </span>
                             </div>

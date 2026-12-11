@@ -14,16 +14,33 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { runInSession } from "./session-runtime";
+import { touchSession } from "./session-live";
 import {
+    decodeClaudeLine,
+    decodeCodexLine,
+    newestCodexBoundary,
     promptKey,
     transcriptDecoder,
     type HistoryRow,
     type TranscriptDecoder
 } from "./transcript-decoders";
-import { readableTranscriptPath, readTranscript } from "./session-transcript";
+import { readComputerTranscript } from "@/lib/computers/computer-workspace";
+import {
+    readableComputerTranscriptPath,
+    readableTranscriptPath,
+    readTranscript,
+    readTranscriptChunks,
+    type TranscriptAnswer,
+    type TranscriptRead
+} from "./session-transcript";
+import { claudeLineUsage, recordSessionUsage, type TurnUsage } from "./session-usage";
+import { noteCodexTurnEnd } from "./codex-turn-failures";
+import { hasUsageReader, readCliUsage } from "./cli-usage";
 
-/** The shortest gap between two reads of one transcript. */
-export const SYNC_DEBOUNCE_MS = 3_000;
+/** The shortest gap between two reads of one transcript. One second: the end of
+ *  a turn usually lands within a few seconds of its last tool, and at three the
+ *  answer waited that long behind the tool's read before it reached the screen. */
+export const SYNC_DEBOUNCE_MS = 1_000;
 
 /** Rows stored per read at most; the rest wait for the next one. */
 export const MAX_ROWS_PER_SYNC = 200;
@@ -47,6 +64,30 @@ type Run = (sessionId: string, script: string) => Promise<{ code: number; output
 const runEvenIfFinished: Run = (sessionId, script) =>
     runInSession(sessionId, script, { evenIfFinished: true });
 
+/** One piece of a transcript asked of the computer a session runs on. */
+type ReadComputer = (
+    session: { readonly id: string; readonly runnerId: string },
+    path: string,
+    query: core.TranscriptQuery
+) => Promise<core.TranscriptAnswer | null>;
+
+/** A computer's answer in the shape the chunk reader takes. Pure. */
+export function computerTranscriptAnswer(answer: core.TranscriptAnswer | null): TranscriptAnswer | null {
+    switch (answer?.kind) {
+        case "chunk":
+            return { kind: "chunk", size: answer.size, bytes: Buffer.from(answer.data, "base64") };
+        case "line":
+            return { kind: "line", size: answer.size, length: answer.length };
+        case "missing":
+            return { kind: "missing" };
+        default:
+            return null;
+    }
+}
+
+/** Reads the complete lines from an offset, wherever the transcript is. */
+type Source = (from: number) => Promise<TranscriptRead>;
+
 /**
  * Read whatever the transcript gained since the last read.
  *
@@ -59,17 +100,37 @@ const runEvenIfFinished: Run = (sessionId, script) =>
  */
 export async function syncSessionHistory(
     sessionId: string,
-    { run, now = new Date(), final = false }: { run?: Run; now?: Date; final?: boolean } = {}
+    {
+        run,
+        readComputer = readComputerTranscript,
+        now = new Date(),
+        final = false
+    }: { run?: Run; readComputer?: ReadComputer; now?: Date; final?: boolean } = {}
 ): Promise<SyncOutcome> {
     const row = await prisma.agentSession.findUnique({
         where: { id: sessionId },
-        select: { cli: true, state: true, transcriptPath: true }
+        select: { cli: true, state: true, transcriptPath: true, place: true, runnerId: true, sharedHome: true }
     });
     if (!row) return "skipped";
     if (!final && core.isSessionOver(row.state as core.AgentSessionState)) return "skipped";
+    // Agents that keep their usage apart from any transcript (OpenCode's
+    // database, Qwen's log...) are read on the side; it never holds up the
+    // history, except the last read, which has to land before the machine goes.
+    if (hasUsageReader(row.cli)) {
+        const usage = readCliUsage(sessionId, run ?? (final ? runEvenIfFinished : runInSession), {
+            final,
+            now,
+            row
+        }).catch((error) => console.error(`[agent-session] ${sessionId}: could not read usage`, error));
+        if (final) await usage;
+    }
     const path = row.transcriptPath;
     const decode = transcriptDecoder(row.cli);
-    if (!decode || !readableTranscriptPath(path)) return "skipped";
+    // A session on the person's own computer runs no script: its transcript is
+    // asked of the desktop a chunk at a time, and may be a Windows path.
+    const computer = row.place === "computer" && row.runnerId ? { id: sessionId, runnerId: row.runnerId } : null;
+    const readable = computer ? readableComputerTranscriptPath(path) : readableTranscriptPath(path);
+    if (!decode || !readable || !path) return "skipped";
 
     const claimed = await prisma.agentSession.updateMany({
         where: final
@@ -86,10 +147,28 @@ export async function syncSessionHistory(
     if (claimed.count === 0) return "skipped";
 
     const execute = run ?? (final ? runEvenIfFinished : runInSession);
+    const source: Source = computer
+        ? async (from) => {
+              // A computer that never answered (offline, an older desktop) is
+              // a read that failed, not an empty transcript.
+              let answered = false;
+              const read = await readTranscriptChunks(
+                  from,
+                  async (query) => {
+                      const answer = computerTranscriptAnswer(await readComputer(computer, path, query));
+                      answered ||= answer !== null;
+                      return answer;
+                  },
+                  { chunkBytes: core.TRANSCRIPT_LIMITS.chunkBytes }
+              );
+              return answered ? read : { kind: "failed" };
+          }
+        : (from) =>
+              readTranscript(path, from, async (script) => (await execute(sessionId, script)).output);
     const reads = final ? MAX_READS_PER_FINAL_SYNC : MAX_READS_PER_SYNC;
     try {
         for (let attempt = 0; attempt < reads; attempt++) {
-            const step = await readOnce(sessionId, path, decode, execute, now);
+            const step = await readOnce(sessionId, path, decode, source, now);
             if (step === "missing") return attempt === 0 ? "skipped" : "synced";
             if (step === "failed") return attempt === 0 ? "unavailable" : "synced";
             if (step === "done") return "synced";
@@ -106,7 +185,7 @@ async function readOnce(
     sessionId: string,
     path: string,
     decode: TranscriptDecoder,
-    run: Run,
+    source: Source,
     now: Date
 ): Promise<"done" | "more" | "missing" | "failed"> {
     const cursor = await prisma.agentSession.findUnique({
@@ -115,13 +194,11 @@ async function readOnce(
     });
     if (!cursor) return "missing";
     const from = cursor.transcriptFile === path ? Number(cursor.transcriptOffset ?? 0n) : 0;
-    const read = await readTranscript(path, from, async (script) => {
-        const result = await run(sessionId, script);
-        return result.output;
-    });
+    const read = await source(from);
     if (read.kind !== "ok") return read.kind;
 
     const rows: HistoryRow[] = [];
+    const spent: TurnUsage[] = [];
     let next = from;
     let capped = false;
     for (const line of read.lines) {
@@ -131,6 +208,8 @@ async function readOnce(
             break;
         }
         rows.push(...decoded);
+        const usage = decode === decodeClaudeLine ? claudeLineUsage(line.text) : null;
+        if (usage) spent.push(usage);
         next = line.end;
     }
     if (!capped) next = read.next;
@@ -146,6 +225,15 @@ async function readOnce(
         },
         data: { transcriptFile: path, transcriptOffset: BigInt(next) }
     });
+    // A Codex turn that failed or was stopped fires no hook; its end is here.
+    if (moved.count > 0 && decode === decodeCodexLine) {
+        const written = read.lines.filter((line) => line.end <= next).map((line) => line.text);
+        await noteCodexTurnEnd(sessionId, newestCodexBoundary(written));
+    }
+    if (moved.count > 0)
+        await recordSessionUsage(sessionId, spent).catch((error) =>
+            console.error(`[agent-session] ${sessionId}: could not count usage`, error)
+        );
     if (moved.count === 0 || next === from) return "done";
     return capped || read.more ? "more" : "done";
 }
@@ -209,6 +297,17 @@ export async function storeHistoryRows(
         select: { vendorId: true }
     });
     const seen = new Set(known.map((one) => one.vendorId));
+    // A call the agent described again (`acp/normalize.ts`): the stored row
+    // takes its name and input, so the step shows what really ran.
+    const revised = rows.filter((one) => one.replace && one.kind === "tool" && seen.has(one.vendorId));
+    for (const one of revised)
+        await prisma.agentSessionMessage
+            .updateMany({
+                where: { sessionId, vendorId: one.vendorId, kind: "tool" },
+                data: { subject: one.subject, body: one.body }
+            })
+            .catch(() => undefined);
+    if (revised.length > 0) touchSession(sessionId);
     const fresh = rows.filter((one) => !seen.has(one.vendorId));
     if (fresh.length === 0) return 0;
 
@@ -259,6 +358,9 @@ export async function storeHistoryRows(
         })),
         skipDuplicates: true
     });
+    // The answer is on the screen the moment it is stored, not on the screen's
+    // next poll.
+    if (created.count > 0) touchSession(sessionId);
     return created.count;
 }
 export interface HistoryMessage {

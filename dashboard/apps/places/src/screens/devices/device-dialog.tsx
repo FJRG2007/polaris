@@ -4,7 +4,7 @@
  * What Polaris is allowed to say about a door, as opposed to what the account
  * says.
  *
- * Four fields, and three of them exist because the account is not organised the
+ * Four fields, and three of them exist because the account is not organized the
  * way a building is: one login can hold every lock a company owns, so the place
  * and the area are decided here, and the name typed here is kept rather than
  * overwritten on the next sync - "Warehouse side door" is worth more than "Smart
@@ -18,6 +18,7 @@
 
 import * as actions from "../actions";
 import { useEffect, useState } from "react";
+import { ReadingTracking } from "./device-readings";
 import {
     batteryLineSchema,
     deviceEditSchema,
@@ -41,6 +42,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    newOption,
     Select,
     Switch,
     isDirty
@@ -60,12 +62,15 @@ export function DeviceDialog({
     device,
     places,
     onClose,
-    onSaved
+    onSaved,
+    onTracked
 }: {
     device: DeviceView | null;
     places: readonly PlaceView[];
     onClose: () => void;
     onSaved: (device: DeviceView) => void;
+    /** Which measures' history is kept changed; the dialog stays open. */
+    onTracked?: (device: DeviceView) => void;
 }) {
     const t = usePlacesT();
     const [name, setName] = useState("");
@@ -155,7 +160,7 @@ export function DeviceDialog({
             value: room.id,
             label: room.floor ? `${room.name} - ${room.floor}` : room.name
         })),
-        { value: NEW_ROOM, label: t("deviceDialog.newRoom") }
+        newOption(NEW_ROOM, t("deviceDialog.newRoom"))
     ];
     const floors = floorNames(rooms ?? []);
 
@@ -309,7 +314,7 @@ export function DeviceDialog({
                     )}
 
                     {placeId && making && (
-                        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 min-w-0 gap-3 sm:grid-cols-2">
                             <label className="flex min-w-0 flex-col gap-1.5">
                                 <span className="text-xs text-muted-foreground">
                                     {t("deviceDialog.roomName")}{" "}
@@ -408,6 +413,13 @@ export function DeviceDialog({
                                     : ""}
                             </span>
                         </label>
+                    )}
+
+                    {device && (
+                        <ReadingTracking
+                            device={device}
+                            onChange={(readingsOff) => onTracked?.({ ...device, readingsOff })}
+                        />
                     )}
 
                     {error && (

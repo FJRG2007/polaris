@@ -100,7 +100,7 @@ const stubs = {
         // An app's panel arrives as a bundle the page loads at run time; here it
         // is the app's own module, imported with the rest.
         build.onResolve({ filter: /^\.\/runtime$/ }, (args) =>
-            /components[\\/]app-bundles[\\/]mount\.tsx$/.test(args.importer)
+            /components[\\/]app-bundles[\\/](?:mount\.tsx|part-retry\.ts)$/.test(args.importer)
                 ? { path: join(here, "runtime", "app-bundles.tsx") }
                 : undefined
         );
@@ -188,6 +188,8 @@ export function bundle(entry, outfile) {
             ".mp4": "file",
             ".webm": "file"
         },
+        // Server modules the screens sit beside call Buffer at module scope.
+        inject: [join(here, "runtime", "buffer.ts")],
         plugins: [stubs],
         metafile: true
     });

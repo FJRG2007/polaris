@@ -54,7 +54,7 @@ export function typedItemId(raw: string): string | null {
 }
 
 /** The id without its namespace, which is what the set is named after and what an
- *  operator recognises. */
+ *  operator recognizes. */
 export function itemName(id: string): string {
     const colon = id.indexOf(":");
     return colon === -1 ? id : id.slice(colon + 1);
@@ -87,7 +87,7 @@ export function itemLabel(id: string): string {
 export const ITEM_CATALOG_URL = `${ICON_BASE}/items.json`;
 
 /** One entry of the picker's catalog: the id to send, and what it is searched and
- *  labelled by. The same shape every game panel searches, so the ranking lives in
+ *  labeled by. The same shape every game panel searches, so the ranking lives in
  *  one place and this does not carry a second copy of the fields. */
 export type CatalogItem = SearchableItem;
 
@@ -143,10 +143,55 @@ export const modItemSchema = z.object({
     id: z.string().max(160),
     /** What the game calls it, in the language the panel is in. */
     label: z.string().max(120),
-    icon: modItemIconSchema.nullable()
+    icon: modItemIconSchema.nullable(),
+    /** The label in the other languages the panel speaks, by the game's own
+     *  language code (`es_es`), where the jar carries a translation. */
+    names: z.record(z.string().regex(/^[a-z]{2,3}_[a-z]{2,4}$/), z.string().max(120)).optional()
 });
 
 export type ModItem = z.infer<typeof modItemSchema>;
+
+/**
+ * A picture that depends on what an item carries rather than on its id.
+ *
+ * Some mods register one item and tell its kinds apart by a tag: every gun in
+ * Timeless and Classics Zero is `tacz:modern_kinetic_gun` with a `GunId` naming
+ * which one, and the picture follows the tag. So a variant is the tag key, the
+ * value it holds, and the picture for that value. `item` scopes it to one item
+ * id; null means any item carrying the key, for a key only one kind of item
+ * ever carries.
+ */
+export const modItemVariantSchema = z.object({
+    item: z.string().max(160).nullable(),
+    key: z.string().regex(/^[A-Za-z0-9_]{1,64}$/),
+    value: z.string().min(1).max(160),
+    icon: modItemIconSchema
+});
+
+export type ModItemVariant = z.infer<typeof modItemVariantSchema>;
+
+/** A variant as the server's route reports it, with the build its picture is
+ *  kept under. */
+export interface ModItemVariantView extends ModItemVariant {
+    readonly build: string;
+}
+
+/** The variants out of whatever the route answered; anything else is dropped. */
+export function readModVariants(payload: unknown): ModItemVariantView[] {
+    const rows = (payload as { variants?: unknown } | null)?.variants;
+    if (!Array.isArray(rows)) return [];
+    const variants: ModItemVariantView[] = [];
+    for (const row of rows) {
+        const parsed = modItemVariantSchema.safeParse(row);
+        if (!parsed.success) continue;
+        const build = (row as { build?: unknown }).build;
+        variants.push({
+            ...parsed.data,
+            build: typeof build === "string" && isBuildKey(build) ? build : ""
+        });
+    }
+    return variants;
+}
 
 /**
  * One item a mod adds, as the server's own route reports it.
@@ -161,6 +206,9 @@ export interface ModItemView extends ModItem {
     readonly mod: string;
     /** The build its picture is kept under. */
     readonly build: string;
+    /** The English label, when `label` is a translation of it - searched too, so
+     *  the name a guide or a friend uses still finds the item. */
+    readonly english?: string;
 }
 
 /** A picture and how to draw it. Mod textures are not always square - an animated
@@ -214,7 +262,10 @@ export function readModItems(payload: unknown): ModItemView[] {
                     : itemLabel(id),
             mod: typeof entry.mod === "string" ? entry.mod : "",
             build: typeof entry.build === "string" && isBuildKey(entry.build) ? entry.build : "",
-            icon: readModIcon(entry.icon)
+            icon: readModIcon(entry.icon),
+            ...(typeof entry.english === "string" && entry.english.length > 0
+                ? { english: entry.english.slice(0, 120) }
+                : {})
         });
     }
     return items;
@@ -236,7 +287,7 @@ export function modCatalogItems(items: readonly ModItemView[]): CatalogItem[] {
         // SecurityCraft is `security-craft` on the mod list and `securitycraft` in
         // every id it registers, and a search box that answers only to the first
         // is one the obvious query misses.
-        search: `${item.label.toLowerCase()} ${itemName(item.id)} ${modNamespace(item.id)} ${item.mod.toLowerCase()}`
+        search: `${item.label.toLowerCase()} ${(item.english ?? "").toLowerCase()} ${itemName(item.id)} ${modNamespace(item.id)} ${item.mod.toLowerCase()}`
             .replace(/\s+/g, " ")
             .trim(),
         // Behind the vanilla entry of the same name, so a search for "stone"
@@ -330,7 +381,7 @@ export function searchItems(
 /**
  * How many of an item fit in one stack.
  *
- * The catalogue is a directory listing of icons - ids and nothing else - so this
+ * The catalog is a directory listing of icons - ids and nothing else - so this
  * is derived from the id rather than looked up. Only the exceptions to
  * sixty-four are worth encoding: the things that come one at a time, and the
  * sixteens. Everything else is sixty-four, and the server clamps whatever this

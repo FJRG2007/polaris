@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState } from "react";
 import { runAction } from "@/lib/run-action";
 import { TEXT_SIZES, type TextSize } from "@polaris/core";
-import { Button, Card, CardBody, CardHeader, CardTitle, cn } from "@polaris/ui";
+import { Slider, Button, Card, CardBody, CardHeader, CardTitle, cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 /** The custom property the whole interface is laid out against - see globals.css. */
@@ -82,32 +82,29 @@ export function AccessibilityForm({
                         <label htmlFor="text-size" className="text-sm font-medium">
                             {t("accessibility.textSize")}
                         </label>
-                        <span className="text-sm tabular-nums text-muted-foreground">
-                            {t("accessibility.pixelsShort", { size })}
-                            {size === standard ? (
-                                <span className="pl-1.5 text-xs">{t("accessibility.default")}</span>
-                            ) : null}
-                        </span>
+                        {size === standard ? (
+                            <span className="text-xs text-muted-foreground">{t("accessibility.default")}</span>
+                        ) : null}
                     </div>
                     {/* An index rather than the size itself: the sizes are not evenly
                         spaced, and a range that stepped in pixels would offer the
                         thirteen sizes in between that nobody has looked at. */}
-                    <input
+                    <Slider
                         id="text-size"
-                        type="range"
                         min={0}
                         max={TEXT_SIZES.length - 1}
                         step={1}
                         value={index < 0 ? TEXT_SIZES.indexOf(16 as TextSize) : index}
-                        onChange={(event) => {
+                        onValueChange={(at) => {
                             setDone(false);
-                            const next = TEXT_SIZES[Number(event.target.value)];
+                            const next = TEXT_SIZES[at];
                             if (next !== undefined) setSize(next);
                         }}
-                        aria-valuetext={t("accessibility.pixels", { size })}
-                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                        format={(at) => t("accessibility.pixelsShort", { size: TEXT_SIZES[at] ?? size })}
+                        valueText={(at) => t("accessibility.pixels", { size: TEXT_SIZES[at] ?? size })}
+                        valueClassName="w-12 text-sm"
                     />
-                    <div className="flex justify-between text-[0.6875rem] tabular-nums text-muted-foreground">
+                    <div className="flex justify-between pe-14 text-[0.6875rem] tabular-nums text-muted-foreground">
                         {TEXT_SIZES.map((step) => (
                             <button
                                 key={step}
@@ -171,7 +168,7 @@ export function AccessibilityForm({
                     {done && !error ? <p className="text-sm text-success">{t("accessibility.saved")}</p> : null}
                     <Button
                         type="button"
-                        className="ml-auto"
+                        className="ms-auto"
                         disabled={busy || !changed}
                         onClick={async () => {
                             setBusy(true);

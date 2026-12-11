@@ -2,7 +2,7 @@
  * What a document can say that a comment cannot.
  *
  * A task comment or a note is Markdown underneath, and Markdown has no word for
- * a font, a colour, an alignment or a table cell - so those stay out of the
+ * a font, a color, an alignment or a table cell - so those stay out of the
  * shared set. A document in Office is a Yjs tree that is exported to Word, and
  * Word has a word for every one of them, so this is the shared set plus the
  * formatting a word processor is expected to carry.
@@ -128,8 +128,8 @@ export function documentExtensions(placeholder: string) {
         Color,
         FontFamily,
         FontSize,
-        // Any colour rather than the one yellow: a highlight somebody picked
-        // to match a colour key has to stay that colour.
+        // Any color rather than the one yellow: a highlight somebody picked
+        // to match a color key has to stay that color.
         Highlight.configure({ multicolor: true }),
         TextAlign.configure({ types: ["heading", "paragraph"] }),
         Indent,

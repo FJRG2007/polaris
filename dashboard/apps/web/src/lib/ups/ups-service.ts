@@ -18,6 +18,7 @@ import { execCommand } from "@polaris/ssh";
 import { borrowSsh } from "@/lib/connection-pool";
 import { usersWithPermission } from "@polaris/auth";
 import { prisma } from "@polaris/db";
+import { forgetSubject } from "@/lib/access/forget";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { nutCommand, nutRead, nutSetVar } from "./nut-client";
 import { getHostConnection } from "@/lib/host-service";
@@ -67,6 +68,8 @@ export interface UpsView {
     hasSecret: boolean;
     shutdown: upsReading.UpsShutdownInput;
     shutdownSentAt: string | null;
+    /** When it stopped answering: its last reading came just before. Null while it answers. */
+    commLostAt: string | null;
     settings: upsSettings.UpsSettingsInput;
     variableMap: upsSettings.VariableMap;
     reportLastAt: string | null;
@@ -95,6 +98,7 @@ export function toView(row: UpsRow): UpsView {
             protectedMachineIds: row.protectedMachineIds
         },
         shutdownSentAt: row.shutdownSentAt?.toISOString() ?? null,
+        commLostAt: row.commLostAt?.toISOString() ?? null,
         settings: {
             currency: row.currency,
             pricePerKwh: row.pricePerKwh,
@@ -284,6 +288,11 @@ export async function updateUpsPlace(id: string, placeId: string | null): Promis
         !(await prisma.place.findUnique({ where: { id: placeId }, select: { id: true } }))
     )
         return false;
+    // A room is one of its place's: moved to another place, it is in none there.
+    await prisma.ups.updateMany({
+        where: { id, ...(placeId ? { NOT: { placeId } } : {}) },
+        data: { roomId: null }
+    });
     const result = await prisma.ups.updateMany({ where: { id }, data: { placeId } });
     return result.count > 0;
 }
@@ -337,7 +346,10 @@ export async function removeUps(id: string): Promise<boolean> {
             await rememberDismissed(`${row.machineId}/${row.deviceId}`);
         return gone;
     });
-    if (removed.count > 0) await syncSnmp();
+    if (removed.count > 0) {
+        await forgetSubject("place.ups", id);
+        await syncSnmp();
+    }
     return removed.count > 0;
 }
 
@@ -842,6 +854,8 @@ let lastPrune = 0;
 /** Per UPS, the protected machines this outage's power-off has not reached
  *  yet. Retried every pass while the UPS stays on battery. */
 const powerOffPending = new Map<string, Set<string>>();
+/** Per UPS, when it went on battery if nobody has been told yet. */
+const heldOnBattery = new Map<string, number>();
 
 /** An alert in each reader's words, and in the default language when theirs cannot be worked out. */
 function inWords(say: (t: NamespaceTranslator<"notices">) => { title: string; body: string }) {
@@ -870,15 +884,29 @@ const KIND_WORDS = {
 } as const satisfies Record<upsEvents.UpsEventKind, string>;
 
 /** Log one event, tell whoever may act on the UPS if it notifies for this
- *  kind, and start the automations that follow it. */
+ *  kind (and `notify` lets it), and start the automations that follow it. */
 async function announce(
     row: UpsRow,
     kind: upsEvents.UpsEventKind,
     at: number,
     reading: upsReading.UpsReading | null,
-    detail: string | null = null
+    detail: string | null = null,
+    notify = true
 ): Promise<void> {
     await upsData.recordEvent(row.id, kind, new Date(at), detail);
+    const event = upsEvents.KIND_NOTICE[kind];
+    if (notify) await tell(row, kind, reading, detail);
+    const { raiseAutomationEventEverywhere } = await import("@/lib/deploy/automations");
+    await raiseAutomationEventEverywhere(event);
+}
+
+/** Tell whoever may act on the UPS about one event, if it notifies for this kind. */
+async function tell(
+    row: UpsRow,
+    kind: upsEvents.UpsEventKind,
+    reading: upsReading.UpsReading | null,
+    detail: string | null
+): Promise<void> {
     const event = upsEvents.KIND_NOTICE[kind];
     if (row.notifyKinds.includes(kind)) {
         const outcome = upsReading.testOutcome(reading?.testResult ?? null);
@@ -897,14 +925,14 @@ async function announce(
             ...((kind === "TEST" && outcome === "failed") || tone === "danger"
                 ? { level: "danger" as const }
                 : {}),
-            href: `/places/ups/${row.id}?tab=events`,
+            // Not answering: the overview says why and what to check; every
+            // other event is a line in the history.
+            href: event === "ups.commLost" ? `/places/ups/${row.id}` : `/places/ups/${row.id}?tab=events`,
             metadata: { upsId: row.id, kind }
         }).catch((error: unknown) =>
             console.error("polaris: could not report a UPS event:", error)
         );
     }
-    const { raiseAutomationEventEverywhere } = await import("@/lib/deploy/automations");
-    await raiseAutomationEventEverywhere(event);
 }
 
 /** How a protected machine is named to the people told about it. */
@@ -968,7 +996,12 @@ function flagsBefore(row: UpsRow): string | null {
     return upsEvents.normalizeFlags(flags.join(" "));
 }
 
-/** A UPS that does not answer: COMMBAD now, NOCOMM once it stays quiet. */
+/**
+ * A UPS that does not answer: COMMBAD now, NOCOMM once it stays quiet. COMMBAD
+ * is logged and starts its automations at once, but tells nobody until the UPS
+ * has stayed unreadable for a while: a daemon or driver restart is a minute of
+ * silence, not a UPS to check.
+ */
 async function watchUnreachable(row: UpsRow, now: number): Promise<void> {
     const nocommLogged =
         row.commLostAt !== null &&
@@ -976,10 +1009,51 @@ async function watchUnreachable(row: UpsRow, now: number): Promise<void> {
             where: { upsId: row.id, kind: "NOCOMM", ts: { gte: row.commLostAt } }
         })) > 0;
     const comm = upsEvents.commEvents(row.commLostAt, false, now, nocommLogged);
+    const notice = upsEvents.commNotice({
+        commLostAt: row.commLostAt,
+        noticeAt: row.commNoticeAt,
+        pass: "unread",
+        now
+    });
     if (comm.commLostAt?.getTime() !== row.commLostAt?.getTime()) {
-        await prisma.ups.update({ where: { id: row.id }, data: { commLostAt: comm.commLostAt } });
+        await prisma.ups.update({
+            where: { id: row.id },
+            data: { commLostAt: comm.commLostAt, commNoticeAt: notice.noticeAt }
+        });
     }
-    for (const kind of comm.events) await announce(row, kind, now, null);
+    for (const kind of comm.events) {
+        await announce(row, kind, now, null, null, kind !== "COMMBAD");
+    }
+    if (notice.tellLost && (await claimCommNotice(row))) await tell(row, "COMMBAD", null, null);
+}
+
+/**
+ * Take the held "cannot read the UPS" notice off the row, true only for the
+ * pass that took it: a pass racing it (another replica, a restart in the
+ * middle) finds it gone and tells nobody a second time.
+ */
+async function claimCommNotice(row: UpsRow): Promise<boolean> {
+    const { count } = await prisma.ups.updateMany({
+        where: { id: row.id, commNoticeAt: row.commNoticeAt },
+        data: { commNoticeAt: null }
+    });
+    return count === 1;
+}
+
+/** A pass that could not ask the machine daemon: nothing about the UPS, but a
+ *  notice held for it waits until the daemon has been back a while. */
+async function postponeCommNotice(row: UpsRow, now: number): Promise<void> {
+    const notice = upsEvents.commNotice({
+        commLostAt: row.commLostAt,
+        noticeAt: row.commNoticeAt,
+        pass: "daemonDown",
+        now
+    });
+    if (notice.noticeAt?.getTime() === row.commNoticeAt?.getTime()) return;
+    await prisma.ups.updateMany({
+        where: { id: row.id, commNoticeAt: row.commNoticeAt },
+        data: { commNoticeAt: notice.noticeAt }
+    });
 }
 
 /** Add this reading's energy to its hour. */
@@ -1023,7 +1097,7 @@ async function sendReport(row: UpsRow, now: number): Promise<void> {
                 title: words("ups.report.ready.title", { name: row.name }),
                 body: words("ups.report.ready.body", { file: `${upsData.DRIVE_FOLDER}/${name}` }),
                 audience: "admins",
-                href: "/drive",
+                href: await upsData.driveFolderHref(userId),
                 metadata: { upsId: row.id }
             }).catch(() => undefined);
         }
@@ -1061,6 +1135,8 @@ async function watchOne(row: UpsRow, now: number, listUsb: UsbListing): Promise<
     if (!result.ok) {
         if (result.reason !== "fullEditionNeeded" && result.reason !== "updateNeeded") {
             await watchUnreachable(row, now);
+        } else {
+            await postponeCommNotice(row, now);
         }
         return;
     }
@@ -1103,6 +1179,13 @@ async function watchOne(row: UpsRow, now: number, listUsb: UsbListing): Promise<
     );
     const kinds = upsEvents.flagEvents(flagsBefore(row), flags);
     const comm = upsEvents.commEvents(row.commLostAt, true, now, false);
+    // "Answering again" is told only when "cannot read it" was.
+    const commNotice = upsEvents.commNotice({
+        commLostAt: row.commLostAt,
+        noticeAt: row.commNoticeAt,
+        pass: "read",
+        now
+    });
     const due = upsReading.shutdownDue(reading, {
         enabled: row.shutdownEnabled,
         belowCharge: row.shutdownBelowCharge,
@@ -1118,6 +1201,7 @@ async function watchOne(row: UpsRow, now: number, listUsb: UsbListing): Promise<
         encoded.lastTestResult !== row.lastTestResult ||
         flags !== row.lastFlags ||
         row.commLostAt !== null ||
+        row.commNoticeAt !== null ||
         rearm ||
         send
     ) {
@@ -1127,14 +1211,34 @@ async function watchOne(row: UpsRow, now: number, listUsb: UsbListing): Promise<
                 ...encoded,
                 lastFlags: flags,
                 commLostAt: null,
+                commNoticeAt: null,
                 ...(rearm ? { shutdownSentAt: null } : {}),
                 ...(send ? { shutdownSentAt: new Date(now) } : {})
             }
         });
     }
     if (reading.status.online) powerOffPending.delete(row.id);
-    for (const kind of comm.events) await announce(row, kind, now, reading);
-    for (const kind of kinds) await announce(row, kind, now, reading);
+    for (const kind of comm.events) {
+        await announce(row, kind, now, reading, null, kind !== "COMMOK" || commNotice.tellBack);
+    }
+    // A blip on battery is logged and starts its automations at once, but
+    // tells nobody unless it lasts or something urgent comes with it.
+    const battery = upsEvents.onBatteryNotice({
+        heldAt: heldOnBattery.get(row.id) ?? null,
+        kinds,
+        onBattery: reading.status.onBattery,
+        urgent: send || kinds.includes("LOWBATT") || kinds.includes("FSD"),
+        now
+    });
+    if (battery.heldAt === null) heldOnBattery.delete(row.id);
+    else heldOnBattery.set(row.id, battery.heldAt);
+    // Held from an earlier pass and told now, ahead of what this pass adds.
+    if (battery.notify && !kinds.includes("ONBATT")) await tell(row, "ONBATT", reading, null);
+    for (const kind of kinds) {
+        const quiet =
+            (kind === "ONBATT" && !battery.notify) || (kind === "ONLINE" && battery.quietOnline);
+        await announce(row, kind, now, reading, null, !quiet);
+    }
     if (testEvent) await announce(row, "TEST", now, reading, reading.testResult);
     await sendReport(row, now);
     if (send) {

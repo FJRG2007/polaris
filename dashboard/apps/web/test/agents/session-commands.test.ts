@@ -5,7 +5,7 @@
  * somebody's repository - so the builders are asserted instead. What is checked
  * is the part a reading would not catch: that nothing from a prompt reaches a
  * shell unquoted, that the boot script interpolates nothing at all, and that an
- * event Polaris does not recognise moves nothing.
+ * event Polaris does not recognize moves nothing.
  */
 
 import { spawnSync } from "node:child_process";
@@ -179,13 +179,30 @@ describe("the terminal the agent is started on", () => {
             // standard input is the pipe, already at end of file, and every
             // process it starts inherits it - the agent included.
             expect(line).not.toMatch(/base64 -d \s*\|\s*sh/);
-            expect(line).toContain("base64 -d)");
+            expect(line).toContain(`sh '$POLARIS_SETUP_FILE'`);
         }
     });
 
-    it("decodes the setup through a substitution, so only the decoding reads a pipe", () => {
-        const line = setupOf(commands.SESSION_BOOT);
-        expect(line).toMatch(/sh -c 'eval "\$\(echo [A-Za-z0-9+/=]+ \| base64 -d\)"'/);
+    it("writes the setup to a file first, and hands tmux only its name", () => {
+        for (const boot of [commands.SESSION_BOOT, commands.SESSION_BOOT_FOR_HOST]) {
+            const lines = boot.split("\n");
+            const written = lines.findIndex((line) => line.includes('base64 -d > "$POLARIS_SETUP_FILE"'));
+            const started = lines.findIndex((line) => line.includes("tmux new-session"));
+            expect(written).toBeGreaterThan(-1);
+            expect(written).toBeLessThan(started);
+            // What the file holds is the setup, whole.
+            const encoded = /^echo ([A-Za-z0-9+/=]+) \| base64 -d/.exec(lines[written]!)?.[1] ?? "";
+            expect(Buffer.from(encoded, "base64").toString("utf8")).toBe(commands.SESSION_SETUP);
+        }
+    });
+
+    it("keeps the line tmux is handed far under the size tmux refuses", () => {
+        // tmux caps one client message near 16 KB and answers "command too
+        // long" past it; a setup inlined there grew to 18 KB and no session
+        // started. Only a file name crosses now, however long the setup gets.
+        for (const boot of [commands.SESSION_BOOT, commands.SESSION_BOOT_FOR_HOST]) {
+            expect(setupOf(boot).length).toBeLessThan(512);
+        }
     });
 
     it("never asks a person on a machine they cannot see for a password", () => {
@@ -250,11 +267,12 @@ describe("the tool's own first-run wizard", () => {
         // Every key was read off an installed Claude Code. The flag is the one
         // its own startup tests before showing the wizard; the trust key is the
         // one its own message names as the alternative to the dialog; and the
-        // colour scheme lives in the settings file rather than beside them,
+        // color scheme lives in the settings file rather than beside them,
         // which is exactly the sort of thing that cannot be guessed.
         const run = answer(claude.firstRun, { workdir: "/session/repo" });
         expect(run.read(".claude/.claude.json")).toEqual({
             hasCompletedOnboarding: true,
+            bypassPermissionsModeAccepted: true,
             projects: { "/session/repo": { hasTrustDialogAccepted: true } }
         });
         expect(run.read(".claude/settings.json")).toEqual({ theme: "dark" });
@@ -301,6 +319,9 @@ describe("the tool's own first-run wizard", () => {
         });
         for (const file of [".claude/.claude.json", ".claude.json"]) {
             expect(run.read(file)?.hasCompletedOnboarding, file).toBe(true);
+            // The bypass warning, whose highlighted "No, exit" took the first
+            // prompt's Enter and closed the agent on the person's first message.
+            expect(run.read(file)?.bypassPermissionsModeAccepted, file).toBe(true);
             const project = run.read(file)?.projects["/session/repo"];
             expect(project.hasTrustDialogAccepted, file).toBe(true);
             // And only those keys: whatever the tool recorded beside them stays.
@@ -332,13 +353,14 @@ describe("the tool's own first-run wizard", () => {
         });
         expect(run.read(".claude/.claude.json")).toEqual({
             hasCompletedOnboarding: true,
+            bypassPermissionsModeAccepted: true,
             projects: { "/session/repo": { hasTrustDialogAccepted: true } }
         });
     });
 
     it("never overrules a choice that is the person's to make", () => {
         // The other half of the same rule. Trust is Polaris's answer about a
-        // folder Polaris made; a colour scheme is not Polaris's business at all.
+        // folder Polaris made; a color scheme is not Polaris's business at all.
         const run = answer(claude.firstRun, {
             workdir: "/session/repo",
             before: { ".claude/settings.json": { theme: "light" } }
@@ -349,6 +371,7 @@ describe("the tool's own first-run wizard", () => {
     it("says nothing at all when there is nothing left to answer", () => {
         const answered = {
             hasCompletedOnboarding: true,
+            bypassPermissionsModeAccepted: true,
             projects: { "/session/repo": { hasTrustDialogAccepted: true } }
         };
         const run = answer(claude.firstRun, {
@@ -377,7 +400,10 @@ describe("the tool's own first-run wizard", () => {
         // skipped rather than written under a key still spelling the
         // placeholder - and no empty `projects` is left in the tool's own file.
         const run = answer(claude.firstRun);
-        expect(run.read(".claude/.claude.json")).toEqual({ hasCompletedOnboarding: true });
+        expect(run.read(".claude/.claude.json")).toEqual({
+            hasCompletedOnboarding: true,
+            bypassPermissionsModeAccepted: true
+        });
     });
 
     it("adds a second worktree without taking the first one's answer away", () => {
@@ -417,8 +443,20 @@ describe("the tool's own first-run wizard", () => {
         // The same rule as `credentials`: an empty list is an answer. A guessed
         // key is written, silently ignored, and leaves the session in front of
         // the wizard with nothing anywhere saying why.
+        // Claude Code, Codex, Gemini CLI and Copilot CLI have sourced answers
+        // (the wizard, and the hooks that report their turns to Polaris).
+        // So do the tools whose hooks are written from AGENT_HOOK_FILES or
+        // AGENT_HOOK_WRITERS.
+        const sourced = new Set([
+            "claude",
+            "codex",
+            "gemini",
+            "copilot",
+            ...Object.keys(core.AGENT_HOOK_FILES),
+            ...Object.keys(core.AGENT_HOOK_WRITERS)
+        ]);
         for (const cli of core.AGENT_CLIS) {
-            if (cli.id === "claude") continue;
+            if (sourced.has(cli.id)) continue;
             expect(cli.firstRun, cli.id).toEqual([]);
         }
         expect(core.customAgentCli("whatever").firstRun).toEqual([]);
@@ -432,7 +470,7 @@ describe("the tool's own first-run wizard", () => {
         // Through the one quoting function, so an apostrophe in a value is a
         // character rather than the end of the string and the start of a
         // command. Nothing here comes from a person today, and that is exactly
-        // why it is asserted: the next answer added to the catalogue will.
+        // why it is asserted: the next answer added to the catalog will.
         const answers = [{ file: ".x.json", json: { note: "it's a value" } }];
         expect(commands.firstRunScript(answers)).toContain(shellQuote(JSON.stringify(answers)));
     });
@@ -467,7 +505,7 @@ describe("knowing there is an agent to type into", () => {
         expect(ready).toContain("#{pane_tty}");
     });
 
-    it("still answers for an agent whose terminal cannot be recognised", () => {
+    it("still answers for an agent whose terminal cannot be recognized", () => {
         // An operator's own command may be a script that reads a line at a time
         // and is perfectly ready. The flag going stale is the second answer, so
         // that session gets its prompt a minute in rather than never.
@@ -553,7 +591,9 @@ describe("the home a session keeps", () => {
         expect(commands.SESSION_SETUP).toContain(
             '! command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1'
         );
-        expect(commands.SESSION_SETUP).toContain("! command -v enigma >/dev/null 2>&1");
+        // Enigma decides for itself, by version, so a bumped pin installs again.
+        expect(commands.SESSION_SETUP).toContain('if [ -n "$POLARIS_ENIGMA_SETUP" ]; then');
+        expect(commands.SESSION_SETUP).not.toContain("! command -v enigma >/dev/null 2>&1");
     });
 
     it("points npm and the tools at that home rather than at root's", () => {
@@ -653,7 +693,9 @@ describe("how far a session is through coming up", () => {
     it("matches lines this file actually prints", () => {
         // The failure it guards is silent: reword an echo and the bar stops
         // moving, with nothing anywhere saying why.
-        const boot = WHOLE_BOOT;
+        // The Enigma line comes from the setup script core renders, printed only
+        // when it actually installs.
+        const boot = `${WHOLE_BOOT}\n${core.enigmaSetupScript(core.DEFAULT_ENIGMA)}`;
         for (const mark of [
             "polaris: preparing this account",
             "polaris: fetching ",
@@ -682,13 +724,22 @@ describe("steering a session", () => {
     it("pastes rather than types, so a newline in a prompt is text", () => {
         const command = commands.pastePromptCommand("line one\nline two");
         expect(command).toContain("paste-buffer -p");
-        expect(command).toContain("line one\nline two");
+        expect(pastedText(command)).toBe("line one\nline two");
     });
 
-    it("quotes the prompt and makes its escapes inert, which are two different attacks", () => {
+    it("carries the prompt as base64 and makes its escapes inert, which are two different attacks", () => {
         const command = commands.pastePromptCommand(`'; rm -rf / #${ESC}[201~`);
         expect(command).not.toContain(ESC);
-        expect(command).toContain("'\\''");
+        expect(command).not.toContain("rm -rf");
+        expect(pastedText(command)).toBe("'; rm -rf / #<ESC>[201~");
+    });
+
+    it("loads a long prompt from standard input, never as a tmux argument (BUG-0136)", () => {
+        const long = "│ Petición │ \"quoted\" │\n".repeat(8_000);
+        const command = commands.pastePromptCommand(long);
+        expect(command).toContain("tmux load-buffer -b polaris-prompt -");
+        expect(command).not.toContain("set-buffer");
+        expect(pastedText(command)).toBe(long);
     });
 
     it("submits separately, because the paste has to land first", () => {
@@ -744,6 +795,14 @@ describe("claudeHookSettings", () => {
             hooks: Record<string, { matcher?: string }[]>;
         };
         expect(settings.hooks.PreToolUse?.[0]?.matcher).toBe("*");
+    });
+
+    it("writes the person's size guideline under Claude Code's own key, and nothing for the default", () => {
+        expect(claudeHookSettings("/w/hook.sh", { workflowSize: "large" })).toMatchObject({
+            workflowSizeGuideline: "large"
+        });
+        expect(claudeHookSettings("/w/hook.sh")).not.toHaveProperty("workflowSizeGuideline");
+        expect(claudeHookSettings("/w/hook.sh", { workflowSize: "huge" })).not.toHaveProperty("workflowSizeGuideline");
     });
 });
 
@@ -895,7 +954,11 @@ describe("a session whose machine restarted under it", () => {
         expect(spawnSync("git", ["init", "-q", workdir]).status).toBe(0);
         writeFileSync(join(workdir, "work.txt"), "not committed yet");
         if (options.id) writeFileSync(join(stateDir, "agent-session-id"), options.id);
-        const result = spawnSync("sh", ["-c", commands.SESSION_SETUP], {
+        // From a file, not `sh -c`: Git for Windows' sh drops an argument over
+        // about 8 KB, and the script is past that. A container has no such limit.
+        const script = join(stateDir, "setup.sh");
+        writeFileSync(script, commands.SESSION_SETUP);
+        const result = spawnSync("sh", [script.replace(/\\/g, "/")], {
             encoding: "utf8",
             input: "",
             env: {
@@ -1018,3 +1081,133 @@ describe("the conversation id a hook leaves behind", () => {
         expect(hook("{}")).toBeNull();
     });
 });
+
+/**
+ * Two sessions on one enrolled server. Each gets its own tmux server and
+ * temporary directory, so the second boot no longer finds `polaris-agent` taken
+ * and neither reads the other's ready flag.
+ */
+describe("hostSessionScope", () => {
+    const run = (home: string, script: string) =>
+        spawnSync("sh", ["-c", script], { env: { ...process.env, HOME: home }, encoding: "utf8" })
+            .stdout.trim();
+
+    it("gives each session its own tmux socket and temporary directory", () => {
+        const home = mkdtempSync(join(tmpdir(), "polaris-scope-"));
+        const show = 'printf "%s|%s" "$TMUX_TMPDIR" "$TMPDIR"';
+        const a = run(home, `${commands.hostSessionScope("aaaa-1", true)}\n${show}`);
+        const b = run(home, `${commands.hostSessionScope("bbbb-2", true)}\n${show}`);
+        expect(a).toMatch(/\/\.polaris\/sessions\/aaaa-1\/tmp\|.+\/\.polaris\/sessions\/aaaa-1\/tmp$/);
+        expect(b).toContain("/.polaris/sessions/bbbb-2/tmp");
+        expect(a).not.toBe(b);
+        // A later command for the same session finds the same one.
+        expect(run(home, `${commands.hostSessionScope("aaaa-1")}\n${show}`)).toBe(a);
+    });
+
+    it("leaves a session that booted before this on the default socket", () => {
+        const home = mkdtempSync(join(tmpdir(), "polaris-scope-"));
+        const out = run(
+            home,
+            `unset TMUX_TMPDIR; ${commands.hostSessionScope("old-1")}\nprintf "%s" "\${TMUX_TMPDIR:-default}"`
+        );
+        expect(out).toBe("default");
+    });
+
+    it("refuses anything that is not a session id", () => {
+        expect(() => commands.hostSessionScope('x"; rm -rf ~')).toThrow();
+    });
+
+    it("keeps the ready flag in that directory", () => {
+        expect(commands.AGENT_READY_FLAG).toBe("$(printenv TMPDIR || echo /tmp)/polaris-agent-started");
+    });
+});
+
+describe("a spare's installs ahead of its session", () => {
+    /** Both fragments, with their fixed `/tmp` files moved into `dir`. */
+    function scripted(lines: readonly string[], dir: string): string {
+        return lines
+            .join("\n")
+            .replaceAll(commands.PREINSTALL_PENDING, `${dir}/pending`)
+            .replaceAll(commands.PREINSTALL_LOG, `${dir}/preinstall.log`);
+    }
+
+    function prepared() {
+        const dir = mkdtempSync(join(tmpdir(), "polaris-preinstall-")).replace(/\\/g, "/");
+        // A `gh` already on the PATH, so nothing here downloads a release.
+        mkdirSync(`${dir}/bin`);
+        writeFileSync(`${dir}/bin/gh`, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+        const setup = `echo "polaris: installing Enigma 9.9.9"\nsleep 1\n: > "${dir}/enigma-installed"\n`;
+        const env = {
+            ...process.env,
+            PATH: `${dir}/bin:${process.env.PATH ?? ""}`,
+            TMPDIR: dir,
+            // An account this machine does not have, so nothing runs as root.
+            POLARIS_RUNAS: "polaris-test-nobody",
+            POLARIS_HOME: `${dir}/home`,
+            POLARIS_ENIGMA_SETUP: Buffer.from(setup, "utf8").toString("base64")
+        };
+        return { dir, env };
+    }
+
+    it("runs before the spare waits for its claim, and the session waits for it before its own Enigma step", () => {
+        const spare = commands.SPARE_BOOT;
+        const install = commands.SPARE_PREINSTALL.join("\n");
+        expect(spare).toContain(install);
+        expect(spare.indexOf(install)).toBeLessThan(spare.indexOf(commands.CLAIM_FILE));
+        const setup = commands.SESSION_SETUP;
+        const wait = commands.AWAIT_PREINSTALL.join("\n");
+        expect(setup.indexOf(wait)).toBeGreaterThan(-1);
+        expect(setup.indexOf(wait)).toBeLessThan(setup.indexOf('if [ -n "$POLARIS_ENIGMA_SETUP" ]; then'));
+        // Fetching the repository does not wait for it.
+        expect(setup.indexOf("polaris: fetching ")).toBeLessThan(setup.indexOf(wait));
+        expect(install).not.toMatch(/\$\{/);
+        expect(commands.SESSION_BOOT).not.toContain(commands.PREINSTALL_PENDING);
+    });
+
+    it("holds the session's own install until the spare's has finished, showing what it printed", () => {
+        const { dir, env } = prepared();
+        const script = `set -eu\n${scripted(commands.SPARE_PREINSTALL, dir)}\nset +u\n${scripted(commands.AWAIT_PREINSTALL, dir)}\n[ -f "${dir}/enigma-installed" ] && echo "polaris: installed before the session went on"\n`;
+        const done = spawnSync("sh", ["-c", script], { env, encoding: "utf8", timeout: 20_000 });
+        expect(done.status).toBe(0);
+        expect(done.stdout).toContain("polaris: installing Enigma 9.9.9");
+        expect(done.stdout).toContain("polaris: installed before the session went on");
+        expect(() => readFileSync(`${dir}/pending`)).toThrow();
+        expect(bootProgress(done.stdout)!.find((step) => step.key === "enigma")?.label).toBe(
+            "Installing Enigma 9.9.9"
+        );
+    });
+
+    it("installs nothing and leaves no lock on a spare that was not handed an account", () => {
+        const { dir, env } = prepared();
+        const script = `set -eu\n${scripted(commands.SPARE_PREINSTALL, dir)}\nwait\n${scripted(commands.AWAIT_PREINSTALL, dir)}\necho went on\n`;
+        const done = spawnSync("sh", ["-c", script], {
+            env: { ...env, POLARIS_RUNAS: "" },
+            encoding: "utf8",
+            timeout: 20_000
+        });
+        expect(done.status).toBe(0);
+        expect(done.stdout).toContain("went on");
+        expect(() => readFileSync(`${dir}/pending`)).toThrow();
+        expect(() => readFileSync(`${dir}/enigma-installed`)).toThrow();
+    });
+
+    it("clears a lock a restarted container left behind before it starts again", () => {
+        const { dir, env } = prepared();
+        writeFileSync(`${dir}/pending`, "");
+        const script = `set -eu\n${scripted(commands.SPARE_PREINSTALL, dir)}\n`;
+        const done = spawnSync("sh", ["-c", script], {
+            env: { ...env, POLARIS_RUNAS: "" },
+            encoding: "utf8",
+            timeout: 20_000
+        });
+        expect(done.status).toBe(0);
+        expect(() => readFileSync(`${dir}/pending`)).toThrow();
+    });
+});
+
+/** The text a paste command loads into tmux. */
+function pastedText(command: string): string {
+    const match = /printf %s ([A-Za-z0-9+/=]+) \| base64 -d \| tmux load-buffer/.exec(command);
+    expect(match).not.toBeNull();
+    return Buffer.from(match![1]!, "base64").toString("utf8");
+}

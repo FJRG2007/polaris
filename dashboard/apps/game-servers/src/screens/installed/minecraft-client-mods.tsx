@@ -75,6 +75,7 @@ export function MinecraftClientMods({
     packCommands: Readonly<Record<"windows" | "mac" | "linux", string>> | null;
 }) {
     const t = useGameText("minecraft");
+    const numberLocale = hostUi.displayFormat.useDisplayFormat().numberLocale;
     const [list, setList] = useState<string[]>([...entries]);
     const [rows, setRows] = useState<modrinth.InstalledProject[] | null>(null);
     const [query, setQuery] = useState("");
@@ -433,16 +434,16 @@ export function MinecraftClientMods({
                 )}
 
                 <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                        className="pl-9"
+                        className="ps-9"
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
                         placeholder={t("clientMods.searchModsThePlayersInstall")}
                         aria-label={t("clientMods.searchModrinthForAClient")}
                     />
                     {searching && (
-                        <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+                        <Loader2 className="absolute end-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
                     )}
                 </div>
 
@@ -470,7 +471,7 @@ export function MinecraftClientMods({
                                         </p>
                                         <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                                             <Download className="size-3" />
-                                            {project.downloads.toLocaleString()}
+                                            {project.downloads.toLocaleString(numberLocale)}
                                         </p>
                                     </div>
                                     <Button
@@ -505,9 +506,11 @@ export function MinecraftClientMods({
                                 <span className="w-16 shrink-0 text-xs text-muted-foreground">
                                     {system.label}
                                 </span>
-                                <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md border border-border bg-surface px-2 py-1 text-xs">
-                                    {packCommands[system.key]}
-                                </code>
+                                <hostUi.jsonView.CodeLine
+                                    value={packCommands[system.key]}
+                                    language={system.key === "windows" ? "powershell" : "bash"}
+                                    className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-md border border-border bg-surface px-2 py-1 text-xs"
+                                />
                                 <CopyButton
                                     value={packCommands[system.key]}
                                     label={t("clientMods.commandFor", { system: system.label })}

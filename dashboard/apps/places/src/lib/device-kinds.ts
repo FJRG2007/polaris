@@ -260,7 +260,7 @@ export type DeviceTone = "success" | "active" | "warning" | "danger" | "muted";
  * How a state should read at a glance.
  *
  * Unlocked is deliberately a warning and not a failure: a door left open is worth
- * noticing on the way past, and colouring it like a fault would make the colour
+ * noticing on the way past, and coloring it like a fault would make the color
  * meaningless by lunchtime.
  *
  * A socket that is on is neither. It is not safe and it is not wrong - it is
@@ -410,7 +410,7 @@ const KIND_ACTIONS: Readonly<Record<DeviceKind, readonly DeviceAction[]>> = {
     dehumidifier: ["turn-on", "turn-off", "set-mode", "set-fan", "set-humidity"],
     switch: ["turn-on", "turn-off"],
     outlet: ["turn-on", "turn-off"],
-    // A light dims, warms and colours only where the bulb can: what one lacks,
+    // A light dims, warms and colors only where the bulb can: what one lacks,
     // `lightCommandIssue` refuses.
     light: ["turn-on", "turn-off", "set-brightness", "set-color-temp", "set-color"],
     // A sensor is not done, it is read. Nothing to press, and a row that offered
@@ -452,7 +452,7 @@ export function acceptsAction(kind: string, action: DeviceAction): boolean {
 
 /** Whether a kind is worked by one switch rather than a row of buttons: it has
  *  on and off and nothing else drawn as a button, so the control is where it is
- *  now. A light's brightness and colour are sliders under its switch. */
+ *  now. A light's brightness and color are sliders under its switch. */
 export function isSwitchable(kind: string): boolean {
     const actions = actionsFor(kind).filter((action) => !LIGHT_ACTIONS.includes(action));
     return actions.length === 2 && actions.includes("turn-on") && actions.includes("turn-off");
@@ -911,7 +911,7 @@ export interface DeviceView {
     /** How a purifier or humidifier is set and what it last read. Null, or
      *  absent, for every other kind. */
     readonly air?: AirSettings | null;
-    /** How bright, warm and coloured a light is, where it can be any of them. */
+    /** How bright, warm and colored a light is, where it can be any of them. */
     readonly light?: LightSettings | null;
     /** What a kitchen appliance is doing. Null, or absent, for every other kind. */
     readonly appliance?: ApplianceView | null;
@@ -926,6 +926,13 @@ export interface DeviceView {
     /** The account it is read through, for reading that account again. Null on a
      *  device connected to nothing; absent where a view was built without it. */
     readonly accountId?: string | null;
+    /** `away` when its account stopped listing it (sold, given away, left
+     *  behind), `back` when one of this house's connections lists it again and it
+     *  waits to be restored. Either way it is off limits. Absent or null: here. */
+    readonly gone?: "away" | "back" | null;
+    /** The measures whose history is not kept (see `reading-kinds`). Absent or
+     *  empty: every measure it reports is recorded. */
+    readonly readingsOff?: readonly string[];
 }
 
 /** How something came to happen. `polaris` is the one that carries weight: it is

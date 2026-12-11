@@ -39,9 +39,9 @@ describe("sharePress", () => {
         expect(sharePress({ sharing: false, canShare: true })).toBe("start");
     });
 
-    it("opens the menu while sharing", () => {
-        expect(sharePress({ sharing: true, canShare: true })).toBe("menu");
-        expect(sharePress({ sharing: true, canShare: false })).toBe("menu");
+    it("stops the share while sharing", () => {
+        expect(sharePress({ sharing: true, canShare: true })).toBe("stop");
+        expect(sharePress({ sharing: true, canShare: false })).toBe("stop");
     });
 
     it("does nothing where the browser cannot share", () => {
@@ -84,7 +84,7 @@ describe("swapScreen", () => {
         };
     }
 
-    it("keeps the current share untouched when the picker is cancelled", async () => {
+    it("keeps the current share untouched when the picker is canceled", async () => {
         const deps = setup({ audio: fakeTrack("audio", "old-audio") });
         const result = await swapScreen({
             ...deps,

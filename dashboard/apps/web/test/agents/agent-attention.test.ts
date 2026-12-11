@@ -100,7 +100,12 @@ vi.mock("@polaris/db", () => {
                 }) => {
                     let count = 0;
                     for (const row of db.notifications) {
-                        if (row.type !== where.type || row.href !== where.href) continue;
+                        // A plain href, or Prisma's `{ in: [...] }` for a notice that
+                        // may point at either of a session's pages.
+                        const href = where.href as string | { in: string[] };
+                        const matches =
+                            typeof href === "string" ? row.href === href : href.in.includes(row.href);
+                        if (row.type !== where.type || !matches) continue;
                         if (where.userId && row.userId !== where.userId) continue;
                         Object.assign(row, data);
                         count += 1;
@@ -147,6 +152,8 @@ vi.mock("@/lib/deploy/ports-hostd", () => ({
         container = daemon.container;
     }
 }));
+// The session's git identity reads GitHub links; nothing here is about it.
+vi.mock("@/lib/agents/session-git-identity-source", () => ({ gitIdentityFor: async () => null }));
 vi.mock("@/lib/github-service", () => ({
     githubAppInstallationToken: async () => "installation-token",
     cloneAuthHeader: (token: string | null) => (token ? `Authorization: Basic ${token}` : null),
@@ -168,6 +175,9 @@ vi.mock("@/lib/agents/agent-defaults-service", () => ({
     scopeOf: vi.fn()
 }));
 vi.mock("@/lib/agents/agent-gate", () => ({ parseGateSteps: () => [] }));
+// The model title a finished turn asks for (BUG-0138); asserted as asked, not run.
+const naming = vi.hoisted(() => ({ titleSessionAfterTurn: vi.fn(async (_id: string) => null) }));
+vi.mock("@/lib/agents/session-title", () => naming);
 
 const service = await import("@/lib/agents/session-service");
 const runtime = await import("@/lib/agents/session-runtime");
@@ -228,7 +238,7 @@ describe("an agent that needs you", () => {
         expect(waiting).toHaveLength(1);
         expect(waiting[0]![0]).toMatchObject({
             userId: "u1",
-            href: "/apps/agents/sessions/s1",
+            href: "/polar?session=s1",
             actionRequired: true
         });
     });
@@ -291,12 +301,12 @@ describe("a background run that finished", () => {
             userId: "owner",
             event: "agent.run.succeeded",
             level: "success",
-            href: "/apps/agents/runs?run=r1"
+            href: "/automations/code-review/runs?run=r1"
         });
         expect(notify.mock.calls[1]![0]).toMatchObject({ event: "agent.run", level: "danger" });
     });
 
-    it("says nothing about a run somebody cancelled", async () => {
+    it("says nothing about a run somebody canceled", async () => {
         run("r1");
         await runs.finishAgentRun("r1", { state: "cancelled" });
         expect(notify).not.toHaveBeenCalled();
@@ -353,7 +363,7 @@ describe("stopping a session never loses its work", () => {
         expect(kept).toHaveLength(1);
         expect(kept[0]![0]).toMatchObject({
             actionRequired: true,
-            href: "/apps/agents/sessions/s1"
+            href: "/polar?session=s1"
         });
     });
 
@@ -483,5 +493,17 @@ describe("the sweep of silent sessions", () => {
         expect(await runtime.sweepSilentSessions(HOUR)).toBe(0);
         expect(daemon.container).toHaveBeenCalledWith("polaris-session-s1", "start");
         expect(db.sessions.get("s1")).toMatchObject({ state: "working" });
+    });
+});
+
+describe("the session title", () => {
+    it("is asked of the model once a turn ends, and not before", async () => {
+        session();
+        naming.titleSessionAfterTurn.mockClear();
+        await service.recordSessionEvents("s1", [{ kind: "tool.start", detail: "", subject: "" }]);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(naming.titleSessionAfterTurn).not.toHaveBeenCalled();
+        await service.recordSessionEvents("s1", [{ kind: "turn.end", detail: "", subject: "" }]);
+        await vi.waitFor(() => expect(naming.titleSessionAfterTurn).toHaveBeenCalledWith("s1"));
     });
 });

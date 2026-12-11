@@ -21,7 +21,7 @@ import { STICKY_COOKIE } from "@polaris/deploy";
 import { writeDynamicFile } from "@/lib/traefik-dynamic";
 import { encodeGuardRule, signEdgeOrigin } from "@polaris/core/waf";
 import { NO_ROUTES_FILE } from "@polaris/core";
-import type { AppEdgeConfig, WafCustomRule, WafPrincipalGrant } from "@polaris/core";
+import type { AppEdgeConfig, WafCustomRule, WafFrameRule, WafPrincipalGrant } from "@polaris/core";
 import {
     declaresFraming,
     fallbackFrameHeaders,
@@ -59,7 +59,7 @@ export interface AppRoute {
     /** Host the edge dials for this app's published port. */
     readonly dialHost: string;
     readonly dialPort: number;
-    /** Every copy's name, when the service runs more than one: each is dialled on
+    /** Every copy's name, when the service runs more than one: each is dialed on
      *  `dialPort` and the edge balances between them. Absent for a single copy. */
     readonly dialHosts?: readonly string[];
     /** Stopped for being idle: a request is answered with the page saying it is
@@ -114,6 +114,10 @@ export interface AppRoute {
      * to set without seeing the app's response (`fallbackFrameHeaders`).
      */
     readonly frameAncestors?: readonly string[];
+    /** Framing decided per request on top of `frameAncestors` (see `decideFraming`).
+     *  Only the guard's proxy can apply it, so it is carried only where the route goes
+     *  through it; the fallback header cannot vary per request. */
+    readonly frameRules?: readonly WafFrameRule[];
     /** The public keys a login token for this route must be signed with (see
      *  `GuardRule.keys`). Only written into a rule that requires a login. */
     readonly loginKeys?: readonly string[];
@@ -159,7 +163,7 @@ const PROXY_PROBE_TTL_MS = 30_000;
 const PROXY_PROBE_TIMEOUT_MS = 2000;
 
 let proxyProbe: { at: number; reachable: boolean } | null = null;
-let vacantProbe: { at: number; reachable: boolean } | null = null;
+let vacantProbe: { at: number; upstream: string } | null = null;
 
 /**
  * Whether the guard's proxy listener is actually answering.
@@ -199,25 +203,50 @@ export async function guardProxyReachable(now: number = Date.now()): Promise<boo
  * response header is what a guard that really does serve the page replies with.
  */
 export async function guardVacantReachable(now: number = Date.now()): Promise<boolean> {
-    if (vacantProbe && now - vacantProbe.at < PROXY_PROBE_TTL_MS) return vacantProbe.reachable;
-    let reachable = false;
+    return (await guardVacantUpstream(now)) !== null;
+}
+
+/** Whether `base` answers the page with the header only a guard that serves it sends. */
+async function servesVacant(base: string): Promise<boolean> {
     try {
-        const response = await fetch(`${guardProxyUrl()}${VACANT_PATH}`, {
+        const response = await fetch(`${base}${VACANT_PATH}`, {
             signal: AbortSignal.timeout(PROXY_PROBE_TIMEOUT_MS)
         });
-        reachable = response.headers.get(VACANT_HEADER) === VACANT_HEADER_VALUE;
+        return response.headers.get(VACANT_HEADER) === VACANT_HEADER_VALUE;
     } catch {
-        reachable = false;
+        return false;
     }
+}
+
+/**
+ * Where the edge should fetch the page from, or null when no listener of the guard
+ * serves it.
+ *
+ * The forwardAuth listener first. An app's error page is a sub-request Traefik makes
+ * with the headers of the original request - including the signed origin a proxied
+ * route's later middlewares stamped onto it - and the proxy listener reads a request
+ * carrying one as app traffic: it dialed the stopped app again and answered with its
+ * own `Bad gateway`. The forwardAuth listener never carries a visitor's path, so it
+ * serves the page whatever headers came with it. A guard older than that serves the
+ * page on the proxy only, which still covers every name nothing claims and every route
+ * that is not proxied.
+ */
+export async function guardVacantUpstream(now: number = Date.now()): Promise<string | null> {
+    if (vacantProbe && now - vacantProbe.at < PROXY_PROBE_TTL_MS) return vacantProbe.upstream;
+    const upstream = (await servesVacant(guardUrl()))
+        ? guardUrl()
+        : (await servesVacant(guardProxyUrl()))
+          ? guardProxyUrl()
+          : null;
     // Only a yes is remembered. The sidecar and this process start together with nothing
     // sequencing them, so the first probe after a host reboot can be a no that means
     // "not up yet" rather than "too old to serve it" - and caching that would leave the
     // next sync a few seconds later believing it too. A no is cheap to ask again;
     // remembering it is what turns a startup race into a feature that is silently off
-    // until someone happens to edit a domain.
-    if (reachable) vacantProbe = { at: now, reachable };
-    else vacantProbe = null;
-    return reachable;
+    // until someone happens to edit a domain. A yes from the proxy alone is not kept
+    // either, so a guard updated to serve it on the other listener is picked up.
+    vacantProbe = upstream === guardUrl() ? { at: now, upstream } : null;
+    return upstream;
 }
 
 const featureProbes = new Map<string, { at: number; supported: boolean }>();
@@ -268,8 +297,14 @@ export interface RenderOptions {
      *  (`plr.example.com`). Empty leaves them to the edge's own bare 404. */
     readonly vacantZones?: readonly string[];
     /** Whether the guard serves that page. False writes none of it, so a stale sidecar
-     *  keeps today's behaviour rather than being pointed at a path it does not have. */
+     *  keeps today's behavior rather than being pointed at a path it does not have. */
     readonly vacantAvailable?: boolean;
+    /** The guard listener that serves it (see `guardVacantUpstream`). The proxy
+     *  listener when not given, which every guard that serves the page has. */
+    readonly vacantUpstream?: string;
+    /** Vacant zones a trusted certificate covers: their plain HTTP redirects onto https
+     *  rather than serving the page. */
+    readonly vacantSecureZones?: readonly string[];
     /**
      * An explicit rank for every app router, or nothing to leave Traefik ranking
      * them by the length of their rule.
@@ -364,6 +399,8 @@ function routeMiddlewares(
             // the guard cannot merge for gets the fallback header instead.
             frameAncestors:
                 isProxied && framedByGuard(route, options) ? route.frameAncestors : undefined,
+            frameRules:
+                isProxied && framedByGuard(route, options) ? route.frameRules : undefined,
             presets: route.presets ?? [],
             rules: route.rules ?? []
         });
@@ -386,7 +423,7 @@ function routeMiddlewares(
     names.push(...chain.late);
     if (isProxied) {
         // The guard asks the app for `identity` so it can rewrite the HTML, which
-        // leaves every response on the route - scripts, styles, JSON - travelling to
+        // leaves every response on the route - scripts, styles, JSON - traveling to
         // the browser uncompressed, several times its size. Compressed again here, on
         // the way out. A response that is already encoded is left alone, and an event
         // stream is excluded so it is never held back to fill a compression buffer.
@@ -657,19 +694,25 @@ function usableZone(zone: string): boolean {
  * here; where it does not - the shipped resolver answers an HTTP challenge and cannot
  * issue a wildcard, so that needs the DNS credential - a browser gets the edge's default
  * certificate and warns before showing the page. The plain HTTP router below is what
- * makes that recoverable, and it is why this one does not redirect onto https.
+ * makes that recoverable, and it is why such a zone is not redirected onto https. A zone
+ * in `secureZones` has a trusted wildcard, so its plain HTTP redirects instead.
  *
  * The guard sits in front of both. Not for a rule of its own - there is no app here to
  * have one - but because this is the surface the subdomain sweep jail watches, and a ban
  * it issues is applied inside the guard. Without this, the jail would ban an address and
  * that address would carry on being served every unclaimed name it asked for.
  */
-function vacantRouters(zones: readonly string[], defs: Map<string, string>): string[] {
-    const rule = zones
-        .map(
-            (zone) => `HostRegexp(\`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]${hostPattern(zone)}$\`)`
-        )
-        .join(" || ");
+function vacantRouters(
+    zones: readonly string[],
+    defs: Map<string, string>,
+    secureZones: ReadonlySet<string> = new Set()
+): string[] {
+    const ruleOf = (list: readonly string[]): string =>
+        list
+            .map(
+                (zone) => `HostRegexp(\`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.]${hostPattern(zone)}$\`)`
+            )
+            .join(" || ");
     // An empty rule: no denylist, no login, no inspection. It exists so the guard runs
     // at all, and what it does when it runs is the ban check every request gets.
     const empty = encodeGuardRule({
@@ -693,14 +736,27 @@ function vacantRouters(zones: readonly string[], defs: Map<string, string>): str
         `    polaris-waf-guard:\n      forwardAuth:\n        address: "${guardUrl()}/authz"`
     );
     const mw = `${VACANT_CTX}, polaris-waf-guard, ${VACANT_REWRITE}`;
-    return [
-        `    ${VACANT}:\n      rule: "${rule}"\n      entryPoints: [websecure]\n      priority: 1\n      service: ${VACANT}\n      middlewares: [${mw}]\n      tls: {}`,
-        // Served over plain HTTP as well, rather than redirected onto https: a name
-        // nothing has deployed on may have no certificate a browser trusts, and a
-        // warning interstitial in front of "there is nothing here" tells the visitor
-        // less than the page does.
-        `    ${VACANT}-http:\n      rule: "${rule}"\n      entryPoints: [web]\n      priority: 1\n      service: ${VACANT}\n      middlewares: [${mw}]`
+    const routers = [
+        `    ${VACANT}:\n      rule: "${ruleOf(zones)}"\n      entryPoints: [websecure]\n      priority: 1\n      service: ${VACANT}\n      middlewares: [${mw}]\n      tls: {}`
     ];
+    // Served over plain HTTP as well, rather than redirected onto https: a name
+    // nothing has deployed on may have no certificate a browser trusts, and a
+    // warning interstitial in front of "there is nothing here" tells the visitor
+    // less than the page does.
+    const plain = zones.filter((zone) => !secureZones.has(zone));
+    if (plain.length > 0) {
+        routers.push(
+            `    ${VACANT}-http:\n      rule: "${ruleOf(plain)}"\n      entryPoints: [web]\n      priority: 1\n      service: ${VACANT}\n      middlewares: [${mw}]`
+        );
+    }
+    // A zone a trusted certificate covers redirects like every other address here.
+    const secured = zones.filter((zone) => secureZones.has(zone));
+    if (secured.length > 0) {
+        routers.push(
+            `    ${VACANT}-http-secure:\n      rule: "${ruleOf(secured)}"\n      entryPoints: [web]\n      priority: 1\n      service: ${VACANT}\n      middlewares: [polaris-redirect-https]`
+        );
+    }
+    return routers;
 }
 
 /** Render Traefik dynamic config for a set of app routes. Shared by every Router
@@ -714,7 +770,7 @@ export function renderDynamicConfig(
     const defs = new Map<string, string>([
         [
             "polaris-redirect-https",
-            "    polaris-redirect-https:\n      redirectScheme:\n        scheme: https"
+            "    polaris-redirect-https:\n      redirectScheme:\n        scheme: https\n        permanent: true"
         ]
     ]);
     const zones =
@@ -745,7 +801,7 @@ export function renderDynamicConfig(
             `    ${VACANT_ERRORS}:\n      errors:\n        status: ["502", "504"]\n        service: ${VACANT}\n        query: "${VACANT_DOWN_PATH}"`
         );
         services.push(
-            `    ${VACANT}:\n      loadBalancer:\n        servers:\n          - url: "${guardProxyUrl()}"`
+            `    ${VACANT}:\n      loadBalancer:\n        servers:\n          - url: "${options.vacantUpstream ?? guardProxyUrl()}"`
         );
         // An asleep app is routed as it always is, to a container that is stopped: the
         // refusal is what brings this page up, saying it is waking rather than down.
@@ -823,7 +879,7 @@ export function renderDynamicConfig(
         else services.push(serviceBlock(name, route, upstream));
     }
     // Last, so it loses the length-ranked tie to every app router above it.
-    if (zones.length > 0) routers.push(...vacantRouters(zones, defs));
+    if (zones.length > 0) routers.push(...vacantRouters(zones, defs, new Set(options.vacantSecureZones ?? [])));
     if (routers.length === 0) return NO_ROUTES_FILE;
     const middlewares = [...defs.values()].join("\n");
     return `http:\n  routers:\n${routers.join("\n")}\n  services:\n${services.join("\n")}\n  middlewares:\n${middlewares}\n`;
@@ -905,6 +961,16 @@ function canaryBlocks(
 const FILE = "polaris-apps.yml";
 
 /** The Polaris host's own edge: writes the Traefik file-provider config it watches. */
+/** The vacant zones the stored wildcard certificate covers. Imported late: the
+ *  certificate service reaches the deploy service, which reaches this module. */
+async function trustedVacantZones(zones: readonly string[]): Promise<string[]> {
+    if (zones.length === 0) return [];
+    const base = await import("@/lib/wildcard-cert-service")
+        .then((module) => module.trustedWildcardBase())
+        .catch(() => null);
+    return base ? zones.filter((zone) => zone.toLowerCase() === base) : [];
+}
+
 export class LocalRouter implements Router {
     private readonly file = FILE;
 
@@ -921,9 +987,9 @@ export class LocalRouter implements Router {
         // Only worth asking when something would actually be pointed at the proxy.
         const wantsFrame = routes.some((route) => route.frameAncestors !== undefined);
         const wantsProxy = wantsFrame || routes.some((route) => route.emailObfuscation === true);
-        const [proxyAvailable, vacantAvailable, frameAvailable] = await Promise.all([
+        const [proxyAvailable, vacantUpstream, frameAvailable] = await Promise.all([
             wantsProxy ? guardProxyReachable() : Promise.resolve(true),
-            guardVacantReachable(),
+            guardVacantUpstream(),
             wantsFrame ? guardSupportsFeature("frame") : Promise.resolve(false)
         ]);
         if (wantsProxy && !proxyAvailable) {
@@ -932,6 +998,7 @@ export class LocalRouter implements Router {
                 `polaris: the edge guard's proxy is not answering on ${guardProxyUrl()}; routing ${affected} domain(s) direct, without email obfuscation. Update the polaris-edge-guard container to restore it.`
             );
         }
+        const vacantAvailable = vacantUpstream !== null;
         if (!vacantAvailable) {
             console.warn(
                 `polaris: the edge guard does not serve ${VACANT_PATH} on ${guardProxyUrl()}; an unused hostname keeps answering with the edge's own 404 and a stopped app with Bad Gateway. Update the polaris-edge-guard container to restore it.`
@@ -952,8 +1019,10 @@ export class LocalRouter implements Router {
             renderDynamicConfig(routes, {
                 proxyAvailable,
                 vacantAvailable,
+                ...(vacantUpstream ? { vacantUpstream } : {}),
                 frameAvailable: frameAvailable && proxyAvailable,
-                vacantZones: this.vacantZones
+                vacantZones: this.vacantZones,
+                vacantSecureZones: await trustedVacantZones(this.vacantZones)
             }),
             { force: this.force }
         );

@@ -43,7 +43,7 @@ export interface GithubCredential {
  * Every GitHub account this person has linked, each with a usable token.
  *
  * An account whose credential cannot be read - never stored, undecryptable after
- * a key rotation, or a refresh GitHub has stopped honouring - is left out rather
+ * a key rotation, or a refresh GitHub has stopped honoring - is left out rather
  * than throwing: one stale link should cost that link, not the whole list.
  */
 export async function githubCredentialsForUser(userId: string): Promise<GithubCredential[]> {
@@ -118,6 +118,36 @@ export async function githubTokenForOwner(
         if (personal) return personal;
     }
     return githubAppInstallationToken(owner).catch(() => null);
+}
+
+/**
+ * The GitHub App user token (user-to-server) somebody's agent session pushes
+ * and opens pull requests with, so the work lands on GitHub as them, with no
+ * more than they and the App may both do.
+ *
+ * Only an App sign-in link counts, never a pasted personal token: that one is
+ * not limited to the repositories the App is installed on. The link for the
+ * repository's owner is tried first, and a link is only used once GitHub says
+ * it reaches the repository, since a user token sees only the installations
+ * its person can, and handing out one that does not would turn a working push
+ * into a refused one. Null when no link reaches it; the caller then uses the
+ * installation. An expired token is refreshed on the way (`usableToken`).
+ */
+export async function githubAppUserTokenFor(
+    userId: string,
+    owner: string,
+    repo: string
+): Promise<string | null> {
+    const links = (await githubCredentialsForUser(userId).catch(() => [])).filter(
+        (credential) => credential.method === "oauth"
+    );
+    const preferred = credentialFor(links, owner);
+    const ordered = preferred ? [preferred, ...links.filter((entry) => entry !== preferred)] : [];
+    for (const credential of ordered) {
+        if ((await repoAccessFor(owner, repo, credential.token).catch(() => "unknown")) === "reachable")
+            return credential.token;
+    }
+    return null;
 }
 
 /** Who a clone goes out as, and the header that says so. */

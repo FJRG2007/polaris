@@ -19,14 +19,16 @@ import { randomUUID } from "node:crypto";
 import { loadEnv } from "@polaris/config";
 import { resolveSession } from "@/lib/session";
 import { guardSession } from "@/lib/session-guard";
-import { wafBlockPage } from "@polaris/core";
+import { wafBlockLocale, wafBlockPage } from "@polaris/core";
 import { resolveWaf } from "@/lib/waf-service";
 import { clientIp } from "@/lib/request-context";
 import { principalsOfUser } from "@polaris/auth";
 import { projectAccess } from "@/lib/deploy-project-access";
 import { PRIVATE_TOKEN_TTL_SECONDS, privateHostVerdict } from "@/lib/deploy/private-domain";
-import { deployAppIdForHost, privateDomainsForHost } from "@/lib/deploy-service";
+import { privateDomainsForHost } from "@/lib/deploy-service";
 import { edgeSigningKey } from "@/lib/edge-signing-key";
+import { edgeAuthorizePath, edgeSwitchPath, routedEdgeTarget } from "@/lib/edge-switch";
+import { mayOpenShare, routedShareTarget } from "@/lib/deploy/wireguard/share-service";
 import {
     EDGE_TOKEN_TTL_SECONDS,
     principalVerdict,
@@ -50,26 +52,19 @@ export async function GET(request: Request): Promise<Response> {
     // The target must be an absolute http(s) URL for a host this instance actually
     // routes; reject anything else so this endpoint can never be turned into an open
     // redirector or a token oracle that leaks a signed token to an arbitrary site.
-    let appOrigin: URL;
-    try {
-        appOrigin = new URL(target ?? "");
-        if (appOrigin.protocol !== "https:" && appOrigin.protocol !== "http:") {
-            throw new Error("unsupported scheme");
-        }
-    } catch {
-        return new Response("Invalid redirect", { status: 400 });
-    }
-    const applicationId = await deployAppIdForHost(appOrigin.host);
-    if (!applicationId) {
-        return new Response("Invalid redirect", { status: 400 });
-    }
+    // An org-only port share is the other kind of address the guard sends here: it
+    // has no service behind it, only the organization whose members may open it.
+    const routed =
+        (await routedEdgeTarget(target)) ?? (await routedShareTarget(target));
+    if (!routed) return new Response("Invalid redirect", { status: 400 });
+    const { url: appOrigin } = routed;
 
     const session = await resolveSession();
     if (!session) {
         // Not signed in: send to the Polaris login, preserving the return trip. A
         // relative Location resolves against the public URL (request.url is the
         // internal upstream behind the reverse proxy).
-        const back = `/edge/authorize?redirect=${encodeURIComponent(target as string)}`;
+        const back = edgeAuthorizePath(target as string);
         return redirect(`/oauth/login?redirect=${encodeURIComponent(back)}`);
     }
 
@@ -86,10 +81,11 @@ export async function GET(request: Request): Promise<Response> {
 
     const userId = session.id;
     const now = Math.floor(Date.now() / 1000);
+    const share = "share" in routed ? routed.share : null;
     const [waf, principals, privateRules] = await Promise.all([
-        resolveWaf(applicationId),
+        "applicationId" in routed ? resolveWaf(routed.applicationId) : null,
         principalsOfUser(userId),
-        privateDomainsForHost(appOrigin.host)
+        share ? [] : privateDomainsForHost(appOrigin.host)
     ]);
     const held = new Set(principals.map((entry) => `${entry.principalType}:${entry.principalId}`));
     // Signed in, but this service's firewall names who may reach it and this account is
@@ -97,15 +93,21 @@ export async function GET(request: Request): Promise<Response> {
     // left to the guard: the guard is where a visitor ends up after this hop, so minting
     // a token it will reject is how a redirect loop starts. It is also the only place
     // that can say why - the guard sees a rule and a token, never an account.
-    const firewallVerdict = principalVerdict(
-        { loginAllowLists: waf.loginAllowLists, loginDeny: waf.loginDeny },
-        held,
-        now
-    );
+    const firewallVerdict = share
+        ? (await mayOpenShare(share, userId))
+            ? "admitted"
+            : "not-admitted"
+        : principalVerdict(
+              { loginAllowLists: waf!.loginAllowLists, loginDeny: waf!.loginDeny },
+              held,
+              now
+          );
     // A private address answers the project's members, the people it names, or both -
     // and membership is only knowable here, live, never at the edge. Asked only when
     // the firewall has not already refused, so a blocked account costs no lookup.
     const isPrivate = privateRules.length > 0;
+    // A share's membership was decided just now, like a private address's.
+    const shortLived = isPrivate || share !== null;
     const verdict =
         firewallVerdict === "admitted" && isPrivate
             ? await privateHostVerdict(
@@ -118,19 +120,26 @@ export async function GET(request: Request): Promise<Response> {
     if (verdict !== "admitted") {
         // The same page the guard serves, because it is the same visitor and the same
         // refusal - only this one can say what it was about, since the account is signed
-        // in and already knows who it is.
+        // in and already knows who it is. It is also the only one that can offer the other
+        // accounts on this browser: a link to this same host, which holds their sessions,
+        // and nothing the page loads or runs - an admitted visitor never sees it.
+        const { locale, dir } = wafBlockLocale(request.headers.get("accept-language"));
         const page = wafBlockPage({
             reference: randomUUID(),
             host: appOrigin.host,
             ip: await clientIp(),
-            explanation:
-                verdict === "refused"
-                    ? "Your account has been blocked from this service."
-                    : "Your account does not have access to this service."
+            cause: verdict === "refused" ? "account_refused" : "account_not_admitted",
+            switchAccount: edgeSwitchPath(target as string),
+            locale,
+            dir
         });
         return new Response(page, {
             status: 403,
-            headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }
+            headers: {
+                "content-type": "text/html; charset=utf-8",
+                "content-language": locale,
+                "cache-control": "no-store"
+            }
         });
     }
 
@@ -141,7 +150,7 @@ export async function GET(request: Request): Promise<Response> {
         // The hard expiry: however long Polaris is unreachable, the token stops here.
         // A private address keeps it to minutes: membership was decided just now and
         // is not re-decided at the edge, so this is how long a removal takes to land.
-        exp: now + (isPrivate ? PRIVATE_TOKEN_TTL_SECONDS : EDGE_TOKEN_TTL_SECONDS),
+        exp: now + (shortLived ? PRIVATE_TOKEN_TTL_SECONDS : EDGE_TOKEN_TTL_SECONDS),
         // When these principals were true. What lets the guard tell a token that
         // predates a membership change from one that reflects it.
         iat: now,

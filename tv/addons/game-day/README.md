@@ -54,7 +54,7 @@ your own calendars on your own TV. Only you know which calendars you may use; Ga
 
 ## Setting it up
 
-With the remote: open Game Day, **Add a calendar**, and type or paste the link, a name, the sport and a colour (36,
+With the remote: open Game Day, **Add a calendar**, and type or paste the link, a name, the sport and a color (36,
 in three shades). Long links, like Google's secret address, are tedious to type with a remote, which is why there
 is also a script.
 
@@ -98,7 +98,7 @@ Seen on a TCL 55Q77K (Google TV 14); `appops reset io.github.justinnewman.gameda
 
 No account, no telemetry, no ads, no background service: a calendar is fetched only when Home or the settings ask
 for the games and its copy is over a day old, and a failed fetch keeps the last good copy. What Home reads (who
-plays, when, the colour) is shared through a read-only provider that never holds a link; the setup script's way in
+plays, when, the color) is shared through a read-only provider that never holds a link; the setup script's way in
 needs `WRITE_SECURE_SETTINGS`, which only the ADB shell has. Nothing is backed up.
 
 ## Tested on

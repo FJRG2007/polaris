@@ -135,7 +135,8 @@ vi.mock("@/lib/instance-security", () => ({
     getInstanceSecurity: async () => ({
         requireSecondFactor: true,
         acceptedFactors: ["totp", "email"],
-        challengeConnectionSignIn: false
+        challengeConnectionSignIn: false,
+        requirePhishingResistant: "off"
     })
 }));
 vi.mock("@/lib/retention-service", () => ({
@@ -163,6 +164,11 @@ vi.mock("@/lib/waf-service", () => ({
         loginScopes: 0,
         injectionOffScopes: 0
     })
+}));
+
+// A world is a kind Game servers brings: the report names it in the app's words.
+vi.mock("@/lib/backups/sources/registry", () => ({
+    appResourceKindWords: (kind: string) => (kind === "minecraft-world" ? { label: "Game world" } : null)
 }));
 
 const { readEvidence } = await import("@/lib/compliance/evidence-readings");
@@ -216,6 +222,15 @@ describe("gathering the evidence", () => {
         expect(prisma.recoveryPointCopy.findMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: { pointId: { in: ["p1", "p3"] }, status: "available" } })
         );
+    });
+
+    it("names a kind an app brings in the app's words, and core's own from its catalog", async () => {
+        const report = await readEvidence(NOW);
+        const rows = report.sections.find((section) => section.id === "backups")?.rows?.items ?? [];
+        expect(rows.map((row) => row.facts.find((fact) => fact.id === "kind")?.text)).toEqual([
+            "Service data",
+            "Game world"
+        ]);
     });
 
     it("counts the backup figures over every item, not only the listed ones", async () => {

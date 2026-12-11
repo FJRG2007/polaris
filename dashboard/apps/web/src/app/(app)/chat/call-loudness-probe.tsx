@@ -4,7 +4,7 @@
  * Measures every voice in the call as it arrives here, and your own as it
  * leaves - see `call-loudness` for why and for what reads it.
  *
- * Draws nothing. One audio context for all of it, an analyser per voice and no
+ * Draws nothing. One audio context for all of it, an analyzer per voice and no
  * destination, so nothing measured here is ever played a second time. Mounted
  * beside the call's sound, which is what keeps a remote stream flowing: Chrome
  * gives Web Audio nothing from a WebRTC stream that no media element is playing.

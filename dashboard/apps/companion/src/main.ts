@@ -9,7 +9,7 @@
  * web interface never shows.
  *
  * Everything else comes from Polaris: the actions this account may use, their
- * feedbacks, variables and presets are rebuilt whenever the catalogue changes.
+ * feedbacks, variables and presets are rebuilt whenever the catalog changes.
  * Timers are the one exception: a timer button can keep its countdown on this
  * machine as well as in Polaris (`timers.ts`).
  */
@@ -265,7 +265,7 @@ export default class PolarisInstance extends InstanceBase<Schema> {
         this.#watch();
     }
 
-    /** What the stream watches: the catalogue's variables, every feedback, and
+    /** What the stream watches: the catalog's variables, every feedback, and
      *  every Polaris timer in use. */
     #watch(): void {
         const watched = new Map(this.#feedbacks);
@@ -312,7 +312,7 @@ export default class PolarisInstance extends InstanceBase<Schema> {
         return used;
     }
 
-    /** A timer with its variables named after it, as the catalogue lists it. */
+    /** A timer with its variables named after it, as the catalog lists it. */
     #describe(ref: timers.TimerRef, users: Set<string>): UsedTimer {
         const choice = timers
             .timerChoices(timers.timerEntry(this.#connection.catalogue))
@@ -431,7 +431,7 @@ export default class PolarisInstance extends InstanceBase<Schema> {
         this.#drawTimers();
     }
 
-    /** Every variable: the fixed ones, the catalogue's and each timer's. */
+    /** Every variable: the fixed ones, the catalog's and each timer's. */
     #defineVariables(): void {
         const variables: CompanionVariableDefinitions = {};
         for (const variable of [
@@ -449,7 +449,7 @@ export default class PolarisInstance extends InstanceBase<Schema> {
         this.#drawTimers();
     }
 
-    /** Rebuild everything Companion knows from a catalogue. */
+    /** Rebuild everything Companion knows from a catalog. */
     #define(catalogue: readonly DeckAction[]): void {
         const actions: CompanionActionDefinitions = {
             sign_in: {
@@ -503,7 +503,7 @@ export default class PolarisInstance extends InstanceBase<Schema> {
             feedbacks[id] = {
                 type: "advanced",
                 name: `${entry.area}: ${entry.label}`,
-                description: "Colours the button by what Polaris reports, and can show the value.",
+                description: "Colors the button by what Polaris reports, and can show the value.",
                 options: [
                     ...mapping.feedbackOptions(entry),
                     {
@@ -552,7 +552,7 @@ export default class PolarisInstance extends InstanceBase<Schema> {
         feedbacks.timer = {
             type: "advanced",
             name: "Timer: time left",
-            description: "Shows the time left, coloured by whether it runs, is paused or is done.",
+            description: "Shows the time left, colored by whether it runs, is paused or is done.",
             options: [
                 ...timerFields,
                 {
@@ -660,7 +660,7 @@ export default class PolarisInstance extends InstanceBase<Schema> {
 
         this.setActionDefinitions(actions);
         this.setFeedbackDefinitions(feedbacks);
-        // A picked timer's variables are named after it once the catalogue says what it is.
+        // A picked timer's variables are named after it once the catalog says what it is.
         for (const [id, used] of this.#timers)
             this.#timers.set(id, this.#describe(used.ref, used.users));
         this.#defineVariables();

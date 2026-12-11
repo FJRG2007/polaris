@@ -121,7 +121,11 @@ vi.mock("@/lib/mcp/oauth/origin", () => ({
     originOf: () => state.origin,
     currentOrigin: async () => state.origin
 }));
-vi.mock("@/lib/session", () => ({ requireUser: async () => state.user }));
+vi.mock("@/lib/session", () => ({
+    requireUser: async () => state.user,
+    sessionCan: async (user: { isAdmin: boolean }, permission: string) =>
+        user.isAdmin || state.permissions.has(permission)
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@/lib/device-grace", () => ({ newDeviceRefusal: async () => null }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
@@ -869,6 +873,29 @@ describe("calling /api/mcp with the token", () => {
         expect(state.buckets.some((bucket) => bucket.includes("user:"))).toBe(false);
     });
 
+    it("refuses an agent session's token once its person is banned", async () => {
+        const list = { method: "tools/list" };
+        expect((await mcpCall("session-token-one", list)).status).toBe(200);
+        ADA.bannedAt = new Date();
+        expect((await mcpCall("session-token-one", list)).status).toBe(401);
+    });
+
+    it("cuts an agent session's tools to what its person holds now", async () => {
+        const names = async () =>
+            (
+                (await mcpCall("session-token-one", { method: "tools/list" })).body?.result
+                    .tools as { name: string }[]
+            ).map((tool) => tool.name);
+        state.permissions = new Set(["tasks.read", "tasks.manage", "agents.read", "agents.manage"]);
+        expect(await names()).toContain("agent_session_start");
+        // The role lost `agents.manage` while the session ran.
+        state.permissions.delete("agents.manage");
+        expect(await names()).not.toContain("agent_session_start");
+        state.permissions = new Set(["agents.read"]);
+        const left = await names();
+        expect(left.some((name) => name.startsWith("task"))).toBe(false);
+    });
+
     it("still accepts an API key, as before", async () => {
         const answer = await mcpCall("plk_test.good", { method: "tools/list" });
         expect(answer.status).toBe(200);
@@ -1273,7 +1300,14 @@ describe("where a connected app may call from", () => {
             userId: ADA.id,
             expiresAt: later,
             ipAddress: null,
-            state: { ip: "192.0.2.9", approval: "pending" }
+            state: { ip: "192.0.2.9", approval: "pending", stepUp: null }
+        });
+        // Nor one whose sign-in still owes the extra factors its account asks for.
+        sessions.push({
+            userId: ADA.id,
+            expiresAt: later,
+            ipAddress: null,
+            state: { ip: "192.0.2.9", approval: "approved", stepUp: '{"need":2}' }
         });
         expect((await mcpCall(access, whoami)).status).toBe(403);
 
@@ -1282,7 +1316,7 @@ describe("where a connected app may call from", () => {
             userId: ADA.id,
             expiresAt: later,
             ipAddress: "198.51.100.30",
-            state: { ip: "2001:db8:aa:bb::1", approval: "approved" }
+            state: { ip: "2001:db8:aa:bb::1", approval: "approved", stepUp: null }
         });
         state.ip = "2001:db8:aa:bb:ffff::2";
         expect((await mcpCall(access, whoami)).status).toBe(200);
@@ -1392,7 +1426,7 @@ describe("the finer scopes, and the grants made before them", () => {
         ]);
     });
 
-    it("keeps an old grant's stored scopes exactly, honouring the ones it knows", async () => {
+    it("keeps an old grant's stored scopes exactly, honoring the ones it knows", async () => {
         state.permissions = new Set(["tasks.read", "calendar.use"]);
         const { tokens } = await connect(["tasks.read"], "tasks.read");
         // As a grant from before the split was stored: the old calendar scope,

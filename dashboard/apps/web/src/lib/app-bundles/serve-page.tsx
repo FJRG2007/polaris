@@ -12,21 +12,24 @@
  */
 
 import { findApp } from "@/lib/apps/catalog";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { loadedBundle } from "./loader";
 import { provideShared } from "./shared-server";
-import { findAppRoute, knownApps } from "./code";
+import { preloadModule } from "react-dom";
+import { findAppRoute, knownApps, prefetchUrls } from "./code";
 import { appFailure } from "./lifecycle";
 import { appUpdating } from "./releases";
 import * as mount from "@/components/app-bundles/mount";
 import { isAppInstalled } from "@/lib/apps/install-presence";
-import { homePathForUser, requireUser } from "@/lib/session";
-import { polarisAppsHref } from "@/lib/apps/marketplace-store";
+import { requireUser } from "@/lib/session";
+import { requireInstalledApp } from "@/lib/apps/require-installed";
 import { AppUnavailable } from "@/components/app-bundles/unavailable";
 import { getTranslations } from "@/lib/i18n/request";
 import type { ComponentType } from "react";
 
-provideShared({ "polaris:mount": mount });
+// This layer's `preloadModule` is the one whose hints reach the page being drawn
+// (see `preloadClient` in the loader).
+provideShared({ "polaris:mount": mount, "polaris:preload": { preloadModule } });
 
 export interface AppPageProps {
     readonly params: Promise<{ path?: string[] }>;
@@ -54,18 +57,23 @@ export async function renderAppPage(
 ) {
     const { path = [] } = await params;
     const url = [surface, ...path.map((part) => encodeURIComponent(part))].join("/");
+    // An app's administrator settings have one address,
+    // `/admin/apps/<app>/settings`, which draws them (`renderAppSettings`).
+    if (findApp(app)?.settingsAt === url) notFound();
     const hit = findAppRoute("page", url);
     if (hit) {
         const Page = (await hit.load()).default as PageComponent | undefined;
         if (!Page) notFound();
-        return <Page params={Promise.resolve(hit.params)} searchParams={searchParams} />;
+        return (
+            <>
+                <Page params={Promise.resolve(hit.params)} searchParams={searchParams} />
+                <IdlePrefetch urls={prefetchUrls(hit.app)} />
+            </>
+        );
     }
     if (!knownApps().includes(app) || options.public) notFound();
     // Not installed here: where it is installed from.
-    if (!(await isAppInstalled(app))) {
-        const user = await requireUser();
-        redirect(user.isAdmin ? polarisAppsHref(app) : await homePathForUser(user));
-    }
+    if (!(await isAppInstalled(app))) await requireInstalledApp(app, await requireUser());
     if (loadedBundle(app)) notFound();
     // Installed, and its code not here yet - or here and unable to run on this
     // version of Polaris, which only an update fixes.
@@ -82,4 +90,30 @@ export async function renderAppPage(
             canUpdate={user.isAdmin}
         />
     );
+}
+
+/**
+ * The administrator settings an installed app draws among its own routes
+ * (`settingsAt` in its catalog entry), for `/admin/apps/<app>/settings` to
+ * draw inside its own frame. Null when the app's code is not here.
+ */
+export async function renderAppSettings(app: string, searchParams: AppPageProps["searchParams"]) {
+    const at = findApp(app)?.settingsAt;
+    const hit = at ? findAppRoute("page", at) : null;
+    if (!hit) return null;
+    const Page = (await hit.load()).default as PageComponent | undefined;
+    if (!Page) return null;
+    return <Page params={Promise.resolve(hit.params)} searchParams={searchParams} />;
+}
+
+/**
+ * The screens an app expects to be opened next, fetched at idle priority once
+ * this one is up: `rel="prefetch"` waits for the page's own requests, lands in
+ * the HTTP cache (the files are immutable), and the import that opens one of
+ * those screens later is answered from there. React hoists the links into the
+ * head. What this page draws itself is already `modulepreload`ed, so a file in
+ * both is fetched once.
+ */
+function IdlePrefetch({ urls }: { urls: readonly string[] }) {
+    return urls.map((href) => <link key={href} rel="prefetch" as="script" href={href} />);
 }

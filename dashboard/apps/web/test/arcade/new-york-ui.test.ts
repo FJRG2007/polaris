@@ -30,7 +30,7 @@ function usedKeys(): Set<string> {
         keys.add(match[1]!);
     for (const file of readdirSync(join(GAME, "engine")).filter((name) => name.endsWith(".js"))) {
         const code = readFileSync(join(GAME, "engine", file), "utf8");
-        for (const match of code.matchAll(/\bt\('([\w.]+)'/g)) keys.add(match[1]!);
+        for (const match of code.matchAll(/\bt\('([\w.-]+)'/g)) keys.add(match[1]!);
     }
     return keys;
 }
@@ -77,7 +77,7 @@ describe("the game's catalog reader", () => {
 });
 
 describe("the other players on the map", () => {
-    it("gives each player one colour, as the map draws it", () => {
+    it("gives each player one color, as the map draws it", () => {
         expect(markers.colorFor("seat-1")).toBe(markers.colorFor("seat-1"));
         expect(markers.cssColor(0xf05a4f)).toBe("#f05a4f");
         expect(markers.cssColor(0x0000ff)).toBe("#0000ff");

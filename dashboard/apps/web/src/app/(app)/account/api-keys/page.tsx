@@ -5,11 +5,15 @@
  * never be created with more reach than its owner.
  */
 
+import { cn, settingType } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import { listApiKeys } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { ApiKeysView } from "./api-keys-view";
+import { PolarKeyAccess } from "./polar-access";
+import { polarKeyAccess } from "@/lib/polar/gateway/account-view";
 import { isClientKey } from "@/lib/vault/client-key";
+import { isDeviceSessionKind } from "@/lib/device-sessions/kinds";
 
 export const dynamic = "force-dynamic";
 
@@ -22,9 +26,16 @@ export default async function ApiKeysPage() {
     // client rather than by anybody filling in this screen's form, and a row here
     // that appeared on its own is a credential nobody can explain later - which is
     // the kind people leave alone rather than manage. Assistants connected over
-    // MCP have their own screen, Account > AI assistants.
-    const all = await listApiKeys(user.id);
-    const keys = all.filter((key) => !isClientKey(key.description));
+    // MCP have their own screen, Account > AI assistants. Nor what a device's
+    // app signed in with (the command line, a Stream Deck, a TV, the browser
+    // extension): those are sessions, listed and signed out under Account >
+    // Sessions.
+    // Nor a VPN device key: it adds a device to the VPN and is made, listed and
+    // revoked in the VPN, under Add a device (`/vpn/add`).
+    const [all, polar] = await Promise.all([listApiKeys(user.id), polarKeyAccess(user.id)]);
+    const keys = all.filter(
+        (key) => !isClientKey(key.description) && !isDeviceSessionKind(key.kind)
+    );
 
     return (
         // Wider than the rest of the account screens, because this one is a
@@ -35,9 +46,12 @@ export default async function ApiKeysPage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("apiKeys.page.title")}
                 </h1>
-                <p className="text-sm text-muted-foreground">{t("apiKeys.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("apiKeys.page.intro")}</p>
             </div>
             <ApiKeysView keys={keys} />
+            {polar ? (
+                <PolarKeyAccess initial={polar.view} models={polar.models} readOnly={Boolean(user.viewingAs)} />
+            ) : null}
         </div>
     );
 }

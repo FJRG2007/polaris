@@ -9,7 +9,7 @@
  * starting, and forever behind one that never answers.
  *
  * The second half of that bargain is what the table may claim in the meantime.
- * A name with a grey "Offline" beside it is a statement about the server, and
+ * A name with a gray "Offline" beside it is a statement about the server, and
  * before the first read there is nothing to base it on.
  */
 
@@ -27,7 +27,7 @@ import "@/components/app-host/client";
 
 const INSTALL = "aaaaaaaa-1111-4111-8111-111111111111";
 
-// The panel reaches its neighbours' modules, and one of those reads Polaris'
+// The panel reaches its neighbors' modules, and one of those reads Polaris'
 // configuration as it is imported. A running server has all of this; a test
 // process has to say so.
 vi.stubEnv("POLARIS_DATABASE_URL", "postgresql://polaris:polaris@localhost:5432/polaris");

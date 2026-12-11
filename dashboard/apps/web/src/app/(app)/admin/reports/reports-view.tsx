@@ -26,9 +26,11 @@ import { settleReportAction } from "./actions";
 import { VoiceNote } from "@/app/(app)/chat/voice-note";
 import type { ChatReportView } from "@/lib/chat/reports";
 import { useDisplayFormat } from "@/components/display-format";
+import { ReportContextList } from "@/components/report-context-list";
 import type { LinkPreviewView } from "@/lib/chat/link-preview";
 import type { ChatReportFileView } from "@/lib/chat/report-files";
-import { Badge, Button, Card, CardBody, Select } from "@polaris/ui";
+import { placeholderUrl } from "@/lib/chat/media-shape";
+import { Badge, Button, Card, CardBody, cn, Select, settingType } from "@polaris/ui";
 import { Check, Download, MessageSquare, Paperclip, Trash2 } from "lucide-react";
 
 /** Which reports the queue can show. Each is named by `reports.filters.<value>`. */
@@ -67,13 +69,13 @@ export function ReportsView({
                     aria-label={t("reports.filterLabel")}
                     className="w-44"
                 />
-                <span className="text-xs text-muted-foreground">
+                <span className={settingType.hint}>
                     {reports.length === 0 ? t("reports.empty") : t("reports.count", { count: reports.length })}
                 </span>
             </div>
 
             {error && (
-                <p role="alert" className="text-sm text-danger">
+                <p role="alert" className={settingType.error}>
                     {error}
                 </p>
             )}
@@ -85,13 +87,13 @@ export function ReportsView({
                             <Badge variant={report.status === "open" ? "primary" : "neutral"}>
                                 {t(`reports.reasons.${report.reason}`)}
                             </Badge>
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {report.channelName}
                             </span>
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {t("reports.reportedBy", { name: report.reporterName })}
                             </span>
-                            <span className="ml-auto text-xs text-muted-foreground">
+                            <span className={cn(settingType.hint, "ms-auto")}>
                                 {format.dateTime(report.createdAt)}
                             </span>
                         </div>
@@ -100,18 +102,21 @@ export function ReportsView({
                             it. Quoted rather than rendered: this is a moderation
                             surface, and a report is not a place to run somebody
                             else's formatting. */}
-                        <blockquote className="whitespace-pre-wrap break-words border-l-2 border-border pl-3 text-sm">
-                            {report.excerpt || (
-                                <span className="text-muted-foreground">
-                                    {report.files.length > 0 ? t("reports.noTextSeeBelow") : t("reports.noText")}
-                                </span>
-                            )}
-                        </blockquote>
+                        {report.kind === "message" && (
+                            <blockquote className={cn(settingType.body, "whitespace-pre-wrap break-words border-s-2 border-border ps-3")}>
+                                {report.excerpt || (
+                                    <span className="text-muted-foreground">
+                                        {report.files.length > 0 ? t("reports.noTextSeeBelow") : t("reports.noText")}
+                                    </span>
+                                )}
+                            </blockquote>
+                        )}
 
                         {/* What was actually attached. Most reports are about a
                             picture, and until this was here the queue showed the
                             words and not the thing anybody was objecting to. */}
                         <ReportFiles reportId={report.id} files={report.files} />
+                        <ReportContextList entries={report.context} />
 
                         {/* The card the message drew, for a report about a link.
                             Drawn from what was already looked up: nothing here
@@ -122,14 +127,18 @@ export function ReportsView({
                             ) : null
                         )}
 
-                        <p className="text-xs text-muted-foreground">
-                            {report.authorName
-                                ? t("reports.writtenBy", { name: report.authorName, live: String(report.live) })
-                                : t("reports.writtenByGone", { live: String(report.live) })}
-                        </p>
+                        {/* A whole conversation has no one author; its
+                            messages above each say who wrote them. */}
+                        {report.kind === "message" && (
+                            <p className={settingType.hint}>
+                                {report.authorName
+                                    ? t("reports.writtenBy", { name: report.authorName, live: String(report.live) })
+                                    : t("reports.writtenByGone", { live: String(report.live) })}
+                            </p>
+                        )}
 
                         {report.note && (
-                            <p className="rounded-md bg-muted px-3 py-2 text-sm">{report.note}</p>
+                            <p className={cn(settingType.body, "rounded-md bg-muted px-3 py-2")}>{report.note}</p>
                         )}
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -155,7 +164,7 @@ export function ReportsView({
                                     </Button>
                                 </>
                             ) : (
-                                <span className="text-xs text-muted-foreground">
+                                <span className={settingType.hint}>
                                     {t("reports.handled", {
                                         status: report.status === "removed" ? "removed" : "kept",
                                         by: report.handledByName ?? "",
@@ -168,7 +177,7 @@ export function ReportsView({
                             {report.live && report.messageId && (
                                 <Link
                                     href={`/chat/c/${report.channelId}/${report.messageId}`}
-                                    className="ml-auto flex items-center gap-1 text-xs text-muted-foreground no-underline hover:text-foreground"
+                                    className={cn(settingType.small, "ms-auto flex items-center gap-1 text-muted-foreground no-underline hover:text-foreground")}
                                 >
                                     <MessageSquare className="size-3.5" />
                                     {t("reports.open")}
@@ -214,7 +223,19 @@ function ReportFiles({
                         <img
                             src={href(file)}
                             alt={file.name}
-                            className="max-h-72 w-auto max-w-full rounded-md border border-border object-contain"
+                            // Its own size and blur where they were measured, so
+                            // the card does not jump when the picture lands.
+                            width={file.width ?? undefined}
+                            height={file.height ?? undefined}
+                            style={
+                                file.thumbhash
+                                    ? {
+                                          backgroundImage: `url(${placeholderUrl(file.thumbhash)})`,
+                                          backgroundSize: "cover"
+                                      }
+                                    : undefined
+                            }
+                            className="h-auto max-h-72 w-auto max-w-full rounded-md border border-border object-contain"
                         />
                     ) : file.contentType.startsWith("video/") ? (
                         <video
@@ -234,7 +255,7 @@ function ReportFiles({
                     ) : (
                         <a
                             href={`${href(file)}?download=1`}
-                            className="flex w-fit items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-xs no-underline hover:bg-muted"
+                            className={cn(settingType.small, "flex w-fit items-center gap-2 rounded-md border border-border px-2.5 py-1.5 no-underline hover:bg-muted")}
                         >
                             <Paperclip className="size-3.5 shrink-0" />
                             {/* enigma:allow-clipped-value - the same name is
@@ -245,7 +266,7 @@ function ReportFiles({
                             <Download className="size-3.5 shrink-0 text-muted-foreground" />
                         </a>
                     )}
-                    <span className="text-[0.6875rem] text-foreground-subtle">
+                    <span className={settingType.hint}>
                         {/* Said out loud, because the two are different claims: a
                             live file is the one still on the message, and a kept
                             one is the copy that outlived it. */}
@@ -275,7 +296,7 @@ function ReportLink({ link }: { link: LinkPreviewView }) {
                 />
             ) : null}
             <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-[0.6875rem] text-foreground-subtle">
+                <span className={settingType.hint}>
                     {link.siteName || new URL(link.url).hostname}
                 </span>
                 <span
@@ -284,11 +305,11 @@ function ReportLink({ link }: { link: LinkPreviewView }) {
                     // recoverable without following the address, which is the
                     // one thing a moderator should not have to do.
                     title={link.title}
-                    className="truncate text-sm font-medium text-foreground"
+                    className={cn(settingType.body, "truncate font-medium text-foreground")}
                 >
                     {link.title}
                 </span>
-                <span className="line-clamp-2 text-[0.75rem] text-muted-foreground">
+                <span className={cn(settingType.hint, "line-clamp-2")}>
                     {link.description}
                 </span>
             </span>

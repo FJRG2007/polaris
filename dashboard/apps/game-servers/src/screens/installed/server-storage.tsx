@@ -29,6 +29,7 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    ProgressBar,
     Select,
     Skeleton,
     pollWhileVisible
@@ -242,7 +243,7 @@ export function ServerStorage({
                                 disabled={off}
                                 title={option.off ?? disabledReason ?? undefined}
                                 onClick={() => setMode(option.value)}
-                                className={`flex flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                                className={`flex flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-start transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                                     selected
                                         ? "border-primary bg-primary/5"
                                         : "border-border hover:bg-muted/50"
@@ -293,18 +294,13 @@ export function ServerStorage({
                             {moveLine(t, view.move)}
                         </p>
                         {view.move.state === "copying" && view.move.percent !== null ? (
-                            <div
-                                className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-                                role="progressbar"
+                            <ProgressBar
+                                className="h-1.5"
                                 aria-valuenow={view.move.percent}
                                 aria-valuemin={0}
                                 aria-valuemax={100}
-                            >
-                                <div
-                                    className="h-full bg-primary"
-                                    style={{ width: `${view.move.percent}%` }}
-                                />
-                            </div>
+                                value={view.move.percent}
+                            />
                         ) : null}
                         {view.move.error ? (
                             <p className="text-danger-ink">

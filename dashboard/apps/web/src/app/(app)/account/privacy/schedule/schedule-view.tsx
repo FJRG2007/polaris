@@ -47,7 +47,8 @@ import {
     EmptyState,
     Select,
     Switch,
-    DateInput
+    DateInput,
+    settingType
 } from "@polaris/ui";
 
 /** What a new window starts as: hidden overnight, every day. The most common
@@ -183,7 +184,7 @@ export function ScheduleView({
             <Card>
                 <CardBody className="flex flex-col gap-3 p-3">
                     <div className="flex items-center justify-between gap-3">
-                        <p className="text-[0.6875rem] leading-snug text-foreground-subtle">
+                        <p className={settingType.hint}>
                             {core.scheduleZoneIsAssumed(timeZone)
                                 ? t("schedule.zone.assumed")
                                 : pinned
@@ -232,7 +233,7 @@ export function ScheduleView({
                                                 !enabled && "opacity-60"
                                             )}
                                         >
-                                            <span className="block text-[0.8125rem]">
+                                            <span className={cn("block", settingType.title)}>
                                                 {t(
                                                     rule.endMinute <= rule.startMinute
                                                         ? "schedule.rowOvernight"
@@ -244,14 +245,14 @@ export function ScheduleView({
                                                     }
                                                 )}
                                             </span>
-                                            <span className="block text-[0.6875rem] leading-snug text-foreground-subtle">
+                                            <span className={cn("block", settingType.hint)}>
                                                 {words.days(rule.days, weekOrder)}
                                                 {rule.marginMinutes > 0
                                                     ? ` - ${t("schedule.margin.row", { minutes: rule.marginMinutes })}`
                                                     : null}
                                             </span>
                                             {enabled && edges[rule.id] ? (
-                                                <span className="block text-[0.6875rem] leading-snug text-foreground-subtle">
+                                                <span className={cn("block", settingType.hint)}>
                                                     {t("schedule.margin.next", {
                                                         time: format.dateTime(edges[rule.id]!)
                                                     })}
@@ -298,7 +299,7 @@ export function ScheduleView({
                         </ul>
                     )}
 
-                    {error ? <p className="text-xs text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                 </CardBody>
             </Card>
 
@@ -372,7 +373,7 @@ function ScheduleDialog({
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("schedule.appearAs")}
                         </span>
                         <Select
@@ -389,7 +390,7 @@ function ScheduleDialog({
                     </label>
 
                     <label className="flex flex-col gap-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("schedule.margin.label")}
                         </span>
                         <Select
@@ -404,14 +405,14 @@ function ScheduleDialog({
                             }))}
                             onValueChange={(value) => change({ marginMinutes: Number(value) })}
                         />
-                        <span className="text-[0.6875rem] text-foreground-subtle">
+                        <span className={settingType.hint}>
                             {t("schedule.margin.hint")}
                         </span>
                     </label>
 
                     <div className="flex gap-2">
                         <label className="flex flex-1 flex-col gap-1">
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {t("schedule.from")}
                             </span>
                             <DateInput
@@ -424,7 +425,7 @@ function ScheduleDialog({
                             />
                         </label>
                         <label className="flex flex-1 flex-col gap-1">
-                            <span className="text-xs text-muted-foreground">
+                            <span className={settingType.hint}>
                                 {t("schedule.until")}
                             </span>
                             <DateInput
@@ -439,7 +440,7 @@ function ScheduleDialog({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-xs text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("schedule.onDays")} <span aria-hidden="true">*</span>
                         </span>
                         <div className="flex flex-wrap gap-1">
@@ -454,7 +455,7 @@ function ScheduleDialog({
                                             change({ days: core.toggleDay(draft.days, day) })
                                         }
                                         className={cn(
-                                            "h-8 min-w-[2.75rem] rounded-md border px-2 text-xs transition-colors duration-fast",
+                                            settingType.body, "h-8 min-w-[2.75rem] rounded-md border px-2 transition-colors duration-fast",
                                             on
                                                 ? "border-primary bg-primary text-primary-foreground"
                                                 : "border-border text-muted-foreground hover:bg-muted"
@@ -475,7 +476,7 @@ function ScheduleDialog({
                                     key={preset.label}
                                     size="sm"
                                     variant="ghost"
-                                    className="h-7 px-2 text-[0.6875rem]"
+                                    className={cn(settingType.body, "h-7 px-2")}
                                     onClick={() => change({ days: preset.days })}
                                 >
                                     {preset.label}
@@ -484,7 +485,7 @@ function ScheduleDialog({
                         </div>
                     </div>
 
-                    <p className="text-[0.6875rem] leading-snug text-foreground-subtle">
+                    <p className={settingType.hint}>
                         {problem || summarize(draft, weekOrder, t, words)}
                     </p>
                 </div>

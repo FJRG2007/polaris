@@ -25,10 +25,6 @@ const actions = vi.hoisted(() => {
         "dnsTailAction",
         "tunnelStatusesAction",
         "readAppWidgetsAction",
-        "listConversationsAction",
-        "getMessagesAction",
-        "listActivityAction",
-        "channelStateAction",
         "serverDetailAction",
         "getRunAction",
         "checkUpdatesAction",
@@ -98,14 +94,16 @@ const actions = vi.hoisted(() => {
         "messageDeliveryAction",
         "linkPreviewAction",
         "profileAction",
+        "listChannelsAction",
+        "receiptsAction",
+        "rereadAction",
+        "sealedReactionsAction",
+        "typingAction",
+        "markChannelsReadAction",
         "listMeetingsAction",
         "callServerSettingsAction",
         "listDnsZonesAction",
         "networkStatusAction",
-        "firstDiscordChannelAction",
-        "listChannelTargetsAction",
-        "listAgentsAction",
-        "listContactsAction",
         "mailBodyHeldAction",
         "ownVulnerabilitiesAction",
         "linkedAccountsAction",
@@ -137,6 +135,7 @@ const actions = vi.hoisted(() => {
         "trackerTargetsAction",
         "listAnalyticsSitesAction",
         "getAnalyticsOverviewAction",
+        "runAnalyticsReportAction",
         "listBackupKeysAction",
         "listWorkAction",
         "containerDriveLinkAction",
@@ -224,7 +223,7 @@ vi.mock("@/app/(app)/apps/servers/actions", () => ({
     leftoverAutoRemoveAction: actions.leftoverAutoRemoveAction,
     sharedHostAction: actions.sharedHostAction
 }));
-vi.mock("@/app/(app)/apps/agents/sessions/actions", () => ({
+vi.mock("@/components/agents/sessions/actions", () => ({
     sessionScreenAction: actions.sessionScreenAction,
     sessionChoicesAction: actions.sessionChoicesAction,
     sessionChangesAction: actions.sessionChangesAction
@@ -240,16 +239,6 @@ vi.mock("@/app/(app)/home/app-widget-actions", () => ({
     readAppWidgetsAction: actions.readAppWidgetsAction,
     appWidgetTargetsAction: actions.appWidgetTargetsAction
 }));
-vi.mock("@/app/(app)/admin/inbox/actions", () => ({
-    listConversationsAction: actions.listConversationsAction,
-    getMessagesAction: actions.getMessagesAction,
-    listActivityAction: actions.listActivityAction,
-    channelStateAction: actions.channelStateAction,
-    firstDiscordChannelAction: actions.firstDiscordChannelAction,
-    listChannelTargetsAction: actions.listChannelTargetsAction,
-    listAgentsAction: actions.listAgentsAction,
-    listContactsAction: actions.listContactsAction
-}));
 vi.mock("@/app/(app)/mail-server/actions", () => ({
     serverDetailAction: actions.serverDetailAction,
     planDnsAction: actions.planDnsAction
@@ -261,7 +250,13 @@ vi.mock("@/app/(app)/automations/actions", () => ({
     chatWebhooksAction: actions.chatWebhooksAction,
     thresholdChoicesAction: actions.thresholdChoicesAction
 }));
-vi.mock("@/app/(app)/admin/settings/actions", () => ({
+vi.mock("@/app/(app)/admin/updates/actions", () => ({
+    securityUpdatePolicyAction: async () => ({
+        policy: { critical: "immediate", high: "immediate", medium: "off", low: "off", riskAccepted: null },
+        quietHour: 4
+    }),
+    saveSecurityUpdateAction: async () => ({}),
+    updateChangelogAction: async () => null,
     checkUpdatesAction: actions.checkUpdatesAction,
     ownVulnerabilitiesAction: actions.ownVulnerabilitiesAction
 }));
@@ -367,7 +362,13 @@ vi.mock("@/app/(app)/chat/actions", () => ({
     inviteCandidatesAction: actions.inviteCandidatesAction,
     messageDeliveryAction: actions.messageDeliveryAction,
     linkPreviewAction: actions.linkPreviewAction,
-    profileAction: actions.profileAction
+    profileAction: actions.profileAction,
+    listChannelsAction: actions.listChannelsAction,
+    receiptsAction: actions.receiptsAction,
+    rereadAction: actions.rereadAction,
+    sealedReactionsAction: actions.sealedReactionsAction,
+    typingAction: actions.typingAction,
+    markChannelsReadAction: actions.markChannelsReadAction
 }));
 vi.mock("@/app/(app)/admin/apps/[appId]/settings/_chat/actions", () => ({
     callServerSettingsAction: actions.callServerSettingsAction
@@ -421,9 +422,10 @@ vi.mock("@/app/(app)/tasks/actions", () => ({
 vi.mock("@/app/(app)/tasks/trackers/actions", () => ({
     trackerTargetsAction: actions.trackerTargetsAction
 }));
-vi.mock("@/app/(app)/apps/analytics/actions", () => ({
+vi.mock("@/app/(app)/analytics/actions", () => ({
     listAnalyticsSitesAction: actions.listAnalyticsSitesAction,
-    getAnalyticsOverviewAction: actions.getAnalyticsOverviewAction
+    getAnalyticsOverviewAction: actions.getAnalyticsOverviewAction,
+    runAnalyticsReportAction: actions.runAnalyticsReportAction
 }));
 vi.mock("@/app/(app)/apps/backups/actions", () => ({
     listBackupKeysAction: actions.listBackupKeysAction
@@ -454,11 +456,11 @@ vi.mock("@/app/(app)/apps/runners/actions", () => ({
     runnerPrincipalsAction: actions.runnerPrincipalsAction,
     previewScopeAction: actions.previewScopeAction
 }));
-vi.mock("@/app/(app)/apps/telemetry/actions", () => ({
+vi.mock("@/app/(app)/telemetry/actions", () => ({
     telemetryOverviewAction: actions.telemetryOverviewAction,
     openIssueAction: actions.openIssueAction
 }));
-vi.mock("@/app/(app)/apps/agents/actions", () => ({
+vi.mock("@/app/(app)/automations/code-review/actions", () => ({
     adviseRepoAction: actions.adviseRepoAction
 }));
 vi.mock("@/app/(app)/mail/actions", () => ({
@@ -500,10 +502,6 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/dns-blocker/tail": () => import("@/app/api/dns-blocker/tail/route"),
     "/api/tunnels/statuses": () => import("@/app/api/tunnels/statuses/route"),
     "/api/home/app-widgets": () => import("@/app/api/home/app-widgets/route"),
-    "/api/inbox/conversations": () => import("@/app/api/inbox/conversations/route"),
-    "/api/inbox/messages": () => import("@/app/api/inbox/messages/route"),
-    "/api/inbox/activity": () => import("@/app/api/inbox/activity/route"),
-    "/api/inbox/channel-state": () => import("@/app/api/inbox/channel-state/route"),
     "/api/mail-server/detail": () => import("@/app/api/mail-server/detail/route"),
     "/api/automations/run": () => import("@/app/api/automations/run/route"),
     "/api/admin/settings/update-status": () =>
@@ -587,13 +585,15 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/chat/link-preview": () => import("@/app/api/chat/link-preview/route"),
     "/api/chat/profile": () => import("@/app/api/chat/profile/route"),
     "/api/chat/meeting-list": () => import("@/app/api/chat/meeting-list/route"),
+    "/api/chat/channel-list": () => import("@/app/api/chat/channel-list/route"),
+    "/api/chat/receipts": () => import("@/app/api/chat/receipts/route"),
+    "/api/chat/reread": () => import("@/app/api/chat/reread/route"),
+    "/api/chat/sealed-reactions": () => import("@/app/api/chat/sealed-reactions/route"),
+    "/api/chat/typing": () => import("@/app/api/chat/typing/route"),
+    "/api/chat/channels-read": () => import("@/app/api/chat/channels-read/route"),
     "/api/admin/call-server": () => import("@/app/api/admin/call-server/route"),
     "/api/domains/zones": () => import("@/app/api/domains/zones/route"),
     "/api/admin/network-status": () => import("@/app/api/admin/network-status/route"),
-    "/api/admin/inbox/discord-channel": () => import("@/app/api/admin/inbox/discord-channel/route"),
-    "/api/admin/inbox/channel-targets": () => import("@/app/api/admin/inbox/channel-targets/route"),
-    "/api/admin/inbox/agents": () => import("@/app/api/admin/inbox/agents/route"),
-    "/api/admin/inbox/contacts": () => import("@/app/api/admin/inbox/contacts/route"),
     "/api/admin/retention/mail-bodies": () => import("@/app/api/admin/retention/mail-bodies/route"),
     "/api/admin/own-vulnerabilities": () => import("@/app/api/admin/own-vulnerabilities/route"),
     "/api/drive/linked-accounts": () => import("@/app/api/drive/linked-accounts/route"),
@@ -625,6 +625,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/tasks/create-context": () => import("@/app/api/tasks/create-context/route"),
     "/api/tasks/trackers/targets": () => import("@/app/api/tasks/trackers/targets/route"),
     "/api/analytics/sites": () => import("@/app/api/analytics/sites/route"),
+    "/api/analytics/report": () => import("@/app/api/analytics/report/route"),
     "/api/analytics/overview": () => import("@/app/api/analytics/overview/route"),
     "/api/backups/keys": () => import("@/app/api/backups/keys/route"),
     "/api/code/work": () => import("@/app/api/code/work/route"),
@@ -674,10 +675,6 @@ const servers = () =>
 const dns = () =>
     actual<typeof import("@/app/(app)/network-filter/dns-blocker-polls")>(
         "@/app/(app)/network-filter/dns-blocker-polls"
-    );
-const inbox = () =>
-    actual<typeof import("@/app/(app)/admin/inbox/inbox-polls")>(
-        "@/app/(app)/admin/inbox/inbox-polls"
     );
 const domains = () =>
     actual<typeof import("@/app/(app)/account/domains/domains-polls")>(
@@ -786,8 +783,8 @@ const CASES: Case[] = [
         path: "/api/agents/sessions/screen",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/agents/sessions/sessions-polls")>(
-                    "@/app/(app)/apps/agents/sessions/sessions-polls"
+                await actual<typeof import("@/components/agents/sessions/sessions-polls")>(
+                    "@/components/agents/sessions/sessions-polls"
                 )
             ).sessionScreen("session-1"),
         action: "sessionScreenAction",
@@ -839,34 +836,6 @@ const CASES: Case[] = [
         args: []
     },
     {
-        name: "the Inbox's conversations",
-        path: "/api/inbox/conversations",
-        ask: async () => (await inbox()).conversations(),
-        action: "listConversationsAction",
-        args: []
-    },
-    {
-        name: "a conversation's messages",
-        path: "/api/inbox/messages",
-        ask: async () => (await inbox()).messages("conversation-1"),
-        action: "getMessagesAction",
-        args: ["conversation-1"]
-    },
-    {
-        name: "the Inbox's log",
-        path: "/api/inbox/activity",
-        ask: async () => (await inbox()).activity(),
-        action: "listActivityAction",
-        args: []
-    },
-    {
-        name: "a channel's state",
-        path: "/api/inbox/channel-state",
-        ask: async () => (await inbox()).channelState("channel-1"),
-        action: "channelStateAction",
-        args: ["channel-1"]
-    },
-    {
         name: "a mail server's detail",
         path: "/api/mail-server/detail",
         ask: async () =>
@@ -895,8 +864,8 @@ const CASES: Case[] = [
         path: "/api/admin/settings/update-status",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/admin/settings/settings-polls")>(
-                    "@/app/(app)/admin/settings/settings-polls"
+                await actual<typeof import("@/app/(app)/admin/updates/update-polls")>(
+                    "@/app/(app)/admin/updates/update-polls"
                 )
             ).updateStatus(true),
         action: "checkUpdatesAction",
@@ -907,8 +876,8 @@ const CASES: Case[] = [
         path: "/api/admin/settings/update-status",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/admin/settings/settings-polls")>(
-                    "@/app/(app)/admin/settings/settings-polls"
+                await actual<typeof import("@/app/(app)/admin/updates/update-polls")>(
+                    "@/app/(app)/admin/updates/update-polls"
                 )
             ).updateStatus(false),
         action: "checkUpdatesAction",
@@ -1625,7 +1594,7 @@ const CASES: Case[] = [
                 )
             ).editHistory("messageId-1"),
         action: "editHistoryAction",
-        args: ["messageId-1", null]
+        args: ["messageId-1", null, null]
     },
     {
         name: "the conversations waiting in another workspace",
@@ -1688,6 +1657,78 @@ const CASES: Case[] = [
         args: [{ spaceId: "spaceId-1", query: "query-1" }]
     },
     {
+        name: "the conversations alone, after a burst of frames",
+        path: "/api/chat/channel-list",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-reads")>(
+                    "@/app/(app)/chat/chat-reads"
+                )
+            ).channelList(),
+        action: "listChannelsAction",
+        args: []
+    },
+    {
+        name: "the ticks under the reader's own messages",
+        path: "/api/chat/receipts",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-reads")>(
+                    "@/app/(app)/chat/chat-reads"
+                )
+            ).receipts({ channelId: ID, messageIds: [OTHER] }),
+        action: "receiptsAction",
+        args: [{ channelId: ID, messageIds: [OTHER] }]
+    },
+    {
+        name: "messages on screen read again after a change",
+        path: "/api/chat/reread",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-reads")>(
+                    "@/app/(app)/chat/chat-reads"
+                )
+            ).reread({ channelId: ID, messageIds: [OTHER], proof: "proof-1" }),
+        action: "rereadAction",
+        args: [{ channelId: ID, messageIds: [OTHER], proof: "proof-1" }]
+    },
+    {
+        name: "a page of a sealed conversation's reactions",
+        path: "/api/chat/sealed-reactions",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-reads")>(
+                    "@/app/(app)/chat/chat-reads"
+                )
+            ).sealedReactionsPage({ channelId: ID, messageIds: [OTHER], after: null }),
+        action: "sealedReactionsAction",
+        args: [{ channelId: ID, messageIds: [OTHER], after: null }]
+    },
+    {
+        name: "the typing signal",
+        path: "/api/chat/typing",
+        // `sendTyping` answers nothing; the route under it is what is pinned.
+        ask: async () =>
+            (await actual<typeof import("@/lib/poll-fetch")>("@/lib/poll-fetch")).sendAction(
+                "/api/chat/typing",
+                { channelId: ID, activity: "recording" }
+            ),
+        action: "typingAction",
+        args: [ID, "recording"]
+    },
+    {
+        name: "a conversation caught up as it is left",
+        path: "/api/chat/channels-read",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/chat/chat-signals")>(
+                    "@/app/(app)/chat/chat-signals"
+                )
+            ).markChannelsRead({ channelIds: [ID] }),
+        action: "markChannelsReadAction",
+        args: [{ channelIds: [ID] }]
+    },
+    {
         name: "who a message reached",
         path: "/api/chat/delivery",
         ask: async () =>
@@ -1721,7 +1762,7 @@ const CASES: Case[] = [
                 )
             ).chatProfile("channelId-1", "userId-1"),
         action: "profileAction",
-        args: ["channelId-1", "userId-1", false]
+        args: ["channelId-1", "userId-1", false, undefined]
     },
     {
         name: "a person's larger profile asks what they did lately",
@@ -1733,7 +1774,7 @@ const CASES: Case[] = [
                 )
             ).chatProfile("channelId-1", "userId-1", undefined, { recent: true }),
         action: "profileAction",
-        args: ["channelId-1", "userId-1", true]
+        args: ["channelId-1", "userId-1", true, undefined]
     },
     {
         name: "the meetings the account can see, asked again on a timer",
@@ -1745,7 +1786,8 @@ const CASES: Case[] = [
                 )
             ).meetingList(),
         action: "listMeetingsAction",
-        args: []
+        // The list's search and filters travel as a query; none were asked here.
+        args: [{}]
     },
     {
         name: "the call server's settings, asked again while it starts",
@@ -1781,54 +1823,6 @@ const CASES: Case[] = [
                 )
             ).networkStatus(),
         action: "networkStatusAction",
-        args: []
-    },
-    {
-        name: "the Discord bot channel to ask about servers",
-        path: "/api/admin/inbox/discord-channel",
-        ask: async () =>
-            (
-                await actual<typeof import("@/app/(app)/admin/admin-polls")>(
-                    "@/app/(app)/admin/admin-polls"
-                )
-            ).firstDiscordChannel(),
-        action: "firstDiscordChannelAction",
-        args: []
-    },
-    {
-        name: "a bot channel's servers and channels",
-        path: "/api/admin/inbox/channel-targets",
-        ask: async () =>
-            (
-                await actual<typeof import("@/app/(app)/admin/admin-polls")>(
-                    "@/app/(app)/admin/admin-polls"
-                )
-            ).channelTargets("channelId-1"),
-        action: "listChannelTargetsAction",
-        args: ["channelId-1"]
-    },
-    {
-        name: "the agents a thread can be assigned to",
-        path: "/api/admin/inbox/agents",
-        ask: async () =>
-            (
-                await actual<typeof import("@/app/(app)/admin/admin-polls")>(
-                    "@/app/(app)/admin/admin-polls"
-                )
-            ).inboxAgents(),
-        action: "listAgentsAction",
-        args: []
-    },
-    {
-        name: "the inbox contacts",
-        path: "/api/admin/inbox/contacts",
-        ask: async () =>
-            (
-                await actual<typeof import("@/app/(app)/admin/admin-polls")>(
-                    "@/app/(app)/admin/admin-polls"
-                )
-            ).inboxContacts(),
-        action: "listContactsAction",
         args: []
     },
     {
@@ -2184,8 +2178,8 @@ const CASES: Case[] = [
         path: "/api/analytics/sites",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/analytics/analytics-polls")>(
-                    "@/app/(app)/apps/analytics/analytics-polls"
+                await actual<typeof import("@/app/(app)/analytics/analytics-polls")>(
+                    "@/app/(app)/analytics/analytics-polls"
                 )
             ).analyticsSites(),
         action: "listAnalyticsSitesAction",
@@ -2196,16 +2190,43 @@ const CASES: Case[] = [
         path: "/api/analytics/overview",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/analytics/analytics-polls")>(
-                    "@/app/(app)/apps/analytics/analytics-polls"
+                await actual<typeof import("@/app/(app)/analytics/analytics-polls")>(
+                    "@/app/(app)/analytics/analytics-polls"
                 )
             ).analyticsOverview({
                 scopeType: "scopeType-1",
                 scopeId: "scopeId-1",
-                range: "range-1"
+                range: "range-1",
+                filters: "filters-1"
             }),
         action: "getAnalyticsOverviewAction",
-        args: [{ scopeType: "scopeType-1", scopeId: "scopeId-1", range: "range-1" }]
+        args: [{ scopeType: "scopeType-1", scopeId: "scopeId-1", range: "range-1", filters: "filters-1" }]
+    },
+    {
+        name: "one Analytics report past the overview",
+        path: "/api/analytics/report",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/analytics/analytics-polls")>(
+                    "@/app/(app)/analytics/analytics-polls"
+                )
+            ).analyticsReport({
+                scopeType: "scopeType-1",
+                scopeId: "scopeId-1",
+                range: "range-1",
+                filters: "filters-1",
+                request: "request-1"
+            }),
+        action: "runAnalyticsReportAction",
+        args: [
+            {
+                scopeType: "scopeType-1",
+                scopeId: "scopeId-1",
+                range: "range-1",
+                filters: "filters-1",
+                request: "request-1"
+            }
+        ]
     },
     {
         name: "the backup keys, without their recovery keys",
@@ -2380,8 +2401,8 @@ const CASES: Case[] = [
         path: "/api/telemetry/overview",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/telemetry/telemetry-polls")>(
-                    "@/app/(app)/apps/telemetry/telemetry-polls"
+                await actual<typeof import("@/app/(app)/telemetry/telemetry-polls")>(
+                    "@/app/(app)/telemetry/telemetry-polls"
                 )
             ).telemetryOverview({ projectId: "project-1", status: "open", query: "timeout" }),
         action: "telemetryOverviewAction",
@@ -2392,8 +2413,8 @@ const CASES: Case[] = [
         path: "/api/telemetry/issue",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/telemetry/telemetry-polls")>(
-                    "@/app/(app)/apps/telemetry/telemetry-polls"
+                await actual<typeof import("@/app/(app)/telemetry/telemetry-polls")>(
+                    "@/app/(app)/telemetry/telemetry-polls"
                 )
             ).telemetryIssue("projectId-1", "issueId-1"),
         action: "openIssueAction",
@@ -2404,8 +2425,8 @@ const CASES: Case[] = [
         path: "/api/agents/sessions/choices",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/agents/sessions/sessions-polls")>(
-                    "@/app/(app)/apps/agents/sessions/sessions-polls"
+                await actual<typeof import("@/components/agents/sessions/sessions-polls")>(
+                    "@/components/agents/sessions/sessions-polls"
                 )
             ).sessionChoices(),
         action: "sessionChoicesAction",
@@ -2416,8 +2437,8 @@ const CASES: Case[] = [
         path: "/api/agents/sessions/changes",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/agents/sessions/sessions-polls")>(
-                    "@/app/(app)/apps/agents/sessions/sessions-polls"
+                await actual<typeof import("@/components/agents/sessions/sessions-polls")>(
+                    "@/components/agents/sessions/sessions-polls"
                 )
             ).sessionChanges({ kind: "sample" }),
         action: "sessionChangesAction",
@@ -2428,8 +2449,8 @@ const CASES: Case[] = [
         path: "/api/agents/repo-advice",
         ask: async () =>
             (
-                await actual<typeof import("@/app/(app)/apps/agents/repos/repos-polls")>(
-                    "@/app/(app)/apps/agents/repos/repos-polls"
+                await actual<typeof import("@/app/(app)/automations/code-review/repos-polls")>(
+                    "@/app/(app)/automations/code-review/repos-polls"
                 )
             ).repoAdvice({ kind: "sample" }),
         action: "adviseRepoAction",
@@ -2651,5 +2672,36 @@ describe("where a container's folder opens in Drive", () => {
         >("@/app/(app)/apps/containers/containers-polls");
         await expect(containerDriveLink(input)).resolves.toBe("/drive?c=host");
         expect(actions.containerDriveLinkAction).toHaveBeenCalledWith(input);
+    });
+});
+
+describe("the typing signal", () => {
+    it("goes out once while one is on its way, and refuses a conversation that is not an id", async () => {
+        let release: () => void = () => undefined;
+        actions.typingAction.mockImplementation(
+            () => new Promise<void>((resolve) => (release = resolve))
+        );
+        const { sendTyping } = await actual<typeof import("@/app/(app)/chat/chat-signals")>(
+            "@/app/(app)/chat/chat-signals"
+        );
+        sendTyping(ID);
+        sendTyping(ID);
+        await vi.waitFor(() => expect(actions.typingAction).toHaveBeenCalledTimes(1));
+        release();
+        await vi.waitFor(() => {
+            sendTyping(ID, "recording");
+            expect(actions.typingAction).toHaveBeenCalledTimes(2);
+        });
+        expect(actions.typingAction).toHaveBeenLastCalledWith(ID, "recording");
+        const { POST } = (await ROUTES["/api/chat/typing"]!()) as { POST: Handler };
+        const refused = await POST(
+            new Request("http://polaris.test/api/chat/typing", {
+                method: "POST",
+                body: JSON.stringify({ channelId: "not-an-id" }),
+                headers: { "sec-fetch-site": "same-origin", origin: "http://polaris.test", host: "polaris.test" }
+            })
+        );
+        expect(refused.status).toBe(400);
+        expect(actions.typingAction).toHaveBeenCalledTimes(2);
     });
 });

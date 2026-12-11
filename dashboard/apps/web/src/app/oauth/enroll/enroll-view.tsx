@@ -45,25 +45,22 @@ import type { SecondFactorEnrollment } from "@polaris/core";
 import {
     armByEmailAction,
     noteAuthenticatorArmedAction,
-    sendEnrollmentCodeAction
+    sendEnrollmentCodeAction,
+    startAuthenticatorAction
 } from "./actions";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { gatePasswordToSend } from "@/lib/password-proof-client";
 import { CodeInput, isWholeCode } from "@/components/code-input";
+import { useCodeSending } from "@/components/use-code-sending";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { secretFromUri } from "@/lib/authenticator/totp-uri";
+import { AuthenticatorGuide } from "@/components/authenticator-guide";
 
 /** One way in, as the server decided this deployment can offer it. */
 export interface EnrollmentChoice {
     factor: SecondFactorEnrollment;
     target: string | null;
-}
-
-/** The `secret` query parameter of an otpauth:// URI, for typing by hand when a
- *  camera is not to hand. */
-function secretFromUri(uri: string): string {
-    try {
-        return new URL(uri).searchParams.get("secret") ?? "";
-    } catch {
-        return "";
-    }
 }
 
 const FACTOR_ICON = { totp: KeyRound, email: Mail } as const;
@@ -82,11 +79,14 @@ export function EnrollView({
     name,
     options,
     password,
+    vaultHere = false,
     onDone
 }: {
     account: string;
     name: string;
     options: EnrollmentChoice[];
+    /** This account already has a vault on this instance. Only the enrollment page knows. */
+    vaultHere?: boolean;
     /** The account's password, when whoever rendered this already has it because
      *  it was typed a moment ago. Absent on the enrollment page, which is reached
      *  by a session that may be a day old. */
@@ -115,7 +115,7 @@ export function EnrollView({
     }
 
     return (
-        <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-6 p-6">
+        <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-6 safe-p-6">
             <header className="flex flex-col gap-3">
                 <PolarisMark />
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
@@ -135,7 +135,7 @@ export function EnrollView({
                                 key={option.factor}
                                 type="button"
                                 onClick={() => setFactor(option.factor)}
-                                className="group flex items-start gap-3 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary hover:bg-primary/5"
+                                className="group flex items-start gap-3 rounded-lg border border-border bg-card p-4 text-start transition-colors hover:border-primary hover:bg-primary/5"
                             >
                                 <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary">
                                     <Icon className="size-5" />
@@ -166,6 +166,7 @@ export function EnrollView({
                 />
             ) : (
                 <AuthenticatorFactor
+                    vaultHere={vaultHere}
                     {...(password === undefined ? {} : { password })}
                     onArmed={setBackupCodes}
                     onBack={options.length > 1 ? () => setFactor(null) : null}
@@ -178,7 +179,7 @@ export function EnrollView({
 /** A code sent to the address the account signs in with. Answering it confirms
  *  the address as well as arming the factor, which is why nothing asks the person
  *  to click a verification link afterwards. */
-function EmailFactor({
+export function EmailFactor({
     target,
     password,
     onArmed,
@@ -192,30 +193,35 @@ function EmailFactor({
     onBack: (() => void) | null;
 }) {
     const t = useTranslations("auth");
-    const [sent, setSent] = useState(false);
     const [code, setCode] = useState("");
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    async function send() {
-        setBusy(true);
-        setError(null);
-        const result = await sendEnrollmentCodeAction();
-        setBusy(false);
-        if (result.error) {
-            setError(result.error);
-            return;
+    // Sent by itself on choosing email, once; the button is the resend, quiet
+    // for the wait - as on the sign-in steps (components/use-code-sending.ts).
+    const sending = useCodeSending({
+        scope: "enroll:email",
+        auto: true,
+        send: async () => {
+            const result = await sendEnrollmentCodeAction();
+            return result.error ? { error: result.error } : {};
         }
-        setSent(true);
-    }
+    });
+    const shownError = error ?? sending.error;
 
     async function arm(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (!isWholeCode(code)) return;
         const form = new FormData(event.currentTarget);
         setBusy(true);
+        setProtecting(false);
         setError(null);
-        const result = await armByEmailAction(password ?? String(form.get("password") ?? ""), code);
+        // An OPAQUE proof when the account has one, the password itself otherwise.
+        const sent = await gatePasswordToSend(password ?? String(form.get("password") ?? ""), () =>
+            setProtecting(true)
+        );
+        const result = await armByEmailAction(sent, code);
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -234,56 +240,60 @@ function EmailFactor({
                     </p>
                 </div>
 
-                {!sent ? (
-                    <Button onClick={() => void send()} disabled={busy}>
-                        {busy ? t("enroll.email.sending") : t("enroll.email.send")}
-                    </Button>
-                ) : (
-                    <form className="flex flex-col gap-3" onSubmit={(event) => void arm(event)}>
-                        <label className="flex flex-col gap-1 text-sm">
-                            {t("enroll.email.code")}
-                            {/* Submits on its own only when the password is not asked after it. */}
-                            <CodeInput
-                                name="code"
-                                autoSubmit={password !== undefined}
-                                value={code}
-                                onValueChange={setCode}
-                                required
-                            />
-                        </label>
-                        {password === undefined ? (
-                            <>
-                                <label className="flex flex-col gap-1 text-sm">
-                                    {t("enroll.yourPassword")}
-                                    <Input
-                                        name="password"
-                                        type="password"
-                                        autoComplete="current-password"
-                                        required
-                                    />
-                                </label>
-                                <p className="text-xs text-muted-foreground">
-                                    {t("enroll.passwordReason")}
-                                </p>
-                            </>
-                        ) : null}
-                        <div className="flex items-center gap-2">
-                            <Button type="submit" disabled={busy || !isWholeCode(code)}>
-                                {busy ? t("enroll.turningOn") : t("enroll.turnOn")}
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() => void send()}
-                                disabled={busy}
-                            >
-                                {t("enroll.email.sendAnother")}
-                            </Button>
-                        </div>
-                    </form>
-                )}
+                <form className="flex flex-col gap-3" onSubmit={(event) => void arm(event)}>
+                    <label className="flex flex-col gap-1 text-sm">
+                        {t("enroll.email.code")}
+                        {/* Submits on its own only when the password is not asked after it. */}
+                        <CodeInput
+                            name="code"
+                            autoSubmit={password !== undefined}
+                            value={code}
+                            onValueChange={setCode}
+                            required
+                        />
+                    </label>
+                    {password === undefined ? (
+                        <>
+                            <label className="flex flex-col gap-1 text-sm">
+                                {t("enroll.yourPassword")}
+                                <Input
+                                    name="password"
+                                    type="password"
+                                    autoComplete="current-password"
+                                    required
+                                />
+                            </label>
+                            <p className="text-xs text-muted-foreground">
+                                {t("enroll.passwordReason")}
+                            </p>
+                        </>
+                    ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button type="submit" disabled={busy || !isWholeCode(code)}>
+                            {busy ? (
+                                <SlowSubmitLabel busyLabel={t("enroll.turningOn")} protecting={protecting} />
+                            ) : (
+                                t("enroll.turnOn")
+                            )}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={sending.resend}
+                            disabled={busy || sending.sending || sending.cooldown > 0}
+                        >
+                            {sending.sending
+                                ? t("twoFactor.sending")
+                                : sending.cooldown > 0
+                                  ? t("twoFactor.sendAgainIn", { seconds: sending.cooldown })
+                                  : sending.sent
+                                    ? t("enroll.email.sendAnother")
+                                    : t("enroll.email.send")}
+                        </Button>
+                    </div>
+                </form>
 
-                {error ? <p className="text-xs text-danger">{error}</p> : null}
+                {shownError ? <p className="text-xs text-danger">{shownError}</p> : null}
                 {onBack ? (
                     <button
                         type="button"
@@ -302,9 +312,12 @@ function EmailFactor({
  *  arms it: password, then the secret, then a code that proves the app works. */
 function AuthenticatorFactor({
     password,
+    vaultHere,
     onArmed,
     onBack
 }: {
+    /** This account already has a vault on this instance, so it cannot hold its own second factor. */
+    vaultHere: boolean;
     /** Known already when this is rendered by registering, in which case the
      *  secret is fetched on sight and nothing asks for a password. */
     password?: string;
@@ -316,13 +329,29 @@ function AuthenticatorFactor({
     const [codes, setCodes] = useState<string[]>([]);
     const [code, setCode] = useState("");
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     async function start(given: string): Promise<void> {
         setBusy(true);
+        setProtecting(false);
         setError(null);
+        // A proof goes to the server action, which runs the same endpoint on it;
+        // a typed password (no OPAQUE here) goes to the endpoint as before.
+        const sent = await gatePasswordToSend(given, () => setProtecting(true));
+        if (typeof sent !== "string") {
+            const result = await startAuthenticatorAction(sent);
+            setBusy(false);
+            if (!result.totpURI || !result.backupCodes) {
+                setError(result.error ?? t("enroll.authenticator.startFailed"));
+                return;
+            }
+            setTotpUri(result.totpURI);
+            setCodes(result.backupCodes);
+            return;
+        }
         const { data, error: enableError } = await authClient.twoFactor.enable({
-            password: given,
+            password: sent,
             method: "totp"
         });
         setBusy(false);
@@ -406,9 +435,14 @@ function AuthenticatorFactor({
                                 {t("enroll.passwordReason")}
                             </p>
                             <Button type="submit" disabled={busy}>
-                                {busy
-                                    ? t("enroll.authenticator.starting")
-                                    : t("enroll.authenticator.continue")}
+                                {busy ? (
+                                    <SlowSubmitLabel
+                                        busyLabel={t("enroll.authenticator.starting")}
+                                        protecting={protecting}
+                                    />
+                                ) : (
+                                    t("enroll.authenticator.continue")
+                                )}
                             </Button>
                         </form>
                     )
@@ -427,6 +461,25 @@ function AuthenticatorFactor({
                                 )
                             })}
                         </p>
+                        <AuthenticatorGuide
+                            totpUri={totpUri}
+                            vaultHere={vaultHere}
+                            labels={{
+                                title: t("enroll.authenticator.guide.title"),
+                                desktopHint: t("enroll.authenticator.guide.desktopHint"),
+                                get: t("enroll.authenticator.guide.get"),
+                                openApp: t("enroll.authenticator.guide.openApp"),
+                                openAppNote: t("enroll.authenticator.guide.openAppNote"),
+                                aegisNote: t("enroll.authenticator.guide.aegisNote"),
+                                twofasDesktopNote: t("enroll.authenticator.guide.twofasDesktopNote"),
+                                protonDesktopNote: t("enroll.authenticator.guide.protonDesktopNote"),
+                                vaultName: t("enroll.authenticator.guide.vaultName"),
+                                vaultCopy: t("enroll.authenticator.guide.vaultCopy"),
+                                vaultCopied: t("enroll.authenticator.guide.vaultCopied"),
+                                vaultHint: t("enroll.authenticator.guide.vaultHint"),
+                                vaultBlocked: t("enroll.authenticator.guide.vaultBlocked")
+                            }}
+                        />
                         <label className="flex flex-col gap-1 text-sm">
                             {t("enroll.authenticator.code")}
                             <CodeInput
@@ -480,7 +533,7 @@ function BackupCodes({
     const text = codes.join("\n");
 
     return (
-        <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-6 p-6">
+        <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-center gap-6 safe-p-6">
             <header className="flex flex-col gap-3">
                 <ShieldCheck className="size-8 text-primary" />
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
@@ -501,7 +554,7 @@ function BackupCodes({
                     <div className="flex flex-wrap gap-2">
                         <Button
                             variant="outline"
-                            onClick={() => void navigator.clipboard.writeText(text)}
+                            onClick={() => void writeClipboardText(text)}
                         >
                             {t("enroll.backup.copy")}
                         </Button>

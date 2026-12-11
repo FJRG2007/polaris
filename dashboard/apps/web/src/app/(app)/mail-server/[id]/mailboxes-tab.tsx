@@ -28,6 +28,7 @@ import {
     setMailboxQuotaAction
 } from "../actions";
 import {
+    ProductMark,
     Badge,
     Button,
     Checkbox,
@@ -41,7 +42,8 @@ import {
     EmptyState,
     Input,
     Select,
-    Skeleton
+    Skeleton,
+    useResetOnOpen
 } from "@polaris/ui";
 
 type Loaded = Extract<Awaited<ReturnType<typeof listMailboxesAction>>, { mailboxes: unknown }>;
@@ -141,19 +143,19 @@ export function MailboxesTab({ serverId }: { serverId: string }) {
                 <div className="overflow-x-auto">
                     <table className="w-full text-[0.8125rem]">
                         <thead>
-                            <tr className="text-left">
-                                <th className="w-full max-w-0 py-1.5 pr-3">
+                            <tr className="text-start">
+                                <th className="w-full max-w-0 py-1.5 pe-3">
                                     {t("boxes.columns.address")}
                                 </th>
-                                <th className="py-1.5 pr-3">{t("boxes.columns.quota")}</th>
-                                <th className="py-1.5 pr-3">{t("boxes.columns.aliases")}</th>
+                                <th className="py-1.5 pe-3">{t("boxes.columns.quota")}</th>
+                                <th className="py-1.5 pe-3">{t("boxes.columns.aliases")}</th>
                                 <th className="py-1.5" />
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
                             {mailboxes.map((mailbox) => (
                                 <tr key={mailbox.id}>
-                                    <td className="w-full max-w-0 py-2 pr-3">
+                                    <td className="w-full max-w-0 py-2 pe-3">
                                         <div className="flex min-w-0 items-center gap-2">
                                             <span
                                                 className="truncate text-foreground"
@@ -177,10 +179,10 @@ export function MailboxesTab({ serverId }: { serverId: string }) {
                                             </p>
                                         ) : null}
                                     </td>
-                                    <td className="whitespace-nowrap py-2 pr-3 text-muted-foreground">
+                                    <td className="whitespace-nowrap py-2 pe-3 text-muted-foreground">
                                         {quotaLabel(mailbox.quotaMb, t)}
                                     </td>
-                                    <td className="py-2 pr-3 text-xs text-muted-foreground">
+                                    <td className="py-2 pe-3 text-xs text-muted-foreground">
                                         {mailbox.aliases.length === 0
                                             ? "-"
                                             : mailbox.aliases
@@ -190,7 +192,7 @@ export function MailboxesTab({ serverId }: { serverId: string }) {
                                                   )
                                                   .join(", ")}
                                     </td>
-                                    <td className="whitespace-nowrap py-2 text-right">
+                                    <td className="whitespace-nowrap py-2 text-end">
                                         <Button
                                             size="icon"
                                             variant="ghost"
@@ -279,6 +281,15 @@ function CreateDialog({
     const [addToMyMail, setAddToMyMail] = useState(true);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setDomainId("");
+        setLocalPart("");
+        setPassword("");
+        setQuotaMb("2048");
+        setDescription("");
+        setAddToMyMail(true);
+        setError(null);
+    });
     const [done, setDone] = useState<{ address: string; warning: string | null } | null>(null);
 
     const chosenDomain = domainId || domains[0]?.id || "";
@@ -445,6 +456,7 @@ function CreateDialog({
                                 checked={addToMyMail}
                                 onChange={(event) => setAddToMyMail(event.target.checked)}
                             />
+                            <ProductMark app="mail" />
                             {t("boxes.addToMyMail")}
                         </label>
                         {error ? <p className="text-xs text-danger">{error}</p> : null}

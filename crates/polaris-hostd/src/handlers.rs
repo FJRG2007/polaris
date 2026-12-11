@@ -12,6 +12,7 @@ use std::sync::Mutex;
 
 use serde::Deserialize;
 
+use crate::addresses;
 use crate::config::Config;
 use crate::deploy::{self, DeploySpec};
 use crate::docker;
@@ -73,6 +74,24 @@ fn capabilities(config: &Config) -> serde_json::Value {
         // network of their own, and runs the forwarder that answers port 80 for
         // it. A dashboard newer than this daemon leaves both out until it updates.
         "privateNames": config.docker_socket.exists(),
+        // Creates `polaris-net-i...` networks `--internal` and attaches only the
+        // dashboard to them, so a Code session whose environment limits its
+        // network can be sealed behind its egress proxy. A dashboard refuses to
+        // start such a session beside a daemon that does not say this.
+        "sealedNetworks": config.docker_socket.exists(),
+        // Takes `on-failure:N` (1-100) as a restart policy, so a service stops
+        // being retried after N failures. A dashboard newer than this daemon
+        // sends plain `on-failure`, retried without a count, until it updates.
+        "countedRestart": true,
+        // Takes `devices` (`/dev/dri`, its render nodes, `/dev/kfd`) and
+        // `groupAdd` on a service, so llama.cpp's Vulkan and ROCm builds reach
+        // an AMD or Intel card. A dashboard newer than this daemon runs such a
+        // model on the processor until it updates.
+        "gpuDevices": true,
+        // Passes a Dockerfile build its target stage and ARG values
+        // (`X-Polaris-Target`, `X-Polaris-Build-Args`). An older daemon ignores
+        // both headers, so a dashboard refuses such a build there instead.
+        "buildOptions": true,
         "kubernetes": kubernetes,
         "systemd": path_exists("/run/systemd/system"),
         "autoUpdate": config.auto_update,
@@ -271,6 +290,7 @@ pub fn dispatch<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         ("POST", "/v1/deploy/dirs/remove") => deploy_dirs_remove(state, req, body),
         ("POST", "/v1/host/security") => host_security_run(req, body),
         ("GET", "/v1/host/gpu") => host_gpu(),
+        ("GET", "/v1/host/addresses") => host_addresses(),
         ("GET", "/v1/ups") => ups_list(),
         ("POST", "/v1/ups/snmp") => ups_snmp(req, body),
         ("POST", "/v1/ups/snmp/set") => ups_snmp_set(req, body),
@@ -407,7 +427,11 @@ fn deploy_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Response
     }
     // Private networks the spec names are created here, because compose refuses to
     // join one another project created (see `networks`).
-    if let Err(msg) = networks::ensure(&spec.networks, false) {
+    if let Err(msg) = networks::ensure(
+        &spec.networks,
+        false,
+        networks::is_connector_project(&spec.project),
+    ) {
         return Response::text(502, "Bad Gateway", &msg);
     }
     let yaml = deploy::render_compose(&spec, &state.config);
@@ -568,7 +592,11 @@ fn deploy_stack_up<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Re
     if let Err(msg) = deploy::validate_spec(&spec, &state.config) {
         return Response::bad_request(&msg);
     }
-    if let Err(msg) = networks::ensure(&spec.networks, true) {
+    if let Err(msg) = networks::ensure(
+        &spec.networks,
+        true,
+        networks::is_connector_project(&spec.project),
+    ) {
         return Response::text(502, "Bad Gateway", &msg);
     }
     let yaml = deploy::render_compose(&spec, &state.config);
@@ -811,6 +839,16 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
         return Response::bad_request("invalid X-Polaris-Root");
     }
 
+    // A Dockerfile build's target stage and ARG values. Read and refused before
+    // the context is taken in, so a bad one costs nothing to send back.
+    let options = match deploy::parse_build_options(
+        req.header("x-polaris-target").unwrap_or(""),
+        req.header("x-polaris-build-args").unwrap_or(""),
+    ) {
+        Ok(options) => options,
+        Err(message) => return Response::bad_request(&message),
+    };
+
     // Stream the tar context to a private file under the deploy root, bounded.
     let build_dir = state.config.deploy_root.join("_build");
     if std::fs::create_dir_all(&build_dir).is_err() {
@@ -865,7 +903,7 @@ fn deploy_build<R: Read>(state: &AppState, req: &Request, body: &mut R) -> Respo
     };
     // The tar file can be removed now; the child holds an open descriptor.
     let _ = std::fs::remove_file(&tar_path);
-    match deploy::build(tag, dockerfile, reopened) {
+    match deploy::build(tag, dockerfile, &options, reopened) {
         Ok(reader) => stream_response(reader),
         Err(_) => Response::text(502, "Bad Gateway", "could not start the build"),
     }
@@ -1343,7 +1381,10 @@ fn host_security_run<R: Read>(req: &Request, body: &mut R) -> Response {
         Ok(r) => r,
         Err(_) => return Response::bad_request("invalid host security request"),
     };
-    match host_security::run(request.action) {
+    let Some(arguments) = request.arguments() else {
+        return Response::bad_request("invalid host security request");
+    };
+    match host_security::run(request.action, &arguments) {
         Ok(Ok(run)) => Response::json(
             200,
             "OK",
@@ -1358,6 +1399,16 @@ fn host_security_run<R: Read>(req: &Request, body: &mut R) -> Response {
             "the host scan took too long and was stopped",
         ),
         Err(_) => Response::text(502, "Bad Gateway", "could not start the host scan"),
+    }
+}
+
+/// The addresses on the host's own interfaces, so the dashboard - which only
+/// sees its docker bridge - can tell a server that holds its public address
+/// from one behind a router.
+fn host_addresses() -> Response {
+    match addresses::read() {
+        Some(list) => Response::json(200, "OK", &serde_json::json!({ "addresses": list })),
+        None => Response::text(502, "Bad Gateway", "could not read the host's addresses"),
     }
 }
 
@@ -1618,6 +1669,20 @@ fn host_security_image<R: Read>(req: &Request, body: &mut R) -> Response {
                 Response::json(200, "OK", &serde_json::json!({ "removed": true }))
             } else {
                 Response::text(502, "Bad Gateway", "could not remove the export volume")
+            }
+        }
+        host_security::ExportAction::Packages => {
+            match host_security::export_packages(&request.volume) {
+                Ok(()) => Response::json(200, "OK", &serde_json::json!({ "copied": true })),
+                Err(host_security::ExportError::Busy) => {
+                    Response::text(409, "Conflict", "another host scan is still running")
+                }
+                Err(host_security::ExportError::TimedOut) => Response::text(
+                    504,
+                    "Gateway Timeout",
+                    "the package copy took too long and was stopped",
+                ),
+                Err(_) => Response::text(502, "Bad Gateway", "could not copy the package database"),
             }
         }
         host_security::ExportAction::Export => {
@@ -2039,7 +2104,7 @@ fn command_message(output: &std::process::Output) -> String {
 /// without holding the deploy open to reach it.
 ///
 /// The probe thread is left to finish on its own. It is parked in the kernel and
-/// cannot be cancelled; it costs one thread until the filesystem gives up, which
+/// cannot be canceled; it costs one thread until the filesystem gives up, which
 /// is the price of not waiting for it.
 #[cfg(unix)]
 fn mount_answers(target: &std::path::Path) -> bool {
@@ -2110,7 +2175,7 @@ fn force_unmount(target: &std::path::Path) -> Result<(), MountError> {
 ///
 /// Read from the mount table rather than by comparing device numbers with the
 /// parent: a mount whose server is gone cannot be stat'ed at all, and that is
-/// exactly the mount this has to recognise. The device comparison stays as the
+/// exactly the mount this has to recognize. The device comparison stays as the
 /// fallback for a unix host without procfs.
 #[cfg(unix)]
 fn is_mountpoint(path: &std::path::Path) -> bool {
@@ -2276,7 +2341,7 @@ mod tests {
         assert!(parsed.options.is_none());
     }
 
-    /// A dead mount is unreadable, so it can only be recognised from the mount
+    /// A dead mount is unreadable, so it can only be recognized from the mount
     /// table - the case that made every redeploy fail on a NAS that had gone away.
     #[cfg(unix)]
     #[test]
@@ -2396,6 +2461,10 @@ mod tests {
         assert!(caps["docker"].is_boolean());
         assert!(caps["systemd"].is_boolean());
         assert!(caps["privateNetworks"].is_boolean());
+        assert!(caps["sealedNetworks"].is_boolean());
         assert!(caps["privateNames"].is_boolean());
+        assert_eq!(caps["countedRestart"], true);
+        assert_eq!(caps["gpuDevices"], true);
+        assert_eq!(caps["buildOptions"], true);
     }
 }

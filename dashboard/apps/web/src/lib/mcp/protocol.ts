@@ -13,7 +13,7 @@
  * left after that is JSON-RPC 2.0 over one POST - a few hundred lines with no
  * dependency, a pure function, and a test suite that does not need a socket.
  *
- * Stateless on purpose. Every call carries its own credential and is authorised
+ * Stateless on purpose. Every call carries its own credential and is authorized
  * on its own, so there is no session to lose, nothing to clean up after an agent
  * that went away, and no way for a second request to inherit the first one's
  * authority. It costs the streaming half of the transport, which nothing here
@@ -24,6 +24,7 @@ import { z } from "zod";
 import type { Icon } from "@modelcontextprotocol/sdk/types.js";
 import { toJsonSchema } from "./json-schema";
 import { scopeCategory, type McpCategory, type McpScope } from "./scope-table";
+import { answerServerFeature, NO_FEATURES, type McpServerFeatures } from "./resources";
 
 /** The revision of MCP this speaks. Sent back on initialize when the client asks
  *  for something else, which is the protocol's own way of saying "this is what I
@@ -62,6 +63,17 @@ export interface McpCaller {
      *  database tools reach. Null or absent is every one the person can open,
      *  which is what a key and a session's own token reach. */
     readonly databaseIds?: readonly string[] | null;
+    /** Tools this caller is never offered: the ones its person switched off for
+     *  the client calling (Polar's own tool switches). Left off `tools/list`,
+     *  refused on `tools/call` as if they did not exist, and never named by the
+     *  discovery tools. Absent for a key or a grant, which see every tool their
+     *  scopes reach. */
+    readonly hidden?: ReadonlySet<string> | null;
+}
+
+/** Whether a tool is offered to this caller at all: not one it switched off. */
+export function offeredTo(tool: Pick<McpTool<never>, "name">, caller: McpCaller): boolean {
+    return !caller.hidden?.has(tool.name);
 }
 
 /** What a tool gives back. Text because that is what a model reads; `structured`
@@ -172,9 +184,9 @@ export function toolCategory(tool: Pick<McpTool<never>, "scope" | "category">): 
 }
 
 /**
- * A tool, typed by what its schema parses to, as the catalogue holds it.
+ * A tool, typed by what its schema parses to, as the catalog holds it.
  *
- * The catalogue is one list of tools whose inputs all differ, so each is
+ * The catalog is one list of tools whose inputs all differ, so each is
  * stored with its input type erased; this is the one place that erasure
  * happens, after the compiler has checked the tool against its own schema.
  */
@@ -247,6 +259,11 @@ function fail(id: JsonRpcId, code: number, message: string, data?: unknown): Jso
     };
 }
 
+/** A JSON-RPC error: the request could not be answered as asked. */
+export function rpcError(id: JsonRpcId, code: number, message: string): JsonRpcResponse {
+    return fail(id, code, message);
+}
+
 /**
  * A tool that refused, reported the way MCP wants it.
  *
@@ -304,7 +321,8 @@ export async function handleMcpMessage(
     message: unknown,
     tools: readonly McpTool<never>[],
     caller: McpCaller,
-    server: McpServerInfo
+    server: McpServerInfo,
+    features: McpServerFeatures = NO_FEATURES
 ): Promise<JsonRpcResponse | null> {
     const parsed = requestSchema.safeParse(message);
     if (!parsed.success) {
@@ -327,7 +345,12 @@ export async function handleMcpMessage(
             const version = SPOKEN_VERSIONS.has(asked) ? asked : MCP_PROTOCOL_VERSION;
             return ok(id, {
                 protocolVersion: version,
-                capabilities: { tools: { listChanged: false } },
+                capabilities: {
+                    tools: { listChanged: true },
+                    // Resources and prompts are offered once anything installed declares one.
+                    ...(features.resources.length ? { resources: { listChanged: true } } : {}),
+                    ...(features.prompts.length ? { prompts: { listChanged: true } } : {})
+                },
                 serverInfo: serverInfoFor(server, version),
                 instructions: server.instructions
             });
@@ -340,12 +363,36 @@ export async function handleMcpMessage(
             // list a model then has to choose from on every turn; the rest are
             // still named, with the scope each needs, by `polaris_tools`.
             return ok(id, {
-                tools: tools.filter((tool) => callerMayUse(tool, caller)).map(describeTool)
+                tools: tools
+                    .filter((tool) => offeredTo(tool, caller) && callerMayUse(tool, caller))
+                    .map(describeTool)
             });
         case "tools/call":
             return callTool(id, params ?? {}, tools, caller);
         default:
-            return fail(id, RPC_METHOD_NOT_FOUND, `Polaris does not answer ${method}`);
+            return answerFeature(id, method, params ?? {}, features, caller);
+    }
+}
+
+/** A resources or prompts method; any other is one this server does not answer. */
+async function answerFeature(
+    id: JsonRpcId,
+    method: string,
+    params: Record<string, unknown>,
+    features: McpServerFeatures,
+    caller: McpCaller
+): Promise<JsonRpcResponse> {
+    try {
+        const answer = await answerServerFeature(method, params, features, caller, (scope) =>
+            callerMayUse({ scope }, caller)
+        );
+        if (!answer) return fail(id, RPC_METHOD_NOT_FOUND, `Polaris does not answer ${method}`);
+        return "result" in answer ? ok(id, answer.result) : fail(id, answer.error.code, answer.error.message);
+    } catch (error) {
+        // As for a tool: a refusal reaches the caller as written, anything else is logged here.
+        if (error instanceof McpRefusal) return fail(id, RPC_INVALID_PARAMS, error.message);
+        console.error(`mcp: ${method} failed`, error);
+        return fail(id, RPC_INTERNAL_ERROR, `${method} could not be completed. Polaris has logged why.`);
     }
 }
 
@@ -356,7 +403,9 @@ async function callTool(
     caller: McpCaller
 ): Promise<JsonRpcResponse> {
     const name = typeof params.name === "string" ? params.name : "";
-    const tool = tools.find((candidate) => candidate.name === name);
+    const tool = tools.find(
+        (candidate) => candidate.name === name && offeredTo(candidate, caller)
+    );
     if (!tool)
         return fail(id, RPC_INVALID_PARAMS, `There is no tool called ${name || "(unnamed)"}`);
 

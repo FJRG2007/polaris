@@ -17,9 +17,18 @@ import { testKey } from "@/lib/integrations/dymo";
 import { clearProviderPause } from "@/lib/integrations/provider-pause";
 import { applyTunnel } from "@/lib/tunnel-service";
 import { STEAM_PROVIDER } from "@/lib/connections/steam";
+import { APPLE_PUSH_PROVIDER, applePushConfigSchema, validApnsKey } from "@/lib/mobile/voip-push";
 import { connectionFailure, markConnectionFailureSeen } from "@/lib/connections/attention";
 import { dismissAdminWaiting } from "@/lib/admin-waiting";
 import { verifyKey } from "@/lib/integrations/virustotal";
+import { IMAGERY } from "@/lib/map-layers";
+import { imageryChoiceSchema } from "@/lib/map-imagery-schema";
+import {
+    IMAGERY_INTEGRATION,
+    clearImageryFailure,
+    forgetImagery,
+    testImageryKey
+} from "@/lib/map-imagery";
 import { CRIMINALIP_RULES } from "@/lib/integrations/criminalip-rules";
 import type { GoogleApiHealth } from "@/lib/connections/google-api-health";
 import type { CfAccount } from "@/lib/integrations/cloudflare-api";
@@ -117,7 +126,7 @@ export async function saveConnectionSignInAction(
         metadata: { signIn: allowed === true }
     });
     revalidatePath("/admin/integrations");
-    revalidatePath("/account/security");
+    revalidatePath("/account/security", "layout");
     return {};
 }
 
@@ -367,6 +376,62 @@ export async function saveLicensedFilterAction(input: {
 }
 
 /**
+ * The key iPhones are rung through with the app closed (`lib/mobile/voip-push`).
+ *
+ * The identifiers are checked against Apple's shapes and the file is read as a
+ * key before anything is stored, so a paste that could never sign a push is
+ * refused here rather than failing silently on the next call. The file is
+ * tri-state like every secret on this screen: blank keeps the stored one.
+ */
+export async function saveApplePushAction(input: {
+    enabled: boolean;
+    keyId: string;
+    teamId: string;
+    bundleId: string;
+    sandbox: boolean;
+    key?: string;
+}): Promise<{ error?: string }> {
+    const user = await requireAdmin();
+    const t = await getTranslations("admin");
+    const config = applePushConfigSchema.safeParse({
+        keyId: input.keyId?.toUpperCase(),
+        teamId: input.teamId?.toUpperCase(),
+        bundleId: input.bundleId,
+        sandbox: input.sandbox === true
+    });
+    if (!config.success) return { error: t("integrations.errors.applePushIds") };
+    const key = typeof input.key === "string" && input.key.trim() ? input.key.trim() : undefined;
+    if (key !== undefined && !validApnsKey(key)) return { error: t("integrations.errors.applePushKey") };
+
+    try {
+        const existing = await getIntegrationState(APPLE_PUSH_PROVIDER);
+        if (input.enabled && !key && !existing?.hasSecret) {
+            return { error: t("integrations.errors.applePushKey") };
+        }
+        await upsertIntegration(APPLE_PUSH_PROVIDER, {
+            enabled: input.enabled === true,
+            config: config.data,
+            secret: key,
+            installedById: user.id
+        });
+        await recordAudit({
+            actorId: user.id,
+            action: "integration.configure",
+            targetType: "integration",
+            targetId: APPLE_PUSH_PROVIDER,
+            metadata: { enabled: input.enabled === true, sandbox: config.data.sandbox }
+        });
+    } catch (caught) {
+        return {
+            error: caught instanceof Error ? caught.message : t("integrations.errors.notSaved")
+        };
+    }
+
+    revalidatePath("/admin/integrations");
+    return {};
+}
+
+/**
  * Turn the GIF and sticker search on, with the key it runs on.
  *
  * Nothing else in Polaris changes when this is off: the picker still offers
@@ -380,7 +445,7 @@ export async function saveLicensedFilterAction(input: {
 export async function saveTenorAction(input: {
     enabled: boolean;
     apiKey?: string;
-    /** `tenor`, `giphy`, `lastfm`, `tailscale`, `deepl` or `google-translate`. Anything
+    /** `tenor`, `giphy`, `myinstants`, `lastfm`, `tailscale`, `deepl` or `google-translate`. Anything
      *  else is refused rather than written: this writes an integration row, and the
      *  slug is the row. */
     slug?: string;
@@ -389,6 +454,7 @@ export async function saveTenorAction(input: {
     const t = await getTranslations("admin");
     const slug =
         input.slug === "giphy" ||
+        input.slug === "myinstants" ||
         input.slug === "lastfm" ||
         input.slug === "tailscale" ||
         input.slug === "deepl" ||
@@ -425,6 +491,70 @@ export async function saveTenorAction(input: {
 
     revalidatePath("/admin/integrations");
     return {};
+}
+
+/**
+ * Choose the satellite imagery shared locations are drawn with. A keyed provider
+ * is asked for one test tile with the key before anything is kept - a key that
+ * does not draw a tile is refused here, in words, instead of leaving every map
+ * blurry for a reason nobody can see. The key is tri-state like the others:
+ * blank keeps the stored one (and is then tested again), which is also how a
+ * provider is switched without retyping.
+ */
+export async function saveSatelliteImageryAction(
+    input: unknown
+): Promise<{ error?: string; tested?: boolean }> {
+    const user = await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = imageryChoiceSchema.safeParse(input);
+    if (!parsed.success) return { error: t("integrations.satelliteImagery.badKey") };
+    const choice = parsed.data;
+    try {
+        if (choice.provider === "default") {
+            // The key stays on file so switching back needs no retyping.
+            const existing = await getIntegrationState(IMAGERY_INTEGRATION);
+            await upsertIntegration(IMAGERY_INTEGRATION, {
+                enabled: false,
+                config: { ...(existing?.config ?? {}), provider: "default" },
+                installedById: user.id
+            });
+        } else {
+            const typed = choice.apiKey?.trim() || undefined;
+            const existing = await getIntegrationState(IMAGERY_INTEGRATION);
+            const key = typed ?? (existing?.hasSecret ? await getIntegrationSecret(IMAGERY_INTEGRATION) : null);
+            if (!key) return { error: t("integrations.errors.apiKeyFirst") };
+            const check = await testImageryKey(choice.provider, key);
+            if (!check.ok) {
+                return {
+                    error: t(`integrations.satelliteImagery.failure.${check.reason}`, {
+                        provider: IMAGERY[choice.provider].name
+                    })
+                };
+            }
+            await upsertIntegration(IMAGERY_INTEGRATION, {
+                enabled: true,
+                config: { provider: choice.provider },
+                secret: typed,
+                installedById: user.id
+            });
+        }
+        await clearImageryFailure();
+        forgetImagery();
+        await recordAudit({
+            actorId: user.id,
+            action: "integration.configure",
+            targetType: "integration",
+            targetId: IMAGERY_INTEGRATION,
+            metadata: { provider: choice.provider }
+        });
+    } catch (caught) {
+        return {
+            error: caught instanceof Error ? caught.message : t("integrations.errors.notSaved")
+        };
+    }
+
+    revalidatePath("/admin/integrations");
+    return { tested: choice.provider !== "default" };
 }
 
 /**
@@ -565,6 +695,13 @@ export async function connectCloudflareAccountAction(input: {
                 metadata: { method: "api-token", scope, stored: result.stored.join(",") }
             });
             revalidatePath("/admin/integrations");
+            // A token that can write DNS is what the deploy addresses' wildcard was
+            // waiting for; ordered now rather than on the next daily pass.
+            void import("@/lib/wildcard-cert-service")
+                .then((module) => module.ensureWildcardCertificate())
+                .catch((error: unknown) =>
+                    console.error("polaris: the wildcard certificate order failed:", error)
+                );
         }
         return {
             connected: result.connected,

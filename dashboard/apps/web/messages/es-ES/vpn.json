@@ -28,7 +28,9 @@
         "tooMany": "Esta VPN ya tiene todas las redes que puede guardar.",
         "subnetTaken": "Otra red ya usa parte de esa subred.",
         "noServer": "Ese servidor ya no está disponible.",
-        "gatewayFailed": "La red se guardó, pero su servidor no pudo iniciar la pasarela. Pulsa Repetir cuando vuelva."
+        "gatewayFailed": "La red se guardó, pero su servidor no pudo iniciar la pasarela. Pulsa Repetir cuando vuelva.",
+        "meshOff": "La red de equipos está apagada. Un administrador puede activarla en los ajustes de la VPN.",
+        "meshRunning": "Apaga primero el servidor de control, para que ningún dispositivo pierda el acceso."
     },
     "zoneErrors": {
         "no-domain": "Aún no hay ningún dominio donde poner la VPN. Añade uno en Dominios.",
@@ -118,13 +120,8 @@
         "notRunning": "La VPN aún no está encendida, así que no se puede añadir ningún dispositivo.",
         "openOverview": "Abrir el resumen",
         "platformTitle": "Tu dispositivo",
-        "copyCommand": "Copiar comando",
         "keyTitle": "Una clave para servidor, router o TV",
         "keyBody": "Para un dispositivo que no puede abrir un navegador para iniciar sesión. La clave añade un dispositivo a tu cuenta y deja de funcionar al cabo de una hora.",
-        "createKey": "Crear una clave",
-        "anotherKey": "Crear otra clave",
-        "copyKey": "Copiar clave",
-        "keyExpires": "Funciona hasta las {time}, para un dispositivo.",
         "windows": {
             "name": "Windows",
             "step1": "Instala Tailscale para Windows desde tailscale.com/download.",
@@ -168,8 +165,8 @@
         },
         "router": {
             "name": "Router o servidor",
-            "step1": "Instala Tailscale en él: la mayoría de routers con OpenWrt, pfSense u OPNsense lo ofrecen como paquete.",
-            "step2": "Crea una clave abajo y ejecuta el comando con ella en el dispositivo. Se une a tus dispositivos sin navegador."
+            "step1": "Instala en él la app Tailscale, el cliente de esta VPN. Casi todo router con OpenWrt, pfSense u OPNsense la ofrece como paquete.",
+            "step2": "Crea una clave abajo. El comando que lo conecta sale con la clave."
         },
         "join": "Unirse a esta red",
         "joined": "Este ordenador se ha unido a la red.",
@@ -271,7 +268,7 @@
         "online": "Conectado",
         "offline": "Sin conexión",
         "remove": "Quitar equipo",
-        "torHint": "Tor es gratis y más privado, pero mucho más lento. Algunas webs lo bloquean y las llamadas o juegos no funcionan.",
+        "torHint": "Tor es gratis y más privado, pero mucho más lento. Algunas webs lo bloquean y las llamadas o juegos no funcionan. Polaris ve la dirección de este servidor; las demás webs solo ven Tor.",
         "standing": {
             "none": "No tienes acceso a la VPN. Pídeselo a un administrador.",
             "suspended": "Tu acceso a la VPN está suspendido. Pregunta a un administrador.",
@@ -288,6 +285,7 @@
             "nodeNotReady": "Ese servidor aún se está preparando. Reinténtalo en un minuto.",
             "notFound": "Eso ya no está aquí.",
             "noSuchPerson": "Nadie tiene ese correo aquí.",
+            "noVpnPermission": "No tiene la VPN. Dásela primero en Administración > Usuarios.",
             "tooManyNodes": "Este Polaris ha llegado a su límite de servidores.",
             "invalid": "Revisa los campos y reinténtalo."
         },
@@ -295,24 +293,24 @@
         "connectTo": "Conectar a {name}",
         "switchTo": "Cambiar a {name}",
         "disconnect": "Desconectar",
-        "useApps": "{clientKind, select, desktop {Conecta desde esta app, o desde la extensión de Polaris solo para un navegador.} other {Conecta desde la app de Polaris en tu ordenador, o desde la extensión de Polaris solo para este navegador.}}",
+        "useApps": "{clientKind, select, desktop {Conecta desde esta app, o desde la extensión de Polaris solo para un navegador.} phone {Conecta desde la app de Polaris de este móvil, o desde la app de Polaris del ordenador.} other {Conecta desde la app de Polaris en tu ordenador, o desde la extensión de Polaris solo para este navegador.}}",
         "getApps": "Ver las apps",
-        "noPhoneApp": "Todavía no hay app de Polaris para móviles.",
+        "noPhoneApp": "En el móvil, conecta desde la app de Polaris para Android.",
         "cancel": "Cancelar",
         "tunnel": {
             "denied": "La VPN necesita tu permiso una vez para instalarse. Pulsa Conectar y acepta el aviso.",
-            "failed": "Este ordenador no pudo iniciar la VPN. Inténtalo de nuevo.",
+            "failed": "Este dispositivo no pudo iniciar la VPN. Inténtalo de nuevo.",
+            "handedOff": "En iPhone la VPN funciona en la app WireGuard: elígela en el menú de compartir y actívala allí.",
             "noAnswer": "Ese servidor no respondió. Prueba otra ubicación.",
             "portBlocked": "Nada llega al puerto UDP {port} de {address}. Permite UDP {port} entrante en el firewall de su proveedor y en el suyo propio, o redirígelo en su router.",
             "portOpen": "{address} responde, pero esta red puede bloquear el puerto UDP {port} saliente. Inténtalo de nuevo o usa otra red.",
             "unreachable": "No se encontró la dirección de ese servidor. Prueba otra ubicación."
         },
-        "remoteAccess": "Tailscale y otras formas de entrar en este servidor",
+        "remoteAccess": "Otros accesos a este servidor",
         "own": {
             "title": "Tus propias VPN",
             "hint": "Importa un archivo WireGuard de un proveedor como Proton o Mullvad. Se conecta desde la app de Polaris en tu ordenador.",
             "import": "Importar",
-            "empty": "Aún no has importado nada.",
             "added": "{count, plural, one {# VPN añadida} other {# VPN añadidas}}",
             "rejected": "No son archivos WireGuard con un servidor: {names}",
             "remove": "Quitar {name}",
@@ -328,7 +326,8 @@
         },
         "unreachable": "No accesible",
         "unreachableHint": "Su servidor no acepta conexiones ahora mismo.",
-        "unreachableFix": "Ver qué abrir"
+        "unreachableFix": "Ver qué abrir",
+        "map": "Desde dónde puedes conectarte"
     },
     "nodes": {
         "title": "Servidores",
@@ -353,7 +352,7 @@
             "direct": "Este servidor",
             "tor": "Red Tor"
         },
-        "torHint": "Gratis y más privado, pero mucho más lento. Solo pasa tráfico tipo web.",
+        "torHint": "Gratis y más privado, pero mucho más lento. Solo pasa tráfico tipo web. Polaris ve la dirección de este servidor; las demás webs solo ven Tor.",
         "portHint": "El puerto UDP {port} debe estar abierto hacia esta máquina.",
         "privateEndpoint": "Es una dirección privada. Usa una pública o no conectarán desde fuera, y redirige el UDP {port} en tu router.",
         "devices": "{count} dispositivos",
@@ -404,11 +403,11 @@
         }
     },
     "people": {
-        "title": "Personas",
-        "hint": "Quién puede conectarse, por qué servidores y cuánto.",
-        "add": "Dar acceso",
-        "addBody": "Necesita una cuenta en este Polaris.",
-        "edit": "Editar acceso",
+        "title": "Límites por persona",
+        "hint": "Servidores, equipos y datos de una persona. Quién tiene la VPN se decide en Administración > Usuarios.",
+        "add": "Poner límites",
+        "addBody": "Para alguien que ya tiene la VPN.",
+        "edit": "Editar límites",
         "editBody": "Los cambios llegan a los servidores al momento.",
         "email": "Correo",
         "deviceLimit": "Equipos",
@@ -418,17 +417,19 @@
         "allNodes": "Todos",
         "suspend": "Suspendido",
         "suspended": "Suspendido",
-        "open": "Abierta a todos aquí",
-        "openHint": "Cualquiera con cuenta puede conectarse, con {count} dispositivos. Las personas de abajo mantienen sus límites.",
         "gb": "{used} de {count} GB",
         "used": "{used} GB este mes",
         "editLabel": "Editar",
-        "remove": "Quitar acceso",
-        "empty": "Aún no has dado acceso a nadie. Los administradores siempre pueden conectarse."
+        "remove": "Volver a lo normal",
+        "empty": "Quien tiene la VPN puede usar {count} equipos en cada servidor.",
+        "noVpn": "Sin VPN",
+        "noVpnHint": "Estos límites se aplican cuando tenga la VPN en Administración > Usuarios.",
+        "manage": "Quién tiene la VPN"
     },
     "mesh": {
-        "title": "Redes privadas",
-        "hint": "Opcional: permite que los dispositivos se vean entre sí y lleguen a una red de casa. Para el uso normal no hace falta."
+        "title": "Red de equipos",
+        "hint": "Integración opcional: los dispositivos se unen con la app de Tailscale y se ven entre sí y con redes de casa. Las apps de Polaris no la necesitan.",
+        "devicesTitle": "Red de equipos"
     },
     "place": {
         "set": "Indicar dónde está",
@@ -446,8 +447,40 @@
         "finding": "Buscando...",
         "noMatch": "Nada con ese nombre.",
         "noPlace": "Nada en esas coordenadas.",
-        "mapHint": "O pulsa un país en el mapa.",
+        "mapHint": "O pulsa un punto del mapa. Acerca para elegir un pueblo.",
         "automatic": "Usar su dirección",
-        "close": "Cerrar"
+        "close": "Cerrar",
+        "anywhere": "En cualquier sitio de {country}",
+        "map": "Dónde está este servidor"
+    },
+    "keys": {
+        "title": "Claves VPN",
+        "intro": "Claves de un uso para unir un router, servidor o TV a la VPN.",
+        "empty": "Aún no hay claves.",
+        "state": {
+            "unused": "Sin usar",
+            "used": "Usada",
+            "expired": "Caducada"
+        },
+        "created": "Hecha {date}",
+        "expires": "Fin {date}",
+        "revoke": "Revocar",
+        "revokeTitle": "¿Revocar clave?",
+        "revokeBody": "Ningún equipo nuevo podrá unirse con ella. Los ya añadidos siguen.",
+        "create": "Crear clave",
+        "another": "Crear otra clave",
+        "copyKey": "Copiar clave",
+        "expiresAt": "Vale hasta las {time}, un equipo.",
+        "commandHint": "Ejecútalo en el router o servidor para unirlo a tu VPN.",
+        "copyCommand": "Copiar comando",
+        "manage": "Ver y revocar claves"
+    },
+    "appDevices": {
+        "intro": "Tus dispositivos en la VPN. Uno aparece aquí la primera vez que se conecta desde una app de Polaris.",
+        "adminIntro": "Todos los dispositivos en los servidores de la VPN. Cada persona ve los suyos; los administradores, todos.",
+        "add": "Descargar apps",
+        "emptyTitle": "Sin dispositivos",
+        "emptyBody": "Conéctate desde la app de Polaris en tu ordenador o desde la extensión de Polaris.",
+        "removeBody": "Se desconecta y la próxima vez se conecta como un dispositivo nuevo."
     }
 }

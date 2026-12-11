@@ -1,7 +1,7 @@
 /**
  * The model providers agents run on, as inline SVG. Each is the vendor's own
  * official mark: in `currentColor` where the brand publishes a monochrome one,
- * and in its own colours where the colour IS the mark (Groq's tile, the Cerebras
+ * and in its own colors where the color IS the mark (Groq's tile, the Cerebras
  * rings). Grouped here rather than in `brand-icons` because the list grows with
  * every provider Polaris can hand a run.
  */
@@ -123,7 +123,7 @@ export function OpenRouterMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function GroqMark(props: SVGProps<SVGSVGElement>) {
-    // A filled tile, so it keeps both of its own colours on any surface.
+    // A filled tile, so it keeps both of its own colors on any surface.
     return (
         <svg
             viewBox="0 0 201 201"
@@ -167,7 +167,7 @@ export function CerebrasMark(props: SVGProps<SVGSVGElement>) {
 
 /**
  * Claude's spark, from Simple Icons (CC0, `claude.svg`), in Anthropic's own
- * Claude orange - the colour is the mark, and it reads on both surfaces.
+ * Claude orange - the color is the mark, and it reads on both surfaces.
  */
 export function ClaudeMark(props: SVGProps<SVGSVGElement>) {
     return (
@@ -206,13 +206,13 @@ export function CursorMark(props: SVGProps<SVGSVGElement>) {
     );
 }
 
-/** A mark that can also be asked for in its brand colour. */
+/** A mark that can also be asked for in its brand color. */
 export type BrandMarkProps = SVGProps<SVGSVGElement> & { brand?: boolean };
 
 /**
  * The props for a one-colour mark: `currentColor` unless the caller asks for the
- * brand, and then the brand's colour through `color`, so every `currentColor`
- * fill in the mark follows it. A brand whose own colour is black (or as good as)
+ * brand, and then the brand's color through `color`, so every `currentColor`
+ * fill in the mark follows it. A brand whose own color is black (or as good as)
  * passes none and keeps following the surface, which is what its own black and
  * white variants do; one that would all but vanish on either theme does too.
  */
@@ -875,7 +875,7 @@ export function GooseMark({ brand, ...props }: BrandMarkProps) {
 }
 
 /** Kilo's mark, from SVG Logos via Iconify (CC0, gilbarbara/logos), `logos:kilo`. Published in
- *  black and in light grey for dark surfaces, so it is drawn in `currentColor`. */
+ *  black and in light gray for dark surfaces, so it is drawn in `currentColor`. */
 export function KiloMark(props: SVGProps<SVGSVGElement>) {
     return (
         <svg
@@ -894,7 +894,7 @@ export function KiloMark(props: SVGProps<SVGSVGElement>) {
 
 /**
  * OpenClaw's lobster, from svgl (`openclaw.svg`, listed there for openclaw.ai), in
- * its own reds: the colour is the mark. The gradient id is per instance, since a
+ * its own reds: the color is the mark. The gradient id is per instance, since a
  * shared one resolves to whichever copy is first in the document - hidden or not.
  */
 export function OpenClawMark(props: SVGProps<SVGSVGElement>) {
@@ -933,7 +933,7 @@ export function OpenClawMark(props: SVGProps<SVGSVGElement>) {
     );
 }
 
-/** Cohere's three-shape mark in its own colours. The deep green shape is the
+/** Cohere's three-shape mark in its own colors. The deep green shape is the
  *  brand's near-black ink, drawn in `currentColor` so it stays visible on a
  *  dark surface; the pink and coral shapes carry the brand. */
 export function CohereMark(props: SVGProps<SVGSVGElement>) {
@@ -956,6 +956,94 @@ export function CohereMark(props: SVGProps<SVGSVGElement>) {
                 fill="#FF7759"
                 d="M43.932 166.556C19.669 166.556 0 186.723 0 211.6v5.835c0 24.877 19.669 45.043 43.932 45.043s43.932-20.166 43.932-45.043V211.6c0-24.877-19.669-45.044-43.932-45.044"
             />
+        </svg>
+    );
+}
+
+/** DigitalOcean's official mark, from Simple Icons 16.38.0, brand color #0080FF. */
+export function DigitalOceanMark({ brand, ...props }: BrandMarkProps) {
+    return (
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...brandMark(props, brand, "#0080FF")}>
+            <path fill="currentColor" d="M12.04 0C5.408-.02.005 5.37.005 11.992h4.638c0-4.923 4.882-8.731 10.064-6.855a6.95 6.95 0 014.147 4.148c1.889 5.177-1.924 10.055-6.84 10.064v-4.61H7.391v4.623h4.61V24c7.86 0 13.967-7.588 11.397-15.83-1.115-3.59-3.985-6.446-7.575-7.575A12.8 12.8 0 0012.039 0zM7.39 19.362H3.828v3.564H7.39zm-3.563 0v-2.978H.85v2.978z" />
+        </svg>
+    );
+}
+
+/** Snowflake's official mark, from Simple Icons 16.38.0, brand color #29B5E8. */
+export function SnowflakeMark({ brand, ...props }: BrandMarkProps) {
+    return (
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...brandMark(props, brand, "#29B5E8")}>
+            <path fill="currentColor" d="M24 3.459c0 .646-.418 1.18-1.141 1.18-.723 0-1.142-.534-1.142-1.18 0-.647.419-1.18 1.142-1.18.723 0 1.141.533 1.141 1.18zm-.228 0c0-.533-.38-.951-.913-.951s-.913.38-.913.95c0 .533.38.952.913.952.57 0 .913-.419.913-.951zm-1.37-.533h.495c.266 0 .456.152.456.38 0 .153-.076.229-.19.305l.19.266v.038h-.266l-.19-.266h-.229v.266h-.266zm.495.228h-.229v.267h.229c.114 0 .152-.038.152-.114.038-.077-.038-.153-.152-.153zM7.602 12.4c.038-.151.076-.304.076-.456 0-.114-.038-.228-.038-.342-.114-.343-.304-.647-.646-.838l-4.87-2.777c-.685-.38-1.56-.152-1.94.533-.381.685-.153 1.56.532 1.94l2.701 1.56-2.701 1.56c-.685.38-.913 1.256-.533 1.94.38.685 1.256.914 1.94.533l4.832-2.777c.343-.267.571-.533.647-.876zm1.332 2.626c-.266-.038-.57.038-.837.19l-4.832 2.777c-.685.38-.913 1.256-.532 1.94.38.686 1.255.914 1.94.533l2.701-1.56v3.12c0 .8.647 1.408 1.446 1.408.799 0 1.407-.647 1.407-1.408v-5.592c0-.761-.57-1.37-1.293-1.408zm4.946-6.088c.266.038.57-.038.837-.19l4.832-2.777c.685-.38.913-1.256.532-1.94-.38-.686-1.255-.914-1.94-.533l-2.701 1.56V1.975c0-.799-.647-1.408-1.446-1.408-.799 0-1.446.609-1.446 1.408V7.53c0 .76.609 1.37 1.332 1.407zM3.265 5.97l4.832 2.777c.266.152.533.19.837.19.723-.038 1.331-.684 1.331-1.407V1.975c0-.799-.646-1.408-1.407-1.408-.799 0-1.446.647-1.446 1.408v3.12l-2.701-1.56c-.685-.38-1.56-.152-1.94.533-.419.646-.19 1.521.494 1.902zm9.093 6.011a.412.412 0 00-.114-.266l-.57-.571a.346.346 0 00-.267-.114.412.412 0 00-.266.114l-.571.57a.411.411 0 00-.114.267c0 .076.038.19.114.267l.57.57a.345.345 0 00.267.114c.076 0 .19-.038.266-.114l.571-.57a.412.412 0 00.114-.267zm1.598.533L11.94 14.53c-.039.038-.153.114-.229.114h-.608a.411.411 0 01-.267-.114L8.82 12.514a.408.408 0 01-.076-.229v-.608c0-.076.038-.19.114-.267l2.016-2.016a.41.41 0 01.267-.114h.608a.41.41 0 01.267.114l2.016 2.016a.347.347 0 01.114.267v.608c-.076.077-.114.19-.19.229zm5.593 5.44l-4.832-2.777c-.266-.152-.57-.19-.837-.152-.723.038-1.332.684-1.332 1.408v5.554c0 .8.647 1.408 1.408 1.408.799 0 1.446-.647 1.446-1.408v-3.12l2.7 1.56c.686.38 1.561.152 1.941-.533.419-.646.19-1.521-.494-1.94zm2.549-7.533l-2.701 1.56 2.7 1.56c.686.38.914 1.256.533 1.94-.38.685-1.255.913-1.94.533l-4.832-2.778a1.644 1.644 0 01-.647-.798c-.037-.153-.076-.305-.076-.457 0-.114.039-.228.039-.342.114-.343.342-.647.646-.837l4.832-2.778c.685-.38 1.56-.152 1.94.533.457.609.19 1.484-.494 1.864" />
+        </svg>
+    );
+}
+
+/** Google Cloud's official mark, from Simple Icons 16.38.0 (Vertex AI is drawn with its parent brand: no Vertex mark is published there or on svgl), brand color #4285F4. */
+export function GoogleCloudMark({ brand, ...props }: BrandMarkProps) {
+    return (
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...brandMark(props, brand, "#4285F4")}>
+            <path fill="currentColor" d="M12.19 2.38a9.344 9.344 0 0 0-9.234 6.893c.053-.02-.055.013 0 0-3.875 2.551-3.922 8.11-.247 10.941l.006-.007-.007.03a6.717 6.717 0 0 0 4.077 1.356h5.173l.03.03h5.192c6.687.053 9.376-8.605 3.835-12.35a9.365 9.365 0 0 0-2.821-4.552l-.043.043.006-.05A9.344 9.344 0 0 0 12.19 2.38zm-.358 4.146c1.244-.04 2.518.368 3.486 1.15a5.186 5.186 0 0 1 1.862 4.078v.518c3.53-.07 3.53 5.262 0 5.193h-5.193l-.008.009v-.04H6.785a2.59 2.59 0 0 1-1.067-.23h.001a2.597 2.597 0 1 1 3.437-3.437l3.013-3.012A6.747 6.747 0 0 0 8.11 8.24c.018-.01.04-.026.054-.023a5.186 5.186 0 0 1 3.67-1.69z" />
+        </svg>
+    );
+}
+
+/** Amazon Web Services' mark, from svgl (aws_light / aws_dark): the wordmark
+ *  follows the surface the way its light and dark variants do, the smile keeps
+ *  AWS orange. */
+export function AwsMark(props: SVGProps<SVGSVGElement>) {
+    return (
+        <svg viewBox="0 0 304 182" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...mark(props)}>
+            <path fill="currentColor" d="m86 66 2 9c0 3 1 5 3 8v2l-1 3-7 4-2 1-3-1-4-5-3-6c-8 9-18 14-29 14-9 0-16-3-20-8-5-4-8-11-8-19s3-15 9-20c6-6 14-8 25-8a79 79 0 0 1 22 3v-7c0-8-2-13-5-16-3-4-8-5-16-5l-11 1a80 80 0 0 0-14 5h-2c-1 0-2-1-2-3v-5l1-3c0-1 1-2 3-2l12-5 16-2c12 0 20 3 26 8 5 6 8 14 8 25v32zM46 82l10-2c4-1 7-4 10-7l3-6 1-9v-4a84 84 0 0 0-19-2c-6 0-11 1-15 4-3 2-4 6-4 11s1 8 3 11c3 2 6 4 11 4zm80 10-4-1-2-3-23-78-1-4 2-2h10l4 1 2 4 17 66 15-66 2-4 4-1h8l4 1 2 4 16 67 17-67 2-4 4-1h9c2 0 3 1 3 2v2l-1 2-24 78-2 4-4 1h-9l-4-1-1-4-16-65-15 64-2 4-4 1h-9zm129 3a66 66 0 0 1-27-6l-3-3-1-2v-5c0-2 1-3 2-3h2l3 1a54 54 0 0 0 23 5c6 0 11-2 14-4 4-2 5-5 5-9l-2-7-10-5-15-5c-7-2-13-6-16-10a24 24 0 0 1 5-34l10-5a44 44 0 0 1 20-2 110 110 0 0 1 12 3l4 2 3 2 1 4v4c0 3-1 4-2 4l-4-2c-6-2-12-3-19-3-6 0-11 0-14 2s-4 5-4 9c0 3 1 5 3 7s5 4 11 6l14 4c7 3 12 6 15 10s5 9 5 14l-3 12-7 8c-3 3-7 5-11 6l-14 2z" />
+            <path fill="#f90" d="M274 144A220 220 0 0 1 4 124c-4-3-1-6 2-4a300 300 0 0 0 263 16c5-2 10 4 5 8z" />
+            <path fill="#f90" d="M287 128c-4-5-28-3-38-1-4 0-4-3-1-5 19-13 50-9 53-5 4 5-1 36-18 51-3 2-6 1-5-2 5-10 13-33 9-38z" />
+        </svg>
+    );
+}
+
+/** Microsoft Azure's mark, from svgl, in its own gradients: the color is the
+ *  mark. Gradient ids are per instance, as for OpenClaw's. */
+export function AzureMark(props: SVGProps<SVGSVGElement>) {
+    const id = `azure${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
+    return (
+        <svg viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" {...mark(props)}>
+            <defs>
+                <linearGradient id={`${id}a`} x1="-1032.17" x2="-1059.21" y1="145.31" y2="65.43" gradientTransform="matrix(1 0 0 -1 1075 158)" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stopColor="#114a8b"/>
+                  <stop offset="1" stopColor="#0669bc"/>
+                </linearGradient>
+                <linearGradient id={`${id}b`} x1="-1023.73" x2="-1029.98" y1="108.08" y2="105.97" gradientTransform="matrix(1 0 0 -1 1075 158)" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stopOpacity=".3"/>
+                  <stop offset=".07" stopOpacity=".2"/>
+                  <stop offset=".32" stopOpacity=".1"/>
+                  <stop offset=".62" stopOpacity=".05"/>
+                  <stop offset="1" stopOpacity="0"/>
+                </linearGradient>
+                <linearGradient id={`${id}c`} x1="-1027.16" x2="-997.48" y1="147.64" y2="68.56" gradientTransform="matrix(1 0 0 -1 1075 158)" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stopColor="#3ccbf4"/>
+                  <stop offset="1" stopColor="#2892df"/>
+                </linearGradient>
+            </defs>
+            <path fill={`url(#${id}a)`} d="M33.34 6.54h26.04l-27.03 80.1a4.15 4.15 0 0 1-3.94 2.81H8.15a4.14 4.14 0 0 1-3.93-5.47L29.4 9.38a4.15 4.15 0 0 1 3.94-2.83z" />
+            <path fill="#0078d4" d="M71.17 60.26H29.88a1.91 1.91 0 0 0-1.3 3.31l26.53 24.76a4.17 4.17 0 0 0 2.85 1.13h23.38z" />
+            <path fill={`url(#${id}b)`} d="M33.34 6.54a4.12 4.12 0 0 0-3.95 2.88L4.25 83.92a4.14 4.14 0 0 0 3.91 5.54h20.79a4.44 4.44 0 0 0 3.4-2.9l5.02-14.78 17.91 16.7a4.24 4.24 0 0 0 2.67.97h23.29L71.02 60.26H41.24L59.47 6.55z" />
+            <path fill={`url(#${id}c)`} d="M66.6 9.36a4.14 4.14 0 0 0-3.93-2.82H33.65a4.15 4.15 0 0 1 3.93 2.82l25.18 74.62a4.15 4.15 0 0 1-3.93 5.48h29.02a4.15 4.15 0 0 0 3.93-5.48z" />
+        </svg>
+    );
+}
+
+/** Numes's mark, from the favicon its own site serves. Monochrome there too
+ *  (near-black, lime in dark mode), so it follows the text color here. */
+export function NumesMark(props: SVGProps<SVGSVGElement>) {
+    return (
+        <svg
+            viewBox="0 0 219 167"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+            {...mark(props)}
+        >
+            <path fill="currentColor" d="M0 0L67 0L219 152L219 167L149 167L0 18Z" />
+            <path fill="currentColor" d="M158 0L173 0L219 45L219 167L158 167Z" />
+            <path fill="currentColor" d="M0 78L61 78L61 167L0 167Z" />
         </svg>
     );
 }

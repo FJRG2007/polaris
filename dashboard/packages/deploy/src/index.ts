@@ -37,7 +37,7 @@ export {
     type ReleaseContainer
 } from "./release-containers.js";
 export { MAX_SHIPPED_BYTES, shipImage } from "./runtime/ship.js";
-export { archiveImageTags, manifestTags } from "./image-archive.js";
+export { archiveImageTags, manifestTags, readTarEntries } from "./image-archive.js";
 export { magicDomain, releaseDomain, isMagicBase, DEFAULT_SUBDOMAIN_BASE } from "./subdomain.js";
 export {
     defaultZones,
@@ -70,6 +70,7 @@ export {
 export {
     buildSpec,
     buildCommand,
+    dockerfileBuildOptions,
     normalizeRoot,
     resolveDockerfilePath,
     DEFAULT_BUILDPACKS_BUILDER,
@@ -103,6 +104,7 @@ export type {
     RuntimeStatus,
     HealthcheckSpec,
     ResourceLimits,
+    RestartPolicy,
     MountTarget
 } from "./runtime/driver.js";
 export {
@@ -113,10 +115,15 @@ export {
     expandReplicas,
     deployBlockLines,
     forCompose,
+    forDaemon,
+    forSwarm,
+    composeRestart,
     replicaNames,
     clusterNodeNames,
     composeValue,
     renderComposeYaml,
+    validDevicePath,
+    deviceLines,
     type ComposeSpec,
     type ComposeSpecService,
     type ComposeSpecPort,

@@ -29,7 +29,8 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Loader2 } from "lucide-react";
 import { Extension } from "@tiptap/core";
 import { OFFICE_FIELD } from "@/lib/office/content";
-import { useOfficeDocument, type OfficeSaving } from "@/app/(app)/office/use-office-document";
+import { useOfficeDocument } from "@/app/(app)/office/use-office-document";
+import { SavingNote } from "@/app/(app)/office/saving-note";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { useMemo } from "react";
 import { documentExtensions } from "@/components/rich-text/document-schema";
@@ -51,7 +52,7 @@ export function DocEditor({
     const tc = useTranslations("components");
     // The document and the wire under it. Shared with every other editor here:
     // none of that is about documents - see `use-office-document`.
-    const { doc, saving } = useOfficeDocument({ documentId, content, editable });
+    const { doc, saving, retry } = useOfficeDocument({ documentId, content, editable });
 
     const collaboration = useMemo(
         () =>
@@ -96,8 +97,8 @@ export function DocEditor({
                         "[&_h2]:mt-6 [&_h2]:text-xl [&_h2]:font-semibold",
                         "[&_h3]:mt-5 [&_h3]:text-base [&_h3]:font-semibold",
                         "[&_a]:text-primary [&_a]:underline",
-                        "[&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1",
-                        "[&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-4 [&_blockquote]:text-muted-foreground",
+                        "[&_ul]:list-disc [&_ul]:ps-6 [&_ol]:list-decimal [&_ol]:ps-6 [&_li]:my-1",
+                        "[&_blockquote]:border-s-2 [&_blockquote]:border-border [&_blockquote]:ps-4 [&_blockquote]:text-muted-foreground",
                         "[&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-[13px]",
                         "[&_u]:underline [&_s]:line-through [&_mark]:rounded-sm [&_mark]:px-0.5 [&_mark]:text-[#111]",
                         "[&_img]:max-w-full [&_img]:rounded-md",
@@ -105,7 +106,7 @@ export function DocEditor({
                         // scrolls sideways on a phone rather than squeezing.
                         "[&_.tableWrapper]:overflow-x-auto [&_table]:w-full [&_table]:border-collapse [&_table]:text-[14px]",
                         "[&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1 [&_td]:align-top",
-                        "[&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold",
+                        "[&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2 [&_th]:py-1 [&_th]:text-start [&_th]:font-semibold",
                         "[&_td>p]:m-0 [&_th>p]:m-0 [&_.selectedCell]:bg-primary/10"
                     )
                 }
@@ -164,7 +165,7 @@ export function DocEditor({
                     )}
                 </div>
             </div>
-            {editable ? <SavingNote state={saving} /> : null}
+            {editable ? <SavingNote state={saving} onRetry={retry} /> : null}
         </div>
     );
 }
@@ -180,23 +181,4 @@ function placeCaretNear(editor: Editor, x: number, y: number): void {
     });
     if (hit) editor.chain().focus().setTextSelection(hit.pos).run();
     else editor.commands.focus("end");
-}
-
-/** What the corner says about whether the work is safe. Quiet when it is: a
- *  permanent "saved" is a label nobody reads, and the one that matters is the
- *  one that says it did not. */
-function SavingNote({ state }: { state: OfficeSaving }) {
-    const t = useTranslations("office");
-    if (state === "settled") return null;
-    return (
-        <p
-            role="status"
-            className={cn(
-                "shrink-0 border-t border-border px-4 py-1.5 text-[12px]",
-                state === "failed" ? "text-danger" : "text-muted-foreground"
-            )}
-        >
-            {state === "saving" ? t("docEditor.saving") : t("docEditor.thatDidNotSaveYour")}
-        </p>
-    );
 }

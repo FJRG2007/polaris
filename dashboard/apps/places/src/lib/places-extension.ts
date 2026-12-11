@@ -51,7 +51,7 @@ export const placesExtension: AppExtension = {
             // is also what restarts a relay whose camera connection stalled.
             everyMs: Number(process.env.POLARIS_HOME_WARM_MS) || MINUTE,
             // Leased: two runners telling the same relay to warm the same camera
-            // is the camera dropped and dialled twice.
+            // is the camera dropped and dialed twice.
             leaseMs: 5 * MINUTE,
             run: async () => (await import("./warm")).sweepWarmCameras()
         },
@@ -66,6 +66,16 @@ export const placesExtension: AppExtension = {
             // beside it.
             leaseMs: 30 * MINUTE,
             run: async () => (await sweeps()).sweepHomeRetention()
+        },
+        {
+            key: "home-readings",
+            // Folds a week-old hour of readings into one row and drops what is
+            // past the retention. Hourly: it only ever has an hour to fold.
+            everyMs: Number(process.env.POLARIS_HOME_READINGS_MS) || 60 * MINUTE,
+            // Leased past the hour it runs on: two passes folding the same hour
+            // would count it twice.
+            leaseMs: 90 * MINUTE,
+            run: async () => (await import("./readings")).sweepReadings()
         },
         {
             key: "home-automations",
@@ -153,7 +163,7 @@ export const placesExtension: AppExtension = {
 
     // What a person reads for each of those tools, in their language.
     mcpToolLabels: async (locale) =>
-        (await import("../../messages")).placesCatalogs.catalogs[locale].mcpTools,
+        (await import("../../messages")).placesCatalogs.pick(locale, ["mcpTools"]).mcpTools as Readonly<Record<string, string>>,
 
     // How `polaris_search` finds its devices, cameras, places, rooms and
     // routines, by the same rules.

@@ -204,7 +204,7 @@ describe("New York street-name signs", () => {
         const names = blades.geometry.getAttribute("bladeNames");
         const THREE = await import("../../../arcade/node_modules/three/build/three.webgpu.js");
         const matrix = new THREE.Matrix4();
-        // A pole stands at most ~19 m from the avenue's centre (Park Avenue's mall) and ~12 m from the street's
+        // A pole stands at most ~19 m from the avenue's center (Park Avenue's mall) and ~12 m from the street's
         const nearestAvenue = (x: number, z: number) =>
             (ALL_AVENUES as Avenue[])
                 .filter(

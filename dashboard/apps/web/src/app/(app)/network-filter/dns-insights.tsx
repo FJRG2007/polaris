@@ -11,6 +11,7 @@
  * filters the log by it, which is what a reader reaches for next.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as polls from "./dns-blocker-polls";
@@ -162,6 +163,7 @@ export function DnsInsightsCard({
     logDays: number;
     refreshHours: number;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("dnsBlocker");
     const router = useRouter();
     const pathname = usePathname();
@@ -424,11 +426,11 @@ export function DnsInsightsCard({
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                         <Figure
                             label={t("insights.queries")}
-                            value={stats?.queries.toLocaleString()}
+                            value={stats?.queries.toLocaleString(numberLocale)}
                         />
                         <Figure
                             label={t("insights.blocked")}
-                            value={stats?.blocked.toLocaleString()}
+                            value={stats?.blocked.toLocaleString(numberLocale)}
                         />
                         <Figure
                             label={t("insights.blockedPercent")}
@@ -440,7 +442,7 @@ export function DnsInsightsCard({
                                 metrics === undefined
                                     ? undefined
                                     : metrics
-                                      ? metrics.listed.toLocaleString()
+                                      ? metrics.listed.toLocaleString(numberLocale)
                                       : "-"
                             }
                             hint={metrics === null ? t("insights.metricsOff") : undefined}
@@ -698,6 +700,7 @@ function ListsSection({
     refreshing: boolean;
     onRefresh: () => void;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     return (
         <div className="flex flex-col gap-3 border-t border-border pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -731,8 +734,8 @@ function ListsSection({
                                 <span className="min-w-0 flex-1 truncate">
                                     {listLabel(t, list.name)}
                                 </span>
-                                <span className="shrink-0 tabular-nums text-muted-foreground">
-                                    {t("insights.domains", { count: list.count.toLocaleString() })}
+                                <span className="min-w-0 max-w-full shrink-0 truncate tabular-nums text-muted-foreground" title={t("insights.domains", { count: list.count.toLocaleString(numberLocale) })}>
+                                    {t("insights.domains", { count: list.count.toLocaleString(numberLocale) })}
                                 </span>
                             </li>
                         ))}
@@ -867,7 +870,7 @@ export function ShareList({
                                         <button
                                             type="button"
                                             title={hint}
-                                            className="min-w-0 flex-1 break-all text-left hover:underline"
+                                            className="min-w-0 flex-1 break-all text-start hover:underline"
                                             onClick={() => onPick(item.name)}
                                         >
                                             {name}
@@ -912,6 +915,7 @@ export function TopList({
     /** Left out where the log is not the reader's to open: the rows are text. */
     onPick?: (name: string) => void;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const nameOf = (address: string) =>
         names?.find((client) => client.address === address)?.name ?? "";
     return (
@@ -932,7 +936,7 @@ export function TopList({
                                     <button
                                         type="button"
                                         title={`${shown} - ${hint}`}
-                                        className="min-w-0 flex-1 break-all text-left hover:underline"
+                                        className="min-w-0 flex-1 break-all text-start hover:underline"
                                         onClick={() => onPick(item.name)}
                                     >
                                         {shown}
@@ -941,7 +945,7 @@ export function TopList({
                                     <span className="min-w-0 flex-1 break-all">{shown}</span>
                                 )}
                                 <span className="shrink-0 tabular-nums text-muted-foreground">
-                                    {item.count.toLocaleString()}
+                                    {item.count.toLocaleString(numberLocale)}
                                 </span>
                             </li>
                         );
@@ -987,9 +991,9 @@ function QueryRows({
     return (
         <div className="max-h-[28rem] overflow-auto overscroll-contain rounded-md border border-border">
             <table className="w-full table-fixed text-sm">
-                <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+                <thead className="sticky top-0 bg-card text-start text-xs text-muted-foreground">
                     <tr>
-                        <th className="w-20 p-2 pl-3 font-medium sm:w-32">{t("insights.time")}</th>
+                        <th className="w-20 p-2 ps-3 font-medium sm:w-32">{t("insights.time")}</th>
                         <th className="p-2 font-medium">{t("insights.domain")}</th>
                         <th className="hidden w-14 p-2 font-medium sm:table-cell">
                             {t("insights.type")}
@@ -1022,13 +1026,13 @@ function QueryRows({
                                 className="border-t border-border"
                             >
                                 <td
-                                    className="relative break-words p-2 pl-3 align-top tabular-nums text-muted-foreground"
+                                    className="relative break-words p-2 ps-3 align-top tabular-nums text-muted-foreground"
                                     title={`${full} - ${outcome}`}
                                 >
                                     <span
                                         aria-hidden
                                         data-outcome={row.outcome}
-                                        className={`absolute inset-y-0 left-0 w-1 ${blocked ? "bg-danger" : "bg-success"}`}
+                                        className={`absolute inset-y-0 start-0 w-1 ${blocked ? "bg-danger" : "bg-success"}`}
                                     />
                                     {at}
                                 </td>
@@ -1036,7 +1040,7 @@ function QueryRows({
                                     <button
                                         type="button"
                                         title={`${row.domain} - ${outcome}`}
-                                        className={`block w-full break-all text-left hover:underline ${blocked ? "text-danger-ink line-through" : ""}`}
+                                        className={`block w-full break-all text-start hover:underline ${blocked ? "text-danger-ink line-through" : ""}`}
                                         onClick={() => onDomain(row.domain)}
                                     >
                                         <span className="sr-only">{outcome}: </span>
@@ -1053,7 +1057,7 @@ function QueryRows({
                                     <button
                                         type="button"
                                         title={`${row.clientName ? `${row.clientName} (${row.client})` : row.client} - ${t("insights.filterClient")}`}
-                                        className="block w-full truncate text-left hover:underline"
+                                        className="block w-full truncate text-start hover:underline"
                                         onClick={() => onClient(row.client)}
                                     >
                                         {row.clientName || row.client}
@@ -1075,7 +1079,7 @@ function QueryRows({
                                               )
                                             : row.via}
                                 </td>
-                                <td className="p-1 text-right align-top">
+                                <td className="p-1 text-end align-top">
                                     <Button
                                         variant="ghost"
                                         size="icon"

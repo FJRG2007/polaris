@@ -9,6 +9,8 @@
 
 import { ServerPicker } from "@/components/server-picker";
 import { DeployHooksCard } from "./deploy-hooks-card";
+import { RestartPolicyCard } from "./restart-policy-card";
+import { BuildOptionsCard } from "./build-options-card";
 import { RestoreHistoryButton } from "@/components/restore-history";
 import Link from "next/link";
 import * as deployActions from "./actions";
@@ -16,6 +18,7 @@ import { DomainCdnButton } from "./domain-cdn";
 import { DomainCutoverButton } from "./domain-cutover";
 import { DomainPrivateButton } from "./domain-private";
 import { EdgeSettings } from "./edge-settings";
+import { ServiceLoginCard } from "./service-login";
 import * as publicNet from "./public-networking";
 import { useProjectCan, useProjectIsOwner } from "./access-context";
 import { GpuCard } from "./gpu-card";
@@ -70,8 +73,11 @@ import {
     SegmentedControl,
     Select,
     Switch,
-    Textarea
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
+import { useOptimisticToggle } from "@polaris/ui";
+import { DomainEnabledSwitch } from "./domain-enabled-switch";
 import {
     ArrowUpRight,
     CheckCircle2,
@@ -92,6 +98,7 @@ import {
     X
 } from "lucide-react";
 import * as polls from "./deploy-polls";
+import { CodeEditor } from "@/components/json-view";
 
 type ServiceT = NamespaceTranslator<"deployService">;
 
@@ -153,7 +160,7 @@ function ExposureRow({
                 </span>
             )}
             {/* Beside the name when there is room, on a line of their own when not. */}
-            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <div className="ms-auto flex shrink-0 items-center gap-1.5">
                 {href && (
                     <CopyButton
                         value={href.replace(/^https?:\/\//, "")}
@@ -333,8 +340,14 @@ function NamedTunnelRow({
             })
             .catch(() => undefined);
     }, [appId, nonce]);
+    const [enabled, toggleEnabled] = useOptimisticToggle(status?.enabled ?? false, async (next) => {
+        const result = await deployActions
+            .setNamedTunnelEnabledAction({ applicationId: appId, enabled: next })
+            .catch(() => ({ error: true }));
+        onChanged();
+        return result;
+    });
     if (!status?.configured || !status.hostname) return null;
-    const enabled = status.enabled;
     return (
         <ExposureRow
             icon={<CloudflareMark className="size-3.5" />}
@@ -352,14 +365,7 @@ function NamedTunnelRow({
             tone={!enabled ? "neutral" : status.managed || status.running ? "primary" : "warning"}
             enabled={enabled}
             pending={pending}
-            onToggle={(next) =>
-                startTransition(async () => {
-                    await deployActions
-                        .setNamedTunnelEnabledAction({ applicationId: appId, enabled: next })
-                        .catch(() => undefined);
-                    onChanged();
-                })
-            }
+            onToggle={toggleEnabled}
             onRemove={() =>
                 startTransition(async () => {
                     await deployActions.stopNamedTunnelAction(appId).catch(() => undefined);
@@ -451,6 +457,7 @@ type DeployZone = Awaited<ReturnType<typeof deployActions.deployZonesAction>>["z
  *  decision being made here. */
 function zoneOptionLabel(zone: DeployZone, t: ServiceT): string {
     if (zone.kind === "base") return t("domains.zoneBase", { host: zone.host });
+    if (zone.kind === "cloud") return t("domains.zoneCloud", { host: zone.host });
     return zone.kind === "owned" ? t("domains.zoneOwned", { host: zone.host }) : `*.${zone.host}`;
 }
 
@@ -529,6 +536,11 @@ function DomainCertificateButton({
     const [certPem, setCertPem] = useState("");
     const [keyPem, setKeyPem] = useState("");
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setCertPem("");
+        setKeyPem("");
+        setError(null);
+    });
     const [warning, setWarning] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const t = useTranslations("deployService");
@@ -823,6 +835,8 @@ export function SettingsTab({
             </SettingsSection>
 
             <SettingsSection {...head("security")}>
+                {/* Shown to anybody on the tab: who cannot change it is told why. */}
+                <ServiceLoginCard applicationId={app.id} />
                 {(configure || domains) && (
                     <EdgeSettings
                         applicationId={app.id}
@@ -853,6 +867,9 @@ export function SettingsTab({
             <SettingsSection {...head("build")}>
                 <SourceCards {...sourceProps} part="builder" />
                 <SourceCards {...sourceProps} part="commands" />
+                {app.sourceType === "dockerfile" && (
+                    <BuildOptionsCard applicationId={app.id} canConfigure={configure} />
+                )}
                 {configure && <BuildMachineSection applicationId={app.id} />}
             </SettingsSection>
 
@@ -862,6 +879,7 @@ export function SettingsTab({
                     canConfigure={configure}
                     parts={["strategy"]}
                 />
+                <RestartPolicyCard applicationId={app.id} canConfigure={configure} />
                 <SourceCards {...sourceProps} part="releases" />
                 {can("deploy.run") && <DeployHooksCard applicationId={app.id} />}
             </SettingsSection>
@@ -938,7 +956,7 @@ function ContainerPortCard({ app, onChanged }: { app: ProjectApp; onChanged: () 
             />
             {app.ipUrl && (
                 <div className="flex min-w-0 items-center gap-1.5 text-xs">
-                    <span className="shrink-0 text-foreground-subtle">
+                    <span className="min-w-0 max-w-full shrink-0 truncate text-foreground-subtle" title={t("kit.directAddress")}>
                         {t("kit.directAddress")}
                     </span>
                     <a
@@ -1270,41 +1288,35 @@ function SourceCards({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
                             {t("settings.installCommand")}
-                            <Input
+                            <CodeEditor
+                                language="bash"
+                                singleLine
                                 value={draft.installCommand}
-                                onChange={(event) =>
-                                    form.patch({ installCommand: event.target.value })
-                                }
+                                onChange={(next) => form.patch({ installCommand: next })}
                                 // i18n-ignore: an example command
                                 placeholder="pnpm install --frozen-lockfile"
-                                className="font-mono"
-                                {...plain}
                             />
                         </label>
                         <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
                             {t("settings.buildCommand")}
-                            <Input
+                            <CodeEditor
+                                language="bash"
+                                singleLine
                                 value={draft.buildCommand}
-                                onChange={(event) =>
-                                    form.patch({ buildCommand: event.target.value })
-                                }
+                                onChange={(next) => form.patch({ buildCommand: next })}
                                 // i18n-ignore: an example command
                                 placeholder="pnpm run build"
-                                className="font-mono"
-                                {...plain}
                             />
                         </label>
                         <label className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
                             {t("settings.startCommand")}
-                            <Input
+                            <CodeEditor
+                                language="bash"
+                                singleLine
                                 value={draft.startCommand}
-                                onChange={(event) =>
-                                    form.patch({ startCommand: event.target.value })
-                                }
+                                onChange={(next) => form.patch({ startCommand: next })}
                                 // i18n-ignore: an example command
                                 placeholder="next start"
-                                className="font-mono"
-                                {...plain}
                             />
                         </label>
                     </div>
@@ -1441,6 +1453,7 @@ function SourceCards({
  */
 function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () => void }) {
     const t = useTranslations("deployService");
+    const [confirmTunnel, tunnelDialog] = useConfirm();
     const can = useProjectCan();
     const isOwner = useProjectIsOwner();
     // Each tunnel's live hostname, by kind. A domain row for the same name - one
@@ -1469,6 +1482,9 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
     const exposureTouched = useRef(false);
     const [cfConnected, setCfConnected] = useState(false);
     const [duckSub, setDuckSub] = useState<string | null>(null);
+    // The LAN wildcard this box answers: `plr.local`, or `plr-2.local` when another
+    // Polaris on the network had the first name.
+    const [localAppDomain, setLocalAppDomain] = useState("plr.local");
     const [zones, setZones] = useState<DeployZone[]>([]);
     // Where "Add a domain" goes: the account's own domains, or the organization's
     // when that is the shelf this project is on.
@@ -1507,7 +1523,6 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
     // and whether Polaris managed that itself is the one thing the operator has to know.
     const [dnsNote, setDnsNote] = useState<ReturnType<typeof dnsAdvice>>(null);
     const [pending, startTransition] = useTransition();
-    const [rowPending, startRowTransition] = useTransition();
     const [added, markAdded] = useSavedFlash();
 
     useEffect(() => {
@@ -1518,6 +1533,10 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
         void deployActions
             .duckdnsSubdomainAction()
             .then((result) => setDuckSub(result.subdomain))
+            .catch(() => undefined);
+        void deployActions
+            .localAppDomainAction()
+            .then((result) => setLocalAppDomain(result.appDomain))
             .catch(() => undefined);
         // The zones belong to the Polaris host: their wildcard points here, so an app
         // on a remote server would be offered a hostname that resolves to the wrong
@@ -1605,7 +1624,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
     const needsHostname = exposure === "le" || exposure === "proxy" || exposure === "cf-named";
     const labelSuffix =
         exposure === "local"
-            ? ".plr.local"
+            ? `.${localAppDomain}`
             : exposure === "duckdns" && duckSub
               ? `.${duckSub}.duckdns.org`
               : "";
@@ -1667,7 +1686,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
             } else if (exposure === "local") {
                 result = await deployActions.addDomainAction({
                     applicationId: app.id,
-                    hostname: `${labelValue}.plr.local`,
+                    hostname: `${labelValue}.${localAppDomain}`,
                     targetPort: targetPort(),
                     cert: "internal"
                 });
@@ -1697,6 +1716,28 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                     cert: "none"
                 });
             } else if (exposure === "cf-named") {
+                // A pasted token may run a tunnel another machine already serves;
+                // Cloudflare would then split visitors between the two.
+                const elsewhere = cfConnected
+                    ? null
+                    : await deployActions.namedTunnelElsewhereAction({
+                          applicationId: app.id,
+                          token: connectorToken
+                      });
+                if (
+                    elsewhere &&
+                    !(await confirmTunnel({
+                        title: t("tunnels.elsewhereTitle"),
+                        description: t("tunnels.elsewhereBody", {
+                            count: elsewhere.connectors,
+                            origins:
+                                elsewhere.origins.join(", ") || t("tunnels.elsewhereUnknownOrigin")
+                        }),
+                        confirmLabel: t("tunnels.elsewhereConfirm"),
+                        danger: true
+                    }))
+                )
+                    return;
                 result = cfConnected
                     ? await deployActions.provisionNamedTunnelAction({
                           applicationId: app.id,
@@ -1790,6 +1831,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
 
     return (
         <>
+            {tunnelDialog}
             <SettingsCard
                 entry="publicDomains"
                 title={t("publicNet.title")}
@@ -1831,7 +1873,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                     {own.map((rendered) => {
                         const domain = { ...rendered, ...(health.get(rendered.id) ?? {}) };
                         const local =
-                            domain.kind === "lan" || domain.hostname.endsWith(".plr.local");
+                            domain.kind === "lan" || /\.plr(?:-\d+)?\.local$/.test(domain.hostname);
                         const tunneled = live.has(domain.hostname.toLowerCase());
                         return (
                             <Fragment key={domain.id}>
@@ -1873,7 +1915,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                                             {domain.hostname}
                                         </span>
                                     )}
-                                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                                    <div className="ms-auto flex shrink-0 items-center gap-1.5">
                                         <CopyButton
                                             value={domain.hostname}
                                             className={cn("shrink-0 rounded p-1", revealOnHover)}
@@ -1966,20 +2008,12 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                                                 onChanged={onChanged}
                                             />
                                         )}
-                                        <Switch
-                                            checked={domain.enabled}
-                                            disabled={rowPending}
-                                            onChange={(next) =>
-                                                startRowTransition(async () => {
-                                                    await deployActions.setDomainEnabledAction(
-                                                        domain.id,
-                                                        next
-                                                    );
-                                                    onChanged();
-                                                })
-                                            }
-                                            aria-label={
-                                                domain.enabled
+                                        <DomainEnabledSwitch
+                                            domainId={domain.id}
+                                            enabled={domain.enabled}
+                                            onChanged={onChanged}
+                                            label={(on) =>
+                                                on
                                                     ? t("settings.disableDomainNamed", {
                                                           hostname: domain.hostname
                                                       })
@@ -2049,7 +2083,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                     learnMore={t("settings.addADomainIntro")}
                     footer={
                         <>
-                            <p className="mr-auto min-w-0 text-xs" role="status" aria-live="polite">
+                            <p className="me-auto min-w-0 text-xs" role="status" aria-live="polite">
                                 {error ? (
                                     <span className="text-danger-ink">{error}</span>
                                 ) : added ? (
@@ -2065,7 +2099,6 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                                     if (!submitBlocked) submitExposure();
                                 }}
                                 aria-disabled={submitBlocked}
-                                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                             >
                                 {pending && <Loader2 className="animate-spin" aria-hidden />}
                                 {submitLabel}
@@ -2210,7 +2243,7 @@ function PublicNetworking({ app, onChanged }: { app: ProjectApp; onChanged: () =
                             : exposure === "subdomain"
                               ? t("exposureHint.subdomain")
                               : exposure === "local"
-                                ? t("exposureHint.local", { example: "<name>.plr.local" })
+                                ? t("exposureHint.local", { example: `<name>.${localAppDomain}` })
                                 : exposure === "le"
                                   ? t("exposureHint.custom", { hostname: hostnameHint })
                                   : exposure === "duckdns"

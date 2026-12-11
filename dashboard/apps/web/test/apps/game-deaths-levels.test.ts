@@ -1,7 +1,7 @@
 /**
  * The last death and everybody's level, for the side panel and announcements.
  *
- * What is pinned: a death is recognised by the game's own templates and nothing
+ * What is pinned: a death is recognized by the game's own templates and nothing
  * a player types can pass for one; the last one is kept on the install so a
  * restart does not lose it; levels come from one command, highest first; and a
  * side panel line of `{server.levels}` becomes a line a player, in the room the
@@ -60,7 +60,7 @@ beforeEach(() => {
     fake.levels = "";
 });
 
-describe("recognising a death", () => {
+describe("recognizing a death", () => {
     it("knows the game's own death messages", () => {
         expect(events.deathIn("Steve fell from a high place")).toEqual({
             player: "Steve",

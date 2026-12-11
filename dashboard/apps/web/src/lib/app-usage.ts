@@ -4,7 +4,7 @@
  * Kept in the browser, beside the "Recently visited" history (`recent-places`)
  * and for the same reason: an app is opened every few minutes, and a database
  * write behind each of them to order one menu is not worth it. One entry per
- * app the catalogue lists, so it can never grow past the catalogue.
+ * app the catalog lists, so it can never grow past the catalog.
  *
  * Read back through the same validation as anything else a tab, an extension or
  * an older build can write: a value that does not parse is no history at all.
@@ -66,7 +66,7 @@ export function readAppUsage(): AppUsage {
         raw = window.localStorage.getItem(STORE_KEY);
     } catch {
         // Storage refused (private mode, blocked site data): no history, and
-        // the menu falls back to favorites and the catalogue's order.
+        // the menu falls back to favorites and the catalog's order.
         return {};
     }
     if (raw === null) return fromRecentPlaces();

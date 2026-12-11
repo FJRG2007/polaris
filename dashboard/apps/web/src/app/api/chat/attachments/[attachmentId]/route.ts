@@ -33,6 +33,9 @@ import {
     readAttachmentPoster
 } from "@/lib/chat/attachments";
 import { downloadTicketHeaders } from "@/lib/download-ticket";
+import { viewOnceFile } from "@/lib/chat/view-once";
+import { isShielded } from "@/lib/chat/advanced-privacy";
+import { attachmentPreview } from "@/lib/chat/attachment-preview";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -67,6 +70,12 @@ export async function GET(
         return new Response(null, { status: 404 });
     }
 
+    // Sent to be seen once: never from here, the still included. It opens
+    // through `./once`, which records the one open first.
+    if (await viewOnceFile(attachmentId)) {
+        return Response.json({ error: (await readerWords("chat"))("viewOnce.phoneOnly") }, { status: 403 });
+    }
+
     // The still, when that is what was asked for. Its own answer rather than its
     // own route: the question "may this reader see this attachment" has already
     // been settled above, and a second route would settle it a second way.
@@ -91,10 +100,36 @@ export async function GET(
         return new Response(null, { status: 404 });
     }
 
+    // The copy a bubble or a tile draws, sized to the screen rather than the
+    // camera - see `lib/chat/picture-preview`. The original when no preview
+    // stands in for it, so asking for one is never a way to get nothing.
+    if (new URL(request.url).searchParams.get("preview") === "1") {
+        const preview = await attachmentPreview(attachmentId, file);
+        if (preview) {
+            return new Response(preview as unknown as BodyInit, {
+                headers: {
+                    "Content-Type": "image/webp",
+                    "Content-Length": String(preview.byteLength),
+                    "Cache-Control": CACHE,
+                    "X-Content-Type-Options": "nosniff",
+                    "Content-Security-Policy": "default-src 'none'; sandbox",
+                    "Content-Disposition": "inline"
+                }
+            });
+        }
+    }
+
     // Asked for as a file rather than to be looked at or played. The menus that
     // offer "download" say so here as well as on the anchor, so what the browser
     // does with it does not rest on an attribute alone.
     const asFile = new URL(request.url).searchParams.get("download") === "1";
+    // Advanced chat privacy: shown in the chat, never handed over as a file.
+    if (asFile && (await isShielded(channelId))) {
+        return Response.json(
+            { error: (await readerWords("chat"))("errors.privateChatNoDownload") },
+            { status: 403 }
+        );
+    }
     const shown =
         !asFile &&
         (isInlineImage(file.contentType) ||

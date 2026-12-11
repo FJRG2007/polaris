@@ -147,7 +147,6 @@ export function CellDisplay({
 }) {
     const t = useCrmT();
     const format = hostUi.displayFormat.useDisplayFormat();
-    const locale = hostUi.i18nProvider.useLocale();
     if (field.kind === "boolean") {
         return value ? (
             <Check className="size-4 text-foreground" aria-label={t("values.yes")} />
@@ -252,12 +251,12 @@ export function CellDisplay({
         case "money":
         case "currency":
             return (
-                <span className="ml-auto truncate tabular-nums">
-                    {plainText(field, value, format, locale)}
+                <span className="ms-auto truncate tabular-nums">
+                    {plainText(field, value, format)}
                 </span>
             );
         default: {
-            const text = plainText(field, value, format, locale);
+            const text = plainText(field, value, format);
             return (
                 <span className="truncate" title={text}>
                     {text}

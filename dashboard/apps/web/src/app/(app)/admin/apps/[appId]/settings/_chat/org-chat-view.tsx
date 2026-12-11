@@ -14,43 +14,39 @@
  */
 
 import { useState } from "react";
-import { Switch } from "@polaris/ui";
+import { cn, settingType, Switch } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
+import { useOptimisticToggle } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { setOrgChatOfferedAction } from "./actions";
 
 export function OrgChatView({ offered }: { offered: boolean }) {
     const t = useTranslations("admin");
-    const [on, setOn] = useState(offered);
-    const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
-
-    const change = async (next: boolean) => {
-        if (saving) return;
-        setSaving(true);
-        setError("");
-        setOn(next);
-        const result = await runAction(() => setOrgChatOfferedAction(next), setError);
-        setSaving(false);
-        if (!result || result.error) setOn(!next);
-    };
+    const [on, change] = useOptimisticToggle(
+        offered,
+        async (next) => {
+            setError("");
+            return (await runAction(() => setOrgChatOfferedAction(next), setError)) ?? { error: true };
+        },
+        { onRefused: setError }
+    );
 
     return (
         <div className="flex flex-col gap-2">
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <p className="text-sm font-medium">{t("chat.orgChat.label")}</p>
-                    <p className="text-muted-foreground text-xs">{t("chat.orgChat.hint")}</p>
+                    <p className={cn(settingType.body, "font-medium")}>{t("chat.orgChat.label")}</p>
+                    <p className={settingType.hint}>{t("chat.orgChat.hint")}</p>
                 </div>
                 <Switch
                     checked={on}
                     onChange={change}
-                    disabled={saving}
                     aria-label={t("chat.orgChat.label")}
                 />
             </div>
             {error && (
-                <p role="alert" className="text-danger text-xs">
+                <p role="alert" className={settingType.error}>
                     {error}
                 </p>
             )}

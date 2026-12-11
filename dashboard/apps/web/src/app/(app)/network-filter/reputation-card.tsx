@@ -112,11 +112,11 @@ export function DnsReputationCard() {
                 ) : null}
                 <div className="relative min-w-0">
                     <Search
-                        className="pointer-events-none absolute left-2 top-1/2 size-4 shrink-0 -translate-y-1/2 text-muted-foreground"
+                        className="pointer-events-none absolute start-2 top-1/2 size-4 shrink-0 -translate-y-1/2 text-muted-foreground"
                         aria-hidden
                     />
                     <Input
-                        className="pl-8"
+                        className="ps-8"
                         value={search}
                         placeholder={t("reputation.search")}
                         aria-label={t("reputation.search")}
@@ -166,7 +166,7 @@ export function DnsReputationCard() {
                                     )
                                 )}
                                 {allowed.has(row.domain) ? (
-                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                    <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("reputation.allowed")}>
                                         {t("reputation.allowed")}
                                     </span>
                                 ) : (

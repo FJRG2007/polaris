@@ -1,8 +1,8 @@
 /**
- * A folder, recognised by its name.
+ * A folder, recognized by its name.
  *
- * Two directions matter and they are not symmetric. Failing to recognise a
- * folder costs a generic icon, which is what happens today. Recognising the
+ * Two directions matter and they are not symmetric. Failing to recognize a
+ * folder costs a generic icon, which is what happens today. Recognizing the
  * WRONG one costs somebody's mail, because the same reading suggests which
  * folder is the bin - so the refusals below are the important half.
  */
@@ -54,7 +54,7 @@ describe("the names people's servers actually use", () => {
     });
 });
 
-describe("what it refuses to recognise", () => {
+describe("what it refuses to recognize", () => {
     it("leaves somebody's own folder alone", () => {
         expect(look.folderLook("Acme", "none")).toBe("folder");
         expect(look.folderLook("2026", "none")).toBe("folder");

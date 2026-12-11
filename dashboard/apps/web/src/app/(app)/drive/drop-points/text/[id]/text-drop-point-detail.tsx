@@ -44,6 +44,7 @@ import {
     Textarea,
     Checkbox
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface CollectedRow {
     id: string;
@@ -157,7 +158,7 @@ export function TextDropPointDetail({
             return;
         }
         setLink(result.url);
-        await navigator.clipboard.writeText(result.url);
+        await writeClipboardText(result.url);
         setCopied(true);
         window.setTimeout(() => setCopied(false), 2000);
     }
@@ -209,8 +210,8 @@ export function TextDropPointDetail({
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <Button asChild size="sm" variant="ghost" className="-ml-2 mb-1">
-                        <Link href="/drive/drop-points">
+                    <Button asChild size="sm" variant="ghost" className="-ms-2 mb-1">
+                        <Link data-swipe-back href="/drive/drop-points">
                             <ArrowLeft className="size-4" />
                             {t("detail.back")}
                         </Link>

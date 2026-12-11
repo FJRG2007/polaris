@@ -28,15 +28,14 @@ import {
 export function totalText(
     field: FieldDef,
     total: Total,
-    format: DisplayFormat,
-    locale: string
+    format: DisplayFormat
 ): string {
     if (total.aggregate === "earliest" || total.aggregate === "latest") {
         if (!total.date) return "";
         return field.kind === "date" ? formatDay(total.date, format) : format.dateTime(total.date);
     }
     if (total.money) {
-        return total.money.map((money) => formatMoney(money, locale)).join(" + ");
+        return total.money.map((money) => formatMoney(money, format.numberLocale)).join(" + ");
     }
     if (total.value === null) return "";
     if (total.aggregate === "percentEmpty" || total.aggregate === "percentNotEmpty") {
@@ -47,7 +46,7 @@ export function totalText(
     const counted = total.aggregate.startsWith("count");
     const shown =
         field.kind === "money" && !counted
-            ? formatMoney({ amount: value, currency: field.options?.[0] ?? "" }, locale)
+            ? formatMoney({ amount: value, currency: field.options?.[0] ?? "" }, format.numberLocale)
             : format.number(value);
     return total.capped ? `${shown}+` : shown;
 }
@@ -72,15 +71,14 @@ export function TotalCell({
 }) {
     const t = useCrmT();
     const format = hostUi.displayFormat.useDisplayFormat();
-    const locale = hostUi.i18nProvider.useLocale();
     const label = fieldLabel(t, object, field);
-    const text = column.aggregate && total ? totalText(field, total, format, locale) : "";
+    const text = column.aggregate && total ? totalText(field, total, format) : "";
 
     const face = (
         <span className="flex h-8 w-full min-w-0 items-center justify-end gap-1.5 px-2.5 text-[0.75rem]">
             {column.aggregate ? (
                 <>
-                    <span className="shrink-0 text-muted-foreground">
+                    <span className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground" title={t(`aggregates.short.${column.aggregate}`)}>
                         {t(`aggregates.short.${column.aggregate}`)}
                     </span>
                     <span
@@ -102,7 +100,7 @@ export function TotalCell({
         <td
             style={{ left: sticky }}
             className={cn(
-                "sticky bottom-0 border-r border-t border-border bg-card p-0",
+                "sticky bottom-0 border-e border-t border-border bg-card p-0",
                 sticky ? "z-20" : "z-10"
             )}
         >

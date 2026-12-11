@@ -24,6 +24,7 @@ import * as core from "@polaris/core";
 import { unfurlLater } from "./messages";
 import { checkLinksLater } from "./link-safety";
 import { publishChatChange } from "./live";
+import { discardAvatars } from "@/lib/avatar-service";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { rateLimit, type RateLimitResult } from "@/lib/rate-limit-service";
 import {
@@ -48,6 +49,9 @@ export interface ChatWebhookView {
     readonly createdBy: string | null;
     readonly createdAt: string;
     readonly lastUsedAt: string | null;
+    /** When its own picture last changed, or null while it has none - also
+     *  what the picture's address is versioned by. */
+    readonly avatarAt: string | null;
 }
 
 /** A webhook just made or reset: the one moment the secret is known. */
@@ -128,6 +132,8 @@ export async function resetWebhook(
 /** Delete one. What it already posted stays, under the name it posted with. */
 export async function deleteWebhook(actor: ChatActor, webhookId: string): Promise<void> {
     const found = await ownedWebhook(actor, webhookId);
+    // The picture's row cascades with the webhook; its bytes would not.
+    await discardAvatars("webhook", found.id);
     await prisma.chatWebhook.delete({ where: { id: found.id } });
 }
 
@@ -261,7 +267,9 @@ export async function postThroughWebhook(
     // The room's space's emoji and no other, the same as a person's message.
     const body = await confineCustomEmoji(input.content, channel.spaceId);
 
-    const label = input.username?.trim() || webhook.name;
+    const label = input.username ?? webhook.name;
+    const sealed = await import("./e2ee/sealed-messages");
+    if (await sealed.conversationSealed(webhook.channelId)) return postSealedThroughWebhook(webhook, body, label, input.avatar_url ?? null);
     const id = await prisma.$transaction(async (tx) => {
         const message = await tx.chatMessage.create({
             data: {
@@ -270,7 +278,8 @@ export async function postThroughWebhook(
                 kind: "text",
                 body,
                 webhookId: webhook.id,
-                authorLabel: label
+                authorLabel: label,
+                authorAvatarUrl: input.avatar_url ?? null
             },
             select: { id: true, createdAt: true }
         });
@@ -290,8 +299,39 @@ export async function postThroughWebhook(
     });
 
     publishChatChange({ channelId: webhook.channelId, kind: "posted", actorId: "" });
-    unfurlLater(input.content);
+    unfurlLater(input.content, { id, channelId: webhook.channelId, authorId: null });
     checkLinksLater(id);
+    return id;
+}
+
+/**
+ * A webhook's post in a sealed conversation: sealed by the webhook's own MLS
+ * device (`e2ee/service-device.ts`), never stored in the clear. The name and
+ * picture the call gave are metadata beside it, as on a plain post; nothing
+ * reads the body, so no link card is made for it.
+ */
+async function postSealedThroughWebhook(
+    webhook: { id: string; channelId: string; name: string },
+    body: string,
+    label: string,
+    avatarUrl: string | null
+): Promise<string> {
+    const [{ withServiceDevice }, { encodeSealedContent }] = await Promise.all([
+        import("./e2ee/service-device"),
+        import("./e2ee/sealed-chat")
+    ]);
+    const id = await withServiceDevice("webhook", webhook.id, async (device) => {
+        // Joins the group on first use, by its own external commit: it belongs to the channel.
+        await device.ensureGroup(webhook.channelId);
+        return device.sendSealed(webhook.channelId, encodeSealedContent({ body }));
+    });
+    if (label !== webhook.name || avatarUrl) {
+        await prisma.chatMessage.updateMany({
+            where: { id, webhookId: webhook.id },
+            data: { authorLabel: label, authorAvatarUrl: avatarUrl }
+        });
+    }
+    await prisma.chatWebhook.updateMany({ where: { id: webhook.id }, data: { lastUsedAt: new Date() } });
     return id;
 }
 
@@ -304,7 +344,8 @@ const SELECT = {
     name: true,
     createdById: true,
     createdAt: true,
-    lastUsedAt: true
+    lastUsedAt: true,
+    avatar: { select: { updatedAt: true } }
 } as const;
 
 /** Managing a channel's webhooks is running the channel: Discord's Manage
@@ -348,6 +389,7 @@ async function viewsOf(
         createdById: string | null;
         createdAt: Date;
         lastUsedAt: Date | null;
+        avatar: { updatedAt: Date } | null;
     }[]
 ): Promise<ChatWebhookView[]> {
     const ids = [
@@ -365,6 +407,7 @@ async function viewsOf(
         name: row.name,
         createdBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
         createdAt: row.createdAt.toISOString(),
-        lastUsedAt: row.lastUsedAt?.toISOString() ?? null
+        lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+        avatarAt: row.avatar?.updatedAt.toISOString() ?? null
     }));
 }

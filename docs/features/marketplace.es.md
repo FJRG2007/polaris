@@ -1,10 +1,10 @@
 # Marketplace
 
-[Read in English](marketplace.md) - [Volver al README](../../README.es.md)
+[Read in English](marketplace.md) - [Volver al README](../README.es.md)
 
 Las apps que Polaris puede añadir, instaladas con un clic: Calendario, CRM,
-Herramientas, un servidor de correo para tus dominios, servidores de juegos,
-Places para cámaras y dispositivos, y el puente de mensajería detrás del Inbox.
+Herramientas, un servidor de correo para tus dominios, servidores de juegos
+y Places para cámaras y dispositivos.
 
 Hay dos catálogos. Las apps propias de Polaris las activa para todos un
 administrador, desde **Gestión > Apps de Polaris**, que también lista las
@@ -97,4 +97,44 @@ de red.
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="../assets/media/router-light-es-desktop.webp">
   <img src="../assets/media/router-dark-es-desktop.webp" alt="Router">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/analytics-light-es-desktop.webp">
+  <img src="../assets/media/analytics-dark-es-desktop.webp" alt="Analítica">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/telemetry-light-es-desktop.webp">
+  <img src="../assets/media/telemetry-dark-es-desktop.webp" alt="Telemetría">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/vpn-light-es-desktop.webp">
+  <img src="../assets/media/vpn-dark-es-desktop.webp" alt="VPN">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/arcade-light-es-desktop.webp">
+  <img src="../assets/media/arcade-dark-es-desktop.webp" alt="Juegos">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/finance-light-es-desktop.webp">
+  <img src="../assets/media/finance-dark-es-desktop.webp" alt="Finanzas">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/hospitality-light-es-desktop.webp">
+  <img src="../assets/media/hospitality-dark-es-desktop.webp" alt="Hostelería">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/remote-desktops-light-es-desktop.webp">
+  <img src="../assets/media/remote-desktops-dark-es-desktop.webp" alt="Escritorios remotos">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="../assets/media/translate-light-es-desktop.webp">
+  <img src="../assets/media/translate-dark-es-desktop.webp" alt="Traductor">
 </picture>

@@ -15,19 +15,34 @@
  */
 
 import { prisma } from "@polaris/db";
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { loadEnv } from "@polaris/config";
+import * as hostCookies from "@polaris/core/host-cookies";
+import { serveOnTheWire } from "./wire.js";
 import { passkey } from "@better-auth/passkey";
 import { setSessionCookie } from "better-auth/cookies";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { deviceAccountsPlugin } from "./device-accounts.js";
+import { spendProvenPassword } from "./proven-password.js";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { emailLinkSignInAllowed, passwordConfirmed } from "./security.js";
+import {
+    advancedProtectionEnrolled,
+    advancedProtectionOwesKey,
+    ADVANCED_PROTECTION_MIN_PASSKEYS,
+    emailLinkSignInAllowed,
+    passwordConfirmed,
+    removePasskeyAboveFloor,
+    sessionOpenedWithPasskey
+} from "./security.js";
 import { newDeviceWaitMessage, sessionDeviceStanding } from "./devices.js";
-import { deviceAuthorization, magicLink, twoFactor } from "better-auth/plugins";
+import { deviceAuthorization, twoFactor } from "better-auth/plugins";
+import { emailLinkPlugin, MAGIC_LINK_VERIFY_PATH } from "./email-link.js";
 import { noteSecondFactor, noteSentCodeAnswered, noteSignIn } from "./sign-in-record.js";
 import { connectionSignInPlugin, CONNECTION_SIGN_IN_PATH } from "./connection-sign-in.js";
+import { opaqueSignInPlugin, OPAQUE_SIGN_IN_PATH } from "./opaque-sign-in.js";
 import {
     ASSERTION_PATHS,
     refuseSessionForEnforcedDomain,
@@ -51,6 +66,10 @@ import {
     TWO_FACTOR_CODE_TTL_MINUTES,
     TWO_FACTOR_METHOD_HEADER,
     findConnectionProvider,
+    INSTANCE_SECURITY_SETTING_KEY,
+    instanceSecuritySchema,
+    phishingResistantApplies,
+    type PhishingResistantScope,
     type SecondFactor,
     type SignInMethod
 } from "@polaris/core";
@@ -82,10 +101,6 @@ export const SESSION_UPDATE_AGE = 60 * 60 * 24;
 /** The shortest password an account may set, reported by the same evidence. */
 export const MIN_PASSWORD_LENGTH = 10;
 
-/** How long an emailed sign-in link stays good. Short: it is a bearer credential
- *  sitting in an inbox, and the user is asking to sign in right now. */
-const MAGIC_LINK_TTL_SECONDS = 10 * 60;
-
 /**
  * WebAuthn binds a credential to one registrable domain, so the relying party
  * follows the address the request arrived on instead of being pinned to the
@@ -102,10 +117,13 @@ const MAGIC_LINK_TTL_SECONDS = 10 * 60;
  * must arrive named, and named something the account is not already using, since
  * the name is the only handle a person has on it when they come to take one away
  * - "Unnamed passkey" three times over is a list nobody can act on. And each
- * assertion stamps the credential it used, so a passkey nobody recognises can be
+ * assertion stamps the credential it used, so a passkey nobody recognizes can be
  * told apart from one that has simply been forgotten.
  */
-function passkeyPlugin(address: string): BetterAuthPlugin | null {
+function passkeyPlugin(
+    address: string,
+    appOrigins: readonly string[] = []
+): BetterAuthPlugin | null {
     const rpID = passkeyRelyingPartyId(address);
     if (!rpID) return null;
     return passkey({
@@ -113,16 +131,19 @@ function passkeyPlugin(address: string): BetterAuthPlugin | null {
         rpName: "Polaris",
         // Pinned rather than left for the client to supply: an origin the caller
         // chooses is an origin an attacker chooses. The port rides along, since
-        // it is part of the origin the browser reports.
-        origin: origins(address),
+        // it is part of the origin the browser reports. The phone app's WebView
+        // makes passkeys as the app, so what it reports is the app's own origin
+        // (`android:apk-key-hash:...`), accepted only for the certificates this
+        // instance's asset links already vouch for.
+        origin: [...origins(address), ...appOrigins],
         registration: {
             afterVerification: async ({ ctx, user }) => {
                 await assertPasskeyNameFree(user.id, (ctx.body as { name?: unknown })?.name);
             }
         },
         authentication: {
-            afterVerification: async ({ clientData }) => {
-                await stampPasskeyUse(clientData.id);
+            afterVerification: async ({ ctx, clientData }) => {
+                await stampPasskeyUse(clientData.id, requestOrigin(ctx?.headers));
             }
         }
     }) as BetterAuthPlugin;
@@ -171,10 +192,45 @@ async function assertPasskeyNameFree(userId: string, supplied: unknown): Promise
  * Never fails the sign-in. Somebody is being let in on a credential that
  * verified; a date that could not be written is not a reason to refuse them.
  */
-async function stampPasskeyUse(credentialId: string): Promise<void> {
+async function stampPasskeyUse(credentialId: string, origin: DeviceOrigin): Promise<void> {
+    const now = new Date();
     await prisma.passkey
-        .updateMany({ where: { credentialID: credentialId }, data: { lastUsedAt: new Date() } })
+        .updateMany({ where: { credentialID: credentialId }, data: { lastUsedAt: now } })
         .catch((error: unknown) => console.error("passkey use not recorded:", error));
+    await backfillPasskeyOrigin(credentialId, origin, now).catch((error: unknown) =>
+        console.error("passkey origin not recorded:", error)
+    );
+}
+
+/**
+ * Fill in where a passkey was used from, on a row that never recorded where it was
+ * added. Only rows with no browser on record are touched - the condition is in the
+ * update itself, so two sign-ins racing write once and a recorded origin is never
+ * overwritten - and `originSeenAt` marks the facts as first seen on use, so the
+ * screen does not pass them off as the registration.
+ */
+export async function backfillPasskeyOrigin(
+    credentialId: string,
+    origin: DeviceOrigin,
+    at: Date
+): Promise<void> {
+    if (!origin.userAgent) return;
+    const { count } = await prisma.passkey.updateMany({
+        where: { credentialID: credentialId, userAgent: null },
+        data: {
+            userAgent: origin.userAgent,
+            userAgentBrands: origin.userAgentBrands ?? null,
+            userAgentPlatform: origin.userAgentPlatform ?? null,
+            originSeenAt: at
+        }
+    });
+    // An address recorded at registration is kept; only a missing one is filled.
+    if (count > 0 && origin.ip) {
+        await prisma.passkey.updateMany({
+            where: { credentialID: credentialId, ip: null },
+            data: { ip: origin.ip }
+        });
+    }
 }
 
 /**
@@ -190,49 +246,97 @@ async function stampPasskeyUse(credentialId: string): Promise<void> {
 function twoFactorPlugin(options: AuthOptions): BetterAuthPlugin {
     const send = options.sendTwoFactorCode;
     if (!send) return describeTrustedDevices(gateOtherSignIns(twoFactor({ issuer: "Polaris" })));
-    return describeTrustedDevices(
-        gateOtherSignIns(
-            twoFactor({
-                issuer: "Polaris",
-                otpOptions: {
-                    period: TWO_FACTOR_CODE_TTL_MINUTES,
-                    allowedAttempts: TWO_FACTOR_CODE_ATTEMPTS,
-                    // The code is a short-lived, low-entropy secret; store it the
-                    // way any other one is rather than in the clear next to the
-                    // account it opens.
-                    storeOTP: "hashed",
-                    sendOTP: async ({ user, otp }, ctx) => {
-                        const requested = ctx?.headers?.get(TWO_FACTOR_METHOD_HEADER) ?? null;
-                        const result = await send({ userId: user.id, requested, code: otp });
-                        // better-auth answers send-otp the same way whether or not
-                        // this callback managed anything, so a failure is only ever
-                        // recorded here. Telling the caller would say which methods
-                        // an account has, to somebody who has not finished proving
-                        // who they are.
-                        if (result.error) console.error("two-factor code not sent:", result.error);
+    return gateCodeSends(
+        options,
+        describeTrustedDevices(
+            gateOtherSignIns(
+                twoFactor({
+                    issuer: "Polaris",
+                    otpOptions: {
+                        period: TWO_FACTOR_CODE_TTL_MINUTES,
+                        allowedAttempts: TWO_FACTOR_CODE_ATTEMPTS,
+                        // The code is a short-lived, low-entropy secret; store it the
+                        // way any other one is rather than in the clear next to the
+                        // account it opens.
+                        storeOTP: "hashed",
+                        sendOTP: async ({ user, otp }, ctx) => {
+                            const requested = ctx?.headers?.get(TWO_FACTOR_METHOD_HEADER) ?? null;
+                            const result = await send({
+                                userId: user.id,
+                                requested,
+                                code: otp,
+                                headers: ctx?.headers ?? undefined
+                            });
+                            // better-auth answers send-otp the same way whether or not
+                            // this callback managed anything, so a failure is only ever
+                            // recorded here. Telling the caller would say which methods
+                            // an account has, to somebody who has not finished proving
+                            // who they are.
+                            if (result.error)
+                                console.error("two-factor code not sent:", result.error);
+                        }
                     }
-                }
-            })
+                })
+            )
         )
     );
 }
 
+/** The path a sent second-factor code is asked for on. */
+const SEND_OTP_PATH = "/two-factor/send-otp";
+
+/**
+ * Refuse a code request before better-auth acts on it.
+ *
+ * better-auth writes the new code before it calls `sendOTP`, so a request turned
+ * away there has already replaced the code the person is holding with one that
+ * never left. Throttling has to happen here instead, where a refusal leaves the
+ * code already sent working.
+ */
+function gateCodeSends(options: AuthOptions, plugin: BetterAuthPlugin): BetterAuthPlugin {
+    const gate = options.gateTwoFactorSend;
+    if (!gate) return plugin;
+    return {
+        ...plugin,
+        hooks: {
+            ...plugin.hooks,
+            before: [
+                ...(plugin.hooks?.before ?? []),
+                {
+                    matcher: (context) => context.path === SEND_OTP_PATH,
+                    handler: createAuthMiddleware(async (ctx) => {
+                        const refusal = await gate({ headers: ctx.headers ?? new Headers() });
+                        if (refusal) {
+                            throw new APIError("TOO_MANY_REQUESTS", {
+                                message: refusal.message,
+                                retryAfterSeconds: refusal.retryAfterSeconds
+                            });
+                        }
+                    })
+                }
+            ]
+        }
+    };
+}
+
 /** What every Polaris cookie is named under. Also the value handed to better-auth
  *  as its cookiePrefix; the two must not drift, so there is one of them. */
-const COOKIE_PREFIX = "polaris";
+const COOKIE_PREFIX = hostCookies.AUTH_COOKIE_PREFIX;
 
 /** better-auth's own name for the cookie naming a remembered browser's pass. */
 const TRUST_DEVICE_COOKIE = "trust_device";
 
 /**
- * That cookie as it appears in a jar, both ways it can be named: a deployment
- * with secure cookies on gets the `__Secure-` prefix, and better-auth reads
- * either. Exported because the account page resolves which pass the browser
- * holds from the request's own cookies, outside better-auth's request handling.
+ * That cookie as it can appear in a jar: under its stem, which is what
+ * `readWireCookies` hands every translated request, and the `__Host-` and
+ * `__Secure-` names an untranslated one still carries (strongest first).
+ * Exported because the account page resolves which pass the browser holds from
+ * the request's own cookies, outside better-auth's request handling.
  */
 export const TRUST_DEVICE_COOKIE_NAMES = [
+    `${hostCookies.HOST_PREFIX}${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`,
     `${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`,
-    `__Secure-${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`
+    `${hostCookies.SECURE_PREFIX}${COOKIE_PREFIX}.${TRUST_DEVICE_COOKIE}`
 ] as const;
 
 /** The two challenge answers that name themselves. The third - a code Polaris
@@ -425,8 +529,7 @@ function sealDeviceFlow(plugin: BetterAuthPlugin): BetterAuthPlugin {
     };
 }
 
-/** Where an emailed sign-in link is redeemed. */
-export const MAGIC_LINK_VERIFY_PATH = "/magic-link/verify";
+export { MAGIC_LINK_VERIFY_PATH };
 
 /**
  * The sign-ins better-auth's own plugin does not watch, and that raise the
@@ -438,7 +541,11 @@ export const MAGIC_LINK_VERIFY_PATH = "/magic-link/verify";
  * path is challenged on the same hook but decides per sign-in (see
  * challengedSignIn), because the account it defers to has gates of its own.
  */
-const CHALLENGED_SIGN_IN_PATHS: ReadonlySet<string> = new Set([MAGIC_LINK_VERIFY_PATH]);
+// The OPAQUE password sign-in is challenged exactly like `/sign-in/email`.
+const CHALLENGED_SIGN_IN_PATHS: ReadonlySet<string> = new Set([
+    MAGIC_LINK_VERIFY_PATH,
+    OPAQUE_SIGN_IN_PATH
+]);
 
 /**
  * Make those sign-ins raise the second-factor challenge too.
@@ -486,6 +593,7 @@ function gateOtherSignIns(plugin: BetterAuthPlugin): BetterAuthPlugin {
  *  about the person who reached it. */
 const SIGN_IN_METHOD_BY_PATH: ReadonlyMap<string, SignInMethod> = new Map([
     ["/sign-in/email", "password"],
+    [OPAQUE_SIGN_IN_PATH, "password"],
     [MAGIC_LINK_VERIFY_PATH, "email-link"],
     ["/passkey/verify-authentication", "passkey"],
     [DEVICE_TOKEN_PATH, "qr-code"],
@@ -584,41 +692,15 @@ function buildPlugins(options: AuthOptions, address: string): BetterAuthPlugin[]
         twoFactorPlugin(options),
         deviceAuthorizationPlugin(),
         connectionSignInPlugin(),
+        opaqueSignInPlugin(),
         samlSsoPlugin()
     ];
-    const webauthn = passkeyPlugin(address);
+    const webauthn = passkeyPlugin(address, options.appOrigins?.() ?? []);
     if (webauthn) plugins.push(webauthn);
     // Registered only when the app can send at all. Whether a channel is
     // nominated right now is the send callback's business.
     if (options.sendMail) {
-        const send = options.sendMail;
-        plugins.push(
-            magicLink({
-                expiresIn: MAGIC_LINK_TTL_SECONDS,
-                // Registration is closed here as it is everywhere else: a link to
-                // an address with no account must not conjure one.
-                disableSignUp: true,
-                sendMagicLink: async ({ email, url }) => {
-                    // Off unless the account asked for it. This is the gate, not
-                    // the screen: the endpoint stays open and answers the same
-                    // for every address, so what an account decided about its own
-                    // way in is never readable from the outside. A link that is
-                    // never sent is a link nobody has - the token the plugin has
-                    // already minted expires unused.
-                    if (!(await emailLinkSignInAllowed(email))) return;
-                    const result = await send({
-                        to: email,
-                        subject: "Your Polaris sign-in link",
-                        text: `Sign in to Polaris:\n\n${url}\n\nThe link works once and expires in 10 minutes. If you did not ask to sign in, ignore this message.`,
-                        html: `<p>Sign in to Polaris:</p><p><a href="${url}">Sign in</a></p><p>The link works once and expires in 10 minutes. If you did not ask to sign in, ignore this message.</p>`
-                    });
-                    // Surfacing the reason would tell an unauthenticated caller
-                    // whether the address has an account; the endpoint answers the
-                    // same either way and the failure is logged instead.
-                    if (result.error) console.error("magic link not sent:", result.error);
-                }
-            }) as BetterAuthPlugin
-        );
+        plugins.push(emailLinkPlugin({ allowed: emailLinkSignInAllowed, send: options.sendMail }));
     }
     // Last, so its hook sees the session every plugin before it settled on: a
     // sign-in the second factor is still holding has none, and the QR flow's
@@ -643,8 +725,51 @@ export interface AuthOptions {
      * sign-in on that domain failing with INVALID_ORIGIN until the container was
      * restarted. Supplied by the app, which owns where they are stored; failures
      * are the caller's to swallow, and cost only the extra origins.
+     *
+     * Given the request when there is one (the origin check), so the app can
+     * trust an address that is only known from the request itself - this
+     * machine's IP typed by hand. Absent where hosts are listed without one.
      */
-    readonly configuredHosts?: () => Promise<readonly string[]>;
+    readonly configuredHosts?: (request?: Request) => Promise<readonly string[]>;
+
+    /**
+     * Wraps every request the catch-all route serves, so the app can refuse an
+     * unauthenticated credential request (a sign-in, a mailed link) that does not
+     * carry its sign-in check, and count the passwords it refuses. It decides
+     * which paths it guards; anything it passes on must go through `run`.
+     * Absent, requests are served as they arrive.
+     */
+    readonly credentialGuard?: (
+        request: Request,
+        run: (request: Request) => Promise<Response>
+    ) => Promise<Response>;
+
+    /**
+     * Origins a passkey ceremony may also report beyond this address's own: the
+     * phone app's, `android:apk-key-hash:<sha256 of its signing certificate>`,
+     * which is what Android puts in the client data when the app's WebView makes
+     * or uses a passkey. Only certificates the app's asset links name belong here.
+     * Read when the plugins are built, like the environment it comes from.
+     */
+    readonly appOrigins?: () => readonly string[];
+
+    /**
+     * Asked when a password does not match its hash, before the check answers
+     * no: true when the password still opens the account another way. The app
+     * answers it for an account whose password was set over OPAQUE, whose hash
+     * opens for nothing (docs/chat-e2ee-phase1.md, "Password flows over
+     * OPAQUE"). Absent, a mismatch is a mismatch.
+     */
+    readonly passwordFallback?: (input: { hash: string; password: string }) => Promise<boolean>;
+
+    /**
+     * The least time, in milliseconds, a failed password check and a password
+     * hash take. With a fallback that runs an Argon2id for some accounts only,
+     * a wrong password would otherwise answer sooner for every other account -
+     * and an unknown address, which better-auth answers with a hash, sooner
+     * still. Absent, nothing is padded.
+     */
+    readonly passwordCheckFloorMs?: () => number;
 
     /**
      * Told about every session that opens, whatever the method, after it is stored,
@@ -689,7 +814,17 @@ export interface AuthOptions {
         userId: string;
         requested: string | null;
         code: string;
+        /** The request that asked for it, for the message to say where from. */
+        headers?: Headers;
     }) => Promise<{ error?: string }>;
+    /**
+     * Whether a second-factor code may be asked for right now. Runs before
+     * better-auth issues one, so a refusal leaves the code already sent working.
+     * Returns null to allow, or what to tell the person and how long to wait.
+     */
+    readonly gateTwoFactorSend?: (input: {
+        headers: Headers;
+    }) => Promise<{ message: string; retryAfterSeconds: number } | null>;
 }
 
 /** The addresses fixed at start-up: the published one and the local-network names
@@ -719,6 +854,52 @@ async function allowedHosts(options: AuthOptions): Promise<Set<string>> {
  *                Defaults to the published app URL, which is what every caller
  *                outside the request handler wants.
  */
+/** Resolves once `floorMs` has passed since `began`. */
+async function paddedFrom(began: number, floorMs: number): Promise<void> {
+    const left = began + floorMs - Date.now();
+    if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+}
+
+/**
+ * better-auth's own hasher, unchanged, with the app's second opinion on a
+ * mismatch. Every account password check better-auth or Polaris makes goes
+ * through here, so one place covers all of them. A mismatch and a hash are
+ * both padded to the floor, so the time taken says neither whether the
+ * fallback had a record to try nor whether the address exists. A match is
+ * never padded: whoever sent it already knows the password.
+ */
+export function passwordHasher(
+    options: Pick<AuthOptions, "passwordFallback" | "passwordCheckFloorMs">
+) {
+    const floor = () => {
+        try {
+            return options.passwordCheckFloorMs?.() ?? 0;
+        } catch {
+            return 0;
+        }
+    };
+    return {
+        hash: async (password: string): Promise<string> => {
+            const began = Date.now();
+            const hash = await hashPassword(password);
+            await paddedFrom(began, floor());
+            return hash;
+        },
+        verify: async (input: { hash: string; password: string }): Promise<boolean> => {
+            // A password a server action just proved over OPAQUE, once, in its own
+            // scope (proven-password.ts); never padded, it was never typed here.
+            if (spendProvenPassword(input)) return true;
+            const began = Date.now();
+            if (await verifyPassword(input)) return true;
+            const opens = options.passwordFallback
+                ? await options.passwordFallback(input).catch(() => false)
+                : false;
+            await paddedFrom(began, floor());
+            return opens;
+        }
+    };
+}
+
 export function createAuth(options: AuthOptions = {}, address?: string) {
     const env = loadEnv();
     const localName = env.POLARIS_LOCAL_HOSTNAME;
@@ -745,9 +926,9 @@ export function createAuth(options: AuthOptions = {}, address?: string) {
         appName: "Polaris",
         secret: env.POLARIS_AUTH_SECRET,
         baseURL: env.POLARIS_APP_URL,
-        trustedOrigins: async () => {
+        trustedOrigins: async (request) => {
             if (!options.configuredHosts) return fixedOrigins;
-            const hosts = await options.configuredHosts().catch(() => []);
+            const hosts = await options.configuredHosts(request).catch(() => []);
             return [...fixedOrigins, ...hosts.flatMap(origins)];
         },
         database: prismaAdapter(prisma, { provider: env.POLARIS_DB_PROVIDER }),
@@ -758,7 +939,8 @@ export function createAuth(options: AuthOptions = {}, address?: string) {
             // user server-side (see provisionUser). Sign-in stays open.
             disableSignUp: true,
             requireEmailVerification: false,
-            minPasswordLength: MIN_PASSWORD_LENGTH
+            minPasswordLength: MIN_PASSWORD_LENGTH,
+            password: passwordHasher(options)
         },
         session: {
             expiresIn: SESSION_MAX_AGE,
@@ -836,9 +1018,12 @@ export function createAuth(options: AuthOptions = {}, address?: string) {
         },
         advanced: {
             cookiePrefix: COOKIE_PREFIX,
-            // Off by default so sign-in works over plain HTTP (polaris.local on the
-            // LAN); set POLARIS_SECURE_COOKIES=true for an HTTPS deployment.
-            useSecureCookies: env.POLARIS_SECURE_COOKIES,
+            // Always the bare names inside: the prefix a cookie goes out under
+            // depends on the request (`__Host-` over HTTPS, the bare name on the
+            // LAN, `__Secure-` where POLARIS_SECURE_COOKIES asks for it) and is
+            // applied at the boundary - `handle` below for better-auth's own
+            // responses, `@polaris/core/host-cookies` for everything else.
+            useSecureCookies: false,
             // The id columns are native uuid; better-auth generates the ids for its
             // own tables (User/Session/Account/Verification), so emit UUIDs here to
             // match. App-owned tables get UUIDv7 from the Prisma @default.
@@ -891,16 +1076,23 @@ export function createRequestAuth(options: AuthOptions = {}): RequestAuth {
         return instance;
     }
 
+    const secureFallback = loadEnv().POLARIS_SECURE_COOKIES;
+
     return {
         auth: shared,
-        handle: async (request) => {
-            const refusal = await refuseProtectedEndpoint(shared, request);
-            if (refusal) return refusal;
-            const address = await resolvePasskeyAddress(request, options);
-            const response = await instanceFor(address).handler(request);
-            return address ? recordPasskeyOrigin(request, response, address) : response;
-        }
+        handle: (incoming) => serveOnTheWire(incoming, secureFallback, answer)
     };
+
+    async function answer(request: Request): Promise<Response> {
+        const refusal = await refuseProtectedEndpoint(shared, request);
+        if (refusal) return refusal;
+        const serve = async (incoming: Request): Promise<Response> => {
+            const address = await resolvePasskeyAddress(incoming, options);
+            const response = await instanceFor(address).handler(incoming);
+            return address ? recordPasskeyOrigin(incoming, response, address) : response;
+        };
+        return options.credentialGuard ? options.credentialGuard(request, serve) : serve(request);
+    }
 }
 
 /**
@@ -957,26 +1149,64 @@ const CLEARED_ONLY_ENDPOINTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The better-auth endpoints that reach another device or take a way in away:
+ * the same moves the account page's server actions hold behind "confirm it is
+ * you first" (`stepUpRefusal(user, "device-security")` in apps/web). Polaris's
+ * own screens never call these routes, so without this a stolen session that is
+ * still signed in could skip the gate by calling better-auth directly and sign
+ * its owner out everywhere or remove their passkeys.
+ */
+const STEP_UP_ENDPOINTS: ReadonlySet<string> = new Set([
+    "/revoke-session",
+    "/revoke-sessions",
+    "/revoke-other-sessions",
+    "/passkey/delete-passkey"
+]);
+
+/** The grant purpose those server actions check (`STEP_UP_PURPOSES` in apps/web). */
+const DEVICE_SECURITY_PURPOSE = "device-security";
+
+/** Whether this session proved itself for the device moves a moment ago. */
+async function deviceStepUpGranted(userId: string, sessionId: string): Promise<boolean> {
+    const row = await prisma.stepUpGrant.findUnique({
+        where: { sessionId_purpose: { sessionId, purpose: DEVICE_SECURITY_PURPOSE } },
+        select: { userId: true, expiresAt: true }
+    });
+    return row !== null && row.userId === userId && row.expiresAt.getTime() > Date.now();
+}
+
+/**
  * Whether the dashboard would turn this session away right now: held for
- * approval, refused, or locked.
+ * approval, refused, locked, or still owing factors its account's second-factor
+ * policy asks for (`stepUp`, which also covers the moment that is being decided).
  *
  * A session the dashboard has never seen has no state row yet, and is judged the
  * way the guard will judge it on its first page: held when the account asks for
  * approval, has no second factor to ask instead, and has another signed-in
  * device to ask it of. Mirrors `createSessionState` in the app's session guard,
  * which this package cannot import.
+ *
+ * With `holdUnseenChallenged`, an unseen session of an account that has a second
+ * factor is held too: whether its sign-in owes more factors is decided by the
+ * guard from the account's policy, which only the app can read, and until it has
+ * been decided the session must not be able to disarm the very factors it may
+ * still owe. The dashboard's first page decides it, so a real sign-in never
+ * notices.
  */
 async function sessionHeldBack(
     userId: string,
     sessionId: string,
-    twoFactorEnabled: boolean
+    twoFactorEnabled: boolean,
+    holdUnseenChallenged = false
 ): Promise<boolean> {
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
-        select: { approval: true, lockedAt: true }
+        select: { approval: true, lockedAt: true, stepUp: true }
     });
-    if (state) return state.approval !== "approved" || state.lockedAt !== null;
-    if (twoFactorEnabled) return false;
+    if (state) {
+        return state.approval !== "approved" || state.lockedAt !== null || state.stepUp !== null;
+    }
+    if (twoFactorEnabled) return holdUnseenChallenged;
     const security = await prisma.userSecurity.findUnique({
         where: { userId },
         select: { requireLoginApproval: true }
@@ -986,12 +1216,39 @@ async function sessionHeldBack(
         where: {
             userId,
             approval: "approved",
+            stepUp: null,
             sessionId: { not: sessionId },
             session: { expiresAt: { gt: new Date() } }
         },
         select: { sessionId: true }
     });
     return approver !== null;
+}
+
+/**
+ * Whether the instance requires this account to sign in with a passkey or a
+ * security key and this session was opened some other way. Mirrors
+ * `owesPhishingResistantSignIn` in the app, which this package cannot import;
+ * a policy that cannot be read is the stored defaults, which require nothing.
+ */
+async function owesKeySignIn(userId: string, sessionId: string): Promise<boolean> {
+    if (await advancedProtectionOwesKey(userId, sessionId)) return true;
+    const row = await prisma.setting.findUnique({
+        where: { key: INSTANCE_SECURITY_SETTING_KEY },
+        select: { value: true }
+    });
+    if (!row) return false;
+    let scope: PhishingResistantScope = "off";
+    try {
+        const parsed = instanceSecuritySchema.safeParse(JSON.parse(row.value));
+        if (parsed.success) scope = parsed.data.requirePhishingResistant;
+    } catch {
+        return false;
+    }
+    if (scope === "off") return false;
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } });
+    if (!phishingResistantApplies(scope, user?.isAdmin === true)) return false;
+    return !(await sessionOpenedWithPasskey(sessionId));
 }
 
 /**
@@ -1062,10 +1319,36 @@ export async function refuseProtectedEndpoint(
 
     const twoFactorEnabled =
         (session.user as { twoFactorEnabled?: unknown }).twoFactorEnabled === true;
-    if (await sessionHeldBack(session.user.id, session.session.id, twoFactorEnabled)) {
+    if (await sessionHeldBack(session.user.id, session.session.id, twoFactorEnabled, true)) {
         return refused(
             "This sign-in has not been let in yet. Open Polaris to finish signing in first.",
             "SESSION_NOT_CLEARED"
+        );
+    }
+    // The instance requires this account to sign in with a passkey or a security
+    // key, and this session was opened some other way: the dashboard holds it on
+    // the security-key screen, and these doors are held the same, or a phished
+    // password could remove the keys, disarm the second factor or end the real
+    // sessions from behind the screen. The one thing such a session may do is
+    // register the account's first key, which is what that screen offers.
+    if (await owesKeySignIn(session.user.id, session.session.id)) {
+        const firstKey =
+            NEEDS_PASSWORD.has(endpoint) &&
+            (await prisma.passkey.count({ where: { userId: session.user.id } })) === 0;
+        if (!firstKey) {
+            return refused(
+                "This Polaris requires signing in with a passkey or security key. Sign in with one first.",
+                "KEY_SIGN_IN_REQUIRED"
+            );
+        }
+    }
+    if (
+        STEP_UP_ENDPOINTS.has(endpoint) &&
+        !(await deviceStepUpGranted(session.user.id, session.session.id))
+    ) {
+        return refused(
+            "Confirm it is you first. Open Polaris and try again from Sessions or Security.",
+            "STEP_UP_REQUIRED"
         );
     }
     if (!PROTECTED_ENDPOINTS.has(endpoint)) return null;
@@ -1095,7 +1378,57 @@ export async function refuseProtectedEndpoint(
     ) {
         return refused("Confirm your password before adding a passkey.", "PASSWORD_NOT_CONFIRMED");
     }
+    // Advanced protection keeps a spare, here where the browser calls it
+    // directly as well as on the screen that offers it. The count and the
+    // removal have to be one step, or two removals at once both see a spare,
+    // so this door removes it itself instead of handing it to better-auth.
+    if (
+        endpoint === "/passkey/delete-passkey" &&
+        (await advancedProtectionEnrolled(session.user.id))
+    ) {
+        return removeKeepingSpare(request, session.user.id);
+    }
     return null;
+}
+
+const deletePasskeyBody = z.object({ id: z.string().min(1) });
+
+/** better-auth's `/passkey/delete-passkey`, held to advanced protection's floor,
+ *  answered the way better-auth answers it. */
+async function removeKeepingSpare(request: Request, userId: string): Promise<Response> {
+    const body = deletePasskeyBody.safeParse(
+        await request
+            .clone()
+            .json()
+            .catch(() => null)
+    );
+    if (!body.success)
+        return Response.json(
+            { code: "VALIDATION_ERROR", message: "Invalid body." },
+            { status: 400 }
+        );
+    switch (await removePasskeyAboveFloor(userId, body.data.id, ADVANCED_PROTECTION_MIN_PASSKEYS)) {
+        case "removed":
+            return Response.json({ status: true });
+        case "floor":
+            return refused(
+                "Advanced protection keeps at least two passkeys. Add another before removing this one.",
+                "ADVANCED_PROTECTION_KEYS"
+            );
+        case "gone":
+            return Response.json(
+                { code: "PASSKEY_NOT_FOUND", message: "Passkey not found" },
+                { status: 404 }
+            );
+        case "retry":
+            return Response.json(
+                {
+                    code: "PASSKEY_REMOVAL_CONFLICT",
+                    message: "Another change to your passkeys got there first. Try again."
+                },
+                { status: 409 }
+            );
+    }
 }
 
 /**

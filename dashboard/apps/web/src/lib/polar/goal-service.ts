@@ -7,7 +7,7 @@
  * answers met, not met or impossible with a short reason. It cannot approve
  * anything and is never asked to.
  *
- * A judgement is saved only over the goal it judged (`goal-store.ts`), so a
+ * A judgment is saved only over the goal it judged (`goal-store.ts`), so a
  * goal cleared or replaced while its turn ran is never brought back.
  *
  * Server-only.
@@ -79,7 +79,7 @@ const judgementSchema = z.object({
     reason: z.string().trim().min(1)
 });
 
-/** The judge's reply as a judgement, or null when it is not one. */
+/** The judge's reply as a judgment, or null when it is not one. */
 export function parseJudgement(raw: string): GoalJudgement {
     const found = /\{[\s\S]*\}/.exec(raw);
     if (!found) return null;
@@ -103,12 +103,30 @@ export async function judgeGoal(
     messages: readonly UIMessage[],
     helper: PolarHelper
 ): Promise<GoalJudgement> {
+    return judgeGoalTranscript(userId, threadId, condition, goalTranscript(messages), helper);
+}
+
+/**
+ * Asks the judge about a conversation already written out as text: a chat's
+ * (`goalTranscript`) or a Code session's (`lib/agents/session-goal.ts`). The
+ * spend is recorded under the chat, or under no thread for a session.
+ */
+export async function judgeGoalTranscript(
+    userId: string,
+    threadId: string | null,
+    condition: string,
+    transcript: string,
+    helper: PolarHelper
+): Promise<GoalJudgement> {
     if (!(await helperMaySpend(userId, helper))) return null;
     try {
         const { text, totalUsage } = await generateText({
+            // The router retries and walks keys and fallbacks itself
+            // (`router/chain.ts`); the SDK's own retries would walk it all again.
+            maxRetries: 0,
             model: helper.resolved.model,
             system: SYSTEM,
-            prompt: `Condition:\n${condition}\n\nConversation:\n${goalTranscript(messages)}`,
+            prompt: `Condition:\n${condition}\n\nConversation:\n${transcript.slice(-TRANSCRIPT_MAX)}`,
             maxOutputTokens: OUTPUT_MAX,
             reasoning: helperReasoning(helper),
             abortSignal: AbortSignal.timeout(JUDGE_TIMEOUT_MS)
@@ -120,7 +138,8 @@ export async function judgeGoal(
             failureLogLine(
                 "judging a goal",
                 helper.resolved.option.providerName,
-                classifyProviderFailure(error)
+                classifyProviderFailure(error),
+                error
             )
         );
         return null;
@@ -207,7 +226,7 @@ export interface GoalCheck {
 
 /**
  * Judges the goal when the answer's turn finishes, inside the same stream:
- * the judgement goes into the answer as a part, just before its finish, so
+ * the judgment goes into the answer as a part, just before its finish, so
  * the screen knows whether to send the next turn and the stored answer keeps
  * the verdict. A turn waiting on an approval, stopped, or failed is passed
  * through untouched and judged after the turn that finishes it.

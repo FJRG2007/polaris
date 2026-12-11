@@ -16,7 +16,7 @@
  * re-reads a consent screen they have seen before.
  *
  * The rest is the name, which Discord spells two ways because it has had two
- * account systems, and both have to end up as something their owner recognises.
+ * account systems, and both have to end up as something their owner recognizes.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -111,7 +111,7 @@ describe("a Discord account is not a way in until somebody says so", () => {
 
     it("is still linkable while it is refused as a way in, which is the whole point of it", () => {
         // The two switches answer two questions. Discord is connected so a FiveM
-        // server can recognise a player by their Polaris name; closing the door
+        // server can recognize a player by their Polaris name; closing the door
         // must not take that away, or the operator would have to choose between
         // the feature and the risk. connectionSignInAllowed gates the login
         // screen alone - link-gate.test.ts holds the general rule.
@@ -187,7 +187,7 @@ describe("reading back who authorized", () => {
         expect((await exchangeDiscordCode(CLIENT, "code-1", REDIRECT)).label).toBe("ana#4821");
     });
 
-    it("falls back to the id rather than labelling a link with nothing", async () => {
+    it("falls back to the id rather than labeling a link with nothing", async () => {
         authorizes({ id: "1234" });
         expect((await exchangeDiscordCode(CLIENT, "code-1", REDIRECT)).label).toBe("1234");
     });

@@ -5,7 +5,7 @@
  *
  * Two things about it are worth knowing before changing it.
  *
- * **A row says which mailbox it came from.** In a merged view the colour down
+ * **A row says which mailbox it came from.** In a merged view the color down
  * the left of each row is the mailbox's own, the same one the rail draws beside
  * that mailbox. Without it a merged inbox is a list where nobody can tell work
  * from personal, which is the reason people keep separate tabs open instead.
@@ -20,6 +20,7 @@
  * once and comes back with a message if the server said no.
  */
 
+import { Marked, useSearchNeedles } from "./search-marks";
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { useMail } from "./mail-shell";
@@ -32,11 +33,11 @@ import { useMailLayout } from "./use-mail-layout";
 import { ThreadContextMenu } from "./thread-menu";
 import type { DisplayFormat } from "@polaris/core";
 import { RefusedMailboxes } from "./refused-notice";
-import { forwardSeed, replySeed } from "./answering";
+import { answerSeed } from "./answering";
 import { missingFolderRole, refusalOf, refusalOrFailure } from "./refusal";
 import { UnsubscribeButton } from "./unsubscribe-button";
 import type { MailAction } from "@/lib/mailbox/messages";
-import { usePolarContext } from "@/components/polar/polar-panel";
+import { usePolarContext } from "@/components/polar/polar-state";
 import { RelativeTime } from "@/components/relative-time";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
@@ -357,7 +358,11 @@ export function MailView({
      */
     const [anchor, setAnchor] = useState("");
     const [helpOpen, setHelpOpen] = useState(false);
-    const [blocking, setBlocking] = useState<{ accountId: string; address: string } | null>(null);
+    const [blocking, setBlocking] = useState<{
+        accountId: string;
+        address: string;
+        name: string;
+    } | null>(null);
     const [layout, setLayout] = useMailLayout();
 
     /**
@@ -858,7 +863,7 @@ export function MailView({
             }
             // The selection goes with the press as well: the rows have already
             // changed, and a toolbar still saying "3 picked" over them, every
-            // button greyed out, read as the action waiting on the server. It
+            // button grayed out, read as the action waiting on the server. It
             // comes back with the rows on a refusal.
             const picked = selected;
             setSelected([]);
@@ -1301,7 +1306,7 @@ export function MailView({
                       act(
                           onRow.starred ? "unstar" : "star",
                           rowMessageIds,
-                          onRow.starred ? "Unstarred." : "Starred."
+                          onRow.starred ? t("thread.announce.unstarred") : t("thread.announce.starred")
                       );
                   },
                   markUnread: () => act("unread", rowMessageIds, t("thread.announce.unread")),
@@ -1369,7 +1374,7 @@ export function MailView({
      * in the sender column of every row is a column of noise: no mail client
      * does it, because the one thing a reader already knows about their inbox is
      * that it is theirs. The mailboxes and every address they may send as, so an
-     * alias is recognised as them too.
+     * alias is recognized as them too.
      */
     const mine = useMemo(() => {
         const held = new Set<string>();
@@ -1440,14 +1445,12 @@ export function MailView({
                 const envelope = opened.envelope;
                 const quoted = opened.readable.text;
                 openComposer(
-                    kind === "forward"
-                        ? forwardSeed(envelope, quoted)
-                        : replySeed(
-                              envelope,
-                              accounts.map((account) => account.address),
-                              kind === "reply-all",
-                              quoted
-                          )
+                    answerSeed(
+                        kind,
+                        envelope,
+                        accounts.map((account) => account.address),
+                        quoted
+                    )
                 );
             });
         },
@@ -1461,9 +1464,9 @@ export function MailView({
      * message somebody will ever get from an address rather than on the one in
      * front of them - and because what it does is throw mail away.
      */
-    const block = useCallback((accountId: string, address: string) => {
+    const block = useCallback((accountId: string, address: string, name = "") => {
         if (!address) return;
-        setBlocking({ accountId, address });
+        setBlocking({ accountId, address, name });
     }, []);
 
     /**
@@ -1573,8 +1576,8 @@ export function MailView({
                     // beside it; a phone gets the list and then the message.
                     layout === "split"
                         ? reading
-                            ? "hidden w-80 shrink-0 border-r border-border lg:flex"
-                            : "flex flex-1 lg:w-80 lg:flex-none lg:shrink-0 lg:border-r lg:border-border"
+                            ? "hidden w-80 shrink-0 border-e border-border lg:flex"
+                            : "flex flex-1 lg:w-80 lg:flex-none lg:shrink-0 lg:border-e lg:border-border"
                         : reading
                           ? "hidden"
                           : "flex flex-1"
@@ -1649,7 +1652,7 @@ export function MailView({
                             </>
                         ) : (
                             <div className="flex min-w-0 flex-1 items-center gap-1">
-                                <span className="mr-1 shrink-0 text-[12px] text-muted-foreground tabular-nums">
+                                <span className="me-1 min-w-0 max-w-full shrink-0 truncate text-[12px] text-muted-foreground tabular-nums" title={t("list.picked", { count: selected.length })}>
                                     {t("list.picked", { count: selected.length })}
                                 </span>
                                 {context.canArchive ? (
@@ -1903,8 +1906,8 @@ export function MailView({
                                                     shown(thread).starred ? "unstar" : "star",
                                                     [thread.leadMessageId],
                                                     shown(thread).starred
-                                                        ? "Unstarred."
-                                                        : "Starred."
+                                                        ? t("thread.announce.unstarred")
+                                                        : t("thread.announce.starred")
                                                 )
                                             }
                                         />
@@ -1937,7 +1940,8 @@ export function MailView({
                     onConfirm={() =>
                         startBusy(async () => {
                             const outcome = await blockSenderAction(blocking.accountId, {
-                                address: blocking.address,
+                                value: blocking.address,
+                                name: blocking.name,
                                 as: "trash"
                             });
                             setBlocking(null);
@@ -2033,7 +2037,7 @@ export function MailView({
                                 }
                             };
                         }}
-                        // Starred, marked unread, pinned or labelled from its own
+                        // Starred, marked unread, pinned or labeled from its own
                         // header: the row and the rail show it now as well.
                         onChange={(change) => {
                             const row = shown(openThread);
@@ -2217,7 +2221,7 @@ function ThreadRowsSkeleton() {
         <ul aria-hidden>
             {widths.map((width, index) => (
                 <li key={index} className="border-b border-border/60">
-                    <div className="flex items-start gap-2 py-2 pl-3 pr-2">
+                    <div className="flex items-start gap-2 py-2 ps-3 pe-2">
                         <Skeleton className="mt-0.5 size-7 shrink-0 rounded-full" />
                         <Skeleton className="mt-1 size-4 shrink-0" />
                         <Skeleton className="mt-1 size-4 shrink-0" />
@@ -2489,7 +2493,7 @@ const SEARCH_BOX = "input[data-mail-search]";
 /**
  * What a row says about itself besides who and what: important, pinned, muted.
  *
- * Small and in the row's own grey, because they are facts about the row rather
+ * Small and in the row's own gray, because they are facts about the row rather
  * than calls to act - and each carries its name for a screen reader and on
  * hover, since three unlabelled glyphs in a row are three things nobody learns.
  */
@@ -2602,6 +2606,7 @@ function ThreadRow({
     onStar: () => void;
 }) {
     const t = useTranslations("mail");
+    const needles = useSearchNeedles();
     const unread = thread.unreadCount > 0;
     /** Whether this list is being read by size rather than by date - see
      *  `Stamp`, which is what the row shows for it. */
@@ -2669,11 +2674,11 @@ function ThreadRow({
                 "group relative border-b border-border/60 [contain-intrinsic-size:auto_64px] [content-visibility:auto]",
                 // Unread is a lift off the page as well as bolder text. Weight
                 // alone is what a list of forty read messages and three unread
-                // ones looked like: three rows in a slightly darker grey,
+                // ones looked like: three rows in a slightly darker gray,
                 // which is not something anybody scans for. A tone difference
                 // is - it is what every mail client people already use does,
                 // and on the light theme it is exactly Protonmail's: the page
-                // is grey and an unread row is white.
+                // is gray and an unread row is white.
                 //
                 // A tier rather than a wash of its own, and `card` rather than
                 // `surface`: on the dark theme surface is two per cent off the
@@ -2683,11 +2688,11 @@ function ThreadRow({
                 unread && !open && !picked && "bg-card hover:bg-card-hover",
                 // The one being read, and the ones ticked, take the accent
                 // instead of a tone. They have to outrank unread and they
-                // cannot do it by being another shade of the same grey - on the
+                // cannot do it by being another shade of the same gray - on the
                 // light theme every tier above the page is white, so a selected
-                // row and an unread row were the same colour the moment unread
+                // row and an unread row were the same color the moment unread
                 // had one. Accent for "this one", tone for "not read yet"; the
-                // rail already spends its colour the same way.
+                // rail already spends its color the same way.
                 open || picked ? "bg-primary/10" : !unread && "hover:bg-card/60",
                 onCursor && "ring-1 ring-inset ring-border-strong",
                 rest.className
@@ -2695,12 +2700,12 @@ function ThreadRow({
         >
             {showColor ? (
                 <span
-                    className="absolute inset-y-0 left-0 w-0.5"
+                    className="absolute inset-y-0 start-0 w-0.5"
                     style={{ backgroundColor: color }}
                     aria-hidden
                 />
             ) : null}
-            <div className="flex items-start gap-2 py-2 pl-3 pr-2">
+            <div className="flex items-start gap-2 py-2 ps-3 pe-2">
                 {/* Who it is from, before the name is read. Drawn from the
                     first person who is not the reader, which in an inbox is the
                     sender and in Sent is who it went to. */}
@@ -2824,15 +2829,27 @@ function ThreadRow({
                                 unread ? "font-medium text-foreground" : "text-muted-foreground"
                             )}
                         >
-                            {thread.subject || t("noSubject")}
+                            {thread.subject ? (
+                                <Marked text={thread.subject} needles={needles} />
+                            ) : (
+                                t("noSubject")
+                            )}
                         </p>
                         <div className="flex min-w-0 flex-1 items-center gap-1.5">
                             <p
                                 title={thread.snippet}
                                 className="min-w-0 flex-1 truncate text-[12px] text-foreground-subtle"
                             >
-                                {thread.snippet}
+                                <Marked text={thread.snippet} needles={needles} />
                             </p>
+                            {thread.matches && thread.matches.length > 0 ? (
+                                <span
+                                    className="shrink-0 rounded bg-warning-soft px-1 text-[10px] font-medium tabular-nums text-foreground"
+                                    data-row-matches=""
+                                >
+                                    {t("searchBox.matchCount", { count: thread.matches.length })}
+                                </span>
+                            ) : null}
                         </div>
                     </div>
                     {wide ? (
@@ -2863,7 +2880,7 @@ function ThreadRow({
                     They sit ON TOP of the row rather than in its flow, so a row
                     does not change width when the pointer crosses it, which is
                     a list that shivers as you read down it. */}
-                <div className="pointer-events-none absolute inset-y-0 right-0 hidden items-center pr-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 sm:flex">
+                <div className="pointer-events-none absolute inset-y-0 end-0 hidden items-center pe-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 sm:flex">
                     <div className="pointer-events-auto flex items-center gap-0.5 rounded-md border border-border bg-surface px-0.5 py-0.5 shadow-sm">
                         {thread.unsubscribe && thread.unsubscribeKind ? (
                             <UnsubscribeButton

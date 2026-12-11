@@ -16,6 +16,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** What the query was asked for, so the filters can be read back. */
 let asked: { where: Record<string, unknown> } | null = null;
+/** Every message query, in order, for the searches that ask more than one. */
+let queries: { where: Record<string, unknown> }[] = [];
+/** What the sealed-search liveness check finds (ids still there and reachable). */
+let live: { id: string }[] = [];
 
 /** Real uuids, because the filter schema insists on them - which is itself a
  *  small guard: a channel id that is not one never reaches the query. */
@@ -48,8 +52,15 @@ vi.mock("@/lib/chat/messages", () => ({
 
 vi.mock("@polaris/db", () => ({
     prisma: {
+        // The disappearing-messages mode, read on every send: never set here.
+        setting: { findUnique: async () => null },
+        // Nobody here has deleted a chat for themselves.
+        chatChannelMember: { findMany: async () => [] },
         chatMessage: {
-            findMany: async (query: { where: Record<string, unknown> }) => {
+            findMany: async (query: { where: Record<string, unknown>; select?: Record<string, unknown> }) => {
+                queries.push(query);
+                // The sealed search's check of which named ids are still there selects only the id.
+                if (query.select && Object.keys(query.select).length === 1) return live;
                 asked = query;
                 return [{ id: "message-1", channelId: MINE }];
             }
@@ -75,7 +86,9 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { searchMessages } = await import("@/lib/chat/search");
+const { searchMessages, searchSealedHits, olderThan, newerThan, encodeSharedCursor, decodeSharedCursor } = await import(
+    "@/lib/chat/search"
+);
 const core = await import("@polaris/core");
 
 const actor = { id: "ada" };
@@ -87,6 +100,8 @@ function query(partial: Partial<core.ChatSearchInput> = {}): core.ChatSearchInpu
 
 beforeEach(() => {
     asked = null;
+    queries = [];
+    live = [];
     reachable = new Set([MINE, ALSO_MINE]);
     joinedMine = null;
     concealed = { hidden: new Set(), locked: new Set(), hideLocked: false };
@@ -96,19 +111,23 @@ describe("what somebody who joined later finds", () => {
     it("is only what was said since they joined, where earlier history is hidden", async () => {
         joinedMine = new Date("2026-10-10T00:00:00Z");
         await searchMessages(actor, query({ term: "release" }));
-        expect(asked?.where.AND).toEqual([
-            {
-                OR: [
-                    { channelId: { notIn: [MINE] } },
-                    { channelId: MINE, createdAt: { gte: joinedMine } }
-                ]
-            }
-        ]);
+        const [readable] = (asked?.where.AND ?? []) as { AND: unknown[] }[];
+        expect(readable?.AND[0]).toEqual({
+            OR: [
+                { channelId: { notIn: [MINE] } },
+                { channelId: MINE, createdAt: { gte: joinedMine } }
+            ]
+        });
     });
 
     it("is everything they can reach, where it is shown", async () => {
         await searchMessages(actor, query({ term: "release" }));
-        expect(asked?.where.AND).toEqual([{}]);
+        const [readable] = (asked?.where.AND ?? []) as { AND: unknown[] }[];
+        expect(readable?.AND[0]).toEqual({});
+        // Never what has disappeared, whatever the floor.
+        expect(readable?.AND[1]).toEqual({
+            OR: [{ expiresAt: null }, { expiresAt: { gt: expect.any(Date) } }]
+        });
     });
 });
 
@@ -217,5 +236,187 @@ describe("what comes back", () => {
         expect(hits).toHaveLength(1);
         expect(hits[0]?.channelName).toBe("release");
         expect(hits[0]?.inSpace).toBe(true);
+    });
+});
+
+describe("the gallery's pages", () => {
+    const at = (iso: string) => new Date(iso);
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+
+    /** What the database does with the clause: (createdAt, id) strictly older. */
+    function matches(row: { createdAt: Date; id: string }, clause: ReturnType<typeof olderThan>): boolean {
+        const [earlier, tie] = clause.OR;
+        if (row.createdAt < earlier.createdAt.lt) return true;
+        return row.createdAt.getTime() === tie.createdAt.getTime() && row.id < tie.id.lt;
+    }
+
+    it("walks messages sent in the same millisecond across a page edge, each once", () => {
+        // Newest first, ties broken by id, as the query orders them.
+        const rows = [
+            { createdAt: at("2026-11-02T10:00:00.005Z"), id: id(9) },
+            { createdAt: at("2026-11-02T10:00:00.005Z"), id: id(8) },
+            { createdAt: at("2026-11-02T10:00:00.005Z"), id: id(7) },
+            { createdAt: at("2026-11-02T10:00:00.004Z"), id: id(6) },
+            { createdAt: at("2026-11-02T10:00:00.004Z"), id: id(5) }
+        ];
+        const seen: string[] = [];
+        let cursor: string | null = null;
+        for (let guard = 0; guard < 10; guard++) {
+            const decoded = decodeSharedCursor(cursor);
+            const page = rows.filter((row) => !decoded || matches(row, olderThan(decoded))).slice(0, 2);
+            seen.push(...page.map((row) => row.id));
+            const last = page.at(-1);
+            if (page.length < 2 || !last) break;
+            cursor = encodeSharedCursor({ createdAt: last.createdAt.toISOString(), id: last.id });
+        }
+        expect(seen).toEqual(rows.map((row) => row.id));
+    });
+
+    it("refuses a cursor that is not one", () => {
+        expect(decodeSharedCursor("yesterday")).toBeNull();
+        expect(decodeSharedCursor(null)).toBeNull();
+    });
+
+    it("asks the database for the tuple and the tie-broken order", async () => {
+        const before = { createdAt: at("2026-11-02T10:00:00.005Z"), id: id(8) };
+        await searchMessages(actor, query({ channelId: MINE }), null, { media: true, before, take: 60 });
+        const sent = asked as unknown as { where: { AND: unknown[] }; orderBy: unknown; take: number };
+        expect(sent.where.AND).toContainEqual(olderThan(before));
+        expect(sent.orderBy).toEqual([{ createdAt: "desc" }, { id: "desc" }]);
+        expect(sent.take).toBe(60);
+    });
+});
+
+describe("a conversation's pages either side of a millisecond", () => {
+    type Row = { createdAt: Date; id: string };
+    type Bound = { lt?: Date; lte?: Date; gt?: Date; gte?: Date };
+    type Clause = ReturnType<typeof olderThan> | ReturnType<typeof newerThan>;
+    const at = (ms: number) => new Date(Date.UTC(2026, 10, 2, 10, 0, 0, ms));
+    const id = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
+
+    /** What the database does with one condition on the instant. */
+    function within(value: Date, bound: Bound | Date): boolean {
+        if (bound instanceof Date) return value.getTime() === bound.getTime();
+        const t = value.getTime();
+        if (bound.lt && !(t < bound.lt.getTime())) return false;
+        if (bound.lte && !(t <= bound.lte.getTime())) return false;
+        if (bound.gt && !(t > bound.gt.getTime())) return false;
+        if (bound.gte && !(t >= bound.gte.getTime())) return false;
+        return true;
+    }
+
+    /** The whole clause, range bound and tie-break together. */
+    function matches(row: Row, clause: Clause): boolean {
+        if (!within(row.createdAt, clause.createdAt)) return false;
+        return clause.OR.some((branch) => {
+            if (!within(row.createdAt, branch.createdAt)) return false;
+            if (!("id" in branch)) return true;
+            const idBound = branch.id as { lt?: string; gt?: string };
+            return idBound.lt !== undefined ? row.id < idBound.lt : row.id > (idBound.gt ?? "");
+        });
+    }
+
+    const byTime = (a: Row, b: Row) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1);
+    // Oldest first. Three messages share 5 ms and two share 4 ms.
+    const rows: Row[] = [
+        { createdAt: at(3), id: id(1) },
+        { createdAt: at(4), id: id(5) },
+        { createdAt: at(4), id: id(6) },
+        { createdAt: at(5), id: id(7) },
+        { createdAt: at(5), id: id(8) },
+        { createdAt: at(5), id: id(9) },
+        { createdAt: at(6), id: id(10) }
+    ].sort(byTime);
+
+    it("walks upwards across a shared millisecond, each message once", () => {
+        const seen: string[] = [];
+        let cursor: Row | null = null;
+        for (let guard = 0; guard < 10; guard++) {
+            const from = cursor;
+            const page = [...rows]
+                .reverse()
+                .filter((row) => !from || matches(row, olderThan(from)))
+                .slice(0, 2);
+            seen.push(...page.map((row) => row.id));
+            cursor = page.at(-1) ?? null;
+            if (page.length < 2) break;
+        }
+        expect(seen).toEqual([...rows].reverse().map((row) => row.id));
+    });
+
+    it("walks downwards across a shared millisecond, each message once", () => {
+        const seen: string[] = [];
+        let cursor: Row | null = null;
+        for (let guard = 0; guard < 10; guard++) {
+            const from = cursor;
+            const page = rows.filter((row) => !from || matches(row, newerThan(from))).slice(0, 2);
+            seen.push(...page.map((row) => row.id));
+            cursor = page.at(-1) ?? null;
+            if (page.length < 2) break;
+        }
+        expect(seen).toEqual(rows.map((row) => row.id));
+    });
+
+    it("centers on a message whose millisecond it shares, leaving none out and none twice", () => {
+        const target = rows.find((row) => row.id === id(8));
+        if (!target) throw new Error("fixture");
+        const above = rows.filter((row) => matches(row, olderThan(target)));
+        const below = rows.filter((row) => matches(row, newerThan(target)));
+        expect(above.map((row) => row.id)).toEqual([id(1), id(5), id(6), id(7)]);
+        expect(below.map((row) => row.id)).toEqual([id(9), id(10)]);
+        expect([...above, target, ...below]).toEqual(rows);
+    });
+
+    it("bounds the range at the cursor so an index scan starts there", () => {
+        const cursor = { createdAt: at(5), id: id(8) };
+        expect(olderThan(cursor).createdAt).toEqual({ lte: cursor.createdAt });
+        expect(newerThan(cursor).createdAt).toEqual({ gte: cursor.createdAt });
+    });
+});
+
+describe("sealed text a device found", () => {
+    const SEALED_A = "0190a000-0000-7000-8000-00000000000a";
+    const SEALED_B = "0190a000-0000-7000-8000-00000000000b";
+
+    it("asks for only the named sealed rows, never matching the words on the server", async () => {
+        const answer = await searchSealedHits(actor, query({ term: "secret plan" }), [SEALED_A, SEALED_B]);
+        expect(asked?.where.id).toEqual({ in: [SEALED_A, SEALED_B] });
+        expect(asked?.where.e2eeEpoch).toEqual({ not: null });
+        expect(asked?.where.body).toBeUndefined();
+        expect(JSON.stringify(queries)).not.toContain("secret plan");
+        expect(answer.hits.map((hit) => hit.message.id)).toEqual(["message-1"]);
+    });
+
+    it("keeps every rule a search answers to", async () => {
+        concealed = { hidden: new Set([MINE]), locked: new Set(), hideLocked: false };
+        await searchSealedHits(actor, query({ term: "x", authorId: THEIRS }), [SEALED_A]);
+        expect(asked?.where.channelId).toEqual({ in: [ALSO_MINE] });
+        expect(asked?.where.authorId).toBe(THEIRS);
+        expect(asked?.where.deletedAt).toBeNull();
+        expect(asked?.where.kind).toBe("text");
+    });
+
+    it("reaches no conversation the reader is not in", async () => {
+        const answer = await searchSealedHits(actor, query({ term: "x", channelId: THEIRS }), [SEALED_A]);
+        expect(asked).toBeNull();
+        expect(answer.hits).toEqual([]);
+    });
+
+    it("names what is gone - deleted, or out of reach - so the device drops it", async () => {
+        live = [{ id: SEALED_A }];
+        const answer = await searchSealedHits(actor, query({ term: "x" }), [SEALED_A, SEALED_B]);
+        expect(answer.gone).toEqual([SEALED_B]);
+        const check = queries.at(-1)!;
+        expect(check.where).toEqual({ id: { in: [SEALED_A, SEALED_B] }, channelId: { in: [MINE, ALSO_MINE] }, deletedAt: null });
+    });
+
+    it("asks nothing for no ids", async () => {
+        expect(await searchSealedHits(actor, query({ term: "x" }), [])).toEqual({ hits: [], gone: [] });
+        expect(queries).toEqual([]);
+    });
+
+    it("marks a sealed row of a plain search as sealed, so the screen opens it", async () => {
+        await searchMessages(actor, query({ authorId: MINE }));
+        expect((asked as unknown as { select: Record<string, unknown> }).select.e2eeEpoch).toBe(true);
     });
 });

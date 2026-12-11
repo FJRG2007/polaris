@@ -3,14 +3,19 @@
  * answer, the context bar above the composer, and whether a turn that would
  * fill the model's window compacts the chat first, and whether a suggested
  * next message follows each answer, and whether opening Polar brings back
- * the last chat. Every one but the last is on until the person turns it off,
+ * the last chat, and whether a Code session suggests the next message after
+ * each turn. Every one but "reopen the last chat" is on until the person turns it off,
  * and the defaults live here so an install whose database has no row yet
  * behaves the same. Client-safe.
  */
 
 import { z } from "zod";
+import { sessionEngineSchema } from "@/lib/polar/native/engine-choice";
 import { PAYERS } from "@/lib/polar/shared";
 import { transcriptionChoiceSchema } from "@/lib/polar/transcription";
+import { codeThemeSchema } from "@/lib/polar/code-theme";
+import { CODE_STEP_VIEWS } from "@/lib/polar/code-steps";
+import { agentsAtOnceSchema, workflowSizeSchema } from "@/lib/polar/subagents/sizing";
 
 export const POLAR_DISPLAY_KEYS = [
     "showTokens",
@@ -18,7 +23,8 @@ export const POLAR_DISPLAY_KEYS = [
     "showContextBar",
     "autoCompact",
     "suggestions",
-    "reopenLastChat"
+    "reopenLastChat",
+    "codeSuggestions"
 ] as const;
 
 export type PolarDisplayKey = (typeof POLAR_DISPLAY_KEYS)[number];
@@ -31,7 +37,8 @@ export const POLAR_DISPLAY_DEFAULTS: PolarDisplay = {
     showContextBar: true,
     autoCompact: true,
     suggestions: true,
-    reopenLastChat: false
+    reopenLastChat: false,
+    codeSuggestions: true
 };
 
 /** A stored or cached value read whole: anything missing or not a boolean
@@ -65,20 +72,45 @@ export function helperModelOf(value: unknown): PolarHelperModel | null {
     return parsed.success ? parsed.data : null;
 }
 
+/** Longest writing context a person keeps, in characters. */
+export const WRITING_CONTEXT_MAX = 4_000;
+/** Most skills a rewrite follows at once. */
+export const WRITING_SKILLS_MAX = 5;
+
 /** A change to Polar's settings: any of the display switches, memory, the
- *  dictation model, the suggested next message, and the helper model. */
+ *  dictation model, the suggested next message, the helper model, and what
+ *  "Improve" writes with (its model, the writer's context and skills). */
 export const polarPreferencesPatchSchema = z
     .object({
         memory: z.boolean().optional(),
         suggestions: z.boolean().optional(),
         helperModel: polarHelperModelSchema.nullable().optional(),
+        improveModel: polarHelperModelSchema.nullable().optional(),
+        writingContext: z.string().trim().max(WRITING_CONTEXT_MAX).optional(),
+        writingSkills: z
+            .array(z.string().trim().min(1).max(100))
+            .max(WRITING_SKILLS_MAX)
+            .transform((names) => [...new Set(names)])
+            .optional(),
         showTokens: z.boolean().optional(),
         showCost: z.boolean().optional(),
         showContextBar: z.boolean().optional(),
         autoCompact: z.boolean().optional(),
         reopenLastChat: z.boolean().optional(),
+        /** Whether Code suggests the next message after a turn (`code-suggestion.ts`). */
+        codeSuggestions: z.boolean().optional(),
         /** The mic menu's model, `provider/model`; null goes back to the default. */
-        transcriptionModel: transcriptionChoiceSchema.nullable().optional()
+        transcriptionModel: transcriptionChoiceSchema.nullable().optional(),
+        /** The engine Code sessions run on; null is Automatic. */
+        sessionEngine: sessionEngineSchema.nullable().optional(),
+        /** The colors Polar Code paints code and diffs in (`code-theme.ts`). */
+        codeTheme: codeThemeSchema.optional(),
+        /** How Code shows the agent's steps (`code-steps.ts`). */
+        codeSteps: z.enum(CODE_STEP_VIEWS).optional(),
+        /** How many subagents a split task aims for (`sizing.ts`); null is the default. */
+        workflowSize: workflowSizeSchema.nullable().optional(),
+        /** Most subagents running at once; null is the default. */
+        maxConcurrentAgents: agentsAtOnceSchema.nullable().optional()
     })
     .strict()
     .refine((patch) => Object.values(patch).some((value) => value !== undefined), {

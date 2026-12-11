@@ -28,6 +28,7 @@ import { useLiveResource } from "@/components/use-live-resource";
 import { Download, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { ActivityTable, type ActivityRow } from "@/components/activity-table";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { PolarisAppIcon } from "@/components/polaris-app-icon";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
     Button,
@@ -287,7 +288,9 @@ export function AuditFeed({
                         { value: ALL, label: t("auditFeed.everyArea") },
                         ...(facets?.areas ?? []).map((area) => ({
                             value: area,
-                            label: areaLabel(area)
+                            label: areaLabel(area),
+                            // An area named after an app ("drive.file") wears its logo.
+                            icon: <PolarisAppIcon appId={area.split(".")[0]} />
                         }))
                     ]}
                 />
@@ -306,7 +309,7 @@ export function AuditFeed({
                 />
                 <label className="relative w-full sm:w-52">
                     <Search
-                        className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-foreground-subtle"
+                        className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-foreground-subtle"
                         aria-hidden
                     />
                     <Input
@@ -315,7 +318,7 @@ export function AuditFeed({
                         placeholder={t("auditFeed.search")}
                         aria-label={t("auditFeed.search")}
                         maxLength={200}
-                        className="h-8 pl-8"
+                        className="h-8 ps-8"
                     />
                 </label>
                 <DateInput
@@ -340,7 +343,7 @@ export function AuditFeed({
                         {t("auditFeed.clear")}
                     </Button>
                 ) : null}
-                <div className="ml-auto flex items-center gap-1">
+                <div className="ms-auto flex items-center gap-1">
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button

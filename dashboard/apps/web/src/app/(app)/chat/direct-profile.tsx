@@ -20,15 +20,15 @@
  * the point rather than a detail: the dot rides on the face, where every other
  * screen puts it, and it is the only thing that says where they are. The word
  * used to be printed underneath as well, which was the same fact twice - and the
- * second one cost a line of a narrow panel to tell somebody what the colour on
+ * second one cost a line of a narrow panel to tell somebody what the color on
  * the face had already told them. It survives on the dot's own label and
- * tooltip, so nobody who cannot read a colour loses it.
+ * tooltip, so nobody who cannot read a color loses it.
  *
- * The shape is a profile rather than a centred card: a band across the top, the
+ * The shape is a profile rather than a centered card: a band across the top, the
  * face cut out of its lower edge on the left, and everything about them reading
- * down from there. Centring three lines of text under a circle is what a "who is
+ * down from there. Centering three lines of text under a circle is what a "who is
  * this" tooltip looks like; a profile is a thing with a top, and the band is what
- * gives it one. Almost nobody uploads a banner, so the band is a colour taken
+ * gives it one. Almost nobody uploads a banner, so the band is a color taken
  * from their own face - see `ProfileBanner`.
  *
  * And what you can do about them is here too, behind the same three dots that
@@ -71,7 +71,7 @@ export interface DirectPerson {
 }
 
 /** The round, see-through buttons laid over the band. Over a picture or a
- *  colour taken from one, so they carry their own backing to stay readable. */
+ *  color taken from one, so they carry their own backing to stay readable. */
 const ON_BANNER =
     "size-8 rounded-full bg-background/80 text-foreground shadow-sm backdrop-blur hover:bg-background";
 
@@ -348,7 +348,7 @@ export function DirectProfile({
             pane="profile"
             bounds={PROFILE_PANE}
             label={t("directProfile.profileWidth")}
-            className="border-l border-border"
+            className="border-s border-border"
         >
             {search ? (
                 <div className="flex h-header shrink-0 items-center border-b border-border px-3">

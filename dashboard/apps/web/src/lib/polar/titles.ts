@@ -14,6 +14,7 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
+import { answerText } from "@/lib/polar/control-tags";
 import { POLAR_TITLE_MAX } from "@/lib/polar/shared";
 import { classifyProviderFailure, failureLogLine } from "@/lib/polar/provider-failure";
 import { generateText, type LanguageModel, type LanguageModelUsage, type UIMessage } from "ai";
@@ -55,7 +56,7 @@ const titleSchema = z.string().min(1).max(POLAR_TITLE_MAX);
  */
 export function sanitizeTitle(raw: string): string | null {
     const line =
-        raw
+        answerText(raw)
             .split(/\r?\n/)
             .map((entry) => entry.trim())
             .find(Boolean) ?? "";
@@ -87,6 +88,33 @@ function providerOf(model: LanguageModel): string {
     return typeof model === "string" ? model : model.provider;
 }
 
+/**
+ * One title from what was asked and what was answered: the sanitized title
+ * (null when the answer was not one) and what the call spent. Throws as the
+ * model call does. Code sessions are named with it too (`agents/session-title`).
+ */
+export async function askTitle(
+    model: LanguageModel,
+    asked: string,
+    answered: string,
+    reasoning?: TitleReasoning
+): Promise<{ title: string | null; usage: LanguageModelUsage }> {
+    const said = asked.slice(0, EXCERPT_MAX);
+    const reply = answered.slice(0, EXCERPT_MAX);
+    const { text, totalUsage } = await generateText({
+        // The router retries and walks keys and fallbacks itself
+        // (`router/chain.ts`); the SDK's own retries would walk it all again.
+        maxRetries: 0,
+        model,
+        system: SYSTEM,
+        prompt: `User:\n${said}${reply ? `\n\nAssistant:\n${reply}` : ""}`,
+        maxOutputTokens: OUTPUT_MAX,
+        reasoning,
+        abortSignal: AbortSignal.timeout(TIMEOUT_MS)
+    });
+    return { title: sanitizeTitle(text), usage: totalUsage };
+}
+
 /** Title generations still running in this process, so the browser can wait for one. */
 const running = new Map<string, Promise<void>>();
 
@@ -114,22 +142,15 @@ export async function titlePolarThread(
     const answered = textOf(messages.find((message) => message.role === "assistant"));
     let title: string | null = null;
     try {
-        const { text, totalUsage } = await generateText({
-            model,
-            system: SYSTEM,
-            prompt: `User:\n${asked}${answered ? `\n\nAssistant:\n${answered}` : ""}`,
-            maxOutputTokens: OUTPUT_MAX,
-            reasoning,
-            abortSignal: AbortSignal.timeout(TIMEOUT_MS)
-        });
-        await spent?.(totalUsage);
-        title = sanitizeTitle(text);
+        const named = await askTitle(model, asked, answered, reasoning);
+        await spent?.(named.usage);
+        title = named.title;
         if (!title) console.warn("polar: the model gave no usable title", { threadId });
     } catch (error) {
         // One line, not a stack: a key that is out of credit fails every turn,
         // and the reply already told the person why.
         console.warn(
-            failureLogLine("naming a thread", providerOf(model), classifyProviderFailure(error))
+            failureLogLine("naming a thread", providerOf(model), classifyProviderFailure(error), error)
         );
     }
     await prisma.polarThread.updateMany({

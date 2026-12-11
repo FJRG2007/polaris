@@ -11,8 +11,8 @@
  * components that draw it on your profile, and it changes as each option is
  * pressed.
  *
- * Nothing here is sold, gated or earned. The whole reason it is a catalogue
- * rather than an upload is that a catalogue costs nothing to give everybody: no
+ * Nothing here is sold, gated or earned. The whole reason it is a catalog
+ * rather than an upload is that a catalog costs nothing to give everybody: no
  * moderation queue, no storage, and no way to put an arbitrary image beside your
  * name in a list of colleagues.
  *
@@ -38,7 +38,17 @@ import { BAND_CROP, FACE_CROP } from "@/components/image-cropper";
 import { NameEffectPicker, NameFontPicker } from "./name-style-picker";
 import { useProfileStyleRefresh } from "@/components/profile-style-store";
 import { Camera, Image as ImageIcon, RotateCcw, Sparkles } from "lucide-react";
-import { Button, Card, CardBody, CardHeader, CardTitle, ColorPicker, cn } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    ColorPicker,
+    cn,
+    settingType,
+    Slider
+} from "@polaris/ui";
 import {
     frameCss,
     nameLookCss,
@@ -48,7 +58,7 @@ import {
     SHEEN_LAYER
 } from "@/lib/profile-style-css";
 
-/** The colours a background starts from when somebody turns one on, so the first
+/** The colors a background starts from when somebody turns one on, so the first
  *  thing they see is a band rather than black. */
 const FIRST_COLOR = "#5b8def";
 const SECOND_COLOR = "#a06bff";
@@ -108,7 +118,7 @@ export function AppearanceCard({
     };
 
     /** Turning a background on and off, and switching between its two kinds
-     *  without losing the colour already picked. */
+     *  without losing the color already picked. */
     const setBackground = (kind: Background) => {
         if (kind === "photo") return set({ banner: null });
         const first =
@@ -131,7 +141,7 @@ export function AppearanceCard({
         <Card>
             <CardHeader>
                 <CardTitle>{t("appearance.title")}</CardTitle>
-                <p className="text-xs text-muted-foreground">{t("pictures.personHint")}</p>
+                <p className={settingType.hint}>{t("pictures.personHint")}</p>
             </CardHeader>
             <CardBody className="flex flex-col gap-5">
                 {/* Drawn by the same components your profile is drawn by, so what
@@ -162,7 +172,7 @@ export function AppearanceCard({
                             className="h-24"
                         />
                         {/* Only over a banner that is actually a picture. With a
-                            colour or a gradient chosen, the uploaded one is not
+                            color or a gradient chosen, the uploaded one is not
                             what is on screen, and a handle to reframe something
                             invisible is a handle that does nothing anybody can
                             see. */}
@@ -220,7 +230,7 @@ export function AppearanceCard({
                                 decoration={style.decoration}
                                 status={false}
                             />
-                            <span className="truncate text-sm">
+                            <span className={cn(settingType.body, "truncate")}>
                                 <span
                                     className={nameStyleClass(painted)}
                                     style={painted ? nameLookCss(painted) : undefined}
@@ -266,7 +276,7 @@ export function AppearanceCard({
 
                     {style.banner?.kind === "gradient" ? (
                         <div className="flex flex-col gap-3">
-                            <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <ColorPicker
                                     label={t("appearance.from")}
                                     value={style.banner.from}
@@ -296,29 +306,26 @@ export function AppearanceCard({
                                     }
                                 />
                             </div>
-                            <label className="flex items-center gap-3 text-xs text-muted-foreground">
+                            <label className={cn(settingType.hint, "flex items-center gap-3")}>
                                 {t("appearance.banner.angle")}
-                                <input
-                                    type="range"
+                                <Slider
                                     min={0}
                                     max={359}
                                     value={style.banner.angle}
                                     aria-label={t("appearance.banner.angleLabel")}
-                                    onChange={(event) =>
+                                    format={(angle) => `${angle}°`}
+                                    onValueChange={(angle) =>
                                         set({
                                             banner: {
                                                 ...(style.banner as core.BannerFill & {
                                                     kind: "gradient";
                                                 }),
-                                                angle: Number(event.target.value)
+                                                angle
                                             }
                                         })
                                     }
-                                    className="h-1.5 max-w-xs flex-1 cursor-pointer appearance-none rounded-full bg-muted"
+                                    className="max-w-xs flex-1"
                                 />
-                                <span className="w-10 font-mono tabular-nums">
-                                    {style.banner.angle}&deg;
-                                </span>
                             </label>
                         </div>
                     ) : null}
@@ -414,7 +421,7 @@ export function AppearanceCard({
                 {/* Its own section rather than a row inside the one above,
                     because it is its own question: wanting a name in that
                     handwriting is not wanting a name that is a gradient, and
-                    inside the colour controls the face could only be chosen by
+                    inside the color controls the face could only be chosen by
                     first choosing paint. */}
                 <section className="flex flex-col gap-2">
                     <Field
@@ -462,10 +469,10 @@ export function AppearanceCard({
 
                 <div className="flex items-center justify-between gap-2">
                     {error || pictureError ? (
-                        <p className="text-danger text-sm">{error || pictureError}</p>
+                        <p className={settingType.error}>{error || pictureError}</p>
                     ) : null}
-                    {done && !error ? <p className="text-success text-sm">{t("appearance.saved")}</p> : null}
-                    <div className="ml-auto flex items-center gap-2">
+                    {done && !error ? <p className={cn(settingType.body, "text-success")}>{t("appearance.saved")}</p> : null}
+                    <div className="ms-auto flex items-center gap-2">
                         <Button
                             type="button"
                             variant="ghost"
@@ -523,11 +530,11 @@ export function AppearanceCard({
 function Field({ label, hint }: { label: string; hint: string }) {
     return (
         <div className="flex flex-col gap-0.5">
-            <span className="flex items-center gap-1.5 text-sm font-medium">
+            <span className={cn(settingType.body, "flex items-center gap-1.5 font-medium")}>
                 <Sparkles className="size-3.5 shrink-0 text-muted-foreground" />
                 {label}
             </span>
-            <span className="text-xs text-muted-foreground">{hint}</span>
+            <span className={settingType.hint}>{hint}</span>
         </div>
     );
 }

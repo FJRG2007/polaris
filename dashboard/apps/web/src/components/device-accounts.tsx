@@ -14,6 +14,7 @@
 import { signOut } from "@/lib/auth-client";
 import { Avatar } from "@/components/avatar";
 import { leaveAccount } from "@/lib/account-switch";
+import { forgetPlaces } from "@/lib/last-place";
 import { Check, LogOut, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -39,6 +40,7 @@ import {
     type DeviceAccounts,
     type DeviceAccountView
 } from "@/app/device-account-actions";
+import { leavePage } from "@/lib/keep-call";
 
 /** Where "add an account" sends the browser: the sign-in page, told not to send
  *  an already signed-in visitor straight back. */
@@ -104,6 +106,7 @@ function useDeviceAccounts(enabled: boolean) {
             }
             const result = await signOutAccountAction(account.id);
             if (result.error) setError(result.error);
+            else forgetPlaces(account.userId);
             setBusy(null);
             await load();
         });
@@ -124,7 +127,7 @@ function useDeviceAccounts(enabled: boolean) {
                 setBusy(null);
                 return;
             }
-            await leaveAccount("/oauth/login");
+            await leaveAccount("/oauth/login", "all");
         });
     }
 
@@ -137,7 +140,9 @@ function useDeviceAccounts(enabled: boolean) {
                 return;
             }
             const back = `${window.location.pathname}${window.location.search}`;
-            window.location.assign(`${ADD_ACCOUNT_PATH}&back=${encodeURIComponent(back)}`);
+            // In a new tab while a call is on, so signing in somebody else does
+            // not hang up the call this tab is in.
+            leavePage(`${ADD_ACCOUNT_PATH}&back=${encodeURIComponent(back)}`);
         });
     }
 
@@ -182,7 +187,7 @@ function AccountRow({
                         : t("account.switcher.switchTo", { name: account.name })
                 }
                 className={cn(
-                    "flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 text-left transition-colors",
+                    "flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 text-start transition-colors",
                     account.active ? "cursor-default" : "hover:bg-muted/60 disabled:opacity-60",
                     busy && "animate-pulse"
                 )}

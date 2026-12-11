@@ -14,10 +14,14 @@
  */
 
 import { z } from "zod";
+import { ALERT_LIMITS } from "./schemas/alert-topics.js";
 import { nextCronRun, parseCron } from "./cron.js";
+import { wallClock, zonedInstant } from "./schemas/display.js";
 import { durationSchema, durationSeconds } from "./automation-schema.js";
 import { automationNodeId } from "./automation-nodes.js";
-import { isAppEventName, type AppEventApp } from "./automation-app-events.js";
+import { isAppOwnedEventName, type AppEventApp } from "./automation-app-events.js";
+import { AGENT_RUN_MODES, AGENT_WORK_TARGETS } from "./agents.js";
+import { webhookConfigSchema } from "./automation-webhook.js";
 
 // ---------------------------------------------------------------------------
 // Limits
@@ -125,7 +129,7 @@ export function isReservedEventName(name: string): boolean {
         name.startsWith(RESERVED_EVENT_PREFIX) ||
         name === PUBLIC_IP_CHANGED_EVENT ||
         (NAS_EVENT_NAMES as readonly string[]).includes(name) ||
-        isAppEventName(name)
+        isAppOwnedEventName(name)
     );
 }
 
@@ -472,6 +476,38 @@ export const scheduleConfigSchema = z.discriminatedUnion("kind", [
         days: z.array(z.number().int().min(0).max(6)).max(7).default([])
     }),
     z.object({
+        kind: z.literal("monthly"),
+        /** Days of the month; "last" is the month's last day, whatever its length. */
+        days: z
+            .array(z.union([z.number().int().min(1).max(31), z.literal("last")]))
+            .min(1, "daysRequired")
+            .max(32),
+        times: z.array(clock).min(1).max(12)
+    }),
+    z.object({
+        kind: z.literal("yearly"),
+        dates: z
+            .array(
+                z
+                    .object({ month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) })
+                    .refine(({ month, day }) => day <= daysInMonth(2028, month), "dateInvalid")
+            )
+            .min(1, "datesRequired")
+            .max(24),
+        times: z.array(clock).min(1).max(12)
+    }),
+    z.object({
+        kind: z.literal("once"),
+        /** A wall-clock date and time in the automation's zone, `YYYY-MM-DDTHH:MM`. */
+        at: z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/, "dateTimeInvalid")
+            .refine((value) => {
+                const [year, month, day] = value.slice(0, 10).split("-").map(Number) as [number, number, number];
+                return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month);
+            }, "dateTimeInvalid")
+    }),
+    z.object({
         kind: z.literal("cron"),
         expression: z
             .string()
@@ -782,14 +818,111 @@ export const connectivityTriggerConfigSchema = z.object({
 });
 
 /** Every node type core contributes, with the config each one takes. */
+/**
+ * The model a Polar step asks: null is Automatic (Polar picks per ask, as in a
+ * chat); otherwise a provider and model from the person's own model picker.
+ */
+export const aiModelSchema = z
+    .object({
+        provider: z.string().trim().min(1).max(64),
+        model: z.string().trim().min(1).max(200)
+    })
+    .nullable()
+    .default(null);
+export type AiModel = z.infer<typeof aiModelSchema>;
+
+/** An optional custom Polar agent whose instructions (and model, under Automatic) the step uses. */
+const aiAgentRef = z.union([z.literal(""), z.string().uuid()]).default("");
+const required = (max: number, code: string) =>
+    text(max).refine((value) => value.trim().length > 0, code);
+
+export const AI_FIELD_KINDS = ["text", "number", "boolean", "date", "list"] as const;
+export type AiFieldKind = (typeof AI_FIELD_KINDS)[number];
+
+/**
+ * Where a decision goes when the model fails or answers with no outcome it
+ * was given: its own "error" port, the run's failure, or one of its outcomes.
+ */
+export const aiDecisionFailure = z
+    .union([z.literal("error"), z.literal("fail"), z.string().regex(/^case\d+$/)])
+    .default("error");
+
+/**
+ * Polar steps, shaped after n8n's AI nodes (docs.n8n.io/integrations/builtin/
+ * cluster-nodes/root-nodes: Basic LLM Chain, AI Agent, Text Classifier,
+ * Information Extractor): a prompt in, text out; a bounded tool loop; one
+ * port per category plus a fallback; a typed schema the answer must fill.
+ */
+export const aiWriteConfigSchema = z.object({
+    prompt: required(AUTOMATION_LIMITS.textLength * 4, "promptRequired"),
+    model: aiModelSchema,
+    agentId: aiAgentRef,
+    maxTokens: z.number().int().min(64).max(8192).default(1024)
+});
+export const aiAgentConfigSchema = z.object({
+    task: required(AUTOMATION_LIMITS.textLength * 4, "taskRequired"),
+    model: aiModelSchema,
+    agentId: aiAgentRef,
+    /** Model calls at most, tool rounds included. */
+    maxSteps: z.number().int().min(1).max(20).default(8),
+    /** Tokens across every step together. */
+    maxTokens: z.number().int().min(256).max(64_000).default(16_000),
+    timeoutSeconds: z.number().int().min(10).max(600).default(120)
+});
+export const aiDecideConfigSchema = z.object({
+    input: required(AUTOMATION_LIMITS.textLength * 4, "inputRequired"),
+    instructions: text(AUTOMATION_LIMITS.textLength).default(""),
+    cases: z
+        .array(
+            z.object({
+                label: text(60).refine((value) => value.trim().length > 0, "outcomeRequired"),
+                description: text(300).default("")
+            })
+        )
+        .min(2, "outcomesTooFew")
+        .max(AUTOMATION_LIMITS.switchCases)
+        .refine(
+            (cases) =>
+                new Set(cases.map((entry) => entry.label.trim().toLowerCase())).size ===
+                cases.length,
+            "outcomesRepeat"
+        ),
+    onFailure: aiDecisionFailure,
+    model: aiModelSchema,
+    agentId: aiAgentRef
+});
+export const aiExtractConfigSchema = z.object({
+    text: required(AUTOMATION_LIMITS.textLength * 4, "inputRequired"),
+    fields: z
+        .array(
+            z.object({
+                name: z
+                    .string()
+                    .trim()
+                    .min(1)
+                    .max(64)
+                    .regex(/^[A-Za-z_][\w-]*$/, "valueNameInvalid"),
+                kind: z.enum(AI_FIELD_KINDS).default("text"),
+                description: text(300).default(""),
+                required: z.boolean().default(false)
+            })
+        )
+        .min(1, "fieldsRequired")
+        .max(30)
+        .refine(
+            (fields) => new Set(fields.map((entry) => entry.name)).size === fields.length,
+            "fieldsRepeat"
+        ),
+    model: aiModelSchema,
+    agentId: aiAgentRef
+});
+export type AiDecideConfig = z.infer<typeof aiDecideConfigSchema>;
+export type AiExtractConfig = z.infer<typeof aiExtractConfigSchema>;
+
 export const CORE_NODE_CONFIGS = {
     "core.manual": z.object({}).strict(),
     "core.schedule": scheduleConfigSchema,
-    "core.webhook": z.object({
-        method: z.enum(["POST", "GET", "any"]).default("POST"),
-        /** Bumped by "New address": the old address stops working. */
-        rotation: z.number().int().min(0).max(1_000_000).default(0)
-    }),
+    "core.webhook": webhookConfigSchema,
     "core.if": z.object({ condition: conditionTreeSchema }),
     "core.wait": waitConfigSchema,
     "core.notify": z.object({
@@ -861,6 +994,63 @@ export const CORE_NODE_CONFIGS = {
     /** Deploy a service again, as Redeploy on its page does. */
     "core.redeploy": z.object({ applicationId: z.string().uuid("serviceRequired") }),
     /**
+     * "When an alert arrives": an address other systems post alerts to, in
+     * ntfy's, Gotify's or Polaris' own JSON shape. The address is made from the
+     * trigger's settings (`addressId`, empty until then); its secret is shown once.
+     */
+    "core.alertIn": z.object({
+        addressId: z.union([z.string().uuid(), z.literal("")]).default(""),
+        /** The severity of an alert that names none, on ntfy's 1-5 scale. */
+        defaultPriority: z.number().int().min(1).max(5).default(3)
+    }),
+    /**
+     * Notify people of an alert, graded by its severity: urgent comes through
+     * quiet hours, minimum stays on the bell. Fields are templates over the run.
+     * An organization's automation also reaches the people and teams it names.
+     */
+    "core.alertNotify": z.object({
+        title: text(ALERT_LIMITS.title).default("{{trigger.title}}"),
+        body: text(AUTOMATION_LIMITS.textLength).default("{{trigger.message}}"),
+        priority: text(40).default("{{trigger.priority}}"),
+        /** The lowest severity also pushed to devices. */
+        pushFrom: z.number().int().min(2).max(5).default(3),
+        click: text(ALERT_LIMITS.url).default("{{trigger.click}}"),
+        dedupKey: text(ALERT_LIMITS.dedupKey).default("{{trigger.dedupKey}}"),
+        recipientUserIds: z.array(z.string().uuid()).max(ALERT_LIMITS.recipients).default([]),
+        recipientTeamIds: z.array(z.string().uuid()).max(ALERT_LIMITS.teams).default([])
+    }),
+    /** An alert sent to another automation's alert address, as a post to it would be. */
+    "core.alert": z.object({
+        topicId: z.string().uuid("topicRequired"),
+        title: text(ALERT_LIMITS.title).default(""),
+        body: text(AUTOMATION_LIMITS.textLength).min(1),
+        priority: z.number().int().min(1).max(5).default(3),
+        tags: text(ALERT_LIMITS.tag * ALERT_LIMITS.tags).default(""),
+        click: text(ALERT_LIMITS.url).default(""),
+        dedupKey: text(ALERT_LIMITS.dedupKey).default("")
+    }),
+    /**
+     * Put an agent to work on a connected repository: the one the event that
+     * started the run names, or the one picked here. The instructions are the
+     * operator's; what somebody wrote on GitHub reaches the agent only as the
+     * event it is answering.
+     */
+    "core.agentWork": z.object({
+        repoId: z.union([z.literal(""), z.string().uuid()]).default(""),
+        mode: z.enum(AGENT_RUN_MODES).nullable().default(null),
+        instructions: text(AUTOMATION_LIMITS.textLength * 4).default(""),
+        target: z.enum(AGENT_WORK_TARGETS).default("run")
+    }),
+    /**
+     * Ask one of the owner's custom Polar agents something: its instructions
+     * and model, the owner's keys and limits. It answers in text, for the
+     * steps after it; it has no tools here.
+     */
+    "core.askAgent": z.object({
+        agentId: z.union([z.literal(""), z.string().uuid()]).default(""),
+        prompt: text(AUTOMATION_LIMITS.textLength * 4).default("")
+    }),
+    /**
      * JavaScript the person wrote, run in a sandbox with no network, files or
      * secrets: it takes `items` and returns the items for the next step.
      * `items` is a whole reference to a list; empty, the step reads the output
@@ -872,7 +1062,24 @@ export const CORE_NODE_CONFIGS = {
             "codeRequired"
         ),
         items: text(500).default("")
-    })
+    }),
+    /**
+     * One action of an automation package (`automation-packages.ts`), pinned
+     * to the version it was built with so a newer package never changes it.
+     * `input` is checked against that version's declared fields by the server;
+     * `connectionId` is the automation secret holding the service credential.
+     */
+    "core.package": z.object({
+        package: z.string().regex(/^[a-z][a-z0-9-]{1,47}$/, "packageRequired"),
+        action: z.string().regex(/^[a-z][a-zA-Z0-9]{0,47}$/, "packageRequired"),
+        version: z.number().int().min(1).max(1000),
+        connectionId: z.union([z.literal(""), secretRef]).default(""),
+        input: z.record(z.string().max(40), z.unknown()).default({})
+    }),
+    "core.aiWrite": aiWriteConfigSchema,
+    "core.aiAgent": aiAgentConfigSchema,
+    "core.aiDecide": aiDecideConfigSchema,
+    "core.aiExtract": aiExtractConfigSchema
 } as const;
 export type CoreNodeType = keyof typeof CORE_NODE_CONFIGS;
 export const CORE_NODE_TYPES = Object.keys(CORE_NODE_CONFIGS) as CoreNodeType[];
@@ -918,8 +1125,22 @@ export const CORE_NODE_META: Readonly<Record<CoreNodeType, CoreNodeMeta>> = {
     // The event's dedupe key is the step's idempotency key.
     "core.announce": { role: "action", ports: [], idempotent: true },
     "core.redeploy": { role: "action", ports: [], idempotent: false },
+    "core.alert": { role: "action", ports: [], idempotent: false },
+    "core.alertIn": { role: "trigger", ports: [], idempotent: true },
+    "core.alertNotify": { role: "action", ports: [], idempotent: false },
+    "core.agentWork": { role: "action", ports: [], idempotent: false },
+    // A model's answer differs every time, and every ask is spent.
+    "core.askAgent": { role: "action", ports: [], idempotent: false },
     // Reads its input and nothing else: the same items give the same answer.
     "core.code": { role: "action", ports: [], idempotent: true },
+    // A model's answer differs every time, and every ask is spent.
+    // Whether a package action may run twice is its own (`idempotent`); the node assumes not.
+    "core.package": { role: "action", ports: [], idempotent: false },
+    "core.aiWrite": { role: "action", ports: [], idempotent: false },
+    "core.aiAgent": { role: "action", ports: [], idempotent: false },
+    // Its ports are its outcomes: see nodePorts.
+    "core.aiDecide": { role: "action", ports: [], own: true, idempotent: false },
+    "core.aiExtract": { role: "action", ports: [], idempotent: false },
     "core.try": {
         role: "flow",
         ports: ["body", "then", "catch", "always"],
@@ -987,6 +1208,18 @@ export function portMoves(
     return moves;
 }
 
+/** The ports of an AI decision: one per outcome, then "error" when failures go there. */
+export function decidePorts(config: unknown): string[] {
+    const parsed = aiDecideConfigSchema.safeParse(config);
+    if (!parsed.success) {
+        const cases = (config as { cases?: unknown[] } | undefined)?.cases;
+        const count = Array.isArray(cases) ? Math.min(cases.length, AUTOMATION_LIMITS.switchCases) : 0;
+        return [...Array.from({ length: count }, (_, index) => `case${index + 1}`), "error"];
+    }
+    const cases = parsed.data.cases.map((_, index) => `case${index + 1}`);
+    return parsed.data.onFailure === "error" ? [...cases, "error"] : cases;
+}
+
 export function parallelPorts(config: unknown): string[] {
     const parsed = CORE_NODE_CONFIGS["core.parallel"].safeParse(config);
     const lanes = parsed.success ? parsed.data.lanes : 2;
@@ -1036,6 +1269,10 @@ export function nodePorts(
     const meta = CORE_NODE_META[type];
     if (type === "core.switch") return switchPorts(node?.config);
     if (type === "core.parallel") return parallelPorts(node?.config);
+    if (type === "core.aiDecide") {
+        const ports = decidePorts(node?.config);
+        return ports.includes("error") ? ports : [...ports, ...errorPort];
+    }
     const own = meta.role === "condition" || meta.own ? meta.ports : ["next", ...meta.ports];
     return [...own, ...errorPort];
 }
@@ -1065,7 +1302,123 @@ export function nextScheduleDue(
         return new Date(after.getTime() + config.amount * unit);
     }
     if (config.kind === "cron") return nextCronRun(parseCron(config.expression), after, timeZone);
+    if (config.kind === "monthly") return nextMonthlyDue(config.days, config.times, after, timeZone);
+    if (config.kind === "yearly") return nextYearlyDue(config.dates, config.times, after, timeZone);
+    if (config.kind === "once") {
+        const [date, time] = config.at.split("T") as [string, string];
+        const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+        const [hours, minutes] = time.split(":").map(Number) as [number, number];
+        const at = zonedInstant({ year, month, day, hours, minutes }, timeZone);
+        return at.getTime() > after.getTime() ? at : null;
+    }
     return nextDailyDue(config.times, config.days, after, timeZone);
+}
+
+/** The next `count` times a schedule is due after `after`, for the editor's preview. */
+export function upcomingScheduleRuns(
+    config: ScheduleConfig,
+    after: Date,
+    timeZone: string,
+    count = 3
+): Date[] {
+    const out: Date[] = [];
+    let cursor = after;
+    while (out.length < count) {
+        const next = nextScheduleDue(config, cursor, timeZone);
+        if (!next) break;
+        out.push(next);
+        cursor = next;
+    }
+    return out;
+}
+
+/** Days in a month of a year (1-12). */
+export function daysInMonth(year: number, month: number): number {
+    return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * The soonest due time among cron runs at each clock time that `accepts` keeps.
+ *
+ * The cron reader does the walking and the daylight saving rules; `accepts` sees
+ * the wall-clock date of each run and turns away the ones a cron field cannot
+ * express exactly (a month's last day, or a day that belongs to another month).
+ */
+function nextFilteredDue(
+    times: readonly string[],
+    dayField: string,
+    monthField: string,
+    accepts: (wall: { year: number; month: number; day: number }) => boolean,
+    after: Date,
+    timeZone: string
+): Date | null {
+    let soonest: Date | null = null;
+    for (const time of times) {
+        const [hour, minute] = time.split(":").map(Number);
+        const cron = parseCron(`${minute} ${hour} ${dayField} ${monthField} *`);
+        let cursor: Date | null = after;
+        // Each turned-away run moves the cursor past it; a year has at most a few
+        // dozen of them, so the cap is never what ends a real schedule.
+        for (let tries = 0; cursor && tries < 500; tries += 1) {
+            const next = nextCronRun(cron, cursor, timeZone);
+            if (!next) break;
+            if (soonest && next >= soonest) break;
+            if (accepts(wallClock(next, timeZone))) {
+                soonest = next;
+                break;
+            }
+            cursor = next;
+        }
+    }
+    return soonest;
+}
+
+/**
+ * Some days of every month. A day a month does not have (the 31st in April) is
+ * skipped that month, the way cron skips it; "last" is the month's own last day.
+ */
+export function nextMonthlyDue(
+    days: readonly (number | "last")[],
+    times: readonly string[],
+    after: Date,
+    timeZone: string
+): Date | null {
+    const numbers = new Set(days.filter((day): day is number => day !== "last"));
+    const last = days.includes("last");
+    const field = [...new Set([...numbers, ...(last ? [28, 29, 30, 31] : [])])]
+        .sort((a, b) => a - b)
+        .join(",");
+    return nextFilteredDue(
+        times,
+        field,
+        "*",
+        (wall) => numbers.has(wall.day) || (last && wall.day === daysInMonth(wall.year, wall.month)),
+        after,
+        timeZone
+    );
+}
+
+/**
+ * Some dates of every year. February 29 runs only in leap years: it is a date
+ * like any other, and a year without it is skipped, as cron skips it.
+ */
+export function nextYearlyDue(
+    dates: readonly { readonly month: number; readonly day: number }[],
+    times: readonly string[],
+    after: Date,
+    timeZone: string
+): Date | null {
+    const wanted = new Set(dates.map((date) => date.month * 100 + date.day));
+    const days = [...new Set(dates.map((date) => date.day))].sort((a, b) => a - b).join(",");
+    const months = [...new Set(dates.map((date) => date.month))].sort((a, b) => a - b).join(",");
+    return nextFilteredDue(
+        times,
+        days,
+        months,
+        (wall) => wanted.has(wall.month * 100 + wall.day),
+        after,
+        timeZone
+    );
 }
 
 /** The soonest of several clock times on some weekdays, through the cron reader so DST is handled once. */
@@ -1725,15 +2078,11 @@ export function normalizeAutomationName(value: string): string {
     return value.trim().replace(/\s+/g, " ");
 }
 
-/** Ready-made automations somebody can start from. */
-export const AUTOMATION_TEMPLATES = [
-    "internetBack",
-    "gameServerCrashed",
-    "playerJoined",
-    "deployFailed",
-    "calendarStarting"
-] as const;
-export type AutomationTemplate = (typeof AUTOMATION_TEMPLATES)[number];
+/** Ready-made automations Polaris itself offers. An installable app's come from its manifest (`registerAppTemplates`). */
+export const AUTOMATION_TEMPLATES = ["internetBack", "deployFailed", "forwardAlerts"] as const;
+export type BuiltInTemplate = (typeof AUTOMATION_TEMPLATES)[number];
+/** A built-in template, or `<app id>.<name>` for one an app's manifest declares. */
+export type AutomationTemplate = BuiltInTemplate | (string & {});
 
 /** A template's words, in the reader's language, with the trigger's data already in them. */
 export interface TemplateWords {
@@ -1742,7 +2091,7 @@ export interface TemplateWords {
 }
 
 interface TemplateSpec {
-    /** The apps whose events or steps it uses: offered only where all of them are here. */
+    /** The parts of Polaris whose events or steps it uses: offered only where all of them are here. */
     readonly apps: readonly AppEventApp[];
     /** What each placeholder in its words stands for, as an expression over the trigger. */
     readonly params: Readonly<Record<string, string>>;
@@ -1778,49 +2127,113 @@ const notice = (words: TemplateWords) => ({
     config: { title: words.title, body: words.body }
 });
 
-export const AUTOMATION_TEMPLATE_SPECS: Readonly<Record<AutomationTemplate, TemplateSpec>> = {
+export const AUTOMATION_TEMPLATE_SPECS: Readonly<Record<BuiltInTemplate, TemplateSpec>> = {
     internetBack: {
         apps: [],
         params: { duration: "{{trigger.duration}}" },
         graph: (timeZone, words) => internetBackGraph(timeZone, words)
-    },
-    // The chat channel is left for the reader to pick: the step asks for it.
-    gameServerCrashed: {
-        apps: ["game-servers", "chat"],
-        params: { server: payload("name"), cause: payload("cause") },
-        graph: (timeZone, words) =>
-            eventThen(timeZone, "game-server.crashed", {
-                type: "core.message",
-                config: {
-                    webhookId: "",
-                    stamp: "",
-                    body: `${words.title}
-${words.body}`
-                }
-            })
-    },
-    playerJoined: {
-        apps: ["game-servers"],
-        params: { player: payload("player"), server: payload("name") },
-        graph: (timeZone, words) => eventThen(timeZone, "game-server.player-joined", notice(words))
     },
     deployFailed: {
         apps: ["deploy"],
         params: { service: payload("name"), error: payload("error") },
         graph: (timeZone, words) => eventThen(timeZone, "deploy.failed", notice(words))
     },
-    calendarStarting: {
-        apps: ["calendar"],
-        params: { event: payload("title"), calendar: payload("calendar") },
-        graph: (timeZone, words) => eventThen(timeZone, "calendar.event-starting", notice(words))
+    forwardAlerts: {
+        apps: [],
+        params: { title: "{{trigger.title}}", message: "{{trigger.message}}" },
+        graph: (timeZone, words) => {
+            const graph = emptyGraph(timeZone);
+            const trigger = automationNodeId();
+            const then = automationNodeId();
+            graph.nodes.push(
+                { id: trigger, type: "core.alertIn", typeVersion: 1, config: { addressId: "", defaultPriority: 3 } },
+                {
+                    id: then,
+                    type: "core.alertNotify",
+                    typeVersion: 1,
+                    config: { ...CORE_NODE_CONFIGS["core.alertNotify"].parse({}), title: words.title, body: words.body }
+                }
+            );
+            graph.edges.push({ from: { node: trigger, port: "next" }, to: { node: then } });
+            return graph;
+        }
     }
 };
 
-/** The templates that fit where these apps are here, in gallery order. */
-export function availableTemplates(apps: readonly string[]): AutomationTemplate[] {
-    return AUTOMATION_TEMPLATES.filter((template) =>
+/** One template an app's manifest declares: an "On event" trigger on one of its events, then one step. */
+export interface AppTemplateDefinition {
+    /** `<name>`, offered as `<app id>.<name>`. */
+    readonly key: string;
+    /** One of the app's own events. */
+    readonly event: string;
+    /** What follows it: a bell notice, or a chat message whose channel the reader picks. */
+    readonly step: "notify" | "message";
+    /** Parts of Polaris it also needs (`chat` for a message). */
+    readonly needs: readonly string[];
+    /** What each `{placeholder}` in its words stands for: a field of the event's payload. */
+    readonly params: Readonly<Record<string, string>>;
+    /** Its words in every language the manifest has, `en-US` always among them. */
+    readonly words: Readonly<Record<string, { name: string; description: string; noticeTitle: string; noticeBody: string }>>;
+}
+
+interface RegisteredTemplate extends AppTemplateDefinition {
+    readonly app: string;
+}
+
+const templateRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.automation.app-templates")] ??=
+    new Map()) as Map<string, RegisteredTemplate>;
+
+const TEMPLATE_NAME = /^[a-zA-Z][a-zA-Z0-9-]{0,47}$/;
+const PLACEHOLDER = /^[a-zA-Z][a-zA-Z0-9]{0,31}$/;
+
+/** Register (or replace) the templates an app declares; one on an event that is not the app's is left out. */
+export function registerAppTemplates(app: string, definitions: readonly AppTemplateDefinition[]): void {
+    for (const [key, template] of templateRegistry) if (template.app === app) templateRegistry.delete(key);
+    for (const definition of definitions) {
+        if (!TEMPLATE_NAME.test(definition.key) || !definition.words["en-US"]) continue;
+        if (Object.keys(definition.params).some((name) => !PLACEHOLDER.test(name))) continue;
+        templateRegistry.set(`${app}.${definition.key}`, { ...definition, app });
+    }
+}
+
+/** Forget every app's templates except those of `keep`. */
+export function retainAppTemplates(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const [key, template] of templateRegistry) if (!kept.has(template.app)) templateRegistry.delete(key);
+}
+
+/** An app template's app and words in `locale` (English where it has none), or null for any other key. */
+export function appTemplateView(
+    key: string,
+    locale: string
+): { app: string; event: string; name: string; description: string; noticeTitle: string; noticeBody: string } | null {
+    const template = templateRegistry.get(key);
+    if (!template) return null;
+    const words = template.words[locale] ?? template.words["en-US"]!;
+    return { app: template.app, event: template.event, ...words };
+}
+
+/**
+ * The templates that fit here, in gallery order: the built-in ones whose parts
+ * of Polaris are all in `apps`, then each app template whose event is in
+ * `events` (its app installed and its trigger offered to this reader) and whose
+ * other needs are in `apps`.
+ */
+export function availableTemplates(apps: readonly string[], events: readonly string[] = []): AutomationTemplate[] {
+    const builtIn = AUTOMATION_TEMPLATES.filter((template) =>
         AUTOMATION_TEMPLATE_SPECS[template].apps.every((app) => apps.includes(app))
     );
+    const own = [...templateRegistry]
+        .filter(([, template]) => isAppOwnedEventName(template.event) && events.includes(template.event) && template.needs.every((app) => apps.includes(app)))
+        .map(([key]) => key);
+    return [...builtIn, ...own];
+}
+
+/** What a template's words fill their placeholders with, as expressions over the trigger. */
+export function templateParams(template: AutomationTemplate): Readonly<Record<string, string>> {
+    if ((AUTOMATION_TEMPLATES as readonly string[]).includes(template)) return AUTOMATION_TEMPLATE_SPECS[template as BuiltInTemplate].params;
+    const own = templateRegistry.get(template);
+    return own ? Object.fromEntries(Object.entries(own.params).map(([name, field]) => [name, payload(field)])) : {};
 }
 
 /** A template's graph, with its words already in the reader's language. */
@@ -1829,7 +2242,15 @@ export function templateGraph(
     timeZone: string,
     words: TemplateWords
 ): AutomationGraph {
-    return AUTOMATION_TEMPLATE_SPECS[template].graph(timeZone, words);
+    if ((AUTOMATION_TEMPLATES as readonly string[]).includes(template)) return AUTOMATION_TEMPLATE_SPECS[template as BuiltInTemplate].graph(timeZone, words);
+    const own = templateRegistry.get(template);
+    if (!own) return emptyGraph(timeZone);
+    // A chat message leaves the channel for the reader to pick: the step asks for it.
+    const step =
+        own.step === "message"
+            ? { type: "core.message", config: { webhookId: "", stamp: "", body: `${words.title}\n${words.body}` } }
+            : notice(words);
+    return eventThen(timeZone, own.event, step);
 }
 
 /**
@@ -1866,7 +2287,7 @@ export const automationCreateSchema = z.object({
     /** Null for the personal shelf. */
     orgId: z.string().uuid().nullable().default(null),
     /** Start from a ready-made graph instead of an empty one. */
-    template: z.enum(AUTOMATION_TEMPLATES).optional()
+    template: z.string().regex(/^[a-zA-Z][a-zA-Z0-9.-]{0,96}$/).optional()
 });
 
 export const automationSettingsSchema = z

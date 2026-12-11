@@ -4,7 +4,7 @@
  * Places has always been all-or-nothing: `home.read` shows every camera in every
  * place and `home.control` opens every lock in them. That is right for the
  * people who live somewhere and wrong for everybody else - the cleaner, the
- * neighbour feeding the cat, the security team who should see the yard and
+ * neighbor feeding the cat, the security team who should see the yard and
  * nothing else. Every lock brand solves this the same way and it is the reason
  * people buy them: a key that works on one door, on the days you say, between
  * the hours you say, a set number of times.

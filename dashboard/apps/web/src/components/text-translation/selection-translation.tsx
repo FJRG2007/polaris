@@ -14,6 +14,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TranslationOutcome } from "@/lib/text-translation/queue";
 import { LanguageSelect } from "./language-select";
 import { useTextTranslator } from "./provider";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface SelectionToTranslate {
     readonly x: number;
@@ -33,7 +34,7 @@ export function SelectionTranslation({
     const translator = useTextTranslator();
     const [to, setTo] = useState<string | null>(null);
     const [outcome, setOutcome] = useState<TranslationOutcome | null>(null);
-    const target = to ?? translator?.target ?? "en";
+    const target = to ?? translator?.preferred ?? "en";
     const text = selection?.text ?? "";
 
     useEffect(() => {
@@ -53,7 +54,7 @@ export function SelectionTranslation({
 
     const copy = async () => {
         try {
-            await navigator.clipboard.writeText(shown);
+            await writeClipboardText(shown);
             toast.show({ title: t("selectionMenu.copied") });
         } catch {
             toast.show({ title: t("selectionMenu.copyFailed") });
@@ -69,14 +70,26 @@ export function SelectionTranslation({
                     style={{ left: selection?.x ?? 0, top: selection?.y ?? 0 }}
                 />
             </PopoverAnchor>
-            <PopoverContent align="start" data-selection-translation aria-live="polite">
+            {/* Focus moving elsewhere never closes it: the menu that opened it
+                hands focus back as it closes, and for text selected in a
+                received email that is the email's frame, which would close the
+                panel the instant it opened. A click outside or Escape still does. */}
+            <PopoverContent
+                align="start"
+                data-selection-translation
+                aria-live="polite"
+                onFocusOutside={(event) => event.preventDefault()}
+            >
                 <div className="flex min-w-0 items-center justify-between gap-2">
                     <span className="truncate text-xs font-medium text-muted-foreground">
                         {t("textTranslation.title")}
                     </span>
                     <LanguageSelect
                         value={target}
-                        onChange={setTo}
+                        onChange={(code) => {
+                            setTo(code);
+                            translator.choose(code);
+                        }}
                         label={t("textTranslation.language")}
                         className="h-7 w-40 min-w-0 text-xs"
                     />

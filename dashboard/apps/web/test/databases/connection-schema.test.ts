@@ -184,7 +184,7 @@ describe("what the form can tell from the text", () => {
         expect(sshKeyShape(open.private)).toMatchObject({ encrypted: false });
     });
 
-    it("recognises a PuTTY file", () => {
+    it("recognizes a PuTTY file", () => {
         expect(sshKeyShape("PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: aes256-cbc\n")).toEqual(
             {
                 kind: "private",

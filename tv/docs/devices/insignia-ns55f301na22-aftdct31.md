@@ -74,7 +74,7 @@ screensaver and not the launcher. `KEYCODE_WAKEUP` brings the screen back.
 ## Closing ADB
 
 `settings put global adb_enabled 0` followed by a reboot made port 5555 answer `Connection refused`. The shell cannot delete
-`/data/misc/adb/adb_keys`, so the stored authorisation stays until the TV's own Developer options revoke it.
+`/data/misc/adb/adb_keys`, so the stored authorization stays until the TV's own Developer options revoke it.
 
 ## Not checked
 

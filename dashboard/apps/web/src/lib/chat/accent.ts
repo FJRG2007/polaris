@@ -1,14 +1,14 @@
 /**
- * The colour a link card wears, when the site it points at declares one.
+ * The color a link card wears, when the site it points at declares one.
  *
  * A video from YouTube should read as YouTube before a word of it is read, the
- * same way it does everywhere else links are shown. The colour is not invented
+ * same way it does everywhere else links are shown. The color is not invented
  * here and is not a table of brands: the server stores what the site itself
  * publishes - the `theme_color` in its web app manifest, or its `theme-color`
  * meta tag - and this decides whether that answer can actually be drawn.
  *
- * Two are refused. Anything that is not a plain hex colour, because this ends up
- * in a style attribute and `rgba(...)`, a named colour or a stray `;` are all
+ * Two are refused. Anything that is not a plain hex color, because this ends up
+ * in a style attribute and `rgba(...)`, a named color or a stray `;` are all
  * things a site could put there. And anything so close to white or to black that
  * the bar would vanish into the card in one of the two themes - a site saying it
  * is white is saying nothing useful about itself.
@@ -25,7 +25,7 @@ const TOO_PALE = 0.82;
 /** Below it, against a dark one. */
 const TOO_DARK = 0.04;
 
-/** The colour to draw, or null to leave the card on Polaris' own accent. */
+/** The color to draw, or null to leave the card on Polaris' own accent. */
 export function usableAccent(color: string | null | undefined): string | null {
     if (!color || !HEX.test(color.trim())) return null;
     const hex = color.trim().toLowerCase();

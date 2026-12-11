@@ -8,7 +8,7 @@
  * affordances in every browser - Safari's have no speed control, Firefox's put
  * the fullscreen button somewhere else - so a product that uses them looks
  * borrowed and behaves differently depending on where it is opened. This is one
- * set of controls, in Polaris' own colour, everywhere: a clip in a conversation,
+ * set of controls, in Polaris' own color, everywhere: a clip in a conversation,
  * a recording in Drive, a camera's footage, and the preview of something that
  * has not been sent yet.
  *
@@ -129,6 +129,8 @@ export function MediaPlayer({
     poster,
     preload = "metadata",
     keyboard = "focused",
+    maxVideoHeight,
+    onShape,
     className,
     onClick
 }: {
@@ -163,6 +165,18 @@ export function MediaPlayer({
      * of them.
      */
     preload?: "none" | "metadata" | "auto";
+    /**
+     * The tallest a video may be drawn, as a CSS length. A player is as wide as
+     * its box and as tall as the picture's shape makes it, so an upright video,
+     * or any video in a short window, ran off the bottom of a screen that holds
+     * it and was cut there (BUG-0327). Capped, the picture keeps its shape
+     * inside the box - never stretched or cropped - and the controls stay on
+     * screen. Full screen is not capped.
+     */
+    maxVideoHeight?: string;
+    /** Told the video's shape, width over height, once the file says it - for
+     *  a screen that sizes its box to the picture, as every messenger does. */
+    onShape?: (shape: number) => void;
     /**
      * Which keys the player answers to.
      *
@@ -308,7 +322,20 @@ export function MediaPlayer({
                     controls
                     playsInline
                     autoPlay={autoPlay}
-                    className="w-full"
+                    onLoadedMetadata={
+                        onShape
+                            ? (event) => {
+                                  const { videoWidth, videoHeight } = event.currentTarget;
+                                  if (videoWidth > 0 && videoHeight > 0) onShape(videoWidth / videoHeight);
+                              }
+                            : undefined
+                    }
+                    className={cn(
+                        "w-full object-contain",
+                        maxVideoHeight &&
+                            "max-h-[var(--media-max-h)] [.plyr--fullscreen-fallback_&]:max-h-none [:fullscreen_&]:max-h-none"
+                    )}
+                    style={maxVideoHeight ? ({ "--media-max-h": maxVideoHeight } as CSSProperties) : undefined}
                 />
             ) : (
                 <audio

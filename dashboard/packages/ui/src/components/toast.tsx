@@ -19,7 +19,7 @@
  * - **Hover holds it.** A note that vanished while it was being read would have
  *   to be gone looking for, which is the opposite of the point.
  * - **Its time runs only while somebody can see it.** A note raised while the
- *   tab is hidden - another tab in front, the window minimised or covered -
+ *   tab is hidden - another tab in front, the window minimized or covered -
  *   waits for them to come back. It used to spend its six seconds unseen: a
  *   chime, somebody turning round to look, and nothing on the screen and nothing
  *   in the bell. A window that is on screen but not the one being typed in is
@@ -237,7 +237,7 @@ function ToastStack({
     if (!mounted || shown.length === 0 || !root) return null;
 
     return createPortal(
-        <div className="pointer-events-none fixed right-4 top-[calc(1rem+var(--window-controls-height))] z-[200] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+        <div className="pointer-events-none fixed end-[calc(1rem+var(--safe-end))] top-[var(--toast-top)] z-[200] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
             {shown.map((toast) =>
                 toast.conversation ? (
                     <ConversationNote

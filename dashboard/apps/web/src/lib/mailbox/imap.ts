@@ -19,7 +19,13 @@
 
 import { ImapFlow } from "imapflow";
 import { isCredentialRefusal } from "./refusals";
-import { mailCredential, MailAuthError, type MailCredentialSource } from "./credentials";
+import { hearRefusal } from "./action-refusal";
+import {
+    withMailCredential,
+    MailAuthError,
+    type MailCredential,
+    type MailCredentialSource
+} from "./credentials";
 
 /** Raised when the server could not be reached or would not finish a command.
  *  Distinct from `MailAuthError`, which is the person's to resolve. */
@@ -80,6 +86,25 @@ const IMAP_LOGGER = {
     error: (entry: unknown) => console.warn("imap:", describeImapEntry(entry))
 };
 
+/** The same logger, also keeping what a failed command was refused with on the
+ *  connection, so the action that got `false` back can say why. */
+function heardBy(listener: { client: object | null }): typeof IMAP_LOGGER {
+    const hear = (entry: unknown): void => {
+        if (listener.client) hearRefusal(listener.client, entry);
+    };
+    return {
+        ...IMAP_LOGGER,
+        warn: (entry: unknown) => {
+            IMAP_LOGGER.warn(entry);
+            hear(entry);
+        },
+        error: (entry: unknown) => {
+            IMAP_LOGGER.error(entry);
+            hear(entry);
+        }
+    };
+}
+
 export function describeImapEntry(entry: unknown): string {
     if (!entry || typeof entry !== "object") return String(entry);
     const { msg, err } = entry as { msg?: unknown; err?: unknown };
@@ -111,7 +136,7 @@ const CLIENT_INFO = { name: "Polaris", vendor: "Polaris" };
  * Turn whatever came off the socket into one of the two answers above.
  *
  * Which one is `isCredentialRefusal`'s decision, shared with SMTP: anything it
- * does not recognise is treated as reachable-but-failed, which retries instead
+ * does not recognize is treated as reachable-but-failed, which retries instead
  * of telling somebody their password is wrong when it is not.
  */
 export function asMailFailure(caught: unknown): MailAuthError | MailUnreachableError {
@@ -159,7 +184,19 @@ export async function openImap(
     account: MailConnectionSource,
     tuning: { readonly maxIdleTime?: number } = {}
 ): Promise<ImapFlow> {
-    const credential = await mailCredential(account);
+    // An authorized mailbox whose token is refused is logged in once more with
+    // a fresh one before that counts as a refusal - see `withMailCredential`.
+    return withMailCredential(account, (credential) => connectImap(account, credential, tuning));
+}
+
+async function connectImap(
+    account: MailConnectionSource,
+    credential: MailCredential,
+    tuning: { readonly maxIdleTime?: number }
+): Promise<ImapFlow> {
+    // The logger is built before the client it logs for, so it reports to a
+    // holder the client is put in once it exists - see `action-refusal`.
+    const listener: { client: object | null } = { client: null };
     const client = new ImapFlow({
         host: account.imapHost,
         port: account.imapPort,
@@ -176,7 +213,7 @@ export async function openImap(
         // The inbox listener issues its IDLE itself.
         disableAutoIdle: true,
         ...(tuning.maxIdleTime ? { maxIdleTime: tuning.maxIdleTime } : {}),
-        logger: IMAP_LOGGER,
+        logger: heardBy(listener),
         connectionTimeout: CONNECT_TIMEOUT_MS,
         greetingTimeout: GREETING_TIMEOUT_MS,
         socketTimeout: SOCKET_TIMEOUT_MS,
@@ -185,6 +222,7 @@ export async function openImap(
         // never widened to a host that is not a loopback address.
         ...(isLoopback(account.imapHost) ? { tls: { rejectUnauthorized: false } } : {})
     });
+    listener.client = client;
     client.on("error", reportImapError);
 
     try {
@@ -212,7 +250,10 @@ export function isLoopback(host: string): boolean {
  * succeeds, so this costs one handshake and reads nobody's mail.
  */
 export async function checkImap(account: MailConnectionSource): Promise<void> {
-    const credential = await mailCredential(account);
+    await withMailCredential(account, (credential) => verifyImap(account, credential));
+}
+
+async function verifyImap(account: MailConnectionSource, credential: MailCredential): Promise<void> {
     const client = new ImapFlow({
         host: account.imapHost,
         port: account.imapPort,

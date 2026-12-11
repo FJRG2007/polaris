@@ -28,6 +28,7 @@ export const PERMISSIONS = [
     "crm.use",
     "translate.use",
     "automations.use",
+    "alerts.topics",
     "automations.secrets",
     "status.manage",
     "chat.use",
@@ -46,8 +47,11 @@ export const PERMISSIONS = [
     "games.manage",
     "agents.read",
     "agents.manage",
+    "agents.environments",
     "polar.use",
     "polar.spend",
+    "polar.servers",
+    "terminal.control",
     "home.read",
     "home.control",
     "home.manage",
@@ -120,12 +124,16 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         "vault.use",
         "notes.use",
         "office.use",
-        "vpn.use",
+        // Deliberately not "vpn.use": the VPN is somebody's way into this
+        // network, given person by person under Management > Users, never to
+        // everybody signed in (the VPN's carry takes it off this role on an
+        // install that kept the VPN closed).
         "mail.use",
         "calendar.use",
         "crm.use",
         "translate.use",
         "automations.use",
+        "alerts.topics",
         "automations.secrets",
         "chat.use",
         "chat.spaces",
@@ -157,6 +165,12 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         "tasks.manage",
         "inbox.read",
         "inbox.manage",
+        // Polar on the person's own keys. Spending the deployment's keys is
+        // billed to its administrator, so no seeded role holds "polar.spend".
+        "polar.use",
+        // Reaching one's own Polaris Terminal from another device. It controls
+        // nothing but the terminals the account itself signed in.
+        "terminal.control",
         // Creating and looking after a child's account. Every adult member by
         // default (D3); a minor never holds it, whatever their role says
         // (`MINOR_FLOOR` in minors.ts).
@@ -188,6 +202,7 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         "crm.use",
         "translate.use",
         "automations.use",
+        "alerts.topics",
         "chat.use",
         "chat.spaces",
         "chat.groups",
@@ -203,7 +218,9 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         // live in the house, and a role nobody chose to give it to should not
         // arrive holding it. An operator who wants it ticks one box.
         "tasks.read",
-        "inbox.read"
+        "inbox.read",
+        // Every account but a guest had Polar before it was a permission.
+        "polar.use"
     ],
     guest: []
 };
@@ -225,6 +242,8 @@ export const MAX_ROLE_NAME_LENGTH = 32;
 export interface PermissionMeta {
     readonly area: string;
     readonly label: string;
+    /** The sentence under it in a picker, for an app's own permission that declares one. */
+    readonly hint?: string;
     /** The app whose install brings this permission. Absent: every Polaris has it. */
     readonly app?: string;
 }
@@ -271,6 +290,9 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     // so this grants nothing the account could not already do by hand.
     "automations.use": { area: "Automations", label: "Make automations that act for you" },
     "automations.secrets": { area: "Automations", label: "Store secrets automations send" },
+    // A topic is an address other systems post alerts to. An organization's
+    // topics also need an admin of that organization.
+    "alerts.topics": { area: "Alerts", label: "Receive alerts from other systems" },
     // Status pages make Polaris dial addresses somebody typed, from inside the
     // network, and publish what it finds. Admin only, like adding a camera.
     "status.manage": {
@@ -331,14 +353,23 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     },
     "agents.read": { area: "Apps", label: "See coding-agent repositories and runs" },
     "agents.manage": { area: "Apps", label: "Enable repositories and start agent runs" },
-    // Polar, the assistant. Neither is in a seeded role: who has Polar when
-    // nothing here says so is the deployment's Polar access (Management >
-    // Agents), which predates these and stays the default. A role, a group's
-    // policy or one account's override that names either one decides instead.
+    // The organization's Code environments are used by everybody's sessions:
+    // what their containers reach and the secrets they carry. Keeping them is
+    // an administrative grant; a person's own environments need only Polar.
+    "agents.environments": { area: "Apps", label: "Keep the organization's Code environments" },
+    // Polar, the assistant. Decided by roles, group policies and overrides
+    // alone, like every other app; the built-in roles hold `polar.use`, and an
+    // install that predates that had its old audiences carried into them.
     "polar.use": { area: "Polar", label: "Talk to Polar" },
     // Every turn on the deployment's keys is billed to its administrator, which
     // is why this is apart from using Polar at all.
     "polar.spend": { area: "Polar", label: "Run Polar on this deployment's keys" },
+    // The models running on this deployment's own servers: free to call, but
+    // they share those machines' memory and cards, so they are granted apart.
+    "polar.servers": { area: "Polar", label: "Use the models on this deployment's servers" },
+    // Only the account's own terminals, or ones shared with it: a grant to
+    // control somebody else's is never implied by this.
+    "terminal.control": { area: "Terminal", label: "Control your terminals from another device" },
     "home.read": { area: "Home", app: "home", label: "Watch the cameras and read what they saw" },
     // Pointing a camera somewhere is not the same decision as being allowed to
     // look at where it already points, and neither is silencing an alert.
@@ -371,6 +402,140 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     "system.manage": { area: "Management", label: "Updates, backups and maintenance" }
 };
 
+/**
+ * Permissions an app declares in its own manifest, registered when its manifest
+ * is read (the published app catalog, `docs/addons-delivery.md`). An app never
+ * edits this file: the lists above are the built-in defaults every install and
+ * stored role already relies on, and an app's own permissions join them here at
+ * runtime. Kept on the process (and the window) so every bundle layer and every
+ * copy of this module sees the same registry.
+ */
+export interface AppPermissionDefinition {
+    /** `<app id>.<action>`: an app may only declare permissions under its own id. */
+    readonly key: string;
+    readonly label: string;
+    /** What it lets the holder do, in a sentence: shown under it in the permission pickers. */
+    readonly hint?: string;
+    /** Other permissions of the same app this one carries with it. */
+    readonly implies?: readonly string[];
+    /** It changes something: the read-only policy template denies it. */
+    readonly writes?: boolean;
+    /**
+     * Older, broader permissions of the same app that already let their holder do
+     * this. Checked when the permission is asked for, so a role, key or grant
+     * stored before an app split a coarse permission into finer ones keeps exactly
+     * the reach it had - without rewriting a single stored row.
+     */
+    readonly grantedBy?: readonly string[];
+    /** Hidden from pickers: kept only so grants stored with it still resolve. */
+    readonly legacy?: boolean;
+    /** Moves money, removes records or changes how the app runs: pickers flag it. */
+    readonly dangerous?: boolean;
+}
+
+type AppPermissionRegistry = Map<string, { app: string; area: string; definitions: readonly AppPermissionDefinition[] }>;
+
+const appRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.permissions.apps")] ??=
+    new Map()) as AppPermissionRegistry;
+
+const BUILT_IN: ReadonlySet<string> = new Set(PERMISSIONS);
+const BUILT_IN_AREAS: ReadonlySet<string> = new Set(PERMISSIONS.map((permission) => permission.slice(0, permission.indexOf("."))));
+const APP_KEY = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-z0-9.-]{0,47}$/;
+
+/**
+ * Register (or replace) the permissions an app declares. A key outside the app's
+ * own id, or one a built-in permission already has, is ignored: an app can add
+ * permissions, never take over or widen one it does not own.
+ */
+export function registerAppPermissions(app: string, area: string, definitions: readonly AppPermissionDefinition[]): void {
+    const own = definitions.filter(
+        (definition) => definition.key.startsWith(`${app}.`) && isAppScopedPermission(definition.key)
+    );
+    const keys = new Set(own.map((definition) => definition.key));
+    const kept = own.map((definition) => ({
+        ...definition,
+        implies: (definition.implies ?? []).filter((implied) => keys.has(implied) && implied !== definition.key),
+        grantedBy: (definition.grantedBy ?? []).filter((broader) => keys.has(broader) && broader !== definition.key)
+    }));
+    if (kept.length === 0) appRegistry.delete(app);
+    else appRegistry.set(app, { app, area, definitions: kept });
+}
+
+/** Forget every app's registered permissions except those of `keep`. */
+export function retainAppPermissions(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const app of [...appRegistry.keys()]) if (!kept.has(app)) appRegistry.delete(app);
+}
+
+function appDefinition(permission: string): { app: string; area: string; definition: AppPermissionDefinition } | null {
+    for (const entry of appRegistry.values()) {
+        const definition = entry.definitions.find((candidate) => candidate.key === permission);
+        if (definition) return { app: entry.app, area: entry.area, definition };
+    }
+    return null;
+}
+
+/** Every permission this Polaris knows: the built-in ones, then those apps registered. */
+export function knownPermissions(): Permission[] {
+    const registered = [...appRegistry.values()].flatMap((entry) => entry.definitions.map((definition) => definition.key));
+    return registered.length === 0 ? [...PERMISSIONS] : [...PERMISSIONS, ...(registered as Permission[])];
+}
+
+/**
+ * Whether `permission` has the shape of an app's own (`<app>.<action>`) and is no
+ * built-in one. A stored grant of such a permission is kept even when no app has
+ * registered it now (an app the catalog dropped, or one not read yet): saving
+ * never strips or refuses it, and it is inert - `hasPermission` grants nothing for
+ * a permission this Polaris does not know.
+ */
+export function isAppScopedPermission(permission: string): boolean {
+    // Under a built-in area (`drive.`, `chat.`) it is a typo or a forgery, not an app's.
+    return APP_KEY.test(permission) && !BUILT_IN_AREAS.has(permission.slice(0, permission.indexOf(".")));
+}
+
+/**
+ * Whether a registered app permission is kept only so grants stored with it
+ * still resolve: an app split it into finer ones, so nothing offers it anew.
+ */
+export function isLegacyPermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.legacy === true;
+}
+
+/**
+ * Whether a registered app permission moves money, removes records or changes
+ * how the app runs: pickers flag it, and no "all of it" shortcut picks it.
+ */
+export function isDangerousPermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.dangerous === true;
+}
+
+/** Whether a registered app permission changes something (`writes` in its manifest). */
+export function isAppWritePermission(permission: string): boolean {
+    return appDefinition(permission)?.definition.writes === true;
+}
+
+/** The registered app permissions that change something, for the read-only template. */
+export function appWritePermissions(): Permission[] {
+    return [...appRegistry.values()].flatMap((entry) =>
+        entry.definitions.filter((definition) => definition.writes).map((definition) => definition.key as Permission)
+    );
+}
+
+/** Whether `permission` is one this Polaris knows, built in or registered by an app. */
+export function isKnownPermission(permission: string): permission is Permission {
+    return BUILT_IN.has(permission) || appDefinition(permission) !== null;
+}
+
+/** What a permission is called and where it is filed, built in or registered. */
+export function permissionMeta(permission: Permission): PermissionMeta {
+    const builtIn = (PERMISSION_META as Readonly<Record<string, PermissionMeta>>)[permission];
+    if (builtIn) return builtIn;
+    const found = appDefinition(permission);
+    if (!found) return { area: "Other", label: permission };
+    const { hint } = found.definition;
+    return { area: found.area, app: found.app, label: found.definition.label, ...(hint ? { hint } : {}) };
+}
+
 /** Every app some permission arrives with, each once. */
 export const PERMISSION_APPS: readonly string[] = [
     ...new Set(Object.values(PERMISSION_META).flatMap((meta) => (meta.app ? [meta.app] : [])))
@@ -384,8 +549,8 @@ export const PERMISSION_APPS: readonly string[] = [
  */
 export function listedPermissions(installed: Iterable<string>): Permission[] {
     const present = new Set(installed);
-    return PERMISSIONS.filter((permission) => {
-        const app = PERMISSION_META[permission].app;
+    return knownPermissions().filter((permission) => {
+        const app = permissionMeta(permission).app;
         return !app || present.has(app);
     });
 }
@@ -408,6 +573,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
     "snippets.write": ["snippets.read"],
     // Spending the deployment's keys on Polar without being able to open it.
     "polar.spend": ["polar.use"],
+    "polar.servers": ["polar.use"],
     // Whoever may deploy anything on this machine may already run a game server
     // on it, so the game-server grants ride along - which also means an operator
     // who set their roles up before these existed does not have to redo them.
@@ -425,6 +591,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
     // works today and nobody loses a screen they had.
     "games.manage": ["games.read", "games.moderate", "games.console"],
     "agents.manage": ["agents.read"],
+    "agents.environments": ["agents.read", "agents.manage"],
     "home.control": ["home.read"],
     "home.manage": ["home.read", "home.control"],
     "tasks.manage": ["tasks.read"],
@@ -433,7 +600,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
 
 /** The permissions one grant carries with it, itself excluded. */
 export function impliedBy(permission: Permission): readonly Permission[] {
-    return IMPLIED_PERMISSIONS[permission] ?? [];
+    return IMPLIED_PERMISSIONS[permission] ?? ((appDefinition(permission)?.definition.implies ?? []) as readonly Permission[]);
 }
 
 /**
@@ -447,7 +614,46 @@ export function expandPermissions(granted: Iterable<Permission>): Permission[] {
         expanded.add(permission);
         for (const implied of impliedBy(permission)) expanded.add(implied);
     }
-    return PERMISSIONS.filter((permission) => expanded.has(permission));
+    const known = knownPermissions();
+    const ordered = known.filter((permission) => expanded.has(permission));
+    // A grant this Polaris does not know now (a dropped app's) is kept, after the rest.
+    if (ordered.length === expanded.size) return ordered;
+    const listed = new Set<Permission>(known);
+    return [...ordered, ...[...expanded].filter((permission) => !listed.has(permission))];
+}
+
+/**
+ * The grants that satisfy a required permission: itself, then the broader ones
+ * its app declared as already covering it (`grantedBy`). A built-in permission is
+ * satisfied by itself alone.
+ */
+export function grantingPermissions(required: string): readonly string[] {
+    const broader = appDefinition(required)?.definition.grantedBy ?? [];
+    return broader.length === 0 ? [required] : [required, ...broader];
+}
+
+/**
+ * The grants that open what a broader permission gates as a whole (an app's
+ * entry, its rail): itself, then every finer permission its app declared as
+ * granted by it, or by a sibling that implies it (`manage` implying `use`). A
+ * role built only from the finer ones still reaches the app.
+ */
+export function openingPermissions(broader: string): readonly string[] {
+    const entry = appDefinition(broader);
+    if (!entry) return [broader];
+    const definitions = appRegistry.get(entry.app)?.definitions ?? [];
+    const coarse = new Set([broader]);
+    // Siblings that imply it, however far down the chain.
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const definition of definitions) {
+            if (coarse.has(definition.key) || !definition.implies?.some((implied) => coarse.has(implied))) continue;
+            coarse.add(definition.key);
+            grew = true;
+        }
+    }
+    const finer = definitions.filter((definition) => definition.grantedBy?.some((key) => coarse.has(key)));
+    return [...new Set([...coarse, ...finer.map((definition) => definition.key)])];
 }
 
 /**
@@ -456,8 +662,12 @@ export function expandPermissions(granted: Iterable<Permission>): Permission[] {
  * everything without enumerating each key.
  */
 export function hasPermission(granted: Iterable<GrantedPermission>, required: Permission): boolean {
+    // A permission nobody registered (a dropped app's) is granted to nobody, the
+    // wildcard included: a stored grant of it stays inert until the app is back.
+    if (!isKnownPermission(required)) return false;
+    const satisfying = grantingPermissions(required);
     for (const grant of granted) {
-        if (grant === ALL_PERMISSIONS || grant === required) return true;
+        if (grant === ALL_PERMISSIONS || satisfying.includes(grant)) return true;
     }
     return false;
 }

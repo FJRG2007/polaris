@@ -23,6 +23,7 @@ import { getCamera } from "./cameras";
 import { randomUUID } from "node:crypto";
 import { runAutomationNow } from "./automations";
 import {
+    markPanelOpened,
     panelContents,
     panelHolds,
     panelHoldsAutomation,
@@ -186,6 +187,8 @@ export async function guestPanel(token: string): Promise<GuestPanel | null> {
     if (!install) return null;
     const contents = await panelContents(install.id, reached.subjectId).catch(() => null);
     if (!contents) return null;
+    // The link was opened: the panels table says when. Never in the way of the wall.
+    await markPanelOpened(install.id, contents.panel.id).catch(() => undefined);
     const watches = reached.grant.actions.includes("watch");
     const runs =
         core.atLeast("place.panel", reached.grant.capability, "control") &&
@@ -218,7 +221,7 @@ export async function pressGuestKey(
     ip: string,
     /** Which device, for a room's or a panel's link; a door's link names its own. */
     deviceId?: string,
-    /** A light's level or colour, from a wall panel's sliders. */
+    /** A light's level or color, from a wall panel's sliders. */
     command?: DeviceCommand
 ): Promise<DeviceView> {
     const reached = await host.accessGrants.linkReach(token);

@@ -1,9 +1,9 @@
 /**
- * What the catalogue refuses to store, and what a screen gets when it has never
+ * What the catalog refuses to store, and what a screen gets when it has never
  * run.
  *
  * The filter is the part with teeth. The unfiltered provider index is not a list
- * of chat models: Groq alone publishes a speech recogniser and two safety
+ * of chat models: Groq alone publishes a speech recognizer and two safety
  * classifiers, and a run started on one of those fails in a way nothing explains.
  */
 
@@ -32,12 +32,11 @@ const PAYLOAD = {
         }
     },
     // A provider Polaris holds no credential for. Offering its models would be
-    // offering a run that cannot start. Bedrock rather than one of the labs
-    // because the reason it is absent does not go away: it authenticates with a
-    // set of values rather than one key, which is a credential shape the store
-    // has nowhere to put - so this stays a fair example as the list grows.
-    "amazon-bedrock": {
-        models: { "anthropic.claude": { id: "anthropic.claude", tool_call: true, limit: { context: 200000 } } }
+    // offering a run that cannot start. A made-up id rather than a real one:
+    // the real ones keep joining the list (Bedrock was this example until cloud
+    // accounts made it a provider), and an invented name never will.
+    "example-unsupported-provider": {
+        models: { "example-model": { id: "example-model", tool_call: true, limit: { context: 200000 } } }
     }
 };
 
@@ -47,12 +46,12 @@ describe("isUsableForAgents", () => {
     });
 
     it("drops a model that cannot call tools", () => {
-        // An agent IS a tool-calling loop, so this is not a quality judgement.
+        // An agent IS a tool-calling loop, so this is not a quality judgment.
         expect(isUsableForAgents({ id: "whisper-large-v3", limit: { context: 8192 } })).toBe(false);
     });
 
     it("drops a model with no declared window", () => {
-        // Zero is "the catalogue did not say", and a picker that showed it as a
+        // Zero is "the catalog did not say", and a picker that showed it as a
         // size would be inventing one.
         expect(isUsableForAgents({ id: "x", tool_call: true, limit: { context: 0 } })).toBe(false);
         expect(isUsableForAgents({ id: "x", tool_call: true })).toBe(false);
@@ -85,8 +84,8 @@ describe("parseCatalogPayload", () => {
         expect(JSON.parse(row.effortRungs)).toEqual(["low", "medium", "high"]);
     });
 
-    it("returns nothing for a payload it does not recognise", () => {
-        // An empty result is what stops a bad download replacing a good catalogue.
+    it("returns nothing for a payload it does not recognize", () => {
+        // An empty result is what stops a bad download replacing a good catalog.
         expect(parseCatalogPayload({ groq: { models: { x: { name: "no id" } } } })).toEqual([]);
         expect(parseCatalogPayload(null)).toEqual([]);
         expect(parseCatalogPayload("nonsense")).toEqual([]);

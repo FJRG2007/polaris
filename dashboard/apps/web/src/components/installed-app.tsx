@@ -12,7 +12,7 @@
  * the row says where.
  *
  * On the downloads page the offer is a row of the desktop card, under the native
- * desktop app's (`desktop/` in the repository) own downloads. Whether there is
+ * desktop app's (`clients/desktop/` in the repository) own downloads. Whether there is
  * one to download is a question for GitHub, so that list streams in behind a
  * boundary of its own and nothing here waits on it. Inside that app the offer says so instead of offering to install anything.
  */
@@ -20,7 +20,7 @@
 import { Download } from "lucide-react";
 import { listenToWorker } from "@/lib/desktop-notify";
 import { useDesktopBridge } from "@/components/desktop-app";
-import { readDesktopUpdateCheck, type DesktopUpdateCheck } from "@/lib/desktop-bridge";
+import { readDesktopUpdate, readDesktopUpdateCheck, type DesktopUpdateCheck } from "@/lib/desktop-bridge";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button } from "@polaris/ui";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -80,6 +80,17 @@ function UsingDesktop({ version }: { version: string }) {
     const [restarting, setRestarting] = useState(false);
     const [restartFailed, setRestartFailed] = useState(false);
     const check = desktop?.checkForUpdates;
+    const downloading = found?.kind === "downloading" ? found.version : null;
+
+    // A download the check began ends in the app, which says so when it is
+    // installed: the restart is offered then, without a second check.
+    useEffect(() => {
+        if (!downloading || !desktop?.onUpdateReady) return;
+        return desktop.onUpdateReady((raw) => {
+            const update = readDesktopUpdate(raw);
+            if (update) setFound({ kind: "ready", version: update.version });
+        });
+    }, [desktop, downloading]);
 
     const run = async (): Promise<void> => {
         if (!check) return;
@@ -131,7 +142,7 @@ function UsingDesktop({ version }: { version: string }) {
                         </Button>
                     ) : null}
                     {restartFailed ? (
-                        <p className="min-w-0 text-sm text-destructive" role="alert">
+                        <p className="min-w-0 text-sm text-danger" role="alert">
                             {t("installApp.check.restartFailed")}
                         </p>
                     ) : found ? (

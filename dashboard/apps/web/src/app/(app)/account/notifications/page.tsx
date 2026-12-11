@@ -5,9 +5,13 @@
  * older on demand.
  */
 
+import { cn, settingType } from "@polaris/ui";
 import { doNotDisturbOf } from "@/lib/presence-service";
 import { getTranslations } from "@/lib/i18n/request";
-import { requireUser } from "@/lib/session";
+import { accessFor, requireUser, sessionCan } from "@/lib/session";
+import { reachableApps } from "@/lib/app-access";
+import { notificationEvent } from "@polaris/core";
+import { visibleNotificationGroups } from "@/lib/notifications/group-apps";
 import { listDeliveries } from "@/lib/notification-service";
 import {
     describeNotificationRules,
@@ -39,7 +43,9 @@ export default async function NotificationsPage() {
         quietHours,
         display,
         paused,
-        holds
+        holds,
+        chatAllowed,
+        apps
     ] = await Promise.all([
         describeNotificationRules(user.id),
         listDestinations(user.id),
@@ -59,8 +65,20 @@ export default async function NotificationsPage() {
         // question somebody in do not disturb opens it with.
         doNotDisturbOf(user.id).catch(() => null),
         // Optional on the page: unreadable, it only means none are drawn.
-        getNotificationHolds(user.id).catch(() => undefined)
+        getNotificationHolds(user.id).catch(() => undefined),
+        sessionCan(user, "chat.use").catch(() => false),
+        // The groups of apps this account cannot open are left out, the same
+        // check the switcher draws its apps by.
+        reachableApps(accessFor(user))
     ]);
+    const reachable = new Set(apps.map((app) => app.id));
+    const groups = new Set(visibleNotificationGroups(reachable));
+    const shownRules = rules.filter((entry) => {
+        const group = notificationEvent(entry.event)?.group;
+        // An installed app's own kinds (`<app>.<kind>`) only to who can open that app.
+        if (group === "apps") return reachable.has(entry.event.split(".")[0] ?? "");
+        return group !== undefined && groups.has(group);
+    });
 
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
@@ -68,10 +86,10 @@ export default async function NotificationsPage() {
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("settings.page.title")}
                 </h1>
-                <p className="text-sm text-muted-foreground">{t("settings.page.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.page.intro")}</p>
             </div>
             <NotificationsPageView
-                rules={rules}
+                rules={shownRules}
                 destinations={destinations}
                 senders={senders}
                 deliveries={deliveries}
@@ -80,6 +98,7 @@ export default async function NotificationsPage() {
                 quiet={{ hours: quietHours, timeZone: display.timeZone }}
                 paused={paused?.on ? paused : null}
                 holds={holds}
+                appHolds={chatAllowed ? ["chat"] : []}
                 timeZone={display.timeZone}
                 // Only an administrator has a badge a visit can clear: the
                 // Management queue. Chat and Mail clear by being read.

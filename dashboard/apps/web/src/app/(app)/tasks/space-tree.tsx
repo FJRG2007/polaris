@@ -11,7 +11,7 @@
  * Three things make it a tool rather than a menu. Folders nest as deep as the
  * work does, so one space can hold a client, that client's projects, and each
  * project's lists. Everything is rearranged by dragging, reported to the server
- * as the neighbours a row landed between rather than an index, so two people
+ * as the neighbors a row landed between rather than an index, so two people
  * tidying at once cannot renumber each other. And every row renames in place -
  * F2, Enter, or a double click - because a rename that costs a dialog is a
  * rename nobody does, and stale names are how a tree stops being trusted.
@@ -146,7 +146,7 @@ function CreateButton({ at, onPick }: { at: CreateAt; onPick: (kind: CreateKind)
                     aria-label={t("tree.createIn", { name: at.name })}
                     title={t("tree.create")}
                     onClick={(event) => event.preventDefault()}
-                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
+                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
                 >
                     <Plus className="size-3.5" />
                 </button>
@@ -301,7 +301,7 @@ function TreeRow({
         <>
             {expander}
             {icon}
-            <span className="flex-1 truncate text-left">{label}</span>
+            <span className="flex-1 truncate text-start">{label}</span>
             {badge && <span className="text-[0.6875rem] opacity-70">{badge}</span>}
         </>
     );
@@ -389,7 +389,7 @@ function TreeRow({
                 <span
                     aria-hidden
                     className={cn(
-                        "pointer-events-none absolute left-0 z-10 h-0.5 w-full rounded bg-primary",
+                        "pointer-events-none absolute start-0 z-10 h-0.5 w-full rounded bg-primary",
                         over === "before" ? "-top-px" : "-bottom-px"
                     )}
                 />
@@ -398,7 +398,7 @@ function TreeRow({
                 <ContextMenuTrigger asChild>
                     <div
                         className={cn(
-                            "group flex items-center gap-1.5 rounded-md pr-1 transition-colors",
+                            "group flex items-center gap-1.5 rounded-md pe-1 transition-colors",
                             over === "into" && "bg-primary/10 ring-1 ring-primary/40",
                             active ? "bg-muted" : "hover:bg-muted"
                         )}
@@ -439,7 +439,7 @@ function TreeRow({
                                                 event.preventDefault();
                                                 action.onSelect();
                                             }}
-                                            className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
+                                            className="tap-target rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
                                         >
                                             <action.Icon className="size-3.5" />
                                         </button>
@@ -647,7 +647,7 @@ export function SpaceTree({
                             if (newSpace) setNewSpace(false);
                             else openNewSpace();
                         }}
-                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         <Plus className="size-3.5" />
                     </button>
@@ -1095,7 +1095,7 @@ function SpaceSection({
                                 event.preventDefault();
                                 onToggle(folder.id);
                             }}
-                            className="-ml-1 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                            className="tap-target -ms-1 rounded p-0.5 text-muted-foreground hover:text-foreground"
                         >
                             {folderOpen ? (
                                 <ChevronDown className="size-3.5" />
@@ -1189,7 +1189,7 @@ function SpaceSection({
                                     ? t("tree.collapse", { name: space.name })
                                     : t("tree.expand", { name: space.name })
                             }
-                            className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="tap-target rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                             {open ? (
                                 <ChevronDown className="size-3.5" />
@@ -1280,7 +1280,7 @@ function SpaceSection({
 
             {open && (
                 <div
-                    className="ml-2 flex flex-col gap-0.5"
+                    className="ms-2 flex flex-col gap-0.5"
                     onDragOver={(event) => {
                         if (accepts(null) && !space.partial) event.preventDefault();
                     }}
@@ -1316,7 +1316,7 @@ function SpaceSection({
                                 aria-label={t("tree.addFolderTo", { name: space.name })}
                                 title={t("tree.addFolder")}
                                 onClick={() => onCreate("folder", spaceAt)}
-                                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                                 <FolderPlus className="size-3.5" />
                             </button>

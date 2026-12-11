@@ -1,5 +1,5 @@
 /**
- * The guided setup's resume-after-reload behaviour. Three things are worth protecting:
+ * The guided setup's resume-after-reload behavior. Three things are worth protecting:
  * a stored draft that no longer fits must be dropped rather than half-applied (it comes
  * from storage the browser can edit), the DuckDNS token must never end up in it, and a
  * domain that is already configured must be what the setup opens on - the operator who

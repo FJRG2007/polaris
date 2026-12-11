@@ -17,8 +17,10 @@
 
 import type { ChatLists } from "@/lib/chat/chat-lists";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
+import { chatStore } from "@/lib/chat/offline/chat-cache";
+import { configureSealedChat, prepareSealedDevice } from "@/lib/chat/e2ee/sealed-chat";
+import { useOutboxFlusher } from "./outbox";
 import * as core from "@polaris/core";
-import { listChannelsAction } from "./actions";
 import type { ChatCategoryView, ChatChannelView, ChatSpaceView } from "@/lib/chat/chat-service";
 import {
     createContext,
@@ -29,11 +31,16 @@ import {
     useMemo,
     useRef,
     useState,
+    useSyncExternalStore,
     type ReactNode
 } from "react";
 import { useRouter } from "next/navigation";
-import { pollWhileVisible } from "@polaris/ui";
+import { pollWhileVisible, useToast } from "@polaris/ui";
+import { runAction } from "@/lib/run-action";
+import { ConversationList } from "@/lib/chat/conversation-list";
 import * as polls from "./chat-reads";
+import * as readMarks from "@/lib/chat/read-marks";
+import { keptList, keptSet } from "./kept-identity";
 
 /**
  * What this account may do in the chat beyond reading and writing in it.
@@ -111,13 +118,29 @@ interface ChatContextValue {
      * the reader's own sends wait behind.
      */
     readonly refreshChannels: () => void;
-    /** One conversation redrawn ahead of the server's answer - the optimistic
-     *  half of a write; the caller puts it back on a refusal. */
-    readonly patchChannel: (channelId: string, patch: Partial<ChatChannelView>) => void;
+    /**
+     * A change to this reader's conversations, drawn at once.
+     *
+     * Every action on a row - pin, mute, mark read, lock, hide - goes through
+     * this: the patches show before the server is asked, stay drawn until an
+     * answer asked for after the write lands (so the old value never flickers
+     * back in between), and come off again on a refusal, which is toasted.
+     * Resolves to the refusal, or null when the server took it.
+     */
+    readonly change: (
+        patches: Readonly<Record<string, Partial<ChatChannelView>>>,
+        call: () => Promise<{ error?: string } | void>,
+        /** False when the caller shows the refusal itself - a dialog that
+         *  asked for a code says it was wrong in place. */
+        options?: { readonly toast?: boolean }
+    ) => Promise<string | null>;
     /** What the instance allows in a conversation of a given shape. The
      *  defaults until the answer arrives, so the composer is never briefly
      *  stricter than the server. */
     readonly rulesFor: (channel: { spaceId: string | null; kind: string }) => core.ChatRules;
+    /** Whether an administrator allows new threads in direct messages and
+     *  groups. Off until the answer arrives, as the server's default is. */
+    readonly directThreads: boolean;
     /**
      * Why a call cannot be started, or null when one can.
      *
@@ -193,12 +216,19 @@ function waitToRetry(failures: number, signal: AbortSignal): Promise<void> {
  *  one request rather than one per message. */
 export const CHANNELS_SETTLE_MS = 300;
 
+/** How long a tab has to have been hidden before coming back reads the lists
+ *  again. Long enough that switching windows costs nothing, short enough that
+ *  a phone whose screen went off always catches up. */
+export const RESYNC_AFTER_HIDDEN_MS = 5000;
+
 export function ChatProvider({
     viewerId,
     viewerName,
     orgId,
     orgName,
     may,
+    sealed = false,
+    sealedHeld = false,
     children
 }: {
     viewerId: string;
@@ -206,21 +236,34 @@ export function ChatProvider({
     orgId: string | null;
     orgName: string | null;
     may: ChatAllowances;
+    /** Sealed chat is on (docs/chat-e2ee-mls.md); off, every send and read is the plain one. */
+    sealed?: boolean;
+    /** Held by the kill switch ("The kill switch"): sealed conversations keep sealing, no other one starts. */
+    sealedHeld?: boolean;
     children: ReactNode;
 }) {
     const router = useRouter();
+    // The rows live in `list`, which knows which answer is newest and which of
+    // this reader's writes are still pending; the state is only what it draws.
+    const list = useRef<ConversationList | null>(null);
+    list.current ??= new ConversationList();
     const [channels, setChannels] = useState<readonly ChatChannelView[]>([]);
-    const patchChannel = useCallback(
-        (channelId: string, patch: Partial<ChatChannelView>) =>
-            setChannels((current) =>
-                current.map((entry) => (entry.id === channelId ? { ...entry, ...patch } : entry))
-            ),
-        []
+    const redraw = useCallback(() => setChannels(list.current!.rows), []);
+    /** An answer to the read holding `ticket`, drawn unless a newer one already is. */
+    const receiveChannels = useCallback(
+        (rows: readonly ChatChannelView[], ticket: number): boolean => {
+            if (!list.current!.receive(rows, ticket)) return false;
+            redraw();
+            return true;
+        },
+        [redraw]
     );
+    const toast = useToast();
     const [loaded, setLoaded] = useState(false);
     const [kept, setKept] = useState(false);
     const [loadFailed, setLoadFailed] = useState(false);
     const [rules, setRules] = useState<Record<core.ChatRuleScope, core.ChatRules> | null>(null);
+    const [directThreads, setDirectThreads] = useState(false);
     const [spaces, setSpaces] = useState<readonly ChatSpaceView[]>([]);
     const [categories, setCategories] = useState<readonly ChatCategoryView[]>([]);
     const [blocked, setBlocked] = useState<ReadonlySet<string>>(() => new Set());
@@ -228,10 +271,22 @@ export function ChatProvider({
     const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
 
     const keptLists = useRef<KeptLists | null>(null);
+    // Before the outbox flusher's effect, which may send at once.
+    useEffect(() => {
+        configureSealedChat(sealed ? viewerId : null, { held: sealedHeld });
+        // Keys are made the first time chat opens on this device, with nothing to press (BUG-0102).
+        if (sealed) prepareSealedDevice();
+        return () => configureSealedChat(null);
+    }, [sealed, sealedHeld, viewerId]);
+    useOutboxFlusher(viewerId);
+    /** The server has answered, so a late read of the device's copy is moot. */
+    const answered = useRef(false);
     const keepLists = useCallback(
         (lists: KeptLists) => {
             keptLists.current = lists;
+            answered.current = true;
             writeSnapshot(keptListsKey(viewerId), lists);
+            void chatStore.write("lists", "lists", lists);
         },
         [viewerId]
     );
@@ -251,7 +306,7 @@ export function ChatProvider({
         // settled kept this list a skeleton until the page was reloaded.
         //
         // A read already running is left to finish and followed by one more:
-        // these calls arrive once per stream frame, and cancelling it for each
+        // these calls arrive once per stream frame, and canceling it for each
         // would let a busy moment stop every read from ever landing.
         if (attempt.current) {
             askAgain.current = true;
@@ -260,18 +315,21 @@ export function ChatProvider({
         }
         const current = new AbortController();
         attempt.current = current;
-        const apply = (result: ChatLists) => {
+        const apply = (result: ChatLists, ticket: number) => {
             // A part that could not be read comes back null and leaves the
             // previous one on screen, which is more use than an empty rail
             // and a red line.
-            if (result.channels) setChannels(result.channels);
-            if (result.spaces) setSpaces(result.spaces);
-            if (result.categories) setCategories(result.categories);
-            if (result.blocked) setBlocked(new Set(result.blocked));
-            if (result.friends) setFriends(new Set(result.friends));
-            if (result.channels && result.spaces && result.categories) {
+            const fresh = result.channels ? receiveChannels(result.channels, ticket) : false;
+            // Kept when unchanged, so a read that found nothing new redraws
+            // nothing - see `kept-identity`.
+            const { spaces, categories, blocked, friends } = result;
+            if (spaces) setSpaces((current) => keptList(current, spaces));
+            if (categories) setCategories((current) => keptList(current, categories));
+            if (blocked) setBlocked((current) => keptSet(current, blocked));
+            if (friends) setFriends((current) => keptSet(current, friends));
+            if (fresh && result.spaces && result.categories) {
                 keepLists({
-                    channels: result.channels,
+                    channels: list.current!.server,
                     spaces: result.spaces,
                     categories: result.categories
                 });
@@ -284,6 +342,9 @@ export function ChatProvider({
             while (!current.signal.aborted) {
                 askAgain.current = false;
                 try {
+                    // Taken as the read is sent, so an answer is ranked by when
+                    // it was asked for and a slow one never undoes a newer one.
+                    const ticket = list.current!.ask();
                     const lists = await fetchChatLists(current.signal);
                     if (current.signal.aborted) return;
                     if (!lists) {
@@ -292,7 +353,7 @@ export function ChatProvider({
                         router.refresh();
                         break;
                     }
-                    apply(lists);
+                    apply(lists, ticket);
                     failures = 0;
                     if (!askAgain.current) break;
                 } catch {
@@ -310,25 +371,90 @@ export function ChatProvider({
             }
             if (attempt.current === current) attempt.current = null;
         })();
-    }, [keepLists, router]);
+    }, [keepLists, receiveChannels, router]);
 
     const channelsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** A read of the conversations is on the wire. */
+    const channelsAsking = useRef(false);
+    /** Asked for while a read was on the wire or the tab was hidden: one more
+     *  read is owed, and only one, however many frames asked. */
+    const channelsOwed = useRef(false);
+    /** Lets go of the read on the wire when the screen goes away. */
+    const channelsRead = useRef<AbortController | null>(null);
     const refreshChannels = useCallback(() => {
+        // Nobody can see the rail of a hidden tab, and every message, read and
+        // delivery frame asking for it from every open tab was most of the
+        // server actions a chat tab sent. Owed instead, and paid once on return.
+        if (document.visibilityState === "hidden" || channelsAsking.current) {
+            channelsOwed.current = true;
+            return;
+        }
         if (channelsTimer.current) return;
         channelsTimer.current = setTimeout(() => {
             channelsTimer.current = null;
-            void listChannelsAction()
+            channelsOwed.current = false;
+            channelsAsking.current = true;
+            const ticket = list.current!.ask();
+            // A request rather than a server action: these come after nearly
+            // every stream frame, and the router runs a tab's actions one at a
+            // time, so a press - opening another conversation - waited behind
+            // whichever one was out. Timed out, so one that never answers
+            // cannot hold the next read back for good.
+            const current = new AbortController();
+            channelsRead.current = current;
+            void polls
+                .channelList(AbortSignal.any([current.signal, AbortSignal.timeout(LISTS_TIMEOUT_MS)]))
                 .then((result) => {
-                    setChannels(result.channels);
+                    if (current.signal.aborted) return;
+                    if (!receiveChannels(result.channels, ticket)) return;
                     if (keptLists.current) {
-                        keepLists({ ...keptLists.current, channels: result.channels });
+                        keepLists({ ...keptLists.current, channels: list.current!.server });
                     }
                 })
                 .catch(() => {
                     // The previous list stays, as it does for a full refresh.
+                })
+                .finally(() => {
+                    if (channelsRead.current === current) channelsRead.current = null;
+                    if (current.signal.aborted) return;
+                    channelsAsking.current = false;
+                    // What arrived while this read was running may not be in
+                    // its answer: one more read for all of it.
+                    if (channelsOwed.current && document.visibilityState !== "hidden") {
+                        refreshChannelsAgain.current();
+                    }
                 });
         }, CHANNELS_SETTLE_MS);
-    }, [keepLists]);
+    }, [keepLists, receiveChannels]);
+    const refreshChannelsAgain = useRef(refreshChannels);
+    refreshChannelsAgain.current = refreshChannels;
+
+    const change = useCallback(
+        async (
+            patches: Readonly<Record<string, Partial<ChatChannelView>>>,
+            call: () => Promise<{ error?: string } | void>,
+            options?: { readonly toast?: boolean }
+        ): Promise<string | null> => {
+            const conversations = list.current!;
+            const write = conversations.begin(new Map(Object.entries(patches)));
+            redraw();
+            let failure = "";
+            const result = await runAction(call, (message) => {
+                failure = message;
+            });
+            const refused = result === null ? failure : (result?.error ?? "");
+            if (refused) {
+                conversations.undo(write);
+                redraw();
+                if (options?.toast !== false) toast.show({ title: refused });
+                return refused;
+            }
+            conversations.settle(write);
+            refresh();
+            return null;
+        },
+        [redraw, refresh, toast]
+    );
 
     useEffect(
         () => () => {
@@ -343,17 +469,78 @@ export function ChatProvider({
         const lists =
             readSnapshot<KeptLists>(keptListsKey(viewerId), KEPT_LISTS_MAX_AGE_MS)?.value ?? null;
         keptLists.current = lists;
-        if (!lists) return;
-        setChannels(lists.channels);
-        setSpaces(lists.spaces);
-        setCategories(lists.categories);
-        setKept(true);
-    }, [viewerId]);
+        chatStore.setOwner(viewerId);
+        const draw = (kept: KeptLists) => {
+            list.current!.seed(kept.channels);
+            redraw();
+            setSpaces(kept.spaces);
+            setCategories(kept.categories);
+            setKept(true);
+        };
+        if (lists) return draw(lists);
+        // A new tab, a browser that was closed, an app started with no network:
+        // the copy this device kept, until the server answers.
+        let cancelled = false;
+        void chatStore.read<KeptLists>("lists", "lists").then((stored) => {
+            if (cancelled || !stored || answered.current) return;
+            keptLists.current = stored;
+            draw(stored);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [viewerId, redraw]);
     useEffect(() => {
         refresh();
         return () => {
             attempt.current?.abort();
             attempt.current = null;
+        };
+    }, [refresh]);
+    useEffect(
+        () => () => {
+            if (channelsTimer.current) clearTimeout(channelsTimer.current);
+            channelsTimer.current = null;
+            channelsRead.current?.abort();
+            channelsRead.current = null;
+            channelsAsking.current = false;
+            channelsOwed.current = false;
+        },
+        []
+    );
+
+    // Back from the background: everything is read again. A phone puts a tab
+    // to sleep and drops its stream, and whatever was said meanwhile reached
+    // nobody here - the list stayed in the order it had when the screen went
+    // off, beside rows that the next message did move, until a reload. A short
+    // look away is not a gap worth a request; the stream had it.
+    useEffect(() => {
+        let hiddenAt = document.visibilityState === "hidden" ? Date.now() : null;
+        const onVisibility = (): void => {
+            if (document.visibilityState === "hidden") {
+                hiddenAt ??= Date.now();
+                return;
+            }
+            const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+            hiddenAt = null;
+            if (away >= RESYNC_AFTER_HIDDEN_MS) {
+                // The full read carries the conversations too.
+                channelsOwed.current = false;
+                refresh();
+            } else if (channelsOwed.current) refreshChannelsAgain.current();
+        };
+        // Restored from the back-forward cache, or the network came back: the
+        // stream was gone for however long that was.
+        const onPageShow = (event: PageTransitionEvent): void => {
+            if (event.persisted) refresh();
+        };
+        document.addEventListener("visibilitychange", onVisibility);
+        window.addEventListener("pageshow", onPageShow);
+        window.addEventListener("online", refresh);
+        return () => {
+            document.removeEventListener("visibilitychange", onVisibility);
+            window.removeEventListener("pageshow", onPageShow);
+            window.removeEventListener("online", refresh);
         };
     }, [refresh]);
 
@@ -363,7 +550,10 @@ export function ChatProvider({
     useEffect(() => {
         void polls
             .chatRules()
-            .then((result) => setRules(result.rules))
+            .then((result) => {
+                setRules(result.rules);
+                setDirectThreads(result.directThreads === true);
+            })
             .catch(() => {
                 // Left null, which reads as the defaults. The server enforces
                 // the real ones either way; this only decides what the composer
@@ -441,6 +631,32 @@ export function ChatProvider({
         [rules]
     );
 
+    /**
+     * The conversations as this tab should draw them: a count for one being read
+     * here, or one the server has not caught up on reading yet, is zero now
+     * rather than once the read has gone round. See `lib/chat/read-marks`.
+     */
+    const readVersion = useSyncExternalStore(
+        readMarks.subscribeReadMarks,
+        readMarks.readMarksVersion,
+        readMarks.readMarksVersion
+    );
+    const shown = useMemo(() => {
+        void readVersion;
+        let moved = false;
+        const settled = channels.map((channel) => {
+            const unread = readMarks.settledUnread(
+                channel.id,
+                channel.unread,
+                channel.lastMessageAt
+            );
+            if (unread === channel.unread) return channel;
+            moved = true;
+            return { ...channel, unread };
+        });
+        return moved ? settled : channels;
+    }, [channels, readVersion]);
+
     const value = useMemo(
         () => ({
             viewerId,
@@ -448,7 +664,7 @@ export function ChatProvider({
             may,
             orgId,
             orgName,
-            channels,
+            channels: shown,
             spaces,
             categories,
             blocked,
@@ -460,8 +676,9 @@ export function ChatProvider({
             loadFailed,
             refresh,
             refreshChannels,
-            patchChannel,
+            change,
             rulesFor,
+            directThreads,
             callsOff,
             callsOutside
         }),
@@ -471,7 +688,7 @@ export function ChatProvider({
             may,
             orgId,
             orgName,
-            channels,
+            shown,
             spaces,
             categories,
             blocked,
@@ -482,8 +699,9 @@ export function ChatProvider({
             loadFailed,
             refresh,
             refreshChannels,
-            patchChannel,
+            change,
             rulesFor,
+            directThreads,
             callsOff,
             callsOutside
         ]

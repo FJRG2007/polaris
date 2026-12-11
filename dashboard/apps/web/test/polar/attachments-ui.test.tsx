@@ -20,13 +20,14 @@ import {
 } from "@testing-library/react";
 
 const chat = {
+    status: "ready" as "ready" | "streaming",
     messages: [] as Array<{ id: string; role: string; parts: Array<Record<string, unknown>> }>,
     sent: [] as Array<{ text?: string; files?: Array<Record<string, unknown>> }>
 };
 
 vi.mock("@ai-sdk/react", () => ({
     useChat: () => ({
-        status: "ready",
+        status: chat.status,
         messages: chat.messages,
         error: undefined,
         sendMessage: async (message: (typeof chat.sent)[number]) => void chat.sent.push(message),
@@ -91,6 +92,7 @@ const revoked: string[] = [];
 let made = 0;
 
 beforeEach(() => {
+    chat.status = "ready";
     chat.messages = [];
     chat.sent = [];
     uploads.length = 0;
@@ -116,10 +118,11 @@ afterEach(() => {
 });
 
 const { PolarChat, pastedFiles, refusalOf } = await import("@/components/polar/polar-panel");
+const { MAX_QUEUE } = await import("@/lib/polar/shared");
 
 async function mount() {
     render(<PolarChat />, { wrapper: MessagesWrapper });
-    await waitFor(() => expect(screen.getByText("Model One", { exact: false })).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("Automatic", { exact: false })[0]).toBeTruthy());
     return screen.getByLabelText("Message Polar");
 }
 
@@ -252,6 +255,25 @@ describe("attaching", () => {
             providerMetadata: { polaris: { size: 2048 } }
         });
         expect(revoked).toEqual(["blob:local/1"]);
+    });
+});
+
+describe("a full queue", () => {
+    it("keeps the files on the composer when the message cannot wait", async () => {
+        // BUG-0090: the files were cleared before the queue said it was full.
+        chat.status = "streaming";
+        const box = await mount();
+        for (let index = 0; index < MAX_QUEUE; index++) {
+            fireEvent.change(box, { target: { value: `queued ${index}` } });
+            fireEvent.keyDown(box, { key: "Enter" });
+        }
+        paste(box, [png()]);
+        await act(async () => uploads[0]!.settle(true));
+        fireEvent.change(box, { target: { value: "one too many" } });
+        fireEvent.keyDown(box, { key: "Enter" });
+        expect((box as HTMLTextAreaElement).value).toBe("one too many");
+        expect(screen.getByRole("button", { name: "Remove shot.png" })).toBeTruthy();
+        expect(revoked).toEqual([]);
     });
 });
 

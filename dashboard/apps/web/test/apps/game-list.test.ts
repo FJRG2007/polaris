@@ -4,7 +4,7 @@
  * Two things are worth pinning down here. What one row is doing has to be decided
  * in exactly one place, because the badge and the sort both read it - and a table
  * sorted by status that puts a green row above a red one is worse than one that
- * cannot be sorted at all. And a favourite is a promise about where a row sits:
+ * cannot be sorted at all. And a favorite is a promise about where a row sits:
  * whatever the sort, whatever the filter, it is at the top.
  */
 
@@ -179,7 +179,7 @@ describe("ordering", () => {
         expect(sortServers([busy, quiet], "players", "asc")[0]?.name).toBe("Quiet");
     });
 
-    it("keeps a favourite at the top whatever the column says", () => {
+    it("keeps a favorite at the top whatever the column says", () => {
         const kept = { ...quiet, favorite: true };
         expect(sortServers([busy, kept, broken], "players", "desc")[0]?.name).toBe("Quiet");
         expect(sortServers([busy, kept, broken], "status", "asc")[0]?.name).toBe("Quiet");

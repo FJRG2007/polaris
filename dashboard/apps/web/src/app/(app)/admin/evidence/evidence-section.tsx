@@ -12,15 +12,15 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Badge, Card, CardBody, CardHeader, CardTitle } from "@polaris/ui";
+import { Badge, Card, CardBody, CardHeader, CardTitle, cn, settingType } from "@polaris/ui";
 import { factText, type EvidenceFact, type EvidenceSection } from "@/lib/compliance/evidence";
 
 /** A value, with the flag that says it is worth a second look. */
 function FactValue({ fact, formatDate }: { fact: EvidenceFact; formatDate: (iso: string) => string }) {
     const t = useTranslations("admin");
     return (
-        <span className="inline-flex flex-wrap items-center gap-1.5">
-            <span className={fact.attention ? "text-warning-ink" : undefined}>{factText(fact, formatDate)}</span>
+        <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+            <span className={cn("min-w-0 [overflow-wrap:anywhere]", fact.attention && "text-warning-ink")}>{factText(fact, formatDate)}</span>
             {fact.attention ? <Badge variant="warning">{t("evidence.review")}</Badge> : null}
         </span>
     );
@@ -42,7 +42,7 @@ export function EvidenceSectionCard({
         <Card>
             <CardHeader>
                 <CardTitle>{section.title}</CardTitle>
-                <p className="text-xs text-muted-foreground">
+                <p className={settingType.hint}>
                     {t.rich("evidence.setIn", {
                         places: (
                             <Fragment key="places">
@@ -60,7 +60,7 @@ export function EvidenceSectionCard({
                 </p>
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
-                <dl className="flex flex-col text-sm">
+                <dl className={cn(settingType.body, "flex flex-col")}>
                     {section.facts.map((fact) => (
                         <div
                             key={fact.id}
@@ -76,7 +76,7 @@ export function EvidenceSectionCard({
 
                 {rows && rows.items.length > 0 ? (
                     <div className="flex flex-col gap-1.5">
-                        <p className="text-xs font-medium">
+                        <p className={cn(settingType.small, "font-medium")}>
                             {rows.title}
                             {rows.items.length < rows.total ? (
                                 <span className="font-normal text-muted-foreground">
@@ -86,12 +86,12 @@ export function EvidenceSectionCard({
                             ) : null}
                         </p>
                         <div className="overflow-x-auto rounded-md border border-border">
-                            <table className="w-full text-sm">
+                            <table className={cn(settingType.body, "w-full")}>
                                 <thead>
                                     <tr className="border-b border-border">
-                                        <th className="px-3 py-2 text-left">{t("evidence.name")}</th>
+                                        <th className="px-3 py-2 text-start">{t("evidence.name")}</th>
                                         {columns.map((column) => (
-                                            <th key={column} className="px-3 py-2 text-left">
+                                            <th key={column} className="px-3 py-2 text-start">
                                                 {column}
                                             </th>
                                         ))}
@@ -118,7 +118,7 @@ export function EvidenceSectionCard({
                     </div>
                 ) : null}
 
-                <div className="flex flex-col gap-1 border-t border-border pt-3 text-xs text-muted-foreground">
+                <div className={cn(settingType.small, "flex flex-col gap-1 border-t border-border pt-3 text-muted-foreground")}>
                     {change ? (
                         <p>
                             {t.rich("evidence.lastChanged", {

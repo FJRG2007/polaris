@@ -116,6 +116,8 @@
         "editTitle": "Editar regla propia",
         "name": "Nombre",
         "nameHint": "Da nombre a la regla en la lista y en el motivo con el que se rechaza una petición bloqueada.",
+        "message": "Mensaje a visitantes",
+        "messageHint": "Se muestra en la página de bloqueo en lugar de la frase genérica. Déjalo vacío para no decir nada de esta regla.",
         "when": "Cuando las peticiones coincidan con...",
         "whenHint": "Deben cumplirse todas las condiciones. Dentro de una condición, basta con cualquiera de sus valores. Une una fila con O para pedir una u otra.",
         "then": "Entonces...",
@@ -353,9 +355,37 @@
         "allowed": "Sitios que pueden incrustar",
         "allowedHint": "Cada uno puede mostrar estas páginas en un marco. Vacío: solo este sitio.",
         "allowedAbove": "También permitidos por un ámbito superior: {sites}",
-        "placeholder": "https://example.com",
-        "invalid": "Usa una dirección como https://example.com o https://*.example.com",
-        "polaris": "Siempre activo en Polaris. Los calendarios publicados se incrustan en cualquier sitio."
+        "placeholder": "example.com o https://*.example.com",
+        "invalid": "Usa una dirección como example.com, https://example.com o *.example.com",
+        "polaris": "Siempre activo en Polaris. Los calendarios publicados se incrustan en cualquier sitio.",
+        "rules": {
+            "title": "Reglas condicionales",
+            "hint": "Los navegadores solo aceptan una lista de sitios, así que estas condiciones se comprueban en cada petición. Un sitio se reconoce por su dirección, nunca por quién ve la página que lo rodea.",
+            "count": "{count} de {max}",
+            "create": "Nueva regla",
+            "atMost": "Como máximo {max} reglas",
+            "empty": "Sin reglas condicionales. La lista de arriba vale para todas las peticiones.",
+            "allows": "permite {sites}",
+            "refuses": "rechaza todo marco",
+            "edit": "Editar {name}",
+            "remove": "Eliminar {name}",
+            "kind": "regla",
+            "deleteBody": "Sus peticiones vuelven a usar la lista de arriba.",
+            "newName": "Regla de marcos {number}",
+            "createTitle": "Crear regla de marcos",
+            "editTitle": "Editar regla",
+            "whenHint": "Deben cumplirse todas. Dirección, host, ruta y agente de usuario son los de la petición de esta página.",
+            "actions": {
+                "allow": "Permitir estos sitios",
+                "refuse": "Rechazar todo marco"
+            },
+            "effects": {
+                "allow": "Estos sitios pueden incrustar la página, además de la lista de arriba.",
+                "refuse": "Ningún sitio puede incrustar la página, la permita lo que la permita. Gana a todo permiso."
+            },
+            "sites": "Sitios",
+            "noSites": "Añade al menos un sitio."
+        }
     },
     "missing": {
         "text": "Esta regla no forma parte de esta versión de Polaris.",
@@ -578,6 +608,35 @@
         "assetMax": "Recursos pedidos",
         "variantMax": "Variantes"
     },
+    "lookup": {
+        "title": "Buscar un bloqueo",
+        "intro": "Pega la referencia de una página de bloqueo para ver qué la rechazó.",
+        "placeholder": "Referencia",
+        "submit": "Buscar",
+        "invalid": "Una referencia tiene esta forma: 3418858b-784f-463f-84ef-8b9013fbd592.",
+        "unknown": "El edge no tiene esta referencia. Guarda los últimos 5.000 bloqueos desde que arrancó.",
+        "outdated": "El edge es anterior a esta búsqueda. Actualiza Polaris desde Ajustes para usarla.",
+        "unreachable": "El edge no respondió. Inténtalo de nuevo en un momento.",
+        "reason": "Rechazado por",
+        "told": "Se le dijo",
+        "causes": {
+            "firewall": "Aviso genérico",
+            "tor": "Tor bloqueado",
+            "anonymizer": "VPN o proxy bloqueado",
+            "hosting": "Red de datacenter bloqueada",
+            "rate_limited": "Límite de peticiones",
+            "temporary_ban": "Bloqueo temporal",
+            "ip_banned": "Dirección bloqueada por ti",
+            "custom": "Mensaje de la regla",
+            "account_refused": "Cuenta bloqueada",
+            "account_not_admitted": "Cuenta sin acceso"
+        },
+        "address": "Dirección",
+        "site": "Sitio",
+        "request": "Petición",
+        "when": "Cuándo",
+        "browser": "Navegador"
+    },
     "bans": {
         "title": "Bloqueadas ahora",
         "none": "No hay nadie bloqueado. Las direcciones aparecen aquí cuando saltan un bloqueo automático de abajo o cuando las marca un proveedor de reputación.",
@@ -587,6 +646,8 @@
             "until": "Hasta"
         },
         "offences": "{count}x",
+        "challenge": "Verificación",
+        "challengeHint": "No se rechaza: un navegador pasa la verificación solo, un script no.",
         "untilLifted": "Hasta que lo levantes",
         "liftNamed": "Levantar el bloqueo de {ip}",
         "lift": "Desbloquear",

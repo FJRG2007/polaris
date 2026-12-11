@@ -17,6 +17,7 @@ import { PriorityMark } from "@/components/priority-mark";
 import { Avatar, preloadAvatars } from "@/components/avatar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PersonName, PersonRow } from "@/components/person-name";
+import { PolarBadge, PolarFace, POLAR_NAME } from "@/components/polar/polar-bot";
 import { optionLabel } from "./option-label";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useDisplayPreferences } from "@/components/display-format";
@@ -57,13 +58,21 @@ export function AssigneePicker({
     selected,
     onChange,
     disabled,
-    trigger
+    trigger,
+    polar
 }: {
     people: readonly PersonRef[];
     selected: readonly string[];
     onChange: (ids: string[]) => void;
     disabled?: boolean;
     trigger?: React.ReactNode;
+    /** Polar as the first choice: handing the task to an agent, the way a bot
+     *  is assigned on any tracker. Absent where there is no task to hand yet. */
+    polar?: {
+        readonly usable: boolean;
+        readonly reason: string | null;
+        readonly onPick: () => void;
+    };
 }) {
     const t = useTranslations("tasks");
     const [query, setQuery] = useState("");
@@ -109,6 +118,28 @@ export function AssigneePicker({
                         onChange={setQuery}
                         placeholder={t("pickers.findSomeone")}
                     />
+                )}
+                {polar && (
+                    <>
+                        <DropdownMenuItem
+                            disabled={!polar.usable}
+                            title={polar.reason ?? undefined}
+                            onSelect={polar.onPick}
+                            className="gap-2"
+                        >
+                            <PolarFace size={20} />
+                            <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="truncate">{POLAR_NAME}</span>
+                                {polar.reason && (
+                                    <span className="truncate text-xs text-muted-foreground">
+                                        {polar.reason}
+                                    </span>
+                                )}
+                            </span>
+                            <PolarBadge />
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                    </>
                 )}
                 <div className="max-h-64 overflow-y-auto overscroll-contain">
                     {matches.length === 0 && (
@@ -354,7 +385,7 @@ export function StatusMarker({
                     type="button"
                     title={statusName}
                     aria-label={t("pickers.statusNamed", { name: statusName })}
-                    className="inline-flex size-5 shrink-0 items-center justify-center rounded transition-colors duration-fast hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                    className="tap-target inline-flex size-5 shrink-0 items-center justify-center rounded transition-colors duration-fast hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     <StatusIcon
                         color={statusColor}
@@ -432,10 +463,10 @@ export function PriorityPicker({
 // ---------------------------------------------------------------------------
 
 /**
- * The colour a tag gets when it is born in a picker rather than in the settings.
+ * The color a tag gets when it is born in a picker rather than in the settings.
  *
  * Derived from the name, so the same tag typed in two places comes out the same
- * colour, and a workspace does not end up with six tags in the same blue because
+ * color, and a workspace does not end up with six tags in the same blue because
  * they were all created first. Any of them can be recoloured afterwards.
  */
 const TAG_PALETTE = [
@@ -718,7 +749,7 @@ export function DateField({
                     onClick={() => onChange(null)}
                     aria-label={t("pickers.clearField", { label: label.toLowerCase() })}
                     title={t("pickers.clearField", { label: label.toLowerCase() })}
-                    className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="tap-target rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                     <X className="size-3.5" />
                 </button>
@@ -944,7 +975,7 @@ export function DuePicker({
                             onClick={() => onChange(null)}
                             aria-label={t("pickers.clearDueDate")}
                             title={t("pickers.clearDueDate")}
-                            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="tap-target rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                         >
                             <X className="size-3.5" />
                         </button>

@@ -23,22 +23,26 @@ import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCall } from "./use-call";
 import { CallAudio } from "./call-audio";
-import { Button, cn, useShortcutHint } from "@polaris/ui";
+import { Button, cn, useShortcutHint, useToast } from "@polaris/ui";
 import { useCallHotkeys } from "./call-hotkeys";
+import { useDesktopVoiceWidget } from "./desktop-voice-widget";
 import { useCallRecorder } from "./call-recorder";
 import { useCallRemote } from "./call-remote-hook";
 import { useChatStream } from "./use-chat-stream";
-import { playCallSound } from "@/lib/call-sounds";
+import { playCue } from "@/lib/call-cues";
 import { RecordingPanel } from "./recording-panel";
 import { usePresenceRefresh } from "@/components/presence-store";
-import { rememberCall, takeRememberedCall } from "./call-resume";
+import { holdCallForRestart, rememberCall, takeCallNote, takeRelaunchedCall } from "./call-resume";
+import { setCallLive, useCallLinkGuard } from "@/lib/keep-call";
 import { handsQueueSummary, type HandInQueue } from "./call-signals";
 import { ControlHint } from "./control-hint";
 import { useRingBack } from "./ring-back";
 import { useMutedSpeech } from "./muted-speech";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CallHoldContext, useCallHold, type CallHold, type CallSession } from "./call-hold";
+import { clearLeft, markLeft } from "./call-departures";
 import { useShareAsked } from "./call-share-ask";
+import { useSoundboardSync } from "./soundboard-sync";
 import {
     AlertTriangle,
     Hand,
@@ -69,11 +73,37 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
     recorder.current = recording;
     // What the caller hears while the other side is rung.
     useRingBack(call, session, viewerId);
+    // How the soundboard plays for this account, kept in step across its
+    // devices - mounted here because this is beside every screen.
+    useSoundboardSync(viewerId);
 
-    const enter = useCallback((next: CallSession, video: boolean) => {
-        setWithVideo(video);
-        setSession(next);
-    }, []);
+    /**
+     * The session as it is now, for the callbacks below to say which call is
+     * being walked out of.
+     *
+     * Leaving is written down in the same handler that ends the session, so the
+     * render that takes the call view away is the render that takes the reader
+     * out of every list of who is in that room - the rail, the members column,
+     * the preview drawn in the call's place. Waiting on the server's own word
+     * drew their face back in the call they had just left - see
+     * `call-departures`.
+     */
+    const held = useRef(session);
+    held.current = session;
+
+    const enter = useCallback(
+        (next: CallSession, video: boolean) => {
+            const was = held.current;
+            // Switching rooms is leaving the first one, and neither room may
+            // show the reader in the wrong place on the way across.
+            if (was && was.meetingId !== next.meetingId) markLeft(was, viewerId);
+            clearLeft(next.channelId, viewerId);
+            held.current = next;
+            setWithVideo(video);
+            setSession(next);
+        },
+        [viewerId]
+    );
 
     /**
      * Leaving stops a recording rather than losing it.
@@ -90,14 +120,25 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      */
     const inSession = useRef(false);
     inSession.current = session !== null;
+    // Whether a link or a screen leaving the page should keep this call: a
+    // screen outside the shell opens in a new tab, a plain link is routed.
+    useEffect(() => {
+        setCallLive(session !== null);
+    }, [session]);
+    useEffect(() => () => setCallLive(false), []);
+    useCallLinkGuard(session !== null);
     const leave = useCallback(() => {
         if (recorder.current.running) recorder.current.stop();
-        if (inSession.current) playCallSound("hangUp");
+        if (inSession.current) playCue("hangUp");
         inSession.current = false;
+        if (held.current) markLeft(held.current, viewerId);
+        held.current = null;
         setSession(null);
-    }, []);
+    }, [viewerId]);
     // A deck key's mute, camera, record or hang-up, done in this tab.
     useCallRemote(session?.meetingId ?? null, call, recording, leave);
+    // The desktop app's voice widget, over every window while the call is on.
+    useDesktopVoiceWidget(call, session !== null, leave);
 
     /**
      * Everybody's face, asked again, the moment this browser joins or leaves.
@@ -123,18 +164,57 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      *
      * Read once, on the way in, and removed as it is read. Written by the update
      * banner, and by the page itself as it is left mid-call - which `call-resume`
-     * only honours when the page was reloaded, so walking away and back is still
+     * only honors when the page was reloaded, so walking away and back is still
      * leaving.
      *
      * Whether the room is still there is not asked: entering it answers that,
      * and a room that has since ended is a state the provider already knows how
      * to let go of.
      */
+    const tl = useTranslations("chat");
+    const toast = useToast();
     useEffect(() => {
-        const back = takeRememberedCall(viewerId);
+        const back = takeCallNote(viewerId);
+        // Asked either way, so the app's note is spent on this page: a reload of
+        // the same tab has its own note, and a restart of the desktop app has
+        // only the app's.
+        const relaunch = takeRelaunchedCall(viewerId);
+        if (!back) {
+            let gone = false;
+            void relaunch.then((carried) => {
+                // Joined meanwhile, or the page went: nothing to walk back into.
+                if (!carried || gone || current.current.session) return;
+                enter({ ...carried.session, placedAt: undefined }, carried.video);
+            });
+            return () => {
+                gone = true;
+            };
+        }
         // Brought back, never rung again: whoever was being rung may have
         // answered while this page was loading.
-        if (back) enter({ ...back.session, placedAt: undefined }, back.video);
+        const session = { ...back.session, placedAt: undefined };
+        if (back.kind === "resume") {
+            enter(session, back.video);
+            return;
+        }
+        // Lost to a page that was replaced rather than reloaded: said, and one
+        // press away, never rejoined by itself.
+        toast.show({
+            key: `call-lost:${session.meetingId}`,
+            title: tl("callLost.title"),
+            body: tl("callLost.body"),
+            actions: [
+                {
+                    label: tl("callLost.rejoin"),
+                    run: async () => {
+                        enter(session, false);
+                        return null;
+                    }
+                }
+            ]
+        });
+        // Once per page: the note is gone as soon as it is read.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [enter, viewerId]);
 
     /**
@@ -145,6 +225,15 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      */
     const current = useRef({ session, withVideo });
     current.current = { session, withVideo };
+
+    /**
+     * The desktop app restarting itself is not a reload: a new process, and this
+     * tab's note gone with the old one. So the app is told which call this page
+     * is on, as it changes, and none once it ends.
+     */
+    useEffect(() => {
+        holdCallForRestart(session, withVideo, viewerId);
+    }, [session, withVideo, viewerId]);
     useEffect(() => {
         const note = (event: PageTransitionEvent) => {
             if (event.persisted) return;
@@ -171,9 +260,14 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
      */
     useEffect(() => {
         if (!session || !call.ended) return;
-        playCallSound("hangUp");
+        playCue("hangUp");
+        // Shown out by a moderator, or the call closed: out of its room on
+        // this screen too. Not when another device of the same account took
+        // the seat - the reader is still in the room, on that device.
+        if (!call.displaced) markLeft(session, viewerId);
+        held.current = null;
         setSession(null);
-    }, [call.ended, session]);
+    }, [call.ended, call.displaced, session, viewerId]);
 
     /**
      * The call moved, so this browser moves with it.
@@ -191,6 +285,11 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
     useChatStream(
         useCallback((frame) => {
             if (frame.kind !== "call" || !frame.movedTo) return;
+            const was = held.current;
+            if (was && was.channelId === frame.channelId) {
+                markLeft(was, viewerId);
+                clearLeft(frame.movedTo.channelId, viewerId);
+            }
             setSession((current) => {
                 if (!current || current.channelId !== frame.channelId) return current;
                 return {
@@ -199,7 +298,7 @@ export function CallProvider({ viewerId, children }: { viewerId: string; childre
                     title: current.title
                 };
             });
-        }, [])
+        }, [viewerId])
     );
 
     const hold = useMemo<CallHold>(
@@ -293,8 +392,8 @@ export function CallBar({ onScreen }: { onScreen: string | null }) {
     const waiting = handsQueueSummary(hands);
 
     return (
-        <div className="pointer-events-none fixed inset-x-0 top-2 z-50 flex justify-center px-2">
-            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border-strong bg-elevated py-1 pl-3 pr-1.5 shadow-modal">
+        <div className="pointer-events-none fixed inset-x-0 top-[calc(0.5rem+var(--safe-top))] z-50 flex justify-center px-2">
+            <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-border-strong bg-elevated py-1 ps-3 pe-1.5 shadow-modal">
                 <span
                     aria-hidden="true"
                     className={cn(

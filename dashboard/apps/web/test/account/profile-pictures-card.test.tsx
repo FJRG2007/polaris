@@ -6,7 +6,7 @@
  * They were two cards, each with a little preview of its own, and the one
  * question worth answering was in neither of them: whether the face and the band
  * look right together - whether the face lands on a busy part of the picture,
- * whether the colours fight. So the card is the profile itself, at the same
+ * whether the colors fight. So the card is the profile itself, at the same
  * proportions, and each picture carries its own handle.
  *
  * What is asserted is that both pictures are actually drawn here, that each has
@@ -173,7 +173,7 @@ describe("the profile pictures card", () => {
         render(<ProfilePicturesCard {...PERSON} hasPhoto hasBanner />, { wrapper: MessagesWrapper });
         await chooseInDialog("Edit photo", /^Reframe/);
 
-        expect(await screen.findByText("Frame the picture")).toBeDefined();
+        expect(await screen.findByText("Frame the image")).toBeDefined();
         expect(asked).toEqual([`/api/avatar/${PERSON.userId}`]);
     });
 
@@ -187,7 +187,7 @@ describe("the profile pictures card", () => {
         render(<ProfilePicturesCard {...PERSON} hasPhoto hasBanner />, { wrapper: MessagesWrapper });
         await chooseInDialog("Edit photo", /^Reframe/);
 
-        expect(await screen.findByText("Could not open that picture again")).toBeDefined();
-        expect(screen.queryByText("Frame the picture")).toBeNull();
+        expect(await screen.findByText("Could not open that image again")).toBeDefined();
+        expect(screen.queryByText("Frame the image")).toBeNull();
     });
 });

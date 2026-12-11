@@ -74,7 +74,7 @@ describe("the site and anything under it", () => {
 });
 
 describe("the narrower rules", () => {
-    it("matches one host and not its neighbours", () => {
+    it("matches one host and not its neighbors", () => {
         expect(
             uris.uriMatches(
                 "accounts.example.com",

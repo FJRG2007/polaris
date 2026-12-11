@@ -38,7 +38,7 @@ const PLEASANTRIES = new Set([
     // Farewells.
     "adios", "chao", "chau", "bye", "byebye", "goodbye", "hasta", "luego",
     "pronto", "manana", "cuidate", "regards",
-    // Acknowledgements, which are the same kind of nothing.
+    // Acknowledgments, which are the same kind of nothing.
     "ok", "oki", "okey", "okay", "vale", "listo", "perfecto", "perfect",
     "genial", "guay", "nice", "great", "cool", "welcome", "np", "nada"
 ]);

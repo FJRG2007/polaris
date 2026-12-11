@@ -7,11 +7,11 @@
  * makes people not use it - the players cannot start it, and the owner is not
  * always there.
  *
- * The router already sees the attempt. A Java client names the address it dialled
+ * The router already sees the attempt. A Java client names the address it dialed
  * in the handshake, in the clear, before it logs in, which is what lets one port
  * serve every server by name (`router-service.ts`). mc-router can be told to
  * report a connection to a backend that is down, and it reports it here: a POST
- * saying which name was dialled. Polaris decides what to do about it, so the
+ * saying which name was dialed. Polaris decides what to do about it, so the
  * router needs no Docker socket, no token and no authority of its own - it is
  * telling us somebody knocked.
  *
@@ -52,7 +52,7 @@ export type WakeOutcome =
     | "failed";
 
 /**
- * The routed server a dialled name belongs to.
+ * The routed server a dialed name belongs to.
  *
  * Read the same way the routing table is built rather than by query, because
  * "routed" and the name itself live in the install's settings blob: this is one

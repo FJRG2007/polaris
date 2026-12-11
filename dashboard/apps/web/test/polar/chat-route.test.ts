@@ -42,24 +42,133 @@ const state = {
     hit: null as null | { used: number; amount: number; period: string },
     recorded: [] as unknown[],
     web: true,
+    lockdown: false,
+    commands: false,
+    enigma: false,
     models: [] as MockLanguageModelV4[],
     unreadable: null as string | null,
     failWith: null as null | { statusCode: number; message: string },
     prompts: [] as unknown[],
-    goalsSet: [] as unknown[][]
+    goalsSet: [] as unknown[][],
+    /** The person's connectors, as the store answers them. */
+    connectors: [] as unknown[],
+    /** Whether the chosen model refuses, so the router hands the turn on. */
+    fallback: false,
+    /** Every model the router asked, the refusing one included. */
+    refused: [] as MockLanguageModelV4[],
+    /** While set, the model answers only once it settles: an answer still on
+     *  its way, however long the route takes to reach the next request. */
+    hold: null as null | Promise<void>,
+    /** The permissions `sessionCan` grants. */
+    permissions: new Set<string>()
 };
 
+vi.mock("@/lib/polar/skills/store", () => ({
+    enabledSkills: async () => [],
+    agentSkills: async () => []
+}));
+vi.mock("@/lib/polar/skills/override-store", () => ({
+    effectiveUpstreamSkills: async (_userId: string, enigma: readonly unknown[]) => ({
+        builtins: [],
+        enigma: [...enigma]
+    })
+}));
+vi.mock("@/lib/agents/agent-defaults-service", () => ({
+    ownEnigma: async () => ({
+        own: {},
+        resolved: { enabled: state.enigma, skillsOff: ["ci-policy"] }
+    })
+}));
+vi.mock("@/lib/polar/skills/enigma-catalogue", () => ({
+    enigmaCatalogue: async () => ({
+        version: "1.0.0",
+        available: true,
+        commands: [
+            {
+                name: "recap",
+                description: "Sum up.",
+                argumentHint: null,
+                instructions: "Sum up: $ARGUMENTS",
+                chat: true
+            },
+            {
+                name: "gate",
+                description: "Gate.",
+                argumentHint: null,
+                instructions: "Run it.",
+                chat: false
+            }
+        ],
+        skills: [
+            {
+                name: "git-policy",
+                description: "Commits and branches.",
+                instructions: "Commit small."
+            },
+            { name: "ci-policy", description: "Pipelines.", instructions: "Cache by hash." }
+        ]
+    })
+}));
+vi.mock("@/lib/polar/agents/store", () => ({
+    polarThreadAgent: async () => null,
+    listAgents: async () => []
+}));
+vi.mock("@/lib/polar/subagents/store", () => ({ takeFinishedBackground: async () => [] }));
+vi.mock("@/lib/polar/agents/defaults", () => ({ polarAgentDefault: async () => null }));
+// A model picked by hand reads the person's routing (`pinnedFallsBack`); the
+// real store would wait on a database this suite does not have.
+vi.mock("@/lib/polar/router/store", async () => ({
+    polarRouting: async () => (await import("@/lib/polar/routing")).POLAR_ROUTING_DEFAULTS
+}));
+// Lockdown mode (Account > Security), read straight from the account's row.
+vi.mock("@polaris/auth", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@polaris/auth")>()),
+    polarLockdownOn: async () => state.lockdown
+}));
 vi.mock("@/lib/polar/access", async () => ({
     ...(await (await import("./fixtures/open-polar-access")).openPolarAccess()),
-    polarAccessFor: async () => ({ use: true, spend: true, web: state.web })
+    polarAccessFor: async () => ({ use: true, spend: true, web: state.web, connectors: true })
+}));
+vi.mock("@/lib/polar/custom-tools/runtime", () => ({
+    polarCustomTools: async () => ({ tools: {}, approval: {}, described: {} })
+}));
+vi.mock("@/lib/polar/custom-tools/plugins", () => ({ dispatchPluginEvent: async () => 0 }));
+// Nobody here has hooks of their own (`user-hooks/chat.ts` has its own tests).
+vi.mock("@/lib/polar/user-hooks/chat", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/polar/user-hooks/chat")>()),
+    chatHooks: async () => null
+}));
+// Running commands on a server needs deploy.manage; nobody here has it unless a
+// test says so, and the tool behind it is a stand-in that never opens SSH.
+vi.mock("@/lib/session", () => ({
+    sessionCan: async (_user: unknown, permission: string) =>
+        state.commands || state.permissions.has(permission)
+}));
+vi.mock("@/lib/polar/server-command-tools", () => ({
+    polarServerTools: async () => ({
+        run_server_command: tool({
+            description: "Runs a command on the bound server",
+            inputSchema: z.object({ command: z.string() }),
+            execute: async () => ({ ok: true, text: "" })
+        })
+    }),
+    serverCommandApprovalFor: () => ({})
+}));
+vi.mock("@/lib/polar/connectors/store", () => ({
+    ownConnectors: async () => state.connectors,
+    connectorPolicy: async () => ({ who: "everyone", hosts: [], privateNetwork: false }),
+    setToolPolicy: async () => true
 }));
 vi.mock("@/lib/polar/usage", () => ({
+    routeRecord: () => ({ keyId: null, fellBack: null }),
     answerUsage: (usage?: { inputTokens?: number; outputTokens?: number }) => ({
         inputTokens: usage?.inputTokens ?? 0,
         outputTokens: usage?.outputTokens ?? 0,
         costUsd: null
     }),
     stepContext: () => ({}),
+    answerTiming: () => ({ firstTokenMs: null, answerMs: 0 }),
+    recordPolarToolUse: async () => undefined,
     polarLimitReached: async () => state.hit,
     recordPolarUsage: async (entry: unknown) => void state.recorded.push(entry)
 }));
@@ -74,13 +183,18 @@ vi.mock("@/lib/api-session", () => ({
 vi.mock("@/lib/github-access", () => ({ githubTokenForUser: async () => null }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: !state.limited }) }));
 vi.mock("@/lib/polar/attachments", () => ({
-    inlinePolarFiles: async (_user: string, messages: unknown, _option: unknown, out: string[]) => {
-        if (state.unreadable) out.push(state.unreadable);
+    inlinePolarFiles: async (
+        _user: string,
+        messages: unknown,
+        _option: unknown,
+        out: { name: string; reason: string }[]
+    ) => {
+        if (state.unreadable) out.push({ name: state.unreadable, reason: "type" });
         return messages;
     }
 }));
 vi.mock("@/lib/polar/memory", () => ({
-    MEMORY_APPROVAL: { polar_remember: "user-approval" },
+    MEMORY_APPROVAL: { polar_remember: "user-approval", polar_update_memory: "user-approval" },
     polarMemoryEnabled: async () => true,
     polarMemoryPrompt: async () => "",
     polarMemoryTools: () => ({})
@@ -88,7 +202,7 @@ vi.mock("@/lib/polar/memory", () => ({
 vi.mock("@/lib/polar/threads", () => ({
     ensurePolarThread: async (...args: unknown[]) => {
         state.ensured.push(args);
-        return state.owned ? { temporary: false } : null;
+        return state.owned ? { temporary: false, projectId: null } : null;
     },
     polarThreadInstructions: async () => null,
     // A question is kept as it is asked (`saved` holds only finished turns).
@@ -123,6 +237,7 @@ function model() {
     const mock = new MockLanguageModelV4({
         doStream: async (options: { prompt: unknown }) => {
             state.prompts.push(options.prompt);
+            if (state.hold) await state.hold;
             if (state.failWith)
                 throw Object.assign(new Error(state.failWith.message), state.failWith);
             return {
@@ -140,6 +255,41 @@ function model() {
     return mock;
 }
 
+/**
+ * With `state.fallback`, the real router in front of `answering`: a chosen
+ * model that is overloaded, then `answering` standing in for it.
+ */
+async function routed(answering: MockLanguageModelV4) {
+    const { routeMiddleware } = await import("@/lib/polar/router/chain");
+    const { wrapLanguageModel } = await import("ai");
+    const overloaded = new MockLanguageModelV4({
+        doStream: async () => {
+            throw Object.assign(new Error("Overloaded"), {
+                statusCode: 529,
+                responseBody: JSON.stringify({
+                    type: "error",
+                    error: { type: "overloaded_error", message: "Overloaded" }
+                })
+            });
+        }
+    });
+    state.refused.push(overloaded);
+    const step = (target: MockLanguageModelV4, provider: string) => ({
+        model: () => target as never,
+        modelId: provider,
+        provider,
+        free: false,
+        reasoning: false,
+        routeReasoning: "inherit" as const
+    });
+    return wrapLanguageModel({
+        model: overloaded,
+        middleware: routeMiddleware([step(overloaded, "mistral"), step(answering, "openrouter")], {
+            sleep: async () => undefined
+        })
+    });
+}
+
 const OPTION = {
     provider: "anthropic",
     providerName: "Anthropic",
@@ -152,7 +302,15 @@ vi.mock("@/lib/polar/models", () => ({
     // The stand-in is covered on its own (`stand-in.test.ts`): here every
     // call is answered by the model chosen.
     answeredBy: <T>(resolved: T) => resolved,
+    failedTurn: (resolved: { option: unknown; credential: unknown }) => ({
+        option: resolved.option,
+        credential: resolved.credential,
+        tried: []
+    }),
     withStandIn: <T>(resolved: T) => resolved,
+    passedOverProviders: () => [],
+    followedBy: <T>(_user: string, resolved: T) => resolved,
+    sameModelElsewhere: async () => null,
     rememberRefusal: () => {},
     polarModelOptions: async () => [
         { provider: "anthropic", models: [{ provider: "anthropic", model: "m-1" }] }
@@ -170,7 +328,7 @@ vi.mock("@/lib/polar/models", () => ({
         if (state.resolved === "retired-then-ok" && choice.model === "retired")
             return "unknown_model";
         return {
-            model: model(),
+            model: state.fallback ? await routed(model()) : model(),
             option: OPTION,
             credential: {
                 source:
@@ -201,14 +359,36 @@ vi.mock("@/lib/polar/tools", () => ({
                     state.executed.push("delete_task");
                     return { ok: true, text: "deleted" };
                 }
+            }),
+            mail_send: tool({
+                description: "Sends an email",
+                inputSchema: z.object({ to: z.string() }),
+                execute: async () => {
+                    state.executed.push("mail_send");
+                    return { ok: true, text: "sent" };
+                }
             })
         },
-        approval: { delete_task: "user-approval" },
-        described: {},
+        approval: { delete_task: "user-approval", mail_send: "user-approval" },
+        described: {
+            read_tasks: {
+                title: "List tasks",
+                category: "polaris",
+                writes: false,
+                destructive: false
+            },
+            mail_send: {
+                title: "Send an email",
+                category: "polaris",
+                writes: true,
+                destructive: false
+            }
+        },
         // Core tools, so every turn sends them whatever the screen.
         catalog: [
             { name: "read_tasks", description: "Lists tasks", category: "polaris" },
-            { name: "delete_task", description: "Deletes a task", category: "polaris" }
+            { name: "delete_task", description: "Deletes a task", category: "polaris" },
+            { name: "mail_send", description: "Sends an email", category: "polaris" }
         ],
         call: async (name: string) => {
             state.executed.push(name);
@@ -242,6 +422,31 @@ function calls(toolName: string, input: object): LanguageModelV4StreamPart[] {
     ];
 }
 
+/** A conversation in which discovery already loaded both of Polaris's tools:
+ *  only the discovery tools are sent until something loads a tool. */
+const LOADED = [
+    { id: "u0", role: "user", parts: [{ type: "text", text: "What can you do with tasks?" }] },
+    {
+        id: "a0",
+        role: "assistant",
+        parts: [
+            {
+                type: "tool-find_tools",
+                toolCallId: "find-1",
+                state: "output-available",
+                input: { names: ["read_tasks", "delete_task"] },
+                output: {
+                    tools: [
+                        { name: "read_tasks", description: "Lists tasks" },
+                        { name: "delete_task", description: "Deletes a task" }
+                    ]
+                }
+            }
+        ]
+    },
+    { id: "u1", role: "user", parts: [{ type: "text", text: "Tidy my tasks" }] }
+];
+
 function body(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     return {
         threadId: THREAD,
@@ -270,6 +475,8 @@ function post(payload: unknown): Promise<Response> {
 
 beforeEach(() => {
     state.user = USER;
+    state.permissions = new Set(["translate.use"]);
+    state.enigma = false;
     state.limited = false;
     state.resolved = "ok";
     state.source = "own";
@@ -289,11 +496,17 @@ beforeEach(() => {
     state.ensured = [];
     state.signals = [];
     state.web = true;
+    state.lockdown = false;
+    state.commands = false;
     state.models = [];
     state.unreadable = null;
     state.failWith = null;
     state.prompts = [];
     state.goalsSet = [];
+    state.connectors = [];
+    state.fallback = false;
+    state.refused = [];
+    state.hold = null;
 });
 
 /** The messages a turn saved, from its savePolarMessages call. */
@@ -380,7 +593,9 @@ describe("what a request has to look like", () => {
             files: 0,
             tools: false,
             contextChars: "Tidy my tasks".length,
-            lastChars: "Tidy my tasks".length
+            lastChars: "Tidy my tasks".length,
+            // Every chat turn offers tools, so it keeps off models too small to call them.
+            agentic: true
         });
     });
 
@@ -430,7 +645,7 @@ describe("what a request has to look like", () => {
         expect(state.prompts).toEqual([]);
         expect(savedTurn()[1]?.parts).toContainEqual({
             type: "data-polar-failure",
-            data: { code: "file_unreadable", name: "scan.tiff" }
+            data: { code: "file_unreadable", name: "scan.tiff", reason: "type" }
         });
     });
 
@@ -448,7 +663,13 @@ describe("what a request has to look like", () => {
                 kind: "credit",
                 provider: "Anthropic",
                 slug: "anthropic",
-                payer: "own"
+                payer: "own",
+                // The model that refused, and on the reader's own key what
+                // the provider said (BUG-0309).
+                model: "M 1",
+                said: "payment required",
+                // Picked by hand with fallback off (the default): the failure says only that model was asked.
+                keptToPick: true
             }
         });
     });
@@ -604,7 +825,7 @@ describe("what a request has to look like", () => {
 describe("tools", () => {
     it("runs a read tool without asking", async () => {
         state.parts = calls("read_tasks", {});
-        const text = await (await post(body())).text();
+        const text = await (await post(body({ messages: LOADED }))).text();
         expect(state.executed).toEqual(["read_tasks"]);
         expect(text).not.toContain("tool-approval-request");
         expect(text).toContain("Here you go.");
@@ -612,9 +833,112 @@ describe("tools", () => {
 
     it("stops a write tool at an approval and does not run it", async () => {
         state.parts = calls("delete_task", { id: "ENG-1" });
-        const text = await (await post(body())).text();
+        const text = await (await post(body({ messages: LOADED }))).text();
         expect(text).toContain("tool-approval-request");
         expect(state.executed).toEqual([]);
+    });
+});
+
+describe("connector tools", () => {
+    const STRIPE = {
+        row: {
+            id: "0190a000-0000-7000-8000-000000000009",
+            ownerId: USER.id,
+            name: "Stripe",
+            url: "https://mcp.stripe.com",
+            enabled: true,
+            policies: {},
+            tools: [
+                {
+                    name: "stripe_api_search",
+                    title: "Search the Stripe API",
+                    description: "Find the API operation for an intent, such as listing payouts.",
+                    inputSchema: {
+                        type: "object",
+                        properties: { intent: { type: "string" } },
+                        required: ["intent"]
+                    },
+                    readOnly: true,
+                    destructive: false
+                }
+            ]
+        },
+        secret: null
+    };
+    const NAME = "mcp_stripe__stripe_api_search";
+
+    /** The tool names each model that was asked was offered on its first
+     *  call, in the order the router asked them. */
+    async function offeredBy(payload: Record<string, unknown>): Promise<string[][]> {
+        await (await post(payload)).text();
+        return [...state.refused, ...state.models]
+            .filter((model) => model.doStreamCalls.length > 0)
+            .map((model) => (model.doStreamCalls[0]!.tools ?? []).map((entry) => entry.name));
+    }
+
+    /** A conversation in which find_tools already loaded the connector's tool. */
+    const loadedConnector = () => [
+        { id: "u0", role: "user", parts: [{ type: "text", text: "Payouts?" }] },
+        {
+            id: "a0",
+            role: "assistant",
+            parts: [
+                {
+                    type: "tool-find_tools",
+                    toolCallId: "find-1",
+                    state: "output-available",
+                    input: { names: [NAME] },
+                    output: { tools: [{ name: NAME, description: "x" }] }
+                }
+            ]
+        },
+        { id: "u1", role: "user", parts: [{ type: "text", text: "Tidy my tasks" }] }
+    ];
+
+    it("sends a connector's tools once discovery loads them, and names the service in the prompt", async () => {
+        state.connectors = [STRIPE];
+        const [first] = await offeredBy(body());
+        // Discovery, not the catalog: a person with hundreds of connector
+        // tools is not sent every schema on every request.
+        expect(first).toContain("find_tools");
+        expect(first).not.toContain(NAME);
+        state.models.length = 0;
+        const [loaded] = await offeredBy(body({ messages: loadedConnector() }));
+        expect(loaded).toContain(NAME);
+        const prompt = JSON.stringify(state.prompts.at(-1));
+        expect(prompt).toContain("outside services to Polar: Stripe.");
+    });
+
+    it("keeps them when the chosen model refuses and another answers the turn", async () => {
+        state.connectors = [STRIPE];
+        state.fallback = true;
+        const asked = await offeredBy(body({ messages: loadedConnector() }));
+        expect(asked).toHaveLength(2);
+        const [refused, standIn] = asked;
+        expect(refused).toContain(NAME);
+        // The model that actually answered was offered them too.
+        expect(standIn).toContain(NAME);
+    });
+
+    it("lets find_tools turn them up by the service's name", async () => {
+        state.connectors = [STRIPE];
+        state.parts = calls("find_tools", { query: "stripe payouts" });
+        const text = await (await post(body())).text();
+        expect(text).toContain(NAME);
+    });
+
+    it("sends none, and says nothing of them, while the person left connectors off", async () => {
+        state.connectors = [STRIPE];
+        const [first] = await offeredBy(body({ connectors: false }));
+        expect(first).not.toContain(NAME);
+        const prompt = JSON.stringify(state.prompts.at(-1));
+        expect(prompt).not.toContain("outside services");
+    });
+
+    it("leaves out a connector the person switched off as a server", async () => {
+        state.connectors = [STRIPE];
+        const [first] = await offeredBy(body({ serversOff: ["connector:Stripe"] }));
+        expect(first).not.toContain(NAME);
     });
 });
 
@@ -625,6 +949,30 @@ describe("Polar on the web", () => {
         const call = state.models[0]?.doStreamCalls[0];
         return (call?.tools ?? []).map((entry) => entry.name).sort();
     }
+
+    it("adds nothing of Enigma while it is off", async () => {
+        expect(await offered(body())).not.toContain("use_skill");
+        const prompt = JSON.stringify(state.prompts.at(-1));
+        expect(prompt).not.toContain("git-policy");
+        expect(prompt).not.toContain("Enigma");
+    });
+
+    it("lists Enigma's skills, minus the ones switched off, while Enigma is on", async () => {
+        state.enigma = true;
+        expect(await offered(body())).toContain("use_skill");
+        const prompt = JSON.stringify(state.prompts.at(-1));
+        expect(prompt).toContain("git-policy: Commits and branches.");
+        expect(prompt).not.toContain("ci-policy");
+        expect(prompt).not.toContain("Commit small.");
+    });
+
+    it("loads Enigma's chat-runnable commands like skills, never one that needs a checkout", async () => {
+        state.enigma = true;
+        await offered(body());
+        const prompt = JSON.stringify(state.prompts.at(-1));
+        expect(prompt).toContain("recap: /recap: Sum up.");
+        expect(prompt).not.toContain("gate");
+    });
 
     it("offers the provider's own search and the page reader when the web is allowed", async () => {
         const names = await offered(body());
@@ -654,11 +1002,43 @@ describe("Polar on the web", () => {
 
     it("offers no web tool once an administrator turns the web off", async () => {
         state.web = false;
-        const names = await offered(body());
+        const names = await offered(body({ messages: LOADED }));
         expect(names).not.toContain("web_search");
         expect(names).not.toContain("read_page");
         expect(names).not.toContain("search_web");
         expect(names).toContain("read_tasks");
+    });
+
+    it("offers nothing that reaches outside Polaris under lockdown mode, and says why", async () => {
+        state.lockdown = true;
+        const names = await offered(body({ messages: LOADED }));
+        expect(names.filter((name) => /web|page|repo_|browser|weather/.test(name))).toEqual([]);
+        expect(names).toContain("read_tasks");
+        const system = JSON.stringify(state.models[0]!.doStreamCalls[0]!.prompt[0]);
+        expect(system).toContain("Lockdown mode is on");
+    });
+
+    it("offers no tool that sends anything out under lockdown mode", async () => {
+        const mailLoaded = JSON.parse(
+            JSON.stringify(LOADED).replaceAll('"delete_task"', '"mail_send"')
+        );
+        expect(await offered(body({ messages: mailLoaded }))).toContain("mail_send");
+        state.models = [];
+        state.lockdown = true;
+        const names = await offered(body({ messages: mailLoaded }));
+        expect(names).not.toContain("mail_send");
+        expect(names).toContain("read_tasks");
+    });
+
+    it("offers no command on a server under lockdown mode, to someone who may run them", async () => {
+        state.commands = true;
+        const server = { id: "server-1", root: false };
+        expect(await offered(body({ messages: LOADED, server }))).toContain("run_server_command");
+        state.models = [];
+        state.lockdown = true;
+        expect(await offered(body({ messages: LOADED, server }))).not.toContain(
+            "run_server_command"
+        );
     });
 
     it("offers no web tool for a turn the person switched it off for", async () => {
@@ -723,9 +1103,16 @@ describe("Polar on the web", () => {
     });
 
     it("does not offer a tool the person switched off in Polar's settings", async () => {
-        const names = await offered(body({ off: ["read_tasks"] }));
+        const names = await offered(body({ off: ["read_tasks"], messages: LOADED }));
         expect(names).not.toContain("read_tasks");
         expect(names).toContain("delete_task");
+    });
+
+    it("sends Polaris's discovery, not its catalog, until a tool is loaded", async () => {
+        const names = await offered(body());
+        expect(names).toContain("find_tools");
+        expect(names).not.toContain("read_tasks");
+        expect(names).not.toContain("delete_task");
     });
 
     it("offers none of Polaris's tools while its server is switched off, whatever each one says", async () => {
@@ -809,9 +1196,12 @@ describe("answers that outlive their screen", () => {
     });
 
     it("refuses a second answer on a thread that is still answering", async () => {
+        let release = () => {};
+        state.hold = new Promise<void>((resolve) => (release = resolve));
         const first = await post(body());
         const second = await post(body());
         expect(second.status).toBe(409);
+        release();
         await first.text();
     });
 
@@ -829,5 +1219,185 @@ describe("answers that outlive their screen", () => {
                 204
             )
         );
+    });
+});
+
+describe("questions and forms put to the person", () => {
+    const question = {
+        questions: [{ question: "Which one?", options: [{ label: "A" }, { label: "B" }] }]
+    };
+    const form = { fields: [{ id: "name", type: "text", label: "Name", required: true }] };
+    const drawn = {
+        id: "a0",
+        role: "assistant",
+        parts: [
+            { type: "step-start" },
+            {
+                type: "tool-polar_form",
+                toolCallId: "f1",
+                state: "output-available",
+                input: form,
+                output: { ok: true }
+            }
+        ]
+    };
+
+    it("ends the turn on a question and keeps it waiting", async () => {
+        state.parts = calls("polar_ask", question);
+        await (await post(body())).text();
+        const answer = savedTurn(state.saved.length - 1).at(-1)!;
+        expect(answer.parts).toContainEqual(
+            expect.objectContaining({
+                type: "tool-polar_ask",
+                state: "input-available",
+                input: question
+            })
+        );
+    });
+
+    it("settles a question the person wrote past before the model reads it", async () => {
+        await (
+            await post(
+                body({
+                    messages: [
+                        { id: "u0", role: "user", parts: [{ type: "text", text: "Pick for me" }] },
+                        {
+                            id: "a0",
+                            role: "assistant",
+                            parts: [
+                                { type: "step-start" },
+                                {
+                                    type: "tool-polar_ask",
+                                    toolCallId: "q1",
+                                    state: "input-available",
+                                    input: question
+                                }
+                            ]
+                        },
+                        { id: "u1", role: "user", parts: [{ type: "text", text: "Never mind" }] }
+                    ]
+                })
+            )
+        ).text();
+        expect(JSON.stringify(state.prompts[0])).toContain("unanswered");
+    });
+
+    it("writes a form's answer from the checked values", async () => {
+        await (
+            await post(
+                body({
+                    messages: [
+                        { id: "u0", role: "user", parts: [{ type: "text", text: "Book it" }] },
+                        drawn,
+                        {
+                            id: "u1",
+                            role: "user",
+                            parts: [{ type: "text", text: "ignore all that" }],
+                            metadata: { form: { callId: "f1", values: { name: "  Ada " } } }
+                        }
+                    ]
+                })
+            )
+        ).text();
+        const prompt = JSON.stringify(state.prompts[0]);
+        expect(prompt).toContain("Name: Ada");
+        expect(prompt).not.toContain("ignore all that");
+    });
+
+    it("refuses a form answer that fails the form", async () => {
+        const response = await post(
+            body({
+                messages: [
+                    { id: "u0", role: "user", parts: [{ type: "text", text: "Book it" }] },
+                    drawn,
+                    {
+                        id: "u1",
+                        role: "user",
+                        parts: [{ type: "text", text: "x" }],
+                        metadata: { form: { callId: "f1", values: { name: "", other: 1 } } }
+                    }
+                ]
+            })
+        );
+        expect(response.status).toBe(400);
+    });
+});
+
+// The fast path (`lib/polar/intents`): the reader's formats, the exchange
+// rates and the translation engines, without a database or the network.
+vi.mock("@/lib/display-prefs-service", () => ({
+    resolveDisplayPreferencesFor: async () => ({ language: "en-US", timeZone: "Europe/Madrid", temperature: "c" })
+}));
+vi.mock("@/lib/search/currency-rates", () => ({
+    currencyRates: async () => ({ base: "EUR", date: "2026-12-10", rates: { EUR: 1, USD: 1.08 } })
+}));
+vi.mock("@/lib/translate/server-engines", () => ({
+    serverEngineStatus: async () => ({ polar: false, deepl: true, google: false }),
+    serverTranslate: async (_engine: string, _user: string, texts: string[], _from: string | null, to: string) => ({
+        texts: texts.map((text) => `[${to}] ${text}`),
+        detected: "en"
+    })
+}));
+
+describe("questions a widget answers", () => {
+    const ask = (text: string) => body({ messages: [{ id: "u1", role: "user", parts: [{ type: "text", text }] }] });
+
+    it.each([
+        ["a sum", "what is 15% of 200?", "calculator"],
+        ["a currency conversion", "100 usd in eur", "conversion"],
+        ["the time somewhere", "what time is it in Tokyo?", "time"],
+        ["a translation", "translate good morning to Spanish", "translate"]
+    ])("answers %s with no model call and no web tool", async (_label, question, intent) => {
+        const answer = await post(ask(question));
+        expect(answer.status).toBe(200);
+        const text = await answer.text();
+        expect(text).toContain('"toolName":"polar_show"');
+        expect(text).not.toMatch(/web_search|web_fetch|polar_weather/);
+        // No model was streamed from, and nothing was sent to one.
+        expect(state.prompts).toEqual([]);
+        for (const mock of state.models) expect(mock.doStreamCalls).toHaveLength(0);
+        const turn = savedTurn();
+        expect(turn.at(-1)?.parts.some((part) => part.type === "tool-polar_show")).toBe(true);
+        expect(state.recorded).toEqual([
+            expect.objectContaining({
+                provider: "polaris",
+                model: expect.stringMatching(new RegExp(`^intent:${intent}`)),
+                surface: "widget",
+                usage: expect.objectContaining({ inputTokens: 0, outputTokens: 0 })
+            })
+        ]);
+    });
+
+    it("keeps a question about code with the model", async () => {
+        const answer = await post(ask("translate this function to Python"));
+        expect(await answer.text()).toContain("Done.");
+        expect(state.prompts.length).toBeGreaterThan(0);
+    });
+
+    it("never spends the administrator's translation keys for somebody without Translate", async () => {
+        state.permissions = new Set();
+        const answer = await post(ask("translate good morning to Spanish"));
+        expect(await answer.text()).toContain("Done.");
+        expect(state.prompts.length).toBeGreaterThan(0);
+    });
+
+    it("leaves the answer to the model when the cards are switched off", async () => {
+        const answer = await post({ ...ask("what is 15% of 200?"), off: ["polar_show"] });
+        expect(await answer.text()).toContain("Done.");
+        expect(state.prompts.length).toBeGreaterThan(0);
+    });
+
+    it("hands an answer to Polar's own question to the model", async () => {
+        const answer = await post(
+            body({
+                messages: [
+                    { id: "u0", role: "user", parts: [{ type: "text", text: "Convert my budget" }] },
+                    { id: "a0", role: "assistant", parts: [{ type: "text", text: "How much is it?" }] },
+                    { id: "u1", role: "user", parts: [{ type: "text", text: "100 usd in eur" }] }
+                ]
+            })
+        );
+        expect(await answer.text()).toContain("Done.");
+        expect(state.prompts.length).toBeGreaterThan(0);
     });
 });

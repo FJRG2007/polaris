@@ -20,7 +20,10 @@ import JSZip from "jszip";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { loadEnv } from "@polaris/config";
+import { compareVersions } from "@polaris/core";
 import { afterPredecessor } from "@/lib/deploy/dashboard-peers";
+import { isNativeApp } from "@/lib/apps/native-apps";
+import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 import { dirname, join, sep } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -42,6 +45,10 @@ export interface BundleRef {
     readonly file: string;
     readonly digest: string;
     readonly size: number;
+    /** The app's catalog entry, as the published catalog would list it: how a
+     *  server registers the apps it carries without that catalog (offline, or
+     *  before it arrives). Absent on an index built before images carried it. */
+    readonly catalog?: unknown;
 }
 
 export interface BundleIndex {
@@ -50,6 +57,15 @@ export interface BundleIndex {
     /** Where the bundles were published, as `<host>/<repository>`. */
     readonly registry?: string;
     readonly apps: Readonly<Record<string, BundleRef>>;
+}
+
+/** One browser module of a bundle: its file, what it exports and the chunks it cannot run without. */
+export interface BundleClientEntry {
+    readonly file: string;
+    readonly exports: readonly string[];
+    /** Every chunk the file imports statically, at any depth (`client/chunk-*.js`);
+     *  absent on a bundle built before bundles listed them. */
+    readonly imports?: readonly string[];
 }
 
 export interface BundleManifest {
@@ -64,12 +80,16 @@ export interface BundleManifest {
     readonly server: string;
     readonly routes: readonly string[];
     readonly actions: Readonly<Record<string, readonly string[]>>;
-    readonly client: Readonly<
-        Record<string, { readonly file: string; readonly exports: readonly string[] }>
-    >;
+    readonly client: Readonly<Record<string, BundleClientEntry>>;
     readonly shared: { readonly server: readonly string[]; readonly client: readonly string[] };
+    /** The browser modules (ids in `client`) worth fetching while the browser is idle on
+     *  one of the app's pages: the screens likely opened next. */
+    readonly prefetch?: readonly string[];
     /** The client component that draws the app's slots in core screens. */
     readonly slot?: { readonly module: string; readonly name: string };
+    /** `polaris.integrations` from its package.json, as written: checked where it is read
+     *  (`lib/apps/app-integrations`), absent on a bundle built before bundles carried it. */
+    readonly integrations?: unknown;
 }
 
 /** Why a bundle could not be had, in words for the screen that asked. */
@@ -296,7 +316,10 @@ const Pin = z.object({
     source: z.enum(["image", "registry"]),
     version: z.string().max(64).optional(),
     revision: z.string().max(64).optional(),
-    notes: z.string().max(300).optional()
+    notes: z.string().max(300).optional(),
+    /** What that build asked to reach; absent on a build that asked for nothing
+     *  and on one recorded before builds said. */
+    permissions: z.array(z.string().max(64)).max(32).optional()
 });
 
 const BundleStateSchema = z.object({
@@ -343,6 +366,34 @@ async function ensureImageBundle(index: BundleIndex, id: string, ref: BundleRef)
     return target;
 }
 
+/**
+ * The folder of the build an app was updated to on its own, when a dashboard
+ * update brings an image whose bundle of it is older: the newer build wins and
+ * the image's becomes the one to roll back to. Only a build that is still on
+ * the volume, says its version and runs on this dashboard's host API; anything
+ * short of that gives way to the image's, as before.
+ */
+async function newerThanImage(
+    id: string,
+    state: BundleState | null,
+    ref: BundleRef,
+    target: string
+): Promise<string | null> {
+    if (!state || state.image === ref.digest || state.current.source !== "registry" || state.current.digest === ref.digest) return null;
+    const kept = bundleDir(id, state.current.digest);
+    if (!state.current.version || !existsSync(join(kept, "manifest.json"))) return null;
+    const image = await readManifest(target);
+    if (!image.version || compareVersions(state.current.version, image.version) <= 0) return null;
+    const own = await readManifest(kept).catch(() => null);
+    if (!own || !hostApiVerdict(own.hostApi, HOST_API).ok) return null;
+    await writeBundleState(id, {
+        current: state.current,
+        previous: { digest: ref.digest, source: "image", version: image.version },
+        image: ref.digest
+    });
+    return kept;
+}
+
 /** Kept on the process rather than in this module: Next evaluates a module once
  *  per bundle layer, and two copies must not unpack the same app over each other. */
 const inflight: Map<string, Promise<string>> = ((globalThis as Record<symbol, unknown>)[
@@ -357,8 +408,24 @@ export function ensureBundle(id: string): Promise<string> {
     const running = inflight.get(id);
     if (running) return running;
     const work = (async () => {
-        const index = bundleIndex();
-        const ref = index?.apps[id];
+        let index = bundleIndex();
+        let ref = index?.apps[id];
+        if (!ref) {
+            // An app published after this image was built: its bundle as the signed
+            // catalog pins it, from this image's own registry (the catalog never
+            // names where to fetch from), refused unless it hashes to that digest.
+            const { runnableEntry } = await import("@/lib/apps/runtime-catalog");
+            const entry = runnableEntry(id);
+            if (entry) {
+                ref = entry.bundle;
+                index = {
+                    format: BUNDLE_FORMAT,
+                    build: "catalog",
+                    ...(index?.registry ? { registry: index.registry } : {}),
+                    apps: { [id]: entry.bundle }
+                };
+            }
+        }
         if (!index || !ref)
             throw new BundleUnavailable("This version of Polaris was built without it.");
         // An app updated on its own stays on that update for as long as the
@@ -366,12 +433,21 @@ export function ensureBundle(id: string): Promise<string> {
         // the image's own bundle - the newest there was when the image was built -
         // and an install from before any of this has no state yet and gets the
         // image's, exactly as it did.
+        // A native app is part of Polaris and runs the image's build, always: a
+        // build of its own left from when it updated alone gives way to it.
         const state = await readBundleState(id);
-        if (state && state.image === ref.digest && state.current.digest !== ref.digest) {
+        if (
+            !isNativeApp(id) &&
+            state &&
+            state.image === ref.digest &&
+            state.current.digest !== ref.digest
+        ) {
             const pinned = bundleDir(id, state.current.digest);
             if (existsSync(join(pinned, "manifest.json"))) return pinned;
         }
         const target = await ensureImageBundle(index, id, ref);
+        const outlives = isNativeApp(id) ? null : await newerThanImage(id, state, ref, target);
+        if (outlives) return outlives;
         if (state?.current.digest !== ref.digest || state.image !== ref.digest) {
             const manifest = await readManifest(target);
             const kept = state?.current.digest === ref.digest ? state.previous : state?.current;

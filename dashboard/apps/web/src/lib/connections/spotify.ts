@@ -169,7 +169,7 @@ async function postToken(
     if (!response.ok) {
         if (grant.grant_type === "refresh_token") {
             if (response.status === 429) throw new SpotifyRateLimited(retryAfter(response));
-            // Only a refresh token Spotify no longer honours is this link's
+            // Only a refresh token Spotify no longer honors is this link's
             // problem. `invalid_client` is the operator's - a secret rotated on
             // the Integrations screen - and shelving every account and telling
             // each person to link again would send them to fix the wrong thing.
@@ -467,4 +467,95 @@ export async function spotifyPause(accessToken: string): Promise<void> {
     // Already paused answers 403 on some clients; that is the state wanted.
     if (response.status === 403) return;
     throw await playerRefusal(response);
+}
+const searchSchema = z.object({
+    tracks: z
+        .object({
+            items: z
+                .array(z.object({ album: z.object({ images: z.array(imageSchema).default([]) }).optional() }))
+                .default([])
+        })
+        .optional()
+});
+
+const appTokenSchema = z.object({ access_token: z.string().min(1), expires_in: z.number().optional() });
+
+/** The deployment app's own token, for lookups that belong to no person. */
+let appToken: { value: string; until: number; } | null = null;
+/** Covers already looked up, `null` for a song Spotify did not know. */
+const coverCache = new Map<string, { url: string | null; until: number; }>();
+const COVER_CACHE_MAX = 500;
+const COVER_HIT_MS = 24 * 60 * 60_000;
+const COVER_MISS_MS = 10 * 60_000;
+let coversPausedUntil = 0;
+
+/** Forget the token, the covers and any pause, for a test. */
+export function resetSpotifyCovers(): void {
+    appToken = null;
+    coverCache.clear();
+    coversPausedUntil = 0;
+}
+
+async function appAccessToken(client: SpotifyOAuthClient, now: number): Promise<string | null> {
+    if (appToken && appToken.until > now) return appToken.value;
+    const response = await fetch(TOKEN, {
+        method: "POST",
+        headers: {
+            "content-type": "application/x-www-form-urlencoded",
+            authorization: `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString("base64")}`
+        },
+        body: new URLSearchParams({ grant_type: "client_credentials" }),
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+    });
+    if (!response.ok) return null;
+    const parsed = appTokenSchema.safeParse(await response.json().catch(() => null));
+    if (!parsed.success) return null;
+    appToken = {
+        value: parsed.data.access_token,
+        until: now + (parsed.data.expires_in ?? 3600) * 1000 - REFRESH_MARGIN_MS
+    };
+    return appToken.value;
+}
+
+/**
+ * The cover of a song known only by its title and artist - what the desktop app
+ * and Last.fm report - found with the deployment's own Spotify app, no account
+ * needed. Null when there is no app connected, Spotify does not know the song or
+ * is unreachable; the card then shows its mark instead. Remembered per song, and
+ * a rate limit pauses every lookup for as long as Spotify asked.
+ */
+export async function findSpotifyCover(
+    title: string,
+    artist: string,
+    now: number = Date.now()
+): Promise<string | null> {
+    const key = `${artist.toLowerCase()}|${title.toLowerCase()}`;
+    const known = coverCache.get(key);
+    if (known && known.until > now) return known.url;
+    if (coversPausedUntil > now) return null;
+    try {
+        const client = await getSpotifyOAuthClient();
+        if (!client) return null;
+        const token = await appAccessToken(client, now);
+        if (!token) return null;
+        const query = `track:${title.replace(/"/g, " ")} artist:${artist.replace(/"/g, " ")}`;
+        const search = new URLSearchParams({ q: query, type: "track", limit: "1" });
+        const response = await fetch(`${API}/search?${search}`, {
+            headers: { authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(TIMEOUT_MS)
+        });
+        if (response.status === 429) {
+            coversPausedUntil = now + retryAfter(response);
+            return null;
+        }
+        if (response.status === 401) appToken = null;
+        if (!response.ok) return null;
+        const parsed = searchSchema.safeParse(await response.json().catch(() => null));
+        const url = parsed.success ? cover(parsed.data.tracks?.items[0]?.album?.images ?? []) : null;
+        if (coverCache.size >= COVER_CACHE_MAX) coverCache.delete(coverCache.keys().next().value as string);
+        coverCache.set(key, { url, until: now + (url ? COVER_HIT_MS : COVER_MISS_MS) });
+        return url;
+    } catch {
+        return null;
+    }
 }

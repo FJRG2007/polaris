@@ -92,7 +92,7 @@ export function noticeDue(input: {
     return input.notifySteps ? input.phase : null;
 }
 
-/** Severity as the bell colours it. */
+/** Severity as the bell colors it. */
 export function levelFor(severity: string): "info" | "success" | "warning" | "danger" {
     if (severity === "critical") return "danger";
     if (severity === "success" || severity === "warning") return severity;

@@ -670,7 +670,7 @@ describe("a card's picture that expired", () => {
     });
 });
 
-describe("the colour a site says it is", () => {
+describe("the color a site says it is", () => {
     const html = (head: string) => ({
         status: 200,
         headers: { "content-type": "text/html" },
@@ -678,7 +678,7 @@ describe("the colour a site says it is", () => {
     });
 
     it("takes the one in the site's own manifest", async () => {
-        // The one that matters: YouTube's page says its theme colour is white,
+        // The one that matters: YouTube's page says its theme color is white,
         // because the page is white, and its manifest says red.
         const white = '<meta name="theme-color" content="rgba(255, 255, 255, 0.98)">';
         responses.set(
@@ -768,7 +768,7 @@ describe("a Steam store link", () => {
         });
         await unfurl("https://store.steampowered.com/app/1145360/Hades/");
         // The page itself is never fetched: it is an age gate for half the
-        // catalogue and carries no price.
+        // catalog and carries no price.
         expect(fetched).toEqual([API]);
         const row = stored[0]!;
         expect(row.ok).toBe(true);

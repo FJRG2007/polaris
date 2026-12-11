@@ -7,6 +7,7 @@
  * template becomes a service, and this only finds it a project first.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -100,9 +101,7 @@ export function TemplateDeployDialog({
                         {t("templateDeploy.failed")}
                     </p>
                 ) : project === undefined ? (
-                    <div className="flex justify-center py-6" aria-busy>
-                        <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                    </div>
+                    <RowSkeletons count={2} />
                 ) : project === null || creating ? (
                     <div className="flex flex-col gap-3">
                         {project === null ? (
@@ -125,9 +124,7 @@ export function TemplateDeployDialog({
                                 className="w-full"
                                 value={projectId}
                                 selectedLabel={project.name}
-                                fixed={[
-                                    { value: NEW_PROJECT, label: t("templateDeploy.createProject") }
-                                ]}
+                                create={{ value: NEW_PROJECT, label: t("templateDeploy.createProject") }}
                                 onValueChange={(id, item) =>
                                     id === NEW_PROJECT ? setCreating(true) : pickProject(item)
                                 }

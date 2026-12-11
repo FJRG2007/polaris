@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 const save = vi.fn<(input: unknown) => Promise<{ error?: string }>>();
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/home" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ prefetch: () => {} }), usePathname: () => "/home" }));
 vi.mock("@/components/notifications/notifications-provider", () => ({
     useHoldConversationNotices: () => () => ({ settle: () => undefined, abandon: () => undefined })
 }));
@@ -59,7 +59,7 @@ describe("right-clicking an app in the menu", () => {
     it("makes it a favorite, and leaves the menu open", async () => {
         const user = await openOn("chat");
         await user.click(await screen.findByRole("menuitem", { name: "Add to favorites" }));
-        expect(save).toHaveBeenCalledWith({ favorites: ["chat"], order: [], home: null });
+        expect(save).toHaveBeenCalledWith({ favorites: ["chat"], order: [], home: null, phoneTabs: [] });
         await waitFor(() =>
             expect(screen.queryByRole("menuitem", { name: "Add to favorites" })).toBeNull()
         );
@@ -69,12 +69,12 @@ describe("right-clicking an app in the menu", () => {
     it("chooses it as the app to open on entry", async () => {
         const user = await openOn("chat");
         await user.click(await screen.findByRole("menuitem", { name: "Open on entry" }));
-        expect(save).toHaveBeenCalledWith({ favorites: [], order: [], home: "chat" });
+        expect(save).toHaveBeenCalledWith({ favorites: [], order: [], home: "chat", phoneTabs: [] });
     });
 
     it("takes the choice back on the same app", async () => {
         const user = await openOn("chat", "chat");
         await user.click(await screen.findByRole("menuitem", { name: "Stop opening on entry" }));
-        expect(save).toHaveBeenCalledWith({ favorites: [], order: [], home: null });
+        expect(save).toHaveBeenCalledWith({ favorites: [], order: [], home: null, phoneTabs: [] });
     });
 });

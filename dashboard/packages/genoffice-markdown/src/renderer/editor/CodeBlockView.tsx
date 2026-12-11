@@ -8,6 +8,7 @@ import { NodeViewContent, NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
 import { Dropdown } from '@polaris/genoffice-ui'
 import { t } from '../i18n/locale'
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const LANGUAGES = [
   'plaintext',
@@ -57,8 +58,7 @@ export function CodeBlockView({ node, updateAttributes, editor }: NodeViewProps)
   }, [])
 
   const copy = () => {
-    void navigator.clipboard
-      .writeText(node.textContent)
+    void writeClipboardText(node.textContent)
       .then(() => {
         if (!mountedRef.current) return
         if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)

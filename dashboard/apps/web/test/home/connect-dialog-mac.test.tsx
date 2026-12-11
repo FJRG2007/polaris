@@ -129,7 +129,7 @@ describe("an address given as a MAC", () => {
         expect(screen.getByText("A MAC address has 12 digits.")).toBeTruthy();
     });
 
-    it("is recognised when pasted into the IP box", () => {
+    it("is recognized when pasted into the IP box", () => {
         drawn("Shelly", "shelly");
         const box = screen.getByRole("textbox", { name: "Device address" }) as HTMLInputElement;
         fireEvent.paste(box, { clipboardData: { getData: () => "c8-f7-42-1a-2b-3c" } });

@@ -351,7 +351,7 @@ export async function amplifyBranches(
 
 const jobSchema = z.object({
     jobId: z.string().default(""),
-    /** PENDING | PROVISIONING | RUNNING | FAILED | SUCCEED | CANCELLING | CANCELLED. */
+    /** PENDING | PROVISIONING | RUNNING | FAILED | SUCCEED | CANCELLING | CANCELED. */
     status: z.string().default(""),
     jobType: z.string().default(""),
     commitId: z.string().default(""),

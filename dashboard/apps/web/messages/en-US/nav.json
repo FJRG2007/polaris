@@ -21,7 +21,26 @@
         "start": "Open on entry",
         "notStart": "Stop opening on entry",
         "markRead": "Mark as read",
-        "markSeen": "Mark as seen"
+        "markSeen": "Mark as seen",
+        "lockApp": "Lock with PIN",
+        "unlockApp": "Remove PIN lock",
+        "lockNeedsPin": "Set a PIN to lock apps",
+        "lockNeedsPinFirst": "Set a PIN in Security first.",
+        "lockFailed": "The lock could not be saved. Try again.",
+        "muteApp": "Mute notifications",
+        "unmuteApp": "Unmute notifications",
+        "unmuteAppUntil": "Unmute (until {time})",
+        "mutedApp": "Notifications muted",
+        "muteFailed": "The mute could not be saved. Try again.",
+        "muteFor": {
+            "1h": "For 1 hour",
+            "8h": "For 8 hours",
+            "24h": "For 24 hours",
+            "1w": "For 1 week",
+            "off": "Until I turn it back on"
+        },
+        "muteAppMentions": "Mute mentions too",
+        "muteAppMentionsOn": "On"
     },
     "waiting": {
         "unread": "{count, plural, one {# unread message} other {# unread messages}}",
@@ -54,7 +73,8 @@
         "myAccount": "My account",
         "notifications": "Notifications",
         "getApps": "Get the apps",
-        "servers": "Desktop app settings",
+        "servers": "Hosts",
+        "appSettings": "App settings",
         "signOut": "Sign out",
         "friends": "Friends",
         "switcher": {
@@ -109,6 +129,10 @@
             "busyCall": "Do not disturb - in a call",
             "busyMeeting": "Do not disturb - in a meeting",
             "untilTitle": "until {time} - {title}"
+        },
+        "sheet": {
+            "close": "Close",
+            "status": "Status"
         }
     },
     "apps": {
@@ -156,8 +180,7 @@
         },
         "admin": {
             "description": "Users, access, domains & updates",
-            "guestDescription": "Customer conversations across every channel",
-            "otherwiseDescription": "The senders your mail and texts go out through"
+            "guestDescription": "The senders your mail and texts go out through"
         },
         "account": {
             "description": "Profile, security & API keys"
@@ -189,14 +212,30 @@
         "dns-blocker": {
             "description": "Block ads, trackers and unwanted sites across your network"
         },
+        "analytics": {
+            "description": "Who visits the sites you run here"
+        },
+        "telemetry": {
+            "description": "What broke in your apps, with the stack trace"
+        },
         "arcade": {
             "description": "Play on your own, or together from a call"
+        },
+        "hospitality": {
+            "description": "Menu, orders and register for a bar or restaurant"
+        },
+        "finance": {
+            "description": "Accounts, movements, invoices and budgets"
+        },
+        "remote-desktops": {
+            "description": "Open your office computers in the browser"
         }
     },
     "labels": {
+        "Device plugins": "Device plugins",
         "Network filter": "Network filter",
+        "Your terminals": "Your terminals",
         "AI assistants": "AI assistants",
-        "AI provider keys": "AI provider keys",
         "Polar settings": "Polar settings",
         "Polar permissions": "Polar permissions",
         "API keys": "API keys",
@@ -204,9 +243,9 @@
         "Access rules": "Access rules",
         "Account": "Account",
         "Account standing": "Account standing",
+        "AI providers": "AI providers",
+        "Accounts": "Accounts",
         "Activity": "Activity",
-        "Agent defaults": "Agent defaults",
-        "Agents": "Agents",
         "Alarms": "Alarms",
         "Alerts": "Alerts",
         "Analytics": "Analytics",
@@ -221,7 +260,6 @@
         "Calendar": "Calendar",
         "Cameras": "Cameras",
         "Challenges": "Challenges",
-        "Channels": "Channels",
         "Chat": "Chat",
         "Clips": "Clips",
         "Code": "Code",
@@ -231,7 +269,6 @@
         "Connected accounts": "Connected accounts",
         "Console": "Console",
         "Consumption": "Consumption",
-        "Contacts": "Contacts",
         "Containers": "Containers",
         "Conversations": "Conversations",
         "Databases": "Databases",
@@ -272,14 +309,12 @@
         "Announcements": "Announcements",
         "Integrations": "Integrations",
         "Polaris apps": "Polaris apps",
-        "Integrations & AI": "Integrations & AI",
         "Items": "Items",
         "Keeping records": "Keeping records",
         "Kinds": "Kinds",
         "Labels": "Labels",
         "Linked chat": "Linked chat",
         "Limits": "Limits",
-        "Logs": "Logs",
         "Machines": "Machines",
         "Mail": "Mail",
         "Mail server": "Mail server",
@@ -294,10 +329,11 @@
         "Notifications": "Notifications",
         "Office": "Office",
         "Network": "Network",
-        "Observability": "Observability",
+        "Orchestration": "Orchestration",
         "Organizations": "Organizations",
         "Overview": "Overview",
-        "Password & 2FA": "Password & 2FA",
+        "Passkeys & keys": "Passkeys & keys",
+        "Password & sign-in": "Password & sign-in",
         "People": "People",
         "Places": "Places",
         "Players": "Players",
@@ -307,7 +343,9 @@
         "Presentations": "Presentations",
         "Privacy": "Privacy",
         "Profile": "Profile",
+        "Quick send": "Quick send",
         "Recent": "Recent",
+        "Recovery": "Recovery",
         "Reporting": "Reporting",
         "Repositories": "Repositories",
         "Resources": "Resources",
@@ -328,6 +366,7 @@
         "Servers": "Servers",
         "Services": "Services",
         "Sessions": "Sessions",
+        "Sessions & devices": "Sessions & devices",
         "Set up": "Set up",
         "Settings": "Settings",
         "Shared": "Shared",
@@ -351,7 +390,7 @@
         "Tools": "Tools",
         "Trash": "Trash",
         "Tunnels": "Tunnels",
-        "Updates & settings": "Updates & settings",
+        "Two-factor": "Two-factor",
         "Uploads": "Uploads",
         "Usage": "Usage",
         "Usage & health": "Usage & health",
@@ -367,9 +406,34 @@
         "Who gets in": "Who gets in",
         "World": "World",
         "Developers": "Developers",
+        "This app": "This app",
+        "General": "General",
+        "Window and tray": "Window and tray",
+        "Search and shortcuts": "Search and shortcuts",
+        "Clipboard": "Clipboard",
+        "Voice widget and games": "Voice widget and games",
+        "Hosts": "Hosts",
+        "Hospitality": "Hospitality",
+        "Service": "Service",
+        "Floor": "Floor",
+        "Sales": "Sales",
+        "Administration": "Administration",
+        "Kitchen": "Kitchen",
+        "Pass": "Pass",
+        "Pickup": "Pickup",
+        "Delivery": "Delivery",
+        "Bookings": "Bookings",
+        "Customer screen": "Customer screen",
+        "Register": "Register",
+        "Clock": "Clock",
+        "Stock": "Stock",
+        "Customers": "Customers",
+        "Menu": "Menu",
+        "Advanced": "Advanced",
         "Connectivity": "Connectivity",
         "Work": "Work",
         "Home": "Home",
+        "Home network": "Home network",
         "Infrastructure": "Infrastructure",
         "Games": "Games",
         "Keyboard shortcuts": "Keyboard shortcuts",
@@ -398,6 +462,7 @@
         "Lists": "Lists",
         "Local DNS": "Local DNS",
         "Email & SMS": "Email & SMS",
+        "Messaging": "Messaging",
         "People & access": "People & access",
         "Platform": "Platform",
         "Areas": "Areas",
@@ -409,7 +474,65 @@
         "Connect": "Connect",
         "Join a network": "Join a network",
         "Network devices": "Network devices",
-        "Translate": "Translate"
+        "Translate": "Translate",
+        "Remote desktops": "Remote desktops",
+        "Computers": "Computers",
+        "Networks": "Networks",
+        "Connection log": "Connection log",
+        "Realtime": "Realtime",
+        "Pages": "Pages",
+        "Sources": "Sources",
+        "Geography": "Geography",
+        "Reports": "Reports",
+        "Projects": "Projects",
+        "All issues": "All issues",
+        "Time": "Time",
+        "Timers & focus": "Timers & focus",
+        "Stopwatch": "Stopwatch",
+        "World clock": "World clock",
+        "Agent runs": "Agent runs",
+        "Code review": "Code review",
+        "Review settings": "Review settings",
+        "Details": "Details",
+        "Files from Drive": "Files from Drive",
+        "Links": "Links",
+        "Calls": "Calls",
+        "Updates": "Updates",
+        "General settings": "General settings",
+        "Seasonal themes": "Seasonal themes",
+        "Chat settings": "Chat settings",
+        "Finance": "Finance",
+        "Money": "Money",
+        "Movements": "Movements",
+        "Contacts": "Contacts",
+        "Categories": "Categories",
+        "Setup": "Setup",
+        "Bank connections": "Bank connections",
+        "Subscriptions": "Subscriptions",
+        "Plan": "Plan",
+        "Supplier prices": "Supplier prices",
+        "Venues": "Venues",
+        "Payments": "Payments",
+        "New movement": "New movement",
+        "Venue and ticket": "Venue and ticket",
+        "Venue": "Venue",
+        "Team": "Team",
+        "Data": "Data",
+        "This device": "This device",
+        "Taxes and rounding": "Taxes and rounding",
+        "Stations and steps": "Stations and steps",
+        "Payments and tips": "Payments and tips",
+        "Invoices": "Invoices",
+        "Staff": "Staff",
+        "Printers": "Printers",
+        "Guest menu and ordering": "Guest menu and ordering",
+        "Rooms": "Rooms",
+        "Menus and extras": "Menus and extras",
+        "Gift cards and vouchers": "Gift cards and vouchers",
+        "Import from another POS": "Import from another POS",
+        "Profiles": "Profiles",
+        "Custom actions": "Custom actions",
+        "Official software": "Official software"
     },
     "errors": {
         "favoritesNotSaved": "Those favorites could not be saved.",
@@ -432,7 +555,7 @@
     },
     "season": {
         "halloween": "Halloween",
-        "winter": "Winter holidays",
+        "winter": "Christmas",
         "newYear": "New Year",
         "lunarNewYear": "Lunar New Year"
     },
@@ -440,5 +563,27 @@
         "bar": "Previewing {season} - only you see this",
         "stop": "Stop",
         "notStopped": "The preview could not stop. Try again in a moment."
+    },
+    "appLock": {
+        "title": "{app} is locked",
+        "description": "Enter your PIN to open it.",
+        "failed": "Could not check the PIN. Try again."
+    },
+    "phoneTabs": {
+        "label": "Main sections",
+        "home": "Home",
+        "notifications": "Alerts",
+        "you": "You",
+        "edit": {
+            "open": "Tab bar",
+            "title": "Tab bar",
+            "automatic": "Picked for you: the apps you open most here, else Chat and Mail.",
+            "pinned": "Your picks, in the order they sit in the bar.",
+            "full": "Both tabs are taken. Unpin one first.",
+            "inBar": "In the bar",
+            "moveLeft": "Move {name} left",
+            "reset": "Choose for me",
+            "done": "Done"
+        }
     }
 }

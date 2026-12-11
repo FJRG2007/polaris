@@ -5,7 +5,7 @@
  *
  * A dark stage over the messages: the faces of whoever is in the call, the
  * caller's ringing while it rings, a mute mark on anybody muted, and the ways
- * in centred under them - with the camera, by voice, and, while it rings,
+ * in centered under them - with the camera, by voice, and, while it rings,
  * decline. Joining turns it into the call itself, in the same place.
  */
 
@@ -17,11 +17,15 @@ import { Avatar } from "@/components/avatar";
 import { showStage } from "@/lib/chat/call-stage";
 import type { VoicePresence } from "@/lib/chat/meetings";
 import { BellOff, ChevronUp, PhoneCall, Video, X } from "lucide-react";
+import { PersonPressable } from "@/components/person-press";
 import { PersonName, PersonRow } from "@/components/person-name";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { SeatMenu, type RosterModeration } from "./call-moderation-menu";
+import { FACE_MAX } from "./call-grid";
 
-const AVATAR_SIZE = 80;
+/** The size a face is in the call itself, so ringing and answering are the same
+ *  picture rather than a big one that shrinks the moment somebody picks up. */
+const AVATAR_SIZE = FACE_MAX;
 
 /** The face of the person ringing, before the roster has been read. */
 export interface StageCaller {
@@ -88,10 +92,10 @@ export function CallStage({
     return (
         <section
             aria-label={ringing ? t("callStage.incomingCall") : t("callPreview.callInProgress")}
-            className="relative flex max-h-[60vh] min-h-56 shrink-0 flex-col gap-4 border-b border-border bg-black px-4 pb-4 pt-3 text-white"
+            className="relative flex max-h-[60vh] min-h-56 shrink-0 flex-col gap-4 border-b border-border px-4 pb-4 pt-3 text-foreground"
         >
             <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-white/80">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">
                     {caller?.name
                         ? t("callStage.calling", { name: caller.name })
                         : callSummary(count)}
@@ -103,7 +107,7 @@ export function CallStage({
                         disabled={silenced}
                         aria-label={t("callStage.silence")}
                         title={t("callStage.silence")}
-                        className="rounded p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-40"
+                        className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
                     >
                         <BellOff className="size-4" />
                     </button>
@@ -113,13 +117,16 @@ export function CallStage({
                     onClick={onHide}
                     aria-label={t("callPreview.hideTheCall")}
                     title={t("callPreview.hideTheCallItKeeps")}
-                    className="rounded p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                     <ChevronUp className="size-4" />
                 </button>
             </div>
 
-            <ul className="flex min-h-0 flex-1 flex-wrap content-center items-start justify-center gap-x-6 gap-y-4 overflow-y-auto overscroll-contain">
+            {/* Padded by the reach of the ringing pulse below: the list scrolls, so
+                anything drawn past its edge is cut off, and the pulse is drawn
+                outside the face on purpose. */}
+            <ul className="flex min-h-0 flex-1 flex-wrap content-center items-start justify-center gap-x-6 gap-y-4 overflow-y-auto overscroll-contain p-4">
                 {faces.map((face) => {
                     const pulsing = caller !== null && face.id === caller.id;
                     const avatar = (
@@ -131,11 +138,11 @@ export function CallStage({
                                     <span
                                         aria-hidden
                                         data-testid="ring-pulse"
-                                        className="absolute -inset-1.5 rounded-full ring-2 ring-white/80"
+                                        className="absolute -inset-1.5 rounded-full ring-2 ring-success"
                                     />
                                     <span
                                         aria-hidden
-                                        className="absolute -inset-1.5 rounded-full ring-2 ring-white/50 motion-safe:animate-ping"
+                                        className="call-ring-pulse absolute -inset-1.5 rounded-full ring-2 ring-success-edge"
                                     />
                                 </>
                             )}
@@ -147,12 +154,23 @@ export function CallStage({
                         </span>
                     );
                     const label = (
-                        <span className="flex w-full items-center justify-center gap-1 text-xs text-white/80">
+                        <span className="flex w-full items-center justify-center gap-1 text-xs text-muted-foreground">
                             <span className="min-w-0 truncate">
                                 <PersonName id={face.id} name={face.name} />
                             </span>
                             {face.person?.streaming && <LiveBadge />}
                         </span>
+                    );
+                    // Their face and name open their card, as they do in the
+                    // conversation underneath.
+                    const pressable = (
+                        <PersonPressable
+                            person={{ id: face.id, name: face.name }}
+                            className="flex w-full flex-col items-center gap-2"
+                        >
+                            {avatar}
+                            {label}
+                        </PersonPressable>
                     );
                     return face.person ? (
                         <SeatMenu key={face.key} person={face.person} moderation={moderation}>
@@ -163,8 +181,7 @@ export function CallStage({
                                 className="flex w-24 shrink-0 flex-col items-center gap-2"
                                 title={face.name}
                             >
-                                {avatar}
-                                {label}
+                                {pressable}
                             </PersonRow>
                         </SeatMenu>
                     ) : (
@@ -173,8 +190,7 @@ export function CallStage({
                             title={face.name}
                             className="flex w-24 shrink-0 flex-col items-center gap-2"
                         >
-                            {avatar}
-                            {label}
+                            {pressable}
                         </li>
                     );
                 })}

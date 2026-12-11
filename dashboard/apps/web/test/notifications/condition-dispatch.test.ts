@@ -30,7 +30,7 @@ vi.mock("@polaris/db", () => ({
         userEmail: { findFirst: async () => null }
     }
 }));
-const raised = vi.fn(async (_key: string, _input: unknown) => "created" as "created" | "updated");
+const raised = vi.fn(async (_key: string, _input: unknown) => "created" as "created" | "updated" | "failed");
 vi.mock("@/lib/notification-service", () => ({
     createNotification: (input: unknown) => created(input as never),
     raiseCondition: (key: string, input: unknown) => raised(key, input)
@@ -93,5 +93,12 @@ describe("notify with a condition", () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(hooks).not.toHaveBeenCalled();
         expect(deliveries).toHaveLength(0);
+    });
+
+    it("never reports a notice it could not store as on the bell", async () => {
+        // A caller deciding whether to say it some other way (the new device notice) reads this.
+        raised.mockResolvedValueOnce("failed");
+        expect(await notify(alert)).toEqual({ inapp: "refused" });
+        expect(deliveries).toEqual([{ kind: "inapp", status: "failed", detail: "The notice could not be stored." }]);
     });
 });

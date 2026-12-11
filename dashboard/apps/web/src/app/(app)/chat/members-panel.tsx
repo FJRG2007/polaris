@@ -35,6 +35,7 @@ import Link from "next/link";
 import { Crown, Headphones, Users, X } from "lucide-react";
 import { useOpenDirect } from "./use-open-direct";
 import { useChatStream } from "./use-chat-stream";
+import { useTypingIn } from "./typing-everywhere";
 import {
     spaceVoiceIds,
     useVoiceRooms,
@@ -45,7 +46,8 @@ import {
 import { NicknameDialog } from "./nickname-dialog";
 import { nameplateCss } from "@/lib/profile-style-css";
 import { useKnownPresence, usePresence } from "@/components/presence-store";
-import { presenceLine } from "@/components/activity-card";
+import { ActivityMark, presenceActivity, presenceLine } from "@/components/activity-card";
+import { useDisplayFormat } from "@/components/display-format";
 import { MemberMenu, type MenuPerson } from "./member-menu";
 import { useWideScreen, WIDE_ENOUGH } from "./use-wide-screen";
 import type { ChatChannelView, ChatMemberView } from "@/lib/chat/chat-service";
@@ -100,7 +102,16 @@ const ROLE_WORDS: Record<string, string> = { admin: "Admin" };
 
 interface Roster {
     readonly members: readonly ChatRosterMember[];
+    /** Nothing to draw yet: no answer, and nothing the screen already held. */
     readonly loading: boolean;
+    /** The server's answer is in, so the count is the whole list's. */
+    readonly settled: boolean;
+    /** How many there are in all, which can be more than are loaded. */
+    readonly total: number;
+    /** Whether `total` is a ceiling ("10,000+") rather than an exact count. */
+    readonly totalCapped: boolean;
+    /** Ask for the next page; a no-op when there is none or one is on its way. */
+    readonly loadMore: () => void;
 }
 
 /**
@@ -139,6 +150,9 @@ export function useMembersPanel(): {
     return { open, setOpen, toggle: useCallback(() => setOpen(!open), [open, setOpen]) };
 }
 
+/** How many rows before the end of the list the next page is asked for. */
+const END_SLACK = 20;
+
 /** How long a burst of list changes settles before the roster is read again. */
 const ROSTER_SETTLE_MS = 1000;
 
@@ -149,13 +163,50 @@ const ROSTER_SETTLE_MS = 1000;
  *   that is closed: the roster would otherwise be read on every conversation
  *   somebody clicks through, to draw a column that is not there.
  */
-function useRoster(channelId: string, ownerId: string | null, showing: boolean): Roster {
+function useRoster(
+    channelId: string,
+    ownerId: string | null,
+    showing: boolean,
+    seed: readonly ChatRosterMember[]
+): Roster {
     const [members, setMembers] = useState<readonly ChatRosterMember[] | null>(null);
+    const [total, setTotal] = useState({ count: 0, capped: false });
+    // The cursor of the next page, and whether a read of it is in flight. Refs,
+    // because the list's end fires on every scroll frame and must not wait on a
+    // render to see that a page is already being read.
+    const next = useRef<string | null>(null);
+    const paging = useRef(false);
 
+    // The first page only: a reload after somebody joins starts over rather
+    // than re-reading every page somebody scrolled through.
     const load = useCallback(async () => {
         if (!showing) return;
         const result = await actions.listRosterAction(channelId);
+        next.current = result.next ?? null;
+        setTotal({ count: result.total ?? result.members?.length ?? 0, capped: Boolean(result.totalCapped) });
         setMembers(result.members ?? []);
+    }, [channelId, showing]);
+
+    const loadMore = useCallback(() => {
+        const after = next.current;
+        if (!showing || !after || paging.current) return;
+        paging.current = true;
+        void actions
+            .listRosterAction(channelId, after)
+            .then((result) => {
+                // A reload that landed meanwhile moved the cursor: this page is
+                // of a list that is no longer the one on screen.
+                if (next.current !== after) return;
+                next.current = result.next ?? null;
+                const page = result.members ?? [];
+                setMembers((held) => {
+                    const seen = new Set((held ?? []).map((member) => member.userId));
+                    return [...(held ?? []), ...page.filter((member) => !seen.has(member.userId))];
+                });
+            })
+            .finally(() => {
+                paging.current = false;
+            });
     }, [channelId, showing]);
 
     useEffect(() => {
@@ -188,17 +239,24 @@ function useRoster(channelId: string, ownerId: string | null, showing: boolean):
 
     const owned = useMemo(
         () =>
-            (members ?? []).map((member) =>
+            (members ?? seed).map((member) =>
                 // A group has no roles of its own - the one thing there is to say
                 // about somebody in one is whether the group is theirs.
                 member.userId === ownerId && member.role === "member"
                     ? { ...member, role: "owner" }
                     : member
             ),
-        [members, ownerId]
+        [members, seed, ownerId]
     );
 
-    return { members: owned, loading: members === null };
+    return {
+        members: owned,
+        loading: members === null && seed.length === 0,
+        settled: members !== null,
+        total: members === null ? owned.length : Math.max(total.count, owned.length),
+        totalCapped: total.capped,
+        loadMore
+    };
 }
 
 function MemberRows({
@@ -208,10 +266,13 @@ function MemberRows({
     channel,
     onMention,
     onChanged,
+    onEnd,
     className
 }: {
     members: readonly ChatRosterMember[];
     loading: boolean;
+    /** Called when the last rows come into view, to load the next page. */
+    onEnd?: () => void;
     viewerId: string;
     /** The room being looked at, which is what decides who may do what to whom -
      *  see `MemberMenu`. */
@@ -259,6 +320,12 @@ function MemberRows({
         getItemKey: (index) => items[index]?.key ?? index,
         overscan: 8
     });
+    // The next page is asked for when the drawn window reaches the last rows,
+    // so a long list loads as it is scrolled and never all at once.
+    const lastDrawn = rows.getVirtualItems().at(-1)?.index ?? -1;
+    useEffect(() => {
+        if (items.length > 0 && lastDrawn >= items.length - END_SLACK) onEnd?.();
+    }, [lastDrawn, items.length, onEnd]);
 
     if (loading) {
         return (
@@ -385,6 +452,12 @@ export function MemberRow({
     // What they are showing right now. Already on screen for the avatar's dot,
     // so this costs nothing: the store asked about them either way.
     const where = usePresence(member.userId);
+    // Writing in this room right now: the dot on their face says so, as
+    // Discord's member list does.
+    const typing = useTypingIn(channel.id, viewerId).some(
+        (typist) => typist.userId === member.userId
+    );
+    const format = useDisplayFormat();
     // The line wins over the role when there is one. A role is a fact that does
     // not change; a status is what somebody is doing this afternoon, and two
     // lines under a name in a 14rem column is a wall.
@@ -392,7 +465,9 @@ export function MemberRow({
     // the same reason: it is this afternoon, and the role is every afternoon.
     // Being in a voice room wins over all of it while it lasts: it is the one
     // thing on this list somebody can act on by walking in.
-    const under = presenceLine(where, tc) || role;
+    const under = presenceLine(where, tc, format) || role;
+    // The game's picture in front of "Playing <game>"; never in front of a role.
+    const doing = presenceActivity(where);
     const inVoice = voice ? t("members.inVoiceIn", { channel: voice.channelName }) : "";
     // Asked from the same store the face asked, so it is one request for the
     // panel rather than one per member.
@@ -427,7 +502,7 @@ export function MemberRow({
                             : onOpen()
                     }
                     className={cn(
-                        "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left transition-colors",
+                        "flex w-full items-center gap-2 rounded-md px-2 py-1 text-start transition-colors",
                         you && !press
                             ? "cursor-default"
                             : "hover:bg-card-hover disabled:opacity-70",
@@ -442,7 +517,12 @@ export function MemberRow({
                     // a pill around a name to look like a mistake.
                     style={plate ? nameplateCss(plate) : undefined}
                 >
-                    <Avatar decorated person={{ id: member.userId, name: member.name }} size={28} />
+                    <Avatar
+                        decorated
+                        person={{ id: member.userId, name: member.name }}
+                        size={28}
+                        typing={typing}
+                    />
                     <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1">
                             <PersonName
@@ -476,10 +556,11 @@ export function MemberRow({
                         ) : (
                             under && (
                                 <span
-                                    className="block truncate text-[0.6875rem] text-muted-foreground"
+                                    className="flex min-w-0 items-center gap-1 text-[0.6875rem] text-muted-foreground"
                                     title={under}
                                 >
-                                    {under}
+                                    {doing ? <ActivityMark activity={doing} /> : null}
+                                    <span className="min-w-0 truncate">{under}</span>
                                 </span>
                             )
                         )}
@@ -493,7 +574,7 @@ export function MemberRow({
                         title={inVoice}
                         aria-label={inVoice}
                         className={cn(
-                            "absolute bottom-1 left-11 flex max-w-[calc(100%-3.25rem)] min-w-0 items-center gap-1 rounded-sm text-[0.6875rem] text-muted-foreground transition-colors hover:underline",
+                            "absolute bottom-1 start-11 flex max-w-[calc(100%-3.25rem)] min-w-0 items-center gap-1 rounded-sm text-[0.6875rem] text-muted-foreground transition-colors hover:underline",
                             plate ? "hover:text-[var(--plate-ink)]" : "hover:text-foreground",
                             away && "opacity-50"
                         )}
@@ -537,10 +618,33 @@ export function ChannelMembers({
     const t = useTranslations("chat");
     const { viewerId, refresh } = useChat();
     const wide = useWideScreen();
-    const { members, loading } = useRoster(channel.id, channel.ownerId, open);
-    const heading = loading
+    // A direct message or a group already lists everybody else in it, by the
+    // name this reader calls them, and has no roles beyond the owner - so those
+    // rows draw the moment the panel opens and the answer only adds the reader
+    // and who is online. A space channel lists nobody here and waits.
+    const seed = useMemo<readonly ChatRosterMember[]>(
+        () =>
+            channel.spaceId
+                ? []
+                : channel.others.map((person) => ({
+                      userId: person.id,
+                      name: person.name,
+                      role: "member",
+                      online: false
+                  })),
+        [channel.spaceId, channel.others]
+    );
+    const { members, loading, settled, total, totalCapped, loadMore } = useRoster(
+        channel.id,
+        channel.ownerId,
+        open,
+        seed
+    );
+    const heading = !settled
         ? t("members.heading")
-        : t("members.headingCount", { count: members.length });
+        : totalCapped
+          ? t("members.headingCountCapped", { count: total })
+          : t("members.headingCount", { count: total });
     // Above the two early returns below, and deliberately: a hook that only runs
     // on some renders is a crash the first time this panel is closed or drawn on
     // a narrow window.
@@ -566,6 +670,7 @@ export function ChannelMembers({
                         channel={channel}
                         onMention={onMention}
                         onChanged={refresh}
+                        onEnd={loadMore}
                     />
                 </DialogContent>
             </Dialog>
@@ -593,7 +698,7 @@ export function ChannelMembers({
             <aside
                 ref={measure}
                 style={{ "--members-pane": `${drawn}px` } as CSSProperties}
-                className="flex shrink-0 flex-col border-l border-border w-[var(--members-pane)]"
+                className="flex shrink-0 flex-col border-s border-border w-[var(--members-pane)]"
             >
                 {search ? (
                     <div className="flex h-header shrink-0 items-center border-b border-border px-3">
@@ -633,6 +738,7 @@ export function ChannelMembers({
                     channel={channel}
                     onMention={onMention}
                     onChanged={refresh}
+                    onEnd={loadMore}
                 />
             </aside>
         </>

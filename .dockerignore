@@ -7,6 +7,7 @@
 .github
 .claude
 references
+clients
 target
 dashboard
 **/node_modules

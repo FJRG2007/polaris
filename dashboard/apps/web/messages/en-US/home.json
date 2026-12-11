@@ -99,6 +99,10 @@
         "polar": {
             "label": "Polar",
             "description": "Ask a question from here without leaving the Overview."
+        },
+        "mail": {
+            "label": "Mail",
+            "description": "What is unread in your inboxes, newest first."
         }
     },
     "picker": {
@@ -206,11 +210,11 @@
         "remove": "Remove card",
         "gone": "The app this card is from is not available right now.",
         "readFailed": "This card could not be read just now. It will try again.",
+        "denied": "You no longer have access to what this card shows.",
         "cannotDo": "That could not be done.",
         "empty": "Nothing to show yet.",
         "pick": "Choose what to show",
-        "increase": "Raise {label} on {name}",
-        "decrease": "Lower {label} on {name}"
+        "setting": "{label} on {name}"
     },
     "dnsBlocker": {
         "unavailable": "The network filter could not be read just now.",
@@ -226,5 +230,13 @@
         "blocked": "Blocked",
         "share": "Share blocked",
         "permitted": "Permitted"
+    },
+    "mail": {
+        "unavailable": "Your mail could not be read just now.",
+        "empty": "Nothing unread in your inboxes.",
+        "open": "Open Mail",
+        "unread": "<big>{count}</big><rest> unread</rest>",
+        "noSubject": "(no subject)",
+        "unknownSender": "Unknown sender"
     }
 }

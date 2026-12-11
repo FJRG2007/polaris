@@ -10,6 +10,8 @@
  * it.
  */
 
+import { ListFilter, ListFilterEmpty, useListFilter } from "@/components/list-filter";
+import type { SearchField } from "@polaris/core/search-text";
 import Link from "next/link";
 import { useState } from "react";
 import * as core from "@polaris/core";
@@ -28,13 +30,16 @@ import {
     Button,
     Card,
     CardBody,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
     Input,
-    Textarea
+    settingType,
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
 
 /**
@@ -48,6 +53,13 @@ import {
  * Accepting takes you to the organization. Turning one down says nothing to
  * anybody: it simply stops being there.
  */
+/** What an organization is found by: its name first, then its address and what it says it is. */
+const ORG_FIELDS: readonly SearchField<OrgSummary>[] = [
+    { text: (org) => org.name, weight: 3 },
+    { text: (org) => org.slug, weight: 2 },
+    { text: (org) => [org.description, org.roleName] }
+];
+
 function Invitations({ invitations }: { invitations: readonly OrgInvitationView[] }) {
     const t = useTranslations("accountOrgs");
     const router = useRouter();
@@ -75,7 +87,7 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
     return (
         <Card>
             <CardBody className="flex flex-col gap-2">
-                <p className="text-sm font-medium">
+                <p className={cn(settingType.body, "font-medium")}>
                     {t("list.invitations.heading", { count: invitations.length })}
                 </p>
                 <ul className="flex flex-col gap-2">
@@ -88,11 +100,14 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
                                 org={{ id: invitation.orgId, name: invitation.orgName }}
                                 size={32}
                             />
-                            <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm" title={invitation.orgName}>
+                            <span className="min-w-0 flex-[1_1_16rem]">
+                                <span
+                                    className={cn(settingType.body, "block truncate")}
+                                    title={invitation.orgName}
+                                >
                                     {invitation.orgName}
                                 </span>
-                                <span className="text-muted-foreground block truncate text-xs">
+                                <span className={cn(settingType.hint, "block truncate")}>
                                     {t("list.invitations.askedBy", {
                                         name: invitation.invitedBy,
                                         role: invitation.roleName.toLowerCase()
@@ -100,17 +115,21 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
                                 </span>
                             </span>
                             <Button
+                                className="ms-auto"
                                 size="xs"
                                 disabled={busy === invitation.id}
                                 onClick={() => void answer(invitation, true)}
                             >
-                                <Check className="size-3.5 shrink-0" /> {t("list.invitations.accept")}
+                                <Check className="size-3.5 shrink-0" />{" "}
+                                {t("list.invitations.accept")}
                             </Button>
                             <Button
                                 size="xs"
                                 variant="ghost"
                                 disabled={busy === invitation.id}
-                                aria-label={t("list.invitations.decline", { org: invitation.orgName })}
+                                aria-label={t("list.invitations.decline", {
+                                    org: invitation.orgName
+                                })}
                                 onClick={() => void answer(invitation, false)}
                             >
                                 <X className="size-3.5 shrink-0" />
@@ -119,7 +138,7 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
                     ))}
                 </ul>
                 {error && (
-                    <p role="alert" className="text-danger text-sm">
+                    <p role="alert" className={settingType.error}>
                         {error}
                     </p>
                 )}
@@ -133,7 +152,7 @@ function Invitations({ invitations }: { invitations: readonly OrgInvitationView[
  *
  * Not a link: every screen of it is gated on seeing the organization, which is
  * exactly what a restricted role withholds, so the row would open a page that
- * does not exist for them. What they can do from here is recognise it, see why
+ * does not exist for them. What they can do from here is recognize it, see why
  * it opens nothing, and leave.
  */
 function RestrictedOrgRow({ org }: { org: OrgSummary }) {
@@ -158,22 +177,22 @@ function RestrictedOrgRow({ org }: { org: OrgSummary }) {
     return (
         <div className="border-border flex flex-wrap items-center gap-3 rounded-lg border px-3 py-3">
             <OrgAvatar org={org} size={36} />
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-[1_1_16rem]">
                 <span className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium" title={org.name}>
+                    <span className={cn(settingType.body, "truncate font-medium")} title={org.name}>
                         {org.name}
                     </span>
                     <Badge variant="neutral">{org.roleName}</Badge>
                 </span>
-                <span className="text-muted-foreground block truncate text-xs">
+                <span className={cn(settingType.hint, "block truncate")}>
                     {t("list.restricted.hint")}
                 </span>
             </span>
-            <Button size="xs" variant="ghost" onClick={() => void leave()}>
+            <Button className="ms-auto" size="xs" variant="ghost" onClick={() => void leave()}>
                 {t("form.leave")}
             </Button>
             {error ? (
-                <p role="alert" className="text-danger w-full text-xs">
+                <p role="alert" className={cn(settingType.error, "w-full")}>
                     {error}
                 </p>
             ) : null}
@@ -203,17 +222,29 @@ export function OrganizationsView({
     const t = useTranslations("accountOrgs");
     const tv = useTranslations("validation");
     const router = useRouter();
+    const orgsFilter = useListFilter(orgs, ORG_FIELDS);
     const [creating, setCreating] = useState(false);
     const [name, setName] = useState("");
     const [slug, setSlug] = useState("");
     const [slugTouched, setSlugTouched] = useState(false);
     const [description, setDescription] = useState("");
     const [error, setError] = useState("");
+    useResetOnOpen(creating, () => {
+        setName("");
+        setSlug("");
+        setSlugTouched(false);
+        setDescription("");
+        setError("");
+    });
     const [saving, setSaving] = useState(false);
 
     const parsed = core.organizationSchema.safeParse({ name, slug, description });
     const issue =
-        name || slug ? (parsed.success ? null : orgValidationMessage(t, tv, parsed.error.issues[0]?.message)) : null;
+        name || slug
+            ? parsed.success
+                ? null
+                : orgValidationMessage(t, tv, parsed.error.issues[0]?.message)
+            : null;
 
     const reset = () => {
         setName("");
@@ -244,7 +275,7 @@ export function OrganizationsView({
             <Invitations invitations={invitations} />
 
             <div className="flex items-center justify-between gap-3">
-                <p className="text-muted-foreground text-sm">
+                <p className={cn(settingType.body, "text-muted-foreground")}>
                     {orgs.length === 0 ? t("list.none") : t("list.count", { count: orgs.length })}
                 </p>
                 {canCreate ? (
@@ -252,60 +283,76 @@ export function OrganizationsView({
                         <Plus className="size-4" /> {t("list.new")}
                     </Button>
                 ) : (
-                    <span className="text-muted-foreground text-xs">{blockedReason}</span>
+                    <span className={settingType.hint}>{blockedReason}</span>
                 )}
             </div>
 
+            {orgsFilter.offered && (
+                <ListFilter value={orgsFilter.query} onChange={orgsFilter.setQuery} />
+            )}
             {orgs.length === 0 ? (
                 <Card>
                     <CardBody className="flex flex-col items-center gap-2 py-10 text-center">
                         <Building2 className="text-muted-foreground size-6" />
-                        <p className="text-sm">{t("list.emptyTitle")}</p>
-                        <p className="text-muted-foreground max-w-sm text-xs">{t("list.emptyBody")}</p>
+                        <p className={settingType.body}>{t("list.emptyTitle")}</p>
+                        <p className={cn(settingType.hint, "max-w-sm")}>{t("list.emptyBody")}</p>
                     </CardBody>
                 </Card>
+            ) : orgsFilter.shown.length === 0 ? (
+                <ListFilterEmpty query={orgsFilter.term} className={settingType.hint} />
             ) : (
                 <ul className="flex flex-col gap-2">
-                    {orgs.map((org) => (
+                    {orgsFilter.shown.map((org) => (
                         <li key={org.id}>
                             {org.restricted ? (
                                 <RestrictedOrgRow org={org} />
                             ) : (
-                            <Link
-                                // A successor is not on the roster, so the
-                                // overview is not theirs to open; their row goes
-                                // straight to the one screen that is.
-                                href={`/account/organizations/${org.slug}${org.role === "successor" ? "/admin/settings" : ""}`}
-                                className="border-border hover:bg-muted flex items-center gap-3 rounded-lg border px-3 py-3 transition-colors"
-                            >
-                                <OrgAvatar org={org} size={36} />
-                                <span className="min-w-0 flex-1">
-                                    <span className="flex items-center gap-2">
-                                        <span
-                                            className="truncate text-sm font-medium"
-                                            title={org.name}
-                                        >
-                                            {org.name}
+                                <Link
+                                    // A successor is not on the roster, so the
+                                    // overview is not theirs to open; their row goes
+                                    // straight to the one screen that is.
+                                    href={`/account/organizations/${org.slug}${org.role === "successor" ? "/admin/settings" : ""}`}
+                                    className="border-border hover:bg-muted flex items-center gap-3 rounded-lg border px-3 py-3 transition-colors"
+                                >
+                                    <OrgAvatar org={org} size={36} />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="flex items-center gap-2">
+                                            <span
+                                                className={cn(
+                                                    settingType.body,
+                                                    "truncate font-medium"
+                                                )}
+                                                title={org.name}
+                                            >
+                                                {org.name}
+                                            </span>
+                                            <Badge
+                                                variant={
+                                                    org.role === "owner" ? "primary" : "neutral"
+                                                }
+                                            >
+                                                {org.roleName}
+                                            </Badge>
                                         </span>
-                                        <Badge
-                                            variant={org.role === "owner" ? "primary" : "neutral"}
-                                        >
-                                            {org.roleName}
-                                        </Badge>
+                                        <span className={cn(settingType.hint, "block truncate")}>
+                                            @{org.slug}
+                                            {org.description ? ` - ${org.description}` : ""}
+                                        </span>
                                     </span>
-                                    <span className="text-muted-foreground block truncate text-xs">
-                                        @{org.slug}
-                                        {org.description ? ` - ${org.description}` : ""}
+                                    <span
+                                        className={cn(
+                                            settingType.hint,
+                                            "hidden shrink-0 items-center gap-3 sm:flex"
+                                        )}
+                                    >
+                                        <span className="flex items-center gap-1">
+                                            <Users className="size-3.5 shrink-0" />{" "}
+                                            {org.memberCount}
+                                        </span>
+                                        <span>{t("list.teams", { count: org.teamCount })}</span>
+                                        <span>{t("list.spaces", { count: org.spaceCount })}</span>
                                     </span>
-                                </span>
-                                <span className="text-muted-foreground hidden shrink-0 items-center gap-3 text-xs sm:flex">
-                                    <span className="flex items-center gap-1">
-                                        <Users className="size-3.5 shrink-0" /> {org.memberCount}
-                                    </span>
-                                    <span>{t("list.teams", { count: org.teamCount })}</span>
-                                    <span>{t("list.spaces", { count: org.spaceCount })}</span>
-                                </span>
-                            </Link>
+                                </Link>
                             )}
                         </li>
                     ))}
@@ -329,7 +376,7 @@ export function OrganizationsView({
                         </DialogDescription>
                     </DialogHeader>
                     <form className="flex flex-col gap-3" onSubmit={submit}>
-                        <label className="text-muted-foreground flex flex-col gap-1 text-xs">
+                        <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                             {t("form.name")}
                             <Input
                                 value={name}
@@ -341,7 +388,7 @@ export function OrganizationsView({
                                 }}
                             />
                         </label>
-                        <label className="text-muted-foreground flex flex-col gap-1 text-xs">
+                        <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                             {t("form.handle")}
                             <Input
                                 value={slug}
@@ -351,11 +398,9 @@ export function OrganizationsView({
                                     setSlug(event.target.value);
                                 }}
                             />
-                            <span className="text-muted-foreground text-xs">
-                                {t("list.create.handleHint")}
-                            </span>
+                            <span className={settingType.hint}>{t("list.create.handleHint")}</span>
                         </label>
-                        <label className="text-muted-foreground flex flex-col gap-1 text-xs">
+                        <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                             {t("form.description")}
                             <Textarea
                                 value={description}
@@ -367,7 +412,10 @@ export function OrganizationsView({
                         {(issue || error) && (
                             <p
                                 role="alert"
-                                className="bg-danger-soft text-danger-ink rounded-md px-3 py-2 text-sm"
+                                className={cn(
+                                    settingType.body,
+                                    "bg-danger-soft text-danger-ink rounded-md px-3 py-2"
+                                )}
                             >
                                 {error || issue}
                             </p>

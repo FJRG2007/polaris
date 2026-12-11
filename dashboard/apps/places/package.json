@@ -7,7 +7,997 @@
     "polaris": {
         "id": "home",
         "extension": "src/lib/places-extension.ts#placesExtension",
-        "slot": "src/screens/extension-slot.tsx#PlacesSlot"
+        "slot": "src/screens/extension-slot.tsx#PlacesSlot",
+        "orgPermissionDefs": [
+            {
+                "key": "places.manage",
+                "label": {
+                    "en-US": "Manage the organization's places",
+                    "es-ES": "Gestionar los lugares de la organización"
+                },
+                "area": {
+                    "en-US": "Places",
+                    "es-ES": "Lugares"
+                }
+            }
+        ],
+        "integrations": {
+            "shortcuts": {
+                "list": "places",
+                "label": {
+                    "en-US": "Places",
+                    "es-ES": "Lugares"
+                },
+                "groups": {
+                    "placesClips": {
+                        "en-US": "Clips",
+                        "es-ES": "Clips"
+                    }
+                },
+                "actions": [
+                    {
+                        "id": "places.clips.selectAll",
+                        "group": "placesClips",
+                        "scope": "places.clips",
+                        "defaults": [
+                            "Mod+a"
+                        ],
+                        "label": {
+                            "en-US": "Select every clip",
+                            "es-ES": "Elegir todos"
+                        }
+                    },
+                    {
+                        "id": "places.clips.delete",
+                        "group": "placesClips",
+                        "scope": "places.clips",
+                        "defaults": [
+                            "Delete"
+                        ],
+                        "label": {
+                            "en-US": "Delete the selected clips",
+                            "es-ES": "Borrar los elegidos"
+                        }
+                    },
+                    {
+                        "id": "places.clips.open",
+                        "group": "placesClips",
+                        "scope": "places.clips",
+                        "defaults": [],
+                        "fixed": [
+                            "Enter"
+                        ],
+                        "label": {
+                            "en-US": "Play the clip",
+                            "es-ES": "Ver el clip"
+                        }
+                    },
+                    {
+                        "id": "places.clips.clearSelection",
+                        "group": "placesClips",
+                        "scope": "places.clips",
+                        "defaults": [],
+                        "fixed": [
+                            "Escape"
+                        ],
+                        "label": {
+                            "en-US": "Clear the selection",
+                            "es-ES": "Quitar la selección"
+                        }
+                    }
+                ]
+            },
+            "opens": [
+                {
+                    "route": "/places/devices",
+                    "label": {
+                        "en-US": "Open devices",
+                        "es-ES": "Ver equipos"
+                    }
+                },
+                {
+                    "route": "/places",
+                    "label": {
+                        "en-US": "Open Places",
+                        "es-ES": "Ver Places"
+                    }
+                }
+            ],
+            "screenKinds": [
+                {
+                    "route": "/places/devices/automations/[id]",
+                    "kind": "places automation",
+                    "id": "id"
+                },
+                {
+                    "route": "/places/panels/[id]",
+                    "kind": "places panel",
+                    "id": "id"
+                },
+                {
+                    "route": "/places/[[...path]]",
+                    "kind": null
+                },
+                {
+                    "route": "/wall/[id]",
+                    "kind": "wall panel",
+                    "id": "id"
+                }
+            ],
+            "notificationKinds": [
+                {
+                    "id": "places.sighting",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A camera saw something",
+                        "es-ES": "Una cámara ha visto algo"
+                    },
+                    "description": {
+                        "en-US": "Somebody, a vehicle, an animal or a parcel came into view of a camera.",
+                        "es-ES": "Una persona, un vehículo, un animal o un paquete ha entrado en el campo de una cámara."
+                    },
+                    "level": "info",
+                    "target": "/places/events",
+                    "defaults": {
+                        "inapp": false,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.alert",
+                    "group": "places",
+                    "label": {
+                        "en-US": "An alert you wrote went off",
+                        "es-ES": "Ha saltado una alerta tuya"
+                    },
+                    "description": {
+                        "en-US": "Something one of your alerts asked about happened.",
+                        "es-ES": "Ha pasado algo de lo que preguntaba una de tus alertas."
+                    },
+                    "level": "warning",
+                    "target": "/places/events",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.tamper",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A camera was interfered with",
+                        "es-ES": "Han manipulado una cámara"
+                    },
+                    "description": {
+                        "en-US": "A camera reported being covered, moved or unplugged.",
+                        "es-ES": "Una cámara ha informado de que la han tapado, movido o desconectado."
+                    },
+                    "level": "warning",
+                    "target": "/places/events",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.offline",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A camera stopped answering",
+                        "es-ES": "Una cámara ha dejado de responder"
+                    },
+                    "description": {
+                        "en-US": "A camera went quiet, or came back after being quiet.",
+                        "es-ES": "Una cámara se ha quedado en silencio, o ha vuelto después de estarlo."
+                    },
+                    "level": "warning",
+                    "target": "/places/events",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.connection",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A device connection needs attention",
+                        "es-ES": "Una conexión de dispositivos necesita atención"
+                    },
+                    "description": {
+                        "en-US": "A connection's key was refused, or its plan with the maker ran out.",
+                        "es-ES": "Se rechazó la clave de una conexión, o caducó su plan con el fabricante."
+                    },
+                    "level": "warning",
+                    "target": "/places/devices/accounts",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.litter-bin",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A litter box bin is full",
+                        "es-ES": "El cubo de un arenero está lleno"
+                    },
+                    "description": {
+                        "en-US": "A litter box filled its waste bin and needs emptying.",
+                        "es-ES": "Un arenero ha llenado su cubo de residuos y hay que vaciarlo."
+                    },
+                    "level": "warning",
+                    "target": "/places/devices",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.litter-low",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A litter box is low on litter",
+                        "es-ES": "A un arenero le queda poca arena"
+                    },
+                    "description": {
+                        "en-US": "A litter box is running out of litter.",
+                        "es-ES": "Un arenero se está quedando sin arena."
+                    },
+                    "level": "info",
+                    "target": "/places/devices",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.litter-fault",
+                    "group": "places",
+                    "label": {
+                        "en-US": "A litter box stopped on a fault",
+                        "es-ES": "Un arenero se ha parado por un fallo"
+                    },
+                    "description": {
+                        "en-US": "A litter box reported an error and may have stopped working.",
+                        "es-ES": "Un arenero ha informado de un error y puede que haya dejado de funcionar."
+                    },
+                    "level": "warning",
+                    "target": "/places/devices",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    }
+                },
+                {
+                    "id": "places.automation",
+                    "group": "places",
+                    "label": {
+                        "en-US": "An automation told you something",
+                        "es-ES": "Aviso de una automatización"
+                    },
+                    "description": {
+                        "en-US": "A step in one of your automations asked to let you know.",
+                        "es-ES": "Un paso de una de tus automatizaciones pidió avisarte."
+                    },
+                    "level": "info",
+                    "target": "/places/devices/automations/[id]",
+                    "defaults": {
+                        "inapp": true,
+                        "email": false
+                    },
+                    "unreadWhenViewing": true
+                }
+            ]
+        },
+        "catalog": {
+            "name": {
+                "en-US": "Places",
+                "es-ES": "Lugares"
+            },
+            "summary": {
+                "en-US": "Your places, and the cameras watching them, on your own machines.",
+                "es-ES": "Tus lugares y las cámaras que los vigilan, en tus propios equipos."
+            },
+            "description": {
+                "en-US": "A house, an office, a workshop - each with its own cameras. Watch them live, keep what matters, and get told when something happens. Polaris pulls each camera once and shows it to everybody watching, so the camera never runs out of connections. Detection is yours to choose per camera - the camera's own alerts, movement, people, or faces - along with where it runs and how often, so a house full of cameras does not have to cost a machine.",
+                "es-ES": "Una casa, una oficina, un taller: cada uno con sus cámaras. Míralas en directo, guarda lo importante y recibe un aviso cuando pase algo. Polaris abre cada cámara una sola vez y se la muestra a todos los que miran, así que la cámara nunca se queda sin conexiones. La detección la eliges tú por cámara (las alertas de la propia cámara, movimiento, personas o caras), junto con dónde se ejecuta y cada cuánto, para que una casa llena de cámaras no cueste un equipo."
+            },
+            "permissions": [
+                "home.read"
+            ],
+            "category": "Home",
+            "icon": "House",
+            "opensAt": "/places",
+            "capabilities": [
+                "home-hub"
+            ],
+            "store": {
+                "released": "2026-08-17",
+                "rank": 0,
+                "featured": true,
+                "screenshots": [
+                    "places"
+                ],
+                "replaces": [
+                    {
+                        "name": "Home Assistant",
+                        "logo": "home-assistant"
+                    },
+                    {
+                        "name": "Homeway",
+                        "logo": "homeway"
+                    }
+                ]
+            },
+            "nav": {
+                "category": "home",
+                "permission": "home.read",
+                "after": "apps",
+                "notificationGroups": [
+                    "places"
+                ],
+                "description": {
+                    "en-US": "Your places, the cameras in them and the doors of them - what they saw, and what to do about it",
+                    "es-ES": "Tus lugares, sus cámaras y sus puertas: lo que han visto y qué hacer al respecto"
+                }
+            },
+            "sections": [
+                {
+                    "label": {
+                        "en-US": "Overview",
+                        "es-ES": "Resumen"
+                    },
+                    "path": "/places",
+                    "icon": "LayoutDashboard",
+                    "keywords": [
+                        {
+                            "en-US": "home"
+                        },
+                        {
+                            "en-US": "summary"
+                        },
+                        {
+                            "en-US": "rooms"
+                        },
+                        {
+                            "en-US": "areas"
+                        },
+                        {
+                            "en-US": "dashboard"
+                        },
+                        {
+                            "en-US": "lights on"
+                        },
+                        {
+                            "en-US": "climate"
+                        },
+                        {
+                            "en-US": "what needs attention"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Cameras",
+                        "es-ES": "Cámaras"
+                    },
+                    "path": "/places/cameras",
+                    "icon": "Cctv",
+                    "group": "Cameras",
+                    "keywords": [
+                        {
+                            "en-US": "live"
+                        },
+                        {
+                            "en-US": "wall"
+                        },
+                        {
+                            "en-US": "watch"
+                        },
+                        {
+                            "en-US": "stream"
+                        },
+                        {
+                            "en-US": "view"
+                        },
+                        {
+                            "en-US": "rtsp"
+                        },
+                        {
+                            "en-US": "add camera"
+                        },
+                        {
+                            "en-US": "tapo"
+                        },
+                        {
+                            "en-US": "tp-link"
+                        },
+                        {
+                            "en-US": "onvif"
+                        },
+                        {
+                            "en-US": "discover"
+                        },
+                        {
+                            "en-US": "credentials"
+                        },
+                        {
+                            "en-US": "detection"
+                        },
+                        {
+                            "en-US": "recording"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Events",
+                        "es-ES": "Eventos"
+                    },
+                    "path": "/places/events",
+                    "icon": "Bell",
+                    "group": "Cameras",
+                    "keywords": [
+                        {
+                            "en-US": "detections"
+                        },
+                        {
+                            "en-US": "motion"
+                        },
+                        {
+                            "en-US": "person"
+                        },
+                        {
+                            "en-US": "faces"
+                        },
+                        {
+                            "en-US": "alerts"
+                        },
+                        {
+                            "en-US": "what happened"
+                        },
+                        {
+                            "en-US": "history"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Alerts",
+                        "es-ES": "Alertas"
+                    },
+                    "path": "/places/alerts",
+                    "icon": "Bell",
+                    "group": "Cameras",
+                    "keywords": [
+                        {
+                            "en-US": "notify"
+                        },
+                        {
+                            "en-US": "tell me"
+                        },
+                        {
+                            "en-US": "warn"
+                        },
+                        {
+                            "en-US": "rules"
+                        },
+                        {
+                            "en-US": "who gets told"
+                        },
+                        {
+                            "en-US": "message"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Clips",
+                        "es-ES": "Clips"
+                    },
+                    "path": "/places/clips",
+                    "icon": "Video",
+                    "group": "Cameras",
+                    "keywords": [
+                        {
+                            "en-US": "recordings"
+                        },
+                        {
+                            "en-US": "footage"
+                        },
+                        {
+                            "en-US": "playback"
+                        },
+                        {
+                            "en-US": "saved"
+                        },
+                        {
+                            "en-US": "download"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "People",
+                        "es-ES": "Personas"
+                    },
+                    "path": "/places/people",
+                    "icon": "ScanFace",
+                    "group": "Cameras",
+                    "keywords": [
+                        {
+                            "en-US": "faces"
+                        },
+                        {
+                            "en-US": "known"
+                        },
+                        {
+                            "en-US": "recognition"
+                        },
+                        {
+                            "en-US": "family"
+                        },
+                        {
+                            "en-US": "strangers"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Devices",
+                        "es-ES": "Dispositivos"
+                    },
+                    "path": "/places/devices",
+                    "icon": "ToggleRight",
+                    "group": "Devices",
+                    "keywords": [
+                        {
+                            "en-US": "locks"
+                        },
+                        {
+                            "en-US": "lock"
+                        },
+                        {
+                            "en-US": "unlock"
+                        },
+                        {
+                            "en-US": "nuki"
+                        },
+                        {
+                            "en-US": "smart lock"
+                        },
+                        {
+                            "en-US": "door"
+                        },
+                        {
+                            "en-US": "open the door"
+                        },
+                        {
+                            "en-US": "who opened"
+                        },
+                        {
+                            "en-US": "access"
+                        },
+                        {
+                            "en-US": "switch"
+                        },
+                        {
+                            "en-US": "socket"
+                        },
+                        {
+                            "en-US": "plug"
+                        },
+                        {
+                            "en-US": "light"
+                        },
+                        {
+                            "en-US": "tuya"
+                        },
+                        {
+                            "en-US": "smart home"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Accounts",
+                        "es-ES": "Cuentas"
+                    },
+                    "path": "/places/devices/accounts",
+                    "icon": "Link2",
+                    "group": "Devices",
+                    "keywords": [
+                        {
+                            "en-US": "connected accounts"
+                        },
+                        {
+                            "en-US": "integrations"
+                        },
+                        {
+                            "en-US": "tuya"
+                        },
+                        {
+                            "en-US": "smart life"
+                        },
+                        {
+                            "en-US": "nuki"
+                        },
+                        {
+                            "en-US": "bridge"
+                        },
+                        {
+                            "en-US": "hub"
+                        },
+                        {
+                            "en-US": "reconnect"
+                        },
+                        {
+                            "en-US": "sign in again"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Wall panels",
+                        "es-ES": "Paneles"
+                    },
+                    "path": "/places/panels",
+                    "icon": "LayoutGrid",
+                    "group": "Devices",
+                    "keywords": [
+                        {
+                            "en-US": "wallpanel"
+                        },
+                        {
+                            "en-US": "kiosk"
+                        },
+                        {
+                            "en-US": "tablet"
+                        },
+                        {
+                            "en-US": "dashboard"
+                        },
+                        {
+                            "en-US": "wall"
+                        },
+                        {
+                            "en-US": "board"
+                        },
+                        {
+                            "en-US": "fullscreen"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "UPS",
+                        "es-ES": "SAI"
+                    },
+                    "path": "/places/ups",
+                    "icon": "BatteryCharging",
+                    "group": "Devices",
+                    "permission": "system.manage",
+                    "keywords": [
+                        {
+                            "en-US": "ups"
+                        },
+                        {
+                            "en-US": "sai"
+                        },
+                        {
+                            "en-US": "battery"
+                        },
+                        {
+                            "en-US": "power"
+                        },
+                        {
+                            "en-US": "outage"
+                        },
+                        {
+                            "en-US": "nut"
+                        },
+                        {
+                            "en-US": "snmp"
+                        },
+                        {
+                            "en-US": "shutdown"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Home network",
+                        "es-ES": "Red de casa"
+                    },
+                    "path": "/places/network",
+                    "icon": "Wifi",
+                    "group": "Devices",
+                    "permission": "system.manage",
+                    "keywords": [
+                        {
+                            "en-US": "wifi"
+                        },
+                        {
+                            "en-US": "vlan"
+                        },
+                        {
+                            "en-US": "iot"
+                        },
+                        {
+                            "en-US": "router"
+                        },
+                        {
+                            "en-US": "mikrotik"
+                        },
+                        {
+                            "en-US": "unifi"
+                        },
+                        {
+                            "en-US": "ssid"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "NAS",
+                        "es-ES": "NAS"
+                    },
+                    "path": "/places/nas",
+                    "icon": "HardDrive",
+                    "group": "Devices",
+                    "keywords": [
+                        {
+                            "en-US": "nas"
+                        },
+                        {
+                            "en-US": "unas"
+                        },
+                        {
+                            "en-US": "unifi"
+                        },
+                        {
+                            "en-US": "disks"
+                        },
+                        {
+                            "en-US": "drives"
+                        },
+                        {
+                            "en-US": "raid"
+                        },
+                        {
+                            "en-US": "backup"
+                        },
+                        {
+                            "en-US": "fan"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Machines",
+                        "es-ES": "Máquinas"
+                    },
+                    "path": "/places/machines",
+                    "icon": "Server",
+                    "group": "Devices",
+                    "keywords": [
+                        {
+                            "en-US": "server"
+                        },
+                        {
+                            "en-US": "container"
+                        },
+                        {
+                            "en-US": "domain"
+                        },
+                        {
+                            "en-US": "cpu"
+                        },
+                        {
+                            "en-US": "memory"
+                        },
+                        {
+                            "en-US": "uptime"
+                        },
+                        {
+                            "en-US": "outage"
+                        },
+                        {
+                            "en-US": "watch"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Automations",
+                        "es-ES": "Automatizaciones"
+                    },
+                    "path": "/places/devices/automations",
+                    "icon": "Workflow",
+                    "group": "Devices",
+                    "keywords": [
+                        {
+                            "en-US": "routines"
+                        },
+                        {
+                            "en-US": "schedule"
+                        },
+                        {
+                            "en-US": "timer"
+                        },
+                        {
+                            "en-US": "turn off after"
+                        },
+                        {
+                            "en-US": "switch off automatically"
+                        },
+                        {
+                            "en-US": "if this then that"
+                        },
+                        {
+                            "en-US": "rules"
+                        },
+                        {
+                            "en-US": "triggers"
+                        },
+                        {
+                            "en-US": "scenes"
+                        }
+                    ]
+                },
+                {
+                    "label": {
+                        "en-US": "Settings",
+                        "es-ES": "Ajustes"
+                    },
+                    "path": "/places/settings",
+                    "icon": "SlidersHorizontal",
+                    "keywords": [
+                        {
+                            "en-US": "relay"
+                        },
+                        {
+                            "en-US": "storage"
+                        },
+                        {
+                            "en-US": "retention"
+                        },
+                        {
+                            "en-US": "where it runs"
+                        },
+                        {
+                            "en-US": "uninstall"
+                        }
+                    ]
+                }
+            ],
+            "uninstallWarning": {
+                "en-US": "{name} leaves the switcher, and its camera and recognition containers stop. Your places, cameras and recordings are kept for when you install it again.",
+                "es-ES": "{name} sale del selector, y sus contenedores de cámaras y reconocimiento se detienen. Tus lugares, cámaras y grabaciones se conservan para cuando vuelvas a instalarla."
+            },
+            "automationNodes": [
+                {
+                    "type": "home.trigger.time",
+                    "kind": "trigger",
+                    "icon": "Clock",
+                    "label": {
+                        "en-US": "Places: at a time",
+                        "es-ES": "Lugares: a una hora"
+                    }
+                },
+                {
+                    "type": "home.trigger.interval",
+                    "kind": "trigger",
+                    "icon": "Repeat",
+                    "label": {
+                        "en-US": "Places: every so often",
+                        "es-ES": "Lugares: cada cierto tiempo"
+                    }
+                },
+                {
+                    "type": "home.trigger.change",
+                    "kind": "trigger",
+                    "icon": "Activity",
+                    "label": {
+                        "en-US": "Places: a device changes",
+                        "es-ES": "Lugares: cambia un equipo"
+                    }
+                },
+                {
+                    "type": "home.trigger.stays",
+                    "kind": "trigger",
+                    "icon": "Timer",
+                    "label": {
+                        "en-US": "Places: a device stays",
+                        "es-ES": "Lugares: equipo sin cambio"
+                    }
+                },
+                {
+                    "type": "home.trigger.threshold",
+                    "kind": "trigger",
+                    "icon": "Gauge",
+                    "label": {
+                        "en-US": "Places: a reading crosses",
+                        "es-ES": "Lugares: una lectura cruza"
+                    }
+                },
+                {
+                    "type": "home.trigger.sun",
+                    "kind": "trigger",
+                    "icon": "Sunrise",
+                    "label": {
+                        "en-US": "Places: sunrise or sunset",
+                        "es-ES": "Lugares: amanecer o anochecer"
+                    }
+                },
+                {
+                    "type": "home.condition.check",
+                    "kind": "condition",
+                    "icon": "ListChecks",
+                    "label": {
+                        "en-US": "Places: check the house",
+                        "es-ES": "Lugares: comprobar la casa"
+                    }
+                },
+                {
+                    "type": "home.action.device",
+                    "kind": "action",
+                    "icon": "Power",
+                    "label": {
+                        "en-US": "Places: operate a device",
+                        "es-ES": "Lugares: manejar un equipo"
+                    }
+                },
+                {
+                    "type": "home.action.wait",
+                    "kind": "action",
+                    "icon": "Hourglass",
+                    "label": {
+                        "en-US": "Places: wait for a device",
+                        "es-ES": "Lugares: esperar a un equipo"
+                    }
+                },
+                {
+                    "type": "home.action.notify",
+                    "kind": "action",
+                    "icon": "Bell",
+                    "label": {
+                        "en-US": "Places: tell somebody",
+                        "es-ES": "Lugares: avisar a alguien"
+                    },
+                    "notice": true
+                },
+                {
+                    "type": "home.action.run",
+                    "kind": "action",
+                    "icon": "Workflow",
+                    "label": {
+                        "en-US": "Places: run another",
+                        "es-ES": "Lugares: ejecutar otro"
+                    }
+                },
+                {
+                    "type": "home.action.privacy",
+                    "kind": "action",
+                    "icon": "EyeOff",
+                    "label": {
+                        "en-US": "Places: camera privacy",
+                        "es-ES": "Lugares: privacidad"
+                    }
+                }
+            ],
+            "automationRunErrors": {
+                "privacyFailed": {
+                    "en-US": "A camera did not switch privacy",
+                    "es-ES": "Una cámara no cambió su privacidad"
+                },
+                "camerasGone": {
+                    "en-US": "Those cameras are no longer here",
+                    "es-ES": "Esas cámaras ya no están"
+                }
+            }
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",
@@ -19,7 +1009,7 @@
         "@polaris/ui": "0.1.0",
         "lucide-react": "0.469.0",
         "mqtt": "5.16.1",
-        "ws": "8.22.0",
+        "ws": "8.23.0",
         "zod": "3.25.76"
     },
     "peerDependencies": {

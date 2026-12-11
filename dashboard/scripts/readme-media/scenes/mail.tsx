@@ -36,6 +36,8 @@ function Inbox({ ctx, open }: { ctx: SceneContext; open: boolean }) {
                 viewerId={VIEWER.id}
                 shelf="personal"
                 lent={false}
+                mailboxIds={mailAccounts(ctx).map((account) => account.id)}
+                canImprove={false}
             >
                 <MailView
                     page={{
@@ -96,6 +98,7 @@ function mailApi(ctx: SceneContext) {
 
 const mailStill = defineScene({
     id: "mail",
+    app: "mail",
     path: "/mail",
     api: mailApi,
     actions: () => ({ actOnAction: () => ({ done: 1 }) }),
@@ -104,6 +107,7 @@ const mailStill = defineScene({
 
 export const mailThread = defineScene({
     id: "mail-thread",
+    app: "mail",
     path: `/mail?open=${OPEN_THREAD_ID}`,
     api: mailApi,
     actions: () => ({ actOnAction: () => ({ done: 1 }) }),

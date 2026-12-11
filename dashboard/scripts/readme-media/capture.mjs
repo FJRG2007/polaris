@@ -16,6 +16,17 @@
  * a screen that was missing its data is a picture of a bug.
  *
  *   node scripts/readme-media/capture.mjs [--only chat,tasks] [--quick] [--check] [--jobs 4]
+ *   node scripts/readme-media/capture.mjs --play
+ *   node scripts/readme-media/capture.mjs --marketplace
+ *
+ * `--play` takes the Google Play listing's phone screenshots instead (`PLAY` in
+ * `variants.mjs`): a few scenes, one theme, each language, 1080x1920 PNGs with
+ * no transparency, written where fastlane uploads them from. An animated scene
+ * is pictured as it opens.
+ *
+ * After a run that saved pictures, every scene that names its app is copied to
+ * that app's Marketplace page (`marketplace-shots.mjs`); `--marketplace` does
+ * only that, from the pictures already in `docs/assets/media`.
  *
  * `--check` renders every variant, walking each animated one through its frames,
  * and saves nothing - the test a developer runs before trusting the pictures, and
@@ -33,7 +44,8 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { LOCALES, MEDIA_DIR, MOMENT, THEMES, VIEWPORTS, mediaName } from "./variants.mjs";
+import { publishMarketplace } from "./marketplace-shots.mjs";
+import { LOCALES, MEDIA_DIR, MOMENT, PLAY, THEMES, VIEWPORTS, mediaName } from "./variants.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..", "..");
@@ -65,6 +77,10 @@ const itemIcons = join(root, "resources", "mcicons", "icons");
 const DEFAULT_SKIN =
     /^\/api\/app-bundles\/game-servers\/current\/assets\/default-skins\/(slim|wide)\/([\w-]+)\.png$/;
 const defaultSkins = join(root, "resources", "default-skins");
+/** Where the Games app serves a game's files, its cover among them, from the
+ *  folder it stages (`apps/arcade/game`). */
+const ARCADE_ASSET = /^\/api\/app-bundles\/arcade\/current\/assets\/([\w-]+\/[\w.-]+)$/;
+const arcadeGames = join(root, "apps", "arcade", "game");
 const output = resolve(root, "..", MEDIA_DIR);
 const require = createRequire(join(root, "package.json"));
 const { chromium } = require("playwright");
@@ -78,6 +94,11 @@ const onlyAt = args.indexOf("--only");
 const only = onlyAt >= 0 ? new Set(args[onlyAt + 1].split(",")) : null;
 /** One variant (dark, English, desktop) instead of all eight: for working on a scene. */
 const quick = args.includes("--quick");
+/** The Google Play screenshots rather than the README's pictures. */
+const play = args.includes("--play");
+/** Only copy the app scenes' pictures already taken to the Marketplace. */
+const marketplaceOnly = args.includes("--marketplace");
+if (play) VIEWPORTS.play = PLAY.viewport;
 const jobsAt = args.indexOf("--jobs");
 /** How many quarter seconds of the scene's clock a tour step may take. */
 const STEP_TICKS = 120;
@@ -107,8 +128,13 @@ const PIXEL = Buffer.from(
     "base64"
 );
 
-/** Where the mail list asks for a sender's picture. Nobody in a fixture has one. */
-const FACELESS = "/api/mail/face/";
+/**
+ * Where a list asks for a picture nobody in a fixture has: a sender's in Mail,
+ * a saved site's logo in the Vault. The real routes answer both with a 404 and
+ * the list draws letters, so a 404 from them is not a failure.
+ */
+const FACELESS = ["/api/mail/face/", "/api/site-logo/"];
+const faceless = (path) => FACELESS.some((prefix) => path.startsWith(prefix));
 
 /** The built page, and the app's public folder at the root the way Next serves it. */
 function serve() {
@@ -142,6 +168,14 @@ function serve() {
             res.writeHead(200, { "content-type": "image/png" }).end(readFileSync(skin));
             return;
         }
+        const staged = ARCADE_ASSET.exec(path)?.[1];
+        const asset = staged ? join(arcadeGames, staged) : null;
+        if (asset && existsSync(asset)) {
+            res.writeHead(200, {
+                "content-type": TYPES[extname(asset)] ?? "application/octet-stream"
+            }).end(readFileSync(asset));
+            return;
+        }
         const sent = MEDIA_ROUTES.map((route) => route.exec(path)?.[1]).find(Boolean);
         if (sent) {
             const file = [".webp", ".svg"]
@@ -169,7 +203,7 @@ function serve() {
         }
         // A sender with no picture is a 404 from the real route, and the list
         // draws their initials. Same here; see FACELESS below.
-        if (path.startsWith(FACELESS)) {
+        if (faceless(path)) {
             res.writeHead(404).end();
             return;
         }
@@ -246,25 +280,49 @@ async function picture(page, scene, viewport) {
     return sharp(shot);
 }
 
+/** Copy the app scenes' pictures to the Marketplace and write its index. */
+function publish(listed) {
+    const copied = publishMarketplace(resolve(root, ".."), listed);
+    process.stdout.write(`[readme-media] copied ${copied} pictures to the Marketplace\n`);
+}
+
 async function run() {
     const server = await serve();
     const base = `http://127.0.0.1:${server.address().port}`;
     const browser = await chromium.launch({ args: ["--mute-audio", "--font-render-hinting=none"] });
     const failures = [];
     let saved = 0;
+    /** Every scene, whichever of them this run takes. */
+    let listed = [];
     try {
         const lister = await browser.newPage();
-        const ids = (await scenes(lister, base)).filter((scene) => !only || only.has(scene.id));
+        const wanted = play ? new Set(PLAY.scenes) : only;
+        listed = await scenes(lister, base);
+        if (marketplaceOnly) {
+            await lister.close();
+            publish(listed);
+            return;
+        }
+        const ids = listed.filter((scene) => !wanted || wanted.has(scene.id));
+        if (play) ids.sort((a, b) => PLAY.scenes.indexOf(a.id) - PLAY.scenes.indexOf(b.id));
+        const missingScenes = play ? PLAY.scenes.filter((id) => !ids.some((s) => s.id === id)) : [];
+        if (missingScenes.length > 0) throw new Error(`no such scenes: ${missingScenes.join(", ")}`);
         await lister.close();
         if (ids.length === 0) throw new Error("no scenes to capture");
-        if (!check) mkdirSync(output, { recursive: true });
+        if (!check && !play) mkdirSync(output, { recursive: true });
 
         const variants = [];
-        for (const scene of ids)
-            for (const [short, locale] of Object.entries(quick ? { en: LOCALES.en } : LOCALES))
-                for (const theme of quick ? ["dark"] : THEMES)
-                    for (const viewport of quick ? ["desktop"] : Object.keys(VIEWPORTS))
-                        variants.push({ scene, short, locale, theme, viewport });
+        if (play) {
+            for (const scene of ids)
+                for (const [short, locale] of Object.entries(LOCALES))
+                    variants.push({ scene, short, locale, theme: PLAY.theme, viewport: "play" });
+        } else {
+            for (const scene of ids)
+                for (const [short, locale] of Object.entries(quick ? { en: LOCALES.en } : LOCALES))
+                    for (const theme of quick ? ["dark"] : THEMES)
+                        for (const viewport of quick ? ["desktop"] : ["desktop", "mobile"])
+                            variants.push({ scene, short, locale, theme, viewport });
+        }
 
         const shoot = async (
             context,
@@ -294,7 +352,7 @@ async function run() {
             page.on("response", (response) => {
                 if (
                     response.status() >= 400 &&
-                    !new URL(response.url()).pathname.startsWith(FACELESS)
+                    !faceless(new URL(response.url()).pathname)
                 )
                     problems.push(`${response.status()}: ${response.url()}`);
             });
@@ -324,6 +382,16 @@ async function run() {
             for (const what of new Set(missing)) problems.push(`not answered: ${what}`);
             if (problems.length > 0) return;
             const frames = await page.evaluate(() => window.__scene.frames);
+            if (play) {
+                if (check) return;
+                const dir = resolve(root, "..", PLAY.dir(locale));
+                mkdirSync(dir, { recursive: true });
+                const index = PLAY.scenes.indexOf(scene.id) + 1;
+                // Play refuses a screenshot with an alpha channel.
+                const image = (await picture(page, scene, viewport)).flatten().removeAlpha();
+                writeFileSync(join(dir, `${index}_${scene.id}.png`), await image.png().toBuffer());
+                return;
+            }
             if (frames <= 1) {
                 if (check) return;
                 const image = await picture(page, scene, viewport);
@@ -371,7 +439,7 @@ async function run() {
             const name = file.replace(/\.webp$/, "");
             const context = await browser.newContext({
                 viewport: VIEWPORTS[viewport],
-                deviceScaleFactor: SCALE,
+                deviceScaleFactor: play ? PLAY.scale : SCALE,
                 colorScheme: theme,
                 locale,
                 timezoneId: "Europe/Madrid",
@@ -439,8 +507,9 @@ async function run() {
         );
     }
     if (failures.length > 0) process.exit(1);
+    if (!check && !play) publish(listed);
     process.stdout.write(
-        `[readme-media] ${check ? "checked" : `saved ${saved} pictures to ${output}`}\n`
+        `[readme-media] ${check ? "checked" : `saved ${saved} pictures${play ? "" : ` to ${output}`}`}\n`
     );
 }
 

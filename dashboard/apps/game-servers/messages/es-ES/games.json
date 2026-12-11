@@ -169,6 +169,7 @@
         "couldNotReadTheWorld": "No se pudo leer el mundo",
         "checkTheDetailsAndTry": "Revisa los datos y vuelve a intentarlo",
         "couldNotCreateTheServer": "No se pudo crear el servidor",
+        "notAllowedInOrganization": "Tu rol en esta organización no permite añadir servidores. Pídeselo a un propietario o cambia a tu espacio personal.",
         "giveTheTemplateAName": "Ponle nombre a la plantilla",
         "couldNotSaveThisAs": "No se pudo guardar como plantilla",
         "couldNotDeleteThatTemplate": "No se pudo borrar la plantilla",
@@ -272,13 +273,16 @@
         "itemIdRule": "Un objeto es como minecraft:stone",
         "iconSize": "El icono del servidor tiene que ser de {size}",
         "couldNotReadSymbiote": "No se pudo leer Symbiote",
-        "couldNotChangeSymbiote": "No se pudo cambiar Symbiote"
+        "couldNotChangeSymbiote": "No se pudo cambiar Symbiote",
+        "couldNotImportWorld": "No se pudo importar el mundo. Inténtalo de nuevo."
     },
     "status": {
         "failed": "Falló",
         "down": "Parado",
         "starting": "Arrancando",
         "online": "En línea",
+        "stopping": "Parando",
+        "redeploying": "Redesplegando",
         "stopped": "Detenido",
         "unknown": "Cargando",
         "upSince": "desde",
@@ -372,7 +376,11 @@
         "runSeveral": "Varios",
         "stoppedAfter": "Parado tras {done} de {total}.",
         "keepFailed": "No se pudo guardar ese comando",
-        "waitingForOutput": "Esperando salida...",
+        "downloadLog": "Descargar registro",
+        "live": "En vivo",
+        "noConsoleAccess": "No puedes abrir esta consola",
+        "reconnecting": "Reconectando...",
+        "connecting": "Conectando...",
         "serverStopped": "El servidor está parado.",
         "moreFor": "Más para {name}",
         "waitingSent": "Esperando {seconds}s - {done} de {total} enviados",
@@ -380,10 +388,14 @@
         "batchHelp": "Uno por línea, enviados en orden, cada uno tras la respuesta del anterior. Pon <wait></wait> en una línea propia para esperar diez segundos; las líneas que empiezan por <hash></hash> se saltan.",
         "runCount": "Lanzar {count} {count, plural, one {comando} other {comandos}}",
         "keepHelp": "Queda sobre la consola para todos los que gestionan este servidor. Pon un hueco entre ángulos - <example></example> - y al pulsarlo rellena la caja en vez de enviarlo.",
-        "sequenceHint": "Una línea por comando los lanza en orden; una línea <wait></wait> hace una pausa.",
+        "sequenceHint": "Una línea por comando los lanza en orden; una línea <wait></wait> pausa, entre comandos o antes del primero.",
+        "startAfter": "Empezar tras (segundos)",
+        "startAfterHint": "Espera esto tras pulsarlo, antes del primer comando. Vacío lo lanza al momento.",
+        "startingIn": "Empieza en {seconds}s",
         "keptCount": "{count} {count, plural, one {comando} other {comandos}}",
         "keepThese": "Guardarlos",
-        "pausesNoSchedule": "Con pausas solo se lanza desde la consola",
+        "waitsTooLongToSchedule": "Sus pausas suman más de {minutes} minutos",
+        "sentNoReply": "Sin respuesta",
         "summary": "{count} {count, plural, one {comando} other {comandos}}.",
         "summaryWaiting": "{count} {count, plural, one {comando} other {comandos}}, con {seconds}s de espera.",
         "messagePlaceholder": "mensaje",
@@ -505,6 +517,7 @@
         "whoCanConnect": "Quién se conecta",
         "follows": "Sigue los inicios de sesión de {name} en Polaris",
         "removeAddress": "Quitar {address} de {name}",
+        "addressRef": "Dirección {ref}",
         "removeNamed": "Quitar a {name}",
         "removeEverything": "Quitar a {name} y todas sus direcciones"
     },
@@ -627,7 +640,7 @@
             "found": "También se buscan {count} objetos que añaden los mods de este servidor. Escribe el nombre de un mod para ver solo esos.",
             "unread": "No se pudieron leer los objetos que añade {names}. Aún se pueden escribir como ids.",
             "skipped": "No se busca en {names}: solo se leen los primeros mods de una lista larga. Aún se pueden escribir como ids.",
-            "incomplete": "Aún se están leyendo algunos mods. Vuelve a abrir el selector para ver sus objetos.",
+            "incomplete": "Aún se están leyendo algunos mods. Sus objetos aparecen aquí a medida que se leen.",
             "andMore": "{names} y {count} más"
         }
     },
@@ -728,7 +741,6 @@
         "bedrockCannotAsk": "A los servidores Bedrock no se les puede preguntar esto desde aquí",
         "bedrockNoLink": "Los servidores Bedrock no informan de desde dónde se conecta un jugador, así que no se le puede ligar a sus inicios de sesión.",
         "bedrockNoXp": "La consola de Bedrock no tiene el comando que cambia la experiencia",
-        "firewallBlocked": "Bloqueado por el cortafuegos de Polaris",
         "chooseAudience": "Elige a quién va",
         "filesUnreadable": "No se pudieron leer los archivos del servidor",
         "createdServer": "Creó este servidor",
@@ -839,8 +851,10 @@
         "tooManyLines": "Una secuencia guarda hasta {count} líneas.",
         "sequenceTooLong": "Esa secuencia pasa de {max} caracteres.",
         "waitVariable": "La línea {line} pausa con una variable. Una pausa lleva segundos, como wait 10.",
-        "pausesOnlyLive": "Una secuencia con pausas solo va desde la consola, no programada.",
+        "pausesOnlyLive": "Una secuencia con pausas va paso a paso desde la consola.",
+        "scheduledWaitTooLong": "Una ejecución programada puede pausar {seconds} segundos en total.",
         "waitTooLong": "La línea {line} espera más de {seconds} segundos. Usa la pestaña Horario para eso.",
+        "startDelayRange": "Empezar tras admite de 0 a {seconds} segundos.",
         "lineTooLong": "La línea {line} pasa de los {max} caracteres que el servidor admite en un comando.",
         "tooManyQueued": "Son más de {count} comandos. Divídelo en tandas más pequeñas.",
         "writeRefused": "El servidor rechazó la escritura: {said}",
@@ -883,7 +897,7 @@
         "titleOneLine": "Título de una línea",
         "oneLineEach": "Una por línea",
         "bedrockNoSidebar": "Bedrock no tiene un panel lateral en el que Polaris pueda escribir",
-        "sidebarNeeds1203": "El panel lateral necesita Minecraft 1.20.3 o posterior en este servidor",
+        "sidebarNeeds116": "El panel lateral necesita Minecraft 1.16 o posterior en este servidor",
         "sidebarSharedOnly": "El panel es igual para todos: solo van en él '{server.*}' y '{call.*}'",
         "sidebarAddLine": "Añade una línea al panel",
         "chooseYourGroup": "Elige un grupo en el que estés",
@@ -907,6 +921,7 @@
         "reasonRule": "Una línea, y sin comillas dobles - la consola del juego no puede llevarlas.",
         "resourceUrlRule": "Un enlace https que acabe en .zip, .tar.gz o .tgz - el archivo de la versión, no la página.",
         "unknownName": "El juego no conoce ese nombre. Revisa cómo se escribe, o desactiva la autenticación de Mojang si este servidor es para clientes no oficiales.",
+        "mojangSlow": "Mojang no respondió cuando el juego comprobó el nombre. Prueba en un minuto.",
         "whitelistNotUnderstood": "Este servidor no entendió el comando de la lista blanca.",
         "playerListUnread": "Polaris no pudo leer ahora la lista de jugadores de este servidor, y no escribirá encima de una lista que no ve. Inténtalo de nuevo en un momento.",
         "listNotReloaded": "El servidor no recargó su lista, así que lo tomará la próxima vez que arranque.",
@@ -941,9 +956,13 @@
             "stopFirst": "El servidor tiene que estar parado para poder optimizar su mundo",
             "failed": "No se pudo optimizar el mundo",
             "needsNewer": "Esta máquina necesita un Polaris más nuevo para poder optimizar un mundo",
-            "nothing": "Nada que quitar - se ha visitado cada chunk.",
-            "wouldFree": "{count, plural, one {1 chunk no se ha visitado nunca} other {{count, number} chunks no se han visitado nunca}}. Quitarlos liberaría {size}.",
-            "freed": "{count, plural, one {Se quitó 1 chunk} other {Se quitaron {count, number} chunks}} en los que nadie había estado, liberando {size}."
+            "nothing": "Nada que quitar - cada chunk tiene algo o alguien ha estado en él.",
+            "wouldFree": "{count, plural, one {1 chunk es} other {{count, number} chunks son}} terreno generado sin tocar. Quitarlos liberaría {size}.",
+            "freed": "{count, plural, one {Se quitó 1 chunk} other {Se quitaron {count, number} chunks}} de terreno generado sin tocar, liberando {size}.",
+            "refusedShare": "No se optimizó: quitaría el {share}% de este mundo, más de lo que puede perder sin riesgo un mundo en el que se juega. Algunos mods y mundos pregenerados parecen sin tocar cuando no lo están, así que no se cambió nada.",
+            "refusedUntracked": "No se optimizó: este mundo no registra por dónde han pasado los jugadores, así que Polaris no distingue construcciones de terreno sin tocar. No se cambió nada.",
+            "refusedRoom": "No se optimizó: antes se hace una copia y no hay espacio libre para ella ({free} libres, {size} necesarios). No se cambió nada.",
+            "refusedBackup": "No se optimizó: la copia previa no se pudo hacer o comprobar, y sin ella no se quita nada. No se cambió nada."
         },
         "noAnswerInTime": "El servidor no respondió a tiempo",
         "fivemStarting": "El servidor está arrancando. Primero carga sus recursos, lo que lleva un momento.",
@@ -976,6 +995,7 @@
         "giveLineQuality": "{quantity} x {what}, calidad {quality}",
         "localMachine": "Local (este servidor)",
         "hiddenSignIn": "Sesión Polaris (oculta)",
+        "addressRefUnknown": "Esa dirección ya no está en este servidor. Actualiza la lista y vuelve a intentarlo.",
         "aPolarisAccount": "Una cuenta de Polaris",
         "whitelistAdded": "Añadido a la lista blanca: {names}.",
         "whitelistRemoved": "Quitado {name} de la lista blanca.",
@@ -1006,7 +1026,12 @@
             "recipient": "El otro jugador tiene que estar en el servidor para recibirlo. No se movió nada.",
             "same": "Elige otro jugador al que enviarlo.",
             "rejected": "El servidor ha rechazado ese objeto. Puede que uno de los encantamientos no exista en esta versión.",
-            "enchantUnsupported": "Este servidor no acepta encantamientos desde Polaris: hace falta Java Edition 1.13 o posterior."
+            "enchantUnsupported": "Este servidor no acepta encantamientos desde Polaris: hace falta Java Edition 1.13 o posterior.",
+            "dataUnsupported": "Este servidor no acepta datos de objeto desde Polaris: hace falta Java Edition 1.13 o posterior.",
+            "dataComponents": "Este servidor es 1.20.5 o posterior: escribe los datos como componentes, p. ej. minecraft:damage=5, no como compuesto NBT.",
+            "dataTag": "Este servidor es anterior a 1.20.5: escribe los datos como compuesto NBT justo tras el id, no como componentes.",
+            "dataRejected": "El servidor ha rechazado ese objeto. Puede que un componente o etiqueta no exista en esta versión.",
+            "dataUnreadable": "Esos datos de objeto no están completos: queda un corchete o unas comillas abiertas, o una parte sin valor."
         },
         "blueprints": {
             "survival": {
@@ -1047,10 +1072,44 @@
                 "summary": "Rompe un bloque, llévate lo que te dé, y ojalá no sea el malo.",
                 "setup": "Los lucky blocks aparecen por todo el mundo, y cualquiera puede fabricar uno con ocho lingotes de oro alrededor de un cuarzo. Todos empiezan con tres. Para entrar no hace falta ningún mod ni paquete de recursos."
             },
+            "luckyrace": {
+                "name": "Lucky Block Race",
+                "summary": "Un carril por jugador, lucky blocks que romper y una arena al final.",
+                "setup": "Polaris construye el circuito al arrancar por primera vez: todos esperan en el lobby, y pisar el bloque de esmeralda empieza una ronda de hasta cuatro jugadores. Gana el último en pie, y el circuito se reconstruye solo tras cada ronda. Para entrar no hace falta ningún mod ni paquete de recursos."
+            },
             "shrinking-world": {
-                "name": "Mundo menguante",
-                "summary": "Un borde que no para de moverse, para que nadie se asiente.",
-                "setup": "El borde se mueve según el horario de la configuración del plugin, y /dwb on y /dwb off lo paran y lo arrancan."
+                "name": "Mundo creciente",
+                "summary": "Un borde que empieza diminuto en el centro y crece cada minuto.",
+                "setup": "Todos empiezan en el centro dentro de un borde de un bloque que crece cada minuto. /dwb off lo para y /dwb on lo vuelve a arrancar."
+            },
+            "lucky-challenge-race": {
+                "name": "Lucky Block Race",
+                "summary": "El mapa de carrera de Lucky Block Challenge, con el mod real."
+            },
+            "lucky-challenge-pillars": {
+                "name": "Lucky Pillars",
+                "summary": "El mapa Lucky Pillars de Lucky Block Challenge, con el mod real."
+            },
+            "lucky-challenge-oneblock": {
+                "name": "Lucky Block OneBlock",
+                "summary": "El mapa OneBlock de Lucky Block Challenge, con el mod real."
+            },
+            "lucky-challenge-games": {
+                "name": "Lucky Block Games",
+                "summary": "El mapa Games de Lucky Block Challenge, con el mod real."
+            },
+            "lucky-oneblock": {
+                "name": "Lucky OneBlock",
+                "summary": "Un lucky block sobre el vacío, que vuelve cada vez que se rompe.",
+                "setup": "Cada jugador necesita MyLuckyBlock para Fabric en Minecraft 26.2, con Fabric API, para entrar: instálalo desde el enlace de abajo. El servidor usa Fabric 26.2 con el mismo mod y arranca en el mapa."
+            },
+            "lucky-race-manoj": {
+                "name": "Lucky Block Race (carriles y PvP)",
+                "summary": "Un carril por jugador, lucky blocks que romper y pelea al final.",
+                "setup": "No hace falta instalar nada: los lucky blocks son un paquete de datos del mapa. Entra con Minecraft 1.21.1. El servidor arranca en el mapa, listo para correr."
+            },
+            "lucky-challenge": {
+                "setup": "Cada jugador necesita el modpack Lucky Block Challenge 2.1.2 para entrar: instálalo desde el enlace de abajo con la app de Modrinth, CurseForge o Prism, y conéctate con él. El servidor instala el mismo pack, con NeoForge para Minecraft 1.21.1, y arranca en este mapa."
             }
         },
         "maps": {
@@ -1080,6 +1139,10 @@
             "player": "Jugador",
             "player_level": "Nivel",
             "player_health": "Salud del jugador",
+            "player_x": "Coordenada X",
+            "player_y": "Coordenada Y",
+            "player_z": "Coordenada Z",
+            "player_dimension": "Dimensión",
             "polaris_name": "Nombre en Polaris",
             "polaris_username": "Usuario de Polaris",
             "server_name": "Servidor",
@@ -1090,6 +1153,10 @@
             "rank_level": "Mejores niveles conectados",
             "death_player": "Último en morir",
             "death_message": "La última muerte, como la dijo el juego",
+            "death_x": "Última muerte, X",
+            "death_y": "Última muerte, Y",
+            "death_z": "Última muerte, Z",
+            "death_dimension": "Dimensión de la muerte",
             "call_count": "Personas en la llamada vinculada",
             "call_max": "Plazas de la llamada",
             "call_members": "Quién está en la llamada",
@@ -1097,14 +1164,35 @@
             "unknown": "'{'{name}'}' no es algo que Polaris pueda rellenar",
             "fallbackTooLong": "El texto tras | tiene como mucho {count} caracteres",
             "notOnBedrock": "Bedrock no puede mostrar '{'{name}'}'",
+            "onlyInCommands": "'{'{name}'}' solo sirve en la consola",
             "braces": "Un '{ }' tiene que contener una variable, como '{player}' o '{polaris.name | \"Jugador\"}'"
         },
         "you": "Tú",
         "symbioteUnsupported": "Symbiote solo funciona en NeoForge 1.21.4. Este servidor no puede cargarlo.",
         "symbioteNeedsAddress": "Symbiote necesita que este Polaris tenga una dirección pública: el servidor lo descarga de ella al arrancar.",
-        "noSymbiote": "Este Polaris se construyó sin Symbiote. Actualiza Polaris desde Ajustes para tenerlo."
+        "noSymbiote": "Este Polaris se construyó sin Symbiote. Actualiza Polaris desde Ajustes para tenerlo.",
+        "packGone": "El server pack subido ya no está. Vuelve a subirlo.",
+        "worldGone": "El mundo subido ya no está. Vuelve a subirlo.",
+        "archiveJavaOnly": "Los server packs y mundos subidos son para servidores Java.",
+        "packNeedsPlainBlueprint": "{name} instala un juego propio. Elige Survival para usar un server pack.",
+        "packNeedsLoader": "Elige el loader de este server pack.",
+        "packNoCrossplay": "El crossplay con Bedrock es un plugin y un server pack usa mods. Desactívalo para usar uno.",
+        "worldBackup": {
+            "label": "Mundo",
+            "summary": "Un mundo de Minecraft, archivado con el guardado en pausa para no pillarlo a medio escribir.",
+            "inSentence": "un mundo de juego",
+            "restoreNote": "Llega como un nivel nuevo junto al que se está jugando, así que no se pierde nada hasta que cambies a él."
+        }
     },
     "notify": {
+        "playerAddedTitle": "{actor} te añadió a {server}",
+        "joinAt": "Entra en {address} como {player}.",
+        "joinAtAsk": "Entra como {player}; pide la dirección a {actor}.",
+        "joinFromSignIns": "Puedes entrar desde donde tengas sesión en Polaris.",
+        "joinFromAnywhere": "Puedes entrar desde cualquier dirección.",
+        "joinFromAddresses": "Puedes entrar desde {addresses}.",
+        "joinFromAsk": "Pregunta a {actor} desde qué dirección puedes entrar.",
+        "someone": "Alguien",
         "crashLoopTitle": "{name} sigue sin poder arrancar",
         "crashLoopBody": "Se reinició {count} veces sin llegar a arrancar, así que se ha parado.",
         "outOfMemoryTitle": "{name} se quedó sin memoria",
@@ -1176,14 +1264,32 @@
             "unused": "{name} no está en el comando. Úsala o quítala.",
             "whichPlayer": "Elige para quién se ejecuta",
             "nobodyOn": "No hay nadie conectado",
-            "nobodyOnType": "No hay nadie conectado. Escribe un nombre en la búsqueda para elegir a otro."
+            "nobodyOnType": "No hay nadie conectado. Escribe un nombre en la búsqueda para elegir a otro.",
+            "integer": "Un número entero, como 5 o -20",
+            "atLeast": "{min} o más",
+            "atMost": "{max} o menos",
+            "range": "El mínimo está por encima del máximo",
+            "coordinates": "Tres números, como 100 64 -20, o ~ para el sitio del jugador. Hasta {count}.",
+            "dimension": "Una dimensión, como minecraft:the_nether",
+            "relativeNeedsPlayer": "Un ~ cuenta desde un jugador. Usa '{player}' en el comando o pon números exactos."
         },
         "types": {
             "text": "Texto",
             "number": "Número",
             "player": "Jugador",
-            "item": "Objeto"
+            "item": "Objeto",
+            "integer": "Número entero",
+            "coordinates": "Posición (x y z)",
+            "dimension": "Dimensión"
         },
+        "variableMin": "Mínimo",
+        "variableMax": "Máximo",
+        "variableOptional": "Puede quedar vacía",
+        "optionalTag": "opcional",
+        "moveUp": "Subir {name}",
+        "moveDown": "Bajar {name}",
+        "axisOf": "{axis} de {label}",
+        "coordinatesPlaceholder": "100 64 -20, o ~ ~1 ~",
         "helpIntro": "Pulsa una para ponerla en el comando. Polaris la rellena cada vez que se ejecuta.",
         "otherGames": "Las de Polaris son solo para Minecraft; las tuyas valen en cualquier juego.",
         "yourVariables": "Tus variables",
@@ -1201,8 +1307,7 @@
         "runFor": "Para quién",
         "everyPlayer": "Cada jugador conectado",
         "onePlayer": "Un jugador",
-        "player": "Jugador",
-        "playerPlaceholder": "Steve"
+        "player": "Jugador"
     },
     "consoleSchedule": {
         "errors": {
@@ -1238,6 +1343,9 @@
         "progress": "{done} de {total}",
         "skippedCount": "{count} {count, plural, one {saltada} other {saltadas}}",
         "ran": "Ejecutado {time}",
+        "running": "En marcha desde {time}",
+        "stillRunning": "La ejecución anterior sigue en marcha.",
+        "interrupted": "La ejecución se cortó antes de terminar.",
         "failed": "Falló {time}: {detail}",
         "skipped": "Saltado {time}: {detail}",
         "finished": "Terminado",
@@ -1449,5 +1557,85 @@
         "corrupt": "El mapa descargado estaba dañado y se ha descartado. Inténtalo de nuevo.",
         "noSpace": "No hay espacio en disco suficiente para este mapa. Libera espacio e inténtalo de nuevo.",
         "failed": "No se pudo preparar el mapa. Inténtalo de nuevo."
+    },
+    "archive": {
+        "serverPack": "Server pack",
+        "serverPackIntro": "Los archivos de servidor de un modpack de CurseForge, Modrinth, FTB o cualquier web. Polaris lee de ahí el loader y la versión.",
+        "useAServerPack": "O usa un server pack (.zip) de cualquier web",
+        "chooseSoftwareInstead": "Elegir software",
+        "whichLoader": "Loader del pack",
+        "ownWorld": "Tu propio mundo",
+        "ownWorldDetail": "Un mapa de una web o una partida tuya, en .zip.",
+        "ownWorldPlayed": "El servidor arranca en el mundo que subas.",
+        "importWorld": "Importar mundo",
+        "importWorldNote": "El servidor se reinicia en este mundo. El actual sigue en el disco y en la lista, así que puedes volver a él.",
+        "playThisWorld": "Jugar este mundo",
+        "dropOrChoose": "Suelta aquí un .zip",
+        "chooseFile": "Elegir archivo",
+        "orLink": "O pega el enlace del .zip",
+        "linkPlaceholder": "https://.../pack.zip",
+        "download": "Descargar",
+        "packHint": "El zip que la web del modpack llama server files o server pack.",
+        "worldHint": "La carpeta de un mundo comprimida: la que tiene level.dat.",
+        "sending": "Enviando {done} de {total}",
+        "downloading": "Descargando {done}",
+        "downloadingOf": "Descargando {done} de {total}",
+        "processing": "Leyendo el archivo",
+        "cancel": "Cancelar",
+        "remove": "Quitar",
+        "minecraft": "Minecraft {version}",
+        "mods": "{count, plural, one {# mod} other {# mods}}",
+        "plugins": "{count, plural, one {# plugin} other {# plugins}}",
+        "datapacks": "{count, plural, one {# datapack} other {# datapacks}}",
+        "loaderUnknown": "El pack no dice para qué loader es. Elige uno abajo.",
+        "leftOut": "Omitido (Polaris lo pone él): {names}",
+        "failures": {
+            "tooLarge": "El archivo pasa de 3 GB.",
+            "noSpace": "No hay espacio libre suficiente en esta máquina.",
+            "unreachable": "No se pudo descargar ese enlace. Usa el enlace del .zip en sí, no el de la página.",
+            "notFound": "Esta subida ya no está. Vuelve a enviar el archivo.",
+            "notZip": "No es un .zip, o está dañado.",
+            "encrypted": "El zip tiene contraseña. Comprímelo de nuevo sin ella.",
+            "method": "El zip usa una compresión que los packs no usan. Comprímelo con el zip de tu sistema.",
+            "tooMany": "El zip tiene demasiados archivos para ser un server pack.",
+            "unsafePath": "El zip tiene rutas que salen de su carpeta, así que se rechazó.",
+            "empty": "El zip está vacío.",
+            "noContent": "No tiene carpeta mods, config ni plugins: no es un server pack.",
+            "isWorld": "Esto es un mundo, no un server pack. Añádelo en Mundo.",
+            "isPack": "Esto es un server pack, no un mundo. Añádelo en Software del servidor.",
+            "ambiguous": "El zip trae varios packs a la vez. Sube uno cada vez.",
+            "busy": "Ya tienes tres subidas en marcha. Espera a que acabe una.",
+            "failed": "No se pudo leer el archivo. Inténtalo de nuevo."
+        }
+    },
+    "adminSettings": {
+        "playerAddresses": {
+            "title": "Mostrar las direcciones de los jugadores a quienes gestionan servidores de juego",
+            "hint": "Desactivado por defecto. Quienes gestionan siguen permitiendo, quitando y comparando direcciones, que ven como un código por servidor. Activado, ven las direcciones reales desde las que se conectan e inician sesión."
+        },
+        "storage": {
+            "title": "Dónde guardan los servidores sus mundos",
+            "default": "Servidores nuevos",
+            "defaultHint": "Se aplica a los servidores que se creen a partir de ahora. Los que ya existen se quedan donde están hasta que alguien elija.",
+            "server": "Este servidor",
+            "park": "{nas} mientras está apagado (funciona aquí)",
+            "nas": "Siempre en {nas}",
+            "ownersChoose": "Los dueños eligen dónde se guardan sus servidores",
+            "ownersChooseOn": "Cada dueño elige en los Ajustes de su servidor, entre las ubicaciones permitidas abajo.",
+            "ownersChooseOff": "Todos los servidores de juego siguen el valor por defecto. Cada uno se mueve allí la próxima vez que se apague, nunca mientras funciona.",
+            "allowed": "Ubicaciones permitidas",
+            "save": "Guardar",
+            "saved": "Guardado",
+            "invalid": "No se pudo guardar. Recarga y vuelve a intentarlo.",
+            "needsNas": "Elige qué NAS usa el valor por defecto.",
+            "outOfReach": "{count, plural, one {El dueño de este servidor de juego no tiene ese NAS, así que se queda donde está: {servers}} other {Los dueños de estos servidores de juego no tienen ese NAS, así que se quedan donde están: {servers}}}",
+            "noNas": "Aún no hay ubicaciones NAS.",
+            "openStorage": "Ir a Almacenamiento"
+        },
+        "errors": {
+            "onOrOff": "Elige activado o desactivado.",
+            "saveFailed": "No se ha podido guardar. Inténtalo de nuevo.",
+            "notAllowed": "Solo un administrador de la instancia puede cambiar esto."
+        }
     }
 }

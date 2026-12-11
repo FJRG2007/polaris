@@ -12,11 +12,12 @@
 import { useTransition } from "react";
 import { verifyAuditChainAction } from "./actions";
 import type { ChainStatus } from "@/lib/audit-chain";
-import { Button, Skeleton, useToast } from "@polaris/ui";
+import { Button, cn, settingType, Skeleton, useToast } from "@polaris/ui";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLiveResource } from "@/components/use-live-resource";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Copy, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** Re-read gently: the backlog shrinks over minutes, not seconds. */
 const POLL_MS = 60_000;
@@ -56,12 +57,12 @@ export function AuditIntegrity() {
         <div
             className={
                 broken
-                    ? "flex flex-wrap items-center gap-3 rounded-lg border border-danger-edge bg-danger-soft px-3 py-2.5 text-sm"
-                    : "flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm"
+                    ? cn(settingType.body, "flex flex-wrap items-center gap-3 rounded-lg border border-danger-edge bg-danger-soft px-3 py-2.5")
+                    : cn(settingType.body, "flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5")
             }
         >
             <Icon className={broken ? "size-4 shrink-0 text-danger" : "size-4 shrink-0 text-success"} aria-hidden />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-[1_1_16rem]">
                 {broken ? (
                     <p className="font-medium text-danger">
                         {t("activity.integrity.broken", {
@@ -97,13 +98,13 @@ export function AuditIntegrity() {
             </div>
             {data.head ? (
                 <Button
+                    className="ms-auto"
                     variant="ghost"
                     size="icon"
                     aria-label={t("activity.integrity.copyLabel")}
                     title={t("activity.integrity.copyTitle")}
                     onClick={() => {
-                        void navigator.clipboard
-                            .writeText(`${data.head?.seq} ${data.head?.hash}`)
+                        void writeClipboardText(`${data.head?.seq} ${data.head?.hash}`)
                             .then(() => toast.show({ title: t("activity.integrity.copied") }));
                     }}
                 >

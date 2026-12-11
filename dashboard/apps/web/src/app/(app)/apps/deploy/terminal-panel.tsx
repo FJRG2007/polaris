@@ -3,8 +3,8 @@
 /**
  * Interactive terminal. Mints a one-shot ticket, opens a WebSocket to the deploy
  * sidecar presenting the token over Sec-WebSocket-Protocol, and wires xterm.js to
- * it: server output -> terminal, keystrokes -> server, and a resize control frame
- * on fit. xterm is imported dynamically so it stays out of the server bundle.
+ * it through the shared terminal view (`terminal-view.tsx`): server output ->
+ * terminal, keystrokes -> server, and a resize control frame on fit.
  *
  * The same panel serves a container on a deploy target, a container on a
  * Containers connection, and a shell on a registered server; which one is
@@ -12,12 +12,12 @@
  * ticket is minted for.
  */
 
-import "@xterm/xterm/css/xterm.css";
 import { Button } from "@polaris/ui";
-import { useEffect, useRef, useState } from "react";
-import { RotateCw, Search, ShieldAlert } from "lucide-react";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Loader2, RotateCw, Search, ShieldAlert } from "lucide-react";
 import type { LocalPath } from "@/lib/server-local-path";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import { TerminalView, type TerminalTransport } from "./terminal-view";
 
 /** What to attach to: a container on a deploy target, a container on a
  *  Containers connection, a registered server - as the Polaris login, or as root
@@ -27,7 +27,9 @@ export type TerminalTarget =
     | { kind: "container"; applicationId: string }
     | { kind: "docker"; connectionId: string; containerRef: string }
     | { kind: "host"; hostId: string; asRoot?: boolean }
-    | { kind: "agent"; sessionId: string };
+    /** `shell` names one more shell beside the agent (a tab); absent attaches
+     *  to the agent itself. */
+    | { kind: "agent"; sessionId: string; shell?: number };
 
 /**
  * Why a session ended before it ever started. `unreachable` is the one that used
@@ -146,9 +148,43 @@ export function searchOutcome(result: FindServerResult | null): "retry" | Search
 type Status =
     | {
           kind:
-              "connecting" | "connected" | "disconnected" | "couldNotConnect" | "couldNotAuthorize";
+              | "connecting"
+              | "connected"
+              | "disconnected"
+              | "couldNotConnect"
+              | "couldNotAuthorize"
+              | "looking";
       }
+    | { kind: "connectingTo"; address: string }
     | { kind: "reason"; text: string };
+
+/** The ticket request for a target: which session the sidecar opens for it. */
+function ticketBody(target: TerminalTarget, resume: string | undefined): Record<string, unknown> {
+    switch (target.kind) {
+        case "host":
+            return { hostId: target.hostId, mode: target.asRoot ? "ssh-root" : "ssh", terminalSessionId: resume };
+        case "docker":
+            return { connectionId: target.connectionId, containerRef: target.containerRef };
+        case "agent":
+            return { sessionId: target.sessionId, ...(target.shell === undefined ? {} : { shell: true }) };
+        default:
+            return { applicationId: target.applicationId, mode: "terminal" };
+    }
+}
+
+/** What identifies a target's connection: its contents, not the object. Pure. */
+export function targetKey(target: TerminalTarget): string {
+    switch (target.kind) {
+        case "host":
+            return `host:${target.hostId}:${target.asRoot ? "root" : "login"}`;
+        case "docker":
+            return `docker:${target.connectionId}:${target.containerRef}`;
+        case "agent":
+            return `agent:${target.sessionId}:${target.shell ?? "agent"}`;
+        default:
+            return `app:${target.applicationId}`;
+    }
+}
 
 export function TerminalPanel({
     target,
@@ -157,6 +193,11 @@ export function TerminalPanel({
     resumeId,
     onSession,
     onClosed,
+    onMoved,
+    polarPlace,
+    toolbar,
+    fill = false,
+    menuContainer,
     height = "h-80"
 }: {
     target: TerminalTarget;
@@ -167,18 +208,32 @@ export function TerminalPanel({
     onSession?: (id: string, number: number) => void;
     /** The socket closed, for whatever reason. */
     onClosed?: () => void;
+    /** The server was found at another address, and the terminal is opening
+     *  there. */
+    onMoved?: (address: string) => void;
+    /** Where this terminal is, as Polar is told when asked about it. Defaults
+     *  to the label. */
+    polarPlace?: string;
+    /** More buttons for the header, after the panel's own. */
+    toolbar?: ReactNode;
+    /** Fill the parent's height instead of the fixed `height`. */
+    fill?: boolean;
+    /** Where the right-click menu is portalled: the element shown full screen,
+     *  when there is one, or nothing would be seen of it. */
+    menuContainer?: HTMLElement | null;
     height?: string;
     /** For a server shell: look for the server on the network after nothing
      *  answered at its recorded address, and move it there when found. */
     findServer?: () => Promise<FindServerResult>;
 }) {
     const t = useTranslations("common");
-    const mountRef = useRef<HTMLDivElement>(null);
     const [status, setStatus] = useState<Status>({ kind: "connecting" });
     const [failure, setFailure] = useState<Failure | null>(null);
     // Bumped by Retry: the session is keyed on it, so asking again is a fresh
     // ticket and a fresh socket rather than a reconnect of the dead one.
     const [attempt, setAttempt] = useState(0);
+    // The address the server was just found at, said while connecting there.
+    const movedTo = useRef<string | null>(null);
     // The server is looked for on its own once per panel, not once per failure:
     // found and still refusing would otherwise go round for as long as it is open.
     const lookedForServer = useRef(false);
@@ -186,137 +241,90 @@ export function TerminalPanel({
     const sessionRef = useRef(resumeId);
     const callbacks = useRef({ onSession, onClosed });
     callbacks.current = { onSession, onClosed };
-    // The object identity of `target` would restart the session on every parent
-    // render; its contents are what actually decide the connection.
-    const key =
-        target.kind === "host"
-            ? `host:${target.hostId}:${target.asRoot ? "root" : "login"}`
-            : target.kind === "docker"
-              ? `docker:${target.connectionId}:${target.containerRef}`
-              : target.kind === "agent"
-                ? `agent:${target.sessionId}`
-                : `app:${target.applicationId}`;
 
-    useEffect(() => {
+    // Mint a ticket, then open the WS with the token as the subprotocol. The
+    // view calls this once per terminal it puts on screen.
+    const transport: TerminalTransport = (sink) => {
         let disposed = false;
         let socket: WebSocket | undefined;
-        let cleanup: (() => void) | undefined;
         let opened = false;
+        const undo: (() => void)[] = [];
         setFailure(null);
-        setStatus({ kind: "connecting" });
+        setStatus(movedTo.current ? { kind: "connectingTo", address: movedTo.current } : { kind: "connecting" });
 
-        async function start(): Promise<void> {
-            const [{ Terminal }, { FitAddon }] = await Promise.all([
-                import("@xterm/xterm"),
-                import("@xterm/addon-fit")
-            ]);
-            if (disposed || !mountRef.current) return;
-
-            const term = new Terminal({
-                fontSize: 13,
-                cursorBlink: true,
-                theme: { background: "#0b0e14" }
-            });
-            const fit = new FitAddon();
-            term.loadAddon(fit);
-            term.open(mountRef.current);
-            fit.fit();
-
-            // Mint a ticket, then open the WS with the token as the subprotocol.
+        void (async () => {
             const res = await fetch("/api/deploy/terminal/ticket", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
-                body: JSON.stringify(
-                    target.kind === "host"
-                        ? {
-                              hostId: target.hostId,
-                              mode: target.asRoot ? "ssh-root" : "ssh",
-                              terminalSessionId: sessionRef.current
-                          }
-                        : target.kind === "docker"
-                          ? { connectionId: target.connectionId, containerRef: target.containerRef }
-                          : target.kind === "agent"
-                            ? { sessionId: target.sessionId }
-                            : { applicationId: target.applicationId, mode: "terminal" }
-                )
-            });
-            if (!res.ok) {
+                body: JSON.stringify(ticketBody(target, sessionRef.current))
+            }).catch(() => null);
+            if (disposed) return;
+            if (!res?.ok) {
                 // The route says why (no such connection, no pinned key, not
                 // permitted), and that is more use than "could not authorize".
-                const reason = (await res.json().catch(() => null)) as { error?: string } | null;
-                setStatus(
-                    reason?.error
-                        ? { kind: "reason", text: reason.error }
-                        : { kind: "couldNotAuthorize" }
-                );
+                const reason = (await res?.json().catch(() => null)) as { error?: string } | null;
+                if (disposed) return;
+                setStatus(reason?.error ? { kind: "reason", text: reason.error } : { kind: "couldNotAuthorize" });
                 return;
             }
             const { token } = (await res.json()) as { token: string };
+            if (disposed) return;
             const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-            socket = new WebSocket(`${scheme}://${window.location.host}/api/deploy/ws`, token);
-            socket.binaryType = "arraybuffer";
+            const ws = new WebSocket(`${scheme}://${window.location.host}/api/deploy/ws`, token);
+            socket = ws;
+            ws.binaryType = "arraybuffer";
 
-            const sendResize = (): void => {
-                fit.fit();
-                socket?.readyState === WebSocket.OPEN &&
-                    socket.send(JSON.stringify({ resize: { cols: term.cols, rows: term.rows } }));
+            const sendSize = (): void => {
+                if (ws.readyState !== WebSocket.OPEN) return;
+                const { cols, rows } = sink.size();
+                ws.send(JSON.stringify({ resize: { cols, rows } }));
             };
 
-            socket.onopen = () => {
+            ws.onopen = () => {
                 opened = true;
+                movedTo.current = null;
                 setStatus({ kind: "connected" });
-                sendResize();
+                sink.refit();
+                sendSize();
             };
-            socket.onmessage = (event) => {
+            ws.onmessage = (event) => {
                 const frame = target.kind === "host" ? sessionFrame(event.data) : null;
                 if (frame) {
                     sessionRef.current = frame.id;
                     callbacks.current.onSession?.(frame.id, frame.number);
                     return;
                 }
-                term.write(
-                    event.data instanceof ArrayBuffer
-                        ? new Uint8Array(event.data)
-                        : (event.data as string)
-                );
+                sink.write(event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : (event.data as string));
             };
             // A session that ran and ended is just over. One that never opened is a
             // failure, and which of the two it is decides what there is to say: the
             // far end closing with a reason (no ticket, no shell) is that reason,
             // while a close with nothing to say never got there at all.
-            socket.onclose = (event) => {
+            ws.onclose = (event) => {
+                if (disposed) return;
                 const outcome = closeOutcome(opened, event.code, event.reason);
                 setStatus(outcome.status);
                 setFailure(outcome.failure);
-                if (!disposed) callbacks.current.onClosed?.();
+                callbacks.current.onClosed?.();
             };
             // Fires before the close on a connection that never opened; the close
             // handler has the code and reason, so this only avoids a silent gap.
-            socket.onerror = () => !opened && setStatus({ kind: "couldNotConnect" });
+            ws.onerror = () => !opened && !disposed && setStatus({ kind: "couldNotConnect" });
 
-            const onData = term.onData((input) => {
-                if (socket?.readyState === WebSocket.OPEN) socket.send(input);
+            sink.input((data) => {
+                if (ws.readyState === WebSocket.OPEN) ws.send(data);
             });
-            const onResize = (): void => sendResize();
-            window.addEventListener("resize", onResize);
+            undo.push(() => sink.input(null));
+            // Every size change is told to the shell.
+            undo.push(sink.onResize(sendSize));
+        })();
 
-            cleanup = () => {
-                onData.dispose();
-                window.removeEventListener("resize", onResize);
-                term.dispose();
-            };
-        }
-
-        void start();
         return () => {
             disposed = true;
             socket?.close();
-            cleanup?.();
+            for (const step of undo.reverse()) step();
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands in
-        // for the target's contents; depending on the object would reconnect on
-        // every parent render.
-    }, [key, attempt]);
+    };
 
     useEffect(() => {
         if (resumeId === undefined || resumeId === sessionRef.current) return;
@@ -324,30 +332,56 @@ export function TerminalPanel({
         setAttempt((n) => n + 1);
     }, [resumeId]);
 
+    const statusText =
+        status.kind === "reason"
+            ? status.text
+            : status.kind === "connectingTo"
+              ? t("terminal.status.connectingTo", { address: status.address })
+              : t(`terminal.status.${status.kind}`);
+    const place = polarPlace ?? label;
+
     return (
-        <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>{label}</span>
-                <span>
-                    {status.kind === "reason" ? status.text : t(`terminal.status.${status.kind}`)}
-                </span>
-            </div>
-            <div
-                ref={mountRef}
-                className={`${height} w-full overflow-hidden rounded-md bg-[#0b0e14] p-2`}
-            />
+        <TerminalView
+            transport={transport}
+            transportKey={`${targetKey(target)}#${attempt}`}
+            label={label}
+            status={statusText}
+            polarPlace={place}
+            // A server's shell binds the chat to that server and account, so
+            // a command Polar proposes goes there unless it names another.
+            polarServer={target.kind === "host" ? { id: target.hostId, root: target.asRoot === true, name: place } : null}
+            toolbar={toolbar}
+            fill={fill}
+            menuContainer={menuContainer}
+            height={height}
+        >
             {failure ? (
                 <FailureNote
                     failure={failure}
+                    label={label}
                     findServer={findServer}
                     looked={lookedForServer}
-                    onRetry={() => setAttempt((n) => n + 1)}
+                    onSearching={(searching) =>
+                        setStatus((current) =>
+                            searching
+                                ? { kind: "looking" }
+                                : current.kind === "looking"
+                                  ? { kind: "couldNotConnect" }
+                                  : current
+                        )
+                    }
+                    onRetry={(found) => {
+                        if (found) {
+                            movedTo.current = found;
+                            onMoved?.(found);
+                        }
+                        setAttempt((n) => n + 1);
+                    }}
                 />
             ) : null}
-        </div>
+        </TerminalView>
     );
 }
-
 /**
  * What to do about a session that never opened. A terminal that reaches the server
  * and is turned away says why and is worth another try; one the browser never let
@@ -362,14 +396,21 @@ export function TerminalPanel({
  */
 function FailureNote({
     failure,
+    label,
     findServer,
     looked,
+    onSearching,
     onRetry
 }: {
     failure: Failure;
+    /** Who and where the terminal is, as the header shows it. */
+    label: string;
     findServer?: () => Promise<FindServerResult>;
     looked: { current: boolean };
-    onRetry: () => void;
+    /** The search for the server started or stopped. */
+    onSearching: (searching: boolean) => void;
+    /** Try again; `found` is the address the server was found at. */
+    onRetry: (found?: string) => void;
 }) {
     const t = useTranslations("common");
     const known = failure.kind === "refused" ? CLOSE_REASONS[failure.reason] : undefined;
@@ -386,9 +427,12 @@ function FailureNote({
     const look = async (): Promise<void> => {
         if (!findServer) return;
         setSearch({ kind: "looking" });
-        const outcome = searchOutcome(await findServer().catch(() => null));
+        onSearching(true);
+        const result = await findServer().catch(() => null);
+        const outcome = searchOutcome(result);
         if (!mounted.current) return;
-        if (outcome === "retry") onRetry();
+        onSearching(false);
+        if (outcome === "retry") onRetry(result?.found);
         else setSearch(outcome);
     };
 
@@ -398,6 +442,20 @@ function FailureNote({
         void look();
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per failure
     }, [canFind]);
+
+    // A server that moved is the common case and Polaris is already on it: said
+    // as what is happening, not as a warning that goes away a second later.
+    if (canFind && search.kind === "looking") {
+        return (
+            <p
+                role="status"
+                className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+            >
+                <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin" aria-hidden />
+                <span className="min-w-0">{t("terminal.searching", { label })}</span>
+            </p>
+        );
+    }
 
     return (
         <div className="flex flex-col gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-xs text-muted-foreground">
@@ -430,7 +488,7 @@ function FailureNote({
                 )}
             </p>
             <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" onClick={onRetry}>
+                <Button size="sm" variant="secondary" onClick={() => onRetry()}>
                     <RotateCw className="size-3.5" /> {t("terminal.retry")}
                 </Button>
                 {canFind ? (

@@ -9,15 +9,20 @@
  * The sample line under the form is formatted with exactly what is selected, so
  * the effect of a choice is visible before it is saved.
  *
- * The language is not here: it has its own card and is saved on its own, since
- * changing it redraws the whole page (see `LanguageCard`). Its words come from
- * the `account` namespace, which both pages hand down with `<Messages>`.
+ * An account's language is not here: it has its own card and is saved on its
+ * own, since changing it redraws the whole page (see `LanguageCard`). The
+ * platform page does show one (`allowLanguage`) - the deployment's default
+ * language, a last resort for somebody who never chose one and whose device
+ * does not say, which redraws nothing. Its words come from the `account`
+ * namespace, which both pages hand down with `<Messages>`.
  */
 
 import { useMemo, useState, type FormEvent } from "react";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
-import { Button, Card, CardBody, Select, type SelectOption } from "@polaris/ui";
+import { Button, Card, CardBody, LanguageSelect, Select, type SelectOption } from "@polaris/ui";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { localeChoices } from "@/lib/i18n/language-choices";
+import { useDetectedRegion } from "@/components/display-format";
 import {
     CURRENCIES,
     THEMES,
@@ -25,7 +30,12 @@ import {
     weekdayNames,
     createDisplayFormat,
     AUTOMATIC_TIME_ZONE,
+    AUTOMATIC_REGION,
+    REGION_CODES,
+    numberLocaleFor,
+    displayPreferencesSchema,
     resolveDisplayPreferences,
+    userDisplayPreferencesSchema,
     type Locale,
     type WeekStart,
     type DisplayPreferences,
@@ -40,6 +50,34 @@ const INHERIT = "inherit";
 /** A sample instant for the previews - a day past the 12th, so day-first and
  *  month-first read differently, and an afternoon hour so 12h and 24h do too. */
 const SAMPLE = new Date(2026, 6, 31, 14, 5, 9);
+
+/** A sample amount with a thousands group and a fraction, so every region's
+ *  separators and symbol placement show ("12.345,67 €", "€12,345.67"). */
+const SAMPLE_AMOUNT = 12345.67;
+
+/**
+ * Every region, named in the reader's language and sorted the way that language
+ * sorts, each with the sample amount as it would be written there. Automatic
+ * leads and names where it puts this reader.
+ */
+function regionOptions(t: Translate, locale: Locale, currency: string, detected: string): FieldOption[] {
+    let names: Intl.DisplayNames | null = null;
+    try {
+        names = new Intl.DisplayNames([locale], { type: "region" });
+    } catch {
+        names = null;
+    }
+    const name = (code: string) => names?.of(code) ?? code;
+    const sample = (code: string) =>
+        new Intl.NumberFormat(numberLocaleFor(locale, code), { style: "currency", currency }).format(SAMPLE_AMOUNT);
+    const automatic = t("display.region.automatic", { region: name(detected) });
+    return [
+        { value: AUTOMATIC_REGION, label: t("display.withSample", { label: automatic, sample: sample(detected) }), short: automatic },
+        ...REGION_CODES.map((code) => ({ code, label: name(code) }))
+            .sort((left, right) => left.label.localeCompare(right.label, locale))
+            .map(({ code, label }) => ({ value: code, label: t("display.withSample", { label, sample: sample(code) }), short: label }))
+    ];
+}
 
 /**
  * Every zone this runtime knows, or the handful worth offering when it will not
@@ -95,7 +133,9 @@ const FIELD_KEYS = [
     "weekStart",
     "timeZone",
     "temperature",
-    "currency"
+    "language",
+    "currency",
+    "region"
 ] as const satisfies readonly (keyof UserDisplayPreferences)[];
 
 /** An option whose label shows an example, and whose short name is the label
@@ -109,7 +149,12 @@ function sampled(value: string, short: string, sample: string, t: Translate): Fi
  * module, because the words depend on the locale the page is drawn in - a
  * module-level list would be frozen in whichever language loaded it first.
  */
-function buildFields(t: Translate, locale: Locale): FieldSpec[] {
+function buildFields(
+    t: Translate,
+    locale: Locale,
+    partial: string,
+    money: { currency: string; detected: string }
+): FieldSpec[] {
     const days = weekdayNames(locale, "long");
     return [
         {
@@ -157,7 +202,7 @@ function buildFields(t: Translate, locale: Locale): FieldSpec[] {
             label: t("display.weekStart.label"),
             hint: t("display.weekStart.hint"),
             options: (["sun", "mon", "sat"] as const).map((day) => {
-                // Standing alone in a list, so capitalised as a label is.
+                // Standing alone in a list, so capitalized as a label is.
                 const first = days[weekdayOrder(day)[0] as number] as string;
                 const name = first.charAt(0).toLocaleUpperCase(locale) + first.slice(1);
                 return { value: day, label: name, short: name };
@@ -178,6 +223,18 @@ function buildFields(t: Translate, locale: Locale): FieldSpec[] {
             ]
         },
         {
+            key: "language",
+            label: t("display.language.label"),
+            hint: t("display.language.hint"),
+            // Each in its own name, so it can be found by somebody who cannot
+            // read the language the page is in.
+            options: localeChoices(partial).map((choice) => ({
+                value: choice.value,
+                label: choice.note ? `${choice.label} (${choice.note})` : choice.label!,
+                short: choice.label!
+            }))
+        },
+        {
             key: "currency",
             label: t("display.currency.label"),
             options: CURRENCIES.map((entry) => ({
@@ -188,6 +245,12 @@ function buildFields(t: Translate, locale: Locale): FieldSpec[] {
                 }),
                 short: entry.code
             }))
+        },
+        {
+            key: "region",
+            label: t("display.region.label"),
+            hint: t("display.region.hint"),
+            options: regionOptions(t, locale, money.currency, money.detected)
         }
     ];
 }
@@ -206,6 +269,7 @@ export function DisplayPreferencesForm({
     fallback,
     allowInherit,
     allowTheme = true,
+    allowLanguage = false,
     save
 }: {
     /** What is stored today. Partial when a user may inherit. */
@@ -217,6 +281,9 @@ export function DisplayPreferencesForm({
      *  field is left out rather than shown disabled: a control that cannot be
      *  used is a question nobody answered. */
     allowTheme?: boolean;
+    /** True on the platform page only: the deployment's default language. An
+     *  account's own language has its own card. */
+    allowLanguage?: boolean;
     save: (values: UserDisplayPreferences) => Promise<{ error?: string }>;
 }) {
     const t = useTranslations("account");
@@ -227,14 +294,24 @@ export function DisplayPreferencesForm({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [done, setDone] = useState(false);
+    const detected = useDetectedRegion();
 
-    const fields = useMemo(() => {
-        const all = buildFields(t, locale);
-        return allowTheme ? all : all.filter((field) => field.key !== "theme");
-    }, [t, locale, allowTheme]);
     const effective = useMemo(() => resolveDisplayPreferences(fallback, values), [fallback, values]);
-    const format = useMemo(() => createDisplayFormat(effective), [effective]);
+    const fields = useMemo(() => {
+        return buildFields(t, locale, tc("languagePicker.partial"), { currency: effective.currency, detected }).filter(
+            (field) => (allowTheme || field.key !== "theme") && (allowLanguage || field.key !== "language")
+        );
+    }, [t, tc, locale, allowTheme, allowLanguage, effective.currency, detected]);
+    const languages = useMemo(() => localeChoices(tc("languagePicker.partial")), [tc]);
+    // Automatic previews as what it means for whoever is looking at the form.
+    const format = useMemo(
+        () => createDisplayFormat(effective.region === AUTOMATIC_REGION ? { ...effective, region: detected } : effective),
+        [effective, detected]
+    );
     const changed = !same(values, saved);
+    // The schema the server checks the save against, so a value it would refuse
+    // is never sent: the platform's set is complete, an account's may be partial.
+    const valid = (allowInherit ? userDisplayPreferencesSchema : displayPreferencesSchema).safeParse(values).success;
 
     function pick(key: keyof UserDisplayPreferences, value: string) {
         setDone(false);
@@ -250,6 +327,10 @@ export function DisplayPreferencesForm({
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (!valid) {
+            setError(t("display.unsupportedChoice"));
+            return;
+        }
         setBusy(true);
         setError(null);
         setDone(false);
@@ -267,9 +348,30 @@ export function DisplayPreferencesForm({
         <Card>
             <CardBody>
                 <form onSubmit={onSubmit} className="flex flex-col gap-4">
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         {fields.map((field) => {
                             const inherited = values[field.key] === undefined;
+                            // The platform's language is the only one on this form,
+                            // and it has no layer under it to inherit from.
+                            if (field.key === "language" && !allowInherit) {
+                                return (
+                                    <label key={field.key} className="flex flex-col gap-1 text-sm">
+                                        {field.label}
+                                        <LanguageSelect
+                                            value={String(values[field.key])}
+                                            onValueChange={(value) => pick(field.key, value)}
+                                            languages={languages}
+                                            readerLocale={locale}
+                                            searchPlaceholder={tc("languagePicker.search")}
+                                            emptyText={tc("languagePicker.empty")}
+                                            aria-label={field.label}
+                                        />
+                                        {field.hint ? (
+                                            <span className="text-xs text-muted-foreground">{field.hint}</span>
+                                        ) : null}
+                                    </label>
+                                );
+                            }
                             const options = allowInherit
                                 ? [
                                       {
@@ -314,13 +416,13 @@ export function DisplayPreferencesForm({
                             }
                         />
                         <Sample label={t("display.sample.temperature")} value={format.temperature(21.4)} />
-                        <Sample label={t("display.sample.amount")} value={format.currency(1234.5)} />
+                        <Sample label={t("display.sample.amount")} value={format.currency(SAMPLE_AMOUNT)} />
                     </dl>
 
                     <div className="flex items-center justify-between gap-2">
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                         {done && !error ? <p className="text-sm text-success">{t("display.saved")}</p> : null}
-                        <Button type="submit" disabled={busy || !changed} className="ml-auto">
+                        <Button type="submit" disabled={busy || !changed || !valid} className="ms-auto">
                             {busy ? tc("actions.saving") : tc("actions.save")}
                         </Button>
                     </div>

@@ -14,6 +14,8 @@
  * the server refuses it.
  */
 
+import Link from "next/link";
+import { automationsListHref } from "@polaris/core";
 import { Board } from "./board";
 import { useFavorite } from "./use-favorite";
 import { useSearchParams } from "next/navigation";
@@ -31,7 +33,6 @@ import { RecordTable } from "./record-table";
 import { RecordScreen } from "./record-screen";
 import { TrashDialog } from "./trash-dialog";
 import { ImportDialog } from "./import-dialog";
-import { WorkflowsDialog } from "./workflows-dialog";
 import * as actions from "../actions/records";
 import { FilterButton } from "./filter-panel";
 import { hostUi } from "@polaris/app-host/client";
@@ -415,7 +416,6 @@ export function ListScreen({ object }: { object: CrmObject }) {
     const [peek, setPeek] = useState<string | null>(null);
     const [trashOpen, setTrashOpen] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
-    const [workflowsOpen, setWorkflowsOpen] = useState(false);
     const [drafting, setDrafting] = useState(false);
     const [bulkOpen, setBulkOpen] = useState(false);
     const [mergeOpen, setMergeOpen] = useState(false);
@@ -962,7 +962,7 @@ export function ListScreen({ object }: { object: CrmObject }) {
         <CustomFieldsProvider value={custom}>
             <div data-crm-ready className="flex h-full min-h-0 flex-col gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="mr-auto flex min-w-0 items-baseline gap-2">
+                    <div className="me-auto flex min-w-0 items-baseline gap-2">
                         <h1
                             className="truncate text-[1.0625rem] font-semibold leading-tight tracking-tight"
                             title={title}
@@ -984,7 +984,7 @@ export function ListScreen({ object }: { object: CrmObject }) {
                         ) : null}
                     </div>
                     <div className="relative w-full min-w-0 sm:w-56">
-                        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             value={typed}
                             maxLength={200}
@@ -994,7 +994,7 @@ export function ListScreen({ object }: { object: CrmObject }) {
                             }}
                             placeholder={t("list.search", { object: title })}
                             aria-label={t("list.search", { object: title })}
-                            className="h-8 pl-8"
+                            className="h-8 ps-8"
                             disabled={!readable}
                         />
                     </div>
@@ -1011,7 +1011,7 @@ export function ListScreen({ object }: { object: CrmObject }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="mr-auto flex min-w-0 max-w-full items-center">
+                    <div className="me-auto flex min-w-0 max-w-full items-center">
                         <ViewPicker
                             object={object}
                             views={allViews}
@@ -1159,14 +1159,14 @@ export function ListScreen({ object }: { object: CrmObject }) {
                         </Button>
                     ) : null}
                     {canEdit ? (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setWorkflowsOpen(true)}
-                            aria-label={t("workflows.button")}
-                            title={t("workflows.hint")}
-                        >
-                            <Workflow className="size-4" />
+                        <Button variant="ghost" size="sm" asChild>
+                            <Link
+                                href={automationsListHref("crm", object)}
+                                aria-label={t("workflows.button")}
+                                title={t("workflows.hint")}
+                            >
+                                <Workflow className="size-4" />
+                            </Link>
                         </Button>
                     ) : null}
                     <Button
@@ -1282,12 +1282,6 @@ export function ListScreen({ object }: { object: CrmObject }) {
                     />
                 ) : null}
                 {confirmElement}
-                <WorkflowsDialog
-                    object={object}
-                    open={workflowsOpen}
-                    confirm={confirm}
-                    onClose={() => setWorkflowsOpen(false)}
-                />
                 <ImportDialog
                     object={object}
                     open={importOpen}
@@ -1309,7 +1303,7 @@ export function ListScreen({ object }: { object: CrmObject }) {
                     }}
                 />
                 <Dialog open={peek !== null} onOpenChange={(open) => !open && setPeek(null)}>
-                    <SheetContent aria-describedby={undefined} className="p-4 sm:w-[38rem]">
+                    <SheetContent aria-describedby={undefined} className="p-4 sm:p-4 sm:w-[38rem]">
                         {peek ? (
                             <RecordScreen
                                 key={peek}

@@ -3,7 +3,7 @@
 /**
  * The calendar's sidebar: a month to jump with, every calendar the reader
  * reaches - their own, the ones shared with them, the ones linked from outside
- * (by account) and the subscriptions - each with its colour, a box to show or
+ * (by account) and the subscriptions - each with its color, a box to show or
  * hide it, drag to reorder and a menu of what can be done with it; the world
  * clock; and the tasks that have no date yet, which can be dragged onto the
  * grid to give them one.
@@ -199,7 +199,7 @@ export function Sidebar({
                 >
                     <Button size="sm" variant="outline" className="w-full justify-start">
                         <Plus />
-                        <span className="min-w-0 flex-1 truncate text-left">
+                        <span className="min-w-0 flex-1 truncate text-start">
                             {t("sidebar.add")}
                         </span>
                         <ChevronDown className="text-foreground-subtle" />
@@ -210,7 +210,7 @@ export function Sidebar({
             <Button asChild size="sm" variant="ghost" className="-mt-2 w-full justify-start">
                 <Link href="/calendar/time">
                     <AlarmClock />
-                    <span className="min-w-0 flex-1 truncate text-left">{t("sidebar.time")}</span>
+                    <span className="min-w-0 flex-1 truncate text-start">{t("sidebar.time")}</span>
                 </Link>
             </Button>
 
@@ -300,7 +300,7 @@ function Section({
                 aria-expanded={!collapsed}
                 aria-controls={bodyId}
                 onClick={onToggle}
-                className="flex items-center gap-1 rounded text-left"
+                className="flex items-center gap-1 rounded text-start"
             >
                 <ChevronDown
                     aria-hidden
@@ -763,7 +763,7 @@ function UnscheduledTasks({
                             title={task.listName ? `${task.title} - ${task.listName}` : task.title}
                         >
                             {task.reference ? (
-                                <span className="mr-1 text-xs text-foreground-subtle tabular-nums">
+                                <span className="me-1 text-xs text-foreground-subtle tabular-nums">
                                     {task.reference}
                                 </span>
                             ) : null}

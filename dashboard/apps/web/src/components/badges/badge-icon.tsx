@@ -1,12 +1,12 @@
 /**
- * The drawn badge: a faceted medal whose colour climbs with the level, and a
+ * The drawn badge: a faceted medal whose color climbs with the level, and a
  * glyph for what the badge is about. Original artwork, inline SVG, nothing
  * fetched. Locked levels draw the same shape in the neutral tone.
  */
 
 import { cn } from "@polaris/ui";
 
-/** Medal colours, lowest level first: copper, silver, gold, then the cool and bright tiers. */
+/** Medal colors, lowest level first: copper, silver, gold, then the cool and bright tiers. */
 const LEVEL_COLORS = [
     ["#b87333", "#8a4f1f"],
     ["#a7b1bc", "#6b7682"],
@@ -15,14 +15,16 @@ const LEVEL_COLORS = [
     ["#3b82f6", "#1d4fb8"],
     ["#8b5cf6", "#5b34c2"],
     ["#e0508f", "#a12a62"],
-    ["#f97316", "#7c3aed"]
+    ["#f97316", "#7c3aed"],
+    ["#ec4899", "#4c1d95"],
+    ["#fbbf24", "#be185d"]
 ] as const;
 
 const STAFF_COLORS = ["#0ea5e9", "#0b4f8a"] as const;
 const CUSTOM_COLORS = ["#14b8a6", "#0f6b62"] as const;
 const LOCKED_COLORS = ["#9ca3af", "#6b7280"] as const;
 
-/** One path per glyph, drawn on a 24 by 24 grid centred on the medal. */
+/** One path per glyph, drawn on a 24 by 24 grid centered on the medal. */
 const GLYPHS: Record<string, string> = {
     // An hourglass: time on the instance.
     tenure: "M8 5h8M8 19h8M9 5c0 4 6 4 6 7s-6 3-6 7M15 5c0 4-6 4-6 7s6 3 6 7",
@@ -32,10 +34,10 @@ const GLYPHS: Record<string, string> = {
     calls: "M5 12h2M9 9v6M12 6v12M15 9v6M18 11v2",
     // A tick in a box.
     tasks: "M6 6h12v12H6zM9 12l2 2 4-4",
-    // A cross pad and two buttons.
-    arcade: "M7 10h2V8h2v2h2v2h-2v2H9v-2H7zM15 10.5h.01M17.5 12.5h.01",
-    // A cube: a world on a server.
-    servers: "M12 5l6 3.5v7L12 19l-6-3.5v-7zM6 8.5l6 3.5 6-3.5M12 12v7",
+    // A stopwatch: hours in games.
+    gameTime: "M12 7a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM12 10v3l2 1.5M10 4.5h4",
+    // Four tiles: many different games.
+    gameVariety: "M6 6h5v5H6zM13 6h5v5h-5zM6 13h5v5H6zM13 13h5v5h-5z",
     // The north star.
     staff: "M12 4l1.6 6.4L20 12l-6.4 1.6L12 20l-1.6-6.4L4 12l6.4-1.6z",
     star: "M12 5l2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7L5.2 10l4.7-.7z",
@@ -61,12 +63,15 @@ export function badgeColors(
 
 export function BadgeIcon({
     icon,
+    glyph: own,
     kind,
     level,
     locked = false,
     className
 }: {
     icon: string;
+    /** An installed app's ladder draws its own glyph: one SVG path on the 24 grid. */
+    glyph?: string;
     kind: string;
     level: number;
     locked?: boolean;
@@ -74,7 +79,7 @@ export function BadgeIcon({
 }) {
     const [light, dark] = badgeColors(kind, level, locked);
     const id = `badge-${kind}-${icon}-${level}-${locked ? "l" : "u"}`;
-    const glyph = GLYPHS[icon] ?? GLYPHS.star!;
+    const glyph = own ?? GLYPHS[icon] ?? GLYPHS.star!;
     return (
         <svg
             viewBox="0 0 32 32"

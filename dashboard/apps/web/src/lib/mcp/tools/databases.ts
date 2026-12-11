@@ -31,7 +31,7 @@ import { McpRefusal, defineMcpTool, type McpCaller, type McpTool } from "../prot
 
 /**
  * The database services, loaded when a tool runs rather than when the
- * catalogue does: the connection store reaches every engine's client, and
+ * catalog does: the connection store reaches every engine's client, and
  * listing tools should not load four database drivers.
  */
 async function services() {
@@ -77,7 +77,7 @@ function requireReach(caller: McpCaller, databaseId: string): void {
  * SQLSTATE classes whose message is about the statement somebody wrote rather
  * than the connection it went over: data (22), integrity (23), transaction
  * state (25, the read-only refusal among them), rollback (40), syntax and
- * access rules (42), and a statement cancelled for its time (57014).
+ * access rules (42), and a statement canceled for its time (57014).
  * Connection (08) and authentication (28) failures name hosts and accounts,
  * and stay in the log.
  */

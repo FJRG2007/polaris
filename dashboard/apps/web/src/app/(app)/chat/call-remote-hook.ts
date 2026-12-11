@@ -22,9 +22,11 @@ import { askToShare, clearShareAsk } from "./call-share-ask";
 import { canShareScreen } from "./call-media";
 import type { CallState } from "./call-state";
 import { playClip } from "./soundboard-player";
+import { soundListener } from "./soundboard-prefs";
 import * as rules from "@/lib/chat/soundboard";
 import type { CallRecording } from "./call-recorder";
-import { onCallRemote, remoteStep } from "@/lib/chat/call-remote";
+import { desktopBridge } from "@/lib/desktop-bridge";
+import { emitCallRemote, onCallRemote, remoteStep } from "@/lib/chat/call-remote";
 
 export function useCallRemote(
     meetingId: string | null,
@@ -73,12 +75,25 @@ export function useCallRemote(
             } else if (step === "hangup") hangUp();
             else if (step === "sound" && command.command === "sound") {
                 const played = command.played;
+                const tune = () => rules.playbackVolume(played, soundListener());
                 void playClip(played.sound, {
                     url: played.url ?? null,
-                    volume: rules.playbackVolume(played, { volume: 1, muted: new Set() }),
-                    channel: played.from
+                    volume: tune(),
+                    channel: played.from,
+                    tune
                 });
             }
+        });
+    }, [meetingId]);
+
+    // A device plugin's camera or screen button, from the desktop app: the
+    // same command a deck key sends, turned the other way from where it is.
+    useEffect(() => {
+        const listen = desktopBridge()?.onCallAction;
+        if (!meetingId || !listen) return;
+        return listen((action) => {
+            const now = latest.current.call;
+            emitCallRemote(action === "camera" ? { command: "camera", on: !now.cameraOn } : { command: "share", on: !now.sharing });
         });
     }, [meetingId]);
 

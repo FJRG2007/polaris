@@ -54,7 +54,7 @@ describe("the arguments", () => {
         expect(at("kick ").options).toEqual(["Alice", "Bob", "alfonso"]);
     });
 
-    it("matches a name however it was capitalised", () => {
+    it("matches a name however it was capitalized", () => {
         expect(at("kick al").options).toEqual(["Alice", "alfonso"]);
     });
 
@@ -84,7 +84,7 @@ describe("the arguments", () => {
 describe("where the caret is", () => {
     it("completes the word the caret is in, not the last word on the line", () => {
         // Somebody who went back to fix a name. Completing the end of the line
-        // instead is the behaviour that makes people turn a suggestion list off.
+        // instead is the behavior that makes people turn a suggestion list off.
         const line = "kick Al forgot the reason";
         const completion = completeConsole(line, "kick Al".length, SOURCES);
         expect(completion.options).toEqual(["Alice", "alfonso"]);

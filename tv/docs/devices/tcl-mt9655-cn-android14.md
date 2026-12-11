@@ -50,7 +50,7 @@ With the toggle on:
 
 Switching Wi-Fi brings up the stock Android dialog `要允许通过此网络进行无线调试吗` with the SSID and
 BSSID and an "always allow on this network" checkbox. Allowing it does not change the TLS
-behaviour, but it does show the wireless-debugging framework is present with the pairing UI removed.
+behavior, but it does show the wireless-debugging framework is present with the pairing UI removed.
 
 **The working path is USB**, and the port choice matters:
 

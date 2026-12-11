@@ -28,7 +28,7 @@ which resolves it a second time on its own. The two resolutions are independent,
 so a name that answers with a public address on the check and a private address
 on the connect walks straight past the guard and reaches loopback, the LAN, or
 the cloud metadata service at 169.254.169.254. This is the classic DNS rebinding
-/ time-of-check-to-time-of-use bypass, and the code's own multi-A-record defence
+/ time-of-check-to-time-of-use bypass, and the code's own multi-A-record defense
 does not cover it.
 
 ## Root cause / data flow

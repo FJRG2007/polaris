@@ -47,6 +47,7 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    Skeleton,
     Switch,
     Textarea,
     cn
@@ -139,6 +140,10 @@ export function ShareDialog({
         setLoading(true);
         setError("");
         setOutcome(null);
+        setUserIds([]);
+        setEmails([]);
+        setDraftEmail("");
+        setNote("");
         void (async () => {
             const result = await runAction(() => polls.taskShare(taskId), setError);
             if (result?.error) setError(result.error);
@@ -262,8 +267,14 @@ export function ShareDialog({
                 </DialogHeader>
 
                 {loading ? (
-                    <div className="flex h-40 items-center justify-center text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
+                    <div aria-busy="true" className="flex flex-col gap-6">
+                        {[0, 1].map((index) => (
+                            <div key={index} className="flex flex-col gap-2">
+                                <Skeleton className="h-4 w-32" />
+                                <Skeleton className="h-3 w-56 max-w-full" />
+                                <Skeleton className="h-9 w-full" />
+                            </div>
+                        ))}
                     </div>
                 ) : (
                     <div className="flex flex-col gap-6">
@@ -288,7 +299,7 @@ export function ShareDialog({
                                             as="span"
                                             key={person.id}
                                             personId={person.id}
-                                            className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pl-0.5 pr-2 text-xs"
+                                            className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 ps-0.5 pe-2 text-xs"
                                         >
                                             <Avatar person={person} size={18} />
                                             <PersonName id={person.id} name={person.name} />
@@ -424,7 +435,7 @@ export function ShareDialog({
                                     <span className="text-sm">
                                         {share ? t("share.public.on") : t("share.public.off")}
                                         {share && share.views > 0 && (
-                                            <span className="ml-2 text-xs text-muted-foreground">
+                                            <span className="ms-2 text-xs text-muted-foreground">
                                                 {t("share.public.opened", { count: share.views })}
                                             </span>
                                         )}

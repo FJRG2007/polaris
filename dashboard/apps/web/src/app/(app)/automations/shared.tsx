@@ -5,39 +5,43 @@
  * once, refetched behind it), the status chip, and run errors in words.
  */
 
+import * as core from "@polaris/core";
+import { appStepView } from "./app-step-words";
+import { APP_ICONS } from "@/lib/apps/bundled-apps";
 import { Badge, Button, Skeleton } from "@polaris/ui";
 import {
-    Activity,
     Bell,
+    Bot,
+    BrainCircuit,
+    ScanText,
+    Sparkles,
     CircleStop,
     Clock,
+    Blocks,
     Code,
     Columns3,
     Ear,
-    EyeOff,
     Gauge,
     GitBranch,
     Globe,
     Hand,
     Hourglass,
     LifeBuoy,
-    ListChecks,
     ListOrdered,
     Megaphone,
     Merge,
     MessageCircle,
     MessageSquare,
     PhoneIncoming,
-    Power,
     Rocket,
-    SquareTerminal,
+    Siren,
+    BellRing,
     Puzzle,
     Radio,
     Repeat,
     Reply,
     Variable,
     Split,
-    Sunrise,
     Timer,
     TriangleAlert,
     Webhook,
@@ -140,7 +144,7 @@ export function LoadFailed({ message, onRetry }: { message: string; onRetry: () 
     return (
         <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 p-4 text-sm"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger-edge p-4 text-sm"
         >
             <span className="min-w-0">{message}</span>
             <Button variant="outline" size="sm" onClick={onRetry}>
@@ -228,10 +232,10 @@ const RUN_ERRORS = [
     "noticeNotDelivered",
     "announceLimited",
     "announceFailed",
-    "privacyFailed",
-    "camerasGone",
-    "gameServerForbidden",
-    "gameServerFailed",
+    "appStepForbidden",
+    "appStepRefused",
+    "appStepFailed",
+    "appStepAnswer",
     "commandEmpty",
     "commandInvalid",
     "commandTooLong",
@@ -239,13 +243,26 @@ const RUN_ERRORS = [
     "deployFailed",
     "deployLoop",
     "serviceGone",
+    "repoRequired",
+    "agentsForbidden",
+    "repoGone",
+    "repoOff",
+    "agentRefused",
     "codeSyntax",
     "codeRuntime",
     "codeTimeout",
     "codeMemory",
     "codeOutput",
     "codeInput",
-    "codeLimited"
+    "codeLimited",
+    "packageMissing",
+    "connectionMissing",
+    "packageLimited",
+    "packageRefused",
+    "packageInput",
+    "packageHost",
+    "packageFailed",
+    "bodyTooLarge"
 ] as const;
 
 /** A stored error code in the reader's words. */
@@ -264,7 +281,8 @@ export function useRunError(): (code: string | null) => string | null {
             return t("runErrors.httpStatus", { status: bare.slice("httpStatus:".length) });
         if ((RUN_ERRORS as readonly string[]).includes(bare))
             return t(`runErrors.${bare as (typeof RUN_ERRORS)[number]}`);
-        return t("runErrors.other");
+        // A code an app's nodes store, worded by its manifest.
+        return core.appRunError(bare) ?? t("runErrors.other");
     };
 }
 
@@ -297,49 +315,32 @@ const NODE_KEYS = {
     "core.try": "try",
     "core.waitCondition": "waitCondition",
     "core.redeploy": "redeploy",
-    "core.code": "code"
+    "core.alert": "alert",
+    "core.alertIn": "alertIn",
+    "core.alertNotify": "alertNotify",
+    "core.agentWork": "agentWork",
+    "core.askAgent": "askAgent",
+    "core.code": "code",
+    "core.package": "package",
+    "core.aiWrite": "aiWrite",
+    "core.aiAgent": "aiAgent",
+    "core.aiDecide": "aiDecide",
+    "core.aiExtract": "aiExtract"
 } as const;
-
-/**
- * The nodes installable apps bring, named here too: an automation that uses one
- * still reads in words where the app is not installed. Keyed by type.
- */
-const APP_NODE_KEYS = {
-    "home.trigger.time": "homeTime",
-    "home.trigger.interval": "homeInterval",
-    "home.trigger.change": "homeChange",
-    "home.trigger.stays": "homeStays",
-    "home.trigger.threshold": "homeThreshold",
-    "home.trigger.sun": "homeSun",
-    "home.condition.check": "homeCheck",
-    "home.action.device": "homeDevice",
-    "home.action.wait": "homeWait",
-    "home.action.notify": "homeNotify",
-    "home.action.run": "homeRun",
-    "home.action.privacy": "homePrivacy",
-    "game-servers.action.power": "gameServerPower",
-    "game-servers.action.command": "gameServerCommand"
-} as const;
-
-type AppNodeKey = (typeof APP_NODE_KEYS)[keyof typeof APP_NODE_KEYS];
 
 const NODE_ICONS: Record<string, LucideIcon> = {
-    "home.trigger.time": Clock,
-    "home.trigger.interval": Repeat,
-    "home.trigger.change": Activity,
-    "home.trigger.stays": Timer,
-    "home.trigger.threshold": Gauge,
-    "home.trigger.sun": Sunrise,
-    "home.condition.check": ListChecks,
-    "home.action.device": Power,
-    "home.action.wait": Hourglass,
-    "home.action.notify": Bell,
-    "home.action.run": Workflow,
-    "home.action.privacy": EyeOff,
-    "game-servers.action.power": Power,
-    "game-servers.action.command": SquareTerminal,
     "core.redeploy": Rocket,
+    "core.alert": Siren,
+    "core.alertIn": Siren,
+    "core.alertNotify": BellRing,
+    "core.agentWork": Bot,
+    "core.askAgent": Bot,
+    "core.aiWrite": Sparkles,
+    "core.aiAgent": BrainCircuit,
+    "core.aiDecide": Split,
+    "core.aiExtract": ScanText,
     "core.code": Code,
+    "core.package": Blocks,
     "core.manual": Hand,
     "core.schedule": Clock,
     "core.webhook": Webhook,
@@ -369,9 +370,10 @@ const NODE_ICONS: Record<string, LucideIcon> = {
     "core.waitCondition": Timer
 };
 
-/** A node type's icon; an app's node without one gets the generic piece. */
+/** A node type's icon: an app's node wears the one its manifest names, or the generic piece. */
 export function NodeIcon({ type, className }: { type: string; className?: string }) {
-    const Icon = NODE_ICONS[type] ?? Puzzle;
+    const appIcon = core.appNode(type)?.icon;
+    const Icon = NODE_ICONS[type] ?? (appIcon ? APP_ICONS[appIcon] : undefined) ?? Puzzle;
     return (
         <Icon aria-hidden="true" className={className ?? "size-4 shrink-0 text-muted-foreground"} />
     );
@@ -383,10 +385,37 @@ export function nodeHint(
     type: string
 ): string | null {
     const key = (NODE_KEYS as Record<string, NodeKey>)[type];
-    return key ? t(`nodeHints.${key}`) : null;
+    if (key) return t(`nodeHints.${key}`);
+    return core.appNode(type)?.hint ?? appStepView(type)?.description ?? null;
 }
 
 /** An output port in the reader's words: Then, Else, a Choose case (by its label), a lane, Each, Done, Error, Timed out. */
+/** A validator finding on one node, in words, for the canvas and the issues panel. */
+export interface NodeIssue {
+    readonly severity: core.IssueSeverity;
+    readonly text: string;
+}
+
+/** One finding of `core.automationIssues` in words; `title` names a node by its id. */
+export function issueText(
+    t: ReturnType<typeof useTranslations<"automations">>,
+    issue: core.AutomationIssue,
+    title: (id: string) => string
+): string {
+    switch (issue.code) {
+        case "missingReference":
+        case "laterReference":
+        case "unknownOutput":
+            return t(`issues.${issue.code}`, { reference: issue.reference });
+        case "selfTrigger":
+            return t("issues.selfTrigger", { trigger: title(issue.trigger) });
+        case "scopeTooDeep":
+            return t("issues.scopeTooDeep", { max: core.AUTOMATION_LIMITS.scopeDepth });
+        default:
+            return t(`issues.${issue.code}`);
+    }
+}
+
 export function portLabel(
     t: ReturnType<typeof useTranslations<"automations">>,
     node: { readonly type: string; readonly config?: unknown },
@@ -440,8 +469,8 @@ export function nodeTitle(
 ): string {
     const key = (NODE_KEYS as Record<string, NodeKey>)[type];
     if (key) return t(`nodes.${key}`);
-    const app = (APP_NODE_KEYS as Record<string, AppNodeKey>)[type];
-    return app ? t(`appNodes.${app}`) : t("nodes.unknown");
+    // An app's node, worded by its manifest while the catalog lists the app, installed or not.
+    return core.appNode(type)?.label ?? appStepView(type)?.label ?? t("nodes.unknown");
 }
 
 export function Section({

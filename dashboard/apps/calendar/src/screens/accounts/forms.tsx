@@ -132,7 +132,7 @@ export function FeedForm({
                     onBlur={() => setTouched((held) => ({ ...held, url: true }))}
                 />
             </FieldRow>
-            <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
                 <FieldRow
                     label={`${t("accounts.feed.name")} *`}
                     htmlFor={`${id}-name`}
@@ -160,13 +160,13 @@ export function FeedForm({
             {note ? <StatusNote tone={note.tone}>{note.text}</StatusNote> : null}
             <div className="flex flex-wrap items-center justify-between gap-2">
                 {withProton ? (
-                    <p className="min-w-0 flex-1 text-xs text-foreground-subtle">
+                    <p className="min-w-0 flex-[1_1_16rem] text-xs text-foreground-subtle">
                         {t("accounts.feed.proton")}
                     </p>
                 ) : (
                     <span />
                 )}
-                <Button type="submit" disabled={busy} aria-disabled={!result.success}>
+                <Button className="ms-auto" type="submit" disabled={busy} aria-disabled={!result.success}>
                     {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
                     {t("accounts.feed.add")}
                 </Button>
@@ -277,7 +277,7 @@ export function CalDavForm({ onAdded }: { onAdded: () => void }) {
 
     return (
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3" noValidate>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldRow label={t("accounts.caldav.service")}>
                     <Select
                         value={preset}
@@ -309,7 +309,7 @@ export function CalDavForm({ onAdded }: { onAdded: () => void }) {
                     </FieldRow>
                 ) : null}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldRow
                     label={`${t("accounts.caldav.username")} *`}
                     htmlFor={`${id}-user`}
@@ -453,7 +453,7 @@ export function HolidayPicker({
         <div className="flex flex-col gap-2">
             <div className="relative">
                 <Search
-                    className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-foreground-subtle"
+                    className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-foreground-subtle"
                     aria-hidden
                 />
                 <Input
@@ -461,7 +461,7 @@ export function HolidayPicker({
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder={t("accounts.holidays.search")}
                     aria-label={t("accounts.holidays.search")}
-                    className="pl-8"
+                    className="ps-8"
                 />
             </div>
             {adder.error ? <StatusNote tone="danger">{adder.error}</StatusNote> : null}

@@ -10,6 +10,7 @@
 
 import { Badge } from "../components/badge";
 import { Input } from "../components/input";
+import { publicDocHref } from "../lib/public-docs";
 import * as tv from "@polaris/core/tv-compat";
 import { Button } from "../components/button";
 import { Select } from "../components/select";
@@ -28,8 +29,6 @@ export const TV_GUIDE_SLUGS: Readonly<Record<TvGuide, string>> = {
     privacy: "polaris-tv-privacy"
 };
 
-/** The public docs, for a screen that is not the docs site itself. */
-const PUBLIC_DOCS = "https://fjrg2007.github.io/polaris";
 /** Models drawn at first and added per "Show more". */
 const PAGE = 24;
 /** Brand chips shown beside "All"; the search reaches every other brand. */
@@ -44,8 +43,7 @@ const TIER_BADGE = { full: "success", app: "primary", network: "neutral" } as co
 const TIER_ICON = { full: House, app: AppWindow, network: Router } as const;
 
 export function publicGuideHref(locale: string, guide: TvGuide): string {
-    const lang = locale.startsWith("es") ? "es" : "en";
-    return `${PUBLIC_DOCS}/${lang}/docs/${TV_GUIDE_SLUGS[guide]}/`;
+    return publicDocHref(locale, TV_GUIDE_SLUGS[guide]);
 }
 
 function useDate() {
@@ -118,7 +116,7 @@ function TierBadge({ tier }: { tier: tv.TvTier }) {
 function TierCards() {
     const t = useTranslations("tvCompat");
     return (
-        <ul className="grid gap-3 sm:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {tv.TV_TIERS.map((tier) => (
                 <li
                     key={tier}
@@ -189,7 +187,7 @@ export function TvMissing({ links }: { links: Links }) {
                 {t("missing.title")}
             </h3>
             <p className="text-sm text-muted-foreground">{t("missing.intro")}</p>
-            <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+            <div className="grid grid-cols-1 min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
                 <label className="flex min-w-0 flex-col gap-1 text-sm">
                     {t("missing.platform")}
                     <Select
@@ -276,13 +274,13 @@ export function TvChecker({
                 </label>
                 <div className="relative min-w-0">
                     <Search
-                        className="pointer-events-none absolute left-2.5 top-1/2 size-4 shrink-0 -translate-y-1/2 text-muted-foreground"
+                        className="pointer-events-none absolute start-2.5 top-1/2 size-4 shrink-0 -translate-y-1/2 text-muted-foreground"
                         aria-hidden="true"
                     />
                     <Input
                         id="tv-compat-search"
                         type="search"
-                        className="pl-8"
+                        className="ps-8"
                         value={query}
                         placeholder={t("search.placeholder")}
                         onChange={(event) => {
@@ -327,7 +325,7 @@ export function TvChecker({
                     {t("search.count", { count: found.length })}
                 </p>
                 {found.length ? (
-                    <ul className="grid min-w-0 gap-2 lg:grid-cols-2">
+                    <ul className="grid grid-cols-1 min-w-0 gap-2 lg:grid-cols-2">
                         {found.slice(0, shown).map((model) => (
                             <ModelRow key={model.id} model={model} links={links} />
                         ))}

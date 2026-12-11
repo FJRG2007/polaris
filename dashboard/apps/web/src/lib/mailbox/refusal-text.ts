@@ -27,6 +27,7 @@ export const MAIL_REFUSALS: Readonly<Record<string, MailKey>> = {
     "That address is a mailbox here. Forwarding to it would loop.": "refusals.forwardLoop",
     "Forward only to an address you have verified on your account.": "refusals.forwardUnverified",
     "This mailbox has as many filters as it can hold.": "refusals.filtersFull",
+    "This mailbox has as many blocked senders as it can hold.": "refusals.blockedFull",
     "That mailbox is not yours.": "refusals.mailboxNotYours",
     "That mailbox is already here.": "refusals.mailboxAlreadyHere",
     "Choose the account that authorizes this mailbox.": "refusals.chooseAuthorizer",
@@ -57,6 +58,16 @@ export const MAIL_REFUSALS: Readonly<Record<string, MailKey>> = {
     "That folder has folders inside it. Delete those first.": "refusals.folderHasChildren",
     "The mail server refused this account's credentials.": "refusals.credentialsRefused",
     "Polaris could not reach this mail server.": "refusals.serverUnreachable",
+    // A move or delete the server refused, by its RFC 5530 reason (`action-refusal`).
+    "The mail server refused: this mailbox is full. Nothing was moved.": "refusals.actionQuota",
+    "The mail server refused: that folder is not there any more. Nothing was moved.":
+        "refusals.actionFolderGone",
+    "The mail server refused: this mailbox does not allow changes. Nothing was moved.":
+        "refusals.actionReadOnly",
+    "The mail server refused: too many at once. Try fewer messages.": "refusals.actionLimit",
+    "The mail server refused to do that. Nothing was moved.": "refusals.actionServer",
+    "This mailbox is not signed in, so its mail cannot be changed. Reconnect it from its notice.":
+        "refusals.signedOut",
     "This mailbox can already send as that address.": "refusals.alreadySendsAs",
     "That address is not on this mailbox.": "refusals.addressNotHere",
     "That message is not yours.": "refusals.messageNotYours",
@@ -111,6 +122,9 @@ export const MAIL_REFUSALS: Readonly<Record<string, MailKey>> = {
     "That is not a header name": "schema.notHeaderName",
     "Give a size as a whole number of bytes": "schema.sizeBytes",
     "Say yes or no": "schema.yesOrNo",
+    "Choose how it was addressed": "schema.addressedAs",
+    "Give an age as a whole number of days": "schema.ageDays",
+    "Give a score as a number, like 5 or 4.5": "schema.spamScore",
     "That pattern is not valid": "schema.patternInvalid",
     "That pattern could take too long to check. Make it simpler": "schema.patternUnsafe",
     "That is longer than a condition can be": "schema.conditionTooLong",

@@ -1,7 +1,7 @@
 /**
  * What Polaris can tell you about, and how it is allowed to reach you.
  *
- * One catalogue of events, shared by the code that raises them, the settings
+ * One catalog of events, shared by the code that raises them, the settings
  * page that lists them, and the dispatcher that routes them - so an event is
  * described in exactly one place and nothing can raise an alert nobody can
  * turn off or find.
@@ -14,6 +14,7 @@
  */
 
 import { z } from "zod";
+import { toE164 } from "../phone.js";
 import { alertMinLevelSchema } from "./alert-filters.js";
 
 /** How an alert can travel. `inapp` and `email` are built in; the other two
@@ -88,30 +89,40 @@ export function webhookUrlProblem(url: string): string | null {
     return isTelegram(url) && !telegramTarget(url) ? TELEGRAM_URL_HINT : null;
 }
 
-/** The groups the settings page renders events under. */
+/**
+ * The groups the settings page renders events under that are Polaris's own. An
+ * installed app adds its own beside them (`registerAppNotificationKinds`), so
+ * the whole list is `notificationGroups()`.
+ */
 export const NOTIFICATION_GROUPS = [
     "deploy",
     "watch",
     "tasks",
-    "calendar",
     "security",
     "drive",
+    // UPS and NAS alerts, which are core's own; the Places app files its kinds here too.
     "places",
     "mail",
     "network",
     "people",
     "agents",
     "polar",
+    "alerts",
+    // Kinds an installed app declared in its manifest (`registerAppNotificationKinds`).
+    "apps",
     "system"
 ] as const;
 
-export type NotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
+/** One of core's own groups. */
+export type CoreNotificationGroup = (typeof NOTIFICATION_GROUPS)[number];
 
-export const NOTIFICATION_GROUP_LABEL: Record<NotificationGroup, string> = {
+/** A group's id: one of core's own, or one an installed app registered. */
+export type NotificationGroup = CoreNotificationGroup | (string & {});
+
+export const NOTIFICATION_GROUP_LABEL: Record<CoreNotificationGroup, string> = {
     deploy: "Deploy",
     watch: "Watch",
     tasks: "Tasks",
-    calendar: "Calendar",
     security: "Security",
     drive: "Drive",
     places: "Places",
@@ -120,10 +131,12 @@ export const NOTIFICATION_GROUP_LABEL: Record<NotificationGroup, string> = {
     people: "People",
     agents: "Agents",
     polar: "Polar",
+    alerts: "Alerts",
+    apps: "Apps",
     system: "Polaris"
 };
 
-/** Styling severity, mirrored by the in-app row and the webhook colour. */
+/** Styling severity, mirrored by the in-app row and the webhook color. */
 export type NotificationLevel = "info" | "success" | "warning" | "danger";
 
 /** One thing Polaris can tell you about. */
@@ -131,9 +144,22 @@ export interface NotificationEventInfo {
     id: string;
     group: NotificationGroup;
     label: string;
+    /**
+     * The label and description in other languages, for a kind an installed app
+     * declared (`notificationEventWords`). Core's own are translated where they
+     * are drawn, from the dashboard's catalogs.
+     */
+    words?: Readonly<Record<string, { readonly label: string; readonly description: string }>>;
     /** One line under the label on the settings row. */
     description: string;
     level: NotificationLevel;
+    /**
+     * The page an alert of this kind opens: where the reader acts on it, as a
+     * route pattern ("/tasks/t/[taskId]"). A call site fills the brackets in
+     * its own `href`; one that gives none falls back to this when it names no
+     * item, so no alert ever opens on nothing.
+     */
+    target: string;
     /** Always reaches the bell, whatever the rule says. */
     critical?: boolean;
     /**
@@ -160,6 +186,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Deploy failed",
         description: "A build or deploy of a service or database did not come up.",
         level: "danger",
+        target: "/apps/deploy/[projectId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -168,6 +195,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Deploy succeeded",
         description: "A service or database finished deploying and is serving.",
         level: "success",
+        target: "/apps/deploy/[projectId]",
         defaults: { inapp: false, email: false }
     },
     {
@@ -176,6 +204,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A scheduled job failed",
         description: "A service's scheduled command failed on its last try, or ran out of time.",
         level: "danger",
+        target: "/apps/deploy/[projectId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -184,6 +213,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A project automation failed",
         description: "One of a project's automations stopped on an action that did not work.",
         level: "danger",
+        target: "/apps/deploy/[projectId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -192,6 +222,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A project automation told you something",
         description: "A step in one of a project's automations asked to let you know.",
         level: "info",
+        target: "/apps/deploy/[projectId]",
         // On: nobody writes "tell me" into an automation hoping not to be told.
         unreadWhenViewing: true,
         defaults: { inapp: true, email: false }
@@ -202,6 +233,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A domain stopped serving",
         description: "A domain pointed at one of your services stopped answering.",
         level: "danger",
+        target: "/admin/domains",
         // Mail on by default, and deliberately so: this one is noticed by whoever is
         // looking at the site, and the owner is usually not.
         defaults: { inapp: true, email: true }
@@ -212,6 +244,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A domain started serving again",
         description: "A domain that had stopped answering is reachable again.",
         level: "success",
+        target: "/admin/domains",
         defaults: { inapp: true, email: false }
     },
     {
@@ -221,6 +254,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "The storage a service keeps its volumes on stopped answering, and Polaris could not reconnect it.",
         level: "danger",
+        target: "/apps/deploy/[projectId]",
         // Mail on, like a domain that stopped serving: the service keeps running,
         // so nothing on screen turns red, and the first to notice is its users.
         defaults: { inapp: true, email: true }
@@ -232,6 +266,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A service's volumes answer again, or Polaris reconnected them and restarted it.",
         level: "success",
+        target: "/apps/deploy/[projectId]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -241,6 +276,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "What an organization you run spent this month reached 80% of its budget, or went past it.",
         level: "warning",
+        target: "/account/organizations/[slug]/billing",
         // Mail on: whoever set a budget wants to hear about it before the month
         // is over, and the bell is not where anybody watches spending.
         defaults: { inapp: true, email: true }
@@ -251,6 +287,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Assigned a task",
         description: "Somebody put a task in your name, or a rule did.",
         level: "info",
+        target: "/tasks/t/[taskId]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -259,6 +296,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A task sent to you",
         description: "Somebody sent you a task to look at.",
         level: "info",
+        target: "/tasks/t/[taskId]",
         // Mail is on by default here alone among the task events: a person chose
         // to send this to you, so it should reach you off the app as well.
         defaults: { inapp: true, email: true }
@@ -269,6 +307,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Comment on your work",
         description: "A comment on a task you are assigned to or watching.",
         level: "info",
+        target: "/tasks/t/[taskId]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -277,6 +316,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Mentioned by name",
         description: "Somebody wrote your name into a task, a comment or a page.",
         level: "info",
+        target: "/tasks/t/[taskId]",
         // Being named is a direct address rather than activity on something you
         // follow, so it reaches you off the app the way a shared task does.
         defaults: { inapp: true, email: true }
@@ -287,75 +327,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Task reminder",
         description: "A reminder you set on a task, and work falling due today.",
         level: "warning",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.reminder",
-        group: "calendar",
-        label: "Event reminder",
-        description: "A reminder set on an event or a task in your calendars.",
-        level: "info",
-        // Mail stays off here: a reminder can ask for mail itself (an email
-        // alarm), and those are sent whatever this rule says.
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.clock",
-        group: "calendar",
-        label: "Alarm or timer went off",
-        description: "An alarm or a timer you set in Calendar's Time area went off.",
-        level: "warning",
-        // Somebody set it to be interrupted at that moment. Mail arrives too
-        // late to be the ring, so it stays off unless they choose it.
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.invitation",
-        group: "calendar",
-        label: "Invitation",
-        description: "Somebody invited you to an event, or changed or cancelled one you are in.",
-        level: "info",
-        defaults: { inapp: true, email: true }
-    },
-    {
-        id: "calendar.reply",
-        group: "calendar",
-        label: "Invitation answered",
-        description: "Somebody accepted, declined or answered maybe to an event you organized.",
-        level: "info",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.shared",
-        group: "calendar",
-        label: "Calendar shared with you",
-        description: "Somebody shared one of their calendars with you or with a team you are in.",
-        level: "info",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.booking",
-        group: "calendar",
-        label: "New booking",
-        description: "Somebody booked, moved or cancelled time on one of your booking pages.",
-        level: "info",
-        defaults: { inapp: true, email: true }
-    },
-    {
-        id: "calendar.proposal",
-        group: "calendar",
-        label: "Proposal answered",
-        description: "Somebody voted on the times of a meeting you proposed.",
-        level: "info",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "calendar.syncFailed",
-        group: "calendar",
-        label: "A linked calendar stopped syncing",
-        description:
-            "A calendar you linked from Google, Microsoft or a CalDAV server refused Polaris or could not be reached.",
-        level: "warning",
+        target: "/tasks/t/[taskId]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -364,7 +336,44 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Alarm fired",
         description: "A watched service, domain or resource breached its condition.",
         level: "danger",
+        target: "/watch/[kind]/[id]",
         defaults: { inapp: true, email: true }
+    },
+    {
+        id: "telemetry.assigned",
+        group: "watch",
+        label: "Issue assigned to you",
+        description: "Somebody handed you an error to look into in Telemetry.",
+        level: "info",
+        target: "/telemetry/[project]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "telemetry.newIssue",
+        group: "watch",
+        label: "New issue in Telemetry",
+        description: "An alert rule saw a fault a project had never reported before.",
+        level: "warning",
+        target: "/telemetry/[project]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "telemetry.issueSpike",
+        group: "watch",
+        label: "Issue happening often",
+        description: "An alert rule saw a fault reported more times than it allows.",
+        level: "danger",
+        target: "/telemetry/[project]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "telemetry.regression",
+        group: "watch",
+        label: "Resolved issue came back",
+        description: "An alert rule saw a fault marked resolved happen again.",
+        level: "warning",
+        target: "/telemetry/[project]",
+        defaults: { inapp: true, email: false }
     },
     {
         id: "watch.ok",
@@ -372,6 +381,25 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Alarm cleared",
         description: "A watched target came back within its condition.",
         level: "success",
+        target: "/watch/[kind]/[id]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "analytics.traffic",
+        group: "watch",
+        label: "Traffic spike or drop",
+        description: "A site you follow in Analytics passed the visitor count you set.",
+        level: "info",
+        target: "/analytics",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "analytics.digest",
+        group: "watch",
+        label: "Analytics summary",
+        description: "A site's visitors and views for the week or month you chose.",
+        level: "info",
+        target: "/analytics",
         defaults: { inapp: true, email: false }
     },
     {
@@ -381,6 +409,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A daily check found a domain you manage open to spoofing, about to expire, or newly misconfigured.",
         level: "warning",
+        target: "/admin/domains/security",
         // Mail on: the whole point is that nobody is looking at the domain when it
         // changes, and the bell is only seen by whoever opens Polaris.
         defaults: { inapp: true, email: true }
@@ -392,7 +421,38 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A scan found a new critical or high vulnerability in an image one of your servers runs.",
         level: "danger",
+        target: "/apps/servers/security",
         // The bell only: each finding rings once, on the scan that first finds it.
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "security.updates",
+        group: "security",
+        label: "A server's security updates",
+        description:
+            "Polaris turned automatic security updates on for a server, or a server needs a restart to finish them.",
+        level: "warning",
+        target: "/apps/servers/security",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "security.firewall",
+        group: "security",
+        label: "A server without a firewall",
+        description:
+            "A server has no firewall on, and the review of what turning it on would close waits on you.",
+        level: "warning",
+        target: "/apps/servers/security",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "security.ssh",
+        group: "security",
+        label: "A server that takes passwords",
+        description:
+            "A server still lets anyone try a password over SSH, and turning that off waits on you.",
+        level: "warning",
+        target: "/apps/servers/security",
         defaults: { inapp: true, email: false }
     },
     {
@@ -401,6 +461,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Sign-in waiting for approval",
         description: "Someone signed in to your account and needs approving.",
         level: "warning",
+        target: "/account/sessions",
         critical: true,
         defaults: { inapp: true, email: true }
     },
@@ -410,6 +471,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Someone locked out of their account",
         description: "A request to reset a password is waiting for a decision.",
         level: "warning",
+        target: "/admin/users/[id]/security",
         critical: true,
         defaults: { inapp: true, email: true }
     },
@@ -419,6 +481,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A session was opened",
         description: "Your account was signed in to, and from where.",
         level: "info",
+        target: "/account/sessions",
         // The bell rather than mail: on an account used daily this fires every
         // morning, and an alert that arrives that often stops being read.
         defaults: { inapp: true, email: false }
@@ -429,6 +492,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A session ended",
         description: "A device was signed out, by you or by something else.",
         level: "info",
+        target: "/account/sessions",
         defaults: { inapp: true, email: false }
     },
     {
@@ -441,7 +505,31 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // was holding a session that was not theirs. It goes everywhere it can
         // and it is not something an account is allowed to switch off quietly.
         level: "danger",
+        target: "/account/sessions",
         critical: true,
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "account.session.sharedDevice",
+        group: "security",
+        label: "A device you share was reported lost",
+        description:
+            "Someone else signed in on a device you also use reported it lost, and you were signed out there.",
+        // The account did nothing, and a session it may still be relying on is
+        // gone: it is told why, and never by whom.
+        level: "warning",
+        target: "/account/sessions",
+        critical: true,
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "org.member.deviceLost",
+        group: "security",
+        label: "A member reported a lost device",
+        description:
+            "A member of an organization you run reported a device lost. Review the keys and secrets they can reach.",
+        level: "warning",
+        target: "/account/organizations/[slug]/people",
         defaults: { inapp: true, email: true }
     },
     {
@@ -453,6 +541,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // An account shutting itself down means its owner believes somebody else
         // is in it. Whatever else an administrator has muted, they hear this.
         level: "warning",
+        target: "/admin/safety",
         critical: true,
         defaults: { inapp: true, email: true }
     },
@@ -467,6 +556,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // mailing it as well would be mailing somebody about something they are
         // about to see anyway.
         level: "info",
+        target: "/account/connections",
         defaults: { inapp: true, email: false }
     },
     {
@@ -479,6 +569,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Friend requests",
         description: "Somebody asked to be added, or answered a request you sent.",
         level: "info",
+        target: "/account/friends",
         defaults: { inapp: true, email: false }
     },
     {
@@ -490,6 +581,31 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // one thing in Chat that is worth finding out about after the fact,
         // which is why it is the only thing in Chat that reaches the bell at all.
         level: "warning",
+        target: "/chat/c/[channelId]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "chat.groupInvite",
+        group: "people",
+        label: "Group invitations",
+        description: "Somebody asked you to join a group they could not add you to.",
+        // Somebody's own "who can add me to groups" turned an add into a
+        // question, and a question nobody hears about is a refusal by another
+        // name - so it reaches the bell, quietly.
+        level: "info",
+        target: "/chat/c/[channelId]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "chat.joinRequest",
+        group: "people",
+        label: "Requests to join a space",
+        description: "Somebody asked to join a space you run that asks before letting people in.",
+        // The space asks first, so somebody is waiting on an answer only the
+        // people who run it can give; a queue nobody hears about is a door
+        // that never opens.
+        level: "info",
+        target: "/chat/s/[spaceId]/requests",
         defaults: { inapp: true, email: false }
     },
     {
@@ -500,6 +616,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // Asked for by the reader, at a time they chose: it is the point of the
         // feature that it reaches them, so it is on the bell by default.
         level: "info",
+        target: "/chat/c/[channelId]/[messageId]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -511,9 +628,21 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Organization invitations",
         description: "You were invited to an organization, or somebody accepted yours.",
         level: "info",
+        target: "/account/organizations",
         // Mail as well, unlike a friend request: nothing happens until this one
         // is answered, and an invitation that expires unseen in a bell nobody
         // opened is an invitation that was never sent.
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "account.transfer",
+        group: "people",
+        label: "Ownership transfers",
+        description: "Somebody offered to hand you something, or answered your offer.",
+        level: "info",
+        target: "/account/organizations",
+        // Mailed like an invitation: nothing moves until it is answered, and the
+        // offer lapses after a day.
         defaults: { inapp: true, email: true }
     },
     {
@@ -522,6 +651,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Account security changed",
         description: "A password, a second factor, a passkey, a key or a sign-in rule changed.",
         level: "warning",
+        target: "/account/security",
         // Critical, and mailed by default: this is the alert that tells somebody
         // their account is being taken over, and it is the first thing whoever
         // took it would otherwise turn off.
@@ -535,6 +665,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A token you linked ran out or was withdrawn, and what it was doing has stopped.",
         level: "danger",
+        target: "/account/connections",
         // Mailed by default, and for the same reason the key expiry is: nobody
         // watches the bell for a thing that has not happened yet, and the first
         // sign otherwise is a deploy failing at the clone for a reason that
@@ -550,6 +681,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // Not danger: nothing has broken and nothing has been taken away. What is
         // waiting is a consent only the account's owner can give.
         level: "warning",
+        target: "/account/connections",
         // The bell is enough. Nothing stops working while this is outstanding, so
         // mailing it would be mailing somebody about a feature they may not use.
         defaults: { inapp: true, email: false }
@@ -560,6 +692,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "An AI provider key is about to expire",
         description: "A key you gave an end date runs out within the week.",
         level: "warning",
+        target: "/polar/settings/providers",
         // Mail on by default: the whole point of setting the date is being told
         // before the day it stops working, and nobody watches the bell for that.
         defaults: { inapp: true, email: true }
@@ -570,6 +703,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "An AI provider key expired",
         description: "A key reached its end date and is no longer used by anything.",
         level: "danger",
+        target: "/polar/settings/providers",
         defaults: { inapp: true, email: true }
     },
     {
@@ -578,6 +712,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Something arrived at a drop point",
         description: "A file or a piece of text was sent to one of your drop points.",
         level: "info",
+        target: "/drive/drop-points/[id]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -586,6 +721,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Malware in an upload",
         description: "A file sent to one of your drop points was flagged.",
         level: "danger",
+        target: "/drive/drop-points/[id]",
         critical: true,
         defaults: { inapp: true, email: true }
     },
@@ -595,80 +731,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Upload could not be scanned",
         description: "The scanner did not finish. The file was kept.",
         level: "info",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.sighting",
-        group: "places",
-        label: "A camera saw something",
-        description: "Somebody, a vehicle, an animal or a parcel came into view of a camera.",
-        level: "info",
-        // Off, and deliberately. A camera pointed at a room somebody works in
-        // sees them all day, and every one of those is already written down in
-        // Places. An alert is how you ask to be told about the few that matter,
-        // so the bell is not the place to repeat the whole log.
-        defaults: { inapp: false, email: false }
-    },
-    {
-        id: "places.alert",
-        group: "places",
-        label: "An alert you wrote went off",
-        description: "Something one of your alerts asked about happened.",
-        level: "warning",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.tamper",
-        group: "places",
-        label: "A camera was interfered with",
-        description: "A camera reported being covered, moved or unplugged.",
-        level: "warning",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.offline",
-        group: "places",
-        label: "A camera stopped answering",
-        description: "A camera went quiet, or came back after being quiet.",
-        level: "warning",
-        // On, unlike a sighting. Nothing else reports this: a camera that has
-        // stopped looks exactly like a quiet night, so the one place it can be
-        // noticed is here.
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.litter-bin",
-        group: "places",
-        label: "A litter box bin is full",
-        description: "A litter box filled its waste bin and needs emptying.",
-        level: "warning",
-        // On: a full bin stops the box cleaning, and nothing else says so.
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.litter-low",
-        group: "places",
-        label: "A litter box is low on litter",
-        description: "A litter box is running out of litter.",
-        level: "info",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.litter-fault",
-        group: "places",
-        label: "A litter box stopped on a fault",
-        description: "A litter box reported an error and may have stopped working.",
-        level: "warning",
-        defaults: { inapp: true, email: false }
-    },
-    {
-        id: "places.automation",
-        group: "places",
-        label: "An automation told you something",
-        description: "A step in one of your automations asked to let you know.",
-        level: "info",
-        // On: nobody writes "tell me" into an automation hoping not to be told.
-        unreadWhenViewing: true,
+        target: "/drive/drop-points/[id]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -678,6 +741,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "Polaris freed everything nothing was using and the disk is still nearly full.",
         level: "warning",
+        target: "/apps/servers/[serverId]",
         // On, and it means it. By the time this is raised the automatic
         // housekeeping has already run and not been enough, so what is left is
         // data only a person can decide about - and the next thing that happens
@@ -690,6 +754,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A server is behaving unusually",
         description: "A server's CPU, memory, disk or traffic moved far from what it usually is.",
         level: "warning",
+        target: "/apps/servers/insights",
         // In the bell only: an unusual hour is worth a look, not a mail, and a
         // busy machine can have several of them in a day.
         defaults: { inapp: true, email: false }
@@ -700,6 +765,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A server's disk will fill soon",
         description: "At the rate it has been growing, a server's disk fills within two weeks.",
         level: "warning",
+        target: "/apps/servers/insights",
         defaults: { inapp: true, email: false }
     },
     {
@@ -708,6 +774,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "The power went out",
         description: "A UPS is running on its battery.",
         level: "danger",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -716,6 +783,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "The power is back",
         description: "A UPS that was on battery runs from the mains again.",
         level: "success",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -725,6 +793,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A UPS on battery is about to run out, and the machines it protects may be shut down.",
         level: "danger",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -733,6 +802,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A UPS battery test finished",
         description: "The result of a battery self-test.",
         level: "info",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -741,6 +811,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A UPS battery needs replacing",
         description: "A UPS reports that its battery is worn out.",
         level: "warning",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -749,6 +820,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A machine did not shut down",
         description: "A UPS ran low and Polaris could not power off a machine it protects.",
         level: "danger",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -757,6 +829,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A UPS is shutting machines down",
         description: "The battery ran low and the protected machines are being shut down.",
         level: "danger",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -765,6 +838,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A UPS is overloaded",
         description: "A UPS is asked for more power than it can give.",
         level: "danger",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -773,6 +847,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A UPS stopped answering",
         description: "Polaris cannot read a UPS any more.",
         level: "warning",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -781,6 +856,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A UPS answers again",
         description: "A UPS that had stopped answering can be read again.",
         level: "success",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -789,6 +865,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A UPS corrected the power",
         description: "A UPS is trimming or boosting the voltage, on bypass, calibrating or off.",
         level: "warning",
+        target: "/places/ups/[upsId]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -797,6 +874,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A UPS report is ready",
         description: "A scheduled UPS report was saved to your drive.",
         level: "info",
+        target: "/drive",
         defaults: { inapp: true, email: false }
     },
     {
@@ -805,6 +883,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Mail matched a rule",
         description: "A message arrived at a mail server you run and matched one of its rules.",
         level: "info",
+        target: "/mail-server/[id]",
         defaults: { inapp: true, email: false }
     },
     {
@@ -813,6 +892,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A mail server needs attention",
         description: "A mail server you run stopped answering, or answers again.",
         level: "warning",
+        target: "/mail-server/[id]",
         defaults: { inapp: true, email: true }
     },
     {
@@ -822,6 +902,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A mailbox you connected refused its password or authorization, and Polaris paused checking it until you update it.",
         level: "warning",
+        target: "/mail/settings/accounts",
         // Said once per refusal, not once per check: the mailbox stays paused
         // until its owner fixes it, and the notice in Mail says the rest.
         defaults: { inapp: true, email: false }
@@ -833,6 +914,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A delivery report came back about something you sent, saying it never reached the address it was for.",
         level: "warning",
+        target: "/mail/t/[threadId]",
         // On, and it means it. A bounce arrives as an ordinary message from a
         // mail system, with a subject nobody reads, filed next to a newsletter -
         // so the ordinary outcome of one is that nobody notices, and the sender
@@ -846,6 +928,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "The outgoing server refused a message for good, or refused it for some of the people it was for.",
         level: "warning",
+        target: "/mail/drafts",
         // On. Said once, when Polaris gives up rather than on every attempt:
         // past this point the message sits in Drafts waiting for a person.
         defaults: { inapp: true, email: false }
@@ -857,6 +940,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "Your mail is going out, but the mail server would not keep a copy of it in your Sent folder.",
         level: "warning",
+        target: "/mail/settings/accounts",
         // On, and said at most once a day per mailbox: what is missing is the
         // reader's own record of what they sent, and nothing else would ever
         // tell them - they would find out by looking for a message they know
@@ -869,6 +953,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Network needs attention",
         description: "Something outside Polaris is stopping your services being reached.",
         level: "warning",
+        target: "/admin/domains",
         defaults: { inapp: true, email: false }
     },
     {
@@ -877,6 +962,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "An address stopped answering",
         description: "One of the addresses this Polaris is reachable at went down, or came back.",
         level: "warning",
+        target: "/admin/domains",
         defaults: { inapp: true, email: false }
     },
     {
@@ -885,6 +971,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "The internet goes down",
         description: "Polaris lost its connection, or the DNS server stopped answering.",
         level: "warning",
+        target: "/watch/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -893,6 +980,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "The internet comes back",
         description: "The connection works again, with how long it was gone.",
         level: "success",
+        target: "/watch/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -901,6 +989,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Your public IP changes",
         description: "The address your connection has on the internet changed.",
         level: "warning",
+        target: "/watch/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -909,6 +998,25 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Polaris is unreachable from outside",
         description: "The public name no longer points at your connection.",
         level: "warning",
+        target: "/admin/domains/remote-access",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.speedSlow",
+        group: "network",
+        label: "The connection gets slow",
+        description: "Speed tests keep coming out well below what the line usually gives.",
+        level: "warning",
+        target: "/watch/connectivity",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "network.speedBack",
+        group: "network",
+        label: "The connection's speed recovers",
+        description: "Speed tests are back to what the line usually gives.",
+        level: "success",
+        target: "/watch/connectivity",
         defaults: { inapp: true, email: false }
     },
     {
@@ -917,6 +1025,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "An integration needs attention",
         description: "A service somebody tried to connect an account of refused the authorization.",
         level: "warning",
+        target: "/admin/integrations",
         // Mail on by default: the person who hit this cannot fix it and the
         // operator is not watching the bell of a service nobody could connect.
         defaults: { inapp: true, email: true }
@@ -930,6 +1039,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // On, mail included: from this moment every upload lands somewhere the
         // operator did not choose, and nothing else would ever say so.
         level: "warning",
+        target: "/admin/storage",
         defaults: { inapp: true, email: true }
     },
     {
@@ -941,6 +1051,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // Info, but with mail: the fix that stops it happening again is a
         // reservation in the router, which only a person can make.
         level: "info",
+        target: "/admin/storage",
         defaults: { inapp: true, email: true }
     },
     {
@@ -950,6 +1061,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A storage pool lost its protection or is nearly full, a disk is failing or running hot, or a backup failed or did not run.",
         level: "warning",
+        target: "/admin/storage",
         defaults: { inapp: true, email: true }
     },
     {
@@ -958,6 +1070,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Message from an automation",
         description: "A Notify step in one of your automations sent you a message.",
         level: "info",
+        target: "/automations/[id]",
         unreadWhenViewing: true,
         defaults: { inapp: true, email: false }
     },
@@ -967,6 +1080,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Update available",
         description: "A new Polaris build is published and ready to install.",
         level: "info",
+        target: "/admin/updates",
         offBell: true,
         defaults: { inapp: false, email: true }
     },
@@ -977,6 +1091,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A session stopped on a question or a permission prompt and is waiting for an answer.",
         level: "warning",
+        target: "/polar",
         // On the bell and not in the mail: running an agent in the background is
         // the whole reason to want this, and a question asked twice in an hour
         // is two emails nobody wanted.
@@ -990,6 +1105,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "A background run failed",
         description: "An agent run started by a trigger or from Polaris failed.",
         level: "danger",
+        target: "/automations/code-review/runs",
         defaults: { inapp: true, email: false }
     },
     {
@@ -999,6 +1115,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "An agent run started by a trigger or from Polaris finished without a problem.",
         level: "success",
+        target: "/automations/code-review/runs",
         // Off: a trigger fires on every pull request, and a bell row for each one
         // that went fine is noise. The run is still listed under Agents.
         defaults: { inapp: false, email: false }
@@ -1010,6 +1127,56 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A session failed, stopped reporting, or its agent exited without anybody pressing Stop.",
         level: "warning",
+        target: "/polar",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "agent.approval",
+        group: "agents",
+        label: "An agent asks for approval",
+        description:
+            "A session wants to run something and can be allowed or denied from the notification on your devices.",
+        level: "warning",
+        target: "/polar",
+        // The prompt itself goes to devices only: the session's "needs you" notice
+        // is the one on the bell, so this switch decides the Allow/Deny push.
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "agent.ci.failed",
+        group: "agents",
+        label: "Checks failed on a session's pull request",
+        description: "A check on the pull request a session opened finished with a failure.",
+        level: "danger",
+        target: "/polar",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "agent.pr.ready",
+        group: "agents",
+        label: "A session's pull request is ready",
+        description: "A session's pull request was opened or marked ready for review.",
+        level: "info",
+        target: "/polar",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "agent.pr.merged",
+        group: "agents",
+        label: "A session's pull request was merged",
+        description: "The pull request a session opened was merged.",
+        level: "success",
+        target: "/polar",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "agent.schedule",
+        group: "agents",
+        label: "A scheduled task finished",
+        description:
+            "The turn one of your scheduled tasks asked for finished, or the task could not run.",
+        level: "info",
+        target: "/polar/scheduled",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1019,6 +1186,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A session ended with commits or changes Polaris could not push, so it kept them for you.",
         level: "danger",
+        target: "/polar",
         // Mailed: until somebody pushes or discards it, that work exists in one
         // container and nowhere else.
         defaults: { inapp: true, email: true }
@@ -1030,6 +1198,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "One of your webhooks failed five deliveries in a row, so Polaris stopped sending to it.",
         level: "warning",
+        target: "/automations/webhooks",
         // Mailed by default: whatever reads that endpoint has stopped hearing
         // from Polaris, and nothing else will say so.
         defaults: { inapp: true, email: true }
@@ -1040,7 +1209,29 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         label: "Update installed on its own",
         description: "A scheduled or automatic update ran, and how it went.",
         level: "success",
+        target: "/admin/updates",
         defaults: { inapp: true, email: true }
+    },
+    {
+        id: "apps.update",
+        group: "system",
+        label: "An app has an update",
+        description: "A newer release of an installed app is published, and what changed.",
+        level: "info",
+        target: "/admin/apps/[appId]",
+        // In the bell: an app's update is announced once per release, and the
+        // one that waits on a person (new permissions, automatic updates off)
+        // is the reason to have it at all.
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "apps.updated",
+        group: "system",
+        label: "An app updated on its own",
+        description: "An app took its newest release by itself, or went back when it failed.",
+        level: "success",
+        target: "/admin/apps/[appId]",
+        defaults: { inapp: true, email: false }
     },
     {
         id: "instance.announcement",
@@ -1049,6 +1240,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "A message an administrator of this instance sent to you or a group you are in.",
         level: "info",
+        target: "/home",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1058,6 +1250,7 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description:
             "An urgent message from an administrator, such as an outage. Always reaches the bell.",
         level: "danger",
+        target: "/home",
         // Critical by the administrator's choice: it is the one way to reach
         // everybody about an outage, so quiet hours and a muted rule do not hold it.
         critical: true,
@@ -1071,15 +1264,364 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         // Only the bell: the person was in Polaris a moment ago, and an answer
         // they walked away from is not worth a mail.
         level: "info",
+        target: "/polar",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "polar.keyBudget",
+        group: "polar",
+        label: "An AI key is near or at its own limit",
+        description: "A provider key reached 80% or all of a daily or monthly cap you set on it.",
+        // A warning at most: the router already steps over a capped key, so
+        // nothing has failed; what is left to decide is whether to raise it.
+        level: "warning",
+        target: "/polar/settings/providers",
+        defaults: { inapp: true, email: false }
+    },
+    // Alerts other systems post to an automation's alert address (lib/alerts). One event per
+    // severity, so each can be muted or scheduled on its own; only urgent
+    // breaks through quiet hours and do not disturb.
+    {
+        id: "alerts.min",
+        group: "alerts",
+        label: "Alerts: minimum",
+        description: "An alert posted at the lowest severity. Kept on the bell, silently.",
+        level: "info",
+        target: "/automations",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "alerts.low",
+        group: "alerts",
+        label: "Alerts: low",
+        description: "An alert posted at low severity.",
+        level: "info",
+        target: "/automations",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "alerts.default",
+        group: "alerts",
+        label: "Alerts: normal",
+        description: "An alert posted at the normal severity.",
+        level: "info",
+        target: "/automations",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "alerts.high",
+        group: "alerts",
+        label: "Alerts: high",
+        description: "An alert posted at high severity.",
+        level: "warning",
+        target: "/automations",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "alerts.urgent",
+        group: "alerts",
+        label: "Alerts: urgent",
+        description: "An urgent alert. Reaches you through quiet hours.",
+        level: "danger",
+        target: "/automations",
+        critical: true,
         defaults: { inapp: true, email: false }
     }
 ] as const;
 
 const EVENT_BY_ID = new Map(NOTIFICATION_EVENTS.map((event) => [event.id, event]));
 
-/** The catalogue entry for an event id, or null when nothing declares it. */
+/**
+ * Kinds of alert an installed app declares in its manifest, registered when the
+ * manifest is read (docs/addons-delivery.md): an app never edits the list
+ * above, which stays the built-in default. By default each is `<app id>.<kind>`,
+ * filed under the "apps" group with the app's name, and goes when the app does -
+ * an alert of a withdrawn kind is refused like any undeclared one.
+ *
+ * An app that brings a whole notifications section of its own (its
+ * `polaris.integrations`, see `AppNotificationKindOptions.own`) keeps its kinds
+ * in its own group, under the names it gave them, in every language it wrote.
+ */
+export interface AppNotificationKindDefinition {
+    /** `<app id>.<kind>`, or `<namespace>.<kind>` for an app that registers its own (`own`). */
+    readonly id: string;
+    readonly label: string;
+    readonly description: string;
+    readonly level: NotificationLevel;
+    /** The page it opens; must be one of the app's own (`/x/<id>` or `/<id>`, or what `own` says). */
+    readonly target: string;
+    readonly defaults?: { readonly inapp: boolean; readonly email: boolean };
+    /** With `own`: the group it is filed under, one of its namespaces. */
+    readonly group?: string;
+    /** With `own`: the label and description in other languages. */
+    readonly words?: Readonly<
+        Record<string, { readonly label: string; readonly description: string }>
+    >;
+    /** The page it links to does not show what it says (see `NotificationEventInfo`). */
+    readonly unreadWhenViewing?: boolean;
+}
+
+/** A group an app brings for its own kinds, shown beside core's. */
+export interface AppNotificationGroupDefinition {
+    readonly id: string;
+    readonly label: string;
+    /** The label in other languages. */
+    readonly words?: Readonly<Record<string, string>>;
+    /** The group it is listed after; before "apps" when absent or unknown. */
+    readonly after?: string;
+}
+
+export interface AppNotificationKindOptions {
+    /**
+     * Which registration this is. Each source replaces and retains its own
+     * kinds only, so the published catalog's and the loaded bundles' never wipe
+     * each other. "catalog" when absent.
+     */
+    readonly source?: string;
+    /**
+     * Keep each kind's own group and label instead of filing it under "apps"
+     * with the app's name in front: an app's own notifications section.
+     */
+    readonly own?: {
+        /** What its kinds' ids and groups may start with besides its id: the top
+         *  segments of the routes it serves, for an app whose id is not the name its pages go by. */
+        readonly namespaces: readonly string[];
+        /** Whether a page is one of its own. */
+        readonly ownsTarget: (target: string) => boolean;
+        readonly groups?: readonly AppNotificationGroupDefinition[];
+    };
+}
+
+type RegisteredKind = NotificationEventInfo & { readonly app: string; readonly source: string };
+
+interface RegisteredGroup {
+    readonly id: string;
+    readonly app: string;
+    readonly source: string;
+    readonly label: string;
+    readonly words: Readonly<Record<string, string>>;
+    readonly after?: string;
+}
+
+const kindRegistry = ((globalThis as Record<symbol, unknown>)[
+    Symbol.for("polaris.notifications.app-kinds")
+] ??= new Map()) as Map<string, RegisteredKind>;
+
+const groupRegistry = ((globalThis as Record<symbol, unknown>)[
+    Symbol.for("polaris.notifications.app-groups")
+] ??= new Map()) as Map<string, RegisteredGroup>;
+
+/** What an alert kind's id looks like: `<namespace>.<kind>` (`server.space`, `ups.onBattery`, `<app>.sync-failed`). */
+const KIND_ID = /^[a-z][a-z0-9-]{1,47}\.[a-z][a-zA-Z0-9.-]{0,63}$/;
+/** What a group's id looks like. */
+const GROUP_ID = /^[a-z][a-z0-9-]{1,47}$/;
+const LEVELS: readonly NotificationLevel[] = ["info", "success", "warning", "danger"];
+/** Core's groups no app may keep its kinds in as its own: Polaris's, and the shared ones. */
+const RESERVED_GROUPS: ReadonlySet<string> = new Set(["security", "alerts", "apps", "system"]);
+const CORE_GROUPS: ReadonlySet<string> = new Set(NOTIFICATION_GROUPS);
+
+/** Whether `value` is a non-empty text of at most `max` characters. */
+const textOf =
+    (max: number) =>
+    (value: unknown): value is string =>
+        typeof value === "string" && value.trim().length > 0 && value.length <= max;
+
+/** The entries of an app's per-language words that are a language tag and a valid value, at most 16. */
+function cleanWords<T>(
+    words: Readonly<Record<string, T>> | undefined,
+    valid: (value: T) => boolean
+): Record<string, T> {
+    const out: Record<string, T> = {};
+    for (const [locale, value] of Object.entries(words ?? {}).slice(0, 16)) {
+        if (/^[a-z]{2}(-[A-Z]{2})?$/.test(locale) && valid(value)) out[locale] = value;
+    }
+    return out;
+}
+
+/** Register (or replace) the kinds an app declares; one outside its id, a built-in id or a page not its own is left out. */
+export function registerAppNotificationKinds(
+    app: string,
+    appName: string,
+    definitions: readonly AppNotificationKindDefinition[],
+    options: AppNotificationKindOptions = {}
+): void {
+    const source = options.source ?? "catalog";
+    for (const [id, kind] of kindRegistry)
+        if (kind.app === app && kind.source === source) kindRegistry.delete(id);
+    for (const [id, group] of groupRegistry)
+        if (group.app === app && group.source === source) groupRegistry.delete(id);
+    const own = options.own;
+    const namespaces = new Set([app, ...(own?.namespaces ?? [])]);
+    for (const group of (own?.groups ?? []).slice(0, 4)) {
+        if (!GROUP_ID.test(group.id) || !namespaces.has(group.id) || CORE_GROUPS.has(group.id))
+            continue;
+        if (groupRegistry.has(group.id) || !textOf(40)(group.label)) continue;
+        groupRegistry.set(group.id, {
+            id: group.id,
+            app,
+            source,
+            label: group.label,
+            words: cleanWords(group.words, textOf(40)),
+            ...(group.after && GROUP_ID.test(group.after) ? { after: group.after } : {})
+        });
+    }
+    for (const definition of definitions.slice(0, 32)) {
+        if (!KIND_ID.test(definition.id) || !namespaces.has(definition.id.split(".")[0]!)) continue;
+        if (EVENT_BY_ID.has(definition.id) || !LEVELS.includes(definition.level)) continue;
+        const taken = kindRegistry.get(definition.id);
+        if (taken && taken.app !== app) continue;
+        const target = definition.target;
+        const ownsTarget = own
+            ? own.ownsTarget(target)
+            : target === `/x/${app}` ||
+              target.startsWith(`/x/${app}/`) ||
+              target === `/${app}` ||
+              target.startsWith(`/${app}/`);
+        if (!ownsTarget) continue;
+        // Its own group only when it is one of its namespaces and a group exists there.
+        const wanted = own ? definition.group : undefined;
+        const group =
+            wanted &&
+            namespaces.has(wanted) &&
+            !RESERVED_GROUPS.has(wanted) &&
+            (CORE_GROUPS.has(wanted) || groupRegistry.get(wanted)?.app === app)
+                ? wanted
+                : null;
+        const words = group
+            ? cleanWords(
+                  definition.words,
+                  (value) => textOf(160)(value?.label) && textOf(300)(value?.description)
+              )
+            : {};
+        kindRegistry.set(definition.id, {
+            id: definition.id,
+            app,
+            source,
+            group: group ?? "apps",
+            label: (group ? definition.label : `${appName}: ${definition.label}`).slice(0, 160),
+            description: definition.description.slice(0, 300),
+            ...(Object.keys(words).length > 0 ? { words } : {}),
+            level: definition.level,
+            target,
+            ...(definition.unreadWhenViewing ? { unreadWhenViewing: true } : {}),
+            // Never critical: only Polaris's own alerts break through do not disturb.
+            defaults: definition.defaults ?? { inapp: true, email: false }
+        });
+    }
+}
+
+/** Forget every app's kinds registered from `source` except those of `keep`. */
+export function retainAppNotificationKinds(keep: Iterable<string>, source = "catalog"): void {
+    const kept = new Set(keep);
+    for (const [id, kind] of kindRegistry)
+        if (kind.source === source && !kept.has(kind.app)) kindRegistry.delete(id);
+    for (const [id, group] of groupRegistry)
+        if (group.source === source && !kept.has(group.app)) groupRegistry.delete(id);
+}
+
+/**
+ * Every group, in the order the settings page lists them: core's, with each
+ * group an installed app registered after the one it names, else before "apps".
+ */
+export function notificationGroups(): readonly NotificationGroup[] {
+    if (groupRegistry.size === 0) return NOTIFICATION_GROUPS;
+    const groups: string[] = [...NOTIFICATION_GROUPS];
+    let pending = [...groupRegistry.values()].sort((left, right) =>
+        left.id.localeCompare(right.id)
+    );
+    while (pending.length > 0) {
+        // One that follows another app's group waits for it; a cycle goes before "apps".
+        const ready = pending.filter(
+            (group) =>
+                !group.after || groups.includes(group.after) || !groupRegistry.has(group.after)
+        );
+        const batch = ready.length > 0 ? ready : pending;
+        for (const group of batch) {
+            const at = group.after ? groups.indexOf(group.after) : -1;
+            groups.splice(at === -1 ? groups.indexOf("apps") : at + 1, 0, group.id);
+        }
+        pending = pending.filter((group) => !batch.includes(group));
+    }
+    return groups;
+}
+
+/** Whether a group is core's or one an installed app registered now. */
+export function isNotificationGroup(id: string): boolean {
+    return CORE_GROUPS.has(id) || groupRegistry.has(id);
+}
+
+/** The app that registered a group, or null for one of core's (or none). */
+export function notificationGroupApp(id: string): string | null {
+    return groupRegistry.get(id)?.app ?? null;
+}
+
+/** The entry for `locale`, else for its language, else none. */
+function wordIn<T>(words: Readonly<Record<string, T>> | undefined, locale: string): T | undefined {
+    if (!words) return undefined;
+    const language = locale.split("-")[0];
+    const near = Object.keys(words).find((key) => key.split("-")[0] === language);
+    return words[locale] ?? (near ? words[near] : undefined);
+}
+
+/** A group's name in `locale`: an app's in the words it gave, core's in English (translated where drawn). */
+export function notificationGroupLabel(id: string, locale = "en-US"): string {
+    const registered = groupRegistry.get(id);
+    if (registered) return wordIn(registered.words, locale) ?? registered.label;
+    return CORE_GROUPS.has(id) ? NOTIFICATION_GROUP_LABEL[id as CoreNotificationGroup] : id;
+}
+
+/** An app kind's label and description in `locale`, or null for one with no words of its own there. */
+export function notificationEventWords(
+    id: string,
+    locale: string
+): { label: string; description: string } | null {
+    return wordIn(kindRegistry.get(id)?.words, locale) ?? null;
+}
+
+/**
+ * Whether a stored rule or hold may name this id: one declared now, or one
+ * shaped like an app's kind that no app has registered yet - its bundle still
+ * loading, or the app uninstalled and coming back. Keeping those keeps an
+ * account's settings across that moment; they apply again once the kind is
+ * back and never apply to anything before. New ones are only ever written for
+ * kinds declared now.
+ */
+export function storedEventIdKept(id: string): boolean {
+    return isNotificationEvent(id) || KIND_ID.test(id);
+}
+
+/** The same for a group (see `storedEventIdKept`). */
+export function storedGroupIdKept(id: string): boolean {
+    return isNotificationGroup(id) || GROUP_ID.test(id);
+}
+/** Every kind an alert can be now: the built-in ones, then those installed apps registered. */
+export function notificationEvents(): readonly NotificationEventInfo[] {
+    return kindRegistry.size === 0
+        ? NOTIFICATION_EVENTS
+        : [...NOTIFICATION_EVENTS, ...kindRegistry.values()];
+}
+
+/** The catalog entry for an event id, or null when nothing declares it. */
 export function notificationEvent(id: string): NotificationEventInfo | null {
-    return EVENT_BY_ID.get(id) ?? null;
+    return EVENT_BY_ID.get(id) ?? kindRegistry.get(id) ?? null;
+}
+
+/**
+ * The page an alert of this kind opens when its call site named none: the
+ * event's target up to its first item segment, which is the list that item
+ * sits in. A one-letter segment before the item ("/tasks/t/[taskId]") only
+ * marks the item's kind, so the list is the page above it ("/tasks").
+ */
+export function eventFallbackHref(event: Pick<NotificationEventInfo, "target">): string {
+    const segments: string[] = [];
+    for (const segment of event.target.split("/").filter(Boolean)) {
+        if (segment.startsWith("[")) {
+            if (segments.length > 1 && segments.at(-1)?.length === 1) segments.pop();
+            break;
+        }
+        segments.push(segment);
+    }
+    return `/${segments.join("/")}`;
 }
 
 /**
@@ -1090,7 +1632,7 @@ export function notificationEvent(id: string): NotificationEventInfo | null {
  * device. Everything else still lands in the bell, without a sound or a notice.
  */
 export function breaksDoNotDisturb(type: string): boolean {
-    return EVENT_BY_ID.get(type)?.critical === true;
+    return notificationEvent(type)?.critical === true;
 }
 
 /**
@@ -1102,7 +1644,7 @@ export function arrivalsMayAlert(quiet: boolean, arrivals: readonly { type: stri
 }
 
 export function isNotificationEvent(id: string): boolean {
-    return EVENT_BY_ID.has(id);
+    return EVENT_BY_ID.has(id) || kindRegistry.has(id);
 }
 
 /** Where one event goes. Destination ids point at the account's own rows. */
@@ -1115,7 +1657,7 @@ export const notificationRuleSchema = z.object({
 export type NotificationRule = z.infer<typeof notificationRuleSchema>;
 
 /** Every rule an account has set, keyed by event id. Events left out follow
- *  their catalogue default, so a new event starts sensible without a migration. */
+ *  their catalog default, so a new event starts sensible without a migration. */
 export const notificationPreferencesSchema = z.record(
     z.string().refine(isNotificationEvent, "Unknown event"),
     notificationRuleSchema
@@ -1129,7 +1671,7 @@ export function defaultRule(event: NotificationEventInfo): NotificationRule {
 }
 
 /**
- * The rule in force for one event: what the account saved, else the catalogue
+ * The rule in force for one event: what the account saved, else the catalog
  * default. A critical event always keeps the bell, so muting one can silence
  * mail and webhooks but never the record itself; an off-bell one never has it.
  */
@@ -1137,7 +1679,7 @@ export function resolveRule(
     preferences: NotificationPreferences,
     eventId: string
 ): NotificationRule {
-    const event = EVENT_BY_ID.get(eventId);
+    const event = notificationEvent(eventId);
     if (!event) return { inapp: true, email: false, destinations: [] };
     const saved = preferences[eventId];
     const rule = saved ? { ...saved, destinations: [...saved.destinations] } : defaultRule(event);
@@ -1152,17 +1694,27 @@ export function isMuted(rule: NotificationRule): boolean {
 }
 
 /** Parse the stored JSON blob, tolerating anything that is no longer valid -
- *  a rule naming a deleted event just stops applying. */
+ *  a rule naming an event nobody declares just stops applying. */
 export function parseNotificationPreferences(
     raw: string | null | undefined
 ): NotificationPreferences {
     if (!raw) return {};
+    let stored: unknown;
     try {
-        const parsed = notificationPreferencesSchema.safeParse(JSON.parse(raw));
-        return parsed.success ? parsed.data : {};
+        stored = JSON.parse(raw);
     } catch {
         return {};
     }
+    // Rule by rule: one that no longer parses drops alone, and one for a kind
+    // no app has registered right now is kept for when it is (`storedEventIdKept`).
+    const map = z.record(z.string(), z.unknown()).safeParse(stored);
+    if (!map.success) return {};
+    const preferences: NotificationPreferences = {};
+    for (const [id, entry] of Object.entries(map.data)) {
+        const rule = notificationRuleSchema.safeParse(entry);
+        if (rule.success && storedEventIdKept(id)) preferences[id] = rule.data;
+    }
+    return preferences;
 }
 
 export function stringifyNotificationPreferences(preferences: NotificationPreferences): string {
@@ -1190,7 +1742,11 @@ export const smsDestinationSchema = z.object({
     phone: z
         .string()
         .trim()
-        .regex(/^\+[1-9]\d{6,14}$/, "Enter the number in international form, like +34600111222"),
+        .regex(/^\+[1-9]\d{6,14}$/, "Enter the number in international form, like +34600111222")
+        .refine(
+            (value) => toE164(value) !== null,
+            "Enter the number in international form, like +34600111222"
+        ),
     minLevel: alertMinLevelSchema.default("info")
 });
 
@@ -1221,9 +1777,9 @@ export const outboundWebhookInputSchema = z.object({
     events: z
         .array(z.string().trim().min(1).max(80))
         .min(1, "Pick at least one event")
-        .max(NOTIFICATION_EVENTS.length)
+        .max(NOTIFICATION_EVENTS.length + 2_048)
         .refine(
-            (ids) => ids.every((id) => EVENT_BY_ID.has(id)),
+            (ids) => ids.every((id) => isNotificationEvent(id)),
             "One of those events does not exist"
         )
         .transform((ids) => [...new Set(ids)])

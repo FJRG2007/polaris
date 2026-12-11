@@ -18,10 +18,11 @@ import { NetworkingCard } from "./networking-card";
 import { deleteEnvironmentAction } from "../actions";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, ConfirmDeleteDialog, Input, Select } from "@polaris/ui";
+import { Button, cn, ConfirmDeleteDialog, Input, Select, settingType } from "@polaris/ui";
 import { NewEnvironmentDialog } from "../new-environment-dialog";
 import { PromoteDialog, PromotionHistory } from "./promote-dialog";
-import { ArrowUpRight, Check, Pencil, Plus, Star, Trash2, X } from "lucide-react";
+import { SyncDialog } from "./sync-dialog";
+import { ArrowLeftRight, ArrowUpRight, Check, Pencil, Plus, Star, Trash2, X } from "lucide-react";
 import { ENVIRONMENT_STAGES, type EnvironmentStage } from "@polaris/core";
 import {
     renameEnvironmentAction,
@@ -54,6 +55,7 @@ export function EnvironmentsSection({
     const [creating, setCreating] = useState(false);
     const [promoting, setPromoting] = useState<ProjectEnvironmentView | null>(null);
     const [promotions, setPromotions] = useState(0);
+    const [syncing, setSyncing] = useState<ProjectEnvironmentView | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const display = useDisplayFormat();
@@ -128,7 +130,7 @@ export function EnvironmentsSection({
                 title={t("environments.title")}
                 description={t("environments.description")}
             >
-                {error && <p className="text-sm text-danger">{error}</p>}
+                {error && <p className={settingType.error}>{error}</p>}
                 <div className="overflow-hidden rounded-md border border-border/60">
                     {settings.environments.map((environment) => (
                         <div
@@ -171,7 +173,7 @@ export function EnvironmentsSection({
                                     </>
                                 ) : (
                                     <div className="min-w-0">
-                                        <p className="flex items-center gap-2 truncate text-sm font-medium">
+                                        <p className={cn(settingType.body, "flex items-center gap-2 truncate font-medium")}>
                                             {environment.name}
                                             {environment.stage && (
                                                 <span className="rounded-full border border-border px-2 py-0.5 text-[0.625rem] font-medium text-muted-foreground">
@@ -198,7 +200,7 @@ export function EnvironmentsSection({
                                                     </a>
                                                 )}
                                         </p>
-                                        <p className="truncate text-xs text-muted-foreground">
+                                        <p className={cn(settingType.hint, "truncate")}>
                                             {t("environments.services", {
                                                 count: environment.serviceCount
                                             })}
@@ -220,6 +222,24 @@ export function EnvironmentsSection({
                                 )}
                             </div>
 
+                            {reachable.has(environment.id) && renaming !== environment.id && (
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={reachable.size < 2}
+                                    onClick={() => setSyncing(environment)}
+                                    aria-label={t("environments.syncNamed", {
+                                        name: environment.name
+                                    })}
+                                    title={
+                                        reachable.size < 2
+                                            ? t("environments.syncNeedsTwo")
+                                            : t("environments.sync")
+                                    }
+                                >
+                                    <ArrowLeftRight className="size-4" />
+                                </Button>
+                            )}
                             {reachable.has(environment.id) && renaming !== environment.id && (
                                 <Button
                                     variant="ghost"
@@ -329,6 +349,12 @@ export function EnvironmentsSection({
                     setPromoting(null);
                     setPromotions((count) => count + 1);
                 }}
+            />
+
+            <SyncDialog
+                environments={settings.environments.filter((one) => reachable.has(one.id))}
+                environment={syncing}
+                onClose={() => setSyncing(null)}
             />
 
             <NewEnvironmentDialog

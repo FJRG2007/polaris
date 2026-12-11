@@ -128,6 +128,7 @@
         "setupFailed": "{who} no pudo ejecutar \"{step}\": {output}",
         "setupBlocked": "{who} no lo desplegó porque {companion} no arrancó: {output}",
         "firstDeployFailed": "{who} no pudo iniciar su primer despliegue: {output}",
+        "unexpected": "se detuvo por un error que Polaris no esperaba. Vuelve a intentarlo.",
         "secretsWithheld": "{who} no copió estos secretos a la vista previa: {names}",
         "changed": "{who} lo cambió",
         "ciWaiting": "Esperando a que pasen los checks de GitHub en {sha} antes de desplegarlo",
@@ -237,7 +238,11 @@
         "auto": "auto",
         "tunnel": "túnel",
         "notRunning": "detenido",
-        "remove": "Eliminar el túnel"
+        "remove": "Eliminar el túnel",
+        "elsewhereTitle": "Este túnel ya está conectado en otro sitio",
+        "elsewhereBody": "Cloudflare ve {count, plural, one {# conector} other {# conectores}} en este túnel, desde {origins}. Si lo inicias aquí también, las visitas se reparten entre ambas máquinas y algunas llegan al servidor equivocado.",
+        "elsewhereUnknownOrigin": "otra máquina",
+        "elsewhereConfirm": "Conectar aquí igualmente"
     },
     "exposure": {
         "zone": "Tu dominio (subdominio de la zona)",
@@ -254,6 +259,7 @@
     "domains": {
         "zoneBase": "{host} (tu dominio)",
         "zoneOwned": "*.{host} (tuyo)",
+        "zoneCloud": "*.{host} (Polaris Cloud)",
         "dnsCreated": "{hostname} ya apunta a {ip}. Puede tardar unos minutos en propagarse.",
         "dnsConflict": "{hostname} ya apunta a {content}, así que Polaris no lo ha tocado. Haz que apunte a {ip} para servir esta app aquí.",
         "dnsPointAt": "Haz que {hostname} apunte a {ip} en tu proveedor de DNS.",
@@ -325,7 +331,6 @@
         "branch": "Rama",
         "commitFilter": "Filtro de commits",
         "watchPaths": "Vigilar rutas",
-        "watchPathsHint": "Un patrón glob por línea. Solo se despliega si el push tocó alguno, para que un repositorio con varios servicios recompile solo los que cambiaron. Empieza con ! para excluir. En blanco = cualquier cambio.",
         "releases": "Versiones",
         "keepReleases": "Conservar despliegues anteriores",
         "keepReleasesHint": "Mantén en marcha las últimas versiones, cada una en su propia dirección, mientras la dirección de este servicio sigue en la más reciente. Un servicio con un volumen o en otro servidor conserva el historial pero no los contenedores.",
@@ -622,6 +627,24 @@
         "privateLink": "Red privada entre servicios",
         "certUnknown": "No se pudo leer el certificado desde aquí. Se mostrará cuando la dirección responda a este servidor."
     },
+    "login": {
+        "title": "Exigir sesión en Polaris",
+        "hint": "Los visitantes inician sesión en Polaris antes de llegar a este servicio. Es la regla del cortafuegos del servicio, así que también aparece allí.",
+        "openRule": "Ver en cortafuegos",
+        "on": "Se exige iniciar sesión",
+        "off": "Sin inicio de sesión",
+        "aboveNote": "Una regla por encima de este servicio ya exige iniciar sesión y aquí no se puede eximir. Ábrela en el cortafuegos para ver dónde está.",
+        "noAddress": "Este servicio aún no tiene dirección. Añade un dominio en Red y luego exige aquí el inicio de sesión.",
+        "guards": "Cubre {hosts}",
+        "guardsMore": "Cubre {hosts} y {count} más",
+        "admits": "A quién admite",
+        "advanced": "Avanzado",
+        "createHint": "Los visitantes inician sesión en Polaris antes de llegar a este servicio, en cada dirección que tenga.",
+        "refusal": {
+            "permission": "No tienes permiso para cambiar las reglas del cortafuegos.",
+            "owner": "Solo el propietario del proyecto puede cambiar sus reglas del cortafuegos."
+        }
+    },
     "kit": {
         "sections": "Secciones",
         "learnMore": "Saber más",
@@ -898,5 +921,38 @@
         "imageShort": "Aquí no se construye nada. La imagen corre tal cual.",
         "other": "Fijado al crearlo",
         "otherShort": "Se construye como se configuró al crear el servicio."
+    },
+    "restart": {
+        "title": "Reinicios",
+        "policy": "Cuando se detiene",
+        "maxRetries": "Reintentos",
+        "retriesInvalid": "Entre 1 y {max}.",
+        "option": {
+            "never": "Nunca",
+            "on-failure": "Si falla",
+            "always": "Siempre"
+        },
+        "hint": {
+            "never": "Un contenedor detenido sigue detenido.",
+            "on-failure": "Se reinicia solo si falla, hasta los reintentos fijados.",
+            "always": "Se reinicia siempre que se detiene, salvo si lo paraste tú."
+        }
+    },
+    "buildOptions": {
+        "title": "Argumentos de build",
+        "description": "Valores que el Dockerfile lee con ARG y la etapa en la que se detiene el build. Quedan en el historial de la imagen: los secretos van en Variables.",
+        "target": "Etapa objetivo",
+        "targetPlaceholder": "Última etapa",
+        "name": "Nombre",
+        "value": "Valor",
+        "add": "Nuevo argumento",
+        "remove": "Quitar {name}",
+        "problem": {
+            "stage": "Una etapa lleva letras, cifras, puntos, guiones o guiones bajos.",
+            "name": "Un nombre lleva letras, cifras y guiones bajos, y no empieza por cifra.",
+            "value": "Un valor tiene hasta {max} caracteres en una línea.",
+            "count": "Hasta {count} argumentos.",
+            "duplicate": "Cada nombre una sola vez."
+        }
     }
 }

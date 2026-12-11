@@ -1,15 +1,15 @@
 /**
  * Hex and HSV, both ways.
  *
- * A colour is stored as six hex digits because that is what CSS wants and what a
+ * A color is stored as six hex digits because that is what CSS wants and what a
  * person can be handed, and it is picked in hue, saturation and value because
  * that is the square-and-a-slider everybody has already used. Something has to
  * convert between them on every drag, so it is here: pure, exact at the round
  * trip, and testable without a browser.
  *
  * The one rule worth stating is that a round trip must not drift. A picker holds
- * the colour it is dragging in HSV and writes hex out; if reading that hex back
- * moved the handle, a colour would walk across the square while somebody looked
+ * the color it is dragging in HSV and writes hex out; if reading that hex back
+ * moved the handle, a color would walk across the square while somebody looked
  * at it. So the conversion rounds once, on the way to hex, and the way back is
  * exact for any hex it produced.
  */
@@ -36,7 +36,7 @@ export function rgbToHex(red: number, green: number, blue: number): string {
     return `#${hex2(red)}${hex2(green)}${hex2(blue)}`;
 }
 
-/** The three channels behind a hex colour, or null when it is not one. Accepts
+/** The three channels behind a hex color, or null when it is not one. Accepts
  *  the three-digit shorthand here even though nothing stores it: it is what
  *  somebody types into the box. */
 export function hexToRgb(hex: string): { red: number; green: number; blue: number } | null {
@@ -104,10 +104,10 @@ export function hsvToHex(hsv: Hsv): string {
 }
 
 /**
- * Whether text on this colour should be dark.
+ * Whether text on this color should be dark.
  *
  * The usual relative-luminance test, which is what decides whether a swatch's
- * own label can be read against it. Not used to pick the colour of anything
+ * own label can be read against it. Not used to pick the color of anything
  * somebody typed - a nameplate says outright which it wants, because contrast
  * against a gradient depends on where the letters land on it.
  */

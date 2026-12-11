@@ -17,7 +17,7 @@
 - **Inputs:** HDMI 1-4 and AV are registered with `TvInputManager` by `com.realtek.tv.passthrough`, so the
   launcher's Inputs menu lists them natively. Live TV app is `com.realtek.tv` (set as `live_tv_package`).
 - **HDMI 1 tile:** this set ships `com.mpiero.android.tvhdmi1`, a leanback-launchable shortcut that opens
-  HDMI 1 directly. The `config.json` here pins it as the first dock tile labelled "HDMI 1". Pointing
+  HDMI 1 directly. The `config.json` here pins it as the first dock tile labeled "HDMI 1". Pointing
   `live_tv_package` at it and setting `boot_to_live_tv` makes a cold boot land on HDMI 1 (not in this shared
   config; it drops the real tuner's Inputs row, fine only if you never watch broadcast).
 - **Voice-to-text:** the Google Assistant / voice search (`com.google.android.katniss`) is disabled, but

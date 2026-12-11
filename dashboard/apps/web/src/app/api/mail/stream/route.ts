@@ -24,6 +24,7 @@ import { watchMailboxes } from "@/lib/mailbox/watch";
 import { everyAccountId } from "@/lib/mailbox/access";
 import { backgroundUser, sessionCan } from "@/lib/session";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { untilShutdown } from "@/lib/shutdown";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -140,6 +141,12 @@ export async function GET(request: Request): Promise<Response> {
 
             unsubscribe = subscribeMail((change) => {
                 if (closed) return;
+                // Mail's badge cleared from the app list on another of this
+                // person's screens: the badge here counts again.
+                if (change.kind === "badge") {
+                    if (change.actorId === readerId) send({ kind: "badge" });
+                    return;
+                }
                 // A queued message changing state is what the composer's own tab
                 // is waiting for, so it is never coalesced and never skipped for
                 // being this person's own doing: the tab that pressed Send is
@@ -174,7 +181,7 @@ export async function GET(request: Request): Promise<Response> {
                 });
             });
 
-            request.signal.addEventListener("abort", () => {
+            untilShutdown(request.signal).addEventListener("abort", () => {
                 stop();
                 try {
                     controller.close();

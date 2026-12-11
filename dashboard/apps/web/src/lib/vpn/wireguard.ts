@@ -8,6 +8,7 @@
  */
 
 import { z } from "zod";
+import { evaluateStatements, type AuthzDecision, type PolicyStatement } from "@polaris/core";
 import {
     PROXY_KEY,
     PROXY_PORT,
@@ -157,37 +158,47 @@ export interface VpnAccess {
 }
 
 /**
- * Where somebody's VPN comes from, with the `vpn.use` permission read the way
- * every other app reads its own: `row` is the access an administrator gave them
- * on the VPN's screen, `open` the deployment-wide defaults, `none` no VPN.
+ * Where somebody's VPN comes from. Whether they have it at all is the `vpn.use`
+ * permission, decided like every other app's: roles, group policies and the
+ * account's own override under Management > Users, a deny over an allow, and an
+ * administrator always. Nothing of the VPN's own decides it - the open switch
+ * and the per-person list an earlier release kept were carried into roles and
+ * overrides once (`access-carry.ts`).
  *
- * - An administrator is always in, as everywhere else in Polaris.
- * - A deny of `vpn.use` - switched Off under Management > Users, or a group
- *   policy - shuts it, whatever access the VPN's own screen gave.
- * - Switching it On for one account is the same as giving them the defaults.
- * - Open access still reaches everybody nothing denies, roles included that do
- *   not carry `vpn.use` (the seeded viewer role does not): that is what open
- *   meant before the permission was read here, and an update keeps it.
- *
- * Holding `vpn.use` through a role is not enough on its own: the seeded member
- * role carries it, and the VPN is never open just because somebody is signed in.
+ * What they may do with it is the VPN's: `row` is the limits an administrator
+ * set for them on the VPN's screen, `defaults` the limits everybody else gets,
+ * `none` no VPN. A limits row grants nothing by itself.
  */
-export type VpnStanding = "row" | "open" | "none";
+export type VpnStanding = "row" | "defaults" | "none";
 
 export function vpnStanding(input: {
     readonly isAdmin: boolean;
     readonly hasRow: boolean;
-    readonly open: boolean;
-    /** `vpn.use` across roles, group policies and the account's own override. */
-    readonly permission: "allow" | "deny" | "implicit-deny";
-    /** Whether the account's own override switches it On. */
-    readonly accountAllows: boolean;
+    /** `vpn.use` across roles, group policies and the account's own override,
+     *  read with `vpnGrantOf`. */
+    readonly permission: AuthzDecision;
 }): VpnStanding {
-    if (input.isAdmin) return input.hasRow ? "row" : "open";
-    if (input.permission === "deny") return "none";
-    if (input.hasRow) return "row";
-    if (input.accountAllows) return "open";
-    return input.open ? "open" : "none";
+    if (!input.isAdmin && input.permission !== "allow") return "none";
+    return input.hasRow ? "row" : "defaults";
+}
+
+/**
+ * The permission system's word on `vpn.use`, out of one account's statements.
+ * Pure. Any matching deny counts, `*` included; an allow counts only from a
+ * statement that names the VPN (`vpn.use`, `vpn.*`), so a role or policy that
+ * allows `*` - which never meant the VPN - does not open it. The built-in roles
+ * hold `vpn.use` by name, and administrators are allowed regardless.
+ */
+export function vpnGrantOf(statements: readonly PolicyStatement[]): AuthzDecision {
+    const decision = evaluateStatements(statements, "vpn.use", "*");
+    if (decision !== "allow") return decision;
+    const naming = statements
+        .filter((statement) => statement.effect === "allow")
+        .map((statement) => ({
+            ...statement,
+            actions: statement.actions.filter((pattern) => pattern.startsWith("vpn."))
+        }));
+    return evaluateStatements(naming, "vpn.use", "*");
 }
 
 export type AccessStanding = "active" | "suspended" | "expired" | "overLimit";
@@ -204,17 +215,57 @@ export function mayUseNode(access: VpnAccess, nodeId: string): boolean {
     return access.nodes.length === 0 || access.nodes.includes(nodeId);
 }
 
+/** Where this Polaris is reached: its public hostnames and their IPv4 addresses. */
+export interface PolarisReach {
+    readonly hosts: readonly string[];
+    readonly addresses: readonly string[];
+}
+
 export interface NodePlan {
     readonly index: number;
     readonly port: number;
     readonly exit: NodeExit;
+    /** On a Tor node, this Polaris: web traffic to it leaves the node directly. */
+    readonly polaris?: PolarisReach;
+}
+
+/** The ports this Polaris answers people on. */
+export const POLARIS_WEB_PORTS = [80, 443] as const;
+
+/**
+ * What a Tor node lets go around Tor: this Polaris's own public IPv4 addresses on
+ * its web ports, nothing else. Everything here ends up in a script run as root, so
+ * only well-formed names and public unicast addresses pass; a private address
+ * would open the node's own network to its devices. None on a direct node, which
+ * has no Tor to go around. Pure; exported for tests.
+ */
+export function polarisBypass(node: NodePlan): PolarisReach {
+    if (node.exit !== "tor" || !node.polaris) return { hosts: [], addresses: [] };
+    const addresses = node.polaris.addresses.filter(
+        (address) => IPV4.test(address) && isPublicEndpoint(address) && unicast(address)
+    );
+    const hosts = node.polaris.hosts
+        .map((host) => host.toLowerCase())
+        .filter((host) => HOST_NAME.test(host) && host.includes(".") && !IPV4.test(host));
+    return { hosts: [...new Set(hosts)].sort(), addresses: [...new Set(addresses)].sort() };
+}
+
+/** Not 0.0.0.0/8 nor multicast and above. */
+function unicast(address: string): boolean {
+    const first = Number(address.split(".")[0]);
+    return first > 0 && first < 224;
 }
 
 /** The node's firewall. Devices reach the internet and nothing else on the machine or
- *  each other; a Tor node leaves no other way out, so nothing goes around Tor. */
+ *  each other. A Tor node leaves no other way out, so nothing goes around Tor but web
+ *  traffic to this Polaris itself (`polarisBypass`), which leaves from the node's own
+ *  address; DNS still goes to Tor whatever it asks for. */
 export function renderNodeRules(node: NodePlan): string {
     const { cidr } = nodeSubnet(node.index);
     const tor = node.exit === "tor";
+    const bypass = polarisBypass(node).addresses;
+    const own = bypass.length > 0 ? `{ ${bypass.join(", ")} }` : null;
+    const ports = `{ ${POLARIS_WEB_PORTS.join(", ")} }`;
     return [
         "table inet polaris_vpn {}",
         "delete table inet polaris_vpn",
@@ -225,7 +276,11 @@ export function renderNodeRules(node: NodePlan): string {
         ...(tor
             ? [
                   `        iifname "${DEVICE}" tcp dport ${TOR_TRANS_PORT} accept`,
-                  `        iifname "${DEVICE}" udp dport ${TOR_DNS_PORT} accept`
+                  `        iifname "${DEVICE}" udp dport ${TOR_DNS_PORT} accept`,
+                  // This Polaris on the node's own machine, at an address it holds.
+                  ...(own
+                      ? [`        iifname "${DEVICE}" ip daddr ${own} tcp dport ${ports} accept`]
+                      : [])
               ]
             : []),
         `        iifname "${DEVICE}" drop`,
@@ -235,7 +290,18 @@ export function renderNodeRules(node: NodePlan): string {
         "        type filter hook forward priority filter - 1; policy accept;",
         `        iifname "${DEVICE}" oifname "${DEVICE}" drop`,
         ...(tor
-            ? [`        iifname "${DEVICE}" drop`, `        oifname "${DEVICE}" drop`]
+            ? [
+                  ...(own
+                      ? [
+                            // As first addressed, so a port the machine forwards to a
+                            // container (this Polaris's edge on the node itself) counts.
+                            `        iifname "${DEVICE}" tcp dport ${ports} ct original ip daddr ${own} accept`,
+                            `        oifname "${DEVICE}" ct state established,related ct original ip daddr ${own} accept`
+                        ]
+                      : []),
+                  `        iifname "${DEVICE}" drop`,
+                  `        oifname "${DEVICE}" drop`
+              ]
             : [
                   `        iifname "${DEVICE}" ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } drop`
               ]),
@@ -244,6 +310,9 @@ export function renderNodeRules(node: NodePlan): string {
         "        type nat hook prerouting priority dstnat; policy accept;",
         ...(tor
             ? [
+                  ...(own
+                      ? [`        iifname "${DEVICE}" ip daddr ${own} tcp dport ${ports} accept`]
+                      : []),
                   `        iifname "${DEVICE}" udp dport 53 redirect to :${TOR_DNS_PORT}`,
                   `        iifname "${DEVICE}" tcp flags syn redirect to :${TOR_TRANS_PORT}`
               ]
@@ -251,7 +320,11 @@ export function renderNodeRules(node: NodePlan): string {
         "    }",
         "    chain outgoing {",
         "        type nat hook postrouting priority srcnat; policy accept;",
-        ...(tor ? [] : [`        ip saddr ${cidr} oifname != "${DEVICE}" masquerade`]),
+        ...(tor
+            ? own
+                ? [`        ip saddr ${cidr} ip daddr ${own} oifname != "${DEVICE}" masquerade`]
+                : []
+            : [`        ip saddr ${cidr} oifname != "${DEVICE}" masquerade`]),
         "    }",
         "}",
         ""
@@ -397,7 +470,7 @@ export function renderNodeApply(
         ...(tor ? [file(`${VPN_DIR}/torrc`, renderTorConfig(node))] : []),
         `nft -c -f ${VPN_DIR}/rules.nft`,
         "umask 022",
-        file(PROXY_SCRIPT, renderProxyScript({ tor })),
+        file(PROXY_SCRIPT, renderProxyScript({ tor, polaris: polarisBypass(node) })),
         file("/etc/systemd/system/polaris-vpn-proxy.service", PROXY_UNIT),
         file("/etc/systemd/system/polaris-vpn.service", UNIT),
         ...(tor ? [file("/etc/systemd/system/polaris-vpn-tor.service", TOR_UNIT)] : []),
@@ -435,6 +508,58 @@ export function renderPeerSync(
         `sh ${VPN_DIR}/peers.sh`,
         ""
     ].join("\n");
+}
+
+/**
+ * Bring a node's firewall and browser proxy up to what this version renders, and
+ * touch nothing when they already are. Sent on every peer sync, so a node set up by
+ * an older Polaris, or one whose Polaris addresses moved, catches up within one pass
+ * with nobody asking. The rules are checked before they replace the old ones, and
+ * loaded in one transaction, so connections that stay allowed are not cut. A node
+ * never fully set up is left alone: its set-up writes both.
+ */
+export function renderNodeRefresh(node: NodePlan): string {
+    return ["#!/bin/sh", "set -eu", "umask 077", ...refreshLines(node), ""].join("\n");
+}
+
+/** `renderNodeRefresh` without its header, to end another script with. Runs under
+ *  `set -eu` and `umask 077`, and may end the script. */
+function refreshLines(node: NodePlan): string[] {
+    const rules = `${VPN_DIR}/rules.nft`;
+    const proxyNext = `${PROXY_SCRIPT}.next`;
+    return [
+        `[ -f ${rules} ] || exit 0`,
+        file(`${rules}.next`, renderNodeRules(node)),
+        `if cmp -s ${rules}.next ${rules}; then`,
+        `    rm -f ${rules}.next`,
+        "else",
+        `    nft -c -f ${rules}.next`,
+        `    mv ${rules}.next ${rules}`,
+        `    ! systemctl is-active --quiet polaris-vpn.service || nft -f ${rules}`,
+        "    echo rules=reloaded",
+        "fi",
+        `[ -f ${PROXY_SCRIPT} ] || exit 0`,
+        "umask 022",
+        file(
+            proxyNext,
+            renderProxyScript({ tor: node.exit === "tor", polaris: polarisBypass(node) })
+        ),
+        `if cmp -s ${proxyNext} ${PROXY_SCRIPT}; then`,
+        `    rm -f ${proxyNext}`,
+        "else",
+        `    mv ${proxyNext} ${PROXY_SCRIPT}`,
+        "    systemctl try-restart polaris-vpn-proxy.service",
+        "    echo proxy=restarted",
+        "fi"
+    ];
+}
+
+/** The pass's sync: who is let in, then the firewall and proxy brought up to date. */
+export function renderNodeSync(
+    node: NodePlan,
+    peers: readonly { publicKey: string; host: number }[]
+): string {
+    return `${renderPeerSync(node, peers)}${[...refreshLines(node), ""].join("\n")}`;
 }
 
 export const NODE_REMOVE = `#!/bin/sh

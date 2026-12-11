@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * The way in for an invite that travelled as a code rather than a link. The code
+ * The way in for an invite that traveled as a code rather than a link. The code
  * is checked before anything else is asked for, so somebody who mistyped it
  * finds out immediately instead of after filling in a whole profile.
  */
 
 import { useState, type FormEvent } from "react";
+import { captchaProof } from "@/lib/captcha/client";
 import { formatInviteCode, INVITE_CODE_LENGTH, normalizeInviteCode } from "@polaris/core";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
 import { AcceptInviteForm } from "./accept-invite-form";
@@ -26,7 +27,7 @@ export function InviteCodeForm() {
         event.preventDefault();
         setPending(true);
         setError(null);
-        const result = await lookupInviteCodeAction(normalized);
+        const result = await lookupInviteCodeAction(normalized, await captchaProof());
         setPending(false);
         if (result.error || !result.invite) {
             setError(result.error ?? t("invite.codeNoMatch"));
@@ -46,7 +47,7 @@ export function InviteCodeForm() {
     }
 
     return (
-        <main className="grid min-h-dvh place-items-center p-4">
+        <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />

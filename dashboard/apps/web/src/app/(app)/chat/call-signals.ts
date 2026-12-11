@@ -91,7 +91,7 @@ export const callSignalSchema = z.discriminatedUnion("kind", [
      * the writing.
      *
      * Which makes who is asking the whole of the safety, and it is checked on
-     * arrival: honoured from the seat the meeting says is its host and dropped
+     * arrival: honored from the seat the meeting says is its host and dropped
      * from everybody else. Sharing a call with somebody is not permission to
      * reach into their controls, and without that check a call of twenty is
      * twenty people who can each silence a raised hand.
@@ -132,6 +132,32 @@ export const SOUND_GLYPH = "\u{1F50A}";
 export function shownGlyph(shown: ShownReaction): string {
     if (shown.sound) return shown.sound.emoji || SOUND_GLYPH;
     return REACTION_GLYPHS[shown.reaction];
+}
+
+/** The most reactions one person has on screen at once; a burst past it drops the oldest. */
+export const MAX_SHOWN_PER_PERSON = 6;
+
+/**
+ * The list of what is on screen once one more cue lands.
+ *
+ * A sound replaces that person's earlier sound cue instead of joining it: their
+ * clips already stop one another (`soundboard-player.ts`), so only the latest is
+ * sounding, and a cue that waits for "a clip of theirs" to finish would keep
+ * every earlier press on their face for as long as they kept pressing - a stack
+ * of emojis that went on playing after the sounds had. Reactions keep stacking,
+ * as they do in Discord, but never past `MAX_SHOWN_PER_PERSON` a person.
+ */
+export function withShown(
+    current: readonly ShownReaction[],
+    shown: ShownReaction
+): ShownReaction[] {
+    const kept = shown.sound
+        ? current.filter((entry) => !(entry.sound && entry.from === shown.from))
+        : [...current];
+    const theirs = kept.filter((entry) => entry.from === shown.from);
+    const over = theirs.length + 1 - MAX_SHOWN_PER_PERSON;
+    const dropped = new Set(over > 0 ? theirs.slice(0, over).map((entry) => entry.id) : []);
+    return [...kept.filter((entry) => !dropped.has(entry.id)), shown];
 }
 
 /** Whether an attribute bag says this person has their hand up. */
@@ -195,7 +221,7 @@ export interface HandInQueue {
     readonly name: string;
     /** Whether this is the reader's own hand, which is said as "yours" rather
      *  than by name - nobody reads their own name in a list of three and
-     *  recognises it faster than the word. */
+     *  recognizes it faster than the word. */
     readonly own: boolean;
 }
 

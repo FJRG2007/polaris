@@ -78,7 +78,7 @@ describe("attachServerShell", () => {
         expect(registry.list("u1", "h1")[0].attached).toBe(false);
     });
 
-    it("resumes the named session and replays its scrollback without dialling again", async () => {
+    it("resumes the named session and replays its scrollback without dialing again", async () => {
         const registry = createSessionRegistry();
         const { shells, open } = opener();
         const first = new FakeSocket();
@@ -124,13 +124,13 @@ describe("attachServerShell", () => {
         expect(shells).toHaveLength(1);
     });
 
-    it("checks the cap again after dialling, and closes what it dialled", async () => {
+    it("checks the cap again after dialing, and closes what it dialed", async () => {
         const registry = createSessionRegistry();
         const { shells, open } = opener();
         const ws = new FakeSocket();
         const racing = async () => {
             const opened = await open();
-            // Another tab finished opening while this one was dialling.
+            // Another tab finished opening while this one was dialing.
             await attachServerShell(registry, open, ticket({ sessionCap: 1 }), new FakeSocket());
             return opened;
         };
@@ -140,7 +140,7 @@ describe("attachServerShell", () => {
         expect(registry.count("u1")).toBe(1);
     });
 
-    it("drops what it dialled when the socket went meanwhile", async () => {
+    it("drops what it dialed when the socket went meanwhile", async () => {
         const registry = createSessionRegistry();
         const { shells, open } = opener();
         const ws = new FakeSocket();
@@ -152,6 +152,22 @@ describe("attachServerShell", () => {
         await attachServerShell(registry, slow, ticket(), ws);
         expect(shells[0].closed).toBe(true);
         expect(registry.count("u1")).toBe(0);
+        // Nobody is there to read a reason, least of all a wrong one.
+        expect(ws.closes).toEqual([]);
+    });
+
+    it("ends every session, attached or not, when the process stops", async () => {
+        const registry = createSessionRegistry();
+        const { shells, open } = opener();
+        const attached = new FakeSocket();
+        await attachServerShell(registry, open, ticket(), attached);
+        const left = new FakeSocket();
+        await attachServerShell(registry, open, ticket({ userId: "u2" }), left);
+        left.emit("close");
+        expect(registry.endAll()).toBe(2);
+        expect(shells.every((shell) => shell.closed)).toBe(true);
+        expect(registry.size()).toBe(0);
+        expect(attached.closes).toEqual([[1001, "session ended"]]);
     });
 });
 

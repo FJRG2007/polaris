@@ -19,28 +19,33 @@
 
 import { z } from "zod";
 import * as core from "@polaris/core";
-import { prisma, Prisma } from "@polaris/db";
+import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
+import { genericGameNameSql } from "@/lib/presence-activity/generic-games-sql";
 import {
     assertOwnPrivacyLists,
     maySee,
     ruleAllows,
     type PrivacyViewer
 } from "@/lib/privacy-service";
+import { appBadge } from "@/lib/apps/app-integrations";
+import { appBadgeValues } from "@/lib/app-extensions/registry";
 
 /** A refusal whose sentence may be shown to the person who caused it. */
 export class BadgeError extends Error {}
 
 const DAY_MS = 86_400_000;
-/** A person links a handful of game players; more than this is not read. */
-const MOST_PLAYER_LINKS = 50;
-
-export type BadgeValues = Record<core.BadgeLadderId, number>;
+/**
+ * The raw activity each ladder is measured by, by ladder id. An installed app's
+ * ladder is missing when its count failed: missing is "not known now", never
+ * zero, so nothing it earned is taken back on a bad read.
+ */
+export type BadgeValues = Readonly<Record<core.BadgeLadderId, number>>;
 
 /** The raw activity each ladder is measured by, for one person. */
 export async function activityValues(userId: string, now = new Date()): Promise<BadgeValues> {
-    const [user, messages, callSeconds, tasks, arcade, serverSeconds] = await Promise.all([
+    const [user, messages, callSeconds, tasks, games, apps] = await Promise.all([
         prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } }),
         prisma.chatMessage.count({
             where: {
@@ -54,16 +59,38 @@ export async function activityValues(userId: string, now = new Date()): Promise<
         prisma.task.count({
             where: { completedAt: { not: null }, assignees: { some: { userId } } }
         }),
-        prisma.arcadeSessionPlayer.count({ where: { userId } }),
-        serverTime(userId)
+        gameTime(userId),
+        appBadgeValues(userId)
     ]);
     return {
+        ...apps,
         tenure: user ? Math.floor((now.getTime() - user.createdAt.getTime()) / DAY_MS) : 0,
         messages,
-        calls: Math.floor(callSeconds / 60),
+        calls: Math.floor(callSeconds / 3600),
         tasks,
-        arcade,
-        servers: Math.floor(serverSeconds / 3600)
+        gameTime: Math.floor(games.seconds / 3600),
+        gameVariety: games.played
+    };
+}
+
+/** A game counts towards Game Variety once it has been played this long. */
+const VARIETY_MIN_SECONDS = 60;
+
+/**
+ * Seconds in games the desktop app saw, and how many different games were
+ * played. A row an older desktop app kept under a folder's or a runtime's name
+ * ("bin", "java") is not a game and counts towards neither; it is kept, not
+ * deleted, and counts again once a fixed app reports its program by name.
+ */
+async function gameTime(userId: string): Promise<{ seconds: number; played: number }> {
+    const rows = await prisma.$queryRaw<{ seconds: number | null; played: number | null }[]>`
+        SELECT COALESCE(SUM("seconds"), 0)::float8 AS seconds,
+               COUNT(*) FILTER (WHERE "seconds" >= ${VARIETY_MIN_SECONDS})::int AS played
+        FROM "UserGameTime"
+        WHERE "userId" = ${userId}::uuid AND NOT ${genericGameNameSql()}`;
+    return {
+        seconds: Math.max(0, Number(rows[0]?.seconds ?? 0)),
+        played: Math.max(0, Number(rows[0]?.played ?? 0))
     };
 }
 
@@ -73,25 +100,6 @@ async function callTime(userId: string): Promise<number> {
         SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE("leftAt", "lastSeenAt") - "joinedAt"))), 0)::float8 AS seconds
         FROM "MeetingParticipant"
         WHERE "userId" = ${userId}::uuid AND "admission" = 'admitted'`;
-    return Math.max(0, Number(rows[0]?.seconds ?? 0));
-}
-
-/** Seconds on game servers, through the players this person is linked to. */
-async function serverTime(userId: string): Promise<number> {
-    const links = await prisma.gamePlayerLink.findMany({
-        where: { userId },
-        select: { installedAppId: true, player: true },
-        take: MOST_PLAYER_LINKS
-    });
-    if (links.length === 0) return 0;
-    const matches = links.map(
-        (link) =>
-            Prisma.sql`("installedAppId" = ${link.installedAppId}::uuid AND ("name" = ${link.player} OR "playerId" = ${link.player}))`
-    );
-    const rows = await prisma.$queryRaw<{ seconds: number | null }[]>`
-        SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE("leftAt", "joinedAt") - "joinedAt"))), 0)::float8 AS seconds
-        FROM "GamePlayerSession"
-        WHERE ${Prisma.join(matches, " OR ")}`;
     return Math.max(0, Number(rows[0]?.seconds ?? 0));
 }
 
@@ -110,6 +118,10 @@ export interface BadgeView {
     category: string;
     /** Which drawn icon: a ladder id, "staff", or a custom badge's icon. */
     icon: string;
+    /** An installed app's ladder: its own glyph (one SVG path on a 24 grid) and its
+     *  words in every language, which the reader's screen picks from. */
+    glyph?: string;
+    words?: { name: Readonly<Record<string, string>>; description: Readonly<Record<string, string>> };
     /** Only custom badges carry their own words; the others are in the catalogs. */
     name: string | null;
     description: string | null;
@@ -141,8 +153,11 @@ export async function evaluateBadges(userId: string, now = new Date()): Promise<
     const [basis, values] = await Promise.all([badgeBasis(userId), activityValues(userId, now)]);
     if (!basis.user) return [];
     const reached = await recordUnlocks(userId, basis.user, values, basis.unlocks, now);
-    return badgeViews(basis.user, basis, reached, now, (id) => {
-        const progress = core.ladderProgress(core.BADGE_LADDERS[id].thresholds, values[id]);
+    return badgeViews(basis.user, basis, reached, now, (ladder) => {
+        const value = values[ladder.id];
+        // An app ladder whose count failed shows what is recorded, as anybody else reads it.
+        if (value === undefined) return { level: recordedLevel(basis.unlocks, ladder), progress: null };
+        const progress = core.ladderProgress(ladder.thresholds, value);
         return { level: progress.level, progress };
     });
 }
@@ -161,18 +176,20 @@ export async function recordedBadges(userId: string, now = new Date()): Promise<
     const reached = new Map(
         basis.unlocks.map((row) => [`${row.badge}#${row.level}`, row.unlockedAt])
     );
-    return badgeViews(user, basis, reached, now, (id) => {
-        const { thresholds } = core.BADGE_LADDERS[id];
-        if (id === "tenure") {
+    return badgeViews(user, basis, reached, now, (ladder) => {
+        if (ladder.id === "tenure") {
             const days = Math.floor((now.getTime() - user.createdAt.getTime()) / DAY_MS);
-            return { level: core.ladderProgress(thresholds, days).level, progress: null };
+            return { level: core.ladderProgress(ladder.thresholds, days).level, progress: null };
         }
-        const key = core.ladderKey(id);
-        const recorded = basis.unlocks
-            .filter((row) => row.badge === key)
-            .reduce((most, row) => Math.max(most, row.level), 0);
-        return { level: Math.min(recorded, thresholds.length), progress: null };
+        return { level: recordedLevel(basis.unlocks, ladder), progress: null };
     });
+}
+
+/** The highest level recorded for a ladder, within its steps. */
+function recordedLevel(unlocks: readonly UnlockRow[], ladder: core.BadgeLadder): number {
+    const key = core.ladderKey(ladder.id);
+    const recorded = unlocks.filter((row) => row.badge === key).reduce((most, row) => Math.max(most, row.level), 0);
+    return Math.min(recorded, ladder.thresholds.length);
 }
 
 type BasisUser = { isAdmin: boolean; createdAt: Date };
@@ -213,19 +230,19 @@ function badgeViews(
     { grants, rarity }: BadgeBasis,
     reached: ReadonlyMap<string, Date>,
     now: Date,
-    stateOf: (id: core.BadgeLadderId) => LadderState
+    stateOf: (ladder: core.BadgeLadder) => LadderState
 ): BadgeView[] {
     const dateOf = (badge: string, level: number, fallback = now): Date =>
         reached.get(`${badge}#${level}`) ?? fallback;
 
     const staff = user.isAdmin ? dateOf(core.STAFF_BADGE, 1) : null;
-    const ladders = core.BADGE_LADDER_IDS.map((id) => {
-        const ladder = core.BADGE_LADDERS[id];
-        const state = stateOf(id);
+    const ladders = core.badgeLadders().map((ladder) => {
+        const id = ladder.id;
+        const state = stateOf(ladder);
         const key = core.ladderKey(id);
         const levels = ladder.thresholds.map((threshold, index) => ({
             level: index + 1,
-            name: core.BADGE_LEVELS[index]!,
+            name: core.ladderLevels(id)[index]!,
             threshold,
             unlockedAt:
                 index < state.level
@@ -283,12 +300,13 @@ function badgeViews(
         kind: "ladder",
         category: entry.id,
         icon: entry.id,
+        ...appLadderLook(entry.ladder),
         name: null,
         description: null,
         owned: entry.state.level > 0,
         level: entry.state.level,
         top: entry.ladder.thresholds.length,
-        levelName: core.levelName(entry.state.level),
+        levelName: core.levelName(entry.state.level, entry.id),
         unlockedAt: entry.levels[entry.state.level - 1]?.unlockedAt ?? null,
         rarity: rarity.ladder[`${entry.key}#${Math.max(1, entry.state.level)}`] ?? 0,
         unit: entry.ladder.unit,
@@ -302,6 +320,12 @@ function badgeViews(
     views.push(...ladders.filter((entry) => entry.state.level > 0).map(ladderView));
     views.push(...ladders.filter((entry) => entry.state.level === 0).map(ladderView));
     return views;
+}
+
+/** An installed app's ladder: the glyph and words its manifest gives it. */
+function appLadderLook(ladder: core.BadgeLadder): Pick<BadgeView, "glyph" | "words"> {
+    const declared = ladder.app ? appBadge(ladder.id) : null;
+    return declared ? { glyph: declared.glyph, words: { name: declared.name, description: declared.description } } : {};
 }
 
 type UnlockRow = { badge: string; level: number; unlockedAt: Date };
@@ -331,14 +355,29 @@ async function recordUnlocks(
     const due: UnlockRow[] = user.isAdmin
         ? [{ badge: core.STAFF_BADGE, level: 1, unlockedAt: now }]
         : [];
-    for (const id of core.BADGE_LADDER_IDS) {
-        const { thresholds } = core.BADGE_LADDERS[id];
-        const { level } = core.ladderProgress(thresholds, values[id]);
+    const above: { badge: string; level: number }[] = [];
+    for (const { id, thresholds } of core.badgeLadders()) {
+        const value = values[id];
+        // Not counted this time (an app's count failed): nothing written, nothing taken back.
+        if (value === undefined) continue;
+        const { level } = core.ladderProgress(thresholds, value);
+        // A level written under an easier ladder than this one, or for activity
+        // that is gone now, is not held: what a badge says is what was reached.
+        if (known.some((row) => row.badge === core.ladderKey(id) && row.level > level))
+            above.push({ badge: core.ladderKey(id), level });
         for (let at = 1; at <= level; at++) {
             const unlockedAt =
                 id === "tenure" ? tenureDay(user.createdAt, thresholds[at - 1]!, now) : now;
             due.push({ badge: core.ladderKey(id), level: at, unlockedAt });
         }
+    }
+    if (above.length > 0) {
+        await prisma.badgeUnlock.deleteMany({
+            where: { userId, OR: above.map(({ badge, level }) => ({ badge, level: { gt: level } })) }
+        });
+        for (const { badge, level } of above)
+            for (const key of [...reached.keys()])
+                if (key.startsWith(`${badge}#`) && Number(key.slice(badge.length + 1)) > level) reached.delete(key);
     }
     const missing = due.filter((row) => !reached.has(`${row.badge}#${row.level}`));
     if (missing.length > 0) {
@@ -412,7 +451,7 @@ async function countRarity(): Promise<Rarity> {
         prisma.user.count({ where: { isAdmin: true } }),
         prisma.badgeUnlock.groupBy({
             by: ["badge", "level"],
-            where: { badge: { in: core.BADGE_LADDER_IDS.map((id) => core.ladderKey(id)) } },
+            where: { badge: { in: core.badgeLadders().map((ladder) => core.ladderKey(ladder.id)) } },
             _count: { _all: true }
         }),
         prisma.badgeGrant.groupBy({ by: ["badgeId"], _count: { _all: true } })
@@ -545,6 +584,11 @@ export async function saveArrangement(userId: string, input: unknown): Promise<v
     const parsed = core.badgePreferencesSchema.safeParse(input);
     if (!parsed.success)
         throw new BadgeError(parsed.error.issues[0]?.message ?? "Those badges could not be saved");
+    // A ladder nobody offers here now is not one to arrange; one an uninstalled
+    // app offered keeps its stored row (see the delete below).
+    const ladderKeys = core.badgeLadders().map((ladder) => core.ladderKey(ladder.id));
+    if (parsed.data.some((row) => core.parseBadgeKey(row.badge)?.kind === "ladder" && !ladderKeys.includes(row.badge)))
+        throw new BadgeError("Unknown badge");
     const rows = parsed.data.map((row) => {
         const needsList = row.audience !== null && core.audienceNeedsList(row.audience);
         return {
@@ -561,7 +605,13 @@ export async function saveArrangement(userId: string, input: unknown): Promise<v
     );
     await prisma.$transaction([
         prisma.badgePreference.deleteMany({
-            where: { userId, badge: { notIn: rows.map((row) => row.badge) } }
+            where: {
+                userId,
+                badge: { notIn: rows.map((row) => row.badge) },
+                // Only what this screen offers: an app's ladder whose app is not
+                // installed now keeps its place for when it is again.
+                OR: [{ badge: { not: { startsWith: "ladder:" } } }, { badge: { in: ladderKeys } }]
+            }
         }),
         ...rows.map((row, position) =>
             prisma.badgePreference.upsert({

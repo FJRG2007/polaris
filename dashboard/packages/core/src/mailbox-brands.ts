@@ -20,7 +20,7 @@
  * appears. A newsletter that discusses Netflix in its body is not pretending to
  * be Netflix; a message titled "Your Netflix account" from a stranger is.
  *
- * **The name has to be recognised through the dressing.** `Net-flix`,
+ * **The name has to be recognized through the dressing.** `Net-flix`,
  * `N e t f l i x`, `NETFL1X` and `Netflíx` are all written to pass a matcher
  * that looks for the word - so the comparison is done on a squashed form with
  * the separators and the accents taken out and the digits people substitute put
@@ -52,7 +52,7 @@ export interface ImpersonatedBrand {
     /**
      * Which of the names above are also ordinary words.
      *
-     * `orange`, `visa` and `apple` are a colour, a document and a fruit, and a
+     * `orange`, `visa` and `apple` are a color, a document and a fruit, and a
      * subject line containing one of them is usually about none of the three
      * companies. Those only count when the message is also asking for account
      * details, which is the combination that is never innocent.

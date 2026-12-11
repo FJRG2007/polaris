@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { cn, useToast } from "@polaris/ui";
-import { updateTaskAction } from "../../tasks/actions";
+import { writeTask, TASK_UPDATE } from "../../tasks/offline-writes";
 import { StatusDot, StatusPicker } from "../../tasks/pickers";
 import { formatBytes } from "@polaris/core";
 import { GameLogo } from "@/components/game-logo";
@@ -298,7 +298,7 @@ export function StorageWidget({ data }: { data: Loaded<OverviewStorageEntry[]> }
             <WidgetEmpty
                 action={
                     <Link
-                        href="/drive/overview"
+                        href="/drive"
                         className="text-xs font-medium text-primary hover:underline"
                     >
                         {t("storage.connect")}
@@ -462,7 +462,7 @@ function GamePlayers({ server }: { server: OverviewGames["servers"][number] }) {
     }
     if (server.slots === null) return null;
     return (
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+        <span className="min-w-0 max-w-full shrink-0 truncate text-xs tabular-nums text-muted-foreground" title={t("games.slots", { count: server.slots })}>
             {t("games.slots", { count: server.slots })}
         </span>
     );
@@ -526,17 +526,14 @@ export function TasksWidget({ data }: { data: Loaded<OverviewTasks> }) {
                                 else rest[task.id] = before;
                                 return rest;
                             });
-                        void updateTaskAction({ taskId: task.id, statusId: next }).then(
-                            (answer) => {
-                                if (!answer.error) return;
-                                undo();
-                                toast.show({ title: answer.error });
-                            },
-                            () => {
-                                undo();
-                                toast.show({ title: t("errors.changeNotSaved") });
-                            }
-                        );
+                        void writeTask(TASK_UPDATE, { taskId: task.id, statusId: next }, () => {
+                            undo();
+                            toast.show({ title: t("errors.changeNotSaved") });
+                        }).then((answer) => {
+                            if (!answer?.error) return;
+                            undo();
+                            toast.show({ title: answer.error });
+                        });
                     };
                     return (
                         <WidgetRow
@@ -591,7 +588,7 @@ export function TasksWidget({ data }: { data: Loaded<OverviewTasks> }) {
  * The same logo the games table leads with, for the same reason: a list of
  * servers of several games is scanned for "the ARK one" long before it is read.
  * The state rides on the corner rather than replacing it, because both facts are
- * why somebody looked - and a game nothing in the catalogue claims falls back to
+ * why somebody looked - and a game nothing in the catalog claims falls back to
  * the plain dot rather than to a gap where a mark should be.
  */
 function GameMark({ game, running }: { game: string | null; running: boolean }) {
@@ -604,7 +601,7 @@ function GameMark({ game, running }: { game: string | null; running: boolean }) 
             <GameLogo game={definition} className="size-6" />
             <span
                 className={cn(
-                    "absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-card",
+                    "absolute -bottom-0.5 -end-0.5 size-2 rounded-full ring-2 ring-card",
                     running ? "bg-success" : "bg-muted-foreground"
                 )}
                 aria-label={label}

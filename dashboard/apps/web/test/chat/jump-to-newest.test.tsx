@@ -55,6 +55,22 @@ let marked: { channelId: string; messageId: string }[] = [];
 /** The live frames this screen is handed, kept so a test can push one. */
 let onFrame: ((frame: unknown, context: { owner: boolean }) => void) | null = null;
 
+// The pages are read through a route now; here they answer from the actions' mock.
+vi.mock("@/app/(app)/chat/message-reads", async () => {
+    const actions = await import("@/app/(app)/chat/actions");
+    const read = actions as unknown as {
+        readChannelAction: (channelId: string, before?: string, proof?: string | null) => Promise<unknown>;
+        readSinceAction: (channelId: string, after: string | null, proof?: string | null) => Promise<unknown>;
+    };
+    return {
+        readNewestPage: (channelId: string, proof?: string | null) => read.readChannelAction(channelId, undefined, proof),
+        readOlderPage: (channelId: string, before: string, proof?: string | null) =>
+            read.readChannelAction(channelId, before, proof),
+        readSincePage: (channelId: string, after: string, proof?: string | null) =>
+            read.readSinceAction(channelId, after, proof)
+    };
+});
+
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
     useSearchParams: () => new URLSearchParams()
@@ -69,6 +85,8 @@ vi.mock("@/app/(app)/chat/lock-actions", () => ({
 }));
 vi.mock("@/components/step-up-dialog", () => ({ StepUpDialog: () => null }));
 vi.mock("@/app/(app)/chat/actions", () => ({
+    // Jumping to a message out of the window asks for the page around it.
+    readAroundAction: async () => ({ error: "" }),
     // The conversation asks what this reader has waiting the moment it
     // opens. Nothing, here - but the module is mocked, so it has to be
     // said rather than assumed.
@@ -78,15 +96,20 @@ vi.mock("@/app/(app)/chat/actions", () => ({
     }),
     readSinceAction: async () => ({ page: { messages: arrived } }),
     markChannelsReadAction: async () => ({}),
-    markReadAction: async (input: { channelId: string; messageId: string }) => {
-        marked.push(input);
-        return {};
-    },
     receiptsAction: async () => ({ receipts: {} }),
     readThreadAction: async () => ({ messages: [] }),
     // The profile panel beside a direct message asks for this when it opens.
     profileAction: async () => ({}),
     voicePresenceAction: async () => ({ inRoom: {} })
+}));
+
+// The read goes out through `read-marks` (a plain request, not an action);
+// what is pinned here is the screen deciding to send it.
+vi.mock("@/lib/chat/read-marks", async (original) => ({
+    ...(await original<typeof import("@/lib/chat/read-marks")>()),
+    markRead: (channelId: string, messageId: string) => {
+        marked.push({ channelId, messageId });
+    }
 }));
 
 vi.mock("@/app/(app)/chat/meeting-actions", () => ({

@@ -1,6 +1,6 @@
 /**
  * Writes a compaction marker into a Polar thread (`compaction.ts`): reads the
- * stored path up to a message, has the thread's model summarise it, and saves
+ * stored path up to a message, has the thread's model summarize it, and saves
  * the summary as a message under that one. Owner-scoped: another person's
  * thread, or a message not in it, is a thread that does not exist.
  */
@@ -14,6 +14,7 @@ import type { ModelChoice } from "@/lib/polar/shared";
 import {
     answerUsage,
     recordPolarUsage,
+    routeRecord,
     polarLimitReached,
     type AnswerUsage,
     type PolarLimitHit
@@ -68,6 +69,9 @@ export async function compactPolarThread(input: {
     let answered = resolved;
     try {
         const result = await generateText({
+            // The router retries and walks keys and fallbacks itself
+            // (`router/chain.ts`); the SDK's own retries would walk it all again.
+            maxRetries: 0,
             model: resolved.model,
             system: compactionSystem(input.instructions),
             prompt: compactionTranscript(previous, summarised),
@@ -83,7 +87,8 @@ export async function compactPolarThread(input: {
             failureLogLine(
                 "compacting a chat",
                 resolved.option.providerName,
-                classifyProviderFailure(error)
+                classifyProviderFailure(error),
+                error
             )
         );
         return "failed";
@@ -121,7 +126,9 @@ export async function compactPolarThread(input: {
             provider: answered.option.provider,
             model: answered.option.model,
             payer: answered.credential.source === "instance" ? "instance" : "own",
-            usage: spent
+            usage: spent,
+            surface: "helper",
+            ...(typeof resolved === "string" ? {} : routeRecord(resolved))
         });
     } catch (error) {
         console.error("polar: could not record a compaction's usage", error);

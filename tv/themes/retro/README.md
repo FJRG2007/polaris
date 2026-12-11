@@ -2,7 +2,7 @@
 
 A minimal, retro-flavoured home screen: pure black background, a dock that has no band or border at
 all (the apps float over the wallpaper), a rim-only focus highlight instead of the bright glass slab, no
-ambient colour gradient, and a wallpaper that follows the time of day.
+ambient color gradient, and a wallpaper that follows the time of day.
 
 ![Retro theme](screenshot.jpg)
 
@@ -16,14 +16,14 @@ ambient colour gradient, and a wallpaper that follows the time of day.
 | `dock_band` | `false` | No dock band and no edge: tiles float on the wallpaper |
 | `glass_style` | `rim` | Focus drawn as a crisp rim alone, no slab, no sheen, no glow |
 | `dock_title` | `false` | No large app name above the dock while you move |
-| `ambient_glow` / `app_glow` | `false` | No full-screen colour gradient behind the focused app |
+| `ambient_glow` / `app_glow` | `false` | No full-screen color gradient behind the focused app |
 | `columns` | `5` | Five tiles per row |
 | `icon_only_buttons` / `icon_only_inputs` | `true` | Inputs, Wi-Fi and Settings as round icons |
 | `wifi_status_color` | `true` | Wi-Fi icon green while online |
 | `tile_menu` | `true` | Hold OK on a tile for Move, Remove and App info |
 | `wallpaper_rotation_minutes` | `60` | Rotates only when the time-of-day group changes |
 | `wallpaper_moods` | morning/evening/night | See below |
-| `wallpaper_dim` | `10` | A light shade so the picture keeps its colour |
+| `wallpaper_dim` | `10` | A light shade so the picture keeps its color |
 | `reduced_motion` | `true` | Calmer motion, fewer frames |
 
 `glass_style` and `dock_band` both work on the main launcher. A build older than either still applies

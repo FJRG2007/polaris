@@ -18,7 +18,30 @@ vi.mock("@/lib/app-bundles/actions", () => ({
     changeAppBuildAction: vi.fn(async () => ({ rows: [] }))
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+// Every app ships captures now, so one is taken out here to keep the
+// placeholder an app without any falls back to under test.
+vi.mock("@/lib/apps/app-screenshots", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/apps/app-screenshots")>();
+    const bare = (id: string) => id === "translate";
+    return {
+        ...actual,
+        appScreenshots: (id: string, locale: string) => (bare(id) ? [] : actual.appScreenshots(id, locale)),
+        appPreview: (id: string, locale: string) => (bare(id) ? null : actual.appPreview(id, locale)),
+        hasScreenshots: (id: string) => !bare(id) && actual.hasScreenshots(id),
+        builtInScenes: (id: string) => (bare(id) ? [] : actual.builtInScenes(id)),
+        builtInPreview: (id: string, locale: string) => (bare(id) ? null : actual.builtInPreview(id, locale)),
+        builtInScreenshots: (id: string, locale: string) => (bare(id) ? [] : actual.builtInScreenshots(id, locale))
+    };
+});
 // The template dialog reaches Deploy's server actions; nothing here deploys.
+// The template form's login option reads the firewall's actions, which reach the server.
+vi.mock("@/app/(app)/apps/firewall/actions", () => ({
+    serviceLoginAccessAction: async () => ({}),
+    getServiceLoginAction: async () => ({}),
+    setServiceLoginAction: async () => ({}),
+    findWafPeopleAction: async () => ({ results: [] }),
+    listWafPrincipalsAction: async () => ({ principals: [] })
+}));
 vi.mock("@/app/(app)/apps/deploy/actions", () => ({
     createApplicationAction: vi.fn()
 }));
@@ -46,16 +69,16 @@ describe("the store listing", () => {
             calendar.querySelector('img[src="/marketplace/calendar-dark-en-desktop.webp"]')
         ).not.toBeNull();
         expect(calendar.querySelector('[data-preview="placeholder"]')).toBeNull();
-        const bridge = cardOf("Messaging bridge");
-        expect(bridge.querySelector("img")).toBeNull();
-        expect(bridge.querySelector('[data-preview="placeholder"]')).not.toBeNull();
+        const translate = cardOf("Translate");
+        expect(translate.querySelector("img")).toBeNull();
+        expect(translate.querySelector('[data-preview="placeholder"]')).not.toBeNull();
     });
 
     it("features only apps with a capture", () => {
         render(<MarketplaceView scope="polaris" installed={[]} />, { wrapper: MessagesWrapper });
         const featured = screen.getByRole("region", { name: "Featured" });
         expect(within(featured).getByRole("link", { name: "Calendar" })).toBeTruthy();
-        expect(within(featured).queryByRole("link", { name: "Messaging bridge" })).toBeNull();
+        expect(within(featured).queryByRole("link", { name: "Translate" })).toBeNull();
     });
 
     it("filters by the category chip pressed, and hides the featured row while filtered", () => {
@@ -110,7 +133,7 @@ describe("the store listing", () => {
 describe("an app's page without captures", () => {
     it("shows the designed preview and no screenshot gallery", () => {
         render(
-            <AppDetail appId="messaging-bridge">
+            <AppDetail appId="translate">
                 <div />
             </AppDetail>,
             { wrapper: MessagesWrapper }

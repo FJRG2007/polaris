@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * Making a calendar, or changing one: its name, colour, description, time
+ * Making a calendar, or changing one: its name, color, description, time
  * zone, whether it holds tasks, the reminders its new events start with, and -
  * for its owner - whether its alarms ring and whether it ever makes you busy.
- * Somebody a calendar is shared with changes only the colour they see it in.
+ * Somebody a calendar is shared with changes only the color they see it in.
  */
 
 import { X } from "lucide-react";
@@ -174,7 +174,7 @@ export function CalendarDialog({
         setForm(next);
         setInitial(next);
         setDisplayColor(target.kind === "edit" ? target.calendar.color : null);
-        // A new target is a new form; the colours in use only pick the first one.
+        // A new target is a new form; the colors in use only pick the first one.
     }, [target]);
 
     if (!target || !form || !initial) return null;
@@ -267,7 +267,7 @@ export function CalendarDialog({
     return (
         <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
             <DialogContent className="max-w-lg">
-                <DialogHeader className="pr-8">
+                <DialogHeader className="pe-8">
                     <DialogTitle>{title}</DialogTitle>
                     {calendar && !owner ? (
                         <DialogDescription>

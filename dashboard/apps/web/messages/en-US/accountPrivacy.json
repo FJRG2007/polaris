@@ -85,12 +85,24 @@
             "note": "Your bio, links, pronouns and banner. Anybody else sees only your name and photo. Small servers are those with fewer than 200 members."
         },
         "discoverable": {
-            "label": "Whether people can find you",
-            "note": "Who finds your account when they look for somebody. Anybody who cannot has to know your exact username to ask to be added, and is never told whether it exists."
+            "label": "Finding you by username",
+            "note": "Who finds your account by your username or name. Anybody who cannot has to know your exact username to ask to be added, and is never told whether it exists."
+        },
+        "findByEmail": {
+            "label": "Finding you by email",
+            "note": "Who finds your account by typing your whole email address, when this instance allows it. Finding you never shows them the address."
+        },
+        "findByPhone": {
+            "label": "Finding you by phone number",
+            "note": "Who finds your account by typing your whole phone number, when this instance allows it. Finding you never shows them the number."
         },
         "lastSeen": {
-            "label": "When you were last here",
-            "note": "Whether other people can see that you are here now, or when you last were."
+            "label": "Whether you are shown online",
+            "note": "The dot beside your name and the status under it. Anybody who cannot see it sees you as offline."
+        },
+        "lastActive": {
+            "label": "When you were last online",
+            "note": "The time under your name while you are away, such as \"last seen today at 14:32\". Turning this down also stops you seeing anybody else's."
         },
         "activity": {
             "label": "What you are playing or listening to",
@@ -100,13 +112,17 @@
             "label": "That you have read a message",
             "note": "The ticks under a message in a direct conversation. Turning this down also stops you seeing anybody else's, and \"only\" is how you leave them on for one person."
         },
+        "typing": {
+            "label": "That you are typing",
+            "note": "The dots shown while you write. Turning this down also stops you seeing anybody else's."
+        },
         "avatar": {
             "label": "Your photo",
             "note": "Who sees your photo. Anybody who cannot gets your initials instead."
         },
         "photoFullSize": {
             "label": "Opening your photo",
-            "note": "Who can open your photo and look at it full size. Anybody who cannot still sees it beside your name - this is a rule about the press, not a second copy of the picture."
+            "note": "Who can open your photo and look at it full size. Anybody who cannot still sees it beside your name - this is a rule about the press, not a second copy of the photo."
         },
         "fullName": {
             "label": "Your full name",
@@ -143,6 +159,14 @@
         "forwarding": {
             "label": "Passing your messages on",
             "note": "Who may forward something you wrote into another conversation. Anybody who cannot is not offered it, and they can still copy the text - this is a rule about the button, not a lock on your words."
+        },
+        "groupAdds": {
+            "label": "Who can add you to groups",
+            "note": "Who may put you in a group conversation. Friends and people in your organizations by default; anybody else is told you cannot be added."
+        },
+        "messages": {
+            "label": "Who can message you",
+            "note": "Who may start a conversation with you. Anybody else lands in Message requests, silent and unread until you accept or block them. Existing conversations are not affected."
         }
     },
     "who": {
@@ -225,6 +249,7 @@
             "title": "Registered games",
             "description": "Every game the desktop app has seen you play, and the ones you added. Turn one off and it is never shown.",
             "nowPlaying": "Now playing",
+            "nowUsing": "Now using",
             "noneDetected": "No game detected",
             "addHint": "Not seeing your game? Add it below.",
             "added": "Your games",
@@ -251,7 +276,9 @@
         "namePlaceholder": "My game",
         "add": "Add",
         "nothingListed": "Nothing could be listed.",
-        "chooseRunning": "Choose from what is running on this computer"
+        "chooseRunning": "Choose from what is running on this computer",
+        "addButton": "Add game",
+        "cancel": "Cancel"
     },
     "auto": {
         "title": "Automatic status",
@@ -259,7 +286,7 @@
         "call": "While I'm in a Polaris call",
         "callHint": "Ends when you leave the call.",
         "meeting": "During busy calendar events",
-        "meetingHint": "Events marked free, cancelled or declined never count. Others see only that you are in a meeting, never its title.",
+        "meetingHint": "Events marked free, canceled or declined never count. Others see only that you are in a meeting, never its title.",
         "effect": "What it does",
         "effectStatus": "Show it as my status",
         "effectBusy": "Turn on Do not disturb",
@@ -274,5 +301,64 @@
         "after": "Minutes after",
         "saved": "Automatic status saved.",
         "failed": "Could not save automatic status. Try again."
+    },
+    "chatTimer": {
+        "label": "Default timer for new direct messages",
+        "hint": "Messages in direct chats you start disappear after this time."
+    },
+    "viewOnceWatermark": {
+        "label": "Watermark what I send to view once",
+        "hint": "Photos, videos and messages show the viewer's name and the time.",
+        "confirmTitle": "Turn off the watermark?",
+        "confirmBody": "Without it, a photo of the screen taken from another device no longer shows who it was shown to, so it is easier to share. Applies to what you send from now on.",
+        "keep": "Keep it on",
+        "turnOff": "Turn off"
+    },
+    "lockedByAdmin": "Set by your administrator for everybody here.",
+    "linkPreviews": {
+        "label": "Link previews for what you send",
+        "hint": "Off, links you send stay plain text: nothing is fetched and no card or player loads for anyone.",
+        "forbidden": "Your administrator has turned link previews off for everyone here."
+    },
+    "checkup": {
+        "title": "Privacy Checkup",
+        "summary": "Go through who can find, see and reach you, one step at a time.",
+        "start": "Start",
+        "back": "Back to privacy",
+        "progress": "Step {step} of {total}",
+        "recommended": "Recommended: {audience}",
+        "useRecommended": "Use recommended",
+        "previous": "Back",
+        "continue": "Next",
+        "saveAndContinue": "Save and continue",
+        "finish": "Done",
+        "saved": "Saved.",
+        "security": {
+            "title": "Account security",
+            "intro": "Privacy holds only while nobody else can sign in as you.",
+            "open": "Open",
+            "twoFactor": {
+                "label": "Two-step verification",
+                "hint": "A code or key on top of your password."
+            },
+            "passkeys": {
+                "label": "Passkeys",
+                "hint": "Sign in with your device instead of a password."
+            },
+            "sessions": {
+                "label": "Signed-in devices",
+                "hint": "Sign out anywhere you no longer use."
+            }
+        }
+    },
+    "autoDownload": {
+        "label": "Images that load on their own in Chat",
+        "hint": "Others wait behind a button with their size. Videos, voice and files already wait for you.",
+        "default": "Default ({choice})",
+        "choice": {
+            "all": "From everyone",
+            "contacts": "From friends and colleagues",
+            "none": "From nobody"
+        }
     }
 }

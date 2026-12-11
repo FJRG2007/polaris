@@ -19,7 +19,8 @@
  */
 
 import { runAction } from "@/lib/run-action";
-import { useState, useTransition } from "react";
+import { settingType, useOptimisticToggle } from "@polaris/ui";
+import { useState } from "react";
 import { setUsernameSignInAction } from "./actions";
 import { Card, CardBody, Switch } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -37,21 +38,16 @@ export function UsernameSignInCard({
     lock?: SettingLock;
 }) {
     const t = useTranslations("accountSecurity");
-    const [on, setOn] = useState(enabled);
     const [error, setError] = useState<string | null>(null);
-    const [pending, startTransition] = useTransition();
 
-    function toggle(next: boolean) {
-        setOn(next);
-        setError(null);
-        startTransition(async () => {
-            const result = await runAction(() => setUsernameSignInAction(next), setError);
-            if (!result || result.error) {
-                setOn(!next);
-                if (result?.error) setError(result.error);
-            }
-        });
-    }
+    const [on, toggle] = useOptimisticToggle(
+        enabled,
+        async (next) => {
+            setError(null);
+            return (await runAction(() => setUsernameSignInAction(next), setError)) ?? { error: true };
+        },
+        { onRefused: setError }
+    );
 
     return (
         <Card>
@@ -59,7 +55,7 @@ export function UsernameSignInCard({
                 <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                         <h2 className="text-sm font-medium">{t("usernameSignIn.title")}</h2>
-                        <p className="text-xs text-muted-foreground">
+                        <p className={settingType.hint}>
                             {username
                                 ? t("usernameSignIn.descriptionNamed", { username })
                                 : t("usernameSignIn.description")}
@@ -67,12 +63,12 @@ export function UsernameSignInCard({
                     </div>
                     <Switch
                         checked={on}
-                        disabled={Boolean(lock) || pending}
+                        disabled={Boolean(lock)}
                         onChange={toggle}
                         aria-label={t("usernameSignIn.label")}
                     />
                 </div>
-                {lock ? <p className="text-xs text-muted-foreground">{lock.reason}</p> : null}
+                {lock ? <p className={settingType.hint}>{lock.reason}</p> : null}
                 <Feedback error={error} />
             </CardBody>
         </Card>

@@ -7,42 +7,29 @@
 # host daemon runs as a separate service (see docker-compose.yml `full` profile).
 
 # ---------------------------------------------------------------------------
-# Next's compile cache from the previous image build. CI hands the last one in as
-# a named build context with this same name (dashboard-publish.yml), which takes
-# the place of this stage; everywhere else, an operator's update included, it is
-# an empty folder and the app compiles from scratch exactly as it did before. A
-# stage rather than an optional COPY because the classic builder has no way to
-# skip a missing source, and an update must keep building there.
-# ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS next-cache
-WORKDIR /cache
-
-# ---------------------------------------------------------------------------
 # Builder - compile every workspace package and the Next.js app. Two stages:
 # `deps` is the installed workspace, which only changes with the lockfile, and
 # `builder` is everything after the source tree lands, which changes with every
 # commit. Split so CI can keep the first in its layer cache without the second
 # (see `ci-cache` below); the layers are the same ones a single stage made.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS deps
-
-# openssl lets Prisma detect the right engine (debian-openssl-3.0.x) at generate
-# time so the client matches the runner, which also has openssl 3.x on trixie.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+# Manifests - the workspace manifests and lockfile `deps` installs from, with
+# each member's own `version` set to one constant (docker/neutral-versions.mjs).
+# Most lockfile changes on main only raise a member's version, and each one used
+# to rerun `npm ci` and export a new dependency layer to the registry cache; now
+# the `deps` layer below sees the same input until a dependency really changes.
+# The builder's `COPY . .` restores the real files.
+FROM node:22-bookworm-slim AS manifests
 
 WORKDIR /build
 
-# Dependency layer: copy only the workspace manifests + lockfile first so the
-# `npm ci` layer is cached and re-runs ONLY when dependencies change, not on every
-# source edit (the old `COPY . .` before install invalidated it on any file change).
-# The npm cache mount avoids re-downloading even when the layer does rebuild.
 COPY package.json package-lock.json ./
 COPY apps/web/package.json ./apps/web/
 COPY apps/calendar/package.json ./apps/calendar/
 COPY apps/crm/package.json ./apps/crm/
 COPY apps/status-pages/package.json ./apps/status-pages/
+COPY apps/finance/package.json ./apps/finance/
+COPY apps/hospitality/package.json ./apps/hospitality/
 COPY apps/game-servers/package.json ./apps/game-servers/
 COPY apps/places/package.json ./apps/places/
 # Every workspace manifest, one line each and all of them: a package missing here
@@ -57,9 +44,11 @@ COPY packages/app-host/package.json ./packages/app-host/
 COPY packages/ai-provider/package.json ./packages/ai-provider/
 COPY packages/ai-search/package.json ./packages/ai-search/
 COPY packages/auth/package.json ./packages/auth/
+COPY packages/chat-crypto/package.json ./packages/chat-crypto/
 COPY packages/cli/package.json ./packages/cli/
 COPY packages/config/package.json ./packages/config/
 COPY packages/core/package.json ./packages/core/
+COPY packages/core-rs/package.json ./packages/core-rs/
 COPY packages/db/package.json ./packages/db/
 COPY packages/deploy/package.json ./packages/deploy/
 COPY packages/diagrams/package.json ./packages/diagrams/
@@ -81,6 +70,7 @@ COPY packages/pdf2docx/package.json ./packages/pdf2docx/
 COPY packages/pptx/package.json ./packages/pptx/
 COPY packages/pptx-render/package.json ./packages/pptx-render/
 COPY packages/project-store/package.json ./packages/project-store/
+COPY packages/sdk/package.json ./packages/sdk/
 COPY packages/ssh/package.json ./packages/ssh/
 COPY packages/storage/package.json ./packages/storage/
 COPY packages/ui/package.json ./packages/ui/
@@ -89,6 +79,35 @@ COPY packages/vault-crypto/package.json ./packages/vault-crypto/
 # ci` fails the lockfile-consistency check, even though the web image never builds
 # it - it ships as its own image.
 COPY services/edge-guard/package.json ./services/edge-guard/
+
+COPY docker/neutral-versions.mjs /neutral-versions.mjs
+RUN node /neutral-versions.mjs
+
+FROM node:22-bookworm-slim AS deps
+
+# No tool reports home from here: Next.js, Vercel, Astro, Wrangler, the
+# GitHub CLI, Claude Code and anything else honoring DO_NOT_TRACK.
+ENV DO_NOT_TRACK=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_TELEMETRY=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    VERCEL_TELEMETRY_DISABLED=1 \
+    ASTRO_TELEMETRY_DISABLED=1 \
+    WRANGLER_SEND_METRICS=false \
+    GH_TELEMETRY=false
+
+# openssl lets Prisma detect the right engine (debian-openssl-3.0.x) at generate
+# time so the client matches the runner, which also has openssl 3.x on trixie.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+# Only the manifests and the lockfile, so the `npm ci` layer is cached and
+# re-runs ONLY when dependencies change, not on every source edit (the old
+# `COPY . .` before install invalidated it on any file change).
+COPY --from=manifests /build/ ./
 
 # Dependency patches (patch-package) must be present before install: the root
 # `postinstall` runs `patch-package`, which applies patches/*.patch to node_modules
@@ -113,9 +132,10 @@ FROM deps AS builder
 # does not clobber the installed dependencies above).
 COPY . .
 
-# Generate the Prisma client (output: packages/db/generated/client) and build
-# all packages, then the app. `npm run build` fans out across the workspaces.
-RUN npm run db:generate
+# Build all packages, then the app. `npm run build` fans out across the
+# workspaces, and @polaris/db's own build generates the Prisma client (output:
+# packages/db/generated/client) before any package that depends on it starts, so
+# a separate `db:generate` step here only ran the generator twice.
 # Extra heap for the Next build, passed by CI where the runner has the memory for
 # it (the default ~4 GB is what the app build now peaks at). Empty on an
 # operator's machine, which keeps Node's own limit for the RAM that box has.
@@ -124,11 +144,32 @@ ARG NODE_BUILD_OPTIONS=""
 # dashboard-publish.yml, whose tag waits on dashboard-ci's checks job linting the
 # same sources; empty everywhere else, an operator's update included, which lints.
 ARG POLARIS_BUILD_SKIP_LINT=""
-# Most of the app build is recompiling modules that did not change; with the last
-# build's cache in place Next skips them. Only the compiler reads it - the runner
-# below copies the standalone output, so none of it reaches the image.
-COPY --from=next-cache /cache/ ./apps/web/.next/cache/
-RUN NODE_OPTIONS="$NODE_BUILD_OPTIONS" npm run build
+# "1" skips the type check inside `next build`, for the same reason: passed only
+# by dashboard-publish.yml, whose tag waits on dashboard-ci's checks job, which
+# generates Next's route types (`next typegen`) and type-checks them with the rest.
+ARG POLARIS_BUILD_SKIP_TYPECHECK=""
+# No compile cache: this stage starts from an empty .next and nothing keeps it,
+# and holding and serializing that cache took the compile from about 8 GB to
+# nearly 15 GB - past the 16 GB runner CI builds on (next.config.mjs).
+# "1" makes a build without the Rust core's bindings fail instead of shipping
+# without them (packages/core-rs/scripts/wasm-assets.mjs). Passed only by
+# dashboard-publish.yml, which builds them into the context first
+# (.github/actions/core-rs-bindings): `crates/` sits outside this context, so an
+# operator's own build has none, and its facades answer with TypeScript.
+ARG POLARIS_CORE_RS_REQUIRED=""
+RUN NODE_OPTIONS="$NODE_BUILD_OPTIONS" POLARIS_BUILD_COMPILE_CACHE=off POLARIS_CORE_RS_REQUIRED="$POLARIS_CORE_RS_REQUIRED" npm run build
+
+# The Rust core's facades as the server loads them: the built package, its one
+# dependency, the Node binding for Linux and the check that proves it loads.
+# Assembled here and copied into the runner whole, because nothing imports the
+# package yet and Next's tracing would leave it out (next.config.mjs keeps it in
+# node_modules, so it finds `native/` beside `dist/` once something does).
+RUN mkdir -p /build/core-rs-runtime/scripts /build/core-rs-runtime/native /build/core-rs-runtime/node_modules/@noble \
+    && cp -r packages/core-rs/package.json packages/core-rs/dist /build/core-rs-runtime/ \
+    && cp packages/core-rs/scripts/smoke.mjs packages/core-rs/scripts/wasm-assets.mjs /build/core-rs-runtime/scripts/ \
+    && if ls packages/core-rs/native/polaris-core.linux-*.node > /dev/null 2>&1; then cp packages/core-rs/native/polaris-core.linux-*.node /build/core-rs-runtime/native/; fi \
+    && cp -r "$(node -p 'require("node:path").dirname(require.resolve("@noble/hashes/sha2.js", { paths: ["packages/core-rs"] }))')" \
+        /build/core-rs-runtime/node_modules/@noble/hashes
 
 # Bundle the deploy terminal sidecar into one self-contained CJS file. It runs as
 # a separate process alongside the Next server, outside the standalone bundle, so
@@ -143,6 +184,10 @@ RUN NODE_OPTIONS="$NODE_BUILD_OPTIONS" npm run build
 RUN node_modules/.bin/esbuild apps/web/ws-server.mjs --bundle --platform=node \
     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2 \
     --outfile=apps/web/ws-server.bundle.cjs
+# The remote desktop gateway, built the same way. It runs as a service of its
+# own so a desktop session outlives the web container; the dashboard copies this
+# bundle onto the gateway's volume so an update reaches it without a restart.
+RUN node_modules/.bin/esbuild apps/web/desktop-gateway-service.mjs --bundle --platform=node     --format=cjs --external:bufferutil --external:utf-8-validate --external:ssh2     --outfile=apps/web/desktop-gateway-service.bundle.cjs
 
 # The standalone tracer omits an app that ships no public/ dir; guarantee the
 # directory exists so the runtime COPY below never fails.
@@ -161,11 +206,12 @@ RUN mkdir -p /build/apps/web/public
 # ---------------------------------------------------------------------------
 
 # The anti-cheat, for Paper, Purpur, Spigot, Folia and the servers that load
-# their plugins, 1.8 to the latest, and for NeoForge 1.21.4. The directory is
+# their plugins, 1.8 to the latest, for NeoForge 1.21.4 and for Forge 1.20.1. The directory is
 # GPL-3.0 (resources/minecraft/polaris-anticheat/README.md), so it is its own jar
 # and never part of the dashboard. The plugin is served as it is; the NeoForge
 # build goes to /nested only, for the mod stage below to carry inside the Polaris
-# mod. It asks for a newer Gradle than the stages below. The version carries a
+# mod. The Forge build is served as it is, like the plugin. It asks for a newer
+# Gradle than the stages below. The version carries a
 # fingerprint of its sources, like theirs.
 FROM gradle:9.4.1-jdk21 AS minecraft-anticheat
 
@@ -175,10 +221,12 @@ COPY resources/minecraft/polaris-anticheat/ ./
 # it from ../../polaris-common, which from /ac/bukkit is this folder.
 COPY resources/minecraft/polaris-common/src/chat/ /polaris-common/src/chat/
 RUN fingerprint="$(find . /polaris-common -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12)" \
-    && POLARIS_AC_COMMIT="$fingerprint" POLARIS_AC_BRANCH=polaris gradle --no-daemon -q :bukkit:build :neoforge:shadowJar -x test \
+    && POLARIS_AC_COMMIT="$fingerprint" POLARIS_AC_BRANCH=polaris gradle --no-daemon -q :bukkit:build :neoforge:shadowJar :forge:assemble -x test \
     && mkdir -p /out /nested \
     && cp bukkit/build/libs/polarisac-bukkit-*.jar /out/polaris-anticheat-bukkit.jar \
     && printf '%s\n' "$fingerprint" > /out/polaris-anticheat-bukkit.jar.version \
+    && cp forge/build/libs/polaris-anticheat-forge-1.20.1.jar /out/polaris-anticheat-forge-1.20.1.jar \
+    && printf '%s\n' "$fingerprint" > /out/polaris-anticheat-forge-1.20.1.jar.version \
     && cp neoforge/build/libs/polaris-anticheat-neoforge-1.21.4.jar /nested/ \
     && printf '%s\n' "$fingerprint" > /nested/polaris-anticheat-neoforge-1.21.4.jar.version
 
@@ -256,10 +304,18 @@ RUN POLARIS_BUILD_SHA="$POLARIS_BUILD_SHA" node packages/app-host/bundler/build.
 FROM scratch AS app-bundles
 COPY --from=app-bundles-build /build/app-bundles /
 
-# The compile cache this build leaves, exported by CI (`--target next-cache-out
-# --output type=local`) and handed to the next build as `next-cache`.
-FROM scratch AS next-cache-out
-COPY --from=builder /build/apps/web/.next/cache /cache/
+# The integrity manifest of this build: the digest of every file of code the
+# web server serves (scripts/integrity-manifest.mjs). CI exports this stage
+# (`--target integrity --output type=local`), signs the file and publishes it
+# where the browser extension and the desktop app look for it (docs/integrity.md).
+# From the builder layer the image copies `.next/static` and `public` out of, so
+# the digests are of the files the image serves.
+FROM builder AS integrity-build
+ARG POLARIS_BUILD_SHA=""
+RUN node scripts/integrity-manifest.mjs apps/web /build/integrity/manifest.json "$POLARIS_BUILD_SHA"
+
+FROM scratch AS integrity
+COPY --from=integrity-build /build/integrity /
 
 # ---------------------------------------------------------------------------
 # Runner - minimal runtime. Non-root, only the standalone server + migrations.
@@ -269,6 +325,17 @@ COPY --from=builder /build/apps/web/.next/cache /cache/
 # Debian 13. Its 12 still ships util-linux, glibc, curl and libxml2 with
 # vulnerabilities it has no fix for, and the image scans flag every one.
 FROM node:22-trixie-slim AS runtime-base
+
+# No tool reports home from here: Next.js, Vercel, Astro, Wrangler, the
+# GitHub CLI, Claude Code and anything else honoring DO_NOT_TRACK.
+ENV DO_NOT_TRACK=1 \
+    DISABLE_ERROR_REPORTING=1 \
+    DISABLE_TELEMETRY=1 \
+    NEXT_TELEMETRY_DISABLED=1 \
+    VERCEL_TELEMETRY_DISABLED=1 \
+    ASTRO_TELEMETRY_DISABLED=1 \
+    WRANGLER_SEND_METRICS=false \
+    GH_TELEMETRY=false
 
 ENV NODE_ENV=production \
     # Next standalone server binds these; 0.0.0.0 so the proxy can reach it.
@@ -362,9 +429,22 @@ COPY --from=builder --chown=node:node /build/apps/web/public ./apps/web/public
 # the builder stage. server.js does not import it, so Next's output tracing omits
 # it; the bundle inlines every dependency, so no node_modules copy is needed.
 COPY --from=builder --chown=node:node /build/apps/web/ws-server.bundle.cjs ./apps/web/ws-server.bundle.cjs
+COPY --from=builder --chown=node:node /build/apps/web/desktop-gateway-service.bundle.cjs ./apps/web/desktop-gateway-service.bundle.cjs
 
 # Which app bundle belongs to this build (and, built here, the bundles themselves).
 COPY --from=app-bundles-build --chown=node:node /build/app-bundles-image ./app-bundles
+
+# The Rust core's facades and their Node binding (assembled in the builder), at
+# the path workspace packages take in the standalone tree, linked into
+# node_modules as tracing would link it. Then the binding is loaded, here, by
+# this image's own Node on this image's own system: one that is there and does
+# not load, or answers differently from TypeScript, fails the build. With none
+# for this platform the check says so and passes - unless CI asked for it.
+COPY --from=builder --chown=node:node /build/core-rs-runtime ./packages/core-rs
+ARG POLARIS_CORE_RS_REQUIRED=""
+RUN mkdir -p node_modules/@polaris \
+    && if [ ! -e node_modules/@polaris/core-rs ]; then ln -s ../../packages/core-rs node_modules/@polaris/core-rs; fi \
+    && POLARIS_CORE_RS_REQUIRED="$POLARIS_CORE_RS_REQUIRED" node node_modules/@polaris/core-rs/scripts/smoke.mjs --native
 
 # Schema + migrations so the entrypoint can run `prisma migrate deploy`.
 COPY --from=builder --chown=node:node /build/packages/db/prisma ./packages/db/prisma
@@ -389,7 +469,7 @@ RUN chmod +x /usr/local/bin/polaris && ln -sf /usr/local/bin/polaris /usr/local/
 # runtime user. Create and own it here so a fresh named volume inherits node's
 # ownership; the backup service still falls back to a temp dir if a bind mount
 # overrides this with root ownership.
-RUN mkdir -p /var/lib/polaris /dynamic /call-keys && chown -R node:node /var/lib/polaris /dynamic /call-keys
+RUN mkdir -p /var/lib/polaris /dynamic /call-keys /desktop-gateway && chown -R node:node /var/lib/polaris /dynamic /call-keys /desktop-gateway
 
 # Where the mDNS responder publishes the host's LAN address. Created and owned
 # here as well as in the responder's image: Docker seeds a fresh named volume

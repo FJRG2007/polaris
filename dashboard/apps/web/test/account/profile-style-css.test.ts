@@ -4,7 +4,7 @@
  *
  * Two of these treatments move, and both used to move badly: the light on a
  * profile card crossed it, vanished, waited, and reappeared out of nowhere, and
- * a name in moving colours would have snapped back to its first frame several
+ * a name in moving colors would have snapped back to its first frame several
  * times a minute. Both are now the same trick - a tiled gradient walked by
  * exactly one tile - and both are only seamless while three numbers agree: the
  * width of the layer, the width of one tile on it, and the distance the
@@ -12,7 +12,7 @@
  *
  * Those three numbers live in three different files, which is exactly the shape
  * of a thing that drifts. So they are checked against each other here rather
- * than looked at, because the failure is not a crash or a wrong colour - it is a
+ * than looked at, because the failure is not a crash or a wrong color - it is a
  * flicker somebody notices a week later and reports as "the card is glitching".
  */
 
@@ -60,8 +60,8 @@ describe("the light on a card", () => {
     });
 });
 
-describe("a name in colour", () => {
-    it("paints a still one with the colours it was given and no animation", () => {
+describe("a name in color", () => {
+    it("paints a still one with the colors it was given and no animation", () => {
         const style = nameStyleOf("aurora")!;
         const css = nameStyleCss(style);
         expect(css.backgroundImage).toBe("linear-gradient(92deg, #3fd0c9 0%, #a06bff 100%)");
@@ -73,7 +73,7 @@ describe("a name in colour", () => {
         const style = nameStyleOf("flow")!;
         const css = nameStyleCss(style);
         // Flat on purpose: a slanted gradient meets the next tile at a different
-        // colour on every line of the letters, and the join stops being invisible.
+        // color on every line of the letters, and the join stops being invisible.
         expect(css.backgroundImage).toContain("linear-gradient(90deg,");
         expect(css.backgroundSize).toBe("200% 100%");
         expect(css.backgroundRepeat).toBe("repeat-x");
@@ -83,7 +83,7 @@ describe("a name in colour", () => {
         expect(block.slice(0, 300)).toContain("background-position: 200% center");
     });
 
-    it("closes every moving gradient on the colour it opened with", () => {
+    it("closes every moving gradient on the color it opened with", () => {
         for (const entry of NAME_STYLES.filter((style) => style.moving)) {
             const image = String(nameStyleCss(entry).backgroundImage);
             expect(image).toContain(`${entry.colors[0]} 0%`);
@@ -91,9 +91,9 @@ describe("a name in colour", () => {
         }
     });
 
-    it("closes a composed one too, which cannot write its first colour twice", () => {
-        // The catalogue entries above close themselves by listing the opening
-        // colour again at the end. A look somebody composed is two colours and a
+    it("closes a composed one too, which cannot write its first color twice", () => {
+        // The catalog entries above close themselves by listing the opening
+        // color again at the end. A look somebody composed is two colors and a
         // picker, so it has no way to - and walked as-is it meets its own seam
         // once every cycle, which is a name that flinches in every list its
         // owner appears in.
@@ -111,7 +111,7 @@ describe("a name in colour", () => {
     });
 
     it("puts a face on a name without putting paint on it", () => {
-        // What `plain` is for: the letterforms alone. Anything that set a colour
+        // What `plain` is for: the letterforms alone. Anything that set a color
         // here would mean choosing a face repainted somebody's name as well.
         const css = nameLookCss({
             effect: "plain",
@@ -126,7 +126,7 @@ describe("a name in colour", () => {
     });
 
     it("only asks for a weight from a face that has one", () => {
-        // Asking a single-weight display face for a bold gets a synthesised one:
+        // Asking a single-weight display face for a bold gets a synthesized one:
         // the outline smeared sideways, which on a face that is already heavy
         // reads as a blurred name.
         const own = nameLookCss({ effect: "pop", font: "comic", colors: ["#5b8def"], moving: false });
@@ -135,7 +135,7 @@ describe("a name in colour", () => {
         expect(not.fontWeight).toBe(700);
     });
 
-    it("names a colour before it makes the letters transparent", () => {
+    it("names a color before it makes the letters transparent", () => {
         // A browser that ignores the clip would otherwise draw an invisible name.
         const css = nameStyleCss(nameStyleOf("ember")!);
         expect(css.color).toBe("#ffcc66");

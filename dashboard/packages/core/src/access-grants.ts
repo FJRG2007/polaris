@@ -81,11 +81,6 @@ export const GRANT_SUBJECTS = [
     "place.room",
     "watch.connectivity",
     "watch.alarm",
-    "status.page",
-    "calendar.calendar",
-    "calendar.booking",
-    "crm.record",
-    "crm.dashboard",
     "automation.automation",
     "analytics.site",
     "telemetry.project",
@@ -93,24 +88,134 @@ export const GRANT_SUBJECTS = [
     "note.note",
     "dns.filter",
     "agents.session",
+    "agents.artifact",
     "polar.project",
     "task.task",
     "place.place",
     "mail.mailbox",
-    "place.panel"
+    "place.panel",
+    "terminal.instance"
 ] as const;
 
-export type GrantSubject = (typeof GRANT_SUBJECTS)[number];
+/** A subject Polaris itself owns: the rows of the lists in this file. */
+export type CoreGrantSubject = (typeof GRANT_SUBJECTS)[number];
+
+/**
+ * What a grant can be about: one of Polaris's own subjects, or one an installed
+ * app declared in its manifest (`shareSubjects`, see `registerAppShareSubjects`).
+ * An app's subject is only a string to the compiler; whether it is one is asked
+ * of the registry at runtime.
+ */
+export type GrantSubject = CoreGrantSubject | (string & {});
+
+export function isCoreGrantSubject(value: unknown): value is CoreGrantSubject {
+    return (GRANT_SUBJECTS as readonly unknown[]).includes(value);
+}
 
 export function isGrantSubject(value: unknown): value is GrantSubject {
-    return (GRANT_SUBJECTS as readonly unknown[]).includes(value);
+    return isCoreGrantSubject(value) || (typeof value === "string" && appShareSubject(value) !== null);
+}
+
+// ---------------------------------------------------------------------------
+// Subjects an installed app brings (BUG-0230)
+// ---------------------------------------------------------------------------
+
+/**
+ * One subject an app declares in its manifest (`polaris.shareSubjects` in its
+ * package.json): what one of its things is called as a grant's subject, and
+ * the vocabulary of a grant on it. Polaris lists none of them: a CRM record is
+ * the CRM's to name, and an app it has never heard of shares its own things the
+ * same way. Who may share one, who owns it and where it opens are the app's
+ * code (its extension's `shareResolvers`), never core's.
+ */
+export interface AppShareSubject {
+    /** `<area>.<thing>`, the word stored on every grant row; never a core one. */
+    readonly subject: string;
+    /** What a grant may hand over, weakest first (see `GRANT_CAPABILITIES`). */
+    readonly capabilities: readonly string[];
+    /** What a grant may be used for (see `GRANT_ACTIONS`); none by default. */
+    readonly actions?: readonly string[];
+    /** Who a grant may be to, where that is not everybody (see `GRANT_SUBJECT_PRINCIPALS`). */
+    readonly principals?: readonly GrantPrincipal[];
+    /** The table its id names, for the orphan sweep; absent or null when the id
+     *  is not one row's (a composite name). */
+    readonly table?: string | null;
+    /** What one is called in a sentence ("a record in the CRM"), per locale;
+     *  `en-US` at least. */
+    readonly label: Readonly<Record<string, string>>;
+}
+
+type AppShareRegistry = Map<string, { app: string; subjects: readonly AppShareSubject[] }>;
+
+const shareRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.access-grants.apps")] ??=
+    new Map()) as AppShareRegistry;
+
+const SHARE_SUBJECT = /^[a-z][a-z0-9-]{0,47}\.[a-z][a-zA-Z0-9-]{0,47}$/;
+const CAPABILITY = /^[a-z][a-zA-Z0-9-]{0,31}$/;
+
+/**
+ * Register (or replace) the subjects an app declares. A malformed one, one with
+ * no capability, one Polaris itself owns, or one another app already declared
+ * is ignored: an app adds subjects, it never takes over somebody else's.
+ */
+export function registerAppShareSubjects(app: string, subjects: readonly AppShareSubject[]): void {
+    const kept = subjects.filter((entry) => {
+        if (!SHARE_SUBJECT.test(entry.subject) || isCoreGrantSubject(entry.subject)) return false;
+        if (entry.capabilities.length === 0 || !entry.capabilities.every((one) => CAPABILITY.test(one))) return false;
+        if (typeof entry.label?.["en-US"] !== "string") return false;
+        if (entry.principals && !entry.principals.every((one) => (GRANT_PRINCIPALS as readonly string[]).includes(one)))
+            return false;
+        const owner = appShareSubjectOwner(entry.subject);
+        return owner === null || owner === app;
+    });
+    if (kept.length === 0) shareRegistry.delete(app);
+    else shareRegistry.set(app, { app, subjects: kept });
+}
+
+/** Forget every app's subjects except those of `keep`. */
+export function retainAppShareSubjects(keep: Iterable<string>): void {
+    const kept = new Set(keep);
+    for (const app of [...shareRegistry.keys()]) if (!kept.has(app)) shareRegistry.delete(app);
+}
+
+function appShareSubjectOwner(subject: string): string | null {
+    for (const entry of shareRegistry.values()) {
+        if (entry.subjects.some((candidate) => candidate.subject === subject)) return entry.app;
+    }
+    return null;
+}
+
+/** The app subject registered under this word, with the app that declared it, or null. */
+export function appShareSubject(subject: string): (AppShareSubject & { readonly app: string }) | null {
+    for (const entry of shareRegistry.values()) {
+        const found = entry.subjects.find((candidate) => candidate.subject === subject);
+        if (found) return { ...found, app: entry.app };
+    }
+    return null;
+}
+
+/** Every subject the installed apps registered. */
+export function appShareSubjects(): (AppShareSubject & { readonly app: string })[] {
+    return [...shareRegistry.values()].flatMap((entry) => entry.subjects.map((subject) => ({ ...subject, app: entry.app })));
+}
+
+/** What a grant on this subject may hand over, weakest first; none for an unknown one. */
+export function grantCapabilities(subject: GrantSubject): readonly string[] {
+    if (isCoreGrantSubject(subject)) return GRANT_CAPABILITIES[subject];
+    return appShareSubject(subject)?.capabilities ?? [];
+}
+
+/** What a grant on this subject may be used for; none for an unknown one. */
+export function grantSubjectActions(subject: GrantSubject): readonly string[] {
+    if (isCoreGrantSubject(subject)) return GRANT_ACTIONS[subject];
+    return appShareSubject(subject)?.actions ?? [];
 }
 
 /**
  * Who a grant is to.
  *
  * A person, or one of the two ways an organization already groups people. Teams
- * and roles are deliberately both offered rather than one being modelled in
+ * and roles are deliberately both offered rather than one being modeled in
  * terms of the other: a team is who you work with and a role is what you are
  * trusted with, organizations use them for different things, and the grant that
  * says "whoever is on security" should not have to be rewritten when somebody
@@ -128,15 +233,16 @@ export type GrantPrincipal = (typeof GRANT_PRINCIPALS)[number];
  * from the notice its grantee is sent, goes to a person alone: a team or a role
  * is not told one by one, so its members would hold something they cannot find.
  */
-export const GRANT_SUBJECT_PRINCIPALS: Partial<Record<GrantSubject, readonly GrantPrincipal[]>> = {
-    "calendar.calendar": ["role"],
+export const GRANT_SUBJECT_PRINCIPALS: Partial<Record<CoreGrantSubject, readonly GrantPrincipal[]>> = {
     "note.note": ["user"],
     "task.task": ["user"],
-    "agents.session": ["user"]
+    "agents.session": ["user"],
+    "agents.artifact": ["user"]
 };
 
 /** The principals a grant on this subject may be to. */
 export function subjectPrincipals(subject: GrantSubject): readonly GrantPrincipal[] {
+    if (!isCoreGrantSubject(subject)) return appShareSubject(subject)?.principals ?? GRANT_PRINCIPALS;
     return GRANT_SUBJECT_PRINCIPALS[subject] ?? GRANT_PRINCIPALS;
 }
 
@@ -198,31 +304,19 @@ export const GRANT_CAPABILITIES = {
     // One status page: its components, checks, incidents and maintenance, and
     // its title and address. Deleting it and its custom domain stay with the
     // people who run status pages.
-    "status.page": ["edit"],
-    // A calendar, handed to an organization's role: seeing every detail, or
-    // also changing its events. People and teams keep their own table
-    // (CalendarShare, with its four levels); a grant here is only ever a role.
-    "calendar.calendar": ["view", "edit"],
-    // A booking page, handed to a co-host: seeing it and every booking made
-    // through it, or also changing how it books and cancelling bookings. The
-    // calendars it books into, duplicating and deleting stay with its owner.
-    "calendar.booking": ["view", "edit"],
-    // One CRM record - a company, a person or an opportunity - named
-    // "<kind>:<id>", handed to somebody outside its shelf: its fields, read.
-    // Its timeline, the records around it and every change stay on the shelf.
-    "crm.record": ["view"],
-    // One CRM dashboard: its charts, counted over its shelf as somebody who
-    // may read only the kinds of record they count. Changing it stays on the shelf.
-    "crm.dashboard": ["view"],
     // One automation: its steps, its versions and its runs. Changing, publishing,
     // switching and running it stay on its shelf, as it runs as whoever published it.
     "automation.automation": ["view"],
-    // One service's visitor numbers: its traffic, pages, sources and recent visits.
-    // Switching its tracker and rotating its key stay with whoever configures it.
-    "analytics.site": ["view"],
-    // One telemetry project: its issues and their events. Resolving, ignoring and
-    // deleting them, its address, reporters and settings stay with its owner.
-    "telemetry.project": ["view"],
+    // One service's visitor numbers: its traffic, pages, sources, visits and saved
+    // reports, read - or also run: its tracker, its key, its reports, what it
+    // ignores and wiping its history. Sharing it on stays with whoever configures
+    // the service.
+    "analytics.site": ["view", "edit"],
+    // One telemetry project: its issues and their events, read; or also worked
+    // through - resolving, ignoring and deleting issues, who may report into it
+    // and what it keeps - which is Sentry's member beside its viewer. Its
+    // address (rotating the key), deleting it and sharing it stay with its owner.
+    "telemetry.project": ["view", "edit"],
     // One backup plan: its schedule, what it keeps and where. Changing, deleting
     // and putting things on it stay with its owner.
     "backup.plan": ["view"],
@@ -237,6 +331,9 @@ export const GRANT_CAPABILITIES = {
     // Typing to it, stopping it, its terminal and its changes stay with whoever
     // steers it.
     "agents.session": ["view"],
+    // One file a session's agent delivered: read it, at any of its versions.
+    // The session itself, its conversation and its other files stay unshared.
+    "agents.artifact": ["view"],
     // One Polar project: its name and its instructions, to read and to copy into a
     // project of one's own. Its chats stay private; a chat is shared on its own.
     "polar.project": ["view"],
@@ -260,10 +357,15 @@ export const GRANT_CAPABILITIES = {
     // the wall that nobody signs in on. Only what the panel shows - a device
     // taken off it, or out of a room card's room, stops being reached.
     // Arranging the panel stays with the people who run the house.
-    "place.panel": ["view", "control"]
-} as const satisfies Record<GrantSubject, readonly string[]>;
+    "place.panel": ["view", "control"],
+    // One Polaris Terminal: watching its panes, or also typing into them and
+    // running its control actions - the split tmate and VS Code Live Share draw
+    // between a read-only and a read-write seat. Renaming, signing it out and
+    // sharing it stay with its owner.
+    "terminal.instance": ["view", "control"]
+} as const satisfies Record<CoreGrantSubject, readonly string[]>;
 
-export type GrantCapability = (typeof GRANT_CAPABILITIES)[GrantSubject][number];
+export type GrantCapability = (typeof GRANT_CAPABILITIES)[CoreGrantSubject][number];
 
 /**
  * What a grant may be used FOR, per subject - the cut inside a capability.
@@ -302,11 +404,6 @@ export const GRANT_ACTIONS = {
     "place.room": ["watch", "open", "close", "operate"],
     "watch.connectivity": [],
     "watch.alarm": [],
-    "status.page": [],
-    "calendar.calendar": [],
-    "calendar.booking": [],
-    "crm.record": [],
-    "crm.dashboard": [],
     "automation.automation": [],
     "analytics.site": [],
     "telemetry.project": [],
@@ -314,12 +411,14 @@ export const GRANT_ACTIONS = {
     "note.note": [],
     "dns.filter": [],
     "agents.session": [],
+    "agents.artifact": [],
     "polar.project": [],
     "task.task": [],
     "place.place": ["watch", "open", "close", "operate"],
     "mail.mailbox": [],
-    "place.panel": ["watch", "open", "close", "operate"]
-} as const satisfies Record<GrantSubject, readonly string[]>;
+    "place.panel": ["watch", "open", "close", "operate"],
+    "terminal.instance": []
+} as const satisfies Record<CoreGrantSubject, readonly string[]>;
 
 /**
  * The actions one grant really allows.
@@ -327,7 +426,7 @@ export const GRANT_ACTIONS = {
  * An empty list is a row written before grants named their actions (or by a
  * dashboard that had not been updated yet) and means everything the capability
  * reaches - which is what it allowed when it was written. A listed action the
- * capability does not reach is dropped rather than honoured: a `view` grant
+ * capability does not reach is dropped rather than honored: a `view` grant
  * that somehow says `open` still opens nothing.
  */
 export function grantActions(
@@ -335,8 +434,8 @@ export function grantActions(
     capability: string,
     actions: readonly string[]
 ): string[] {
-    const all = GRANT_ACTIONS[subject] as readonly string[];
-    const ladder = GRANT_CAPABILITIES[subject] as readonly string[];
+    const all = grantSubjectActions(subject);
+    const ladder = grantCapabilities(subject);
     const controls = ladder.includes("control") && atLeast(subject, capability, "control");
     const reachable = all.filter((action) => action === "watch" || controls);
     return actions.length === 0
@@ -357,7 +456,7 @@ export function allowsAction(
 /** Whether `held` is `wanted` or stronger, in that subject's own ladder. An
  *  unknown word is weaker than everything, which is the safe way to be wrong. */
 export function atLeast(subject: GrantSubject, held: string, wanted: string): boolean {
-    const ladder = GRANT_CAPABILITIES[subject] as readonly string[];
+    const ladder = grantCapabilities(subject);
     const have = ladder.indexOf(held);
     const need = ladder.indexOf(wanted);
     return have >= 0 && need >= 0 && have >= need;
@@ -365,7 +464,7 @@ export function atLeast(subject: GrantSubject, held: string, wanted: string): bo
 
 /** The strongest of a handful, or "" when there are none. */
 export function strongest(subject: GrantSubject, held: readonly string[]): string {
-    const ladder = GRANT_CAPABILITIES[subject] as readonly string[];
+    const ladder = grantCapabilities(subject);
     let best = "";
     for (const one of held) {
         if (ladder.indexOf(one) > ladder.indexOf(best)) best = one;
@@ -627,8 +726,8 @@ function grantMoment(message: string) {
 }
 
 /** The narrowest and widest "only near the place" fence a grant may draw. A
- *  browser's fix is rarely better than tens of metres, and past a few
- *  kilometres it is not "near" any more. */
+ *  browser's fix is rarely better than tens of meters, and past a few
+ *  kilometers it is not "near" any more. */
 export const NEARBY_MIN_M = 25;
 export const NEARBY_MAX_M = 5000;
 
@@ -665,7 +764,7 @@ const grantBounds = z.object({
     // of them. Checked against the subject where the subject is known.
     actions: z.array(z.string().trim().min(1).max(32)).max(8).default([]),
     // Only near the place: the act is allowed when the browser says it is
-    // within this many metres of where the subject stands. A convenience
+    // within this many meters of where the subject stands. A convenience
     // fence, not a lock - a browser's location can be made up.
     nearbyMeters: z.number().int().min(NEARBY_MIN_M).max(NEARBY_MAX_M).nullable().default(null),
     note: z.string().trim().max(200).default("")
@@ -736,7 +835,8 @@ export const grantLinkSchema = withGrantRules(
 export type GrantLinkInput = z.infer<typeof grantLinkSchema>;
 
 /**
- * What may be handed out as a link: everything in Places, and the
+ * What may be handed out as a link: everything in Places, a file a Polar Code
+ * session delivered, and the
  * connectivity record in Watch. A door and a UPS may be driven through one; a
  * camera is only watched (no PTZ, no recordings); the rest only seen - see
  * `LINK_WATCH_ONLY_SUBJECTS`.
@@ -750,8 +850,10 @@ export const GRANT_LINK_SUBJECTS = [
     "place.domain",
     "place.room",
     "place.panel",
-    "watch.connectivity"
-] as const satisfies readonly GrantSubject[];
+    "watch.connectivity",
+    "agents.artifact",
+    "terminal.instance"
+] as const satisfies readonly CoreGrantSubject[];
 
 export type GrantLinkSubject = (typeof GRANT_LINK_SUBJECTS)[number];
 
@@ -763,13 +865,15 @@ export function isGrantLinkSubject(value: unknown): value is GrantLinkSubject {
  * Subjects a link only ever shows. A NAS's fan and backups, and anything a
  * server or a domain could ever be given control of, need an account at the
  * other end: a link cannot be attributed to anybody, and those reach machines
- * other people depend on.
+ * other people depend on. A terminal's link watches its output and never types.
  */
 export const LINK_WATCH_ONLY_SUBJECTS = [
     "place.nas",
     "place.server",
     "place.domain",
-    "watch.connectivity"
+    "watch.connectivity",
+    "agents.artifact",
+    "terminal.instance"
 ] as const satisfies readonly GrantLinkSubject[];
 
 /**
@@ -828,7 +932,7 @@ export type GrantUpdateInput = z.infer<typeof grantUpdateSchema>;
 export interface ReportedLocation {
     readonly latitude: number;
     readonly longitude: number;
-    /** The browser's own radius of uncertainty, in metres. */
+    /** The browser's own radius of uncertainty, in meters. */
     readonly accuracy: number;
 }
 
@@ -882,7 +986,7 @@ export const reportedLocationSchema = z.object({
     accuracy: z.number().min(0).max(100_000)
 });
 
-/** Metres between two points on the Earth (haversine, mean radius). */
+/** Meters between two points on the Earth (haversine, mean radius). */
 export function metresBetween(
     a: { latitude: number; longitude: number },
     b: { latitude: number; longitude: number }

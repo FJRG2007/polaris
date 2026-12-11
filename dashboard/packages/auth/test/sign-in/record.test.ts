@@ -88,8 +88,15 @@ const prisma = {
 
 vi.mock("@polaris/db", () => ({ prisma }));
 
-const { carrySignInRecord, noteSecondFactor, noteSentCodeAnswered, noteSignIn, noteSignInAuthorizer, takeSignInRecord } =
-    await import("../../src/sign-in-record.js");
+const {
+    carrySignInRecord,
+    noteMovedSignIn,
+    noteSecondFactor,
+    noteSentCodeAnswered,
+    noteSignIn,
+    noteSignInAuthorizer,
+    takeSignInRecord
+} = await import("../../src/sign-in-record.js");
 
 beforeEach(() => {
     rows = [];
@@ -142,7 +149,7 @@ describe("a sent code", () => {
 });
 
 describe("a sign-in nobody finished", () => {
-    it("expires unread rather than labelling whatever session turns up next", async () => {
+    it("expires unread rather than labeling whatever session turns up next", async () => {
         await noteSignIn(USER, { method: "email-link", secondFactor: null });
         const row = rows[0];
         if (row) row.pendingSignInAt = new Date(Date.now() - 60 * 60 * 1000);
@@ -217,5 +224,36 @@ describe("a session being replaced", () => {
         await noteSignInAuthorizer(USER, { sessionId: PHONE, device: "Safari on iOS" });
         await carrySignInRecord(USER, { method: "qr-code", secondFactor: null });
         expect(await takeSignInRecord(USER)).toEqual({ method: "qr-code", secondFactor: null, authorizedBy: null });
+    });
+});
+
+// BUG-0100: a tab or the desktop window moved to the local address when the
+// domain stopped answering, and the session it was given there read "Sign-in not
+// recorded" - a session out of nowhere on the screen that exists to explain them.
+describe("a session moved from another address", () => {
+    const DESKTOP = "33333333-3333-3333-3333-333333333333";
+
+    it("names the session it came from and keeps the factor that one answered", async () => {
+        await noteMovedSignIn(USER, {
+            from: { sessionId: DESKTOP, device: "Polaris Desktop on Windows" },
+            secondFactor: "totp"
+        });
+        expect(await takeSignInRecord(USER)).toEqual({
+            method: "address-handoff",
+            secondFactor: "totp",
+            authorizedBy: { sessionId: DESKTOP, device: "Polaris Desktop on Windows" }
+        });
+    });
+
+    it("replaces a left-behind scanned-code approval rather than pairing with it", async () => {
+        await noteSignInAuthorizer(USER, { sessionId: PHONE, device: "Safari on iOS" });
+        await noteMovedSignIn(USER, {
+            from: { sessionId: DESKTOP, device: "Polaris Desktop on Windows" },
+            secondFactor: null
+        });
+        expect((await takeSignInRecord(USER)).authorizedBy).toEqual({
+            sessionId: DESKTOP,
+            device: "Polaris Desktop on Windows"
+        });
     });
 });

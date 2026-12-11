@@ -16,6 +16,7 @@
  * and time out.
  */
 
+import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
 import { HostDialog } from "./host-dialog";
 import { useRouter } from "next/navigation";
@@ -72,6 +73,7 @@ import {
     rowClickIntent,
     TagList
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How often reachability is re-checked. A server going down is worth noticing
  *  while the page is open, and each pass is one short-lived socket per server. */
@@ -250,7 +252,7 @@ export function ServersView({
                 {/* Six columns of address, status and auth do not compress into a phone,
                     so the table keeps its width and the wrapper scrolls instead. */}
                 <table className="w-full min-w-[46rem] text-sm">
-                    <thead className="bg-surface/60 text-left text-xs text-muted-foreground">
+                    <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
                         <tr>
                             <th className="px-3 py-2 font-medium">{t("list.columns.server")}</th>
                             <th className="px-3 py-2 font-medium">{t("list.columns.address")}</th>
@@ -362,7 +364,7 @@ export function ServersView({
                                                 table already carries six, and a seventh is what makes
                                                 it unreadable on a laptop. */}
                                                     {server.os ? (
-                                                        <span className="ml-1.5 border-l border-border pl-1.5">
+                                                        <span className="ms-1.5 border-s border-border ps-1.5">
                                                             {server.os}
                                                         </span>
                                                     ) : null}
@@ -550,7 +552,7 @@ export function ServersView({
                                                     <SquareTerminal className="size-4" />{" "}
                                                     {t("list.shell")}
                                                     {down ? (
-                                                        <span className="ml-auto pl-3 text-xs">
+                                                        <span className="ms-auto ps-3 text-xs">
                                                             {t("list.notAnswering")}
                                                         </span>
                                                     ) : null}
@@ -561,7 +563,7 @@ export function ServersView({
                                                     <ContextMenuItem disabled>
                                                         <FolderOpen className="size-4" />{" "}
                                                         {t("list.files")}
-                                                        <span className="ml-auto pl-3 text-xs">
+                                                        <span className="ms-auto ps-3 text-xs">
                                                             {t("list.notAnswering")}
                                                         </span>
                                                     </ContextMenuItem>
@@ -594,7 +596,7 @@ export function ServersView({
                                         </ContextMenuItem>
                                         <ContextMenuItem
                                             onSelect={() =>
-                                                void navigator.clipboard?.writeText(address)
+                                                void writeClipboardText(address)
                                             }
                                         >
                                             <Copy className="size-4" /> {t("list.copyAddress")}
@@ -801,6 +803,7 @@ function StatusCell({ kind, status }: { kind: ServerRow["kind"]; status: ServerS
 function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: () => void }) {
     const t = useTranslations("servers");
     const findServer = useFindServer();
+    const terminalLayout = useTerminalLayout();
     const [asRoot, setAsRoot] = useState(false);
 
     // A different server may not offer root at all; starting each one as the login
@@ -811,7 +814,7 @@ function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: (
 
     return (
         <Dialog open={server !== null} onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className="max-w-3xl">
+            <DialogContent className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}>
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         {server?.name}
@@ -847,6 +850,8 @@ function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: (
                         asRoot={asRoot}
                         login={server.detail}
                         address={server.address}
+                        machine={server.name}
+                        maximize={{ on: terminalLayout.layout.maximized, set: (on) => terminalLayout.change({ maximized: on }) }}
                         findServer={() => findServer(server.hostId ?? server.id)}
                     />
                 ) : null}

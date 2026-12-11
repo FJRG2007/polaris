@@ -4,7 +4,7 @@
  * One rule, in one place, because two of them disagree the moment either moves:
  * the pass that reports an outage and the screens that draw one have to mean the
  * same thing by "not answering", or a tile goes red for a camera nobody has been
- * told about and the reader learns to ignore the colour.
+ * told about and the reader learns to ignore the color.
  *
  * Pure and client-safe - the wall, the cameras list and the availability pass
  * all read it.

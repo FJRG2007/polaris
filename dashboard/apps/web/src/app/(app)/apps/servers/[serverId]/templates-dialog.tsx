@@ -24,7 +24,8 @@ import {
     Input,
     Select,
     Skeleton,
-    Textarea
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
 import { CodeEditor } from "@/components/json-view";
 import { languageForFile } from "@/lib/code-language";
@@ -144,7 +145,7 @@ function Field({
         >
             <span>{label}</span>
             {children}
-            {error ? <span className="text-destructive">{error}</span> : null}
+            {error ? <span className="text-danger">{error}</span> : null}
         </label>
     );
 }
@@ -481,7 +482,7 @@ function Editor({
             </Section>
 
             {error ? (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" className="text-sm text-danger">
                     {t(`templates.errors.${error}` as Parameters<T>[0])}
                 </p>
             ) : null}
@@ -508,6 +509,10 @@ export function TemplatesDialog({ open, onClose }: { open: boolean; onClose: () 
     const [editing, setEditing] = useState<{ id: string | null; draft: Draft } | null>(null);
     const [start, setStart] = useState<LibraryKey>("blank");
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setStart("blank");
+        setError(null);
+    });
 
     async function load() {
         const result = await listTemplatesAction();
@@ -595,7 +600,7 @@ export function TemplatesDialog({ open, onClose }: { open: boolean; onClose: () 
                             </p>
                         )}
                         {error ? (
-                            <p role="alert" className="text-sm text-destructive">
+                            <p role="alert" className="text-sm text-danger">
                                 {t(`templates.errors.${error}` as Parameters<T>[0])}
                             </p>
                         ) : null}
@@ -611,7 +616,7 @@ export function TemplatesDialog({ open, onClose }: { open: boolean; onClose: () 
                                     <li key={template.id} className="flex items-center gap-2 py-2">
                                         <button
                                             type="button"
-                                            className="min-w-0 flex-1 text-left"
+                                            className="min-w-0 flex-1 text-start"
                                             onClick={() =>
                                                 setEditing({
                                                     id: template.id,
@@ -638,7 +643,9 @@ export function TemplatesDialog({ open, onClose }: { open: boolean; onClose: () 
                                                 </span>
                                             ) : null}
                                         </button>
-                                        <span className="shrink-0 text-xs text-muted-foreground">
+                                        <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("templates.editor.servers", {
+                                                count: template.servers
+                                            })}>
                                             {t("templates.editor.servers", {
                                                 count: template.servers
                                             })}

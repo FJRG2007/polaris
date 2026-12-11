@@ -16,7 +16,7 @@ let countedSince: (Date | undefined)[] = [];
 
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_BUILD_SHA: "running123" }) }));
 vi.mock("@/lib/setting-store", () => ({ getSetting: async () => "new4567 2026-09-29T10:00:00Z" }));
-vi.mock("@/lib/update-watcher", () => ({ getAutoUpdatePolicy: async () => ({ mode: "off" }) }));
+vi.mock("@/lib/update-watcher", () => ({ autoUpdatePolicyHere: async () => ({ mode: "off" }) }));
 
 const count = async ({ where }: { where: { createdAt?: { gt: Date } } }) => {
     countedSince.push(where.createdAt?.gt);
@@ -56,6 +56,7 @@ describe("before the screen has been opened", () => {
             cases: 3,
             update: true,
             apis: 0,
+            apps: 0,
             total: 7
         });
     });
@@ -95,6 +96,7 @@ describe("an account that keeps its badges", () => {
             cases: 3,
             update: true,
             apis: 0,
+            apps: 0,
             total: 7
         });
     });
@@ -102,7 +104,7 @@ describe("an account that keeps its badges", () => {
 
 describe("opening a screen", () => {
     it("remembers the build the Update screen showed", async () => {
-        await markScreenSeen("ada", "/admin/settings");
+        await markScreenSeen("ada", "/admin/updates");
         expect(written).toEqual([{ key: "admin.update", mark: "new4567" }]);
     });
 
@@ -125,7 +127,7 @@ describe("opening a screen", () => {
 });
 
 describe("marking entries seen from the app menu", () => {
-    it("is honoured even for an account that keeps its badges", async () => {
+    it("is honored even for an account that keeps its badges", async () => {
         clearOnVisit = false;
         marks = [
             { key: "dismissed.admin.update", mark: "new4567" },
@@ -136,7 +138,7 @@ describe("marking entries seen from the app menu", () => {
             "2026-09-29T09:00:00.000Z",
             undefined
         ]);
-        expect(waiting).toEqual({ reports: 1, cases: 3, update: false, apis: 0, total: 4 });
+        expect(waiting).toEqual({ reports: 1, cases: 3, update: false, apis: 0, apps: 0, total: 4 });
     });
 
     it("takes the later of a visit and a mark", async () => {

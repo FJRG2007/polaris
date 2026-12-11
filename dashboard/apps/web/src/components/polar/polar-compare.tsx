@@ -16,6 +16,7 @@
  * behind tabs, all of them still following their answers.
  */
 
+import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
 import { z } from "zod";
 import { useChat } from "@ai-sdk/react";
 import { Columns3, Plus, Square, X } from "lucide-react";
@@ -595,7 +596,7 @@ function ComparisonColumnView(props: ColumnProps) {
 
 function textOf(message: UIMessage): string {
     return message.parts
-        .map((part) => (part.type === "text" ? part.text : ""))
+        .map((part) => (part.type === "text" ? withoutPseudoToolCalls(part.text) : ""))
         .join("")
         .trim();
 }
@@ -671,8 +672,10 @@ function ColumnChat({
         wasBusy.current = busy;
     }, [busy]);
     const last = chat.messages.at(-1);
-    const failure = last?.role === "assistant" ? polarFailure.messageFailure(last) : null;
-    const looseError = chat.error && !failure ? chat.error : null;
+    // An answer already written is not taken back by a later call that broke.
+    const spoke = last?.role === "assistant" && textOf(last) !== "";
+    const failure = last?.role === "assistant" && !spoke ? polarFailure.messageFailure(last) : null;
+    const looseError = chat.error && !failure && !spoke ? chat.error : null;
     const waiting = last?.parts.some(
         (part) => "state" in part && part.state === "approval-requested"
     );

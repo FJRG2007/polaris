@@ -84,9 +84,11 @@
         "linkedDescription": "{player} is {account} on Polaris. Where they join from is the addresses below.",
         "inviteEmail": "Invite {email}",
         "tiedTo": "The account they make is tied to {name}.",
-        "inviteFailed": "The email to {email} could not be sent ({reason}). Send them this link instead.",
-        "inviteLink": "Send {email} this link. When they make their account, it is tied to {name}.",
-        "invited": "Invited {email}. When they make their account, it is tied to {name}.",
+        "inviteLink": "Polaris sends no email, so share this link with {email}. The account they make is tied to {name}.",
+        "inviteNoLink": "The invite was made without a link to share. Try again.",
+        "notified": "{name} was told in Polaris, with the address to join.",
+        "notifiedPlayer": "{player} was linked, and its account was told in Polaris.",
+        "invitedPlayerInChat": "{player} was linked, and its account got the invite in Chat.",
         "whereCanJoin": "Where {name} can join from",
         "followsHint": "They are let in only from an address where {name} is signed in to Polaris, and removed when they sign out.",
         "typedGo": " The addresses typed for them go.",
@@ -465,6 +467,8 @@
         "closedHintJava": "The server is closed until somebody is registered. Add yourself first: your Minecraft username, and the address you play from - the locate button fills in the one you are on now.",
         "closedHintBedrock": "The server is closed until somebody is registered. Add yourself first: your gamertag, and the address you play from - the locate button fills in the one you are on now.",
         "arrivedFrom": "arrived from {address}",
+        "addressRef": "Address {ref}",
+        "refusedTimes": "{count} times",
         "whoCanJoinHint": "A player is let in when the username is on this list and they arrive from the address registered to it.",
         "lapses": "{reason} - lapses {date}",
         "cancelFor": "Cancel {what} for {name}",
@@ -475,7 +479,6 @@
         "unlinkBody": "{name} stops following a Polaris account and comes off the list.",
         "lastLevel": "Level {level} when last seen, {date}",
         "linkedHint": "Joins from wherever {name} is signed in to Polaris",
-        "linked": "linked",
         "lastLogin": "Last logged in {date}",
         "lifts": "Lifts {date}",
         "timedOut": "timed out, {left}",
@@ -785,7 +788,7 @@
         "theyLoseThisServerThe": "They lose this server the next time a page loads. Nothing else about their account changes.",
         "canInviteOthers": "can invite others",
         "everythingOnThisServer": "Everything on this server",
-        "theyGetWhatYouTick": "They get what you tick, on this server. Nothing else in Polaris opens.",
+        "theyGetWhatYouTick": "They get what you check, on this server. Nothing else in Polaris opens.",
         "sendThemThisLinkIt": "Send them this link. It is shown once, and it expires if it is not used.",
         "copyTheInviteLink": "Copy the invite link",
         "done": "Done",
@@ -838,6 +841,11 @@
         "onlyForLatest": "Only what runs on {loader}. This server is on LATEST, so nothing can be filtered by release - check a project supports the version it ends up on.",
         "noMatch": "Nothing here matches \"{query}\".",
         "nothingFor": "Nothing on Modrinth runs on {loader}.",
+        "packLoaderUnknown": "This modpack does not name its loader, so mods for every loader are shown. Add only what runs on the pack's loader.",
+        "searchPlaceholderAnyLoader": "Search mods on Modrinth",
+        "onlyForAnyLoader": "Only what runs on {version}, for any loader - check a mod supports this pack's loader.",
+        "onlyForAnyLoaderLatest": "Mods for any loader and any release - check a mod supports this pack's loader and version.",
+        "nothingForAnyLoader": "Nothing on Modrinth matches.",
         "nothingForVersion": "Nothing on Modrinth runs on {loader} with a build for {version}.",
         "serverSideOnly": "Only mods that run on a server are listed, so a client-only one - a HUD, a minimap, a shader - is missing because it is installed in your own game rather than on this server.",
         "blocking": "{name} needs {needs}, which has no build for this server. Take it off the list, or the server will restart until it is stopped.",
@@ -950,6 +958,7 @@
         "stayed": "{count} stayed with {from}.",
         "kept": "kept {when}",
         "notOnServer": "{name} is not on the server.",
+        "busyNote": "The server was too busy to answer just now. Read the bag again in a moment.",
         "lastCopyNote": "This is the last copy Polaris kept. Nothing in it can be moved, but an item dropped onto a slot is saved and given to them when they join.",
         "noCopyNote": "Polaris has no copy of their bag yet - one is kept every ten minutes while they play - so it is drawn empty. Nothing can be moved out of it, but an item dropped onto a slot is saved and given to them when they join.",
         "unreadable": "{count, plural, one {# stack was} other {# stacks were}} too large for the server to hand over in one reply, so {count, plural, one {it is} other {they are}} not drawn here.",
@@ -1074,7 +1083,8 @@
             "server": {
                 "levels": "Everybody's level"
             }
-        }
+        },
+        "numbersShown": "Before Minecraft 1.20.3 the game shows a number beside each line. It cannot be hidden."
     },
     "panel": {
         "polarisLoginHasAnUpdate": "The Polaris mod has an update",
@@ -1126,7 +1136,8 @@
         "mapBuiltBy": "Built by {author}, for Minecraft {version}.",
         "manageNamed": "Manage {name}",
         "pinAndStart": "Pin the installed version and start",
-        "loaderPinned": "Pinned {loader} {version}. The server is starting."
+        "loaderPinned": "Pinned {loader} {version}. The server is starting.",
+        "clientPack": "Get {name}"
     },
     "joinPassword": {
         "restartOntoPolarisLogin": "Restart onto Polaris login?",
@@ -1367,23 +1378,19 @@
     },
     "optimize": {
         "optimizeTheWorld": "Optimize the world",
-        "aWorldKeepsEveryChunk": "A world keeps every chunk anybody has ever loaded, and most of what gets loaded is scenery nobody walks into. Those chunks generate again, identically, the moment somebody goes there - so removing them costs nothing and usually takes a world down by half or more. Anything a player has stood in is kept, along with spawn, forced chunks and everywhere people log out.",
+        "aWorldKeepsEveryChunk": "A world keeps every chunk anybody has ever loaded, and much of it is generated land nobody touched. This removes only chunks with no blocks like chests, signs or beds, no animals or villagers, and nobody ever near them; they generate again the same way when somebody goes there. Spawn, forced chunks and where people log out are always kept.",
         "measuring": "Measuring",
         "seeWhatWouldGo": "See what would go",
         "optimizing": "Optimizing",
         "doIt": "Do it",
-        "backTheWorldUpFirst": "Back the world up first",
         "theServerStopsWhileThis": "The server stops while this runs and starts again afterward.",
-        "keepItTidyOnIts": "Keep it tidy on its own",
-        "runsWhileTheServerIs": "Runs while the server is already stopped and never stops one to do it, so a server that is always up is never touched by this.",
-        "optimizeThisWorldOnIts": "Optimize this world on its own",
-        "atMostOnceEvery": "At most once every",
-        "daysBetweenAutomaticRuns": "Days between automatic runs",
         "theLastRunDidNot": "The last run did not work",
-        "days": "days",
         "lastRunRemoved": "Last run {date}: {count, number} chunks, {size}.",
         "lastRunNothing": "Last run {date}: nothing to take out.",
-        "done": "Done."
+        "done": "Done.",
+        "backupFirst": "A backup of the world is taken and checked first. Nothing is removed without it.",
+        "restoreBackup": "Restore the backup",
+        "backupTaken": "The world was backed up first. If anything is missing, put that backup back."
     },
     "domain": {
         "address": "Address",
@@ -1495,7 +1502,8 @@
         "turnOffAndRestart": "Turn off and restart",
         "polarisAntiCheat": "Polaris anti-cheat",
         "onThisNeoforgeServerPolaris": "On this NeoForge server, Polaris's own mod checks every player's movement and combat packet by packet (flying, speed, no-fall, reach and the rest) and sends buried ore as plain rock, so X-Ray shows nothing but Polaris's honeypots, and reports whoever digs at ore they could not see. A player touching a modded block it cannot simulate is not checked there. On by default; it takes effect on the next start.",
-        "itRunsOnPaperPurpur": "It runs on Paper, Purpur, Pufferfish, Leaf, Folia, Spigot and NeoForge 1.21.4. Switch the server to one of them in Settings to use it.",
+        "onThisForgeServerPolaris": "On this Forge server, Polaris's own mod checks every player's movement and combat packet by packet (flying, speed, no-fall, reach and the rest). A player touching a modded block it cannot simulate is not checked there. Off until you switch it on; it takes effect on the next start.",
+        "itRunsOnPaperPurpur": "It runs on Paper, Purpur, Pufferfish, Leaf, Folia, Spigot, NeoForge 1.21.4 and Forge 1.20.1. Switch the server to one of them in Settings to use it.",
         "itNeedsThisPolarisTo": "It needs this Polaris to have a public address: the server downloads the plugin from it when it starts. Set one under Domains.",
         "readFailed": "Could not read the anti-cheat",
         "turnedOn": "On. The server is restarting with it.",
@@ -1650,7 +1658,7 @@
         "whatPlayersRead": "What players read",
         "timeZone": "Time zone",
         "randomEvents": "Random events",
-        "inTheHoursBelowAn": "In the hours below, an event is drawn from the ones ticked every so often, weighted, and never the same kind twice in a row.",
+        "inTheHoursBelowAn": "In the hours below, an event is drawn from the ones checked every so often, weighted, and never the same kind twice in a row.",
         "drawEventsAtRandom": "Draw events at random",
         "from": "From",
         "until": "Until",
@@ -1878,6 +1886,11 @@
             "pillars": {
                 "label": "Pillars",
                 "summary": "Each player who joins starts alone on top of a stone pillar in a ring over the void. Every few seconds everybody gets one random item: blocks, weapons, pearls, potions and more. Bridge across, knock the others off, and be the last one left. Falling or dying only puts you out - everybody's own things are kept and given back.",
+                "unit": "points"
+            },
+            "knockback-brawl": {
+                "label": "Knockback brawl",
+                "summary": "Everybody who joins starts on one platform in the sky, each with a Knockback Stick that pushes as hard as the event sets, up to level 255. Knock the others off the edge: whoever falls is out and watches from above, and the last one on the platform wins. If time runs out first, the most knock-offs among those still standing wins. Nobody takes real damage and nobody loses anything of theirs.",
                 "unit": "points"
             }
         },
@@ -2628,7 +2641,9 @@
         "voidAfter": "Void rises after (minutes)",
         "voidAfterHint": "0 to 15; 0 never, so it may run to time",
         "pillarMiddle": "Small platform in the middle",
-        "pillarTwists": "Random twists during the game"
+        "pillarTwists": "Random twists during the game",
+        "knockbackLevel": "Knockback level",
+        "knockbackLevelHint": "1 to 255. 5 pushes hard; 255 is extreme."
     },
     "moderation": {
         "announcements": {
@@ -2731,9 +2746,9 @@
         "pinned": "Pinned",
         "held": "{loader} {version}",
         "heldHint": "Every start runs this version without asking {loader}'s repository.",
-        "following": "{loader}, newest version",
-        "followingHint": "Each start asks {loader}'s repository for the newest version. Polaris pins the installed one once the server is up.",
-        "releaseHint": "Minecraft is set to the newest release, so there is no single {loader} version to pin. Choose a release under Settings to pin it.",
+        "following": "{loader}, latest version",
+        "followingHint": "Each start asks {loader}'s repository for the latest version. Polaris pins the installed one once the server is up.",
+        "releaseHint": "Minecraft is set to the latest release, so there is no single {loader} version to pin. Choose a release under Settings to pin it.",
         "custom": "{loader} from your own installer",
         "customHint": "The installer is yours, so there is nothing to pin.",
         "updating": "The next start installs the newest {loader}, and Polaris pins it again once the server is up.",
@@ -2803,6 +2818,7 @@
             "restartTitle": "Restart the server now?",
             "restartBody": "Everybody on it is disconnected for a moment.",
             "restarting": "Restarting.",
+            "restartFailed": "The server could not be restarted.",
             "stopped": "The server is stopped. Players get the sounds when it starts.",
             "serverPackTitle": "Offer them as the server's resource pack",
             "serverPackBody": "Polaris has no plugin or mod for this server's software, so sounds cannot reach players who are already on it. As the server's resource pack, everybody who joins gets the newest sounds.",
@@ -3065,7 +3081,7 @@
             "santa": "Santa Claus",
             "santaHint": "Visits one player's home each night and trades festive things until sunrise.",
             "lights": "Tree lights",
-            "lightsHint": "Coloured lights and lanterns on trees around players. Only on their screens.",
+            "lightsHint": "Colored lights and lanterns on trees around players. Only on their screens.",
             "christmasEve": "Christmas Eve",
             "christmasEveHint": "Fireworks, a message and a gift for everyone online at midnight on the 24th.",
             "newYear": "New Year's Eve",
@@ -3209,5 +3225,21 @@
             "tooManyPlayers": "At most {max} ranked players",
             "taken": "{player} already has another rank"
         }
+    },
+    "mapRelease": {
+        "title": "{map} only works on Minecraft {version}",
+        "text": "This server runs {current}. On any other release the map's lucky blocks or tools stop working.",
+        "latest": "the latest release",
+        "switch": "Switch to {version}",
+        "confirmTitle": "Switch to {version} and restart?",
+        "confirmText": "Players online are disconnected while it restarts. The world is kept.",
+        "askManager": "Someone who manages this server can switch it."
+    },
+    "trimNotice": {
+        "title": "This world was optimized on {date}",
+        "body": "Polaris removed {count, plural, one {1 chunk} other {{count, number} chunks}} of land it believed nobody had used. On some servers that check missed real builds, so it never runs on its own any more. If anything is missing - a build, a chest, a bed - restore a backup from before that day.",
+        "backupsBefore": "Backups from before then",
+        "noBackupBefore": "There is no backup on this server from before that day.",
+        "allThere": "Everything is still there"
     }
 }

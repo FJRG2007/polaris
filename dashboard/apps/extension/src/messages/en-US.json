@@ -15,6 +15,7 @@
         "sessionEnded": "That session has ended. Sign in again.",
         "notSaved": "That could not be saved.",
         "typePassword": "Type the new password first.",
+        "typeUsername": "Type the username or email first.",
         "itemMissing": "That item is not here. Sync and try again.",
         "noItemKey": "This vault does not hold the key for that item.",
         "changedElsewhere": "Somebody changed this item elsewhere. It has been refreshed; try again.",
@@ -44,7 +45,8 @@
         "silentWorker": "Polaris did not answer. Open this again.",
         "unknownServer": "That host is not on the list any more.",
         "serverNameTooLong": "A name can be up to {max} characters.",
-        "vaultUnreachable": "Polaris could not be reached. You are still signed in; try again in a moment."
+        "vaultUnreachable": "Polaris could not be reached. You are still signed in; try again in a moment.",
+        "notAHostList": "That is not a list of Polaris hosts."
     },
     "menu": {
         "fill": "Fill the login for this site",
@@ -140,12 +142,42 @@
         "settings": "Settings"
     },
     "popup": {
+        "updater": {
+            "broken": "Automatic updates are not working: {reason}",
+            "reason": {
+                "unreachable": "GitHub could not be reached.",
+                "noRelease": "no release was found to install.",
+                "noPackage": "the newest release has no package for this browser.",
+                "digest": "the download did not match its published checksum, so it was not installed.",
+                "badPackage": "the download was not a working extension, so it was not installed.",
+                "install": "the new version could not be put in the folder.",
+                "task": "the task that runs the updater could not be set up.",
+                "missingTool": "a program the updater needs is missing.",
+                "unknown": "the updater stopped part way.",
+                "stopped": "the updater has not run since {when}."
+            }
+        },
         "update": {
-            "byHand": "Version {version} is out. This copy was installed by hand, so for now it is updated by hand too. <link>{where, select, polaris {See the steps on your Polaris} other {See what changed}}</link>.",
+            "store": "Version {version} is out. Your browser installs it within hours.",
+            "auto": "Version {version} is out. The updater on this computer installs it within the hour.",
+            "manual": "Version {version} is out. This copy was loaded from a folder, so it is updated by hand.",
+            "download": "Download",
+            "stepsChromium": "Unzip it over the folder this copy was loaded from, then press the reload arrow on Polaris in the extensions page.",
+            "stepsFirefox": "In about:debugging, open This Firefox and load the new file with Load Temporary Add-on.",
+            "openExtensions": "Open extensions page",
+            "changes": "What changed",
+            "dismiss": "Dismiss",
             "ready": "Version {version} is installed. It starts by itself once the vault is locked and this is closed.",
             "startNow": "Start it now",
             "startNowHint": "Restarts the extension, so you sign in to the vault again.",
             "title": "version {version} is available"
+        },
+        "pin": {
+            "title": "Keep Polaris one click away",
+            "stepsChromium": "Open the puzzle piece next to the address bar and press the pin beside Polaris.",
+            "stepsEdge": "Open the puzzle piece next to the address bar and press the eye beside Polaris.",
+            "stepsFirefox": "Open the puzzle piece next to the address bar, right-click Polaris and choose Pin to Toolbar.",
+            "dismiss": "Dismiss"
         },
         "connect": {
             "hint": "The address you open the dashboard at.",
@@ -263,9 +295,10 @@
             "running": "Version {version}",
             "current": "Up to date",
             "available": "Version {version} is available",
-            "store": "Your browser installs it",
-            "auto": "Installs itself within hours",
-            "manual": "How to update",
+            "store": "Installs itself within hours",
+            "auto": "The updater installs it within the hour",
+            "manual": "Update it by hand",
+            "updateNow": "Update now",
             "check": "Check for updates",
             "checking": "Checking...",
             "storeDownloading": "Downloading version {version}",
@@ -303,10 +336,17 @@
         "updateSaved": "Update the password saved for {name}?",
         "thisLogin": "this login",
         "saveThis": "Save this login in Polaris?",
+        "unlockToCheck": "Unlock Polaris to check this login",
+        "connectToSave": "Connect Polaris to save this login",
+        "connect": "Connect",
         "update": "Update",
         "notNow": "Not now",
         "copiedClears": "Copied. The clipboard is cleared in {seconds} seconds.",
-        "neverHere": "Never here"
+        "neverHere": "Never here",
+        "usernameLabel": "Username or email",
+        "passwordLabel": "Password",
+        "passwordKept": "{count, plural, one {Captured: # character} other {Captured: # characters}}",
+        "passwordReplace": "Type to replace it"
     },
     "servers": {
         "listLabel": "Your hosts",
@@ -337,7 +377,47 @@
             "redirects": "{host} sends visitors elsewhere. Type the address you open Polaris at.",
             "unreachable": "{host} did not answer. Check the address, or that the server is on.",
             "starting": "Polaris at {host} is starting. Try again in a minute.",
-            "unconfirmed": "Answers, but the browser checks it once you allow the address."
+            "unconfirmed": "Answers, but the browser checks it once you allow the address.",
+            "linkRefused": "This access link expired or was revoked. Ask an administrator for a new one."
+        },
+        "transfer": {
+            "title": "Move your hosts",
+            "open": "Show",
+            "hint": "Take this list to another device, or bring one here.",
+            "showQr": "Show QR",
+            "scanQr": "Scan QR",
+            "copy": "Copy as code",
+            "paste": "Paste a code",
+            "exportFile": "Export to file",
+            "importFile": "Import from file",
+            "noHosts": "No hosts to move yet.",
+            "qrLabel": "QR code of your {count, plural, one {# host} other {# hosts}}",
+            "qrHint": "Scan it from Polaris on the other device.",
+            "qrTooMany": "Too many hosts for one QR. Copy the code or export a file instead.",
+            "pasteLabel": "Code from the other device",
+            "pasteButton": "Add hosts",
+            "pasteFirst": "Paste a code first",
+            "copied": "{count, plural, one {Code for # host copied.} other {Code for # hosts copied.}} Paste it on the other device.",
+            "copyFailed": "Could not copy the code.",
+            "exported": "Hosts exported.",
+            "fileTooBig": "That file is too large to be a list of hosts.",
+            "fileUnread": "Could not read that file.",
+            "added": "{count, plural, one {# host added} other {# hosts added}}",
+            "named": "{count, plural, one {# host named} other {# hosts named}}",
+            "skipped": "{count} left out: the list is full",
+            "nothing": "Every host in it was already on your list.",
+            "scanTitle": "Scan a list of hosts",
+            "scanStarting": "Starting the camera...",
+            "scanHint": "Hold the other device's QR up to the camera.",
+            "scanReading": "Adding the hosts...",
+            "scanNoCamera": "Polaris could not use a camera. Allow it for this page, or paste the code instead.",
+            "scanWrongQr": "That QR is not a list of Polaris hosts.",
+            "scanRetry": "Try again",
+            "scanClose": "Close"
+        },
+        "domainOffer": {
+            "title": "This Polaris now has a domain: {domain}",
+            "switch": "Switch"
         }
     },
     "polar": {
@@ -409,7 +489,28 @@
         "offSites": "Switched off on",
         "noOffSites": "No site is switched off.",
         "turnBackOn": "Turn back on",
-        "turnBackOnFor": "Turn Polaris back on for {host}"
+        "turnBackOnFor": "Turn Polaris back on for {host}",
+        "launcher": "Search on any site",
+        "launcherOn": "Search on sites",
+        "launcherOnHint": "Your keys open Polaris search over the page.",
+        "launcherOffHint": "The keys do nothing on other sites.",
+        "launcherKeys": "Keys",
+        "launcherRecord": "Press the new keys",
+        "launcherKeyRefused": "Use Alt or Ctrl with a key.",
+        "launcherAddKey": "Add keys",
+        "launcherRemoveKey": "Remove {keys}",
+        "launcherMode": "Where",
+        "launcherAll": "All sites",
+        "launcherOnly": "Only these",
+        "launcherAllHint": "Everywhere except the sites below.",
+        "launcherOnlyHint": "Only on the sites below.",
+        "launcherSites": "Sites",
+        "launcherSiteAdd": "Add",
+        "launcherSitePlaceholder": "example.com",
+        "launcherSiteInvalid": "Type a site like example.com.",
+        "launcherNoSites": "No sites yet.",
+        "launcherRemoveSite": "Remove {site}",
+        "launcherDesktop": "Polaris Desktop keeps Alt+Space while it runs."
     },
     "vpn": {
         "title": "VPN",
@@ -485,5 +586,25 @@
             "policyTitle": "The proxy is set by your administrator",
             "policyHint": "A policy on this browser fixes its proxy, so the VPN cannot use it. Ask whoever manages it."
         }
+    },
+    "launcher": {
+        "placeholder": "Search Polaris",
+        "empty": "Nothing in Polaris matches that.",
+        "openPolaris": "Open Polaris",
+        "signIn": "Sign in to Polaris to search it",
+        "unreachable": "Polaris is not answering. Try again soon.",
+        "results": "Search results",
+        "hintMove": "Up and down to move, Enter to open",
+        "hintClose": "Esc to close",
+        "close": "Close"
+    },
+    "integrity": {
+        "title": "This Polaris page was changed",
+        "body": "Some of the code this page loaded is not the code Polaris built for this server's version. Its password fields are blocked. Do not sign in here: tell whoever runs this server, and sign out of your other devices.",
+        "files": "Files that differ:",
+        "dismiss": "Close",
+        "outdated": "This page is from another version of Polaris than the one this server runs now. Reload it once you have saved what you are writing.",
+        "reload": "Reload",
+        "later": "Not now"
     }
 }

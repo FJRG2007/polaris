@@ -18,10 +18,14 @@ import type { DockerDriver } from "@polaris/docker";
 import { recordMachineCores } from "./machine-cores";
 import { readBackupTasks, watchUnasAlerts } from "./unas-alerts";
 import { rememberSample } from "./container-stats-cache";
+import { containerMetricSubject } from "./container-metric-subject";
 import { getPorts, type TargetRow } from "./deploy/runtime";
 import { getServerMetrics } from "./server-metrics-service";
+import { advanceTraffic, machineTraffic } from "./metrics-traffic";
 import { summarizeGpus, type GpuReport } from "./gpu/nvidia";
 import { machineGpus, readLocalGpus, recordMachineGpus } from "./gpu/gpu-live";
+import { readLocalDrmCached, recordMachineDrm } from "./gpu/drm-live";
+import type { DrmReport } from "./gpu/drm";
 import { recordHostDockerId, recordLocalDockerId } from "./local-machine";
 import { getDriverForConnection, getUnasMetrics } from "./storage-service";
 import { currentReleaseRef, servingContainerNames } from "./deploy/releases";
@@ -42,6 +46,16 @@ import {
 } from "./metrics-shared";
 
 type SampleRow = Prisma.MetricSampleCreateManyInput;
+
+/** One container's reading in a tick, filed under its own subject. */
+interface ContainerReading {
+    subjectId: string;
+    cpuPercent: number;
+    memUsedBytes: number;
+    memTotalBytes: number | null;
+    netRxBytes: number;
+    netTxBytes: number;
+}
 
 function round2(value: number): number {
     return Math.round(value * 100) / 100;
@@ -170,13 +184,19 @@ async function localDisk(): Promise<{ used: number; total: number } | null> {
 interface MachineReading {
     /** The machine's NVIDIA cards, where it was asked about them. */
     gpu?: GpuReport | null;
+    /** Its AMD and Intel cards, where it was asked about them. */
+    drm?: DrmReport | null;
     cpuPercent: number | null;
     memUsedBytes: number | null;
     memTotalBytes: number | null;
     disk: { used: number; total: number } | null;
     cores: number | null;
-    /** Interface counters since boot, where the machine could be asked for them. */
-    net: { rx: number; tx: number } | null;
+    /**
+     * Counters since boot, where the machine could be asked for them: one entry
+     * per counted interface (`if:<name>`), or a single `machine` total from a
+     * probe that did not list them.
+     */
+    net: Map<string, { rx: number; tx: number }> | null;
 }
 
 /**
@@ -266,57 +286,13 @@ async function probedMachine(hostId: string, ownerId: string): Promise<MachineRe
                     : null,
             cores: metrics.cpuCount,
             gpu: metrics.gpu ?? null,
-            net:
-                metrics.netRxBytes != null && metrics.netTxBytes != null
-                    ? { rx: metrics.netRxBytes, tx: metrics.netTxBytes }
-                    : null
+            drm: metrics.drm ?? null,
+            net: machineTraffic(metrics)
         };
     } catch {
         // Off, unreachable, or without a login Polaris can use.
         return null;
     }
-}
-
-/**
- * How much the containers on one machine have moved, as a counter that only goes
- * up.
- *
- * Summing what each container reports would not do. That sum falls the moment one
- * of them stops or is replaced, and the reader turns a counter into a rate by
- * differencing it - a fall reads as "it restarted and has moved this much since",
- * so every deploy would draw a burst of traffic that never happened. What is kept
- * instead is each container's last reading and a total that only ever has forward
- * movement added to it.
- *
- * A container seen for the first time contributes nothing: it may have been
- * running for a month before this process started, and its counter is a position,
- * not something that moved during this tick.
- *
- * Held in memory, by the one process that collects. After a restart the total
- * begins again at zero, which the reader sees as a single fall followed by
- * ordinary rates rather than as a machine that sent everything at once.
- */
-const traffic = new Map<
-    string,
-    { rx: bigint; tx: bigint; seen: Map<string, { rx: number; tx: number }> }
->();
-
-function advanceTraffic(
-    subjectId: string,
-    readings: Map<string, { rx: number; tx: number }>
-): { rx: bigint; tx: bigint } {
-    const held = traffic.get(subjectId);
-    let rx = held?.rx ?? 0n;
-    let tx = held?.tx ?? 0n;
-    for (const [id, now] of readings) {
-        const before = held?.seen.get(id);
-        if (!before) continue;
-        // A counter below where it was is a container that started again.
-        rx += bigBytes(now.rx >= before.rx ? now.rx - before.rx : now.rx) ?? 0n;
-        tx += bigBytes(now.tx >= before.tx ? now.tx - before.tx : now.tx) ?? 0n;
-    }
-    traffic.set(subjectId, { rx, tx, seen: readings });
-    return { rx, tx };
 }
 
 /**
@@ -347,7 +323,7 @@ async function collectHosts(ts: Date): Promise<SampleRow[]> {
 
     const local = await sampleHost(LOCAL_HOST_SUBJECT, null, ts);
     if (local) {
-        rows.push(local.row);
+        rows.push(local.row, ...local.containers);
         if (local.dockerId) await recordLocalDockerId(local.dockerId);
     }
 
@@ -360,7 +336,7 @@ async function collectHosts(ts: Date): Promise<SampleRow[]> {
         // second server that disagrees with the first about the same CPU.
         const daemon = sample.dockerId ?? host.dockerId;
         if (local?.dockerId && daemon && daemon === local.dockerId) continue;
-        rows.push(sample.row);
+        rows.push(sample.row, ...sample.containers);
     }
     return rows;
 }
@@ -380,6 +356,8 @@ async function containersOn(
     memUsedBytes: number;
     net: Map<string, { rx: number; tx: number }>;
     running: { id: string; name: string }[];
+    /** Each running container's own reading, for its page's history. */
+    parts: ContainerReading[];
 } | null> {
     let driver: DockerDriver | null = null;
     try {
@@ -405,6 +383,7 @@ async function containersOn(
         let cpu = 0;
         let memory = 0;
         const net = new Map<string, { rx: number; tx: number }>();
+        const parts: ContainerReading[] = [];
         for (const container of running) {
             const stats = samples.get(container.id);
             // A container that stopped between the list and the read.
@@ -413,6 +392,18 @@ async function containersOn(
             cpu += stats.cpuPercent;
             memory += stats.memUsage;
             net.set(container.id, { rx: stats.netRx, tx: stats.netTx });
+            if (container.name) {
+                parts.push({
+                    subjectId: containerMetricSubject(connectionId, container.name),
+                    cpuPercent: round2(stats.cpuPercent),
+                    memUsedBytes: stats.memUsage,
+                    // Its own limit where it has one, the machine otherwise: either
+                    // way what the memory chart is a share of.
+                    memTotalBytes: stats.memLimit > 0 ? stats.memLimit : info.memTotal,
+                    netRxBytes: stats.netRx,
+                    netTxBytes: stats.netTx
+                });
+            }
         }
         return {
             dockerId: info.id,
@@ -425,7 +416,8 @@ async function containersOn(
             cpuPercent: round2(Math.min(100, cpu)),
             memUsedBytes: memory,
             net,
-            running: running.map((container) => ({ id: container.id, name: container.name }))
+            running: running.map((container) => ({ id: container.id, name: container.name })),
+            parts
         };
     } catch {
         // Daemon absent or host unreachable this tick.
@@ -450,15 +442,19 @@ async function sampleHost(
     subjectId: string,
     ownerId: string | null,
     ts: Date
-): Promise<{ row: SampleRow; dockerId: string | null } | null> {
-    const [machine, containers, localGpu] = await Promise.all([
+): Promise<{ row: SampleRow; containers: SampleRow[]; dockerId: string | null } | null> {
+    const [machine, containers, localGpu, localDrm] = await Promise.all([
         ownerId === null ? localMachine() : probedMachine(subjectId, ownerId),
         containersOn(subjectId, ownerId),
         // The box Polaris runs on is asked through its daemon, which remembers a
         // machine without a card and never starts anything for it again.
-        ownerId === null ? readLocalGpus() : Promise.resolve(null)
+        ownerId === null ? readLocalGpus() : Promise.resolve(null),
+        // Its AMD and Intel cards from `/sys`, which is the host's: read once an hour.
+        ownerId === null ? readLocalDrmCached() : Promise.resolve(null)
     ]);
     if (!machine && !containers) return null;
+    // What llama.cpp's Vulkan and ROCm builds can be handed (`lib/gpu/drm.ts`).
+    recordMachineDrm(subjectId, ownerId === null ? localDrm : (machine?.drm ?? null));
 
     // Kept for the panel that shows the cards one by one, with which container
     // is on which; the row below carries them as one machine.
@@ -481,10 +477,23 @@ async function sampleHost(
     // difference between two unrelated counters.
     const moved = advanceTraffic(
         subjectId,
-        machine?.net ? new Map([["machine", machine.net]]) : (containers?.net ?? new Map())
+        machine?.net ?? containers?.net ?? new Map()
     );
     return {
         dockerId: containers?.dockerId ?? null,
+        // One row per running container, so the page of any one of them - Polaris's
+        // own included, which no deployed service stands for - has a history to
+        // draw rather than only the seconds it has been open.
+        containers: (containers?.parts ?? []).map((part) => ({
+            subjectType: "container",
+            subjectId: part.subjectId,
+            ts,
+            cpuPercent: part.cpuPercent,
+            memUsedBytes: bigBytes(part.memUsedBytes),
+            memTotalBytes: bigBytes(part.memTotalBytes),
+            netRxBytes: bigBytes(part.netRxBytes),
+            netTxBytes: bigBytes(part.netTxBytes)
+        })),
         row: {
             subjectType: "host",
             subjectId,

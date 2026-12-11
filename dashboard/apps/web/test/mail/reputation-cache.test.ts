@@ -15,7 +15,7 @@ import { normalizeSubject, rulesKey, REPUTATION_KINDS } from "@/lib/reputation";
  * provider is paid again, and the only symptom is a bill.
  */
 describe("one question, one cached answer", () => {
-    it("does not care how a subject was capitalised", () => {
+    it("does not care how a subject was capitalized", () => {
         // Mail headers arrive in whatever case the sender's server felt like.
         expect(normalizeSubject("email", "Someone@Example.COM")).toBe("someone@example.com");
         expect(normalizeSubject("domain", "Example.COM")).toBe("example.com");

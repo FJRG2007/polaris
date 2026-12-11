@@ -1151,7 +1151,7 @@ export function MinecraftEvents({
                                     className="flex items-center justify-between gap-3 rounded-md bg-muted/40 px-3 py-1.5"
                                 >
                                     <span className="min-w-0 truncate">
-                                        <span className="mr-2 tabular-nums text-muted-foreground">
+                                        <span className="me-2 tabular-nums text-muted-foreground">
                                             {index + 1}
                                         </span>
                                         {one.name}
@@ -1542,7 +1542,7 @@ export function MinecraftEvents({
                         <ui.Skeleton className="h-28 w-full" />
                     ) : (
                         <>
-                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                 <label className="flex flex-col gap-1 text-sm">
                                     <span className="font-medium">
                                         {t("events.playersPlayingAtLeast")}
@@ -1676,7 +1676,7 @@ export function MinecraftEvents({
                                             />
                                             {t("events.anyTimeOfDay")}
                                         </label>
-                                        <div className="grid gap-3 sm:grid-cols-4">
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                                             {settings.random.from !== settings.random.to && (
                                                 <>
                                                     <label className="flex flex-col gap-1 text-sm">
@@ -1990,7 +1990,7 @@ export function MinecraftEvents({
                                                     <ui.Button
                                                         variant="ghost"
                                                         size="icon-sm"
-                                                        className="ml-auto"
+                                                        className="ms-auto"
                                                         aria-label={t("events.removeThisTime")}
                                                         title={t("events.removeThisTime")}
                                                         disabled={locked}
@@ -2019,18 +2019,18 @@ export function MinecraftEvents({
 
             {/* Saving what was changed above. */}
             {(dirty || error || note) && (
-                <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-elevated px-4 py-3 shadow-modal">
-                    <span
-                        className={ui.cn(
-                            "text-sm",
-                            error || problem ? "text-danger" : "text-muted-foreground"
-                        )}
-                        role={error ? "alert" : undefined}
-                    >
-                        {error ?? (dirty ? (problem ?? t("events.unsavedChanges")) : note)}
-                    </span>
+                <ui.FloatingSaveBar
+                    status={
+                        <span
+                            className={error || problem ? "text-danger" : undefined}
+                            role={error ? "alert" : undefined}
+                        >
+                            {error ?? (dirty ? (problem ?? t("events.unsavedChanges")) : note)}
+                        </span>
+                    }
+                >
                     {dirty && (
-                        <div className="flex items-center gap-2">
+                        <>
                             <ui.Button
                                 variant="ghost"
                                 disabled={pending}
@@ -2045,9 +2045,9 @@ export function MinecraftEvents({
                                 {pending && <Loader2 className="size-4 animate-spin" />}
                                 {t("events.save")}
                             </ui.Button>
-                        </div>
+                        </>
                     )}
-                </div>
+                </ui.FloatingSaveBar>
             )}
 
             {/* Prizes still owed. */}

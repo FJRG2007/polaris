@@ -19,7 +19,7 @@ import { useCallback, useRef } from "react";
 import { formatBytes } from "@polaris/core";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { useLiveRead } from "@/components/use-live-resource";
-import { partCatalogKey } from "@/lib/polaris-parts";
+import { partCatalogKey } from "@/lib/polaris-part-keys";
 import { Button, Card, CardBody, Skeleton } from "@polaris/ui";
 import { footprintDiskBytes, type FootprintPart, type PolarisFootprint } from "./types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -117,15 +117,15 @@ export function PolarisFootprintCard() {
                 {(footprint || loading) && (
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[38rem] text-sm">
-                            <thead className="text-left text-xs text-muted-foreground">
+                            <thead className="text-start text-xs text-muted-foreground">
                                 <tr>
-                                    <th className="py-1 pr-3 font-medium">
+                                    <th className="py-1 pe-3 font-medium">
                                         {t("footprint.columns.part")}
                                     </th>
-                                    <th className="py-1 pr-3 font-medium">
+                                    <th className="py-1 pe-3 font-medium">
                                         {t("footprint.columns.cpu")}
                                     </th>
-                                    <th className="py-1 pr-3 font-medium">
+                                    <th className="py-1 pe-3 font-medium">
                                         {t("footprint.columns.memory")}
                                     </th>
                                     <th className="py-1 font-medium">
@@ -138,13 +138,7 @@ export function PolarisFootprintCard() {
                                     ? footprint.parts.map((part) => (
                                           <PartRow key={part.id} part={part} />
                                       ))
-                                    : [0, 1, 2, 3].map((row) => (
-                                          <tr key={row} className="border-t border-border">
-                                              <td className="py-2 pr-3" colSpan={4}>
-                                                  <Skeleton className="h-4 w-full" />
-                                              </td>
-                                          </tr>
-                                      ))}
+                                    : [0, 1, 2, 3].map((row) => <PartRowSkeleton key={row} />)}
                             </tbody>
                         </table>
                     </div>
@@ -197,6 +191,30 @@ function Totals({ footprint }: { footprint: PolarisFootprint }) {
     );
 }
 
+/** A part's row before it has been measured, shaped like the row that replaces
+ *  it - a name with two lines under it, then three figures - so the table does
+ *  not jump when the reading lands. */
+function PartRowSkeleton() {
+    return (
+        <tr className="border-t border-border align-top">
+            <td className="py-2 pe-3">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="mt-1 h-3 w-48" />
+                <Skeleton className="mt-1 h-3 w-24" />
+            </td>
+            <td className="py-2 pe-3">
+                <Skeleton className="h-4 w-10" />
+            </td>
+            <td className="py-2 pe-3">
+                <Skeleton className="h-4 w-14" />
+            </td>
+            <td className="py-2">
+                <Skeleton className="h-4 w-14" />
+            </td>
+        </tr>
+    );
+}
+
 function PartRow({ part }: { part: FootprintPart }) {
     const volumes = part.volumes.reduce((total, volume) => total + (volume.usedBytes ?? 0), 0);
     const disk = (part.imageBytes ?? 0) + (part.writableBytes ?? 0) + volumes;
@@ -205,7 +223,7 @@ function PartRow({ part }: { part: FootprintPart }) {
     const words = partWords(t, part);
     return (
         <tr className="border-t border-border align-top">
-            <td className="py-2 pr-3">
+            <td className="py-2 pe-3">
                 <div className="font-medium">{words.label}</div>
                 {words.summary && (
                     <div className="text-xs text-muted-foreground">{words.summary}</div>
@@ -215,10 +233,10 @@ function PartRow({ part }: { part: FootprintPart }) {
                     {running ? "" : ` - ${part.state}`}
                 </div>
             </td>
-            <td className="py-2 pr-3 text-muted-foreground">
+            <td className="py-2 pe-3 text-muted-foreground">
                 {part.cpuPercent === null ? "-" : `${part.cpuPercent}%`}
             </td>
-            <td className="py-2 pr-3 text-muted-foreground">
+            <td className="py-2 pe-3 text-muted-foreground">
                 {part.memUsedBytes === null ? "-" : formatBytes(part.memUsedBytes)}
             </td>
             <td

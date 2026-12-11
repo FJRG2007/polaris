@@ -10,16 +10,18 @@
  * draw is shown as that same text.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { downloadBytes } from "@/lib/download";
 import { Input, cn, CopyIcon, useCopied } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { VisualChart } from "@/components/polar/visuals/visual-chart";
-import { Check, ChevronDown, ChevronUp, Download } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Download, MessageCircleQuestion } from "lucide-react";
 import { VisualDiagram } from "@/components/polar/visuals/visual-diagram";
 import {
     ConversionCard,
     TimeCard,
     TranslationCard,
+    VisualInteractive,
     WeatherCard
 } from "@/components/polar/visuals/visual-cards";
 import { MessageAction, MessageResponse } from "@/components/polar/elements/message";
@@ -65,7 +67,14 @@ export function VisualDrawing() {
     );
 }
 
-export function PolarVisualView({ visual }: { visual: PolarVisual }) {
+export function PolarVisualView({
+    visual,
+    onAsk
+}: {
+    visual: PolarVisual;
+    /** Sends a question about this view as the next message; left out where nothing can be sent. */
+    onAsk?: (text: string) => void;
+}) {
     const t = useTranslations("polar");
     const markdown = useMemo(() => visualMarkdown(visual), [visual]);
     const csv = useMemo(() => visualCsv(visual.view), [visual]);
@@ -89,7 +98,7 @@ export function PolarVisualView({ visual }: { visual: PolarVisual }) {
 
     return (
         <figure className="flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-lg border border-border bg-card">
-            <figcaption className="flex min-w-0 items-center gap-2 border-b border-border py-1 pl-3 pr-1">
+            <figcaption className="flex min-w-0 items-center gap-2 border-b border-border py-1 ps-3 pe-1">
                 <span
                     className="min-w-0 flex-1 truncate text-sm font-medium text-foreground"
                     title={name}
@@ -111,6 +120,14 @@ export function PolarVisualView({ visual }: { visual: PolarVisual }) {
                         <Download />
                     </MessageAction>
                 ) : null}
+                {onAsk ? (
+                    <MessageAction
+                        label={t("visual.ask")}
+                        onClick={() => onAsk(t("visual.askPrompt", { name }))}
+                    >
+                        <MessageCircleQuestion />
+                    </MessageAction>
+                ) : null}
                 <MessageAction
                     label={copied ? t("visual.copied") : t("visual.copy")}
                     onClick={() => void copy(visualMarkdown(visual))}
@@ -125,7 +142,9 @@ export function PolarVisualView({ visual }: { visual: PolarVisual }) {
                 style={tall && !open ? { maxHeight: VISUAL_FOLD_PX } : undefined}
             >
                 <VisualBoundary fallback={<MessageResponse>{markdown}</MessageResponse>}>
-                    <ViewBody view={visual.view} label={name} />
+                    <VisualInteractive.Provider value={!!onAsk}>
+                        <ViewBody view={visual.view} label={name} />
+                    </VisualInteractive.Provider>
                 </VisualBoundary>
                 {tall && !open ? (
                     <div
@@ -180,6 +199,11 @@ class VisualBoundary extends Component<
     override render() {
         return this.state.failed ? this.props.fallback : this.props.children;
     }
+}
+
+/** The body of a view with no frame, for a layout that holds one (`ui-tree-view.tsx`). */
+export function VisualViewBody({ view, label }: { view: PolarView; label: string }) {
+    return <ViewBody view={view} label={label} />;
 }
 
 function ViewBody({ view, label }: { view: PolarView; label: string }) {
@@ -279,10 +303,10 @@ function ViewBody({ view, label }: { view: PolarView; label: string }) {
     }
 }
 
-function cellText(value: string | number | null): string {
+function cellText(numberLocale: string, value: string | number | null): string {
     if (value === null) return "";
     return typeof value === "number"
-        ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(value)
+        ? new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 6 }).format(value)
         : value;
 }
 
@@ -300,7 +324,8 @@ function Grid({
     rows: readonly (readonly (string | number | null)[])[];
     highlight?: number;
 }) {
-    const side = (index: number) => (align[index] === "end" ? "text-right" : "text-left");
+    const numberLocale = useDisplayFormat().numberLocale;
+    const side = (index: number) => (align[index] === "end" ? "text-end" : "text-start");
     return (
         <div className="-mx-3 -my-3 min-w-0 overflow-x-auto overscroll-x-contain">
             <table className="w-full min-w-max border-collapse text-sm" aria-label={label}>
@@ -338,7 +363,7 @@ function Grid({
                                             highlight === index && "bg-primary/5"
                                         )}
                                     >
-                                        {cellText(row[index] ?? null)}
+                                        {cellText(numberLocale, row[index] ?? null)}
                                     </Cell>
                                 );
                             })}
@@ -395,6 +420,7 @@ function readField(
 }
 
 function Calculator({ view }: { view: CalculatorView }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const [typed, setTyped] = useState<Record<string, string>>(() =>
         Object.fromEntries(
@@ -475,7 +501,8 @@ function Calculator({ view }: { view: CalculatorView }) {
                             {whole
                                 ? formatResult(
                                       calculate(output.formula, values),
-                                      output.decimals ?? 2
+                                      output.decimals ?? 2,
+                                      numberLocale
                                   )
                                 : "-"}
                             {output.unit ? ` ${output.unit}` : ""}

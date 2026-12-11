@@ -36,6 +36,25 @@ export interface MountResult {
     readonly created: boolean;
 }
 
+/**
+ * The longest a call may sit with no byte moving either way before it is given
+ * up. A backstop, not a deadline: the daemon answers a call when the work behind
+ * it is done, and the slowest of those - an archive written inside a container -
+ * is minutes. Without it a daemon that accepted a request and never answered left
+ * the caller waiting for the life of the process.
+ */
+const CALL_IDLE_MS = 30 * 60 * 1000;
+
+/** How long an interactive exec may take to be created or attached. Both are
+ *  answered at once by a daemon that is working. */
+const EXEC_OPEN_MS = 30_000;
+
+/** Per-call options: `signal` ends the call, and the connection with it. */
+export interface CallOptions {
+    readonly signal?: AbortSignal;
+    readonly idleMs?: number;
+}
+
 interface RawResponse {
     readonly status: number;
     readonly body: string;
@@ -247,13 +266,49 @@ export class HostdClient {
      * Run one of the daemon's fixed host security actions to the end: the
      * hardening audit or the automatic security updates switch. Null from a
      * daemon that predates the call, "busy" while another is running, "timeout"
-     * when it ran too long and the daemon stopped it.
+     * when it ran too long and the daemon stopped it. A daemon from before the
+     * restart and package actions refuses their name as a bad request, which is
+     * the same "predates the call". A package action names its package (and a
+     * rollback its version); the daemon checks both before they reach a script.
      */
     public async hostSecurity(
-        action: "audit" | "updates-status" | "updates-on" | "updates-off"
+        action:
+            | "audit"
+            | "updates-status"
+            | "updates-on"
+            | "updates-off"
+            | "reboot-schedule"
+            | "reboot-now"
+            | "reboot-cancel"
+            | "packages-fix"
+            | "package-versions"
+            | "package-hold"
+            | "package-unhold"
+            | "package-rollback"
+            | "firewall-status"
+            | "firewall-apply"
+            | "firewall-confirm"
+            | "firewall-off"
+            | "ssh-status"
+            | "ssh-apply"
+            | "ssh-confirm"
+            | "ssh-off",
+        target: { package?: string; version?: string; apply?: string; ports?: string[] } = {}
     ): Promise<{ exitCode: number; output: string } | "busy" | "timeout" | null> {
-        const response = await this.call("POST", "/v1/host/security", JSON.stringify({ action }));
+        const response = await this.call(
+            "POST",
+            "/v1/host/security",
+            JSON.stringify({ action, ...target })
+        );
         if (response.status === 404) return null;
+        if (
+            response.status === 400 &&
+            (action.startsWith("reboot-") ||
+                action.startsWith("package") ||
+                action.startsWith("firewall-") ||
+                action.startsWith("ssh-"))
+        )
+            return null;
         if (response.status === 409) return "busy";
         if (response.status === 504) return "timeout";
         if (response.status !== 200) {
@@ -282,6 +337,21 @@ export class HostdClient {
             present: parsed.present === true,
             output: typeof parsed.output === "string" ? parsed.output : ""
         };
+    }
+
+    /**
+     * The addresses on the host's own interfaces (the dashboard only sees its
+     * docker bridge). Null from a daemon that predates the call.
+     */
+    public async hostAddresses(): Promise<string[] | null> {
+        const response = await this.call("GET", "/v1/host/addresses");
+        if (response.status === 404) return null;
+        if (response.status !== 200) {
+            throw new Error(`hostd address reading failed (${response.status})`);
+        }
+        const parsed = JSON.parse(response.body) as { addresses?: unknown };
+        if (!Array.isArray(parsed.addresses)) return null;
+        return parsed.addresses.filter((entry): entry is string => typeof entry === "string");
     }
 
     /**
@@ -413,6 +483,25 @@ export class HostdClient {
         return { size: typeof parsed.size === "number" ? parsed.size : 0 };
     }
 
+    /**
+     * Copy the host's package database into an export volume. Null from a
+     * daemon that predates it, which refuses the action as a bad request.
+     */
+    public async hostPackagesExport(volume: string): Promise<"copied" | "busy" | "timeout" | null> {
+        const response = await this.call(
+            "POST",
+            "/v1/host/security/image",
+            JSON.stringify({ action: "packages", volume })
+        );
+        if (response.status === 404 || response.status === 400) return null;
+        if (response.status === 409) return "busy";
+        if (response.status === 504) return "timeout";
+        if (response.status !== 200) {
+            throw new Error(`hostd package copy failed (${response.status}): ${response.body}`);
+        }
+        return "copied";
+    }
+
     /** The export volumes on this host. Null from a daemon that predates it. */
     public async hostImageExports(): Promise<string[] | null> {
         const response = await this.call(
@@ -515,9 +604,15 @@ export class HostdClient {
         dockerfile: string,
         contextTar: Buffer,
         builder: "docker" | "nixpacks" = "docker",
-        root = ""
+        root = "",
+        options: { readonly target?: string; readonly buildArgs?: Readonly<Record<string, string>> } = {}
     ): Promise<IncomingMessage> {
+        const args = options.buildArgs && Object.keys(options.buildArgs).length > 0 ? options.buildArgs : null;
         return this.callStream("POST", "/v1/deploy/build", contextTar, {
+            // Only sent when set: a daemon too old to read them ignores them, and the
+            // caller checks its capability before asking for either.
+            ...(options.target ? { "x-polaris-target": options.target } : {}),
+            ...(args ? { "x-polaris-build-args": asciiJson(args) } : {}),
             "content-type": "application/x-tar",
             "x-polaris-tag": tag,
             "x-polaris-dockerfile": dockerfile,
@@ -711,12 +806,14 @@ export class HostdClient {
      *  unlike the interactive exec below, which only streams. */
     public async execRun(
         container: string,
-        argv: string[]
+        argv: string[],
+        options?: CallOptions
     ): Promise<{ code: number; output: string }> {
         const response = await this.call(
             "POST",
             "/v1/deploy/exec/run",
-            JSON.stringify({ container, argv })
+            JSON.stringify({ container, argv }),
+            options
         );
         if (response.status !== 200) throw new Error(daemonMessage("exec", response));
         const parsed = JSON.parse(response.body) as { code?: unknown; output?: unknown };
@@ -733,8 +830,11 @@ export class HostdClient {
         container: string;
         cmd: string[];
         tty?: boolean;
-    }): Promise<string> {
-        const response = await this.call("POST", "/v1/deploy/exec/create", JSON.stringify(spec));
+    }, options?: CallOptions): Promise<string> {
+        const response = await this.call("POST", "/v1/deploy/exec/create", JSON.stringify(spec), {
+            idleMs: EXEC_OPEN_MS,
+            ...options
+        });
         if (response.status !== 200) {
             throw new Error(`hostd exec create failed (${response.status}): ${response.body}`);
         }
@@ -761,14 +861,34 @@ export class HostdClient {
      * daemon as plain bytes, never chunk-framed; the daemon's short HTTP response
      * head is consumed here, so the returned stream is purely terminal I/O.
      */
-    public async execStart(execId: string): Promise<Socket> {
+    public async execStart(execId: string, options?: CallOptions): Promise<Socket> {
         const token = await this.token();
+        options?.signal?.throwIfAborted();
         const socket = this.tcpUrl
             ? netConnect(splitTcp(this.tcpUrl))
             : netConnect({ path: this.socketPath ?? "" });
         return new Promise<Socket>((resolve, reject) => {
-            const onError = (error: Error): void => reject(error);
+            // Until the daemon's answer is in, a closed socket, a silent one, or
+            // an abort ends the attach. Without these a daemon that hung up
+            // before answering left this pending forever - and whoever was
+            // waiting on it, which was every command to that game server.
+            const fail = (error: Error): void => {
+                socket.off("close", onClose);
+                socket.off("timeout", onTimeout);
+                options?.signal?.removeEventListener("abort", onAbort);
+                socket.destroy();
+                reject(error);
+            };
+            const onError = (error: Error): void => fail(error);
+            const onClose = (): void => fail(new Error("hostd closed the exec before it started"));
+            const onTimeout = (): void => fail(new Error("hostd did not start the exec in time"));
+            const onAbort = (): void =>
+                fail(options?.signal?.reason instanceof Error ? options.signal.reason : new Error("aborted"));
             socket.once("error", onError);
+            socket.once("close", onClose);
+            socket.setTimeout(options?.idleMs ?? EXEC_OPEN_MS);
+            socket.once("timeout", onTimeout);
+            options?.signal?.addEventListener("abort", onAbort, { once: true });
             socket.on("connect", () => {
                 const head = [
                     `POST /v1/deploy/exec/start/${encodeURIComponent(execId)} HTTP/1.1`,
@@ -787,14 +907,15 @@ export class HostdClient {
                 buffer = Buffer.concat([buffer, chunk]);
                 const end = buffer.indexOf("\r\n\r\n");
                 if (end === -1) {
-                    if (buffer.length > 16 * 1024) {
-                        socket.destroy();
-                        reject(new Error("hostd exec start header too large"));
-                    }
+                    if (buffer.length > 16 * 1024) fail(new Error("hostd exec start header too large"));
                     return;
                 }
                 socket.off("data", onData);
                 socket.off("error", onError);
+                socket.off("close", onClose);
+                socket.off("timeout", onTimeout);
+                socket.setTimeout(0);
+                options?.signal?.removeEventListener("abort", onAbort);
                 const rest = buffer.subarray(end + 4);
                 if (rest.length > 0) socket.unshift(rest);
                 resolve(socket);
@@ -838,18 +959,23 @@ export class HostdClient {
         });
     }
 
-    private async call(method: string, path: string, body?: string): Promise<RawResponse> {
+    private async call(
+        method: string,
+        path: string,
+        body?: string,
+        options?: CallOptions
+    ): Promise<RawResponse> {
         const token = await this.token();
         const headers: Record<string, string> = { authorization: `Bearer ${token}` };
         if (body !== undefined) {
             headers["content-type"] = "application/json";
             headers["content-length"] = String(Buffer.byteLength(body));
         }
-        const options: RequestOptions = this.tcpUrl
-            ? { ...splitTcp(this.tcpUrl), path, method, headers }
-            : { socketPath: this.socketPath, path, method, headers };
+        const request: RequestOptions = this.tcpUrl
+            ? { ...splitTcp(this.tcpUrl), path, method, headers, signal: options?.signal }
+            : { socketPath: this.socketPath, path, method, headers, signal: options?.signal };
         return new Promise<RawResponse>((resolve, reject) => {
-            const req = httpRequest(options, (res) => {
+            const req = httpRequest(request, (res) => {
                 const chunks: Buffer[] = [];
                 res.on("data", (chunk: Buffer) => chunks.push(chunk));
                 res.on("end", () =>
@@ -858,7 +984,16 @@ export class HostdClient {
                         body: Buffer.concat(chunks).toString("utf8")
                     })
                 );
+                // A response cut off before its end settles the call too, rather
+                // than leaving it pending with nothing left to resolve it.
+                res.on("error", reject);
+                res.on("close", () => {
+                    if (!res.complete) reject(new Error(`hostd ${path} ended before its answer did`));
+                });
             });
+            req.setTimeout(options?.idleMs ?? CALL_IDLE_MS, () =>
+                req.destroy(new Error(`hostd ${path} did not answer in time`))
+            );
             req.on("error", reject);
             if (body !== undefined) req.write(body);
             req.end();
@@ -947,4 +1082,13 @@ export interface HostdSnmpSource {
     user?: string;
     authPassword?: string;
     privPassword?: string;
+}
+
+/** JSON with everything past ASCII written as `\u` escapes, so a value in any
+ *  language fits in a header, which takes Latin-1 at most. */
+function asciiJson(value: unknown): string {
+    return JSON.stringify(value).replace(
+        /[\u007f-\uffff]/g,
+        (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
+    );
 }

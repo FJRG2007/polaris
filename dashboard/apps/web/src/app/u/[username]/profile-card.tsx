@@ -6,7 +6,7 @@
  * The same shape as the panel beside a direct message - a band, the face cut out
  * of its lower edge, everything reading down from there - because they are the
  * same person and a second, different-looking profile is how a product stops
- * feeling like one. The band and its colour come from `ProfileBanner`, which is
+ * feeling like one. The band and its color come from `ProfileBanner`, which is
  * where that shape already lives.
  *
  * Where somebody works reads as two different claims and is drawn as two. An
@@ -37,11 +37,12 @@ import { ProfileActions } from "./profile-actions";
 import { Avatar, OrgAvatar } from "@/components/avatar";
 import { MutualPanel } from "@/components/mutual-panel";
 import { ProfileLink } from "@/components/profile-link";
+import { LastSeen } from "@/components/last-seen";
 import { usePresence } from "@/components/presence-store";
 import { ActivityCards } from "@/components/activity-card";
+import { ProfileSectionHeading, RecentActivityList, SinceRow } from "@/components/profile-sections";
 import type { PublicProfile } from "@/lib/profile-service";
 import { ProfileBanner } from "@/components/profile-banner";
-import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Badge, Button, Card, CardBody, cn } from "@polaris/ui";
 import { effectOf, linkLabel, nameLookOf } from "@polaris/core";
@@ -49,7 +50,6 @@ import {
     AtSign,
     BadgeCheck,
     Building2,
-    CalendarDays,
     LinkIcon,
     Lock,
     Mail,
@@ -80,7 +80,6 @@ export function ProfileCard({
     /** The name tag this viewer may see, decided on the server. */
     tag: NameTagView | null;
 }) {
-    const format = useDisplayFormat();
     const t = useTranslations("publicPages");
     const person = { id: profile.id, name: profile.name };
     // Where they are, and the line they are showing. The same two facts the panel
@@ -185,16 +184,18 @@ export function ProfileCard({
                 </div>
 
                 {/* The line they are showing, and only that. Where they are is
-                    already on their face: the dot says it, in the colour it says
+                    already on their face: the dot says it, in the color it says
                     it in everywhere else, and printing "Online" underneath is the
                     same fact twice - the second one taking a line of the page to
                     tell somebody what the first already told them. The word is
                     still on the dot's own label and tooltip, so a reader who
-                    cannot see a colour still gets it.
+                    cannot see a color still gets it.
 
                     The note is not the same fact. It is what this person chose to
                     say, and nothing else on screen carries it. It is only ever
                     there while they actually are here; see `presence-service`. */}
+                {/* Away: when they were last here, if they and the reader allow it. */}
+                <LastSeen personId={profile.id} />
                 {where?.note ? (
                     <p className="w-full whitespace-pre-wrap break-words rounded-md bg-muted/40 px-3 py-2 text-xs text-foreground">
                         {where.note}
@@ -205,6 +206,13 @@ export function ProfileCard({
                     with this reader. Nothing for somebody signed out: presence
                     is not published to them, and this rides on it. */}
                 <ActivityCards personId={profile.id} />
+                {/* What they did lately, through their activity setting on the
+                    server - the list the larger profile in chat draws. */}
+                <RecentActivityList
+                    personId={profile.id}
+                    heading={t("profile.recentActivity")}
+                    recent={profile.recent}
+                />
 
                 {!own && signedIn ? (
                     <ProfileActions
@@ -234,9 +242,37 @@ export function ProfileCard({
                 )}
 
                 {profile.description ? (
-                    <p className="text-sm leading-relaxed text-foreground/90">
-                        {profile.description}
-                    </p>
+                    <div className="w-full text-start">
+                        <ProfileSectionHeading>{t("profile.about")}</ProfileSectionHeading>
+                        <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">
+                            {profile.description}
+                        </p>
+                    </div>
+                ) : null}
+
+                {profile.joinedAt || profile.friendsSince ? (
+                    // The same two dates the chat profile carries, drawn by the
+                    // same row.
+                    <div className="flex flex-wrap gap-x-8 gap-y-3">
+                        {profile.joinedAt ? (
+                            <div>
+                                <SinceRow
+                                    label={t("profile.memberSince")}
+                                    iso={profile.joinedAt}
+                                    large
+                                />
+                            </div>
+                        ) : null}
+                        {profile.friendsSince ? (
+                            <div>
+                                <SinceRow
+                                    label={t("profile.friendsSince")}
+                                    iso={profile.friendsSince}
+                                    large
+                                />
+                            </div>
+                        ) : null}
+                    </div>
                 ) : null}
 
                 {profile.organizations.length > 0 || profile.companies.length > 0 ? (
@@ -252,7 +288,7 @@ export function ProfileCard({
                                 className="flex items-center gap-2 text-sm hover:underline"
                             >
                                 {/* Its own mark, the way an organization is drawn
-                                    everywhere else here - a row of identical grey
+                                    everywhere else here - a row of identical gray
                                     outlines is a row nobody scans. */}
                                 <OrgAvatar org={org} size={20} />
                                 {org.name}
@@ -303,7 +339,7 @@ export function ProfileCard({
                     </div>
                 ) : null}
 
-                {profile.email || profile.joinedAt ? (
+                {profile.email ? (
                     <div className="text-muted-foreground flex flex-col gap-1.5 border-t border-border pt-4 text-sm">
                         {profile.email ? (
                             <a
@@ -313,12 +349,6 @@ export function ProfileCard({
                                 <Mail className="size-3.5 shrink-0" />
                                 {profile.email}
                             </a>
-                        ) : null}
-                        {profile.joinedAt ? (
-                            <p className="flex items-center gap-1.5">
-                                <CalendarDays className="size-3.5 shrink-0" />
-                                {t("profile.hereSince", { date: format.date(profile.joinedAt) })}
-                            </p>
                         ) : null}
                     </div>
                 ) : null}

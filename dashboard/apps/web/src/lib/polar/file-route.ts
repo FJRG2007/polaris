@@ -1,4 +1,4 @@
-/** What the chosen model reads, from the catalogue. `inputs` empty is unknown:
+/** What the chosen model reads, from the catalog. `inputs` empty is unknown:
  *  then only the older `attachment` flag says it takes pictures. */
 export interface ModelReads {
     inputs: readonly string[];
@@ -7,7 +7,7 @@ export interface ModelReads {
 
 /**
  * How a file reaches the model: as the file itself when the model reads that
- * kind (a picture to a model that sees, a PDF to one whose catalogue entry lists
+ * kind (a picture to a model that sees, a PDF to one whose catalog entry lists
  * "pdf"), otherwise as the text taken out of it. Plain text always goes as text:
  * every model reads that, and not every provider takes a text file part.
  */

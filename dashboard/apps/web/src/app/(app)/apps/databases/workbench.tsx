@@ -23,9 +23,10 @@
  *
  * Rows select the way rows select everywhere else in Polaris - a click, a
  * Ctrl-click, a Shift-range - and the right-click menu is the same component the
- * file browser uses, so what somebody has learnt in Drive works here.
+ * file browser uses, so what somebody has learned in Drive works here.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { TabStrip } from "./tab-strip";
 import { StatsPanel } from "./stats-panel";
 import { dataText } from "@/lib/data/words";
@@ -84,6 +85,7 @@ import {
     shortcutPressed,
     useShortcutHint
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How many rows a page holds. The server clamps it too; this is what is asked
  *  for. */
@@ -230,7 +232,7 @@ function Bench({
      * - so for one render the state on screen belongs to the connection before
      * this one, and writing it back then would file one database's tabs under
      * another's name. Carrying the id in the state is what makes that render
-     * recognisable instead of merely unlikely.
+     * recognizable instead of merely unlikely.
      */
     const [bench, setBench] = useState<{ id: string; state: openTabs.TabState }>({
         id: "",
@@ -331,7 +333,7 @@ function Bench({
     // Over what is already here: a schema is a few hundred names at most, and the
     // one somebody is looking for is usually half-remembered - "user_sess" has to
     // find `user_sessions`, and a transposition has to find it too. Ranked, so the
-    // closest is at the top rather than wherever the catalogue put it.
+    // closest is at the top rather than wherever the catalog put it.
     const shown = useMemo(() => {
         const needle = find.trim();
         // A search is already ranked by how well each name matched; re-ordering
@@ -399,9 +401,9 @@ function Bench({
                     )}
 
                     <div className="relative">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
-                            className="pl-9"
+                            className="ps-9"
                             placeholder={t("bench.findTable")}
                             aria-label={t("bench.findTable")}
                             value={find}
@@ -465,7 +467,7 @@ function Bench({
                                                 )
                                             }
                                             className={cn(
-                                                "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-card-hover",
+                                                "flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm transition-colors hover:bg-card-hover",
                                                 // What is in front, rather than
                                                 // everything open: a sidebar with
                                                 // six names lit says nothing about
@@ -592,13 +594,14 @@ function Bench({
  * the tooltip, the way the table header of a desktop client says "estimated".
  */
 function RowEstimate({ rows }: { rows: number }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("databases");
     const locale = useLocale();
     const short = new Intl.NumberFormat(locale, {
         notation: "compact",
         maximumFractionDigits: 1
     }).format(rows);
-    const full = t("bench.rowsEstimate", { count: new Intl.NumberFormat(locale).format(rows) });
+    const full = t("bench.rowsEstimate", { count: new Intl.NumberFormat(numberLocale).format(rows) });
     return (
         <span className="shrink-0 text-xs text-muted-foreground" title={full} aria-label={full}>
             ~{short}
@@ -879,7 +882,7 @@ function RowsPanel({
     );
 
     const copy = (text: string) => {
-        void navigator.clipboard?.writeText(text).catch(() => undefined);
+        void writeClipboardText(text).catch(() => undefined);
     };
 
     /** Start editing a cell, with what is in it already typed. */
@@ -954,9 +957,9 @@ function RowsPanel({
                         setApplied(filter);
                     }}
                 >
-                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                        className="pl-9"
+                        className="ps-9"
                         placeholder={cursorPaged ? t("bench.matchKeys") : t("bench.findRows")}
                         aria-label={t("bench.filterRows")}
                         value={filter}
@@ -1066,7 +1069,7 @@ function RowsPanel({
                     </div>
                 ) : (
                     <table className="w-full text-sm">
-                        <thead className="sticky top-0 bg-surface/95 text-left text-xs text-muted-foreground backdrop-blur">
+                        <thead className="sticky top-0 bg-surface/95 text-start text-xs text-muted-foreground backdrop-blur">
                             <tr>
                                 {columns.map((column) => (
                                     <SortableHeader
@@ -1446,13 +1449,13 @@ function QueryPanel({
             {/* Painted while it is typed, through the same surface the code
                 viewer and the snippet editor use - a transparent textarea over
                 the highlighted text, so the caret lands where the character is.
-                A statement box with no colour is the one part of a database
+                A statement box with no color is the one part of a database
                 client where an unclosed quote is invisible until the engine
                 refuses the whole thing.
 
                 Only SQL is painted. A key-value store's commands are not SQL and
-                highlighting them as if they were would colour the wrong words,
-                which is worse than colouring none. */}
+                highlighting them as if they were would color the wrong words,
+                which is worse than coloring none. */}
             <div
                 className="h-32 shrink-0 overflow-hidden rounded-lg border border-border bg-surface focus-within:border-border-strong"
                 onKeyDown={(event) => {
@@ -1523,7 +1526,7 @@ function QueryPanel({
                         {result.rows.length > 0 && (
                             <div className="max-h-72 overflow-auto overscroll-contain">
                                 <table className="w-full text-xs">
-                                    <thead className="bg-surface/60 text-left text-muted-foreground">
+                                    <thead className="bg-surface/60 text-start text-muted-foreground">
                                         <tr>
                                             {result.columns.map((column) => (
                                                 <th

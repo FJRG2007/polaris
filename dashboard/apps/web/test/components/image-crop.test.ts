@@ -7,7 +7,7 @@
  * take on its own - the middle, at the largest size the wanted shape fits in -
  * so nobody who ignores the dialog gets a worse picture than before it existed.
  * The other is that the frame can never leave the picture: a banner with a strip
- * of nothing down one side is what an unclamped centre produces, and it would
+ * of nothing down one side is what an unclamped center produces, and it would
  * only be noticed by whoever it happened to.
  */
 
@@ -22,7 +22,7 @@ describe("cropRect", () => {
     });
 
     it("takes the middle of a wide picture for a square", () => {
-        // The old behaviour, which is what pressing Save without touching
+        // The old behavior, which is what pressing Save without touching
         // anything still has to give.
         expect(cropRect(800, 400, FACE_CROP, CENTRED)).toEqual({ x: 200, y: 0, width: 400, height: 400 });
     });

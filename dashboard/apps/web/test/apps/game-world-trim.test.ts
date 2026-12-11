@@ -27,15 +27,13 @@ import { english } from "../setup/game-english";
 const stopped = { running: false, edition: "java" as const };
 
 describe("the settings a server carries", () => {
-    it("is on for a server that has never been near the screen", () => {
-        // The whole point of the default: the worlds worth optimizing are the old
-        // ones nobody has been administering.
-        expect(readWorldTrim({}).enabled).toBe(true);
+    it("is off for a server that has never been near the screen", () => {
+        expect(readWorldTrim({}).enabled).toBe(false);
         expect(readWorldTrim({})).toEqual(WORLD_TRIM_DEFAULTS);
     });
 
     it("keeps every chunk anybody has stood in, by default", () => {
-        // Nought ticks is the only threshold that needs no judgement about how
+        // Nought ticks is the only threshold that needs no judgment about how
         // long a visit is. Anything higher starts deciding that for people.
         expect(WORLD_TRIM_DEFAULTS.keepTicks).toBe(0);
     });
@@ -56,6 +54,21 @@ describe("the settings a server carries", () => {
         expect(readWorldTrim({ [WORLD_TRIM_KEY]: { everyDays: 10_000 } }).everyDays).toBe(365);
     });
 
+    it("tells a run from before 2026-11-21 from one somebody asked for", () => {
+        const old = readWorldTrimRun({ [WORLD_TRIM_RUN_KEY]: { at: "2026-11-21T05:05:00.000Z", removed: 20678 } });
+        expect(old).toMatchObject({ trigger: null, backup: null, acknowledged: false });
+        const asked = readWorldTrimRun({
+            [WORLD_TRIM_RUN_KEY]: {
+                at: "2026-11-22T10:00:00.000Z",
+                removed: 3,
+                trigger: "button",
+                backup: "2026-11-22T10-00-00-000.tar.gz",
+                acknowledged: true
+            }
+        });
+        expect(asked).toMatchObject({ trigger: "button", backup: "2026-11-22T10-00-00-000.tar.gz", acknowledged: true });
+    });
+
     it("says nothing about a server that has never run one", () => {
         expect(readWorldTrimRun({})).toBeNull();
         expect(readWorldTrimRun({ [WORLD_TRIM_RUN_KEY]: { removed: 4 } })).toBeNull();
@@ -70,10 +83,12 @@ describe("when Polaris may do it on its own", () => {
         expect(trimDue(WORLD_TRIM_DEFAULTS, null, new Date(), { running: true, edition: "java" })).toBe(false);
     });
 
-    it("does not stop a server to get the chance", () => {
-        // Stated as the absence of any way to ask: the only input about the
-        // server is whether it is already down.
-        expect(trimDue(WORLD_TRIM_DEFAULTS, null, new Date(), stopped)).toBe(true);
+    it("never runs on its own, even on a stopped server switched on by hand", () => {
+        // 2026-11-21: an automatic run on a stopped server deleted chunks holding
+        // chests and left region files the server could not write.
+        const on = { ...WORLD_TRIM_DEFAULTS, enabled: true };
+        expect(trimDue(on, null, new Date(), stopped)).toBe(false);
+        expect(trimDue(on, { at: "2020-01-01T00:00:00.000Z", ok: true, removed: 0, freedBytes: 0, detail: "" }, new Date(), stopped)).toBe(false);
     });
 
     it("leaves Bedrock alone", () => {
@@ -86,20 +101,6 @@ describe("when Polaris may do it on its own", () => {
 
     it("does nothing when it has been switched off", () => {
         expect(trimDue({ ...WORLD_TRIM_DEFAULTS, enabled: false }, null, new Date(), stopped)).toBe(false);
-    });
-
-    it("waits out the gap between runs", () => {
-        const now = new Date("2026-09-23T12:00:00.000Z");
-        const yesterday = {
-            at: "2026-09-22T12:00:00.000Z",
-            ok: true,
-            removed: 10,
-            freedBytes: 1024,
-            detail: ""
-        };
-        expect(trimDue(WORLD_TRIM_DEFAULTS, yesterday, now, stopped)).toBe(false);
-        const longAgo = { ...yesterday, at: "2026-08-01T12:00:00.000Z" };
-        expect(trimDue(WORLD_TRIM_DEFAULTS, longAgo, now, stopped)).toBe(true);
     });
 
     it("waits out the same gap after a run that failed", () => {
@@ -149,6 +150,25 @@ describe("what the container printed", () => {
         expect(readTrimReport('{"ok":true}')).toBeNull();
     });
 
+    it("reads a refusal, and says nothing was removed", () => {
+        const refused = readTrimReport(
+            JSON.stringify({ removed: 20678, freedBytes: 1, refused: { reason: "share", share: 0.8347, limit: 0.5 } })
+        );
+        expect(refused?.refused).toEqual({ reason: "share", share: 0.8347, limit: 0.5 });
+        expect(refused && english(describeTrim(refused))).toContain("83%");
+        // A reason this side has never heard of is still a refusal.
+        const unknown = readTrimReport(JSON.stringify({ removed: 4, refused: { reason: "something-new" } }));
+        expect(unknown?.refused?.reason).toBe("backup");
+    });
+
+    it("reads the backup the run took", () => {
+        const report = readTrimReport(
+            JSON.stringify({ removed: 4, backup: { name: "2026-11-22T10-00-00-000.tar.gz", sizeBytes: 900, files: 3 } })
+        );
+        expect(report?.backup).toEqual({ name: "2026-11-22T10-00-00-000.tar.gz", sizeBytes: 900 });
+        expect(readTrimReport(JSON.stringify({ removed: 0 }))?.backup).toBeNull();
+    });
+
     it("says what happened in one sentence", () => {
         const report = readTrimReport(line);
         expect(report && english(describeTrim(report))).toContain("55,790 chunks");
@@ -166,7 +186,19 @@ describe("the script that goes into the container", () => {
 
     it("needs nothing that is not already in the image", () => {
         const imports = [...WORLD_TRIM_SCRIPT.matchAll(/^import (\w+)/gm)].map((match) => match[1]);
-        expect(imports.sort()).toEqual(["argparse", "gzip", "json", "os", "struct", "sys", "zlib"]);
+        expect(imports.sort()).toEqual([
+            "argparse",
+            "datetime",
+            "gzip",
+            "json",
+            "os",
+            "shutil",
+            "stat",
+            "struct",
+            "sys",
+            "tarfile",
+            "zlib"
+        ]);
     });
 
     it("never writes over a world file in place", () => {

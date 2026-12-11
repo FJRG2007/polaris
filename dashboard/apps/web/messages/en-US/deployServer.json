@@ -22,10 +22,18 @@
         "promoteCannotDeploy": "You cannot deploy to that environment, so you cannot promote into it.",
         "promoteCannotCopyData": "You cannot manage the databases in that environment, so its data cannot be replaced. Leave the data out and try again.",
         "promoteBusy": "{target} is already being promoted into. Wait for that to finish.",
-        "promoteNothingInCommon": "{target} has nothing in common with {source} to promote."
+        "promoteNothingInCommon": "{target} has nothing in common with {source} to promote.",
+        "syncFailed": "Could not sync the environment",
+        "syncNotAllowed": "You are not allowed to apply any of the picked changes.",
+        "syncNothing": "There is nothing left to sync. The environments already match.",
+        "syncCannotDeploy": "You cannot deploy to that environment, so you cannot sync into it."
     },
     "service": {
         "templateUnknown": "That template is not in the list",
+        "loginInvalid": "The login settings could not be read. Choose who it admits again.",
+        "loginNotOwner": "Only the project's owner can put a service behind a Polaris login.",
+        "loginOutOfReach": "One of the accounts it admits is not one you can choose.",
+        "loginNotSaved": "The service was created, but its Polaris login was not saved. Turn it on in the service's Security & edge settings, then deploy.",
         "nameRequired": "An application name is required",
         "repoRequired": "A git repository URL is required",
         "imageRequired": "An image reference is required (e.g. nginx:latest)",
@@ -54,7 +62,10 @@
         "alreadyShared": "{key} is already a shared variable in this environment",
         "notPromotable": "Only a service variable with a value of its own can be shared",
         "promoteFailed": "Could not share the variable",
-        "revealAllFailed": "Could not show the values"
+        "revealAllFailed": "Could not show the values",
+        "sealFailed": "Could not seal the variable",
+        "generatorInvalid": "That generator cannot be read",
+        "generatorFailed": "Could not save the generator"
     },
     "notes": {
         "invalid": "That note cannot be posted",
@@ -171,10 +182,14 @@
             "amqpDeleteFailed": "CloudAMQP could not delete the instance (HTTP {status})",
             "failed": {
                 "lost": "Polaris lost what it needed to create this instance. Create it again.",
-                "timeout": "CloudAMQP did not finish creating this instance within 30 minutes.",
-                "keyRefused": "CloudAMQP refused the API key. Check it and send the form again.",
-                "createRefused": "CloudAMQP refused to create it with that plan and region. Check them and send the form again."
-            }
+                "timeout": "{provider} did not finish creating this instance within 30 minutes.",
+                "keyRefused": "{provider} refused the key. Check it and send the form again.",
+                "createRefused": "{provider} refused to create it as asked. Check the form and send it again."
+            },
+            "providerKeyRefused": "{provider} refused the key. Check it and send the form again.",
+            "providerRefused": "{provider} said: {message}",
+            "providerStatus": "{provider} answered HTTP {status}",
+            "providerUnreadable": "{provider} answered in a way Polaris could not read"
         }
     },
     "registry": {
@@ -369,5 +384,10 @@
     },
     "dependencies": {
         "loadFailed": "Could not load the dependencies"
+    },
+    "isolation": {
+        "nothingChosen": "Choose at least one environment",
+        "failed": "Could not close those environments. Try again in a moment.",
+        "alreadyDone": "This was already answered, so nothing changed. Reload the page to see where things stand."
     }
 }

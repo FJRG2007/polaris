@@ -80,7 +80,7 @@ export function SidebarPresetCard() {
                     role="radiogroup"
                     aria-label={t("presets.title")}
                     onKeyDown={onKeyDown}
-                    className="grid gap-2 sm:grid-cols-2"
+                    className="grid grid-cols-1 gap-2 sm:grid-cols-2"
                 >
                     {SIDEBAR_PRESET_IDS.map((id) => {
                         const chosen = id === current;
@@ -96,7 +96,7 @@ export function SidebarPresetCard() {
                                 }
                                 onClick={() => pick(id)}
                                 className={cn(
-                                    "flex min-w-0 items-start gap-2 rounded-md border px-3 py-2 text-left transition-colors",
+                                    "flex min-w-0 items-start gap-2 rounded-md border px-3 py-2 text-start transition-colors",
                                     chosen
                                         ? "border-primary bg-primary/5"
                                         : "border-border hover:bg-muted/50 focus-visible:bg-muted/50"

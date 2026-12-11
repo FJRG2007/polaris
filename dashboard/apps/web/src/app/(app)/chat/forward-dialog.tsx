@@ -11,7 +11,7 @@
  * list of everything is only usable while you have almost nothing.
  *
  * **People come with their faces on.** A row that says a name and nothing else
- * is read letter by letter; a row with a face is recognised. The dot on the face
+ * is read letter by letter; a row with a face is recognized. The dot on the face
  * is whether they are there, which is most of what decides whether forwarding
  * something to them is worth doing right now.
  *
@@ -26,11 +26,15 @@
  * is the kind of thing people stop bothering with.
  */
 
+import * as core from "@polaris/core";
 import type { ChatSentTranslation } from "@polaris/core";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { useChat } from "./chat-context";
-import { forwardAction } from "./actions";
+import { forwardAction, sealedTargetsAction } from "./actions";
+import { forwardSealed, sealedCarryBlock } from "./forward-sealed";
+import { notUploadedSaid } from "./send-with-files";
+import { sealedChatActive, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { unlockProofFor } from "./lock-session";
 import { fitsLength, sentRecord } from "./outgoing-translation";
 import { runAction } from "@/lib/run-action";
@@ -41,6 +45,7 @@ import { useTextTranslator } from "@/components/text-translation/provider";
 import { languageLabel } from "@/components/text-translation/language-select";
 import { translateMarkdown } from "@/components/rich-text/translate-markdown";
 import { Avatar, AvatarStack } from "@/components/avatar";
+import { SpaceFace } from "./space-face";
 import type { ChatMessageView } from "@/lib/chat/messages";
 import { listedTargets, type Target } from "./forward-targets";
 import { PersonName, PersonRow } from "@/components/person-name";
@@ -51,7 +56,7 @@ import {
     Hash,
     Languages,
     Loader2,
-    Server,
+    LockKeyhole,
     Volume2
 } from "lucide-react";
 import {
@@ -133,6 +138,9 @@ export function ForwardDialog({
     /** Which translation is the current one; an answer for a note or a choice
      *  since changed is dropped rather than shown. */
     const asked = useRef(0);
+    /** The destinations that take only sealed writes, by the server's answer;
+     *  null until it comes. */
+    const [sealedTargets, setSealedTargets] = useState<ReadonlySet<string> | null>(null);
 
     /** Anything changed under a translation makes it a translation of
      *  something else. */
@@ -149,7 +157,7 @@ export function ForwardDialog({
      * and the component stays there holding whatever was typed into it. So the
      * reply meant for one person was still in the box, focused, when the next
      * one opened, one press from being sent to somebody it was not about; and a
-     * forward cancelled with three conversations chosen offered to send the next
+     * forward canceled with three conversations chosen offered to send the next
      * message to those same three.
      *
      * Keyed on the message rather than only on closing, so a dialog reopened
@@ -166,7 +174,41 @@ export function ForwardDialog({
         setTranslating(false);
     }, [message?.id]);
 
-    const open = useMemo(() => channels.filter((channel) => !channel.archived), [channels]);
+    // A forum takes posts, not loose messages: nothing is forwarded into one.
+    const open = useMemo(
+        () => channels.filter((channel) => !channel.archived && !core.isForumKind(channel.kind)),
+        [channels]
+    );
+
+    /**
+     * Which destinations are sealed, asked once per opening: a sealed one is
+     * forwarded as a new sealed message from this page (`forward-sealed.ts`),
+     * and one this page cannot seal into is shown disabled with the reason,
+     * never offered and then refused.
+     */
+    const opened = message !== null;
+    useEffect(() => {
+        if (!opened) return;
+        let live = true;
+        setSealedTargets(null);
+        sealedTargetsAction(open.slice(0, 500).map((channel) => channel.id))
+            .then((answer) => live && setSealedTargets(new Set(answer.sealed ?? [])))
+            .catch(() => live && setSealedTargets(new Set()));
+        return () => {
+            live = false;
+        };
+    }, [opened, open]);
+
+    /** Why a destination cannot take this message, or null when it can. */
+    const blockOf = (id: string): string | null => {
+        if (!message || !sealedTargets?.has(id)) return null;
+        if (!sealedChatActive()) return t("forward.sealedNotHere");
+        const carry = sealedCarryBlock(message);
+        if (carry === "poll") return t("forward.sealedNoPoll");
+        if (carry === "location") return t("forward.sealedNoLocation");
+        if (carry === "unopened") return t("forward.sealedNotOpened");
+        return null;
+    };
 
     /** Everywhere this message can go, as one flat list. What the search reads,
      *  and what the browse is carved back out of. */
@@ -175,7 +217,7 @@ export function ForwardDialog({
         return open.map((channel) => ({
             id: channel.id,
             name: channel.name,
-            kind: channel.kind,
+            kind: channel.kind as Target["kind"],
             spaceId: channel.spaceId,
             people: channel.spaceId ? [] : channel.others,
             place: channel.spaceId ? (places.get(channel.spaceId) ?? null) : null
@@ -205,14 +247,15 @@ export function ForwardDialog({
     const openServers = !searching && !inside && spaces.length > 0;
 
     const pick = (id: string) => {
+        if (blockOf(id)) return;
         dropReview();
         setChosen((current) =>
             current.includes(id) ? current.filter((one) => one !== id) : [...current, id]
         );
     };
 
-    /** Where it is actually going. */
-    const going = chosen;
+    /** Where it is actually going: never a destination found blocked after it was picked. */
+    const going = chosen.filter((id) => blockOf(id) === null);
 
     /** The language a destination sends this person's words out in, or null
      *  where they go as written. Read tolerantly: a list cached before the
@@ -273,6 +316,9 @@ export function ForwardDialog({
 
     /** Sends to every destination: each its translation when `translations`
      *  holds one for its language, the note as written otherwise. */
+    const nameOf = (id: string): string =>
+        targets.find((target) => target.id === id)?.name ?? t("forward.aConversation");
+
     const deliver = async (translations: NoteReview | null) => {
         if (!message || going.length === 0) return;
         setBusy(true);
@@ -281,23 +327,49 @@ export function ForwardDialog({
         // and answered on its own, so a channel that refuses takes only itself
         // down and the person is told which one it was.
         const refused: string[] = [];
+        /** Forwarded, but the note after it did not go: not tried again, or the copy would go twice. */
+        const noteLost: string[] = [];
+        const proof = unlockProofFor(message.channelId);
         for (const id of going) {
             const words = noteFor(note, languageOf(id), translations);
+            // A page that seals sends there seals the forward too, never a plain write
+            // the server would refuse. Not knowing counts as sealing, as a send does.
+            const seals = sealedTargets?.has(id) || (await sealsSendsIn(id).catch(() => true));
+            if (seals) {
+                const result = await forwardSealed({
+                    message,
+                    channelId: id,
+                    proof,
+                    note: words.note,
+                    ...(words.translation ? { translation: words.translation } : {}),
+                    notSent: t("forward.notSentTo", { name: nameOf(id) }),
+                    notUploaded: (sent, name) =>
+                        notUploadedSaid(sent, {
+                            noAnswer: t("channelView.fileNoAnswer", { name }),
+                            dropped: t("channelView.fileDropped", { name }),
+                            notSent: t("channelView.fileNotSent", { name })
+                        })
+                }).catch(() => ({ error: t("forward.notSentTo", { name: nameOf(id) }) }));
+                if (result.error) refused.push(id);
+                else if ("noteLost" in result && result.noteLost) noteLost.push(id);
+                continue;
+            }
             const result = await runAction(
-                () =>
-                    forwardAction(
-                        { messageId: message.id, channelId: id, ...words },
-                        unlockProofFor(message.channelId)
-                    ),
+                () => forwardAction({ messageId: message.id, channelId: id, ...words }, proof),
                 () => undefined
             );
             if (!result || result.error) refused.push(id);
         }
         setBusy(false);
         dropReview();
-        const named = refused.map(
-            (id) => targets.find((target) => target.id === id)?.name ?? t("forward.aConversation")
-        );
+        const named = refused.map(nameOf);
+        if (noteLost.length > 0 && refused.length === 0) {
+            // The forward is there; only the words about it are not. Nothing is left to send again.
+            setError(t("forward.noteNotSentTo", { names: noteLost.map(nameOf).join(", ") }));
+            setChosen([]);
+            onSent();
+            return;
+        }
         if (refused.length === going.length) {
             setError(
                 refused.length === 1
@@ -312,7 +384,8 @@ export function ForwardDialog({
             // not, and saying "failed" would send it twice to everybody else.
             // So the ones that went are dropped from the choice and only the
             // ones that did not are left selected, ready to try again.
-            setError(t("forward.sentExceptTo", { names: named.join(", ") }));
+            const lost = noteLost.length > 0 ? ` ${t("forward.noteNotSentTo", { names: noteLost.map(nameOf).join(", ") })}` : "";
+            setError(`${t("forward.sentExceptTo", { names: named.join(", ") })}${lost}`);
             setChosen(refused);
             return;
         }
@@ -321,6 +394,9 @@ export function ForwardDialog({
     };
 
     const place = spaces.find((space) => space.id === inside);
+
+    /** Whether any chosen destination is sealed: it arrives as a copy there, not quoted. */
+    const anySealed = going.some((id) => sealedTargets?.has(id));
 
     return (
         <Dialog open={message !== null} onOpenChange={onOpenChange}>
@@ -358,9 +434,9 @@ export function ForwardDialog({
                                         <button
                                             type="button"
                                             onClick={() => setInside(space.id)}
-                                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
+                                            className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm transition-colors hover:bg-muted"
                                         >
-                                            <Server className="size-3.5 shrink-0 text-muted-foreground" />
+                                            <SpaceFace space={space} />
                                             <span
                                                 className="min-w-0 flex-1 truncate"
                                                 title={space.name}
@@ -375,7 +451,7 @@ export function ForwardDialog({
                                                     target.spaceId === space.id &&
                                                     chosen.includes(target.id)
                                             ) && (
-                                                <span className="shrink-0 rounded bg-primary/15 px-1.5 text-[0.6875rem] text-primary">
+                                                <span className="min-w-0 max-w-full shrink-0 truncate rounded bg-primary/15 px-1.5 text-[0.6875rem] text-primary" title={t("forward.chosen")}>
                                                     {t("forward.chosen")}
                                                 </span>
                                             )}
@@ -399,6 +475,9 @@ export function ForwardDialog({
                                     target.people.length === 1
                                         ? (target.people[0]?.id ?? null)
                                         : null;
+                                // Shown, and said why, rather than left out: somebody
+                                // looking for that conversation finds it and the reason.
+                                const blocked = blockOf(target.id);
                                 return (
                                     <li key={target.id}>
                                         <PersonRow
@@ -406,10 +485,11 @@ export function ForwardDialog({
                                             personId={personId}
                                             type="button"
                                             onClick={() => pick(target.id)}
-                                            aria-pressed={chosen.includes(target.id)}
+                                            disabled={blocked !== null}
+                                            aria-pressed={blocked === null && chosen.includes(target.id)}
                                             className={cn(
-                                                "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted",
-                                                chosen.includes(target.id) && "bg-card-hover"
+                                                "flex w-full items-center gap-2 rounded-md px-3 py-2 text-start text-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent",
+                                                blocked === null && chosen.includes(target.id) && "bg-card-hover"
                                             )}
                                         >
                                             <Face target={target} />
@@ -426,9 +506,17 @@ export function ForwardDialog({
                                                         {target.place}
                                                     </span>
                                                 )}
+                                                {blocked && (
+                                                    <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                                                        <LockKeyhole className="size-3 shrink-0" aria-hidden />
+                                                        <span className="min-w-0 truncate" title={blocked}>
+                                                            {blocked}
+                                                        </span>
+                                                    </span>
+                                                )}
                                             </span>
-                                            {chosen.includes(target.id) && (
-                                                <span className="shrink-0 text-[0.6875rem] text-primary">
+                                            {blocked === null && chosen.includes(target.id) && (
+                                                <span className="min-w-0 max-w-full shrink-0 truncate text-[0.6875rem] text-primary" title={t("forward.chosen")}>
                                                     {t("forward.chosen")}
                                                 </span>
                                             )}
@@ -448,6 +536,13 @@ export function ForwardDialog({
                             setNote(event.target.value);
                         }}
                     />
+
+                    {anySealed && (
+                        <p className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground">
+                            <LockKeyhole className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                            <span className="min-w-0">{t("forward.sealedArrivesAsCopy")}</span>
+                        </p>
+                    )}
 
                     {translating && (
                         <p
@@ -498,8 +593,8 @@ export function ForwardDialog({
                         ) : (
                             <Forward className="size-4" />
                         )}
-                        {chosen.length > 1
-                            ? t("forward.forwardTo", { count: chosen.length })
+                        {going.length > 1
+                            ? t("forward.forwardTo", { count: going.length })
                             : t("forward.forward")}
                     </Button>
                 </DialogFooter>

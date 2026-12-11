@@ -67,6 +67,7 @@
         "detected": "Polaris ha detectado <b>{name}</b> por su dirección. Confírmalo o elige otra opción.",
         "wildcard": "Dominio comodín de este servidor",
         "wildcardHint": "Apunta <code>*.{domain}</code> a este servidor y sus servicios tendrán un dominio real con un certificado de Let's Encrypt. Déjalo vacío para usar subdominios gratuitos basados en la IP.",
+        "invalidWildcard": "Usa un dominio como apps.example.com.",
         "saved": "Guardado."
     },
     "host": {
@@ -312,7 +313,9 @@
         "renameNamed": "Renombrar {name}",
         "enrollFirst": "Registra un servidor para poder añadirlo aquí.",
         "kind": "grupo de servidores",
-        "deleteBody": "Los servidores se quedan. Las reglas de cortafuegos escritas para este grupo se eliminan con él."
+        "deleteBody": "Los servidores se quedan. Las reglas de cortafuegos escritas para este grupo se eliminan con él.",
+        "newTitle": "Nuevo grupo",
+        "nameLabel": "Nombre"
     },
     "usage": {
         "offMaybe": "Puede que esté apagado o inaccesible.",
@@ -814,6 +817,7 @@
             "notFound": "El SAI ya no está en el USB de esa máquina. Revisa el cable o edita la conexión.",
             "noAnswer": "El SAI no respondió. Comprueba que está encendido y que la dirección y el nombre son correctos."
         },
+        "lastHeard": "Sin señal desde",
         "found": {
             "title": "Quitado, sigue conectado",
             "add": "Añadir",
@@ -1339,5 +1343,10 @@
         "memory": "Memoria",
         "server": "Servidor",
         "notMeasured": "Sin medir"
+    },
+    "models": {
+        "heading": "Modelos para Polar",
+        "hint": "Los modelos descargados aquí responden en Polar a quienes pueden usar los servidores de esta instalación.",
+        "unread": "No se pudieron leer los modelos de este servidor. Vuelve a intentarlo en un momento."
     }
 }

@@ -25,7 +25,7 @@ const HEADER = Buffer.from([0xff, 0xff, 0xff, 0xff]);
 const PRINT_PREFIX = "print\n";
 
 /**
- * The colour codes the game console marks its own output with.
+ * The color codes the game console marks its own output with.
  *
  * `^1` through `^9` and `^0`, which are how FXServer says "this part is red".
  * They belong on a terminal that understands them and read as noise anywhere
@@ -87,7 +87,7 @@ function oneReply(datagram: Buffer): string {
     return stripColorCodes(text.startsWith(PRINT_PREFIX) ? text.slice(PRINT_PREFIX.length) : text);
 }
 
-/** The same text with the console's own colouring taken out. */
+/** The same text with the console's own coloring taken out. */
 export function stripColorCodes(text: string): string {
     return text.replace(COLOR_CODE, "");
 }

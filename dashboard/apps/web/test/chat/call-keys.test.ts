@@ -110,7 +110,7 @@ describe("the call server's key", () => {
     });
 
     it("adopts the pair an older install was already using", async () => {
-        // Before the file existed the pair travelled in .env, and the media
+        // Before the file existed the pair traveled in .env, and the media
         // server was keyed from those same two lines. Minting a new one on
         // update would change the key of a deployment whose calls worked.
         env = {

@@ -32,7 +32,7 @@
  * The client that worked is stored, because a refresh token can only be renewed
  * by the client it was issued to.
  *
- * Regions. The sign-in has none: Philips' Gigya key lives in one data centre,
+ * Regions. The sign-in has none: Philips' Gigya key lives in one data center,
  * EU1 (`cdc.accounts.home.id` is its custom name), and Gigya's US1 and AU1 hosts
  * answer that key with `301001 Invalid data center` pointing back there. The
  * HomeID backend is one host for every country too: each of its 79 countries
@@ -639,7 +639,7 @@ export function philipsHomeIdAppliance(raw: unknown): PhilipsCloudDevice | null 
  * What a model is, by its code, on the rules of the HomeID integration
  * (`get_device_type`): an AC is an air purifier; an HD9, an NX and an EP or SM
  * are kitchen appliances an account can hold beside it. Anything else - a
- * humidifier, a code nobody recognises, no code at all - is drawn as an air
+ * humidifier, a code nobody recognizes, no code at all - is drawn as an air
  * device rather than hidden: the screen can say what it is not, a missing row
  * cannot.
  */
@@ -1388,15 +1388,47 @@ export async function listPhilipsSource(
  * suffix of Polaris' own - `build_client_id`. The broker allows one connection
  * per client id, so without the suffix Polaris and the phone would keep cutting
  * each other off. A 32-hex account id is written as the UUID it is.
+ *
+ * `instance` (`philipsInstanceTag`) tells two Polaris installs on one account
+ * apart: without it both would claim the same id and kick each other off the
+ * broker every few seconds. Empty for an install with no identity yet.
  */
-export function philipsClientId(userId: string, deviceId: string): string {
+export function philipsClientId(userId: string, deviceId: string, instance = ""): string {
     const device = deviceId.startsWith("da-") ? deviceId.slice(3) : deviceId;
     const user = userId.trim();
+    const suffix = /^[0-9a-f]{1,16}$/.test(instance) ? `_polaris-${instance}` : "_polaris";
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (uuid.test(user) && uuid.test(device)) return `${user}_${device}_polaris`;
+    if (uuid.test(user) && uuid.test(device)) return `${user}_${device}${suffix}`;
     if (/^[0-9a-f]{32}$/i.test(user) && uuid.test(device)) {
         const dashed = `${user.slice(0, 8)}-${user.slice(8, 12)}-${user.slice(12, 16)}-${user.slice(16, 20)}-${user.slice(20)}`;
-        return `${dashed}_${device}_polaris`;
+        return `${dashed}_${device}${suffix}`;
     }
-    return `client-${device}_polaris`;
+    return `client-${device}${suffix}`;
+}
+
+/** The setting the dashboard keeps this install's public identity in
+ *  (`apps/web/src/lib/instance-identity.ts`); only its public `id` is read here. */
+const INSTANCE_IDENTITY_KEY = "instance.identity";
+let instanceTag: string | null = null;
+
+/** A short, stable tag for this install, for `philipsClientId`: eight hex digits
+ *  of the instance id's hash, or "" while the install has no identity yet. */
+export async function philipsInstanceTag(): Promise<string> {
+    if (instanceTag !== null) return instanceTag;
+    const { prisma } = await import("@polaris/db");
+    const row = await prisma.setting
+        .findUnique({ where: { key: INSTANCE_IDENTITY_KEY }, select: { value: true } })
+        .catch(() => null);
+    let id = "";
+    try {
+        const parsed: unknown = row?.value ? JSON.parse(row.value) : null;
+        if (parsed && typeof parsed === "object" && typeof (parsed as { id?: unknown }).id === "string") {
+            id = (parsed as { id: string }).id;
+        }
+    } catch {
+        // Unreadable: no tag, the id an install without one has always used.
+    }
+    if (!id) return "";
+    instanceTag = createHash("sha256").update(id).digest("hex").slice(0, 8);
+    return instanceTag;
 }

@@ -34,7 +34,7 @@ describe("parseAuthFailures", () => {
         expect(attempts.map((attempt) => attempt.ip)).toEqual([ip]);
     });
 
-    it("normalises an IPv4-mapped address to the form the rest of the firewall stores", () => {
+    it("normalizes an IPv4-mapped address to the form the rest of the firewall stores", () => {
         const raw = "Aug  2 21:04:11 vps sshd[1]: Failed password for root from ::ffff:203.0.113.7 port 1 ssh2";
         expect(parseAuthFailures(raw, NOW)[0]?.ip).toBe("203.0.113.7");
     });

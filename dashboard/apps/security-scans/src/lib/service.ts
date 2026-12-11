@@ -14,14 +14,18 @@ import * as specs from "../model/specs";
 import * as images from "../model/images";
 import * as history from "../model/history";
 import * as subjects from "../model/subjects";
-import { findingsHome, OWN_IMAGES_PATH, ownImagesHref } from "../model/landing";
+import * as updatesModel from "../model/updates";
+import { findingsHome, hostHref, OWN_IMAGES_PATH, ownImagesHref } from "../model/landing";
 import { gunzip, gzip } from "node:zlib";
 import { Readable } from "node:stream";
 import { decodeLockfiles, dependencyContext, shortHash } from "@polaris/deploy";
 import { host } from "@polaris/app-host";
 import { securityTFor } from "./i18n";
+import { planFirewalls } from "./firewall-service";
+import { planSshHardening } from "./ssh-service";
 import {
     exportImage,
+    exportPackages,
     listContainers,
     listExports,
     portsFor,
@@ -36,7 +40,7 @@ import {
 const zip = promisify(gzip);
 const unzip = promisify(gunzip);
 
-export type ScanKind = "malware" | "files" | "audit" | "image" | "deps";
+export type ScanKind = "malware" | "files" | "audit" | "image" | "deps" | "packages";
 
 const MAX_FINDINGS = 500;
 const HISTORY_MS = 90 * 24 * 60 * 60_000;
@@ -66,6 +70,7 @@ export function volumeDockerName(applicationId: string, source: string): string 
 
 interface VolumeRow {
     readonly id: string;
+    readonly applicationId: string;
     readonly dockerName: string;
     readonly label: string;
 }
@@ -133,6 +138,7 @@ async function volumesOf(targetId: string, ids?: readonly string[]): Promise<Vol
     const names = await currentApps(rows.map((row) => row.applicationId!));
     return rows.map((row) => ({
         id: row.id,
+        applicationId: row.applicationId!,
         dockerName: volumeDockerName(row.applicationId!, row.source!),
         label: `${names.get(row.applicationId!)?.name ?? row.application?.name ?? "?"} / ${row.name}`
     }));
@@ -231,18 +237,41 @@ export async function listServers(request: {
             local: t.kind === "local",
             everyHours: t.securitySetting?.everyHours ?? 0,
             updates: t.securitySetting?.updates ?? "unknown",
-            distro: t.securitySetting?.distro ?? null
+            distro: t.securitySetting?.distro ?? null,
+            pending: t.securitySetting?.pending ?? null,
+            securityPending: t.securitySetting?.securityPending ?? null,
+            reboot: (t.securitySetting?.reboot ?? "none") as parse.RebootState,
+            // Turned off by a person: Polaris leaves it off, and says so.
+            offByHandAt:
+                t.securitySetting?.updatesChoice === "off"
+                    ? (t.securitySetting.updatesChosenAt?.toISOString() ?? null)
+                    : null,
+            rebootAt: t.securitySetting?.rebootAt?.toISOString() ?? null,
+            held: t.securitySetting?.heldPackages ?? [],
+            firewall: t.securitySetting?.firewall ?? "unknown",
+            firewallClosing: t.securitySetting?.firewallClosing ?? null,
+            firewallOffByHandAt:
+                t.securitySetting?.firewallChoice === "off"
+                    ? (t.securitySetting.firewallChosenAt?.toISOString() ?? null)
+                    : null,
+            ssh: t.securitySetting?.ssh ?? "unknown",
+            sshHardened: t.securitySetting?.sshHardened ?? null,
+            sshBlocked: t.securitySetting?.sshBlocked ?? null,
+            sshOffByHandAt:
+                t.securitySetting?.sshChoice === "off"
+                    ? (t.securitySetting.sshChosenAt?.toISOString() ?? null)
+                    : null
         })),
         next: targets.length > request.limit && last ? encodeCursor(last.name, last.id) : null
     };
 }
 
 export async function serverOverview(targetId: string) {
-    const [volumes, apps, scans, quarantine, baselines] = await Promise.all([
+    const [allVolumes, allApps, scans, quarantine, baselines] = await Promise.all([
         volumesOf(targetId),
         appsOf(targetId),
         prisma.securityScan.findMany({
-            where: { targetId },
+            where: { targetId, ...NOT_OWN_IMAGE },
             orderBy: { createdAt: "desc" },
             take: 40,
             select: {
@@ -276,8 +305,18 @@ export async function serverOverview(targetId: string) {
             take: 100
         })
     ]);
+    // Polaris's own helpers (Places' camera relay, the VPN's control server...)
+    // are its machinery, read in Management: not apps to scan here.
+    const parts = await polarisParts(allApps.map((app) => app.id));
+    const apps = allApps.filter((app) => !parts.has(app.id));
+    const volumes = allVolumes.filter((volume) => !parts.has(volume.applicationId));
+    const ownScan = (raw: string | null) => {
+        const id = subjects.applicationIdOf(safeJson(raw));
+        return id !== null && id !== undefined && parts.has(id);
+    };
+    const shown = scans.filter((scan) => !ownScan(scan.input));
     const names = await currentApps(
-        scans.flatMap((scan) => {
+        shown.flatMap((scan) => {
             const id = subjects.applicationIdOf(safeJson(scan.input));
             return id ? [id] : [];
         })
@@ -286,7 +325,7 @@ export async function serverOverview(targetId: string) {
         volumes: volumes.map(({ id, label }) => ({ id, label })),
         apps,
         // The stored input stays here: it is the scan's own record, not the screen's.
-        scans: scans.map(({ input: raw, ...scan }) => ({
+        scans: shown.map(({ input: raw, ...scan }) => ({
             ...scan,
             label: subjects.subjectName({ label: scan.label, input: safeJson(raw) }, names),
             subject: subjects.subjectKind({ kind: scan.kind, input: safeJson(raw) }),
@@ -315,7 +354,17 @@ export async function scanFindings(scanId: string) {
     });
 }
 
-const VULN_KINDS = ["image", "deps"];
+const VULN_KINDS = ["image", "deps", "packages"];
+
+/**
+ * Scans that are not of Polaris's own images on the machine it runs on:
+ * those are read in Management (`OWN_IMAGES_PATH`), never among a server's.
+ * Spelled out with the null branch because `not` alone also drops a scan
+ * with no source.
+ */
+const NOT_OWN_IMAGE = {
+    OR: [{ source: null }, { source: { not: "polaris" } }]
+};
 
 /**
  * The newest finished scan with a critical or high finding that no newer scan
@@ -323,7 +372,7 @@ const VULN_KINDS = ["image", "deps"];
  */
 async function unresolvedScan(): Promise<string | null> {
     const rows = await prisma.securityScan.findMany({
-        where: { kind: { in: VULN_KINDS }, state: "done" },
+        where: { kind: { in: VULN_KINDS }, state: "done", ...NOT_OWN_IMAGE },
         orderBy: { createdAt: "desc" },
         select: { id: true, targetId: true, kind: true, imageId: true, input: true },
         take: 200
@@ -382,7 +431,7 @@ export async function focusScan(scanId: string | null) {
         targetId: scan.targetId,
         serverName: scan.target.name,
         serverLocal: scan.target.kind === "local",
-        kind: scan.kind as "image" | "deps",
+        kind: scan.kind as "image" | "deps" | "packages",
         subject: subjects.subjectKind({ kind: scan.kind, input }),
         name: subjects.subjectName(
             { label: scan.label, input },
@@ -425,7 +474,8 @@ export async function sbomOf(scanId: string): Promise<{ name: string; body: Buff
     return { name: `${safe}.cdx.json`, body: await unzip(Buffer.from(scan.payload)) };
 }
 
-function safeJson(text: string): Record<string, unknown> {
+function safeJson(text: string | null): Record<string, unknown> {
+    if (!text) return {};
     try {
         const value: unknown = JSON.parse(text);
         return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
@@ -533,6 +583,18 @@ export async function queueImage(targetId: string, applicationId: string, userId
  * Places' side upgrade), so their image is Polaris's to update - nobody
  * installed them on purpose, and nobody can update them as an app.
  */
+/**
+ * The builtin apps whose helpers are Polaris's own machinery - the camera relay
+ * and face recognition behind Places, the VPN's control server, the network
+ * filter's DNS server - rather than something the operator runs. Game servers are
+ * the exception: a Minecraft world is the operator's, however it was installed.
+ */
+const WORKLOAD_OWNERS: ReadonlySet<string> = new Set(["game-servers"]);
+
+function isPolarisPart(ownedBy: string | undefined): boolean {
+    return ownedBy !== undefined && !WORKLOAD_OWNERS.has(ownedBy);
+}
+
 async function polarisParts(applicationIds: readonly string[]): Promise<Set<string>> {
     if (applicationIds.length === 0) return new Set();
     const rows = await prisma.installedApp.findMany({
@@ -542,7 +604,7 @@ async function polarisParts(applicationIds: readonly string[]): Promise<Set<stri
     });
     return new Set(
         rows
-            .filter((row) => host.appsCatalog.findApp(row.catalogId)?.ownedBy === "home")
+            .filter((row) => isPolarisPart(host.appsCatalog.findApp(row.catalogId)?.ownedBy))
             .map((row) => row.applicationId!)
     );
 }
@@ -581,8 +643,11 @@ async function imagesOn(target: ScanTarget): Promise<images.ServerImage[] | null
  */
 export async function serverImages(targetId: string) {
     const target = await targetRow(targetId);
-    const found = await imagesOn(target);
-    if (!found) return { available: false as const, images: [] };
+    const listed = await imagesOn(target);
+    if (!listed) return { available: false as const, images: [] };
+    // Polaris's own images are read in Management, on every server: the edge
+    // Polaris runs on a remote one is as much its own as the one here.
+    const found = listed.filter((image) => !image.polarisOnly);
     const scans = await prisma.securityScan.findMany({
         where: { targetId, kind: "image", imageId: { in: found.map((image) => image.imageId) } },
         orderBy: { createdAt: "desc" },
@@ -757,7 +822,9 @@ async function execute(scanId: string): Promise<void> {
                     ? await runAudit(scan.target)
                     : scan.kind === "deps"
                       ? await runDeps(scan.target, scan.id)
-                      : await runImage(scan.target, input, scan.id);
+                      : scan.kind === "packages"
+                        ? await runPackages(scan.target, input, scan.id)
+                        : await runImage(scan.target, input, scan.id);
         await prisma.$transaction([
             prisma.securityFinding.createMany({
                 data: result.findings.slice(0, MAX_FINDINGS).map((finding, position) => ({
@@ -1082,6 +1149,128 @@ async function runImage(
     };
 }
 
+/** A host package scan is stored and announced under its server's name. */
+async function queuePackageScan(
+    targetId: string,
+    input: Record<string, unknown>,
+    userId: string | null
+): Promise<string> {
+    const target = await prisma.deployTarget.findUnique({
+        where: { id: targetId },
+        select: { name: true }
+    });
+    if (!target) throw new ScanFailure("notFound");
+    return enqueue(targetId, "packages", target.name, input, userId);
+}
+
+/**
+ * The host's own installed packages: their database is copied into a
+ * short-lived volume and the matcher reads it as it reads an image. A fixable
+ * critical or high finding is fixed on the spot with the distribution's own
+ * security updates - unless a person turned automatic updates off, which
+ * Polaris respects; then the screen offers the fix as a button with that
+ * reason. A scan the fix queued checks the result and never fixes again, so
+ * one that cannot help never loops.
+ */
+async function runPackages(
+    target: ScanTarget,
+    input: Record<string, unknown>,
+    scanId: string
+): Promise<ScanResult> {
+    const volume = specs.exportVolumeName(scanId);
+    const ports = await portsFor(target);
+    let vuln: { exitCode: number; log: string };
+    try {
+        await exportPackages(target, volume);
+        vuln = await runOneShot(ports, specs.hostVulnSpec(volume));
+    } finally {
+        await removeExport(target, volume).catch((caught) =>
+            console.error(`polaris: security scan ${scanId} left its export volume:`, caught)
+        );
+    }
+    const report = vulnReport(scanId, vuln);
+    const serious = report.items.filter(
+        (item) => (item.severity === "critical" || item.severity === "high") && item.fixedIn
+    ).length;
+    let fix: parse.FixState | "off" | null = null;
+    if (serious > 0 && input.after !== "fix") {
+        const setting = await prisma.securitySetting.findUnique({
+            where: { targetId: target.id },
+            select: { updatesChoice: true }
+        });
+        fix =
+            setting?.updatesChoice === "off"
+                ? "off"
+                : await applySecurityFixes(target).catch(() => "failed" as const);
+    }
+    return {
+        findings: report.items.map((item) => ({
+            severity: item.severity,
+            title: item.id,
+            location: `${item.packageName} ${item.version}`.trim(),
+            fixedIn: item.fixedIn,
+            url: item.url
+        })),
+        // A fix that went through is checked by the next scan before anyone is told.
+        alerts: fix === "done" ? undefined : report.alerting,
+        summary: { ...report.counts, total: report.total, serious, fix }
+    };
+}
+
+/** Apply the pending security updates now and queue the scan that checks them. */
+async function applySecurityFixes(target: ScanTarget): Promise<parse.FixState | null> {
+    const { output } = await runHostAction(target, "packages-fix");
+    const fix = parse.parseFixLog(output);
+    if (fix === "done") {
+        // The waiting count is read again on the next updates pass.
+        await prisma.securitySetting
+            .updateMany({ where: { targetId: target.id }, data: { updatesAt: null } })
+            .catch(() => undefined);
+        await queuePackageScan(target.id, { after: "fix" }, null);
+    }
+    return fix;
+}
+
+/** Queue a check of the host's own packages. */
+export async function queuePackages(targetId: string, userId: string | null): Promise<string> {
+    return queuePackageScan(targetId, {}, userId);
+}
+
+/** A person's "apply the security updates" on a finished host package scan:
+ *  answers what the host said, and queues the check when it went through. */
+export async function fixPackages(scanId: string): Promise<parse.FixState | null> {
+    const scan = await prisma.securityScan.findFirst({
+        where: { id: scanId, kind: "packages" },
+        select: { target: { select: TARGET_SELECT } }
+    });
+    if (!scan) throw new ScanFailure("notFound");
+    return applySecurityFixes(scan.target);
+}
+
+/** How often a server's own packages are checked with no schedule set. */
+const PACKAGES_RESCAN_MS = 24 * 60 * 60_000;
+let packagesCheckedAt = 0;
+
+/**
+ * Queue a package check for servers whose own packages nobody checked in the
+ * last day: Polaris keeps the machines it manages patched, so this needs no
+ * schedule. A few servers per pass; the queue runs one scan per server.
+ */
+async function planPackages(now: Date): Promise<void> {
+    if (now.getTime() - packagesCheckedAt < NEW_IMAGES_EVERY_MS) return;
+    packagesCheckedAt = now.getTime();
+    const since = new Date(now.getTime() - PACKAGES_RESCAN_MS);
+    const due = await prisma.deployTarget.findMany({
+        where: { securityScans: { none: { kind: "packages", createdAt: { gte: since } } } },
+        select: { id: true },
+        orderBy: { id: "asc" },
+        take: 3
+    });
+    for (const target of due) {
+        await queuePackageScan(target.id, {}, null).catch(() => undefined);
+    }
+}
+
 /**
  * A deployed commit's dependencies, Dependabot-style: the lockfiles the deploy
  * copied out of its clone (see the dashboard's lib/security/lockfiles.ts) are
@@ -1202,21 +1391,272 @@ async function targetRow(targetId: string): Promise<ScanTarget> {
     return target;
 }
 
-/** Read the host's automatic updates state, or switch it, and record it. */
-export async function automaticUpdates(targetId: string, enabled?: boolean) {
+/** Read the host's automatic updates state, or switch it, and record it. A
+ *  person's switch is recorded as their choice; Polaris's own never is. */
+export async function automaticUpdates(
+    targetId: string,
+    enabled?: boolean,
+    by: "person" | "polaris" = "person"
+) {
     const target = await targetRow(targetId);
     const action =
         enabled === undefined ? "updates-status" : enabled ? "updates-on" : "updates-off";
     const { output } = await runHostAction(target, action);
     const report = parse.parseUpdatesLog(output);
     if (!report.state) throw new ScanFailure("updatesFailed");
-    const data = { updates: report.state, distro: report.distro, updatesAt: new Date() };
+    const data = {
+        updates: report.state,
+        distro: report.distro,
+        updatesAt: new Date(),
+        // A person's choice outranks the pass that turns updates on by default,
+        // and an "off" stays off for good.
+        ...(enabled === undefined || by === "polaris"
+            ? {}
+            : { updatesChoice: enabled ? "on" : "off", updatesChosenAt: new Date() }),
+        ...waitingData(report)
+    };
     await prisma.securitySetting.upsert({
         where: { targetId },
         create: { targetId, ...data },
         update: data
     });
     return report;
+}
+
+/** What a status read says the server is waiting on, as columns. A switch or an
+ *  older daemon's copy of the script says nothing about it, so nothing changes. */
+function waitingData(report: parse.UpdatesReport) {
+    return {
+        ...(report.pending === null ? {} : { pending: report.pending }),
+        ...(report.securityPending === null ? {} : { securityPending: report.securityPending }),
+        ...(report.reboot === null
+            ? {}
+            : {
+                  reboot: report.reboot,
+                  rebootAt: report.rebootAt,
+                  ...(report.reboot === "none" ? { rebootNotifiedAt: null } : {})
+              }),
+        ...(report.held === null ? {} : { heldPackages: [...report.held] })
+    };
+}
+
+/** Schedule the restart that finishes the updates (04:30, the host's own time, or
+ *  a minute from now when `now`; only when the host says one is pending), or call
+ *  a scheduled one off. */
+export async function scheduleRestart(targetId: string, schedule: boolean, now = false) {
+    const target = await targetRow(targetId);
+    const action = !schedule ? "reboot-cancel" : now ? "reboot-now" : "reboot-schedule";
+    const { output } = await runHostAction(target, action);
+    if (!/POLARIS_REBOOT=/.test(output)) throw new ScanFailure("updatesFailed");
+    return automaticUpdates(targetId);
+}
+
+/** A package's installed version, whether it is held, and the versions the
+ *  host's package manager still offers for it. */
+export async function packageVersions(targetId: string, name: string) {
+    const target = await targetRow(targetId);
+    const { output } = await runHostAction(target, "package-versions", { package: name });
+    const report = parse.parsePackageVersions(output);
+    if (!report) throw new ScanFailure("updatesFailed");
+    if (report.state === "missing") throw new ScanFailure("packageMissing");
+    if (report.state === "unsupported") throw new ScanFailure("fixUnsupported");
+    return report;
+}
+
+/** Keep a package where it is - the automatic updates and Polaris's own fixes
+ *  skip it - or let it go again. Answers the host's state after. */
+export async function holdPackage(targetId: string, name: string, hold: boolean) {
+    const target = await targetRow(targetId);
+    const { output } = await runHostAction(target, hold ? "package-hold" : "package-unhold", {
+        package: name
+    });
+    const state = parse.parseHoldLog(output);
+    if (state === "missing") throw new ScanFailure("packageMissing");
+    if (state === "unsupported") throw new ScanFailure("fixUnsupported");
+    if (state !== (hold ? "held" : "released")) throw new ScanFailure("holdFailed");
+    return automaticUpdates(targetId);
+}
+
+/** Put a package back on a version the package manager still offers, and keep
+ *  it there, for when an update broke something. */
+export async function rollbackPackage(targetId: string, name: string, version: string) {
+    const target = await targetRow(targetId);
+    const { output } = await runHostAction(target, "package-rollback", { package: name, version });
+    const state = parse.parseRollbackLog(output);
+    if (state === "unavailable") throw new ScanFailure("versionGone");
+    if (state === "unsupported") throw new ScanFailure("fixUnsupported");
+    if (state !== "done") throw new ScanFailure("rollbackFailed");
+    return automaticUpdates(targetId);
+}
+
+/** How often each server's updates are read again by themselves. */
+const UPDATES_READ_MS = 12 * 60 * 60_000;
+/** How long a server that could not be reached waits before the next attempt. */
+const UPDATES_RETRY_MS = 6 * 60 * 60_000;
+const updatesTriedAt = new Map<string, number>();
+
+/**
+ * Polaris keeps the servers it manages patched: every server gets automatic
+ * security updates turned on once, unless somebody already chose for it, and is
+ * read again twice a day for what it is waiting on. A restart the updates need
+ * is scheduled for 04:30 by Polaris itself - the machine Polaris runs on too,
+ * always with a notice - unless it would cut off players or a deploy, and then
+ * the owner is asked. A server read again after that restart ends the alert.
+ * A few servers per pass, so a
+ * fleet is reached over a few minutes rather than all at once.
+ */
+async function planUpdates(now: Date): Promise<void> {
+    const targets = await prisma.deployTarget.findMany({
+        where: {
+            OR: [
+                { securitySetting: null },
+                { securitySetting: { updatesChoice: null, updatesArmedAt: null } },
+                { securitySetting: { updatesAt: null } },
+                // A restart that should have happened: read it back soon after.
+                {
+                    securitySetting: {
+                        rebootNotifiedAt: { not: null },
+                        rebootAt: { lt: new Date(now.getTime() - RESTART_SETTLE_MS) }
+                    }
+                },
+                {
+                    securitySetting: {
+                        updatesAt: { lt: new Date(now.getTime() - UPDATES_READ_MS) }
+                    }
+                }
+            ]
+        },
+        select: { id: true, ownerId: true, name: true, securitySetting: true },
+        orderBy: { id: "asc" },
+        take: 50
+    });
+    let reached = 0;
+    for (const target of targets) {
+        if (reached >= 3) break;
+        if (now.getTime() - (updatesTriedAt.get(target.id) ?? 0) < UPDATES_RETRY_MS) continue;
+        updatesTriedAt.set(target.id, now.getTime());
+        reached += 1;
+        const setting = target.securitySetting;
+        try {
+            if (updatesModel.armsUpdates(setting)) {
+                const report = await automaticUpdates(target.id, true, "polaris");
+                await prisma.securitySetting.update({
+                    where: { targetId: target.id },
+                    // Armed by Polaris, once; not anybody's choice.
+                    data: { updatesArmedAt: now }
+                });
+                if (report.state === "on" && setting?.updates !== "on") {
+                    await announceUpdates(target, "armed");
+                }
+            }
+            const report = await automaticUpdates(target.id);
+            updatesTriedAt.delete(target.id);
+            const fresh = await prisma.securitySetting.findUnique({
+                where: { targetId: target.id },
+                select: { rebootNotifiedAt: true }
+            });
+            await settleRestart(target, report.reboot, fresh?.rebootNotifiedAt ?? null, now);
+        } catch (caught) {
+            // Unreachable, the limited edition, an old daemon: tried again later.
+            if (!(caught instanceof ScanFailure)) {
+                console.error("polaris: security updates pass failed for a server:", caught);
+            }
+        }
+    }
+}
+
+/** How long after a scheduled restart's time the server is read back. */
+const RESTART_SETTLE_MS = 15 * 60_000;
+
+/** What a restart on this server would cut off right now. */
+async function restartBlockers(targetId: string, now: Date): Promise<updatesModel.RestartBlockers> {
+    const [deploying, games] = await Promise.all([
+        prisma.deployment.count({
+            where: { targetId, status: { in: ["queued", "building", "deploying"] } }
+        }),
+        prisma.installedApp.findMany({ where: { targetId }, select: { id: true }, take: 200 })
+    ]);
+    const played =
+        games.length === 0
+            ? 0
+            : await prisma.gameSample.count({
+                  where: {
+                      installedAppId: { in: games.map((game) => game.id) },
+                      ts: { gte: new Date(now.getTime() - 24 * 60 * 60_000) },
+                      playersOnline: { gt: 0 }
+                  }
+              });
+    return { players: played > 0, deploying: deploying > 0 };
+}
+
+/** The condition one server's restart alert is, so the read after it can end it. */
+const restartCondition = (targetId: string) => `security:restart:${targetId}`;
+
+/**
+ * Act on a restart the updates need: schedule it, ask, or - once the server
+ * answers again without needing one - end the alert.
+ */
+async function settleRestart(
+    target: { id: string; ownerId: string; name: string },
+    reboot: parse.RebootState | null,
+    notifiedAt: Date | null,
+    now: Date
+): Promise<void> {
+    const needs = reboot === "required" && !notifiedAt;
+    const blockers = needs ? await restartBlockers(target.id, now) : { players: false, deploying: false };
+    const step = updatesModel.restartStep(reboot, notifiedAt, blockers);
+    if (step === null) return;
+    const t = await securityTFor(target.ownerId);
+    if (step === "back") {
+        await host.notificationService.resolveCondition(restartCondition(target.id), {
+            recovery: {
+                title: t("updates.back.title", { server: target.name }),
+                body: t("updates.back.body", { server: target.name }),
+                level: "success"
+            }
+        });
+        await prisma.securitySetting.update({
+            where: { targetId: target.id },
+            data: { rebootNotifiedAt: null }
+        });
+        return;
+    }
+    let what: "scheduled" | "ask" = step === "schedule" ? "scheduled" : "ask";
+    if (step === "schedule") {
+        const scheduled = await scheduleRestart(target.id, true)
+            .then((report) => report.reboot === "scheduled")
+            .catch(() => false);
+        if (!scheduled) what = "ask";
+    }
+    // Asked because the schedule did not take, nothing named is in the way.
+    const reason = blockers.players || blockers.deploying ? t(`updates.${updatesModel.blockerReason(blockers)}`) : "";
+    await announceUpdates(target, what === "ask" && !reason ? "restart" : what, { reason });
+    await prisma.securitySetting.update({
+        where: { targetId: target.id },
+        data: { rebootNotifiedAt: now }
+    });
+}
+
+async function announceUpdates(
+    target: { id: string; ownerId: string; name: string },
+    what: "armed" | "restart" | "scheduled" | "ask",
+    words: Record<string, string> = {}
+): Promise<void> {
+    const t = await securityTFor(target.ownerId);
+    const restart = what !== "armed";
+    await host.notificationsDispatch
+        .notify({
+            userId: target.ownerId,
+            event: "security.updates",
+            level: what === "ask" || what === "restart" ? "warning" : "info",
+            title: t(`updates.${what}.title`, { server: target.name, ...words }),
+            body: t(`updates.${what}.body`, { server: target.name, ...words }),
+            href: hostHref(target.id, restart ? "restart" : "updates"),
+            actionRequired: what === "ask" || what === "restart",
+            ...(restart ? { condition: restartCondition(target.id) } : {}),
+            metadata: { targetId: target.id }
+        })
+        .catch(() => undefined);
 }
 
 export async function setSchedule(targetId: string, everyHours: number): Promise<void> {
@@ -1440,11 +1880,11 @@ const SWEEP_EVERY_MS = 60 * 60_000;
  * are listed before the running scans are read; see `staleExports`.
  */
 async function sweepExports(now: Date): Promise<void> {
-    // Only a server an image scan ran on can hold an export. Every Polaris has
-    // this job, so a server nobody scanned is never dialled for one.
+    // Only a server an image or package scan ran on can hold an export. Every
+    // Polaris has this job, so a server nobody scanned is never dialed for one.
     const scanned = await prisma.securityScan.groupBy({
         by: ["targetId"],
-        where: { kind: "image" },
+        where: { kind: { in: ["image", "packages"] } },
         orderBy: { targetId: "asc" },
         take: 100
     });
@@ -1488,9 +1928,21 @@ export async function tick(): Promise<void> {
         data: { state: "failed", finishedAt: now, error: "lost" }
     });
     await planSchedules(now);
+    await planUpdates(now).catch((caught) =>
+        console.error("polaris: security scans could not plan updates:", caught)
+    );
     await planNewImages(now);
+    await planPackages(now).catch((caught) =>
+        console.error("polaris: security scans could not plan package checks:", caught)
+    );
     await planServerImages(now).catch((caught) =>
         console.error("polaris: security scans could not plan server images:", caught)
+    );
+    await planFirewalls(now).catch((caught) =>
+        console.error("polaris: security scans could not plan host firewalls:", caught)
+    );
+    await planSshHardening(now).catch((caught) =>
+        console.error("polaris: security scans could not plan SSH hardening:", caught)
     );
     await drain();
     await prune(now);

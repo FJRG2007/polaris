@@ -26,7 +26,6 @@
         "folder": "Solo esta carpeta (opcional)",
         "run": "Analizar",
         "found": "{count, plural, =0 {No se encontró nada} one {# archivo encontrado} other {# archivos encontrados}}",
-        "stale": "No se pudieron actualizar las firmas; el análisis usó las últimas descargadas.",
         "quarantine": "Aislar",
         "quarantined": "Archivos en cuarentena",
         "restore": "Restaurar",
@@ -69,7 +68,19 @@
             "12": "Cada 12 horas",
             "24": "Cada día",
             "168": "Cada semana"
-        }
+        },
+        "window": "Las actualizaciones se instalan cada noche hacia las 04:00, hora del servidor.",
+        "waiting": "{count, plural, =0 {Al día.} one {# actualización pendiente ({security} de seguridad).} other {# actualizaciones pendientes ({security} de seguridad).}}",
+        "restartNeeded": "Hace falta reiniciar para terminarlas.",
+        "restartAt": "Se reinicia el {when}.",
+        "restart": "Reiniciar 04:30",
+        "restartCancel": "Cancelar reinicio",
+        "restartNow": "Reiniciar ya",
+        "restartNowTitle": "¿Reiniciar este servidor ahora?",
+        "restartNowBody": "Se reinicia en un minuto para terminar las actualizaciones. Lo que se ejecuta en él se detiene hasta que vuelve, normalmente unos minutos. Cancelar reinicio lo anula dentro de ese minuto.",
+        "restartNowKeep": "Ahora no",
+        "restartNowConfirm": "Reiniciar",
+        "offByHand": "Desactivadas a mano el {when}. Polaris no las reactiva."
     },
     "images": {
         "hint": "Comprueba la imagen en ejecución de cada app en busca de vulnerabilidades conocidas y lista su software.",
@@ -140,7 +151,9 @@
         "tooManyFiles": "Demasiados archivos para registrarlos aquí. Elige una carpeta más pequeña.",
         "noFolder": "Esa carpeta no existe en el volumen.",
         "noTool": "No se pudieron descargar las herramientas de auditoría. Comprueba que el servidor tiene acceso a internet.",
-        "daemonOutdated": "Esto necesita un Polaris más reciente. Actualiza desde Ajustes y vuelve a intentarlo.",
+        "daemonOutdated": "La máquina donde corre Polaris necesita una actualización de Polaris para esto. Actualiza y vuelve a intentarlo.",
+        "updatePolaris": "Actualizar Polaris",
+        "askToUpdate": "Pide a un administrador que actualice Polaris.",
         "noDaemon": "Este Polaris funciona sin su servicio de host y no puede revisar esta máquina. Los servidores añadidos por SSH sí se revisan.",
         "busy": "Hay otra comprobación del sistema en curso en este servidor. Inténtalo cuando termine.",
         "lost": "El análisis se detuvo antes de terminar. Inténtalo de nuevo.",
@@ -154,7 +167,26 @@
         "noRoom": "No hay espacio libre suficiente en el servidor para comprobar esta imagen. Libera espacio e inténtalo de nuevo.",
         "scannerFailed": "El analizador de vulnerabilidades se detuvo con un error. Inténtalo de nuevo.",
         "reportUnreadable": "No se pudo leer el informe del analizador. Actualiza Polaris desde Ajustes y vuelve a analizar.",
-        "sidecarRefused": "No se pudo apagar. Prueba desde su propia página."
+        "sidecarRefused": "No se pudo apagar. Prueba desde su propia página.",
+        "fixFailed": "No se pudieron aplicar las actualizaciones. Prueba más tarde.",
+        "fixUnsupported": "La distribución no tiene herramienta de actualizaciones.",
+        "packageMissing": "Ese paquete no está instalado en este servidor.",
+        "holdFailed": "El gestor de paquetes rechazó el cambio. Inténtalo más tarde.",
+        "versionGone": "Esa versión ya no se ofrece para este servidor. Elige otra.",
+        "rollbackFailed": "El paquete no pudo pasar a esa versión. Prueba con otra.",
+        "firewallFailed": "No se pudo leer ni cambiar el cortafuegos de este servidor.",
+        "firewallRouter": "Este servidor es el router de la red; su cortafuegos se gestiona en la app Router.",
+        "firewallUnavailable": "El sistema de este servidor no tiene un cortafuegos que Polaris pueda gestionar.",
+        "firewallRolledBack": "El servidor deshizo el cambio porque Polaris no pudo alcanzarlo después. No quedó nada cerrado.",
+        "firewallUnconfirmed": "Polaris no pudo confirmar el cambio a tiempo, así que el servidor lo deshace solo en menos de dos minutos.",
+        "sshFailed": "No se pudo leer ni cambiar el acceso SSH de este servidor.",
+        "sshUnavailable": "Este servidor no tiene un SSH que Polaris pueda gestionar.",
+        "sshNoKeys": "Ninguna cuenta de este servidor tiene llave; siguen las contraseñas.",
+        "sshPolarisPassword": "Polaris entra en este servidor con contraseña. Edítalo para usar una llave.",
+        "sshInvalid": "El servidor rechazó los nuevos ajustes de SSH; no cambió nada.",
+        "sshOverridden": "Otro ajuste SSH de este servidor mantiene las contraseñas; no cambió nada.",
+        "sshRolledBack": "El servidor deshizo el cambio porque una llave no pudo entrar. Las contraseñas siguen.",
+        "sshUnconfirmed": "Polaris no pudo confirmar el cambio a tiempo; el servidor lo deshace solo en dos minutos."
     },
     "alerts": {
         "title": "{count, plural, one {Una vulnerabilidad grave nueva en {app}} other {# vulnerabilidades graves nuevas en {app}}}",
@@ -186,7 +218,8 @@
         "kind": {
             "appImage": "Imagen app",
             "image": "Imagen",
-            "deps": "Dependencias"
+            "deps": "Dependencias",
+            "host": "Paquetes del servidor"
         },
         "openApp": "Abrir app",
         "rescan": "Reanalizar",
@@ -215,6 +248,179 @@
         "updatePolaris": "Actualiza Polaris desde Ajustes y vuelve a analizar.",
         "updateImage": "Usa una versión más nueva de esta imagen y vuelve a analizar.",
         "updateDeps": "Actualiza estas dependencias en el repositorio y vuelve a desplegar.",
-        "wait": "Aún no hay solución. Vuelve a analizar más tarde por si ya ha salido."
+        "wait": "Aún no hay solución. Vuelve a analizar más tarde por si ya ha salido.",
+        "updateHost": "Aplica las actualizaciones de seguridad y vuelve a revisar."
+    },
+    "updates": {
+        "armed": {
+            "title": "Actualizaciones de seguridad automáticas activas en {server}",
+            "body": "Polaris las ha activado. Se instalan cada noche hacia las 04:00; puedes desactivarlas en Escaneos de seguridad."
+        },
+        "restart": {
+            "title": "{server} necesita reiniciarse",
+            "body": "Hay actualizaciones de seguridad instaladas que necesitan un reinicio."
+        },
+        "scheduled": {
+            "title": "{server} se reinicia a las 04:30",
+            "body": "Las actualizaciones de seguridad necesitan un reinicio. Nada en marcha se interrumpiría, así que Polaris lo programó para la hora tranquila."
+        },
+        "ask": {
+            "title": "{server} necesita reiniciarse",
+            "body": "Las actualizaciones de seguridad necesitan un reinicio y se interrumpirían {reason} en {server}. Elige cuándo."
+        },
+        "back": {
+            "title": "{server} se reinició y ha vuelto",
+            "body": "Las actualizaciones de seguridad terminaron de instalarse."
+        },
+        "reasonPlayers": "jugadores en un servidor",
+        "reasonDeploy": "un despliegue en curso",
+        "reasonBoth": "jugadores en un servidor de juegos y un despliegue en curso"
+    },
+    "packages": {
+        "run": "Revisar paquetes",
+        "label": "Paquetes instalados",
+        "apply": "Aplicar seguridad",
+        "applyHint": "Instala ahora las actualizaciones de seguridad de la distribución. Los paquetes retenidos no cambian.",
+        "applied": "Actualizaciones aplicadas. Revisando de nuevo.",
+        "fix": {
+            "done": "Actualizaciones aplicadas; revisando de nuevo.",
+            "failed": "No se pudieron aplicar las actualizaciones.",
+            "unavailable": "Falta la herramienta; activa las automáticas.",
+            "unsupported": "Esta distribución no tiene herramienta de actualizaciones.",
+            "off": "Las automáticas están desactivadas: no se instaló nada."
+        }
+    },
+    "held": {
+        "title": "Paquetes fijos",
+        "hint": "Un paquete retenido se queda en su versión. Las actualizaciones lo saltan.",
+        "none": "No hay paquetes retenidos.",
+        "release": "Liberar",
+        "manage": "Retener o revertir",
+        "dialogTitle": "Retener o revertir un paquete",
+        "dialogHint": "Si una actualización rompió algo: deja un paquete donde está o pásalo a una versión que el servidor aún ofrece.",
+        "name": "Paquete",
+        "namePlaceholder": "openssl",
+        "nameInvalid": "Solo letras, dígitos y + . _ -, empezando por letra o dígito.",
+        "lookUp": "Buscar",
+        "installed": "Instalada: {version}",
+        "isHeld": "Fijo",
+        "hold": "Retener versión",
+        "versions": "Versiones ofrecidas",
+        "noVersions": "El servidor no ofrece otra versión de este paquete.",
+        "use": "Usar y retener",
+        "close": "Cerrar",
+        "done": "Paquetes retenidos al día.",
+        "moved": "{package} está en {version} y retenido."
+    },
+    "firewall": {
+        "title": "Cortafuegos",
+        "on": "Activo",
+        "hint": {
+            "on": "Desde fuera solo se llega a lo que usan Polaris y tus apps.",
+            "armed": "Se está comprobando un cambio. El servidor lo deshace solo si Polaris no vuelve a alcanzarlo.",
+            "router": "Este servidor es el router de la red; lo protege el cortafuegos de la app Router.",
+            "off": "No hay cortafuegos. Cualquier puerto que escuche aquí es accesible desde fuera.",
+            "offCount": "{count, plural, one {No hay cortafuegos. # puerto que Polaris no gestiona está abierto a cualquiera.} other {No hay cortafuegos. # puertos que Polaris no gestiona están abiertos a cualquiera.}}",
+            "offByHand": "Desactivado a mano el {when}. Polaris lo deja desactivado.",
+            "unknown": "Aún sin leer."
+        },
+        "review": "Revisar",
+        "turnOn": "Activar",
+        "turnOff": "Desactivar",
+        "apply": "Aplicar",
+        "cancel": "Cancelar",
+        "dialogTitle": "Activar el cortafuegos",
+        "dialogHint": "Se cierra todo lo que no figure como abierto. Si después Polaris no alcanza el servidor, este deshace el cambio solo en menos de dos minutos.",
+        "closes": "Se cierra",
+        "closesNone": "No escucha nada más, así que no se cierra nada.",
+        "open": "Sigue abierto",
+        "keep": "Mantener",
+        "keepPort": "Mantener {port} abierto",
+        "notPolaris": "{process} - no lo gestiona Polaris",
+        "notPolarisUnknown": "No lo gestiona Polaris",
+        "replaces": {
+            "ufw": "UFW está activo aquí. El cortafuegos de Polaris ocupa su lugar y UFW vuelve si desactivas este.",
+            "firewalld": "firewalld está activo aquí. El cortafuegos de Polaris ocupa su lugar y firewalld vuelve si desactivas este."
+        },
+        "applying": "Aplicando y comprobando que Polaris sigue alcanzando el servidor. Tarda hasta dos minutos.",
+        "done": "Cortafuegos activo.",
+        "offDone": "Cortafuegos desactivado.",
+        "reason": {
+            "ssh": "Acceso (SSH)",
+            "web": "Webs y Polaris",
+            "calls": "Llamadas",
+            "discovery": "Detección local",
+            "vpn": "VPN",
+            "container": "App",
+            "kept": "Mantenido"
+        },
+        "provider": {
+            "title": "Cortafuegos de la nube",
+            "managedHint": "Polaris mantiene el cortafuegos de {provider} igual que los puertos de arriba, en IPv4 e IPv6.",
+            "synced": "Al día desde {when}",
+            "pending": "Enviando los últimos puertos a {provider}...",
+            "unsupported": "{provider} no pone delante un cortafuegos que Polaris gestione. Decide solo el del servidor.",
+            "failed": "{provider} no aceptó el cambio: {error}",
+            "retry": "Reintentar",
+            "retryDone": "Polaris lo reintentará en un minuto",
+            "manualHint": "Si tu proveedor pone un cortafuegos delante de este servidor, añade allí estas reglas de entrada.",
+            "port": "Puerto",
+            "ipv4": "Origen IPv4",
+            "ipv6": "Origen IPv6",
+            "reachable": "Accesible",
+            "notYet": "Aún sin respuesta",
+            "notChecked": "Sin comprobar",
+            "probeHint": "Polaris llama a cada puerto TCP desde fuera. Sin respuesta puede ser que aún no escuche nada. UDP no se comprueba.",
+            "copyAll": "Copiar reglas"
+        },
+        "notify": {
+            "review": {
+                "title": "{server} no tiene cortafuegos",
+                "body": "Cualquier puerto que escuche en {server} es accesible desde fuera. Revisa qué cerraría activar el cortafuegos."
+            },
+            "enabled": {
+                "title": "Polaris activó el cortafuegos de {server}",
+                "body": "No se cerró nada en uso en {server}: solo lo que usan Polaris y tus apps es accesible desde fuera."
+            }
+        }
+    },
+    "ssh": {
+        "title": "Acceso SSH",
+        "on": "Solo llave",
+        "hint": {
+            "on": "Solo entra una llave. Se rechazan contraseñas y no se pueden adivinar.",
+            "armed": "Se comprueba un cambio. El servidor lo deshace solo si una llave no puede volver a entrar.",
+            "already": "Aquí ya se rechazan contraseñas. Solo entra una llave.",
+            "off": "Cualquiera puede probar contraseñas en este servidor por SSH.",
+            "offByHand": "Desactivado a mano el {when}. Polaris deja las contraseñas.",
+            "polarisPassword": "Las contraseñas funcionan. Polaris entra aquí con contraseña y no puede quitarlas.",
+            "noKeys": "Las contraseñas funcionan. Ninguna cuenta tiene llave para entrar en su lugar.",
+            "unavailable": "Este servidor no tiene un SSH que Polaris pueda gestionar.",
+            "unknown": "Sin leer aún."
+        },
+        "turnOn": "Quitar contraseñas",
+        "turnOff": "Permitir claves",
+        "cancel": "Cancelar",
+        "dialogTitle": "Entrar solo con llave",
+        "dialogHint": "Se desactiva entrar con contraseña y root solo entra con llave. Si una llave no puede entrar después, el servidor lo deshace solo en dos minutos.",
+        "keeps": "Siguen entrando con llave",
+        "keepsNone": "Ninguna cuenta tiene llave.",
+        "polarisKey": "Polaris",
+        "polarisKeyHint": "La llave con la que entra Polaris",
+        "noComment": "Sin comentario",
+        "loses": "Dejan de entrar por SSH",
+        "losesHint": "Estas cuentas solo tienen contraseña.",
+        "blocked": {
+            "unavailable": "Este servidor no tiene un SSH que Polaris pueda gestionar.",
+            "passwordLogin": "Polaris entra aquí con contraseña. Edita el servidor para usar una llave.",
+            "noKeys": "Ninguna cuenta tiene llave; quitar contraseñas dejaría a todos fuera."
+        },
+        "applying": "Aplicando y comprobando que una llave sigue entrando...",
+        "done": "Contraseñas quitadas en este servidor.",
+        "offDone": "Contraseñas permitidas de nuevo.",
+        "notify": {
+            "title": "{server} aún acepta claves",
+            "body": "Cualquiera puede probar contraseñas en {server} por SSH. Revisa quién mantiene acceso y quítalas."
+        }
     }
 }

@@ -60,7 +60,10 @@ vi.mock("@/lib/cli/sign-in", () => ({
     }
 }));
 // What the service reaches is not this file's business: only its edges are.
-vi.mock("@/lib/deck/tool-call", () => ({ callTool: async () => ({ ok: false, message: null }) }));
+vi.mock("@/lib/deck/tool-call", async (original) => ({
+    ...(await original<typeof import("@/lib/deck/tool-call")>()),
+    callTool: async () => ({ ok: false, message: null })
+}));
 vi.mock("@/lib/app-extensions/registry", () => ({ appDeckActions: async () => [] }));
 vi.mock("@/lib/chat/chat-service", () => ({ unreadTotal: async () => ({ messages: 0 }) }));
 vi.mock("@/lib/presence-service", () => ({}));
@@ -125,7 +128,7 @@ describe("deck routes", () => {
         expect((await run.POST(post("/api/deck/run", { action: "chat.unread" }))).status).toBe(401);
     });
 
-    it("hand a deck its catalogue and the newest releases, uncached, counted against its own key", async () => {
+    it("hand a deck its catalog and the newest releases, uncached, counted against its own key", async () => {
         const response = await actions.GET(get("/api/deck/actions"));
         expect(response.status).toBe(200);
         expect(response.headers.get("cache-control")).toBe("no-store");

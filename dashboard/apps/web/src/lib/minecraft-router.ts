@@ -2,7 +2,7 @@
  * The hostname router, run by Polaris rather than by whoever edited a file.
  *
  * One port serves every Minecraft: Java server here, because a Java client names
- * the address it dialled in the handshake before it logs in - so `survival.example
+ * the address it dialed in the handshake before it logs in - so `survival.example
  * .com` and `creative.example.com` both arrive on 25565 and are told apart by the
  * name (`game-servers/lib/minecraft/router-service.ts` writes the table). It is
  * also what makes a sleeping server startable: a stopped container has no port
@@ -89,7 +89,7 @@ export async function routerPlacement(): Promise<RouterPlacement | null> {
             Mounts?: { Destination?: string; Name?: string; Type?: string }[];
         };
         // The dashboard is on more than one network - the control plane's own, and
-        // the dedicated one a locally installed messaging bridge joins - and the
+        // the dedicated hub network (polaris-hub) - and the
         // order they come back in is not ours to rely on. The control plane's is the
         // compose project's default network, which is the one whose name ends there.
         const joined = Object.keys(body.NetworkSettings?.Networks ?? {});

@@ -91,6 +91,9 @@ function channel(
         membersMayInvite: true,
         mayInvite: true,
         membersMayMention: true,
+        membersMaySend: true,
+        maySend: true,
+        advancedPrivacy: false,
         mayMentionRoom: true,
         slowmode: 0,
         userLimit: 0,
@@ -217,6 +220,8 @@ export function callSoundboard(ctx: SceneContext): CallSoundboard {
         volume: 1,
         durationMs: 2_400,
         uploaderName: TEAM.ana.name,
+        sourceUrl: null,
+        sourceTitle: null,
         createdAt: ago(ctx.now, minutes)
     });
     return {
@@ -226,6 +231,7 @@ export function callSoundboard(ctx: SceneContext): CallSoundboard {
             {
                 spaceId: SPACE_ID,
                 spaceName: chatSpaces(ctx)[0]!.name,
+                spaceColor: chatSpaces(ctx)[0]!.color,
                 here: true,
                 sounds: [
                     sound(1, "Ship it", "A producción", "\u{1F680}", 900),
@@ -658,6 +664,7 @@ export function generalConversation(ctx: SceneContext): ChatMessageView[] {
                 poll: {
                     multiple: false,
                     hideResults: false,
+                    anonymous: true,
                     closed: false,
                     closesAt: new Date(ctx.now + 26 * 60 * 60_000).toISOString(),
                     endedEarly: false,
@@ -786,6 +793,25 @@ export function groupConversation(ctx: SceneContext): ChatMessageView[] {
                 "Llamo ahora. Alex, ¿lo grabas para Yuki?"
             ),
             at
+        ),
+        message(
+            ctx,
+            73,
+            CREW.mateo,
+            9,
+            say("On the train, joining with audio only.", "En el tren, entro solo con audio."),
+            at
+        ),
+        message(
+            ctx,
+            74,
+            VIEWER,
+            3,
+            say(
+                "Recording. Yuki, the link will be here after.",
+                "Grabando. Yuki, el enlace estará aquí después."
+            ),
+            { ...at, receipt: "read" }
         )
     ];
 }
@@ -849,7 +875,11 @@ export function profileOf(ctx: SceneContext, userId: string): ChatProfile {
             }
         },
         role: null,
-        restricted: false
+        restricted: false,
+        badges: [],
+        recent: null,
+        memberSince: new Date(ctx.now - 400 * 24 * 60 * 60 * 1000).toISOString(),
+        friendship: "friends"
     };
 }
 

@@ -13,6 +13,7 @@
  * letting somebody close the dialog assuming they can come back for it.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import { SettingsCard } from "../project-settings";
 import { useEffect, useState, useTransition } from "react";
 import { useDisplayFormat } from "@/components/display-format";
@@ -29,6 +30,7 @@ import {
 import {
     Button,
     Checkbox,
+    cn,
     ConfirmDeleteDialog,
     Dialog,
     DialogContent,
@@ -36,8 +38,11 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Select
+    Select,
+    settingType,
+    useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const LIFETIME_LABELS = {
     "30d": "tokens.lifetimes.days30",
@@ -108,17 +113,15 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
     return (
         <div className="flex flex-col gap-4">
             <SettingsCard title={t("tokens.title")} description={t("tokens.description")}>
-                {error && <p className="text-sm text-danger">{error}</p>}
+                {error && <p className={settingType.error}>{error}</p>}
 
                 <div className="overflow-hidden rounded-md border border-border/60">
                     {tokens === null ? (
-                        <div className="flex justify-center py-6 text-muted-foreground">
-                            <Loader2 className="size-5 animate-spin" />
-                        </div>
+                        <RowSkeletons count={2} />
                     ) : tokens.length === 0 ? (
                         <div className="flex flex-col items-center gap-1 px-3 py-8 text-center">
                             <KeyRound className="size-5 text-muted-foreground" />
-                            <p className="text-sm text-muted-foreground">{t("tokens.empty")}</p>
+                            <p className={cn(settingType.body, "text-muted-foreground")}>{t("tokens.empty")}</p>
                         </div>
                     ) : (
                         tokens.map((token) => {
@@ -128,12 +131,12 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                                     key={token.id}
                                     className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
                                 >
-                                    <div className="min-w-0 flex-1">
-                                        <p className="truncate text-sm font-medium">{token.name}</p>
+                                    <div className="min-w-0 flex-[1_1_16rem]">
+                                        <p className={cn(settingType.body, "truncate font-medium")}>{token.name}</p>
                                         <p className="truncate font-mono text-xs text-muted-foreground">
                                             {token.prefix}...
                                         </p>
-                                        <p className="truncate text-xs text-muted-foreground">
+                                        <p className={cn(settingType.hint, "truncate")}>
                                             <span className={status.className} title={status.title}>
                                                 {status.label}
                                             </span>
@@ -154,7 +157,7 @@ export function TokensSection({ projectId, canManage }: { projectId: string; can
                                         </p>
                                     </div>
                                     {canManage && (
-                                        <div className="flex shrink-0 items-center gap-1">
+                                        <div className="ms-auto flex shrink-0 items-center gap-1">
                                             {!token.revokedAt && (
                                                 <Button
                                                     variant="ghost"
@@ -237,6 +240,12 @@ function CreateTokenDialog({
     const [lifetime, setLifetime] = useState<TokenLifetime>("90d");
     const [canManage, setCanManage] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setLifetime("90d");
+        setCanManage(false);
+        setError(null);
+    });
     const [pending, startTransition] = useTransition();
 
     function submit() {
@@ -267,7 +276,7 @@ function CreateTokenDialog({
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     <label className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium text-muted-foreground">
+                        <span className={cn(settingType.hint, "font-medium")}>
                             {t("tokens.name")}
                         </span>
                         <Input
@@ -278,7 +287,7 @@ function CreateTokenDialog({
                         />
                     </label>
                     <label className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium text-muted-foreground">
+                        <span className={cn(settingType.hint, "font-medium")}>
                             {t("tokens.expiresLabel")}
                         </span>
                         <Select
@@ -291,19 +300,19 @@ function CreateTokenDialog({
                             aria-label={t("tokens.expiresLabel")}
                         />
                     </label>
-                    <label className="flex items-start gap-2 text-sm">
+                    <label className={cn(settingType.body, "flex items-start gap-2")}>
                         <Checkbox
                             checked={canManage}
                             onChange={(event) => setCanManage(event.target.checked)}
                         />
                         <span>
                             {t("tokens.allowChanges")}
-                            <span className="block text-xs text-muted-foreground">
+                            <span className={cn(settingType.hint, "block")}>
                                 {t("tokens.allowChangesHint")}
                             </span>
                         </span>
                     </label>
-                    {error && <p className="text-sm text-danger">{error}</p>}
+                    {error && <p className={settingType.error}>{error}</p>}
                     <div className="flex justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {t("tokens.cancel")}
@@ -325,7 +334,7 @@ function IssuedTokenDialog({ secret, onClose }: { secret: string | null; onClose
 
     function copy() {
         if (!secret) return;
-        void navigator.clipboard?.writeText(secret).then(() => {
+        void writeClipboardText(secret).then(() => {
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1500);
         });

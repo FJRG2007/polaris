@@ -12,14 +12,18 @@ import { buildOpenApi } from "@/lib/api-docs/openapi";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AppMark, ownAppLogo } from "@/components/app-mark";
 import { STREAMDECK_MARKETPLACE_URL } from "@/lib/deck/marketplace";
+import { androidStores } from "@polaris/ui/account-downloads/store-listings";
 import {
+    ANDROID_TAG_PREFIX,
     appDownload,
     COMPANION_TAG_PREFIX,
     DESKTOP_TAG_PREFIX,
     EXTENSION_TAG_PREFIX,
-    STREAMDECK_TAG_PREFIX
+    STREAMDECK_TAG_PREFIX,
+    TERMINAL_TAG_PREFIX
 } from "@polaris/ui/account-downloads/app-releases";
 import { initialsInk, tintFor } from "@polaris/core";
+import { readPluginManifest } from "@polaris/core/device-plugins";
 import { appNeeds } from "@/lib/apps/app-needs";
 import { appReplaces } from "@/lib/apps/replaces";
 import type { AppManifest } from "@/lib/apps/catalog";
@@ -27,7 +31,13 @@ import { appProvenance } from "@/lib/apps/provenance";
 import { categoryLabel, localizeApp } from "@/lib/apps/app-words";
 import { CAPABILITY_KEYS } from "@/lib/apps/capability-words";
 import { GAMES, GAME_SERVERS_APP_ID } from "@/lib/apps/games-catalog";
-import { appPreview, appScreenshots, builtInScenes } from "@/lib/apps/app-screenshots";
+import { APP_CATEGORIES, type AppEntry } from "@/lib/apps";
+import {
+    appPreview,
+    appScreenshots,
+    builtInPreview,
+    builtInScenes
+} from "@/lib/apps/app-screenshots";
 import {
     ADDED_ON,
     builtInApps,
@@ -47,6 +57,7 @@ import {
 } from "node:fs";
 import * as site from "../src/data/builders";
 import * as docs from "../src/data/docs";
+import * as apiPages from "../src/data/api-pages";
 import * as searchIndex from "../src/lib/search-index";
 import { tvGallerySources } from "../src/lib/tv-gallery";
 import enWords from "../src/messages/en.json";
@@ -118,7 +129,8 @@ function onSite(app: AppManifest): AppManifest {
  */
 function storeList(webLocale: string, showcase: site.ShowcaseSection[]): site.SiteApp[] {
     const t = translator(messages(webLocale, "marketplace"));
-    const words = translator(messages(webLocale, "catalog"));
+    // `localizeApp` reads an app's own words for `t.locale`, as the dashboard's translator carries it.
+    const words = Object.assign(translator(messages(webLocale, "catalog")), { locale: webLocale });
     const deploy = translator(messages(webLocale, "deploy"));
     const nav = translator(messages(webLocale, "nav"));
     const navLabel = (label: string) =>
@@ -243,6 +255,8 @@ function storeWords(webLocale: string): site.StoreWords {
         shelves: { polaris: t("view.shelves.polaris"), community: t("view.shelves.community") },
         noMatch: t("view.noMatch"),
         details: t("card.details"),
+        install: t("card.install"),
+        more: t("card.more"),
         comingSoon: t("card.comingSoon"),
         consent: t("card.consent"),
         about: t("detail.about"),
@@ -250,6 +264,103 @@ function storeWords(webLocale: string): site.StoreWords {
         needs: t("detail.needs"),
         information: t("detail.information"),
         games: t("detail.games")
+    };
+}
+
+/* Device plugins: the manifests CI signs into the catalog (docs/device-plugins.md). */
+
+const pluginsDir = join(root, "clients", "device-plugins");
+const pluginIconsDir = join(siteDir, "public", "plugin-icons");
+rmSync(pluginIconsDir, { recursive: true, force: true });
+
+/** Every plugin folder's manifest and listing, read through the core schema; a bad one stops the build. */
+const pluginSources = (existsSync(pluginsDir) ? readdirSync(pluginsDir).sort() : [])
+    .filter((id) => existsSync(join(pluginsDir, id, "manifest.json")))
+    .map((id) => {
+        const manifest = readPluginManifest(JSON.parse(read(join(pluginsDir, id, "manifest.json"))));
+        if (!manifest || manifest.id !== id) throw new Error(`clients/device-plugins/${id}: manifest does not read`);
+        const listingFile = join(pluginsDir, id, "listing.json");
+        const listing = (existsSync(listingFile) ? JSON.parse(read(listingFile)) : {}) as {
+            icon?: unknown;
+            picture?: unknown;
+            changelog?: unknown;
+        };
+        let icon: string | null = null;
+        if (typeof listing.icon === "string" && /^[\w.-]+\.(png|svg|webp)$/.test(listing.icon)) {
+            mkdirSync(pluginIconsDir, { recursive: true });
+            icon = `${id}-${manifest.version}-${listing.icon}`;
+            copyFileSync(join(pluginsDir, id, listing.icon), join(pluginIconsDir, icon));
+        }
+        let picture: string | null = null;
+        if (typeof listing.picture === "string" && /^[\w.-]+\.(png|jpg|webp)$/.test(listing.picture)) {
+            mkdirSync(pluginIconsDir, { recursive: true });
+            picture = `${id}-${manifest.version}-${listing.picture}`;
+            copyFileSync(join(pluginsDir, id, listing.picture), join(pluginIconsDir, picture));
+        }
+        return {
+            manifest,
+            icon,
+            picture,
+            changelog: typeof listing.changelog === "string" ? listing.changelog : ""
+        };
+    });
+
+const PERMISSION_WORDS: Record<string, string> = {
+    usb: "usb",
+    "audio-sessions": "audioSessions",
+    display: "display",
+    "polaris-actions": "polarisActions",
+    network: "network"
+};
+
+function pluginList(webLocale: string, siteWords: typeof enWords): site.SitePlugin[] {
+    const t = translator(messages(webLocale, "account"));
+    const platforms = siteWords.market.plugin.platform as Record<string, string>;
+    return pluginSources.map(({ manifest, icon, picture, changelog }) => {
+        const tint = tintFor(manifest.id);
+        return {
+            id: manifest.id,
+            name: manifest.name,
+            publisher: manifest.publisher,
+            byline: t("plugins.card.by", { publisher: manifest.publisher }),
+            summary: manifest.summary,
+            category: `${site.PLUGIN_CATEGORY_PREFIX}${manifest.category}`,
+            categoryLabel: t(`plugins.category.${manifest.category}`),
+            version: manifest.version,
+            minAppVersion: manifest.minAppVersion,
+            platforms: Object.keys(manifest.entries).map((platform) => platforms[platform] ?? platform),
+            devices: [...new Set(manifest.claims.map((claim) => claim.name))],
+            permissions: manifest.permissions.map((permission) =>
+                t(`plugins.permission.${PERMISSION_WORDS[permission] ?? permission}`)
+            ),
+            changelog,
+            icon,
+            picture,
+            pictureAlt: t("plugins.card.picture", { name: manifest.name }),
+            tint,
+            ink: initialsInk(tint)
+        };
+    });
+}
+
+function pluginWords(webLocale: string): site.PluginWords {
+    const t = translator(messages(webLocale, "marketplace"));
+    const account = translator(messages(webLocale, "account"));
+    return {
+        kinds: {
+            label: t("view.kinds.label"),
+            all: t("view.kinds.all"),
+            apps: t("view.kinds.apps"),
+            plugins: t("view.kinds.plugins")
+        },
+        shelf: t("view.shelves.plugins"),
+        kindApp: t("card.kindApp"),
+        kindPlugin: t("card.kindPlugin"),
+        search: account("plugins.filters.search"),
+        publisher: account("plugins.detail.publisher"),
+        permissions: account("plugins.detail.permissions"),
+        changelog: account("plugins.detail.changelog"),
+        noPermissions: account("plugins.install.none")
     };
 }
 
@@ -275,11 +386,23 @@ function localize(sections: site.ShowcaseSection[], locale: "en" | "es"): site.S
  */
 function builtIn(webLocale: string, showcase: site.ShowcaseSection[]): site.BuiltInSiteApp[] {
     const nav = JSON.parse(read(join(web, "messages", webLocale, "nav.json")));
+    const t = translator(messages(webLocale, "marketplace"));
     const items = showcase.flatMap((section) => section.items);
+    const category = (id: string) => {
+        const label = APP_CATEGORIES.find((entry) => entry.id === id)?.label ?? id;
+        return nav.labels?.[label] ?? label;
+    };
     return builtInApps().map((app) => ({
         id: app.id,
         name: nav.labels?.[app.label] ?? app.label,
         description: nav.apps?.[app.id]?.description ?? app.description,
+        categoryLabel: category(app.category),
+        mark: builtInTile(app, 40),
+        markPreview: builtInTile(app, 44),
+        tint: tintFor(app.id),
+        ink: initialsInk(tintFor(app.id)),
+        alt: t("card.preview", { name: nav.labels?.[app.label] ?? app.label }),
+        shot: builtInPreview(app.id, webLocale),
         replaces: appReplaces(app.id)
             .filter((item) => logos.has(`${item.logo}.svg`))
             .map((item) => ({ name: item.name, logo: item.logo })),
@@ -288,6 +411,33 @@ function builtIn(webLocale: string, showcase: site.ShowcaseSection[]): site.Buil
             return listed ? [listed] : captured(scene, webLocale);
         })
     }));
+}
+
+/**
+ * A built-in app's tile for one without a logo of its own - its switcher icon
+ * on its own colour, as the dashboard's `BuiltInMark` falls back to - rendered
+ * here because the icon is a component the page's data cannot carry.
+ */
+function builtInTile(app: AppEntry, size: number): string {
+    const tint = tintFor(app.id);
+    return renderToStaticMarkup(
+        createElement(
+            "span",
+            {
+                className: "grid shrink-0 place-items-center rounded-md",
+                style: {
+                    width: size,
+                    height: size,
+                    backgroundColor: tint,
+                    color: initialsInk(tint)
+                }
+            },
+            createElement(app.icon, {
+                style: { width: size * 0.5, height: size * 0.5 },
+                "aria-hidden": "true"
+            })
+        )
+    );
 }
 
 /** The feature pages under `docs/features`, by language, read once. */
@@ -360,6 +510,8 @@ function builtInWords(webLocale: string): site.BuiltInWords {
     const all = JSON.parse(read(join(web, "messages", webLocale, "marketplace.json")));
     return {
         title: all.polaris.builtIn,
+        badge: all.polaris.builtIn,
+        builtInBy: all.polaris.builtInBy,
         open: all.card.open,
         replaces: all.detail.replaces,
         back: all.detail.back,
@@ -371,7 +523,14 @@ function builtInWords(webLocale: string): site.BuiltInWords {
 }
 
 const readmeEn = read(join(root, "README.md"));
-const readmeEs = read(join(root, "README.es.md"));
+
+// The landing page leads with these two lines. A README edit that moves them
+// out of the parser's reach published an empty box, so the build stops instead.
+const install = site.parseInstallLines(readmeEn);
+if (!install.unix || !install.windows) {
+    throw new Error("README.md: the install lines were not found (see parseInstallLines)");
+}
+const readmeEs = read(join(root, "docs", "README.es.md"));
 const replacesEn = site.parseReplaces(readmeEn, /already pay/i, logos);
 const replacesEs = site.parseReplaces(readmeEs, /ya pagas/i, logos);
 const showcaseEs = site.parseShowcase(readmeEs);
@@ -439,11 +598,17 @@ const tvGallery = tvGallerySources({
     })
 }).filter((source) => existsSync(join(tvDir, source.from)));
 // The same lookup the dashboard's Downloads makes, so the files offered match.
-const [desktop, extension, streamdeck, companion] = await Promise.all(
-    [DESKTOP_TAG_PREFIX, EXTENSION_TAG_PREFIX, STREAMDECK_TAG_PREFIX, COMPANION_TAG_PREFIX].map(
-        (prefix) => appDownload(repo, prefix).catch(() => null)
-    )
+const [desktop, extension, streamdeck, companion, android, terminal] = await Promise.all(
+    [
+        DESKTOP_TAG_PREFIX,
+        EXTENSION_TAG_PREFIX,
+        STREAMDECK_TAG_PREFIX,
+        COMPANION_TAG_PREFIX,
+        ANDROID_TAG_PREFIX,
+        TERMINAL_TAG_PREFIX
+    ].map((prefix) => appDownload(repo, prefix).catch(() => null))
 );
+const stores = await androidStores();
 
 // The feature guides, one page each, in both languages.
 const featuresDir = join(root, "docs", "features");
@@ -451,13 +616,29 @@ const featureFiles = readdirSync(featuresDir)
     .filter((file) => file.endsWith(".md") && !file.endsWith(".es.md"))
     .sort();
 // Guides that live outside `docs/features` but belong on the site: setting up
-// the services Polaris connects to, how to connect an assistant, and what the
-// MCP server offers it. The Spanish site reads `<name>.es.md` beside each one
-// where it exists, and the English text where it does not.
+// the services Polaris connects to and how to connect an assistant, then every
+// guide in `docs/developers`, in the order that folder's README links them
+// (the README itself is not a page),
+// so a new developer guide is published by adding its file. The Spanish site
+// reads `<name>.es.md` beside each one where it exists, and the English text
+// where it does not.
+const developersDir = join(root, "docs", "developers");
+/** The phone apps' privacy policy: the address their store listings link to. */
+const PRIVACY = "docs/privacy.md";
 const extraGuides = [
     "docs/integrations-setup.md",
     "docs/connecting-ai-assistants.md",
-    "docs/developers/mcp.md"
+    PRIVACY,
+    ...docs
+        .orderByIndex(
+            (existsSync(developersDir) ? readdirSync(developersDir) : []).filter(
+                (file) => file.endsWith(".md") && !file.endsWith(".es.md") && file !== "README.md"
+            ),
+            existsSync(join(developersDir, "README.md"))
+                ? readFileSync(join(developersDir, "README.md"), "utf8")
+                : ""
+        )
+        .map((file) => `docs/developers/${file}`)
 ].filter((file) => existsSync(join(root, file)));
 /** The guide in the page's language: its `.es.md` sibling on the Spanish site, when there is one. */
 const ownGuide = (file: string, spanish: boolean) => {
@@ -465,18 +646,32 @@ const ownGuide = (file: string, spanish: boolean) => {
     return spanish && existsSync(join(root, own)) ? own : file;
 };
 const extraPaths = new Map(extraGuides.map((file) => [file, docs.docSlug(file.split("/").pop()!)]));
+// The roadmap is a page of its own with a sidebar group of its own.
+const hasRoadmap = existsSync(join(root, docs.ROADMAP.en));
 // A link to either language's file opens the guide's page.
+const pagedFiles: [string, string][] = [
+    ...extraPaths,
+    ...(hasRoadmap ? [[docs.ROADMAP.en, docs.ROADMAP.slug] as [string, string]] : [])
+];
 const linkPaths = new Map<string, string>(
-    [...extraPaths].flatMap(([file, slug]): [string, string][] => [
+    pagedFiles.flatMap(([file, slug]): [string, string][] => [
         [file, slug],
         [file.replace(/\.md$/, ".es.md"), slug]
     ])
 );
 const INTEGRATIONS = "integrations";
-const docSlugs = new Set([...featureFiles.map(docs.docSlug), ...extraPaths.values(), INTEGRATIONS]);
+const docSlugs = new Set([
+    ...featureFiles.map(docs.docSlug),
+    ...extraPaths.values(),
+    INTEGRATIONS,
+    ...(hasRoadmap ? [docs.ROADMAP.slug] : [])
+]);
 const docMedia = new Set<string>();
 const escapeHtml = (text: string) =>
     text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Each guide's own Markdown by its source path, served beside its page as `.md`. */
+const guideMarkdown = new Map<string, string>();
 
 async function renderDoc(
     slug: string,
@@ -527,6 +722,7 @@ async function renderDoc(
     for (let at = 1; at < parts.length; at += 2)
         text[parts[at]!] = docs.plainText(parts[at + 1] ?? "");
     const summary = docs.plainText(/<p>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? "");
+    guideMarkdown.set(source, markdown);
     return { slug, source, title, summary, headings, html, text };
 }
 
@@ -548,9 +744,17 @@ async function guides(spanish: boolean): Promise<docs.DocPage[]> {
                   renderDoc(
                       INTEGRATIONS,
                       `# ${connected.title}\n\n${connected.markdown}`,
-                      "",
-                      spanish ? "README.es.md" : "README.md"
+                      spanish ? "docs" : "",
+                      spanish ? "docs/README.es.md" : "README.md"
                   )
+              ]
+            : []),
+        ...(hasRoadmap
+            ? [
+                  (() => {
+                      const own = ownGuide(docs.ROADMAP.en, spanish);
+                      return renderDoc(docs.ROADMAP.slug, read(join(root, own)), "docs", own);
+                  })()
               ]
             : [])
     ]);
@@ -581,7 +785,11 @@ function sections(spanish: boolean, pages: readonly docs.DocPage[]): docs.DocSec
     return docs.arrangeSections(
         [
             ...(own.length ? own : docs.readmeSections(readmeEn)),
-            { label: words.integrations, slugs: [INTEGRATIONS, ...extraPaths.values()] }
+            {
+                label: words.integrations,
+                slugs: [INTEGRATIONS, ...[...extraPaths].filter(([file]) => file !== PRIVACY).map(([, slug]) => slug)]
+            },
+            { label: words.roadmap, slugs: [docs.ROADMAP.slug] }
         ],
         pages.map((page) => page.slug),
         words.more
@@ -597,13 +805,15 @@ const showcaseEsLocal = withPhones(
 
 const data: site.SiteData = {
     repo,
-    install: site.parseInstallLines(readmeEn),
+    install,
     locales: {
         en: {
             apps: storeList("en-US", showcaseEn),
             store: storeWords("en-US"),
             builtIn: builtIn("en-US", showcaseEn),
             builtInWords: builtInWords("en-US"),
+            plugins: pluginList("en-US", enWords),
+            pluginWords: pluginWords("en-US"),
             replaces: replacesEn,
             showcase: showcaseEn
         },
@@ -614,13 +824,16 @@ const data: site.SiteData = {
             replaces: replacesEs.length ? replacesEs : replacesEn,
             showcase: showcaseEsLocal,
             builtIn: builtIn("es-ES", showcaseEsLocal),
-            builtInWords: builtInWords("es-ES")
+            builtInWords: builtInWords("es-ES"),
+            plugins: pluginList("es-ES", esWords),
+            pluginWords: pluginWords("es-ES")
         }
     },
     docs: { en: docsEn, es: docsEs },
     docSections: { en: sectionsEn, es: sectionsEs },
     downloadsPage: {
-        files: { desktop, extension, streamdeck, companion },
+        files: { desktop, extension, streamdeck, companion, android, terminal },
+        androidStores: stores,
         storeUrl: STREAMDECK_MARKETPLACE_URL,
         tvGallery: tvGallery.map((source) => source.item),
         messages: { en: downloadMessages("en-US"), es: downloadMessages("es-ES") }
@@ -672,6 +885,40 @@ for (const locale of site.SITE_LOCALES) {
     );
 }
 
+// Every docs page's Markdown beside it (`/en/docs/chat.md` for `/en/docs/chat/`),
+// for "Copy page" and for an assistant handed the address: a guide's own source,
+// and the API pages written out from the same data they are drawn from.
+const siteRoot = `${process.env.SITE_ORIGIN ?? "https://fjrg2007.github.io"}${base}`;
+for (const locale of site.SITE_LOCALES) {
+    const dir = join(siteDir, "public", locale);
+    rmSync(dir, { recursive: true, force: true });
+    const emit = (pagePath: string, markdown: string) => {
+        const file = join(dir, apiPages.markdownPath(pagePath));
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, markdown);
+    };
+    for (const page of data.docs[locale]) {
+        const markdown = guideMarkdown.get(page.source);
+        if (!markdown) continue;
+        const from = `https://github.com/${repo}/blob/main/${page.source}`;
+        emit(`docs/${page.slug}/`, `<!-- ${from} -->\n\n${markdown.trimEnd()}\n`);
+    }
+    const apiWords = (locale === "es" ? esWords : enWords).api;
+    const undocumented = data.api.routes.filter((route) => !route.operation);
+    for (const page of apiPages.apiPages(data.api.groups, undocumented.length))
+        emit(
+            page.path,
+            apiPages.apiMarkdown(page, {
+                groups: data.api.groups,
+                undocumented,
+                words: apiWords,
+                origin: "https://polaris.example.com",
+                samples: (op) => docs.requestSamples(op, "https://polaris.example.com"),
+                link: (path) => `${siteRoot}/${locale}/${path}`
+            })
+        );
+}
+
 // Only the pictures a page shows, not the whole media folder.
 const pictures = new Set<string>();
 for (const locale of Object.values(data.locales))
@@ -702,7 +949,7 @@ for (const file of readdirSync(join(web, "public", "logos")))
         });
 // The dashboard's own mark, so a tab, a home screen and a shared link show the
 // same Polaris icon the product does.
-copyFileSync(join(web, "src", "app", "icon.svg"), join(siteDir, "public", "icon.svg"));
+copyFileSync(join(web, "public", "icon.svg"), join(siteDir, "public", "icon.svg"));
 for (const file of [
     "favicon.ico",
     "apple-touch-icon.png",
@@ -738,7 +985,7 @@ for (const game of data.locales.en.apps.flatMap((app) => app.games)) {
 // The marketplace captures, from the dashboard's own public folder.
 mkdirSync(join(siteDir, "public", "marketplace"), { recursive: true });
 for (const locale of Object.values(data.locales))
-    for (const app of locale.apps)
+    for (const app of [...locale.apps, ...locale.builtIn])
         for (const theme of app.shot ? [app.shot.dark, app.shot.light] : [])
             for (const path of [theme.desktop, theme.mobile])
                 copyFileSync(join(web, "public", path), join(siteDir, "public", path));

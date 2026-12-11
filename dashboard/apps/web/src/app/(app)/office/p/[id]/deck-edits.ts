@@ -203,7 +203,7 @@ export function addBox(
     shape?: deck.ShapeKind
 ): string {
     const made = deck.newBox(kind, crypto.randomUUID(), shape);
-    // In the theme's colours, as Google Slides fills a new shape with the
+    // In the theme's colors, as Google Slides fills a new shape with the
     // theme's accent: violet on a white deck, the theme's own on any other.
     const theme = deck.readTheme(new Map(themeOf(doc).entries()));
     const box =
@@ -465,7 +465,7 @@ export function setTheme(doc: Y.Doc, theme: Partial<deck.DeckTheme>): void {
     });
 }
 
-/** The background of some slides set to a colour, or back to the theme's
+/** The background of some slides set to a color, or back to the theme's
  *  with `null`. */
 export function setBackground(doc: Y.Doc, slideIds: readonly string[], color: string | null): void {
     const map = backgroundsOf(doc);
@@ -481,7 +481,7 @@ export function setBackground(doc: Y.Doc, slideIds: readonly string[], color: st
     });
 }
 
-/** A colour made the theme's background, and every slide's own background
+/** A color made the theme's background, and every slide's own background
  *  let go - so every slide has it, and a slide added later too. One step. */
 export function backgroundEverywhere(doc: Y.Doc, color: string): void {
     const kept = deck.readBackground(color);

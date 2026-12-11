@@ -1,7 +1,7 @@
 /**
  * The Polaris desktop app, seen from the page it opens.
  *
- * The app (`desktop/` at the repository root) loads this dashboard in a window of
+ * The app (`clients/desktop/` at the repository root) loads this dashboard in a window of
  * its own and puts one object on the page, `window.polarisDesktop`, for the
  * things a browser tab cannot do: notices drawn by the operating system, a
  * folder zipped straight from the disk, a build pushed from the computer's own
@@ -9,12 +9,14 @@
  * computer. In a browser there is no such object, and every caller here falls
  * back to what the browser does.
  *
- * The shape is kept here as well as in `desktop/src/shared/bridge.ts` - the two
+ * The shape is kept here as well as in `clients/desktop/src/shared/bridge.ts` - the two
  * projects share no code. Detection checks the members it uses rather than
  * trusting that something with the right name is the app.
  */
 
 import { z } from "zod";
+import type { SeasonCalendar } from "@polaris/core";
+import type { AppKeyPress, AppSettingChange } from "@polaris/core/app-settings";
 
 export type DesktopOutcome = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
@@ -29,7 +31,7 @@ export interface DesktopVpnStatus {
     readonly nodeId: string | null;
 }
 
-/** Where installing on a TV has got to, as `desktop/src/shared/bridge.ts` names it. */
+/** Where installing on a TV has got to, as `clients/desktop/src/shared/bridge.ts` names it. */
 export type DesktopTvPhase =
     | "ready"
     | "searching"
@@ -116,10 +118,71 @@ export interface DesktopTv {
     onState(listener: (state: DesktopTvState) => void): () => void;
 }
 
+/** What the desktop app's voice widget draws: the call's people and the
+ *  reader's own mute and deafen. */
+export interface DesktopVoiceState {
+    readonly participants: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly speaking: boolean;
+        readonly muted: boolean;
+        readonly deafened: boolean;
+        /** Their face, as a path on this Polaris. Sent only to an app that
+         *  says it draws one (`voiceWidgetPictures`): an older app refuses the
+         *  whole state over a field it does not know. */
+        readonly picture?: string;
+    }[];
+    readonly selfMuted: boolean;
+    readonly selfDeafened: boolean;
+}
+
+/** This computer's runner, as the desktop reports it (`clients/desktop/src/shared/bridge.ts`). */
+export interface DesktopComputerState {
+    readonly paired: boolean;
+    readonly state:
+        "connecting" | "online" | "offline" | "unpaired" | "outdated" | "replaced" | "stopped";
+    readonly preparing: {
+        readonly tool: string;
+        readonly step: "download" | "verify" | "install" | "ready" | "failed";
+        readonly received?: number;
+        readonly total?: number;
+        readonly code?: "offline" | "checksum" | "disk" | "unsupported" | "blocked" | "install";
+    } | null; /** This computer's id on the Polaris open here, once paired. Absent on an older app. */
+    readonly runnerId?: string;
+}
+
+export interface DesktopComputer {
+    state(): Promise<DesktopComputerState | null>;
+    pair(code: string): Promise<
+        | { readonly ok: true }
+        | {
+              readonly ok: false;
+              readonly reason: "code" | "offline" | "storage" | "limited" | "refused";
+          }
+    >;
+    forget(): Promise<boolean>;
+    prepare(): Promise<boolean>;
+    onState(listener: (state: DesktopComputerState) => void): () => void;
+    /** The folders a session on this computer may work in. Absent on an older app. */
+    folders?(): Promise<readonly string[]>;
+    /** Choose one more in the native dialog; null when the person cancels. */
+    pickFolder?(): Promise<
+        | { readonly ok: true; readonly folder: string; readonly folders: readonly string[] }
+        | { readonly ok: false; readonly reason: "refused" | "storage" }
+        | null
+    >;
+    removeFolder?(folder: string): Promise<readonly string[] | null>;
+}
+
 export interface PolarisDesktop {
     readonly version: string;
+    /** This computer as a runner for Polar Code. Absent on an app older than it. */
+    readonly computer?: DesktopComputer;
     /** Absent on an app older than Polaris TV. */
     openTvInstall?(): Promise<boolean>;
+    /** Brings up the app's launcher (its Alt+Space window) with `query` typed;
+     *  false when it is switched off. Absent on an app older than that. */
+    showLauncher?(query?: string): Promise<boolean>;
     /** The install driven from a dialog. Absent on an app older than that. */
     readonly tv?: DesktopTv;
     readonly platform: string;
@@ -187,6 +250,9 @@ export interface PolarisDesktop {
         listener: (action: { readonly tag: string; readonly action: string }) => void
     ): () => void;
     closeNotice(tag: string): Promise<void>;
+    /** Keep this window out of screenshots and recordings while `on`, where the
+     *  system allows it. Absent from an app older than the feature. */
+    protectFromCapture?(on: boolean): Promise<void>;
     pickFolder(): Promise<DesktopFolder>;
     pushLocal(input: {
         readonly serviceId: string;
@@ -201,6 +267,13 @@ export interface PolarisDesktop {
     /** Hear a game start, stop, or still run (every minute). Only the app's main
      *  window hears it. */
     onGameActivity?(listener: (game: DesktopGame | null) => void): () => void;
+    /** The song the Spotify app on this computer is playing, and whether this
+     *  window is the one that reports it. Absent from an app older than it,
+     *  which then reports nothing. */
+    musicActivity?(): Promise<{ readonly track: DesktopTrack | null; readonly reporter: boolean }>;
+    /** Hear a song start, stop, or still play (every minute). Only the app's
+     *  main window hears it. */
+    onMusicActivity?(listener: (track: DesktopTrack | null) => void): () => void;
     /** Hand the app the programs this account added as games. */
     setCustomGames?(
         games: readonly { readonly executable: string; readonly name: string }[]
@@ -211,8 +284,94 @@ export interface PolarisDesktop {
      *  untouched, `locked` behind the lock screen. Absent from an older app,
      *  which then never says it is away. */
     systemIdle?(): Promise<"active" | "idle" | "locked" | "unknown">;
+    /** What Polaris's own right-click menu asks of the app: the spelling
+     *  checker, the clipboard and the picture under the pointer. Absent on an
+     *  app older than it; every answer is a value, never a thrown error. */
+    readonly editing?: DesktopEditing;
+    /** Hear this window minimized or sent to the tray (false) and brought back
+     *  (true). Absent from an older app, whose page falls back to the window's
+     *  focus to tell (`lib/idle.ts`). */
+    onWindowShown?(listener: (shown: boolean) => void): () => void;
+    /** Take the paths the app's search and notices open in this window, so they
+     *  move through this page's router and a call on it stays up. Without it the
+     *  app loads the address over the page. Absent from an older app, which
+     *  always loads it. Answers the way to stop. */
+    onNavigate?(listener: (path: string) => void): () => void;
+    /** Hold a call's mute and deafen keys system-wide, so they work with
+     *  another program in front; null lets them go. Answers which controls the
+     *  system gave - a key another program holds is not taken, and the page
+     *  keeps listening itself for that one. Absent from an older app. */
+    setCallHotkeys?(
+        input: { readonly mic: readonly string[]; readonly deafen: readonly string[] } | null
+    ): Promise<{ readonly mic: boolean; readonly deafen: boolean }>;
+    /** Hear one of those keys pressed. Answers the way to stop. */
+    onCallHotkey?(listener: (which: "mic" | "deafen") => void): () => void;
+    /** Who is in the call and who is talking, for the app's voice widget over
+     *  every window; null once the call ends. Absent from an older app. */
+    setVoiceState?(state: DesktopVoiceState | null): Promise<boolean>;
+    /** Whether the voice widget draws faces. Absent from an app older than it. */
+    readonly voiceWidgetPictures?: boolean;
+    /** Hear a press on the voice widget's buttons. Answers the way to stop. */
+    onVoiceAction?(listener: (action: "mic" | "deafen" | "leave") => void): () => void;
+    /** Hear a device plugin's camera or screen button. Absent from an app older than plugins. */
+    onCallAction?(listener: (action: "camera" | "share") => void): () => void;
+    /**
+     * The device plugins on this computer, for Settings > Device plugins.
+     * Every answer is read through `@polaris/core/device-plugins`; absent from
+     * an app older than them.
+     */
+    plugins?: {
+        get(): Promise<unknown>;
+        /** Whether the list was reached; an app from before 0.1.125 answers nothing. */
+        refresh(): Promise<"updated" | "unchanged" | "failed" | null | undefined | void>;
+        /** `requires`: the keys of what the consent listed to set up (the manifest's `requires`); an app older than it ignores it. */
+        install(
+            id: string,
+            accepted: readonly string[],
+            requires?: readonly string[]
+        ): Promise<unknown>;
+        uninstall(id: string): Promise<boolean>;
+        setEnabled(id: string, enabled: boolean): Promise<boolean>;
+        settings(id: string): Promise<unknown>;
+        setSetting(id: string, key: string, value: unknown): Promise<unknown>;
+        /** Automatic updates for one plugin, or all (`id` null). Absent from an app older than them. */
+        setAutoUpdate?(id: string | null, value: boolean | null): Promise<boolean>;
+        /** A call from the plugin's own view, judged by the app. Absent from an app older than views. */
+        viewCall?(id: string, method: string, params: unknown): Promise<unknown>;
+        /** The device's official software on this computer (look, choose, restore, launch). Absent from an app older than it. */
+        official?(id: string, request: unknown): Promise<unknown>;
+        /** Run one of an installed plugin's `actions` from the snapshot. Absent from an app older than them. */
+        runAction?(id: string, action: string): Promise<boolean>;
+        /** Create, rename, delete, set the rules of, or pick one of a plugin's profiles. Absent from an app older than profiles. */
+        profile?(id: string, request: unknown): Promise<unknown>;
+        /** List, save, remove, run or pick a path for the custom actions a device button can run. Absent from an app older than them. */
+        actions?(request: unknown): Promise<unknown>;
+        /** Discord through its local RPC: status, connect, disconnect, channels, sounds, run. Absent from an app older than it. */
+        discord?(request: unknown): Promise<unknown>;
+        /** Hears the Discord connection's status each time it changes; answers the unsubscribe. */
+        onDiscord?(listener: (status: unknown) => void): () => void;
+        onChange(listener: () => void): () => void;
+        onOpen(listener: (id: string) => void): () => void;
+        /** A running plugin's newest live values (`{ knobs }`), or null. Absent from an app older than them. */
+        live?(id: string): Promise<unknown>;
+        /** Each named program's icon (a PNG data URL) by its name, for the ones running now. Absent from an app older than them. */
+        programIcons?(names: readonly string[]): Promise<unknown>;
+        /** Called with a plugin's id and its live values each time they change. Absent from an app older than them. */
+        onLive?(listener: (id: string, live: unknown) => void): () => void;
+        /** Whether this page watches a plugin's live values now: its channels are metered only meanwhile. Absent from an app older than them. */
+        watchLive?(id: string, on: boolean): Promise<boolean>;
+        /** Called with a plugin's id and each channel's level (0-100 or null) while it is watched. Absent from an app older than them. */
+        onLevels?(listener: (id: string, levels: unknown) => void): () => void;
+        /** Called with a plugin's id and its device's screen as the device shows it (a PNG data URL, or null) while it is watched. Absent from an app older than it. */
+        onFrame?(listener: (id: string, png: unknown) => void): () => void;
+    };
+    /** @deprecated `plugins` by its name in desktop apps from before the rename. Removable once no supported desktop app or host predates the rename (desktop 0.1.124). */
+    addons?: PolarisDesktop["plugins"];
     /** The window that adds and switches servers. Absent from an older app. */
     openServers?(): Promise<void>;
+    /** Windows' Default apps at Polaris, to pick it for mailto links; false
+     *  off Windows. Absent from an app older than it. */
+    openMailDefaults?(): Promise<boolean>;
     /** What is waiting, on the app's icon in the taskbar or Dock. Missing on a
      *  desktop app older than it. */
     setAppBadge?(input: {
@@ -221,18 +380,40 @@ export interface PolarisDesktop {
         readonly count: number;
         readonly overlay: string | null;
     }): Promise<boolean>;
+    /** The app's window, taskbar, tray and Dock icon in the season's dress: a
+     *  PNG data URL, or null for the plain icon the app ships with. Missing on
+     *  a desktop app older than it, which keeps its plain icon. */
+    setAppIcon?(input: {
+        readonly png: string | null;
+        /** From here on, an app that settles several hosts (`appIconSeason`):
+         *  which host this is, its calendar (null with seasons off), and the
+         *  dressed marks it may need by season. An app older than that refuses
+         *  the call, and the page sends `{ png }` alone. */
+        readonly host?: string;
+        readonly calendar?: SeasonCalendar | null;
+        readonly icons?: Partial<Record<string, string>>;
+    }): Promise<boolean>;
     /** The screens and windows to share, each with a small picture, for the
      *  picker this page draws. Null where the system's own picker is the one to
      *  use (macOS). Absent from an app older than the picker, which then shows
      *  its own dialog. `thumbnails: false` answers faster, with names only; an
      *  app older than that option ignores it and sends the pictures. */
-    shareSources?(input?: { readonly thumbnails?: boolean }): Promise<DesktopShareSources | null>;
+    shareSources?(input?: {
+        readonly thumbnails?: boolean;
+        /** One kind only, the tab on screen. An app older than this lists both. */
+        readonly kind?: "screen" | "window";
+    }): Promise<DesktopShareSources | null>;
     /** What the picker chose, for the `getDisplayMedia` call that follows. */
     chooseShare?(input: { readonly id: string; readonly sound: boolean }): Promise<boolean>;
     /** Draw a stroke somebody made on this browser's share over the shared
-     *  display itself. False when there is nothing to draw on - a window share,
+     *  display itself, or over the shared window on Windows from 0.1.157. False
+     *  when there is nothing to draw on - a window share the app cannot follow,
      *  or a share the app did not pick. */
     drawOnShare?(stroke: DesktopStroke): Promise<boolean>;
+    /** `drawOnShare` with the name of whoever drew it, shown beside their pen
+     *  on the sharer's screen. Absent from an app older than 0.1.157, which
+     *  refuses a stroke carrying a name. */
+    markOnShare?(mark: DesktopStroke & { readonly name?: string }): Promise<boolean>;
     /** Whether the share going out now is one `drawOnShare` can draw on.
      *  Absent from an app older than it. */
     canDrawOnShare?(): Promise<boolean>;
@@ -249,6 +430,194 @@ export interface PolarisDesktop {
     /** Ask for a newer version of the app now. Absent from an app older than
      *  0.1.14; what it answers is read with `readDesktopUpdateCheck`. */
     checkForUpdates?(): Promise<unknown>;
+    /** Why this run of the app began - it restarted itself into an update, or
+     *  for a restart it offered - with the note this page held of its call
+     *  then, once; null for a start nobody but a person made. Read with
+     *  `readDesktopRelaunch`. Absent, with `holdCall`, from an app older than
+     *  0.1.70. */
+    relaunched?(): Promise<unknown>;
+    /** This page's own note of the call it is on now, or null for none: the
+     *  app hands it back through `relaunched` after a restart it makes, and
+     *  never otherwise. */
+    holdCall?(note: string | null): Promise<boolean>;
+    /**
+     * The settings the app keeps on this computer, drawn by Settings > This app.
+     * Every answer is read with `readAppSettings`. Absent from an app older than
+     * 0.1.71, which keeps them on its own page only.
+     */
+    appSettings?: DesktopAppSettings;
+}
+
+/** The app's own settings, as `clients/desktop/src/shared/bridge.ts` names them. */
+export interface DesktopAppSettings {
+    /** Every value and the facts beside them. */
+    get(): Promise<unknown>;
+    /** Change one; answers the snapshot after it, or null when refused. */
+    set(change: AppSettingChange): Promise<unknown>;
+    /** Start (true) or stop (false) taking a press as the launcher's key. */
+    record(recording: boolean): Promise<void>;
+    /** The press that becomes the launcher's key; answers the snapshot after it. */
+    setShortcut(press: AppKeyPress): Promise<unknown>;
+    /** Delete every copy the clipboard history kept. */
+    clearClipboard(): Promise<void>;
+    /** Start the app again, for a setting that applies then. */
+    relaunch(): Promise<void>;
+    /** Open where the hosts are managed: this page's Hosts when it said it draws
+     *  them, else the app's own hosts window. */
+    manageHosts(): Promise<void>;
+    /** Say this page draws the settings, so the tray and menus open them here,
+     *  and which of `DESKTOP_SETTINGS_FEATURES` it draws as well. An app older
+     *  than hosts ignores the argument. */
+    announce(features?: readonly DesktopSettingsFeature[]): Promise<void>;
+    /** The hosts the app keeps, managed here. Absent from an app older than that,
+     *  which manages them in its own window (`manageHosts`). */
+    hosts?: DesktopHosts;
+    /** Put the voice widget back as it first came; answers the snapshot after it. Absent in older apps. */
+    resetOverlay?(): Promise<unknown>;
+    /** A press becomes the overlay's lock key; null puts back the default keys. Answers the snapshot. Absent in older apps. */
+    setOverlayShortcut?(press: AppKeyPress | null): Promise<unknown>;
+    /** Turn the overlay on or off for one game. Answers the snapshot. Absent in older apps. */
+    setOverlayGame?(key: string, on: boolean): Promise<unknown>;
+    /** Hear that a value changed anywhere. Answers the way to stop. */
+    onChange(listener: () => void): () => void;
+    /** Hear the app asking to show a category. Answers the way to stop. */
+    onOpen(listener: (category: string) => void): () => void;
+}
+
+/** What a page that draws the settings can say it draws besides them. */
+export const DESKTOP_SETTINGS_FEATURES = ["hosts"] as const;
+
+export type DesktopSettingsFeature = (typeof DESKTOP_SETTINGS_FEATURES)[number];
+
+/**
+ * The hosts the desktop app keeps, as `clients/desktop/src/shared/bridge.ts` names them.
+ * Every address is checked by the app with the same schema and probe as its own
+ * hosts window; every answer is read here with the `readDesktopHost*` readers.
+ */
+export interface DesktopHosts {
+    list(): Promise<unknown>;
+    /** Whether a typed address is a Polaris, asked while it is typed. */
+    check(address: string): Promise<unknown>;
+    /** Keep a host after checking it; the windows stay where they are. */
+    add(address: string, name: string): Promise<unknown>;
+    /** Open a listed host in the windows. */
+    switchTo(origin: string): Promise<unknown>;
+    /** Change a listed host's address and name together. */
+    edit(origin: string, address: string, name: string): Promise<unknown>;
+    /** Take a host off the list; removing the one in use closes its windows. */
+    remove(origin: string): Promise<unknown>;
+    status(origin: string): Promise<unknown>;
+    /** The list as a `polaris://hosts` link, for a QR another device scans. */
+    link(): Promise<unknown>;
+    /** Put the list on the clipboard as a code. */
+    copy(): Promise<unknown>;
+    /** Write the list to a file somebody picks. */
+    exportFile(): Promise<unknown>;
+    /** Take in a list from a file somebody picks. */
+    importFile(): Promise<unknown>;
+    /** Take in a list from a pasted or scanned code. */
+    importText(text: string): Promise<unknown>;
+}
+
+const desktopHostRowSchema = z.object({
+    origin: z.string().url().max(2048),
+    name: z.string().max(200).nullable(),
+    host: z.string().max(2048),
+    active: z.boolean()
+});
+
+const desktopHostsSchema = z.object({
+    servers: z.array(desktopHostRowSchema).max(100),
+    error: z.string().max(2000).nullable()
+});
+
+export type DesktopHostRow = z.infer<typeof desktopHostRowSchema>;
+export type DesktopHostsSnapshot = z.infer<typeof desktopHostsSchema>;
+
+/** The hosts the app answered, or null for an answer that is not one. */
+export function readDesktopHosts(raw: unknown): DesktopHostsSnapshot | null {
+    const parsed = desktopHostsSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+}
+
+const desktopOutcomeSchema = z.discriminatedUnion("ok", [
+    z.object({ ok: z.literal(true) }),
+    z.object({ ok: z.literal(false), error: z.string().max(2000) })
+]);
+
+/** A change the app made or refused; anything unreadable is a refusal with no words. */
+export function readDesktopOutcome(raw: unknown): DesktopOutcome {
+    const parsed = desktopOutcomeSchema.safeParse(raw);
+    return parsed.success ? parsed.data : { ok: false, error: "" };
+}
+
+const desktopAddressCheckSchema = z.object({
+    ok: z.boolean(),
+    message: z.string().max(2000).nullable()
+});
+
+/** What the app found about a typed address; null message means a newer address replaced it. */
+export type DesktopAddressCheck = z.infer<typeof desktopAddressCheckSchema>;
+
+export function readDesktopAddressCheck(raw: unknown): DesktopAddressCheck {
+    const parsed = desktopAddressCheckSchema.safeParse(raw);
+    return parsed.success ? parsed.data : { ok: false, message: null };
+}
+
+const desktopHostStatusSchema = z.enum(["online", "offline", "unknown"]);
+
+/** How a listed host answered just now; "unknown" when not asked or unreadable. */
+export type DesktopHostStatus = z.infer<typeof desktopHostStatusSchema>;
+
+export function readDesktopHostStatus(raw: unknown): DesktopHostStatus {
+    const parsed = desktopHostStatusSchema.safeParse(raw);
+    return parsed.success ? parsed.data : "unknown";
+}
+
+const desktopHostImportSchema = z.discriminatedUnion("ok", [
+    z.object({
+        ok: z.literal(true),
+        added: z.number().int().min(0),
+        named: z.number().int().min(0),
+        skipped: z.number().int().min(0)
+    }),
+    z.object({ ok: z.literal(false), error: z.string().max(2000).nullable() })
+]);
+
+/** What taking in or writing out a list did. An error of null means it was canceled. */
+export type DesktopHostImport = z.infer<typeof desktopHostImportSchema>;
+
+export function readDesktopHostImport(raw: unknown): DesktopHostImport {
+    const parsed = desktopHostImportSchema.safeParse(raw);
+    return parsed.success ? parsed.data : { ok: false, error: "" };
+}
+
+const desktopHostCopySchema = z.object({ ok: z.boolean(), count: z.number().int().min(0) });
+
+export function readDesktopHostCopy(raw: unknown): z.infer<typeof desktopHostCopySchema> {
+    const parsed = desktopHostCopySchema.safeParse(raw);
+    return parsed.success ? parsed.data : { ok: false, count: 0 };
+}
+
+/** The `polaris://hosts` link the app made, or null for anything else. */
+export function readDesktopHostsLink(raw: unknown): string | null {
+    const parsed = z.string().max(65536).startsWith("polaris://").safeParse(raw);
+    return parsed.success ? parsed.data : null;
+}
+
+const desktopRelaunchSchema = z.object({
+    reason: z.enum(["update", "relaunch"]),
+    at: z.number().finite(),
+    call: z.string().max(8192).nullable()
+});
+
+/** Why the desktop app's run began, as it says it. */
+export type DesktopRelaunch = z.infer<typeof desktopRelaunchSchema>;
+
+/** The app's answer as one: anything else is a start nobody but a person made. */
+export function readDesktopRelaunch(raw: unknown): DesktopRelaunch | null {
+    const parsed = desktopRelaunchSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
 }
 
 const updateCheckSchema = z.discriminatedUnion("kind", [
@@ -268,6 +637,20 @@ export type DesktopUpdateCheck = z.infer<typeof updateCheckSchema>;
 export function readDesktopUpdateCheck(raw: unknown): DesktopUpdateCheck {
     const parsed = updateCheckSchema.safeParse(raw);
     return parsed.success ? parsed.data : { kind: "failed" };
+}
+
+/** The desktop app's editing help (its `EditingBridge`). */
+export interface DesktopEditing {
+    spelling(word: string): {
+        readonly misspelled: boolean;
+        readonly suggestions: readonly string[];
+    };
+    addToDictionary(word: string): Promise<boolean>;
+    readClipboard(): Promise<string | null>;
+    writeClipboard(text: string): Promise<boolean>;
+    /** The picture at a point of the page, in CSS pixels. */
+    copyImageAt(x: number, y: number): Promise<boolean>;
+    saveImage(url: string): Promise<boolean>;
 }
 
 /** An update of the desktop app that waits for a restart. */
@@ -313,6 +696,18 @@ export interface DesktopGame {
     readonly key: string;
     readonly name: string;
     readonly startedAt: string;
+    /** The store's id for the game (`steam:252950`), sent by desktop apps that know it. */
+    readonly store?: string;
+}
+
+/** A song the desktop app read from the Spotify app on this computer. */
+export interface DesktopTrack {
+    readonly title: string;
+    readonly artist: string;
+    readonly album?: string;
+    readonly positionMs?: number;
+    readonly durationMs?: number;
+    readonly app: "spotify";
 }
 
 const METHODS = ["notify", "closeNotice", "pickFolder", "pushLocal", "openWindow"] as const;
@@ -335,8 +730,17 @@ export function desktopBridge(): PolarisDesktop | null {
 }
 
 /** The alerts the desktop app raises a notice for as they arrive: a deploy that
- *  finished, either way. The dashboard's bell still lists them as it always did. */
-const DEPLOY_RESULTS = new Set(["deploy.succeeded", "deploy.failed"]);
+ *  finished, either way, and an agent session that needs its owner, ended on
+ *  its own, or whose pull request failed its checks, became ready or merged. The dashboard's bell still lists them as it always did. */
+const DEPLOY_RESULTS = new Set([
+    "deploy.succeeded",
+    "deploy.failed",
+    "agent.waiting",
+    "agent.ended",
+    "agent.ci.failed",
+    "agent.pr.ready",
+    "agent.pr.merged"
+]);
 
 interface FeedRow {
     readonly id: string;

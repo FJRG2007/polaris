@@ -186,7 +186,8 @@
             "name": "Name",
             "contact": "Getting hold of them",
             "address": "Address",
-            "numbers": "Numbers they were given"
+            "numbers": "Numbers they were given",
+            "person": "Personal details"
         },
         "fields": {
             "title": "Title",
@@ -222,7 +223,43 @@
         "searchRegion": "Search regions",
         "noRegion": "Nothing by that name",
         "pickRegion": "Choose one",
-        "useTyped": "Use \"{typed}\""
+        "useTyped": "Use \"{typed}\"",
+        "street": {
+            "type": "Street type",
+            "pickType": "Choose a type",
+            "searchType": "Search types",
+            "noType": "No type by that name",
+            "name": "Street name",
+            "number": "Number",
+            "floor": "Floor",
+            "door": "Door"
+        },
+        "contacts": {
+            "addEmail": "Add another email",
+            "addPhone": "Add another phone",
+            "primary": "Primary",
+            "makePrimary": "Set as primary",
+            "remove": "Remove",
+            "invalidEmail": "That does not look like an email address.",
+            "invalidPhone": "That does not look like a phone number."
+        },
+        "person": {
+            "nationalId": "Identity document",
+            "nationalIdHint": "DNI, NIE, national ID card",
+            "birthDate": "Date of birth",
+            "birthCountry": "Country of birth",
+            "nationality": "Nationality",
+            "maritalStatus": "Marital status",
+            "statusNone": "Not set",
+            "statuses": {
+                "single": "Single",
+                "married": "Married",
+                "partnership": "Civil partnership",
+                "divorced": "Divorced",
+                "separated": "Separated",
+                "widowed": "Widowed"
+            }
+        }
     },
     "item": {
         "expiry": {
@@ -518,7 +555,16 @@
         "leave": "Leave it",
         "theWholeVault": "The whole vault",
         "nothingToPick": "There are no collections to pick. Make one first.",
-        "readOnly": "Read only"
+        "readOnly": "Read only",
+        "addMember": "Add a member",
+        "cancel": "Cancel",
+        "invalidEmail": "Enter a valid email.",
+        "columns": {
+            "name": "Name",
+            "member": "Member",
+            "access": "Access",
+            "actions": "Actions"
+        }
     },
     "settings": {
         "pbkdf2": "PBKDF2 - works everywhere",
@@ -526,7 +572,7 @@
         "tooShort": "Use at least {count} characters.",
         "samePassword": "That is your Polaris password. If they are the same, whoever learns one has the vault as well.",
         "deleteBody": "Every item in it goes with it, and nobody - not an administrator - can bring it back. Export first if you want to keep anything.",
-        "iconsBody": "{surface, select, app {Items can show the icon of the website they belong to. Off by default, because it is not only a preference: the icon is fetched from that website, by this app, so a site that receives the request learns somebody with a Polaris vault has an account there. It never goes through Polaris and never through an icon service - either of those would hand over every domain in a vault nobody is supposed to be able to read.} other {Items can show the icon of the website they belong to. Off by default, because it is not only a preference: the icon is fetched from that website, by this browser, so a site that receives the request learns somebody with a Polaris vault has an account there. It never goes through Polaris and never through an icon service - either of those would hand over every domain in a vault nobody is supposed to be able to read.}}",
+        "iconsBody": "Logins show the logo of their website. Polaris fetches it for you, so the site never sees your browser and no icon service sees your list. Turn this off to keep the sites in your vault from reaching the server at all.",
         "appsBody": "End every app's session without changing your password. They will each ask for it again.",
         "timeoutBody": "{surface, select, app {Your key is held by this app, never by the server. This is how long it may keep it while you are not using the vault.} other {Your key is held by this browser, never by the server. This is how long it may keep it while you are not using the vault.}}",
         "timeoutNote": "{surface, select, app {Anything but the first choice keeps the key in this window's own storage, which is cleared when the window closes. It is never written to disk and never sent anywhere.} other {Anything but the first choice keeps the key in this tab's own storage, which is cleared when the tab closes. It is never written to disk and never sent anywhere.}}",
@@ -547,9 +593,9 @@
         "kdfLabel": "How the key is derived",
         "kdfHint": "Changing this re-derives your key, so it happens with the password.",
         "changeIt": "Change it",
-        "icons": "Site icons",
-        "iconsLabel": "Fetch website icons",
-        "iconsSwitch": "{surface, select, app {Fetch website icons in this app} other {Fetch website icons in this browser}}",
+        "icons": "Site logos",
+        "iconsLabel": "Show website logos",
+        "iconsSwitch": "Show website logos on this device",
         "apps": "Signed-in apps",
         "appsSignedOut": "Every app has been signed out.",
         "signOutAll": "Sign them all out",
@@ -625,7 +671,9 @@
         "whereItOpensHint": "Checked on every open, from Polaris and from any Bitwarden app.",
         "saveRules": "Save",
         "browserOnly": "With an account or named people set, it opens only on its web page. Bitwarden apps are refused.",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "newSend": "New send",
+        "newTitle": "New send"
     },
     "port": {
         "exportBody": "The file will hold every password in plain text. Put it somewhere you would put the passwords themselves, and delete it when you are done.",
@@ -656,7 +704,9 @@
         "format": "Export format",
         "emptyFile": "There was nothing in that file.",
         "import": "Import",
-        "file": "The file to import"
+        "file": "The file to import",
+        "drop": "Drop an export here, or press to choose one",
+        "dropFormats": "JSON, CSV or XML"
     },
     "folders": {
         "intro": "Yours alone. The names are encrypted with everything else, so nobody else can read them.",
@@ -682,13 +732,17 @@
         "label": "Authenticator",
         "unreadable": "That key is not one this can read.",
         "copy": "Copy the code",
-        "copyLabel": "Copy the authenticator code"
+        "copyLabel": "Copy the authenticator code",
+        "showKey": "Show the key",
+        "hideKey": "Hide the key",
+        "keyLabel": "Setup key",
+        "keyHint": "Scan it or type it into another authenticator app."
     },
     "qr": {
-        "intro": "{surface, select, app {Point the camera at the square the site is showing, paste a screenshot with Ctrl+V, or choose the picture. None of it leaves this app.} other {Point the camera at the square the site is showing, paste a screenshot with Ctrl+V, or choose the picture. None of it leaves this browser.}}",
+        "intro": "{surface, select, app {Point the camera at the square the site is showing, paste a screenshot with Ctrl+V, or choose the image. None of it leaves this app.} other {Point the camera at the square the site is showing, paste a screenshot with Ctrl+V, or choose the image. None of it leaves this browser.}}",
         "noCamera": "The camera is not available here. Browsers only allow it over a secure (https) address - upload a screenshot of the code instead.",
-        "notFound": "No code was found in that picture. A tighter crop usually does it.",
-        "notPicture": "That file could not be read as a picture.",
+        "notFound": "No code was found in that image. A tighter crop usually does it.",
+        "notPicture": "That file could not be read as an image.",
         "title": "Scan the code",
         "stop": "Stop the camera",
         "start": "Use the camera",
@@ -705,6 +759,9 @@
         "failed": "The passkey could not be used. Try again, or use your master password.",
         "wrong": "That passkey is not set up for this vault. Try another, or use your master password.",
         "stale": "This passkey needs turning on again. Unlock with your master password, then turn it on in vault settings.",
+        "notInApp": "Passkeys saved in a browser do not reach this app. Unlock with your master password, then choose Use in this app in vault settings.",
+        "useInApp": "Use in this app",
+        "useInAppHint": "Let this passkey unlock the vault in this app.",
         "toggle": "Unlock the vault with {name}",
         "turnedOn": "{name} now unlocks this vault.",
         "turnedOff": "{name} no longer unlocks this vault.",

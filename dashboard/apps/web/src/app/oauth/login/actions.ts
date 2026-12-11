@@ -16,11 +16,20 @@ import { loadEnv } from "@polaris/config";
 import { getAuthMailStatus } from "@/lib/auth-mail";
 import { ssoOfferedFor } from "@/lib/saml-providers";
 import { rateLimit } from "@/lib/rate-limit-service";
-import { passkeyRelyingPartyId } from "@polaris/core";
-import { emailForUsername, emailLinkSignInAllowed } from "@polaris/auth";
+import { clientIp } from "@/lib/request-context";
+import { requestPhoneCountry } from "@/lib/phone-country";
+import {
+    NATIONAL_PHONE_NUMBER,
+    passkeyRelyingPartyId,
+    phoneShapeField,
+    toE164
+} from "@polaris/core";
+import { emailForPhone, emailForUsername, emailLinkSignInAllowed } from "@polaris/auth";
 import {
     openSignInCode,
     redeemSignInCode,
+    redeemSignInCodeWithKeys,
+    type QrKeyDelivery,
     type QrSignInCode,
     type QrSignInStatus
 } from "@/lib/qr-sign-in-service";
@@ -31,13 +40,32 @@ import {
 const PASSKEY_HINT_LIMIT = 10;
 const PASSKEY_HINT_WINDOW_MS = 10 * 60 * 1000;
 
+async function emailForNationalNumber(value: string): Promise<string | null> {
+    const e164 = toE164(value, await requestPhoneCountry());
+    return e164 ? emailForPhone(e164, e164) : null;
+}
+
 export async function resolveIdentifier(identifier: string): Promise<string | null> {
     const value = identifier.trim().toLowerCase();
     if (value.includes("@")) return value;
+    // A verified phone number, typed in international form ("+34 600 00 00 03").
+    // The password (OPAQUE) still has to be given, and the second factor after
+    // it: this only names the account, exactly as a username does.
+    if (value.startsWith("+")) {
+        const phone = phoneShapeField.safeParse(value);
+        return phone.success ? emailForPhone(phone.data, toE164(phone.data)) : null;
+    }
+    // A national number ("600 00 00 03"), read in the country this request
+    // comes from, or failing that the reader's language. A username can be all
+    // digits too, so a number that names nobody falls through to it.
+    if (NATIONAL_PHONE_NUMBER.test(value)) {
+        const found = await emailForNationalNumber(value);
+        if (found) return found;
+    }
     // Only when that account accepts its username here. A username is public -
     // it is how somebody is mentioned, searched for and linked to - so an
     // account that turns this off is asking for the address to be required as
-    // well, and this is the one place that has to honour it. A username nobody
+    // well, and this is the one place that has to honor it. A username nobody
     // has and one that has turned this off answer alike, so the screen cannot be
     // used to find out which is which.
     return emailForUsername(value);
@@ -137,6 +165,63 @@ export async function passkeysFor(
     }));
 }
 
+/** How many passkeys one browser can ask about, and how often. A browser holds
+ *  a handful at most; the cap only bounds the query. */
+const AUTO_PASSKEY_CANDIDATES = 20;
+const AUTO_PASSKEY_LIMIT = 30;
+const AUTO_PASSKEY_WINDOW_MS = 10 * 60 * 1000;
+/** A WebAuthn credential id, base64url, as it is stored. */
+const CREDENTIAL_ID = /^[A-Za-z0-9_-]{16,1366}$/;
+
+/**
+ * Of the passkeys this browser has used itself (`lib/local-passkeys`), the ones
+ * the sign-in screen may ask for the moment it opens: still registered, bound to
+ * this address, and on an account that has not turned the automatic prompt off.
+ *
+ * Answered from credential ids rather than an identifier, so it says nothing
+ * about which addresses have accounts: an id is random and only the browser that
+ * used it has it, and an unknown one answers the same as one whose account said
+ * no. What comes back is what WebAuthn hands to the browser anyway - signing in
+ * still takes the authenticator.
+ */
+export async function automaticPasskeys(
+    candidates: unknown
+): Promise<{ id: string; transports: string[] }[]> {
+    if (!Array.isArray(candidates)) return [];
+    const ids = [
+        ...new Set(
+            candidates.filter(
+                (value): value is string => typeof value === "string" && CREDENTIAL_ID.test(value)
+            )
+        )
+    ].slice(0, AUTO_PASSKEY_CANDIDATES);
+    if (ids.length === 0) return [];
+    const rpId = await currentRelyingPartyId();
+    if (!rpId) return [];
+    const throttle = await rateLimit(
+        `passkey-auto:${(await clientIp()) ?? "unknown"}`,
+        AUTO_PASSKEY_LIMIT,
+        AUTO_PASSKEY_WINDOW_MS
+    );
+    if (!throttle.ok) return [];
+    const passkeys = await prisma.passkey.findMany({
+        where: {
+            credentialID: { in: ids },
+            OR: boundHere(rpId),
+            user: {
+                bannedAt: null,
+                OR: [{ security: { is: null } }, { security: { is: { autoPasskey: true } } }]
+            }
+        },
+        select: { credentialID: true, transports: true },
+        take: AUTO_PASSKEY_CANDIDATES
+    });
+    return passkeys.map((passkey) => ({
+        id: passkey.credentialID,
+        transports: (passkey.transports ?? "").split(",").map((transport) => transport.trim()).filter(Boolean)
+    }));
+}
+
 /** The address this request came in on, or null when it could not hold a passkey.
  *  Unverified on purpose: it only decides whether to offer a button to the caller
  *  about their own browser, and a forged header buys nothing but a useless one. */
@@ -150,8 +235,8 @@ async function currentRelyingPartyId(): Promise<string | null> {
  * nobody has said who they are yet - so it is throttled per address and the code
  * it hands back is useless until somebody already signed in allows it.
  */
-export async function startQrSignIn(): Promise<{ code?: QrSignInCode; error?: string }> {
-    return openSignInCode();
+export async function startQrSignIn(keyOffer?: unknown): Promise<{ code?: QrSignInCode; error?: string }> {
+    return openSignInCode(keyOffer);
 }
 
 /**
@@ -162,6 +247,18 @@ export async function startQrSignIn(): Promise<{ code?: QrSignInCode; error?: st
 export async function pollQrSignIn(deviceCode: unknown): Promise<QrSignInStatus> {
     if (typeof deviceCode !== "string" || deviceCode.length === 0) return "expired";
     return redeemSignInCode(deviceCode);
+}
+
+/**
+ * The same poll for a sign-in screen that offered a key for chat end-to-end
+ * encryption (internal flag): an approval also hands back the account key the
+ * approving device sealed for this browser. With the flag off it carries none.
+ */
+export async function pollQrSignInWithKeys(
+    deviceCode: unknown
+): Promise<{ status: QrSignInStatus; keys: QrKeyDelivery | null }> {
+    if (typeof deviceCode !== "string" || deviceCode.length === 0) return { status: "expired", keys: null };
+    return redeemSignInCodeWithKeys(deviceCode);
 }
 
 /** Matches the passkeys that sign in on an address, including the ones registered

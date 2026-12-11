@@ -178,7 +178,7 @@ describe("what a grant hands over", () => {
 
     it("never answers yes to a word that is not in the ladder", () => {
         // A capability from another subject, or one from a build that has moved
-        // on. The safe way to be wrong about a word nobody recognises is no.
+        // on. The safe way to be wrong about a word nobody recognizes is no.
         expect(atLeast("place.device", "admin", "view")).toBe(false);
         expect(atLeast("chat.space", "control", "member")).toBe(false);
     });

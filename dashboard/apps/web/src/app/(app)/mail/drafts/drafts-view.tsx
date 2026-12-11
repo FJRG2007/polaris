@@ -14,7 +14,7 @@
  *
  * A message the outgoing server would not take is the third thing on this
  * screen, and it used to be indistinguishable from the second: it kept its hour,
- * so it drew as "Waiting to go out" at a time in the past, for ever, greyed out,
+ * so it drew as "Waiting to go out" at a time in the past, for ever, grayed out,
  * with no way to open it, throw it away or try it again. Somebody reading that
  * has been told their message is on its way when it is not going anywhere. It
  * now says it was not sent, says what the server said, and offers the two things
@@ -124,7 +124,7 @@ export function DraftsView({ drafts: initial }: { drafts: MailDraftView[] }) {
                                 <button
                                     type="button"
                                     className={cn(
-                                        "min-w-0 flex-1 text-left",
+                                        "min-w-0 flex-1 text-start",
                                         waiting && "cursor-default opacity-70"
                                     )}
                                     disabled={waiting}

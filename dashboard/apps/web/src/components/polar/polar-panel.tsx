@@ -13,8 +13,15 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
+import * as serverCommand from "@/lib/polar/server-command";
+import * as codeSteps from "@/lib/polar/code-steps";
+import { chatStepGroup, chatStepKind } from "@/lib/polar/chat-step-group";
+import * as actionDisplay from "@/lib/polar/action-display";
+import { memoryApprovalLine } from "@/lib/polar/memory-notes";
 import Link from "next/link";
 import { PolarFailureNotice } from "./polar-failure";
+import type { RouteAliasEntry } from "@/lib/polar/routing";
 import * as polarFailure from "@/lib/polar/provider-failure";
 import { useChat } from "@ai-sdk/react";
 import { usePathname, useRouter } from "next/navigation";
@@ -24,7 +31,6 @@ import {
     type UIMessage
 } from "ai";
 import {
-    createContext,
     useCallback,
     useContext,
     useEffect,
@@ -46,20 +52,20 @@ import {
     DropdownMenu,
     DropdownMenuItem,
     DropdownMenuContent,
-    DropdownMenuTrigger,
-    useShortcutText
+    DropdownMenuTrigger
 } from "@polaris/ui";
 import {
+    Copy,
     Cpu,
     Gauge,
     FileText,
     GitBranchPlus,
     History,
+    Undo2,
     Ghost,
     Maximize2,
     MoreHorizontal,
     Settings2,
-    Menu,
     PanelLeftClose,
     PanelLeftOpen,
     Paperclip,
@@ -82,44 +88,70 @@ import {
     Minimize2,
     SquareSlash,
     Target,
+    MessageCircleQuestion,
+    ScrollText,
     Zap,
-    X
+    Sparkles,
+    RotateCw,
+    SlidersHorizontal,
+    X,
+    Webhook
 } from "lucide-react";
 import * as polarGoal from "@/components/polar/polar-goal";
+import * as polarBtw from "@/components/polar/polar-btw";
+import * as btw from "@/lib/polar/btw";
 import * as goals from "@/lib/polar/goals";
 import { PolarThreads } from "@/components/polar/polar-threads";
+import { usePageNavDrawer } from "@/components/page-nav-drawer";
 import * as toolPrefs from "@/components/polar/tool-prefs";
 import { PolarCodeView, PolarModeSwitch, usePolarCode } from "@/components/polar/polar-code";
+import type { PolarCodeTask } from "@/lib/polar/code-task";
+import {
+    refusalOf,
+    UPLOAD_ERRORS,
+    uploadFile,
+    type UploadError
+} from "@/components/polar/polar-uploads";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+
+export { refusalOf };
 import * as polarRuns from "@/components/polar/polar-runs";
 import * as polarCompare from "@/components/polar/polar-compare";
+import * as polarSubagents from "@/components/polar/polar-subagents";
+import * as subagentShared from "@/lib/polar/subagents/shared";
+import * as subagentSizing from "@/lib/polar/subagents/sizing";
 import * as polarShared from "@/lib/polar/shared";
-import * as embedBridge from "@/lib/polar/embed-bridge";
+import * as polarSlash from "@/lib/polar/slash";
+import * as enigmaSlash from "@/lib/polar/enigma-slash";
 import * as settingsPath from "@/lib/polar/settings-path";
-import { SIDEBAR_KEY, THREAD_KEY, readStored, writeStored } from "@/lib/polar/stored";
+import { REPLY_PARAM } from "@/lib/notifications/view-subject";
+import { REPLY_TO_KEY, SIDEBAR_KEY, THREAD_KEY, readStored, writeStored } from "@/lib/polar/stored";
 import { useWide } from "@/components/polar/use-wide";
 import * as droppedItems from "@/lib/polar/dropped-items";
 import * as polarCommands from "@/components/polar/polar-commands";
 import { usePolarSidebar } from "@/components/polar/use-polar-sidebar";
+import { PolarSlashMenu } from "@/components/polar/polar-slash-menu";
 import {
     firstPickable,
     stepPickable,
     suggestionOptionId,
-    SuggestionList,
     type SuggestionListItem
 } from "@/components/rich-text/suggestion-list";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { BusyVerb } from "@/components/polar/elements/busy-verb";
+import { BusyTip } from "@/components/polar/elements/busy-tip";
 import { Work } from "@/components/polar/elements/work";
 import { Reasoning } from "@/components/polar/elements/reasoning";
-import { useExitPresence } from "@/lib/use-exit-presence";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { UsageDialog } from "@/components/polar/polar-usage";
+import { useConfirm } from "@/components/confirm-dialog";
 import { ContextBar, ContextDialog, CompactionDivider } from "@/components/polar/polar-context";
 import {
     AnswerSpendLine,
     answerSpendOf,
     polarDisplayStore,
-    usePolarDisplay
+    usePolarDisplay,
+    runConfigCommand
 } from "@/components/polar/polar-display";
 import {
     compactionOf,
@@ -130,16 +162,33 @@ import {
     sendableMessages,
     summaryOf
 } from "@/lib/polar/compaction";
-import { Tool, ToolInput, ToolOutput, type ToolState } from "@/components/polar/elements/tool";
+import type { ToolState } from "@/components/polar/elements/tool";
+import { ActionGroupView } from "@/components/polar/actions/action-group";
+import { seenTimes } from "@/components/polar/actions/action-clock";
 import { avatarStateFor } from "@/components/polar/motion/avatar-engine";
 import { PolarAvatar, usePolarOnline } from "@/components/polar/motion/polar-avatar";
 import { ThinkingOrb } from "@/components/polar/motion/thinking-orb";
-import { orbForActivity, orbForTool } from "@/components/polar/motion/orb-activity";
+import { orbForActivity } from "@/components/polar/motion/orb-activity";
 import { Suggestion, Suggestions } from "@/components/polar/elements/suggestion";
+import { usePhraseMoment } from "@/components/polar/use-phrase-moment";
+import { useDecorationSeason } from "@/components/seasonal/season-context";
+import * as greeting from "@/lib/polar/greeting";
 import { WebSources } from "@/components/polar/elements/sources";
 import { citeSources, isWebTool, sourcesOf, webCallsOf, webStepOf } from "@/lib/polar/web-sources";
-import { answeredNothing } from "@/lib/polar/unanswered";
+import { answered, answeredNothing, showsNothingYet } from "@/lib/polar/unanswered";
+import { askAnswered, isAskPart, pendingAsk, POLAR_ASK_TOOL } from "@/lib/polar/ask";
+import { AskChip, PolarAskBar } from "@/components/polar/polar-ask";
+import {
+    formOf,
+    formRepliesIn,
+    formReplyText,
+    isFormPart,
+    type FormValues
+} from "@/lib/polar/forms";
+import { PolarFormView } from "@/components/polar/polar-form";
+import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
 import { repoStepOf } from "@/lib/polar/code-host";
+import { chatOnOpen } from "@/lib/polar/open-chat";
 import {
     noBrowserIn,
     browserStepOf,
@@ -149,12 +198,18 @@ import {
 import { GithubAppGapNotice, gapIdentity, gapsOf } from "@/components/github-app-gap";
 import { Queue, QueueItem, QueueSection } from "@/components/polar/elements/queue";
 import { learnPath, pathThrough, versionsOf, type VersionTree } from "@/lib/polar/versions";
-import { sendFile } from "@/components/transfers/move-file";
 import { AttachmentList, type AttachmentData } from "@/components/polar/elements/attachments";
 import {
     ModelSelector,
     type ModelSelectorProvider
 } from "@/components/polar/elements/model-selector";
+import {
+    clampIntelligence,
+    effortControl,
+    readEffortMemory,
+    recallEffort,
+    rememberEffort
+} from "@/lib/polar/effort";
 import { ConversationEmptyState } from "@/components/polar/elements/conversation";
 import { PolarThreadFrame, PolarWelcome } from "@/components/polar/polar-layout";
 import {
@@ -173,20 +228,26 @@ import {
 import { PolarComposer, type PolarVoiceKit } from "@/components/polar/polar-composer";
 import {
     cleanContextText,
+    automaticChoice,
     isAutomatic,
-    MAX_QUEUE,
+    chatSendRoute,
+    queuedPrompt,
     polarAttachmentId,
-    POLAR_ATTACHMENT_MAX_BYTES,
     POLAR_ATTACHMENT_MOST,
     POLAR_ATTACHMENT_TYPES,
+    type Intelligence,
     type ModelChoice,
     type PageContext,
     type SiteContext,
+    type QueuedFile,
     type QueuedMessage
 } from "@/lib/polar/shared";
 import { screenFor } from "@/lib/polar/screen";
+import { choiceAfterAnswer } from "@/lib/polar/turn-fallback";
 import { titleWithBadge } from "@/lib/favicon-style";
-import { isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
+import { isUiPart, isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
+import { UiTreeView } from "@/components/polar/visuals/ui-tree-view";
+import { drewWeather, isWeatherResult, listTreeOf, weatherVisualOf } from "@/lib/polar/tool-results";
 import { PolarVisualView, VisualDrawing } from "@/components/polar/visuals/visual-view";
 import { NO_VOICE, type VoiceAvailability } from "@/lib/polar/voice-call";
 import { PolarShareDialog } from "@/components/polar/polar-sharing";
@@ -194,61 +255,51 @@ import type { PolarMark } from "@/lib/polar/answer-feedback";
 import type { PolarRefine } from "@/lib/polar/prompt";
 import * as answerActions from "@/components/polar/polar-answer-actions";
 import { VoiceCall, type VoiceNotice } from "@/components/polar/polar-voice";
+import { LiveVoiceCall } from "@/components/polar/live-voice-call";
+import {
+    SkillTrialBar,
+    trialFromAddress,
+    type SkillTrial
+} from "@/components/polar/polar-skill-trial";
+import { AgentBar, type ChatAgent } from "@/components/polar/polar-agent-bar";
+import { agentNameAction } from "@/app/(app)/polar/settings/agents-actions";
+import { useAnnounceWrites } from "@/lib/polar/tool-changes";
+import { listsCodeSessions } from "@/lib/polar/code-history";
+import { useViewSubject } from "@/components/notifications/presence-reporter";
+import { sessionViewSubject } from "@/lib/notifications/view-subject";
+import { PickedChips } from "@/components/preview/picked-chips";
+import { PreviewPickContext } from "@/components/preview/use-preview-picker";
+import { pickedContext, PICKS_MAX, type PickedElement } from "@/lib/agents/preview-picker";
+import {
+    PolarContext,
+    onPolarPage,
+    reloaded,
+    takePanelCameBack,
+    type ExtraContext,
+    type PolarServerBinding
+} from "@/components/polar/polar-state";
+
+// The shell's side of Polar lives in `./polar-state`, so a page never loads the
+// chat to draw a closed panel. Re-exported for the callers that import it here.
+export {
+    onPolarPage,
+    PolarAside,
+    PolarProvider,
+    PolarRecord,
+    PolarToggle,
+    resetReloadForTests,
+    usePolar,
+    usePolarAllowed,
+    usePolarContext,
+    usePolarOptional,
+    type PolarServerBinding
+} from "@/components/polar/polar-state";
 
 // ---------------------------------------------------------------------------
 // Page context
 // ---------------------------------------------------------------------------
 
-type ExtraContext = Pick<PageContext, "record" | "selection">;
 type PolarMood = "idle" | "thinking" | "listening" | "speaking" | "done" | "trouble";
-
-interface PolarState {
-    /** Whether this account may use Polar at all: the same answer every Polar
-     *  route gives, read once by the shell. Nothing of Polar is drawn without it. */
-    allowed: boolean;
-    open: boolean;
-    setOpen: (open: boolean) => void;
-    extra: ExtraContext | null;
-    setExtra: (extra: ExtraContext | null) => void;
-    /** Text somebody asked Polar about from a menu, waiting for a chat to
-     *  quote it. Taken once, by whichever chat is on screen. */
-    asked: string | null;
-    /** A question typed in the composer from outside it - the extension's
-     *  right-click menu - taken with `asked`. */
-    drafted: string | null;
-    /** Quotes `text` in the composer, types `draft` under it, and opens the
-     *  panel. With `send`, the draft goes as if Enter had been pressed. Does
-     *  nothing for an account Polar is not for. */
-    ask: (text: string, draft?: string, send?: boolean) => void;
-    /** Whether the waiting draft is to be sent as soon as it is typed. */
-    sendDrafted: boolean;
-    takeAsked: () => void;
-}
-
-const PolarContext = createContext<PolarState | null>(null);
-
-export function usePolar(): PolarState {
-    const state = useContext(PolarContext);
-    if (!state) throw new Error("usePolar outside PolarProvider");
-    return state;
-}
-
-/** What a page tells Polar about itself: the record open, what is selected. */
-export function usePolarContext(extra: ExtraContext | null): void {
-    const state = useContext(PolarContext);
-    const key = JSON.stringify(extra);
-    useEffect(() => {
-        if (!state) return;
-        state.setExtra(extra);
-        return () => state.setExtra(null);
-    }, [key]);
-}
-
-/** For a server-rendered screen: declares the record it shows, by name. */
-export function PolarRecord({ kind, id, name }: { kind: string; id: string; name?: string }) {
-    usePolarContext({ record: { kind, id, name } });
-    return null;
-}
 
 /** Route, title and the ids the URL names, everywhere. */
 export function pageContextFrom(
@@ -300,8 +351,8 @@ export function pageContextFrom(
     };
 }
 
-const OPEN_KEY = "polar.open";
-const WIDTH_KEY = "polar.width";
+/** The longest prompt another screen may hand Polar through the address. */
+const MAX_HANDED_PROMPT = 6000;
 /** The scoped chats remembered, newest last, so the oldest can be let go. */
 const SCOPES_KEY = "polar.thread.scopes";
 const SCOPES_MOST = 30;
@@ -309,6 +360,26 @@ const SCOPES_MOST = 30;
 /** Where the open chat is remembered: the shared key, or one per scope. */
 export function scopedThreadKey(scope: string | null): string {
     return scope ? `${THREAD_KEY}:${scope}` : THREAD_KEY;
+}
+
+/** The chat to come back to: this tab's own first, so a chat opened in another
+ *  tab or window (/polar on its own beside this page) never takes over the
+ *  side panel when it opens again; the browser's shared one only while this
+ *  tab has none. An empty value is this tab having started a new chat. */
+export function rememberedThread(key: string): string | null {
+    return readStored(key, "session") ?? readStored(key);
+}
+
+/** Keeps the open chat for this tab and, for a new tab, for the browser. */
+function rememberThread(key: string, id: string): void {
+    writeStored(key, id);
+    writeStored(key, id, "session");
+}
+
+/** Lets go of a remembered chat that no longer opens, wherever it is kept. */
+function forgetThread(key: string, id: string): void {
+    if (readStored(key) === id) writeStored(key, "");
+    if (readStored(key, "session") === id) writeStored(key, "", "session");
 }
 
 /** Remember a scoped chat's key, forgetting the oldest beyond the most kept:
@@ -326,218 +397,12 @@ function keepScope(key: string): void {
     for (const old of next.splice(0, Math.max(0, next.length - SCOPES_MOST))) {
         try {
             window.localStorage.removeItem(old);
+            window.sessionStorage.removeItem(old);
         } catch {
             // A private window: nothing was kept to let go of.
         }
     }
     writeStored(SCOPES_KEY, JSON.stringify(next));
-}
-let reloadSeen = false;
-/** Whether this is the first chat since the browser reloaded the page, not a visit
- *  or a later opening of Polar on the same page. */
-function reloaded(): boolean {
-    if (reloadSeen) return false;
-    reloadSeen = true;
-    const entry = performance.getEntriesByType?.("navigation")[0] as
-        PerformanceNavigationTiming | undefined;
-    return entry?.type === "reload";
-}
-
-/** Treat the next chat as the first since the page loaded. Tests only. */
-export function resetReloadForTests(): void {
-    reloadSeen = false;
-}
-const MIN_WIDTH = 320;
-const MAX_WIDTH = 720;
-
-export function PolarProvider({
-    allowed = true,
-    children
-}: {
-    allowed?: boolean;
-    children: ReactNode;
-}) {
-    const [stored, setOpenState] = useState(false);
-    const open = allowed && stored;
-    const [extra, setExtra] = useState<ExtraContext | null>(null);
-    /** When this page's own Ctrl+J last toggled the panel. */
-    const lastKey = useRef(0);
-    useEffect(() => setOpenState(readStored(OPEN_KEY) === "1"), []);
-    const setOpen = useCallback((next: boolean) => {
-        setOpenState(next);
-        writeStored(OPEN_KEY, next ? "1" : "0");
-    }, []);
-    useEffect(() => {
-        if (!allowed) return;
-        function onKey(event: KeyboardEvent) {
-            if (
-                (event.ctrlKey || event.metaKey) &&
-                !event.altKey &&
-                !event.shiftKey &&
-                event.key.toLowerCase() === "j"
-            ) {
-                event.preventDefault();
-                lastKey.current = Date.now();
-                setOpenState((current) => {
-                    writeStored(OPEN_KEY, current ? "0" : "1");
-                    return !current;
-                });
-            }
-        }
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [allowed]);
-    const [asked, setAsked] = useState<string | null>(null);
-    const [drafted, setDrafted] = useState<string | null>(null);
-    const [sendDrafted, setSendDrafted] = useState(false);
-    const ask = useCallback(
-        (text: string, draft?: string, send = false) => {
-            const quote = polarShared.selectionQuote(text);
-            const typed = draft?.trim().slice(0, 2000) || null;
-            if (!allowed || (!quote && !typed)) return;
-            setAsked(quote);
-            setDrafted(typed);
-            setSendDrafted(send);
-            setOpen(true);
-        },
-        [allowed, setOpen]
-    );
-    const takeAsked = useCallback(() => {
-        setAsked(null);
-        setDrafted(null);
-        setSendDrafted(false);
-    }, []);
-    // The browser extension on this page: its shortcut is this page's Ctrl+J,
-    // which the browser hands to the extension first, so the extension passes
-    // it on here (`polarCommandFrom`). A press that reached this page as well
-    // is not counted twice.
-    useEffect(() => {
-        if (!allowed) return;
-        function onMessage(event: MessageEvent) {
-            const command = embedBridge.polarCommandFrom(event, window);
-            if (!command) return;
-            if (command.action === "toggle") {
-                if (Date.now() - lastKey.current < 500) return;
-                setOpenState((current) => {
-                    writeStored(OPEN_KEY, current ? "0" : "1");
-                    return !current;
-                });
-                return;
-            }
-            if (command.quote || command.draft) ask(command.quote ?? "", command.draft);
-            else setOpen(true);
-        }
-        window.addEventListener("message", onMessage);
-        return () => window.removeEventListener("message", onMessage);
-    }, [allowed, ask, setOpen]);
-    const value = useMemo(
-        () => ({
-            allowed,
-            open,
-            setOpen,
-            extra,
-            setExtra,
-            asked,
-            drafted,
-            sendDrafted,
-            ask,
-            takeAsked
-        }),
-        [allowed, open, setOpen, extra, asked, drafted, sendDrafted, ask, takeAsked]
-    );
-    return <PolarContext.Provider value={value}>{children}</PolarContext.Provider>;
-}
-
-/** Whether this address is Polar's own page, where the side panel has no place:
- *  the page is the same chat, full size. Exact, so `/polaris-...` is not it. */
-export function onPolarPage(pathname: string): boolean {
-    return pathname === "/polar" || pathname.startsWith("/polar/");
-}
-
-/** The header button. */
-export function PolarToggle() {
-    const t = useTranslations("polar");
-    const { allowed, open, setOpen } = usePolar();
-    const online = usePolarOnline();
-    const shortcut = useShortcutText();
-    const pathname = usePathname();
-    // Hidden rather than offered: the administrator keeps Polar to some people,
-    // and a button that only ever answers "not for you" is noise in the header.
-    // On Polar's own page it would open a second copy of the chat on screen.
-    if (!allowed || onPolarPage(pathname)) return null;
-    return (
-        <button
-            type="button"
-            aria-pressed={open}
-            title={t("toggle.title", { keys: shortcut("Mod+J") })}
-            onClick={() => setOpen(!open)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-colors duration-fast hover:bg-card-hover hover:text-foreground aria-pressed:bg-card-hover aria-pressed:text-foreground"
-        >
-            <PolarAvatar size={20} state={avatarStateFor({ open, online, busy: false })} />
-            <span className="hidden lg:inline">{t("toggle.label")}</span>
-            <kbd className="hidden rounded border border-border px-1 font-mono text-[10px] text-foreground-subtle xl:inline">
-                {shortcut("Mod+J")}
-            </kbd>
-        </button>
-    );
-}
-
-/** The side panel, rendered by the shell beside the content. */
-export function PolarAside() {
-    const { allowed } = usePolar();
-    return allowed ? <PolarAsideOpen /> : null;
-}
-
-function PolarAsideOpen() {
-    const t = useTranslations("polar");
-    const { open, setOpen } = usePolar();
-    const pathname = usePathname();
-    const [width, setWidth] = useState(400);
-    useEffect(() => {
-        const stored = Number(readStored(WIDTH_KEY));
-        if (stored >= MIN_WIDTH && stored <= MAX_WIDTH) setWidth(stored);
-    }, []);
-    const startResize = (event: React.PointerEvent) => {
-        event.preventDefault();
-        const startX = event.clientX;
-        const startWidth = width;
-        let last = startWidth;
-        const move = (next: PointerEvent) => {
-            last = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startWidth + startX - next.clientX));
-            setWidth(last);
-        };
-        const up = () => {
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", up);
-            writeStored(WIDTH_KEY, String(last));
-        };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
-    };
-    // Kept on screen while it slides away; the page itself has no side panel.
-    const presence = useExitPresence(open && !onPolarPage(pathname));
-    if (!presence.mounted) return null;
-    return (
-        <aside
-            aria-label={t("page.title")}
-            data-state={presence.state}
-            onAnimationEnd={presence.onAnimationEnd}
-            style={{ ["--polar-width" as string]: `${width}px` }}
-            className="polar-aside fixed inset-0 top-[var(--window-controls-height)] z-50 flex flex-col overflow-hidden bg-card sm:inset-auto sm:bottom-0 sm:right-0 sm:top-header sm:w-[var(--polar-width)] sm:border-l sm:border-border sm:shadow-popover xl:static xl:z-auto xl:h-auto xl:shrink-0 xl:shadow-none"
-        >
-            <div
-                role="separator"
-                aria-orientation="vertical"
-                onPointerDown={startResize}
-                className="absolute inset-y-0 left-0 hidden w-1.5 cursor-col-resize hover:bg-primary/30 sm:block"
-            />
-            {/* Its own width from xl, so growing the panel uncovers it instead of
-                squeezing it. */}
-            <div className="flex min-h-0 flex-1 flex-col xl:w-[calc(var(--polar-width)-1px)]">
-                <PolarChat onClose={() => setOpen(false)} />
-            </div>
-        </aside>
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -545,6 +410,10 @@ function PolarAsideOpen() {
 // ---------------------------------------------------------------------------
 
 const CHOICE_KEY = "polar.choice";
+/** The level last used on each model (`effort.ts`). */
+const EFFORT_KEY = "polar.effort.models";
+/** A "Think" switch: off, on. */
+const TOGGLE_LEVELS: readonly Intelligence[] = ["fast", "deep"];
 
 function newId(): string {
     return crypto.randomUUID();
@@ -553,7 +422,7 @@ function newId(): string {
 /** A message's words alone, without the views it drew: what is read aloud. */
 function wordsOf(message: UIMessage): string {
     return message.parts
-        .map((part) => (part.type === "text" ? part.text : ""))
+        .map((part) => (part.type === "text" ? withoutPseudoToolCalls(part.text) : ""))
         .join("")
         .trim();
 }
@@ -562,7 +431,7 @@ function wordsOf(message: UIMessage): string {
 function textOf(message: UIMessage): string {
     return message.parts
         .map((part) => {
-            if (part.type === "text") return part.text;
+            if (part.type === "text") return withoutPseudoToolCalls(part.text);
             const visual = visualPartMarkdown(part as never);
             return visual ? `\n\n${visual}\n\n` : "";
         })
@@ -571,7 +440,14 @@ function textOf(message: UIMessage): string {
         .trim();
 }
 
-type ToolDescription = { title: string; writes: boolean; destructive: boolean; connector?: string };
+type ToolDescription = {
+    title: string;
+    writes: boolean;
+    destructive: boolean;
+    connector?: string;
+    /** The app it belongs to (`lib/mcp/scope-table.ts`). */
+    category?: string;
+};
 type StoredMessage = UIMessage & { parentId: string | null };
 
 const COMMANDS = polarShared.POLAR_BUILTIN_COMMANDS;
@@ -600,44 +476,39 @@ const CONTROL_ICONS: Record<Control, SuggestionListItem["icon"]> = {
     temp: Ghost,
     memory: Brain,
     goal: Target,
+    resume: History,
+    stop: Square,
+    copy: Copy,
+    btw: MessageCircleQuestion,
+    recap: ScrollText,
+    config: SlidersHorizontal,
+    hooks: Webhook,
     help: CircleHelp
 };
 /** Control commands that take words after them, so picking one from the list
  *  puts it in the box instead of running it. */
-const TAKES_TEXT = new Set<Control>(["rename", "goal"]);
+const TAKES_TEXT = new Set<Control>(["rename", "goal", "btw", "config"]);
 
 /** One row of the "/" list: a command of Polar's, one that acts on the chat
  *  itself, or one of the person's own. */
 export type SlashMatch =
     | { kind: "builtin"; command: Command }
     | { kind: "control"; command: Control }
-    | { kind: "own"; row: polarShared.PolarCommandRow };
+    | { kind: "own"; row: polarShared.PolarCommandRow }
+    | { kind: "enigma"; command: enigmaSlash.EnigmaSlashCommand };
 
-/** How well a shortcut answers what was typed after the "/": 0 when it starts
- *  with it, 1 when it holds it, 2 when it holds its letters in order; null when
- *  it does not match at all. */
-export function shortcutRank(shortcut: string, query: string): number | null {
-    if (shortcut.startsWith(query)) return 0;
-    if (shortcut.includes(query)) return 1;
-    let at = 0;
-    for (const letter of shortcut) if (letter === query[at]) at++;
-    return at === query.length ? 2 : null;
-}
+export { ownCommandIn, shortcutRank } from "@/lib/polar/slash";
+const ranked = polarSlash.rankedByShortcut;
+const ownCommandIn = polarSlash.ownCommandIn;
 
-function ranked<T>(items: readonly T[], key: (item: T) => string, query: string): T[] {
-    return items
-        .map((item, index) => ({ item, index, rank: shortcutRank(key(item), query) }))
-        .filter((entry): entry is { item: T; index: number; rank: number } => entry.rank !== null)
-        .sort((a, b) => a.rank - b.rank || a.index - b.index)
-        .map((entry) => entry.item);
-}
-
-/** The "/" commands that match what has been typed, Polar's first and the
- *  person's own after, or none once the token has a space in it (a command
+/** The "/" commands that match what has been typed, Polar's first, the
+ *  person's own after, then Enigma's that a chat can run (one sharing a name
+ *  above steps aside), or none once the token has a space in it (a command
  *  with words after it is a message). */
 export function slashMatches(
     input: string,
-    own: readonly polarShared.PolarCommandRow[] = []
+    own: readonly polarShared.PolarCommandRow[] = [],
+    enigma: readonly enigmaSlash.EnigmaSlashCommand[] = []
 ): SlashMatch[] {
     if (!input.startsWith("/") || /\s/.test(input)) return [];
     const query = input.slice(1).toLowerCase();
@@ -653,20 +524,15 @@ export function slashMatches(
         ...ranked(own, (row) => row.shortcut, query).map((row): SlashMatch => ({
             kind: "own",
             row
-        }))
+        })),
+        ...enigmaSlash
+            .matchEnigmaCommands(
+                input,
+                enigma,
+                new Set<string>([...COMMANDS, ...CONTROLS, ...own.map((row) => row.shortcut)])
+            )
+            .map((command): SlashMatch => ({ kind: "enigma", command }))
     ];
-}
-
-/** The person's command a message starts with, and what follows its shortcut. */
-export function ownCommandIn(
-    raw: string,
-    own: readonly polarShared.PolarCommandRow[]
-): { row: polarShared.PolarCommandRow; rest: string } | null {
-    const found = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(raw.trim());
-    if (!found) return null;
-    const shortcut = polarShared.normalizeShortcut(found[1] ?? "");
-    const row = own.find((entry) => entry.shortcut === shortcut);
-    return row ? { row, rest: found[2] ?? "" } : null;
 }
 
 const NEW_COMMAND = "new-command";
@@ -680,25 +546,6 @@ function stillStaging(file: AttachmentData): boolean {
 function sizeOf(metadata: unknown): number | undefined {
     const size = (metadata as { polaris?: { size?: unknown } } | undefined)?.polaris?.size;
     return typeof size === "number" && Number.isFinite(size) && size >= 0 ? size : undefined;
-}
-
-/** Upload refusals the composer explains; anything else reads as a failed upload. */
-const UPLOAD_ERRORS = [
-    "unsupported_type",
-    "too_large",
-    "rate_limited",
-    "storage_failed",
-    "upload_failed",
-    "not_found"
-] as const;
-type UploadError = (typeof UPLOAD_ERRORS)[number];
-
-/** Why a file cannot be attached at all, decided before a byte is sent. */
-export function refusalOf(file: Pick<File, "type" | "size">): UploadError | null {
-    if (!(POLAR_ATTACHMENT_TYPES as readonly string[]).includes(file.type))
-        return "unsupported_type";
-    if (file.size > POLAR_ATTACHMENT_MAX_BYTES) return "too_large";
-    return null;
 }
 
 /** The files a paste carries: `files` where the browser fills it, else the items. */
@@ -728,46 +575,18 @@ async function attachItem(item: droppedItems.DroppedItem): Promise<AttachmentDat
     return { ...body.file };
 }
 
-async function uploadFile(
-    file: File,
-    onProgress: (share: number) => void
-): Promise<AttachmentData | string> {
-    const sent = await sendFile(
-        `/api/polar/attachments?name=${encodeURIComponent(file.name)}`,
-        file,
-        {
-            method: "POST",
-            onProgress: (moved, total) => onProgress(total > 0 ? moved / total : 0)
-        }
-    ).catch(() => null);
-    let body: {
-        error?: string;
-        file?: { id: string; url: string; filename: string; mediaType: string };
-    } | null = null;
-    try {
-        body = sent?.body ? JSON.parse(sent.body) : null;
-    } catch {
-        body = null;
-    }
-    if (!sent?.ok || !body?.file) return body?.error ?? "upload_failed";
-    return {
-        id: body.file.id,
-        url: body.file.url,
-        filename: body.file.filename,
-        mediaType: body.file.mediaType,
-        size: file.size
-    };
-}
-
 export function PolarChat({
     onClose,
     fullPage = false,
     site,
     chatScope = null,
-    onConversation
+    onConversation,
+    userName = null
 }: {
     onClose?: () => void;
     fullPage?: boolean;
+    /** The reader's name, for a greeting that uses it; none leaves those out. */
+    userName?: string | null;
     /** A conversation of its own to come back to - the extension's panel, one
      *  per tab - instead of the one every Polar here shares. */
     chatScope?: string | null;
@@ -794,6 +613,8 @@ export function PolarChat({
     // opened empty until a second click found its id already in place.
     const [opening, setOpening] = useState<UIMessage[]>([]);
     const [providers, setProviders] = useState<ModelSelectorProvider[] | null>(null);
+    // The routing aliases offered under Automatic (`auto:fast`, a profile's own).
+    const [routes, setRoutes] = useState<RouteAliasEntry[]>([]);
     const [tools, setTools] = useState<Record<string, ToolDescription>>({});
     const [isAdmin, setIsAdmin] = useState(false);
     const [spendsDeployment, setSpendsDeployment] = useState(true);
@@ -823,14 +644,34 @@ export function PolarChat({
     }, []);
     const [voiceNotice, setVoiceNotice] = useState<VoiceNotice | null>(null);
     const [inCall, setInCall] = useState(false);
+    /** This call went on by transcription though live voice was on offer. */
+    const [transcribedCall, setTranscribedCall] = useState(false);
     const [choice, setChoice] = useState<ModelChoice | null>(null);
+    /** The repository a Code task answered here is about, until another
+     *  conversation opens. */
+    const [codeTask, setCodeTask] = useState<PolarCodeTask | null>(null);
+    /** The conversation belongs to Code: a task Polar answers itself, with or
+     *  without a repository, shown in Code where it was asked. */
+    const [inCode, setInCode] = useState(false);
+    /** A Code task's first message, sent once the new conversation is on screen. */
+    const codeOpening = useRef<string | null>(null);
     const [input, setInput] = useState("");
+    const moment = usePhraseMoment();
+    // The seasonal event on the reader's screen, for the greeting's words.
+    const season = useDecorationSeason();
     const [quote, setQuote] = useState<string | null>(null);
+    // Elements picked in a page an answer previews, carried ahead of the next
+    // message the way a quote is.
+    const [picks, setPicks] = useState<readonly PickedElement[]>([]);
     /** "/page" with the page switched off in settings: the page goes with the
      *  next message only. */
     const pageOnce = useRef(false);
     const [queue, setQueue] = useState<QueuedMessage[]>([]);
+    // Set while a sent message denies the approvals it answers, so the denial
+    // does not start a turn of its own before the message's.
+    const denyingForMessage = useRef(false);
     const [editing, setEditing] = useState<string | null>(null);
+    const [confirmRewind, rewindDialog] = useConfirm();
     const [files, setFiles] = useState<AttachmentData[]>([]);
     const [fileError, setFileError] = useState<string | null>(null);
     const [dragging, setDragging] = useState(false);
@@ -869,6 +710,14 @@ export function PolarChat({
     // New chats are temporary while this is on: not listed, no memory, deleted
     // when the chat is left. It stays on for the next new chat, as ChatGPT's does.
     const [temporary, setTemporary] = useState(false);
+    // A skill opened from the Skills settings to try: only ever in a temporary
+    // chat, and let go of once the chat stops being one.
+    const [trialSkill, setTrialSkill] = useState<SkillTrial | null>(null);
+    // The custom agent this chat answers as; null for plain Polar.
+    const [agent, setAgent] = useState<ChatAgent | null>(null);
+    useEffect(() => {
+        if (!temporary) setTrialSkill(null);
+    }, [temporary]);
     // Web search: the administrator's to allow (`webAllowed`, from the server)
     // and this viewer's to switch off; on unless either did. Taken as allowed
     // until the server says otherwise - it was read as "not allowed" before,
@@ -892,14 +741,27 @@ export function PolarChat({
     const turnChoice = useRef<ModelChoice | null>(null);
     /** How the next answer asked again from its row should change; read once. */
     const refine = useRef<PolarRefine | null>(null);
+    /** What the last request actually asked for, so a retry asks the same and a
+     *  failure is described against the model that really failed. */
+    const sentTurn = useRef<{ refine: PolarRefine | null; model: string | null }>({
+        refine: null,
+        model: null
+    });
     /** This person's marks on the answers of the open chat, by message id. */
-    const [marks, setMarks] = useState<Record<string, PolarMark>>({});
     /** The answer a share is being made from. */
     const [sharingFrom, setSharingFrom] = useState<string | null>(null);
     const [sharingChat, setSharingChat] = useState(false);
     const wide = useWide();
     // Chat or Code: Code is Agents sessions, drawn over the chat (which keeps its draft).
     const code = usePolarCode();
+    /** The conversation is on screen: in Chat, or in Code for a task Polar
+     *  answers itself on a repository, which stays in Code. */
+    const threadShown = code.mode === "chat" || inCode;
+    // A session on screen is what this tab is watching: its alerts arrive read
+    // and ring no device while it stays in front of the reader.
+    useViewSubject(
+        code.mode === "code" && !inCode && code.selected ? sessionViewSubject(code.selected) : null
+    );
     const tree = useRef<VersionTree>(new Map());
     const textarea = useRef<HTMLTextAreaElement>(null);
     // Text asked about from a right-click menu: quoted here, once, with the
@@ -928,6 +790,10 @@ export function PolarChat({
     }, [toSend, providers, reopened]);
     const threadKey = scopedThreadKey(chatScope);
     const drawerButton = useRef<HTMLButtonElement>(null);
+    // On a narrow full page the chat list opens from the top bar's menu button,
+    // where every app keeps it, instead of a button of its own under the bar.
+    const openDrawer = useCallback(() => setDrawer(true), []);
+    usePageNavDrawer(fullPage && !wide ? openDrawer : null);
     const composerNext = useRef(false);
     const [, setTreeTick] = useState(0);
     const toast = useToast();
@@ -963,10 +829,15 @@ export function PolarChat({
         temporary,
         turnChoice,
         refine,
+        sentTurn,
         web,
         toolsOff,
         serversOff,
-        connectorsOn
+        connectorsOn,
+        trialSkill,
+        codeTask,
+        agent,
+        server: state?.server ?? null
     });
     live.current = {
         threadId,
@@ -977,10 +848,15 @@ export function PolarChat({
         temporary,
         turnChoice,
         refine,
+        sentTurn,
         web,
         toolsOff,
         serversOff,
-        connectorsOn
+        connectorsOn,
+        trialSkill,
+        codeTask,
+        agent,
+        server: state?.server ?? null
     };
 
     /** The page as it goes with the next turn: null with sharing off. */
@@ -997,6 +873,11 @@ export function PolarChat({
                     // Asked for one answer: the turns after it are plain.
                     const refining = live.current.refine.current;
                     live.current.refine.current = null;
+                    const sending = live.current.turnChoice.current ?? live.current.choice;
+                    live.current.sentTurn.current = {
+                        refine: refining,
+                        model: sending?.model ?? null
+                    };
                     const context = live.current.pageOn ? live.current.context : pageTurn.current;
                     pageTurn.current = null;
                     return {
@@ -1005,7 +886,7 @@ export function PolarChat({
                             messages: sendableMessages(messages),
                             // A command's model answers its own turn only; the
                             // thread stays on the chosen one.
-                            choice: live.current.turnChoice.current ?? live.current.choice,
+                            choice: sending,
                             remember: live.current.turnChoice.current === null,
                             context,
                             projectId: live.current.newProject,
@@ -1014,7 +895,15 @@ export function PolarChat({
                             off: live.current.toolsOff,
                             serversOff: live.current.serversOff,
                             connectors: live.current.connectorsOn,
+                            trialSkill: live.current.temporary
+                                ? (live.current.trialSkill?.trial ?? null)
+                                : null,
                             refine: refining,
+                            code: live.current.codeTask,
+                            agentId: live.current.agent?.id ?? null,
+                            server: live.current.server
+                                ? { id: live.current.server.id, root: live.current.server.root }
+                                : null,
                             parentId:
                                 messages.length > 1
                                     ? (messages[messages.length - 2]?.id ?? null)
@@ -1029,15 +918,65 @@ export function PolarChat({
         id: threadId,
         messages: opening,
         transport,
-        sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+        // Approvals given, or Polar's question answered (`ask.ts`): the turn goes on.
+        // Not while a sent message is denying them: that message is the turn.
+        sendAutomaticallyWhen: (options) =>
+            !denyingForMessage.current &&
+            (lastAssistantMessageIsCompleteWithApprovalResponses(options) ||
+                askAnswered(options.messages)),
         // An answer keeps running after its chat is left; opening the chat
         // again picks it up where it is (`chat/[id]/stream`).
         resume: true
     });
+    // A screen holding its own copy of what a tool just changed refetches it.
+    useAnnounceWrites(threadId, chat.messages);
     const busy = chat.status === "submitted" || chat.status === "streaming";
+    // A turn pinned to one model that another answered: the picker moves to the
+    // model that answered, so it never names one that did not, and the next
+    // message goes to what it shows. Only for a turn that ended on this page,
+    // never for history opened later.
+    const answering = useRef(false);
+    useEffect(() => {
+        if (busy) {
+            answering.current = true;
+            return;
+        }
+        if (!answering.current) return;
+        answering.current = false;
+        const last = chat.messages.at(-1);
+        if (last?.role !== "assistant") return;
+        const answeredWith = (last.metadata as { answeredWith?: unknown } | undefined)
+            ?.answeredWith;
+        setChoice((current) => choiceAfterAnswer(current, answeredWith) ?? current);
+    }, [busy, chat.messages]);
+    // The chat's subagents: read again when a turn starts or ends, and while
+    // any of them works (`polar-subagents.tsx`).
+    const subagentState = polarSubagents.useThreadSubagents(threadId, busy ? 1 : 0);
+    // The newest answer's subagent budget, for the counter over the composer.
+    const agentBudget = useMemo(() => {
+        for (let index = chat.messages.length - 1; index >= 0; index -= 1) {
+            const part = chat.messages[index]!.parts.find(
+                (entry) => entry.type === subagentSizing.BUDGET_PART
+            );
+            if (part) return subagentSizing.readBudgetPart("data" in part ? part.data : null);
+        }
+        return null;
+    }, [chat.messages]);
+    const stopAllSubagents = useCallback(async (): Promise<boolean> => {
+        if (!threadId) return false;
+        const response = await fetch(`/api/polar/threads/${threadId}/subagents`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ action: "stop" })
+        }).catch(() => null);
+        void subagentState.reload();
+        return Boolean(response?.ok);
+    }, [threadId, subagentState]);
+    const [openSubagent, setOpenSubagent] = useState<string | null>(null);
     const messagesNow = useRef(0);
     messagesNow.current = chat.messages.length;
     const goalState = polarGoal.usePolarGoal(threadId);
+    const side = polarBtw.useSideQuestions(threadId);
     const conversationRef = useRef(onConversation);
     conversationRef.current = onConversation;
     useEffect(() => {
@@ -1056,15 +995,31 @@ export function PolarChat({
     const avatarState = avatarStateFor({ open: true, online, busy });
     // A failure the answer itself carries is drawn with it; the error alone is
     // for a turn that never got an answer to carry one, a dropped connection.
+    // An answer already given is not taken back by a later call that broke.
+    const lastAnswer = chat.messages.at(-1);
     const looseError =
-        chat.error && !polarFailure.messageFailure(chat.messages.at(-1)) ? chat.error : null;
+        chat.error &&
+        !polarFailure.messageFailure(lastAnswer) &&
+        !(lastAnswer?.role === "assistant" && answered(lastAnswer.parts as never))
+            ? chat.error
+            : null;
+    // Stop pressed, the answer not ended yet: the button says "Stopping...".
+    const [stopping, setStopping] = useState(false);
+    useEffect(() => {
+        if (!busy) setStopping(false);
+    }, [busy]);
     const stopTurn = () => {
+        setStopping(true);
         setStopped(chat.messages.at(-1)?.id ?? null);
-        void stopAnswer();
+        void stopAnswer().catch(() => setStopping(false));
     };
     const waitingApproval = chat.messages
         .at(-1)
         ?.parts.some((part) => "state" in part && part.state === "approval-requested");
+    // Polar's question waiting on an answer; the composer stays in use beside it.
+    const waitingAsk = busy ? null : pendingAsk(chat.messages);
+    // Forms already answered in this chat, by the call that drew them.
+    const formReplies = useMemo(() => formRepliesIn(chat.messages), [chat.messages]);
 
     // Every message on screen joins the version tree as it appears.
     useEffect(() => {
@@ -1085,6 +1040,7 @@ export function PolarChat({
                 (
                     data: {
                         providers: ModelSelectorProvider[];
+                        routes?: RouteAliasEntry[];
                         tools?: Record<string, ToolDescription>;
                         isAdmin: boolean;
                         voice?: VoiceAvailability;
@@ -1095,6 +1051,7 @@ export function PolarChat({
                 ) => {
                     if (!data) return setProviders([]);
                     setProviders(data.providers);
+                    setRoutes(Array.isArray(data.routes) ? data.routes : []);
                     setTools(data.tools ?? {});
                     setIsAdmin(data.isAdmin);
                     setSpendsDeployment(data.spendsDeployment ?? true);
@@ -1111,21 +1068,43 @@ export function PolarChat({
                             )
                         );
                         if (current && known) return current;
-                        const first = data.providers[0]?.models[0];
-                        return first
-                            ? {
-                                  kind: "language",
-                                  provider: first.provider,
-                                  model: first.model,
-                                  intelligence: "balanced",
-                                  payer: null
-                              }
-                            : null;
+                        // Nothing picked yet is Automatic, so a model that
+                        // cannot answer hands the turn on rather than failing it.
+                        return data.providers.length > 0 ? automaticChoice() : null;
                     });
                 }
             )
             .catch(() => setProviders([]));
     }, []);
+    // How hard it thinks: the steps the picked model offers (`effort.ts`), and
+    // the level last used on each model, kept per person in this browser.
+    const pickedModel = useMemo(() => {
+        if (isAutomatic(choice)) return { provider: "auto", model: "auto", reasoning: true };
+        return (providers ?? [])
+            .find((entry) => entry.provider === choice?.provider)
+            ?.models.find((entry) => entry.model === choice?.model);
+    }, [providers, choice]);
+    const effort = useMemo(() => effortControl(pickedModel), [pickedModel]);
+    const pickModel = useCallback((next: ModelChoice) => {
+        const remembered = recallEffort(readEffortMemory(readStored(EFFORT_KEY)), next);
+        setChoice(remembered ? { ...next, intelligence: remembered } : next);
+    }, []);
+    const pickEffort = useCallback(
+        (level: Intelligence) => {
+            if (!choice) return;
+            setChoice({ ...choice, intelligence: level });
+            writeStored(
+                EFFORT_KEY,
+                JSON.stringify(
+                    rememberEffort(readEffortMemory(readStored(EFFORT_KEY)), {
+                        ...choice,
+                        intelligence: level
+                    })
+                )
+            );
+        },
+        [choice]
+    );
     useEffect(() => {
         if (choice) writeStored(CHOICE_KEY, JSON.stringify(choice));
     }, [choice]);
@@ -1160,7 +1139,7 @@ export function PolarChat({
     }, [settled, threadId]);
     // The suggested next message (`lib/polar/suggestions.ts`): asked for once
     // after an answer finishes in this tab, never for one only opened, and
-    // shown greyed in the empty composer until Tab takes it, Escape or typing
+    // shown grayed in the empty composer until Tab takes it, Escape or typing
     // dismisses it, or the next answer replaces it. Voice mode has none.
     const [suggested, setSuggested] = useState<{
         threadId: string;
@@ -1238,54 +1217,7 @@ export function PolarChat({
     useEffect(() => () => answerActions.stopReading(), []);
 
     // This person's marks on the open chat's answers, read once per chat.
-    useEffect(() => {
-        setMarks({});
-        let current = true;
-        fetch(`/api/polar/feedback?thread=${threadId}`)
-            .then((response) => (response.ok ? response.json() : null))
-            .then((data: { marks?: Record<string, PolarMark> } | null) => {
-                if (current && data?.marks) setMarks(data.marks);
-            })
-            .catch(() => undefined);
-        return () => {
-            current = false;
-        };
-    }, [threadId]);
-
-    /** Marks an answer at once, and puts the mark back if the server refuses. */
-    const markAnswer = async (
-        messageId: string,
-        change: answerActions.MarkChange
-    ): Promise<boolean> => {
-        const before = marks[messageId];
-        const next = change.rating
-            ? {
-                  rating: change.rating,
-                  reasons: change.rating === "bad" ? (change.reasons ?? []) : [],
-                  note: change.rating === "bad" ? (change.note ?? null) : null
-              }
-            : null;
-        const put = (mark: PolarMark | null | undefined) =>
-            setMarks((current) => {
-                const { [messageId]: _gone, ...rest } = current;
-                return mark ? { ...rest, [messageId]: mark } : rest;
-            });
-        put(next);
-        const response = await fetch("/api/polar/feedback", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ messageId, ...(next ?? { rating: null }) })
-        }).catch(() => null);
-        if (!response?.ok) {
-            put(before);
-            toast.show({ title: t("feedback.failed") });
-            return false;
-        }
-        if (next?.rating === "bad" && (next.reasons.length > 0 || next.note)) {
-            toast.show({ title: t("feedback.thanks") });
-        }
-        return true;
-    };
+    const { marks, mark: markAnswer } = answerActions.useAnswerMarks({ thread: threadId });
 
     /** The last answer again: as it was, longer, shorter, or on another model
      *  for this turn only (the chat stays on the one chosen). */
@@ -1310,8 +1242,7 @@ export function PolarChat({
             return;
         const [next, ...rest] = queue;
         saveQueue(rest);
-        turnChoice.current = null;
-        if (next) void sendWithRoom({ text: next.text });
+        if (next) sendQueued(next);
     }, [busy, compacting, waitingApproval, queue.length, chat.status]);
 
     /** A temporary chat that was written to is deleted as soon as it is left.
@@ -1348,10 +1279,14 @@ export function PolarChat({
         };
     }, [discardTemporary]);
 
-    const openThread = async (id: string) => {
+    /** Opens a stored conversation. `show` puts it on screen on its own side -
+     *  Code for a Code task, else Chat; a reload behind a Code session named in
+     *  the address loads it without taking the screen from that session. */
+    const openThread = async (id: string, show = true) => {
+        setCodeTask(null);
         const response = await fetch(`/api/polar/threads/${id}`).catch(() => null);
         // A remembered chat that was deleted, or belongs to another account.
-        if (response?.status === 404 && readStored(threadKey) === id) writeStored(threadKey, "");
+        if (response?.status === 404) forgetThread(threadKey, id);
         if (!response?.ok) return;
         const { thread } = (await response.json().catch(() => ({}))) as {
             thread?: {
@@ -1360,6 +1295,8 @@ export function PolarChat({
                 messages: StoredMessage[];
                 queue: QueuedMessage[];
                 choice: ModelChoice | null;
+                code?: PolarCodeTask | null;
+                agent?: ChatAgent | null;
             };
         };
         // An answer that is not a chat (a proxy page, an older server) opens nothing.
@@ -1382,10 +1319,17 @@ export function PolarChat({
         setOpening(shown);
         setThreadId(thread.id);
         setNewProject(thread.projectId);
+        setAgent(thread.agent ?? null);
         // The thread already open: the same chat, so its messages are set on it.
         if (thread.id === threadId) chat.setMessages(shown);
         setQueue(thread.queue);
         if (thread.choice) setChoice(thread.choice);
+        // A Code task reopens in Code with its repository; any other in Chat.
+        setCodeTask(thread.code ?? null);
+        if (show) {
+            setInCode(Boolean(thread.code));
+            code.setMode(thread.code ? "code" : "chat");
+        }
         setShowHistory(fullPage);
         setDrawer(false);
     };
@@ -1393,16 +1337,26 @@ export function PolarChat({
     // chat picked beside the settings) opens once, and the address goes back
     // to plain /polar; `new` starts one, in the project it names if any, and
     // `session` opens a Code session (`new` for a new task).
-    // Otherwise a reload stays on the chat it was on, and opening Polar starts
-    // a new chat unless the person asked for the last one back; a scoped chat
-    // (a document's own) always comes back, since it belongs to that place.
+    // Otherwise opening Polar starts a new chat unless the person chose to
+    // continue the last one (`chatOnOpen`); a reload of the view Polar was open
+    // in, and the extension's per-tab panel moving between tabs, keep theirs.
     useEffect(() => {
         const params = fullPage ? new URLSearchParams(window.location.search) : null;
         const named = params?.get("thread") ?? null;
         const fresh = params?.get("new") ?? null;
         const session = params?.get("session") ?? null;
+        const trying = trialFromAddress(params?.get("skill") ?? null);
+        const withAgent = params?.get("agent") ?? null;
+        // A screen handing work over ("Fix with Polar") writes what to ask; it
+        // lands in the composer, never sent, so the person reads it first.
+        const prompt = params?.get("prompt")?.slice(0, MAX_HANDED_PROMPT) ?? null;
         if (session) {
+            // A notification's Reply: the reply box takes the cursor once the
+            // session draws.
+            if (session !== "new" && params?.get(REPLY_PARAM) === "1")
+                writeStored(REPLY_TO_KEY, session, "session");
             window.history.replaceState(null, "", window.location.pathname);
+            setInCode(false);
             code.open(session === "new" ? null : session);
         } else if (named || fresh) {
             window.history.replaceState(null, "", window.location.pathname);
@@ -1410,25 +1364,58 @@ export function PolarChat({
         }
         if (fresh) {
             startNew(fresh === "1" ? null : fresh);
+            // "Use in chat" on a marketplace model: the new chat starts on it.
+            const onModel = modelFromAddress(params?.get(CHAT_MODEL_PARAM) ?? null);
+            if (onModel) setChoice(onModel);
+            if (prompt) setInput(prompt);
+            if (trying) {
+                setTemporary(true);
+                setTrialSkill(trying);
+            }
+            if (withAgent) {
+                // Set now, so the first message already goes to the agent; the
+                // name follows, and an agent that is gone is let go of.
+                setAgent({ id: withAgent, name: "" });
+                void agentNameAction({ id: withAgent }).then((name) =>
+                    setAgent((current) =>
+                        current?.id === withAgent
+                            ? name
+                                ? { id: withAgent, name }
+                                : null
+                            : current
+                    )
+                );
+            }
             setReopened(true);
             return;
         }
-        const keep = chatScope || reloaded() || polarDisplayStore.get().reopenLastChat;
-        const reopen = named ?? (keep ? readStored(threadKey) : null);
+        const continueLast = polarDisplayStore.get().reopenLastChat;
+        const cameBack = fullPage ? reloaded() : takePanelCameBack();
+        const reopen =
+            named ??
+            chatOnOpen({
+                continueLast,
+                cameBack,
+                perTab: Boolean(chatScope),
+                tabThread: readStored(threadKey, "session"),
+                lastThread: readStored(threadKey)
+            });
         if (reopen) {
-            void openThread(reopen).finally(() => setReopened(true));
+            void openThread(reopen, named !== null || session === null).finally(() =>
+                setReopened(true)
+            );
             return;
         }
         setReopened(true);
-        if (named || keep) return;
+        if (named || continueLast || cameBack) return;
         // This device's copy of the setting may be behind the account's.
         const first = threadId;
         let gone = false;
         void polarDisplayStore.load().then((settings) => {
             if (gone || !settings.reopenLastChat) return;
             if (live.current.threadId !== first || messagesNow.current > 0) return;
-            const last = readStored(threadKey);
-            if (last) void openThread(last);
+            const last = rememberedThread(threadKey);
+            if (last) void openThread(last, session === null);
         });
         return () => {
             gone = true;
@@ -1438,7 +1425,7 @@ export function PolarChat({
     // the page goes, so there is nothing to come back to.
     useEffect(() => {
         if (temporary || chat.messages.length === 0) return;
-        writeStored(threadKey, threadId);
+        rememberThread(threadKey, threadId);
         if (chatScope) keepScope(threadKey);
     }, [threadId, temporary, chat.messages.length]);
 
@@ -1472,19 +1459,48 @@ export function PolarChat({
         setComparison(null);
         discardTemporary();
         setNewProject(projectId);
+        setCodeTask(null);
+        setAgent(null);
+        setInCode(false);
         if (projectId) sidebar.openProject(projectId);
         tree.current = new Map();
         setOpening([]);
         setThreadId(newId());
-        writeStored(threadKey, "");
+        rememberThread(threadKey, "");
         setQueue([]);
         setInput("");
         setQuote(null);
+        setPicks([]);
         clearFiles();
         setEditing(null);
         composerNext.current = drawer;
         setDrawer(false);
         setShowHistory(fullPage);
+        textarea.current?.focus();
+    };
+
+    /**
+     * Rewinds the conversation to one of the reader's messages, as Claude
+     * Code's "Restore conversation" does: everything from it on leaves the
+     * screen and its text goes back into the box to send again or change.
+     * Nothing is deleted - what is stored stays until the next message is
+     * sent, and then remains in the tree as the earlier version, the same as
+     * an edit's.
+     */
+    const rewindTo = async (message: UIMessage) => {
+        if (busy || waitingApproval) return;
+        const ok = await confirmRewind({
+            title: t("rewind.title"),
+            description: t("rewind.description"),
+            confirmLabel: t("rewind.confirm")
+        });
+        if (!ok) return;
+        const at = chat.messages.findIndex((entry) => entry.id === message.id);
+        if (at < 0) return;
+        setEditing(null);
+        setQuote(null);
+        chat.setMessages(chat.messages.slice(0, at));
+        setInput(textOf(message));
         textarea.current?.focus();
     };
 
@@ -1613,7 +1629,7 @@ export function PolarChat({
         // Code's composer takes no files: a drop there must not land, unseen,
         // on the chat kept mounted underneath.
         onDragOver: (event: React.DragEvent) => {
-            if (code.mode !== "chat") return;
+            if (!threadShown) return;
             if (!droppable(Array.from(event.dataTransfer.types))) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = "copy";
@@ -1625,7 +1641,7 @@ export function PolarChat({
         },
         onDrop: (event: React.DragEvent) => {
             const types = Array.from(event.dataTransfer.types);
-            if (code.mode !== "chat" || !droppable(types)) return;
+            if (!threadShown || !droppable(types)) return;
             event.preventDefault();
             setDragging(false);
             const items = droppedItems.carriesItems(types)
@@ -1674,6 +1690,15 @@ export function PolarChat({
         }
     };
 
+    // The failed turn again, as it was asked: a longer or shorter answer stays one.
+    const retryTurn = () => {
+        refine.current = sentTurn.current.refine;
+        void chat.regenerate();
+    };
+    /** The model the newest failure happened on, when this tab sent it. */
+    const failedOn = (newest: boolean) =>
+        (newest ? sentTurn.current.model : null) ?? choice?.model ?? null;
+
     // Asks again on another model, from a failure's "try with" offer.
     const tryWith = (model: { provider: string; model: string }) => {
         if (!choice) return;
@@ -1710,7 +1735,7 @@ export function PolarChat({
         if (command === "file") {
             return document
                 .getElementById(fullPage ? "polar-attach-page" : "polar-attach")
-                ?.querySelector("button")
+                ?.querySelector<HTMLButtonElement>("[data-polar-attach]")
                 ?.click();
         }
         if (command === "tools" && choice && !busy) {
@@ -1719,7 +1744,7 @@ export function PolarChat({
         }
     };
 
-    /** Summarises the conversation so far into a marker the next turns send
+    /** Summarizes the conversation so far into a marker the next turns send
      *  instead of the history. True once the marker is in. */
     const compact = async (instructions: string | null, auto: boolean): Promise<boolean> => {
         const leaf = chat.messages.at(-1);
@@ -1837,6 +1862,27 @@ export function PolarChat({
         sendGoalTurn("set", asked.condition);
     };
 
+    /** `/btw` and `/recap`: a side question answered from the chat so far,
+     *  with no tools, shown in its own panel and never added to the chat. */
+    const askAside = (command: "btw" | "recap", rest: string) => {
+        if (command === "btw" && !rest) {
+            if (side.reopen()) return;
+            setInput("/btw ");
+            textarea.current?.focus();
+            return void toast.show({ title: t("btw.how") });
+        }
+        if (command === "recap" && chat.messages.length === 0) {
+            return void toast.show({ title: t("control.empty") });
+        }
+        if (!choice) return void toast.show({ title: t("btw.noModel") });
+        void side.ask({
+            question: command === "recap" ? btw.POLAR_RECAP_QUESTION : rest,
+            shown: command === "recap" ? t("btw.recap") : undefined,
+            context: btw.btwContext(chat.messages, busy),
+            choice
+        });
+    };
+
     /** What a command that acts on the chat itself does. Never sent as text. */
     const runControl = (command: Control, rest: string) => {
         setInput("");
@@ -1848,7 +1894,16 @@ export function PolarChat({
         }
         if (command === "memory")
             return settingsPath.openFromChat((href) => router.push(href), "memory");
+        if (command === "hooks")
+            return settingsPath.openFromChat((href) => router.push(href), "hooks");
         if (command === "context") return setShowContext(true);
+        if (command === "config") {
+            return void runConfigCommand(rest, t as never).then((done) =>
+                done.kind === "open"
+                    ? settingsPath.openFromChat((href) => router.push(href), "agents")
+                    : toast.show({ title: done.text })
+            );
+        }
         if (command === "usage") {
             return chat.messages.length === 0 ? setShowUsage(true) : setShowContext(true);
         }
@@ -1856,6 +1911,23 @@ export function PolarChat({
             setInput("/");
             return textarea.current?.focus();
         }
+        if (command === "resume") return setShowHistory(true);
+        if (command === "stop") {
+            if (!busy) return void toast.show({ title: t("control.notBusy") });
+            return void stopAnswer();
+        }
+        if (command === "copy") {
+            const last = [...chat.messages]
+                .reverse()
+                .find((message) => message.role === "assistant");
+            const text = last ? textOf(last) : "";
+            if (!text) return void toast.show({ title: t("control.nothingToCopy") });
+            return void writeClipboardText(text)
+                .then(() => toast.show({ title: t("control.copied") }))
+                .catch(() => toast.show({ title: t("control.copyFailed") }));
+        }
+        // A side question runs beside the turn on its way, never in it.
+        if (command === "btw" || command === "recap") return askAside(command, rest);
         if (busy || compacting) return void toast.show({ title: t("control.busy") });
         if (chat.messages.length === 0) return void toast.show({ title: t("control.empty") });
         if (command === "compact") return void compact(rest || null, false);
@@ -1873,7 +1945,7 @@ export function PolarChat({
         }
     };
 
-    // An answer this screen watched finish brings its goal's judgement to the
+    // An answer this screen watched finish brings its goal's judgment to the
     // bar, and a not-met one sends the next turn. One read back from history
     // never does: opening a chat does not start work on its own.
     const watchedAnswer = useRef<string | null>(null);
@@ -1915,7 +1987,8 @@ export function PolarChat({
             own && (polarShared.isAutomatic(own.row.choice) || offered(providers, own.row.choice))
                 ? own.row.choice
                 : null;
-        const text = quote ? `${polarShared.quoteBlock(quote)}\n\n${body}` : body;
+        const quoted = quote ? `${polarShared.quoteBlock(quote)}\n\n${body}` : body;
+        const text = picks.length > 0 ? `${pickedContext(picks)}\n\n${quoted}` : quoted;
         const message = {
             text,
             files: ready.map((file) => ({
@@ -1928,11 +2001,23 @@ export function PolarChat({
                     : {})
             }))
         };
+        const editAt = editing ? chat.messages.findIndex((entry) => entry.id === editing) : -1;
+        const route = chatSendRoute({
+            busy,
+            waitingApproval: !!waitingApproval,
+            queued: queue.length
+        });
+        if (route === "full") {
+            // Nothing is dropped without a word: the box keeps what was typed,
+            // its quote and its files.
+            toast.show({ title: t("queue.full", { count: queue.length }) });
+            return;
+        }
         setInput("");
         setQuote(null);
         clearFiles();
         if (editing) {
-            const index = chat.messages.findIndex((entry) => entry.id === editing);
+            const index = editAt;
             setEditing(null);
             if (index >= 0 && !busy) {
                 // The edited message stays in the tree as the earlier version.
@@ -1941,14 +2026,113 @@ export function PolarChat({
                 return void chat.sendMessage(withScreen(message));
             }
         }
-        if (busy || waitingApproval) {
-            if (queue.length < MAX_QUEUE && text) saveQueue([...queue, { id: newId(), text }]);
+        if (route === "queue") {
+            // The row shows what was typed; what went in front of it (a quote,
+            // picked page context) travels beside it, with its files and model.
+            const context =
+                text === body ? undefined : text.slice(0, text.length - body.length).trimEnd();
+            saveQueue([
+                ...queue,
+                {
+                    id: newId(),
+                    text: raw,
+                    ...(context ? { context } : {}),
+                    ...(ready.length > 0 ? { files: ready.map(queuedFileOf) } : {}),
+                    ...(ownChoice ? { choice: ownChoice } : {})
+                }
+            ]);
             return;
         }
-        setLastApproved(false);
-        turnChoice.current = ownChoice;
-        void sendWithRoom(message);
+        void (async () => {
+            if (route === "deny-then-send") await denyPending();
+            setLastApproved(false);
+            turnChoice.current = ownChoice;
+            void sendWithRoom(message);
+        })();
     };
+
+    /**
+     * Send while an approval waits (Claude Code / Codex): every action still
+     * asking is denied, and the message that follows is the next turn - the
+     * denial does not start one of its own. The words reach the model once, as
+     * that message (with its files and context): the denial's reason only says
+     * one is coming, since a reason repeating them would be read twice.
+     */
+    const denyPending = async () => {
+        const reason = t("queue.deniedReason");
+        const asking = (chat.messages.at(-1)?.parts ?? []).flatMap((part) =>
+            "state" in part &&
+            part.state === "approval-requested" &&
+            "approval" in part &&
+            part.approval
+                ? [(part.approval as { id: string }).id]
+                : []
+        );
+        denyingForMessage.current = true;
+        try {
+            for (const id of asking)
+                await chat.addToolApprovalResponse({ id, approved: false, reason });
+        } finally {
+            denyingForMessage.current = false;
+        }
+    };
+
+    /** A queued message, sent as it would have gone when it was typed. */
+    const sendQueued = (entry: QueuedMessage) => {
+        const own = entry.text ? ownCommandIn(entry.text, commands.commands) : null;
+        const body = own ? polarShared.commandText(own.row.prompt, own.rest) : entry.text;
+        turnChoice.current = entry.choice ?? null;
+        setLastApproved(false);
+        void sendWithRoom({
+            text: queuedPrompt(entry, body),
+            files: (entry.files ?? []).map(filePartOf)
+        });
+    };
+
+    /**
+     * "Send now" on a queued row. Chat has no way into an answer being
+     * written, so mid-answer it stops the answer and the row goes next; at an
+     * approval the approval is denied with the row as its reason.
+     */
+    const sendQueuedNow = async (entry: QueuedMessage) => {
+        const rest = queue.filter((item) => item.id !== entry.id);
+        if (busy) {
+            saveQueue([entry, ...rest]);
+            return stopTurn();
+        }
+        saveQueue(rest);
+        if (waitingApproval) await denyPending();
+        sendQueued(entry);
+    };
+
+    /**
+     * A Code task Polar answers itself: a new conversation on the model picked
+     * for it, about the repository picked for it. Nothing is started on a
+     * machine, so it answers as fast as a chat does.
+     */
+    const startCodeChat = (task: {
+        text: string;
+        choice: ModelChoice;
+        code: PolarCodeTask | null;
+    }) => {
+        startNew();
+        setChoice(task.choice);
+        // Set after startNew, which lets go of any task before; the
+        // conversation then shows in Code, where it was asked.
+        setCodeTask(task.code);
+        setInCode(true);
+        codeOpening.current = task.text;
+    };
+    // Sent once the new conversation and its model are what the request reads.
+    useEffect(() => {
+        const text = codeOpening.current;
+        if (text === null || !threadShown || chat.messages.length > 0) return;
+        if (live.current.choice === null) return;
+        codeOpening.current = null;
+        turnChoice.current = null;
+        setLastApproved(false);
+        void sendWithRoom({ text });
+    });
 
     /** What was said in voice mode, sent as the next message of this thread. */
     const sendSpoken = async (text: string) => {
@@ -1974,10 +2158,26 @@ export function PolarChat({
                     ? "done"
                     : "idle";
     const noKeys = providers !== null && providers.length === 0;
+    // Opening Polar is opening it to type: the box takes the cursor on arrival,
+    // on another conversation, and when the welcome gives way to the thread
+    // (which draws the box anew). Never over a field somebody is in, and not on
+    // a touch screen, where it would throw the keyboard over the page.
+    const composerLayout = fullPage && !noKeys && chat.messages.length === 0 && !inCall;
+    useEffect(() => {
+        if (noKeys) return;
+        const active = document.activeElement;
+        const elsewhere =
+            active instanceof HTMLElement &&
+            active !== document.body &&
+            active !== textarea.current &&
+            (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+        if (elsewhere || !window.matchMedia?.("(pointer: fine)").matches) return;
+        textarea.current?.focus({ preventScroll: true });
+    }, [threadId, composerLayout, noKeys]);
     const lastMessage = chat.messages.at(-1);
     const canCompact = !busy && !compacting && !!lastMessage && !compactionOf(lastMessage);
     const commandsFull = commands.commands.length >= polarShared.POLAR_COMMAND_MOST;
-    const slashFound = slashMatches(input, commands.commands);
+    const slashFound = slashMatches(input, commands.commands, commands.enigma.chat);
     const slashItems: SuggestionListItem[] = [
         ...slashFound.map((match): SuggestionListItem =>
             match.kind === "control"
@@ -1999,13 +2199,21 @@ export function PolarChat({
                         disabled: LATER.has(match.command),
                         group: t("slash.groups.polar")
                     }
-                  : {
-                        key: `own:${match.row.id}`,
-                        label: `/${match.row.shortcut}`,
-                        detail: polarShared.firstLine(match.row.prompt),
-                        icon: Zap,
-                        group: t("slash.groups.own")
-                    }
+                  : match.kind === "enigma"
+                    ? {
+                          key: `enigma:${match.command.name}`,
+                          label: `/${match.command.name}`,
+                          detail: match.command.description,
+                          icon: Sparkles,
+                          group: t("slash.groups.enigma")
+                      }
+                    : {
+                          key: `own:${match.row.id}`,
+                          label: `/${match.row.shortcut}`,
+                          detail: polarShared.firstLine(match.row.prompt),
+                          icon: Zap,
+                          group: t("slash.groups.own")
+                      }
         ),
         ...(input.startsWith("/") && !/\s/.test(input)
             ? [
@@ -2023,7 +2231,9 @@ export function PolarChat({
               ]
             : [])
     ];
-    const slashOpen = !slashDismissed && slashItems.length > 0;
+    // Chat sits mounted under Code and shares its draft there, so its menu
+    // opens only while Chat is the side on screen.
+    const slashOpen = threadShown && !slashDismissed && slashItems.length > 0;
     const slashHighlight =
         slashItems[slashActive] && !slashItems[slashActive].disabled
             ? slashActive
@@ -2041,6 +2251,10 @@ export function PolarChat({
               attach: "polar-attach",
               suggestion: "polar-suggestion"
           };
+    const pick = (element: PickedElement) => {
+        setPicks((list) => [...list, element].slice(-PICKS_MAX));
+        window.setTimeout(() => document.getElementById(ids.input)?.focus(), 0);
+    };
     const pickSlash = (index: number) => {
         const key = slashItems[index]?.key;
         if (!key) return;
@@ -2051,10 +2265,11 @@ export function PolarChat({
             return;
         }
         const match = slashFound[index];
-        if (match?.kind === "own") {
+        if (match?.kind === "own" || match?.kind === "enigma") {
             // The shortcut goes into the box, and what is typed after it is
-            // added to the prompt when the message is sent.
-            setInput(`/${match.row.shortcut} `);
+            // added to the prompt when the message is sent. Enigma's is sent
+            // as typed; the chat's model loads its instructions by name.
+            setInput(`/${match.kind === "own" ? match.row.shortcut : match.command.name} `);
             textarea.current?.focus();
             return;
         }
@@ -2079,7 +2294,9 @@ export function PolarChat({
                 ? input.slice(1)
                 : match.kind === "own"
                   ? match.row.shortcut
-                  : match.command;
+                  : match.kind === "enigma"
+                    ? match.command.name
+                    : match.command;
         // The space after the name closes the list on its own.
         setInput(`/${name}${key === NEW_COMMAND ? "" : " "}`);
         textarea.current?.focus();
@@ -2126,38 +2343,58 @@ export function PolarChat({
     // otherwise move them - ending that call mid-answer and starting another
     // that never says the answer.
     const welcome = fullPage && !noKeys && chat.messages.length === 0 && !inCall;
+    // Built from templates for the reader's own hour, day and what they can
+    // reach (`lib/polar/greeting.ts`); the server's render keeps the plain ones.
+    const reach = greeting.reachOf(tools, Boolean(pageOn && context));
+    const promptKeys = moment
+        ? greeting.pickChatPrompts({ ...moment, reach })
+        : [...(reach.page ? ["page"] : []), "tools", "explain"];
+    const greetingNow = moment
+        ? greeting.pickGreeting({ ...moment, name: userName, season })
+        : null;
     const suggestions = (
         <Suggestions>
-            {(["page", "summary", "tools"] as const)
-                .filter((key) => key !== "page" || (pageOn && context))
-                .map((key) => (
-                    <Suggestion
-                        key={key}
-                        suggestion={t(`suggestions.${key}`)}
-                        onClick={(text) => {
-                            setInput(text);
-                            textarea.current?.focus();
-                        }}
-                    />
-                ))}
+            {promptKeys.map((key) => (
+                <Suggestion
+                    key={key}
+                    suggestion={t(`suggestions.${key}` as "suggestions.tools")}
+                    onClick={(text) => {
+                        setInput(text);
+                        textarea.current?.focus();
+                    }}
+                />
+            ))}
         </Suggestions>
     );
     const chatMode = code.mode === "chat";
+    // On a new conversation, Chat and Code type into one draft: the mode can be
+    // switched after writing without losing what was written.
+    const sharedDraft = useMemo(
+        () => (chat.messages.length === 0 && !inCode ? { value: input, set: setInput } : null),
+        [chat.messages.length, inCode, input]
+    );
     /** A new conversation on the side on screen: a chat, or a Code task. */
-    const startNewHere = () => (chatMode ? startNew() : code.open(null));
-    // One history for both sides: the chats, and the Code sessions beside them.
+    const startNewHere = () => {
+        if (chatMode) return startNew();
+        setCodeTask(null);
+        setInCode(false);
+        code.open(null);
+    };
+    // The chats on both sides; the Code sessions only on the Code side.
     const threadList = (hide: Parameters<typeof PolarThreads>[0]["hide"]) => (
         <PolarThreads
             sidebar={sidebar}
-            activeId={chatMode ? threadId : ""}
+            activeId={threadShown ? threadId : ""}
             runs={runMarks}
             onOpen={(id) => {
                 setComparison(null);
-                code.setMode("chat");
+                // The thread decides the side: a Code task opens in Code.
                 void openThread(id);
             }}
             onNew={(projectId) => {
                 if (projectId === null && !chatMode) {
+                    setCodeTask(null);
+                    setInCode(false);
                     code.open(null);
                     setDrawer(false);
                     setShowHistory(false);
@@ -2169,13 +2406,15 @@ export function PolarChat({
             hide={hide}
             newLabel={chatMode ? undefined : t("code.newTask")}
             code={
-                code.access === null || code.access === "none"
+                !listsCodeSessions(code.mode, code.access)
                     ? null
                     : {
                           history: code.history,
-                          activeId: chatMode ? null : code.selected,
-                          first: !chatMode,
+                          activeId: threadShown ? null : code.selected,
+                          canRename: code.access === "manage",
                           onOpen: (id) => {
+                              setCodeTask(null);
+                              setInCode(false);
                               code.open(id);
                               setDrawer(false);
                               setShowHistory(false);
@@ -2193,23 +2432,37 @@ export function PolarChat({
                     {queue.map((item, index) => (
                         <QueueItem
                             key={item.id}
-                            value={item.text}
+                            value={
+                                item.text ||
+                                (item.files ?? [])
+                                    .map((file) => file.filename ?? file.mediaType)
+                                    .join(", ")
+                            }
                             labels={{
-                                edit: t("queue.edit"),
+                                menu: t("queue.menu"),
+                                sendNow: busy ? t("queue.stopAndSend") : t("queue.sendNow"),
+                                edit: t("queue.editAction"),
+                                editField: t("queue.edit"),
                                 up: t("queue.up"),
                                 down: t("queue.down"),
-                                remove: t("queue.remove")
+                                remove: t("queue.remove"),
+                                save: t("queue.save"),
+                                cancel: t("queue.cancel"),
+                                files: item.files?.length
+                                    ? t("queue.files", { count: item.files.length })
+                                    : null
                             }}
                             first={index === 0}
                             last={index === queue.length - 1}
-                            onChange={(text) =>
-                                setQueue(
-                                    queue.map((entry) =>
-                                        entry.id === item.id ? { ...entry, text } : entry
-                                    )
-                                )
-                            }
-                            onCommit={() => saveQueue(queue.filter((entry) => entry.text.trim()))}
+                            onSave={(text) => {
+                                const next = queue.map((entry) =>
+                                    entry.id === item.id ? { ...entry, text: text.trim() } : entry
+                                );
+                                saveQueue(
+                                    next.filter((entry) => entry.text || entry.files?.length)
+                                );
+                            }}
+                            onSendNow={() => void sendQueuedNow(item)}
                             onUp={() => saveQueue(moveItem(queue, index, index - 1))}
                             onDown={() => saveQueue(moveItem(queue, index, index + 1))}
                             onRemove={() =>
@@ -2223,19 +2476,44 @@ export function PolarChat({
 
     const composer = (
         <div className="relative">
-            {slashOpen ? (
-                <SuggestionList
-                    id={ids.slash}
-                    label={t("slash.title")}
-                    items={slashItems}
-                    active={slashHighlight}
-                    onHover={setSlashActive}
-                    onPick={pickSlash}
-                    className="absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm"
-                />
-            ) : null}
+            <PolarSlashMenu
+                open={slashOpen}
+                id={ids.slash}
+                label={t("slash.title")}
+                items={slashItems}
+                active={slashHighlight}
+                onHover={setSlashActive}
+                onPick={pickSlash}
+                onDismiss={() => setSlashDismissed(true)}
+            />
             {/* Voice mode takes the composer's place, as in ChatGPT; the
                 composer stays mounted, so a draft is still there after. */}
+            {!inCall ? (
+                <polarSubagents.SubagentBar
+                    list={subagentState.list}
+                    budget={agentBudget}
+                    onOpen={setOpenSubagent}
+                    onStopAll={stopAllSubagents}
+                />
+            ) : null}
+            <polarSubagents.SubagentDialog
+                id={openSubagent}
+                onClose={() => setOpenSubagent(null)}
+                onContinue={(text) => void sendSpoken(text)}
+                onChanged={() => void subagentState.reload()}
+            />
+            {busy && !inCall ? <BusyTip surface="chat" className="mb-1 px-1" /> : null}
+            {side.open && side.current && !inCall ? (
+                <polarBtw.PolarSideQuestion
+                    earlier={side.earlier}
+                    current={side.current}
+                    onDismiss={side.dismiss}
+                    onClearEarlier={side.clearEarlier}
+                    onCopied={(ok) =>
+                        toast.show({ title: t(ok ? "control.copied" : "control.copyFailed") })
+                    }
+                />
+            ) : null}
             {goalState.goal && !inCall ? (
                 <polarGoal.PolarGoalBar
                     goal={goalState.goal}
@@ -2247,9 +2525,29 @@ export function PolarChat({
                     onClear={() => void clearGoal()}
                 />
             ) : null}
-            {inCall ? (
+            {inCall && voice.realtime && !transcribedCall ? (
+                <LiveVoiceCall
+                    threadId={threadId}
+                    temporary={temporary}
+                    projectId={newProject}
+                    provider={choice?.provider ?? null}
+                    messages={chat.messages}
+                    status={chat.status}
+                    onSend={(text) => void sendSpoken(text)}
+                    onSaved={(said) => chat.setMessages((list) => [...list, ...said])}
+                    onTranscribed={() => setTranscribedCall(true)}
+                    onEnd={() => {
+                        setInCall(false);
+                        requestAnimationFrame(() => textarea.current?.focus());
+                    }}
+                />
+            ) : inCall ? (
                 // Above the box, which stays in use under it.
                 <VoiceCall
+                    mode={{
+                        live: !!voice.realtime,
+                        onLive: () => setTranscribedCall(false)
+                    }}
                     messages={chat.messages}
                     status={chat.status}
                     speech={voice.speech}
@@ -2266,11 +2564,50 @@ export function PolarChat({
                     }}
                     onEnd={() => {
                         setInCall(false);
+                        setTranscribedCall(false);
                         // Back to the box, which stayed in place for the call.
                         requestAnimationFrame(() => textarea.current?.focus());
                     }}
                 />
             ) : null}
+            {agent?.name ? (
+                <div className="pb-2">
+                    <AgentBar agent={agent} onEnd={() => startNew()} />
+                </div>
+            ) : null}
+            {temporary && trialSkill ? (
+                <div className="pb-2">
+                    <SkillTrialBar
+                        trial={trialSkill}
+                        onEnd={() => {
+                            setTrialSkill(null);
+                            setTemporary(false);
+                            startNew();
+                        }}
+                    />
+                </div>
+            ) : null}
+            {waitingAsk ? (
+                <div className="pb-2">
+                    <PolarAskBar
+                        key={waitingAsk.toolCallId}
+                        questions={waitingAsk.questions}
+                        busy={busy}
+                        onAnswer={(output) => {
+                            turnChoice.current = null;
+                            void chat.addToolOutput({
+                                tool: POLAR_ASK_TOOL as never,
+                                toolCallId: waitingAsk.toolCallId,
+                                output: output as never
+                            });
+                        }}
+                    />
+                </div>
+            ) : null}
+            <PickedChips
+                picks={picks}
+                onRemove={(index) => setPicks((list) => list.filter((_, at) => at !== index))}
+            />
             <PolarComposer
                 kit={voiceKit}
                 notice={voiceNotice}
@@ -2307,6 +2644,29 @@ export function PolarChat({
                 onSubmit={submit}
                 header={
                     <>
+                        {codeTask ? (
+                            <Chip
+                                label={t("code.taskOn", {
+                                    repo:
+                                        codeTask.repo === null
+                                            ? t("code.workspace")
+                                            : codeTask.branch
+                                              ? `${codeTask.repo}@${codeTask.branch}`
+                                              : codeTask.repo
+                                })}
+                                removeLabel={t("code.taskClear")}
+                                onRemove={() => setCodeTask(null)}
+                            />
+                        ) : null}
+                        {state?.server ? (
+                            <Chip
+                                label={t(state.server.root ? "server.boundRoot" : "server.bound", {
+                                    server: state.server.name
+                                })}
+                                removeLabel={t("server.unbind")}
+                                onRemove={() => state.setServer(null)}
+                            />
+                        ) : null}
                         {quote ? (
                             <Chip
                                 label={`${t("reply.to")} "${quote}"`}
@@ -2351,10 +2711,36 @@ export function PolarChat({
                     <>
                         <ModelSelector
                             providers={providers ?? []}
+                            routes={routes}
                             choice={choice}
-                            onChoice={setChoice}
+                            onChoice={pickModel}
                             open={modelOpen}
                             onOpenChange={setModelOpen}
+                            effort={
+                                choice && effort.kind !== "none"
+                                    ? {
+                                          levels:
+                                              effort.kind === "ladder"
+                                                  ? effort.levels
+                                                  : TOGGLE_LEVELS,
+                                          value: clampIntelligence(choice.intelligence, effort),
+                                          onChange: (level) => pickEffort(level as Intelligence),
+                                          labelOf: (level) =>
+                                              effort.kind === "toggle"
+                                                  ? t(
+                                                        level === "fast"
+                                                            ? "effort.thinkOff"
+                                                            : "effort.think"
+                                                    )
+                                                  : t(`intelligence.${level as Intelligence}`),
+                                          recommended:
+                                              effort.kind === "ladder" &&
+                                              effort.levels.includes("balanced")
+                                                  ? "balanced"
+                                                  : undefined
+                                      }
+                                    : null
+                            }
                         />
                         {welcome && !temporary ? (
                             <polarCompare.AskSeveral
@@ -2363,7 +2749,7 @@ export function PolarChat({
                                 question={input}
                                 hasFiles={files.length > 0}
                                 onStart={(choices) => {
-                                    writeStored(threadKey, "");
+                                    rememberThread(threadKey, "");
                                     setComparison({
                                         question: input.trim(),
                                         columns: choices.map((one) => ({
@@ -2393,6 +2779,7 @@ export function PolarChat({
                     disabled: noKeys || !choice,
                     onOpen: () => {
                         answerActions.stopReading();
+                        setTranscribedCall(false);
                         setInCall(true);
                     }
                 }}
@@ -2401,7 +2788,9 @@ export function PolarChat({
                     disabled: !choice || files.some(stillStaging),
                     sendLabel: t("actions.send"),
                     stopLabel: t("actions.stop"),
-                    onStop: stopTurn
+                    onStop: stopTurn,
+                    stopping,
+                    stoppingLabel: t("actions.stopping")
                 }}
             />
         </div>
@@ -2420,7 +2809,7 @@ export function PolarChat({
             {sidebarShown ? (
                 // The app rail's own width and surface: on this page it is the
                 // only sidebar, so it reads as the one every other app has.
-                <aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-surface md:flex">
+                <aside className="hidden w-56 shrink-0 flex-col border-e border-border bg-surface md:flex">
                     {threadList({
                         label: t("history.hide"),
                         icon: PanelLeftClose,
@@ -2437,7 +2826,8 @@ export function PolarChat({
                             event.preventDefault();
                             const target = composerNext.current ? textarea : drawerButton;
                             composerNext.current = false;
-                            target.current?.focus();
+                            if (target.current) target.current.focus();
+                            else document.querySelector<HTMLElement>("[data-page-nav]")?.focus();
                         }}
                         className="left-0 top-0 flex h-full max-h-none w-72 max-w-[85vw] translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none rounded-r-xl border-y-0 border-l-0 bg-card p-0 data-[state=open]:zoom-in-100 data-[state=open]:slide-in-from-left-4"
                     >
@@ -2466,13 +2856,13 @@ export function PolarChat({
                         !fullPage && "border-b border-border"
                     )}
                 >
-                    {fullPage && (!wide || collapsed) ? (
+                    {fullPage && wide && collapsed ? (
                         <MessageAction
                             ref={drawerButton}
                             label={t("history.show")}
-                            onClick={() => (wide ? setSidebarHidden(false) : setDrawer(true))}
+                            onClick={() => setSidebarHidden(false)}
                         >
-                            {wide ? <PanelLeftOpen /> : <Menu />}
+                            <PanelLeftOpen />
                         </MessageAction>
                     ) : null}
                     <PolarAvatar state={avatarState} size={24} label={t(`mood.${mood}`)} />
@@ -2481,113 +2871,62 @@ export function PolarChat({
                     </span>
                     <PolarModeSwitch code={code} />
                     <span className="flex-1" />
-                    {chatMode ? (
-                        <>
-                            <span className="polar-head-wide flex items-center gap-2">
-                                {!chatStarted ? (
-                                    <MessageAction
-                                        label={temporary ? t("temporary.off") : t("temporary.on")}
-                                        aria-pressed={temporary}
-                                        className={cn(temporary && "bg-muted text-foreground")}
-                                        onClick={() => setTemporary(!temporary)}
-                                    >
-                                        <Ghost />
-                                    </MessageAction>
-                                ) : temporary ? (
-                                    <MessageAction
-                                        label={t("temporary.keep")}
-                                        disabled={!chatAnswered}
-                                        onClick={() => void keepTemporary()}
-                                    >
-                                        <Bookmark />
-                                    </MessageAction>
-                                ) : (
-                                    <MessageAction
-                                        label={t("temporary.shareChat")}
-                                        disabled={!chatAnswered}
-                                        onClick={() => setSharingChat(true)}
-                                    >
-                                        <Share2 />
-                                    </MessageAction>
-                                )}
-                                <MessageAction
-                                    label={t("commands.manage")}
-                                    onClick={() => setManaging(true)}
-                                >
+                    {/* Commands, usage and settings belong to Polar, not to the
+                        chat, so they stay in Code too; temporary and sharing are
+                        the chat's own. */}
+                    <>
+                        {!threadShown ? null : !chatStarted ? (
+                            <MessageAction
+                                label={temporary ? t("temporary.off") : t("temporary.on")}
+                                aria-pressed={temporary}
+                                className={cn(temporary && "bg-muted text-foreground")}
+                                onClick={() => setTemporary(!temporary)}
+                            >
+                                <Ghost />
+                            </MessageAction>
+                        ) : temporary ? (
+                            <MessageAction
+                                label={t("temporary.keep")}
+                                disabled={!chatAnswered}
+                                onClick={() => void keepTemporary()}
+                            >
+                                <Bookmark />
+                            </MessageAction>
+                        ) : (
+                            <MessageAction
+                                label={t("temporary.shareChat")}
+                                disabled={!chatAnswered}
+                                onClick={() => setSharingChat(true)}
+                            >
+                                <Share2 />
+                            </MessageAction>
+                        )}
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <MessageAction label={t("actions.more")}>
+                                    <MoreHorizontal />
+                                </MessageAction>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-48">
+                                <DropdownMenuItem onSelect={() => setManaging(true)}>
                                     <SquareSlash />
-                                </MessageAction>
-                                <MessageAction
-                                    label={t("usage.title")}
-                                    onClick={() => setShowUsage(true)}
-                                >
+                                    {t("commands.manage")}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setShowUsage(true)}>
                                     <Gauge />
-                                </MessageAction>
-                                {/* A page, not a dialog: it holds every section and the
-                                    connectors, which is more than a dialog over the chat
-                                    reads well. The panel is hidden on Polar's own pages, so
-                                    settings open in the main window and the browser's back
-                                    returns to the page the panel was open on, still open. */}
-                                <MessageAction
-                                    label={t("settings.open")}
-                                    onClick={() =>
+                                    {t("usage.title")}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    onSelect={() =>
                                         settingsPath.openFromChat((href) => router.push(href))
                                     }
                                 >
                                     <Settings2 />
-                                </MessageAction>
-                            </span>
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <MessageAction
-                                        label={t("actions.more")}
-                                        className="polar-head-narrow"
-                                    >
-                                        <MoreHorizontal />
-                                    </MessageAction>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="min-w-48">
-                                    {!chatStarted ? (
-                                        <DropdownMenuItem onSelect={() => setTemporary(!temporary)}>
-                                            <Ghost />
-                                            {temporary ? t("temporary.off") : t("temporary.on")}
-                                        </DropdownMenuItem>
-                                    ) : temporary ? (
-                                        <DropdownMenuItem
-                                            disabled={!chatAnswered}
-                                            onSelect={() => void keepTemporary()}
-                                        >
-                                            <Bookmark />
-                                            {t("temporary.keep")}
-                                        </DropdownMenuItem>
-                                    ) : (
-                                        <DropdownMenuItem
-                                            disabled={!chatAnswered}
-                                            onSelect={() => setSharingChat(true)}
-                                        >
-                                            <Share2 />
-                                            {t("temporary.shareChat")}
-                                        </DropdownMenuItem>
-                                    )}
-                                    <DropdownMenuItem onSelect={() => setManaging(true)}>
-                                        <SquareSlash />
-                                        {t("commands.manage")}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onSelect={() => setShowUsage(true)}>
-                                        <Gauge />
-                                        {t("usage.title")}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        onSelect={() =>
-                                            settingsPath.openFromChat((href) => router.push(href))
-                                        }
-                                    >
-                                        <Settings2 />
-                                        {t("settings.open")}
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </>
-                    ) : null}
+                                    {t("settings.open")}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </>
                     {fullPage ? (
                         !wide || collapsed ? (
                             <MessageAction
@@ -2628,19 +2967,29 @@ export function PolarChat({
 
                 {/* Chat stays mounted under Code, so a draft or an answer on its
                     way is still there when the switch goes back. */}
-                {chatMode ? null : (
+                {threadShown ? null : (
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                         <PolarCodeView
                             code={code}
                             fullPage={fullPage}
+                            draft={sharedDraft}
                             avatar={<PolarAvatar state={avatarState} size={64} />}
                             voiceKit={voiceKit}
+                            providers={providers}
+                            onPolarTask={startCodeChat}
+                            onHistory={() => setShowHistory(true)}
+                            onToggleHistory={() => {
+                                if (!fullPage) setShowHistory((shown) => !shown);
+                                else if (wide) setSidebarHidden(!collapsed);
+                                else setDrawer((open) => !open);
+                            }}
                         />
                     </div>
                 )}
                 <div
-                    className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !chatMode && "hidden")}
-                    inert={chatMode ? undefined : true}
+                    className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !threadShown && "hidden")}
+                    hidden={threadShown ? undefined : true}
+                    inert={threadShown ? undefined : true}
                 >
                     {comparison ? (
                         <polarCompare.PolarCompare
@@ -2662,7 +3011,16 @@ export function PolarChat({
                     ) : welcome ? (
                         <PolarWelcome
                             avatar={<PolarAvatar state={avatarState} size={64} />}
-                            title={temporary ? t("temporary.title") : t("welcome")}
+                            title={
+                                temporary
+                                    ? t("temporary.title")
+                                    : greetingNow
+                                      ? t(
+                                            `greetings.${greetingNow.key}` as "greetings.any.plain1",
+                                            greetingNow.values
+                                        )
+                                      : t("welcome")
+                            }
                             description={temporary ? t("temporary.body") : undefined}
                         >
                             {queueView}
@@ -2700,14 +3058,14 @@ export function PolarChat({
                                     </p>
                                     <div className="mt-2 flex flex-wrap gap-3">
                                         <Link
-                                            href="/account/ai-keys"
+                                            href="/polar/settings/providers"
                                             className="text-primary hover:underline"
                                         >
                                             {t("noKeys.own")}
                                         </Link>
                                         {isAdmin ? (
                                             <Link
-                                                href="/admin/integrations/models"
+                                                href="/admin/apps/polar/settings/providers"
                                                 className="text-primary hover:underline"
                                             >
                                                 {t("noKeys.admin")}
@@ -2723,106 +3081,145 @@ export function PolarChat({
                                     {suggestions}
                                 </ConversationEmptyState>
                             ) : null}
-                            {chat.messages.map((message, index) => {
-                                const marker = compactionOf(message);
-                                if (marker) {
+                            <PreviewPickContext.Provider value={pick}>
+                                {chat.messages.map((message, index) => {
+                                    const marker = compactionOf(message);
+                                    if (marker) {
+                                        return (
+                                            <CompactionDivider
+                                                key={message.id}
+                                                summary={summaryOf(message)}
+                                                auto={marker.auto}
+                                            />
+                                        );
+                                    }
+                                    const versions = versionsOf(tree.current, message.id);
+                                    const at = versions.indexOf(message.id);
                                     return (
-                                        <CompactionDivider
+                                        <MessageView
                                             key={message.id}
-                                            summary={summaryOf(message)}
-                                            auto={marker.auto}
+                                            message={message}
+                                            tools={tools}
+                                            last={index === chat.messages.length - 1}
+                                            busy={busy}
+                                            explained={
+                                                message.id === stopped ||
+                                                (index === chat.messages.length - 1 && !!looseError)
+                                            }
+                                            version={{
+                                                current: at + 1,
+                                                total: versions.length
+                                            }}
+                                            onVersion={(step) => {
+                                                const target = versions[at + step];
+                                                if (target) switchVersion(index, target);
+                                            }}
+                                            onApprove={(id, approved, reason) => {
+                                                setLastApproved(approved);
+                                                void chat.addToolApprovalResponse({
+                                                    id,
+                                                    approved,
+                                                    ...(reason ? { reason } : {})
+                                                });
+                                            }}
+                                            onEdit={() => {
+                                                setEditing(message.id);
+                                                setInput(textOf(message));
+                                                textarea.current?.focus();
+                                            }}
+                                            onResend={() => {
+                                                // Everything after it goes, as an edit
+                                                // does; the answer it had stays in the
+                                                // tree as the earlier version.
+                                                const at = chat.messages.findIndex(
+                                                    (entry) => entry.id === message.id
+                                                );
+                                                if (at < 0 || busy || waitingApproval) return;
+                                                setLastApproved(false);
+                                                turnChoice.current = null;
+                                                chat.setMessages(chat.messages.slice(0, at));
+                                                void chat.sendMessage({
+                                                    parts: message.parts,
+                                                    metadata: message.metadata
+                                                });
+                                            }}
+                                            onQuote={() => setQuote(textOf(message).slice(0, 200))}
+                                            onSaveCommand={() =>
+                                                setCommandDraft({
+                                                    prompt: textOf(message).slice(
+                                                        0,
+                                                        polarShared.POLAR_COMMAND_PROMPT_MAX
+                                                    )
+                                                })
+                                            }
+                                            onRegenerate={regenerateWith}
+                                            onAsk={(text) => void sendSpoken(text)}
+                                            formReplies={formReplies}
+                                            onSubmitForm={(callId, input, values) => {
+                                                const form = formOf(input);
+                                                if (!form || busy) return;
+                                                turnChoice.current = null;
+                                                setLastApproved(false);
+                                                void sendWithRoom({
+                                                    text: formReplyText(form, values),
+                                                    metadata: { form: { callId, values } }
+                                                });
+                                            }}
+                                            subagents={subagentState.list}
+                                            onOpenSubagent={setOpenSubagent}
+                                            providers={providers ?? []}
+                                            mark={marks[message.id] ?? null}
+                                            onMark={(change) => markAnswer(message.id, change)}
+                                            speech={voice.speech}
+                                            payer={choice?.payer ?? null}
+                                            onShare={
+                                                temporary
+                                                    ? undefined
+                                                    : () => setSharingFrom(message.id)
+                                            }
+                                            renderFailure={(failure) => (
+                                                <PolarFailureNotice
+                                                    failure={failure}
+                                                    isAdmin={isAdmin}
+                                                    providers={providers ?? []}
+                                                    failedModel={failedOn(
+                                                        index === chat.messages.length - 1
+                                                    )}
+                                                    // Only the newest answer offers to
+                                                    // try again; older ones say what
+                                                    // happened.
+                                                    onRetry={
+                                                        index === chat.messages.length - 1
+                                                            ? retryTurn
+                                                            : undefined
+                                                    }
+                                                    onTryWith={
+                                                        index === chat.messages.length - 1
+                                                            ? tryWith
+                                                            : undefined
+                                                    }
+                                                />
+                                            )}
+                                            onRewind={() => void rewindTo(message)}
+                                            onBranch={
+                                                temporary
+                                                    ? undefined
+                                                    : () => void branchFrom(message.id)
+                                            }
                                         />
                                     );
-                                }
-                                const versions = versionsOf(tree.current, message.id);
-                                const at = versions.indexOf(message.id);
-                                return (
-                                    <MessageView
-                                        key={message.id}
-                                        message={message}
-                                        tools={tools}
-                                        last={index === chat.messages.length - 1}
-                                        busy={busy}
-                                        explained={
-                                            message.id === stopped ||
-                                            (index === chat.messages.length - 1 && !!looseError)
-                                        }
-                                        version={{
-                                            current: at + 1,
-                                            total: versions.length
-                                        }}
-                                        onVersion={(step) => {
-                                            const target = versions[at + step];
-                                            if (target) switchVersion(index, target);
-                                        }}
-                                        onApprove={(id, approved, reason) => {
-                                            setLastApproved(approved);
-                                            void chat.addToolApprovalResponse({
-                                                id,
-                                                approved,
-                                                ...(reason ? { reason } : {})
-                                            });
-                                        }}
-                                        onEdit={() => {
-                                            setEditing(message.id);
-                                            setInput(textOf(message));
-                                            textarea.current?.focus();
-                                        }}
-                                        onQuote={() => setQuote(textOf(message).slice(0, 200))}
-                                        onSaveCommand={() =>
-                                            setCommandDraft({
-                                                prompt: textOf(message).slice(
-                                                    0,
-                                                    polarShared.POLAR_COMMAND_PROMPT_MAX
-                                                )
-                                            })
-                                        }
-                                        onRegenerate={regenerateWith}
-                                        onAsk={(text) => void sendSpoken(text)}
-                                        providers={providers ?? []}
-                                        mark={marks[message.id] ?? null}
-                                        onMark={(change) => markAnswer(message.id, change)}
-                                        speech={voice.speech}
-                                        payer={choice?.payer ?? null}
-                                        onShare={
-                                            temporary ? undefined : () => setSharingFrom(message.id)
-                                        }
-                                        renderFailure={(failure) => (
-                                            <PolarFailureNotice
-                                                failure={failure}
-                                                isAdmin={isAdmin}
-                                                providers={providers ?? []}
-                                                failedModel={choice?.model ?? null}
-                                                // Only the newest answer offers to
-                                                // try again; older ones say what
-                                                // happened.
-                                                onRetry={
-                                                    index === chat.messages.length - 1
-                                                        ? () => void chat.regenerate()
-                                                        : undefined
-                                                }
-                                                onTryWith={
-                                                    index === chat.messages.length - 1
-                                                        ? tryWith
-                                                        : undefined
-                                                }
-                                            />
-                                        )}
-                                        onBranch={
-                                            temporary
-                                                ? undefined
-                                                : () => void branchFrom(message.id)
-                                        }
-                                    />
-                                );
-                            })}
+                                })}
+                            </PreviewPickContext.Provider>
                             {compacting ? (
                                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                     <ThinkingOrb state="breathing" size={20} decorative />
                                     <Shimmer>{t("compact.working")}</Shimmer>
                                 </div>
                             ) : null}
-                            {chat.status === "submitted" ? (
+                            {chat.status === "submitted" ||
+                            (chat.status === "streaming" &&
+                                chat.messages.at(-1)?.role === "assistant" &&
+                                showsNothingYet(chat.messages.at(-1)!.parts as never)) ? (
                                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                     <ThinkingOrb state="breathing" size={20} decorative />
                                     <Shimmer>
@@ -2835,8 +3232,8 @@ export function PolarChat({
                                     failure={polarFailure.decodeLooseFailure(looseError.message)}
                                     isAdmin={isAdmin}
                                     providers={providers ?? []}
-                                    failedModel={choice?.model ?? null}
-                                    onRetry={() => void chat.regenerate()}
+                                    failedModel={failedOn(true)}
+                                    onRetry={retryTurn}
                                     onTryWith={tryWith}
                                 />
                             ) : null}
@@ -2880,6 +3277,7 @@ export function PolarChat({
                     onClose={() => setSharingFrom(null)}
                 />
             ) : null}
+            {rewindDialog}
             {commandDraft ? (
                 <polarCommands.CommandForm
                     draft={commandDraft}
@@ -2894,7 +3292,7 @@ export function PolarChat({
 }
 
 /** The window of the chosen model: the provider's own figure when its API
- *  reports one, else the catalogue's; null for Automatic (the model is picked
+ *  reports one, else the catalog's; null for Automatic (the model is picked
  *  per turn) or a model with no known window. */
 export function windowOf(
     providers: ModelSelectorProvider[] | null,
@@ -2978,10 +3376,15 @@ function MessageView({
     onVersion,
     onApprove,
     onEdit,
+    onResend,
     onQuote,
     onSaveCommand,
     onRegenerate,
     onAsk,
+    formReplies,
+    onSubmitForm,
+    subagents,
+    onOpenSubagent,
     providers,
     mark,
     onMark,
@@ -2989,6 +3392,7 @@ function MessageView({
     payer,
     onShare,
     onBranch,
+    onRewind,
     renderFailure
 }: {
     message: UIMessage;
@@ -3001,11 +3405,18 @@ function MessageView({
     onVersion: (step: -1 | 1) => void;
     onApprove: (id: string, approved: boolean, reason?: string) => void;
     onEdit: () => void;
+    /** Sends one of the person's own messages again, as it was. */
+    onResend?: () => void;
     onQuote: () => void;
     onSaveCommand: () => void;
     onRegenerate: (options: answerActions.RegenerateOptions) => void;
     /** Sends a line as the next question, for a step offered under an answer. */
     onAsk?: (text: string) => void;
+    formReplies?: ReadonlyMap<string, FormValues>;
+    onSubmitForm?: (callId: string, input: unknown, values: FormValues) => void;
+    /** The chat's subagents as last read, for a background card. */
+    subagents?: readonly subagentShared.SubagentView[] | null;
+    onOpenSubagent?: (id: string) => void;
     providers: ModelSelectorProvider[];
     mark: PolarMark | null;
     onMark: (change: answerActions.MarkChange) => Promise<boolean>;
@@ -3014,22 +3425,34 @@ function MessageView({
     payer: string | null;
     onShare?: () => void;
     onBranch?: () => void;
+    /** Rewinds the conversation to this message, for the reader's own. */
+    onRewind?: () => void;
     /** Why this answer has nothing else to show, drawn the way the panel words it. */
     renderFailure: (failure: polarFailure.StoredFailure) => ReactNode;
 }) {
     const t = useTranslations("polar");
+    // The server the chat is bound to, for a command card to name it.
+    const polarState = useContext(PolarContext);
     const mine = message.role === "user";
     const from = mine ? "user" : "assistant";
     const meta = (message.metadata ?? {}) as {
         fellBackFrom?: string | null;
         /** The model Automatic picked that was refused, when another answered. */
         standInFor?: string;
+        /** Why the answer came whole instead of streaming (`bedrock-stream.ts`). */
+        streamless?: "permission" | "no-streaming";
+        /** The providers the turn was routed past, and why (`passedOverProviders`). */
+        passedOver?: ReadonlyArray<{ provider?: unknown; kind?: unknown }>;
+        /** Steps refused before the answer, and the model that gave it. */
+        fallbackAttempts?: number;
+        routedVia?: string;
         workedMs?: number;
         model?: string;
         automatic?: boolean;
         usage?: unknown;
     };
     const spent = answerSpendOf(meta.usage);
+    const passedOver = polarFailure.passedOverOf(meta.passedOver);
     const files = message.parts.filter((part) => part.type === "file");
     const streaming = busy && last;
     const toolName = (name: string) =>
@@ -3038,29 +3461,44 @@ function MessageView({
             ? t("memory.remember")
             : name === "polar_forget"
               ? t("memory.forget")
-              : name === "polar_show"
-                ? t("visual.tool")
-                : name === "polar_weather"
-                  ? t("visual.weather.tool")
-                  : name);
-    // A web step names what it searched for or which site it read.
-    const stepTitle = (name: string, input: unknown) => {
+              : name === "polar_recall"
+                ? t("memoryNotes.tools.recall")
+                : name === "polar_update_memory"
+                  ? t("memoryNotes.tools.update")
+                  : name === "polar_show"
+                    ? t("visual.tool")
+                    : name === "polar_weather"
+                      ? t("visual.weather.tool")
+                      : // A tool with no title of its own is said in words, never by its id.
+                        codeSteps.humanToolName(name).label);
+    // A step says what it is doing while it runs and what it did once done,
+    // with what it searched for or which site it read (`step-words.ts`).
+    const stepTitle = (name: string, input: unknown, state?: string) => {
+        const done = state === "output-available" || state === "output-error";
+        const run = serverCommand.serverCommandOf(name, input);
+        if (run)
+            return t(done ? "server.stepDone" : "server.stepRunning", {
+                command: run.command.split("\n")[0]!.slice(0, 80)
+            });
         const repo = repoStepOf(name, input);
         if (repo) {
+            const group = done ? "repoDone" : "repo";
             return repo.kind === "search"
-                ? t("repo.search", { repo: repo.repo, query: repo.detail })
-                : t(`repo.${repo.kind}`, { repo: repo.repo, path: repo.detail });
+                ? t(`${group}.search`, { repo: repo.repo, query: repo.detail })
+                : t(`${group}.${repo.kind}`, { repo: repo.repo, path: repo.detail });
         }
         const browser = browserStepOf(name, input);
         if (browser) {
-            const values = { site: browser.site, element: browser.element || "?" };
-            if (browser.kind === "close") return t("web.browserClose");
-            return t(`web.browserSteps.${browser.kind}`, values);
+            // The element it acted on, else the site it was on (`step-words.ts`).
+            const target = browser.element || browser.site || "?";
+            return t(`web.browserSteps.${browser.kind}.${done ? "done" : "running"}`, { target });
         }
         const step = webStepOf(name, input);
         if (!step) return toolName(name);
-        if (step.kind === "read") return t("web.reading", { site: step.detail });
-        return step.detail ? t("web.searching", { query: step.detail }) : t("web.searched");
+        if (step.kind === "read")
+            return t(done ? "web.read" : "web.reading", { site: step.detail });
+        if (!step.detail) return t(done ? "web.searched" : "code.verb.webSearch.running");
+        return t(done ? "web.searchedFor" : "web.searchingFor", { query: step.detail });
     };
     const sources = mine ? [] : sourcesOf(message.parts as never);
     // A repository read refused over the GitHub App carries the step that fixes
@@ -3092,6 +3530,8 @@ function MessageView({
         if (!part.type.startsWith("tool-") && part.type !== "dynamic-tool") return null;
         const tool = part as unknown as ToolPart;
         const name = part.type === "dynamic-tool" ? (tool.toolName ?? "tool") : part.type.slice(5);
+        // Finding which tool to load is Polar's housekeeping, not a step.
+        if (codeSteps.isHiddenStep({ name })) return null;
         return { tool, name };
     };
     // Thinking and tool calls fold into one line above the answer. A call
@@ -3099,10 +3539,27 @@ function MessageView({
     // A view Polar drew is part of the answer, not of the work; one the model
     // got wrong is a failed step like any other and folds with them.
     const drawn = (part: UIMessage["parts"][number]) =>
-        isVisualPart(part) && (part as unknown as ToolPart).state !== "output-error";
+        (isVisualPart(part) || isUiPart(part)) && (part as unknown as ToolPart).state !== "output-error";
+    // A result the chat draws as it is (`tool-results.ts`): the forecast, or a
+    // list of records. Drawn under its folded step; the model only adds a line.
+    const weatherDrawn = drewWeather(message.parts as never);
+    const resultView = (part: UIMessage["parts"][number], index: number) => {
+        const tool = part as unknown as ToolPart;
+        if (tool.state !== "output-available") return null;
+        if (isWeatherResult(part)) {
+            const visual = weatherDrawn ? null : weatherVisualOf(tool.output);
+            return visual ? <PolarVisualView key={index} visual={visual} onAsk={onAsk} /> : null;
+        }
+        const list = listTreeOf(tool.output);
+        return list ? <UiTreeView key={index} input={list} /> : null;
+    };
+    // A subagent is a card of its own, never one of the folded steps.
+    const isTask = (part: UIMessage["parts"][number]) =>
+        part.type === `tool-${subagentShared.TASK_TOOL}`;
     const folded = (part: UIMessage["parts"][number]) => {
         if (part.type === "reasoning") return true;
-        if (isVisualPart(part)) return !drawn(part);
+        if (isTask(part) || isAskPart(part) || isFormPart(part)) return false;
+        if (isVisualPart(part) || isUiPart(part)) return !drawn(part);
         const found = toolOf(part);
         return !!found && !found.tool.approval && found.tool.state !== "output-error";
     };
@@ -3118,30 +3575,91 @@ function MessageView({
     const lastTool = lastWork ? toolOf(lastWork) : null;
     const answering = message.parts
         .slice(lastWork ? message.parts.indexOf(lastWork) + 1 : 0)
-        .some((part) => part.type === "text" && part.text.trim() !== "");
+        .some((part) => part.type === "text" && withoutPseudoToolCalls(part.text).trim() !== "");
+    // The model is thinking right now: its words are drawn as they arrive, and
+    // fold away once the answer starts.
+    const thinkingLive = streaming && !answering && lastWork?.type === "reasoning";
     const current =
         lastTool &&
         (lastTool.tool.state === "input-streaming" || lastTool.tool.state === "input-available")
-            ? stepTitle(lastTool.name, lastTool.tool.input)
+            ? stepTitle(lastTool.name, lastTool.tool.input, lastTool.tool.state)
             : null;
     const workIndex = message.parts.findIndex(folded);
-    const renderTool = (part: UIMessage["parts"][number], index: number, opened = false) => {
+    // A call as one step of the shared action display, in the chat's own
+    // words for it, timed from when this tab first saw it run.
+    const actionOfPart = (
+        part: UIMessage["parts"][number],
+        index: number
+    ): actionDisplay.ActionStep | null => {
         const found = toolOf(part);
         if (!found) return null;
         const { tool, name } = found;
+        const id = `${message.id}:${tool.toolCallId || index}`;
+        const state = actionDisplay.actionStateOfTool(tool.state);
+        const kind = chatStepKind(name, tool.input);
+        const times = seenTimes(id, actionDisplay.isLive({ state }));
+        return actionDisplay.actionOf({
+            id,
+            name,
+            input: tool.input,
+            output: tool.output,
+            error: tool.errorText ?? null,
+            state,
+            title: stepTitle(name, tool.input, tool.state),
+            verb: kind.verb,
+            fields: kind.fields,
+            startedAt: times.startedAt,
+            ms: times.ms
+        });
+    };
+    const renderTool = (part: UIMessage["parts"][number], index: number, opened = false) => {
+        const step = actionOfPart(part, index);
+        if (!step) return null;
         return (
-            <Tool
+            <ActionGroupView
                 key={index}
-                title={stepTitle(name, tool.input)}
-                state={tool.state}
-                orb={orbForTool(part)}
+                group={{ id: step.id, family: step.family, steps: [step] }}
                 defaultOpen={opened}
-            >
-                <ToolInput input={tool.input} />
-                <ToolOutput output={tool.output} errorText={tool.errorText} />
-            </Tool>
+            />
         );
     };
+    // Subagents started side by side read as one line, "Running 2 subagents",
+    // that opens to their cards.
+    const taskCard = (part: UIMessage["parts"][number], index: number) => {
+        const tool = part as unknown as ToolPart;
+        const output =
+            tool.state === "output-error"
+                ? subagentShared.erroredTask()
+                : subagentShared.readTaskOutput(tool.output);
+        return (
+            <polarSubagents.SubagentCard
+                key={index}
+                output={output}
+                streaming={streaming}
+                live={
+                    output?.id ? (subagents?.find((entry) => entry.id === output.id) ?? null) : null
+                }
+                onOpen={(id) => onOpenSubagent?.(id)}
+            />
+        );
+    };
+    const taskRuns = new Map<number, number[]>();
+    const inTaskRun = new Set<number>();
+    {
+        let run: number[] = [];
+        const close = () => {
+            if (run.length > 1) {
+                taskRuns.set(run[0]!, run);
+                for (const at of run) inTaskRun.add(at);
+            }
+            run = [];
+        };
+        message.parts.forEach((part, index) => {
+            if (isTask(part)) run.push(index);
+            else if (part.type !== "step-start") close();
+        });
+        close();
+    }
     // A turn the goal sent itself reads as a line, not as something typed.
     const goalTurn = goals.goalTurnOf(message);
     if (goalTurn === "continue" || goalTurn === "resume") {
@@ -3152,9 +3670,36 @@ function MessageView({
             {meta.fellBackFrom ? (
                 <p className="text-xs text-warning-ink">{t("errors.modelGone")}</p>
             ) : null}
+            {meta.streamless ? (
+                <p className="text-xs text-muted-foreground">
+                    {t(`errors.streamless.${meta.streamless}`)}
+                </p>
+            ) : null}
             {meta.standInFor && meta.model ? (
                 <p className="text-xs text-muted-foreground">
                     {t("errors.stoodIn", { busy: meta.standInFor, model: meta.model })}
+                    {passedOver.length > 0
+                        ? ` ${t("errors.passedOver", {
+                              list: passedOver
+                                  .map((entry) =>
+                                      t("errors.passedOverEntry", {
+                                          provider: entry.provider,
+                                          reason: t(`errors.provider.reasons.${entry.kind}`)
+                                      })
+                                  )
+                                  .join(", ")
+                          })}`
+                        : null}
+                </p>
+            ) : null}
+            {typeof meta.fallbackAttempts === "number" &&
+            meta.fallbackAttempts > 0 &&
+            meta.routedVia ? (
+                <p className="text-xs text-muted-foreground">
+                    {t("gatewayRouting.answer.after", {
+                        model: meta.routedVia,
+                        count: meta.fallbackAttempts
+                    })}
                 </p>
             ) : null}
             <AttachmentList
@@ -3174,6 +3719,7 @@ function MessageView({
                             key={`work-${index}`}
                             messageId={message.id}
                             streaming={streaming && !answering}
+                            follow={thinkingLive ? { open: false } : undefined}
                             current={current}
                             orb={
                                 streaming && !answering
@@ -3191,18 +3737,47 @@ function MessageView({
                                     : null
                             }
                         >
-                            {work.map((entry) =>
-                                entry.type === "reasoning" ? (
-                                    <Reasoning
-                                        key={message.parts.indexOf(entry)}
-                                        isStreaming={false}
-                                    >
-                                        {entry.text}
-                                    </Reasoning>
-                                ) : (
-                                    renderTool(entry, message.parts.indexOf(entry))
-                                )
-                            )}
+                            {codeSteps
+                                .groupRuns(work, (entry) => {
+                                    const found = toolOf(entry);
+                                    return found && found.tool.state === "output-available"
+                                        ? chatStepGroup(found.name, found.tool.input)
+                                        : null;
+                                })
+                                .map((run) => {
+                                    if (run.kind === "group") {
+                                        const members = run.entries.flatMap((entry) => {
+                                            const step = actionOfPart(
+                                                entry,
+                                                message.parts.indexOf(entry)
+                                            );
+                                            return step ? [step] : [];
+                                        });
+                                        if (members.length === 0) return null;
+                                        return (
+                                            <ActionGroupView
+                                                key={message.parts.indexOf(run.entries[0]!)}
+                                                group={{
+                                                    id: members[0]!.id,
+                                                    family: members[0]!.family,
+                                                    steps: members
+                                                }}
+                                                defaultOpen={false}
+                                            />
+                                        );
+                                    }
+                                    const entry = run.entry;
+                                    return entry.type === "reasoning" ? (
+                                        <Reasoning
+                                            key={message.parts.indexOf(entry)}
+                                            isStreaming={thinkingLive && entry === lastWork}
+                                        >
+                                            {entry.text}
+                                        </Reasoning>
+                                    ) : (
+                                        renderTool(entry, message.parts.indexOf(entry))
+                                    );
+                                })}
                         </Work>
                     );
                 }
@@ -3210,26 +3785,90 @@ function MessageView({
                     const judged = goals.readGoal("data" in part ? part.data : null);
                     return judged ? <polarGoal.PolarGoalVerdict key={index} goal={judged} /> : null;
                 }
-                if (folded(part)) return null;
+                if (folded(part)) return resultView(part, index);
                 const failure = polarFailure.failureOf(part);
-                if (failure) return <div key={index}>{renderFailure(failure)}</div>;
+                // A stored answer that broke after it had answered keeps its
+                // answer, with no card saying it could not.
+                if (failure) {
+                    return answered(message.parts as never) ? null : (
+                        <div key={index}>{renderFailure(failure)}</div>
+                    );
+                }
                 if (part.type === "text") {
-                    if (!part.text.trim()) return null;
+                    // A tool call a weak model wrote as text ran nothing and is not for reading.
+                    const words = mine ? part.text : withoutPseudoToolCalls(part.text);
+                    if (!words.trim()) return null;
                     return (
                         <MessageContent key={index} from={from}>
                             {mine ? (
-                                <p className="whitespace-pre-wrap">{part.text}</p>
+                                <p className="whitespace-pre-wrap">{words}</p>
                             ) : (
-                                <MessageResponse>{citeSources(part.text, sources)}</MessageResponse>
+                                <MessageResponse>{citeSources(words, sources)}</MessageResponse>
                             )}
                         </MessageContent>
                     );
                 }
-                if (drawn(part)) {
+                if (isTask(part)) {
+                    const run = taskRuns.get(index);
+                    if (run) {
+                        const members = run.flatMap((at) => {
+                            const step = actionOfPart(message.parts[at]!, at);
+                            return step ? [step] : [];
+                        });
+                        return members.length > 0 ? (
+                            <ActionGroupView
+                                key={`tasks-${index}`}
+                                group={{ id: members[0]!.id, family: "task", steps: members }}
+                                // Open while they run, folded to one line once the answer is in.
+                                defaultOpen={streaming}
+                            >
+                                {run.map((at) => taskCard(message.parts[at]!, at))}
+                            </ActionGroupView>
+                        ) : null;
+                    }
+                    if (inTaskRun.has(index)) return null;
+                    return taskCard(part, index);
+                }
+                if (isAskPart(part)) {
+                    const tool = part as unknown as ToolPart;
+                    if (tool.state === "input-streaming") return null;
+                    return (
+                        <AskChip
+                            key={index}
+                            input={tool.input}
+                            output={tool.output}
+                            waiting={last}
+                        />
+                    );
+                }
+                if (isFormPart(part)) {
                     const tool = part as unknown as ToolPart;
                     if (tool.state === "input-streaming") return <VisualDrawing key={index} />;
+                    if (tool.state === "output-error") return null;
+                    return (
+                        <PolarFormView
+                            key={index}
+                            input={tool.input}
+                            sent={formReplies?.get(tool.toolCallId) ?? null}
+                            disabled={busy || !onSubmitForm}
+                            onSubmit={(values) =>
+                                onSubmitForm?.(tool.toolCallId, tool.input, values)
+                            }
+                        />
+                    );
+                }
+                if (drawn(part)) {
+                    const tool = part as unknown as ToolPart;
+                    if (isUiPart(part)) {
+                        // Drawn as it streams: whatever of the tree is complete so far.
+                        const tree = <UiTreeView key={index} input={tool.input} onAction={busy ? undefined : onAsk} />;
+                        return tool.state === "input-streaming" && !tool.input ? <VisualDrawing key={index} /> : tree;
+                    }
+                    if (tool.state === "input-streaming") return <VisualDrawing key={index} />;
                     const visual = visualOf(tool.input);
-                    return visual ? <PolarVisualView key={index} visual={visual} /> : null;
+                    return visual ? (
+                        <PolarVisualView key={index} visual={visual} onAsk={busy ? undefined : onAsk} />
+                    ) : null;
                 }
                 const found = toolOf(part);
                 if (found) {
@@ -3243,16 +3882,18 @@ function MessageView({
                                 approval={tool.approval}
                                 action={stepTitle(name, tool.input)}
                                 affects={
-                                    name === "polar_remember"
+                                    name === "polar_remember" || name === "polar_update_memory"
                                         ? affectedBy({
-                                              name: (tool.input as { text?: unknown } | undefined)
-                                                  ?.text
+                                              // A note's one line says what is saved; a save
+                                              // from before notes had only its sentence.
+                                              name: memoryApprovalLine(tool.input)
                                           })
                                         : affectedBy(tool.input)
                                 }
                                 destructive={
                                     described?.destructive ??
                                     (name !== "polar_remember" &&
+                                        name !== "polar_update_memory" &&
                                         !isWebTool(name) &&
                                         !isBrowserTool(name))
                                 }
@@ -3261,6 +3902,19 @@ function MessageView({
                                 onApprove={() => tool.approval && onApprove(tool.approval.id, true)}
                                 onReject={() => tool.approval && onApprove(tool.approval.id, false)}
                                 site={browserStepOf(name, tool.input)?.site || undefined}
+                                command={commandCardOf(
+                                    name,
+                                    tool.input,
+                                    polarState?.server ?? null
+                                )}
+                                onAlwaysServer={() =>
+                                    tool.approval &&
+                                    onApprove(
+                                        tool.approval.id,
+                                        true,
+                                        serverCommand.ALWAYS_SERVER_REASON
+                                    )
+                                }
                                 onAlwaysSite={() =>
                                     tool.approval &&
                                     onApprove(tool.approval.id, true, ALWAYS_SITE_REASON)
@@ -3307,7 +3961,10 @@ function MessageView({
                     ) : null}
                 </div>
             ) : null}
-            {!mine && typeof meta.model === "string" ? (
+            {/* Named once there is an answer to name: a slow first word keeps the thinking line instead. */}
+            {!mine &&
+            typeof meta.model === "string" &&
+            !(streaming && showsNothingYet(message.parts as never)) ? (
                 <p className="text-xs text-foreground-subtle">
                     {t(meta.automatic ? "picker.autoPicked" : "picker.answeredBy", {
                         model: meta.model
@@ -3328,6 +3985,16 @@ function MessageView({
                             <MessageAction label={t("actions.edit")} onClick={onEdit}>
                                 <Pencil />
                             </MessageAction>
+                            {!busy && onResend ? (
+                                <MessageAction label={t("actions.resend")} onClick={onResend}>
+                                    <RotateCw />
+                                </MessageAction>
+                            ) : null}
+                            {!busy && onRewind ? (
+                                <MessageAction label={t("rewind.action")} onClick={onRewind}>
+                                    <Undo2 />
+                                </MessageAction>
+                            ) : null}
                             <MessageAction label={t("commands.saveAs")} onClick={onSaveCommand}>
                                 <BookmarkPlus />
                             </MessageAction>
@@ -3387,4 +4054,48 @@ function MessageView({
             ) : null}
         </Message>
     );
+}
+
+/** A server command as its card shows it: the exact text, where, and as whom. */
+function commandCardOf(
+    name: string,
+    input: unknown,
+    bound: PolarServerBinding | null
+): { text: string; cwd: string | null; server: string; root: boolean } | undefined {
+    const run = serverCommand.serverCommandOf(name, input);
+    if (!run) return undefined;
+    const serverId = run.serverId ?? bound?.id ?? "";
+    const onBound = bound !== null && bound.id === serverId;
+    return {
+        text: run.command,
+        cwd: run.cwd,
+        server: onBound ? bound.name : serverId,
+        root: run.root || (onBound && bound.root && !(input as { account?: unknown }).account)
+    };
+}
+
+/** A staged file, as a queued message keeps it. */
+function queuedFileOf(file: {
+    mediaType: string;
+    filename?: string;
+    url: string;
+    size?: number;
+}): QueuedFile {
+    return {
+        mediaType: file.mediaType,
+        url: file.url,
+        ...(file.filename ? { filename: file.filename } : {}),
+        ...(file.size !== undefined ? { size: file.size } : {})
+    };
+}
+
+/** A queued file, as the message part it was when it was attached. */
+function filePartOf(file: QueuedFile) {
+    return {
+        type: "file" as const,
+        mediaType: file.mediaType,
+        filename: file.filename,
+        url: file.url,
+        ...(file.size !== undefined ? { providerMetadata: { polaris: { size: file.size } } } : {})
+    };
 }

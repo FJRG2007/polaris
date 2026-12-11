@@ -14,7 +14,7 @@ import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasFreeMarker } from "@/lib/polar/credit";
 import type { ModelSelectorProvider } from "./elements/model-selector";
-import type { PolarFailure, StoredFailure, RunningRefusal } from "@/lib/polar/provider-failure";
+import { refusedForContent, type PolarFailure, type StoredFailure, type RouteRefusal, type RunningRefusal } from "@/lib/polar/provider-failure";
 
 type ModelEntry = ModelSelectorProvider["models"][number];
 
@@ -49,6 +49,13 @@ export function standIn(
     return models.find((model) => model.provider !== failure.slug) ?? null;
 }
 
+/** The provider a failure names, with the model it refused when that is
+ *  known: "Groq (Orpheus Arabic)", never only the provider of the model
+ *  picked. Pure. */
+export function failedName(failure: Pick<PolarFailure, "provider" | "model">): string {
+    return failure.model ? `${failure.provider} (${failure.model})` : failure.provider;
+}
+
 export function PolarFailureNotice({
     failure: stored,
     isAdmin,
@@ -58,7 +65,7 @@ export function PolarFailureNotice({
     onTryWith
 }: {
     /** Why the turn has no answer; null when nothing says why. */
-    failure: StoredFailure | RunningRefusal | null;
+    failure: StoredFailure | RunningRefusal | RouteRefusal | null;
     isAdmin: boolean;
     providers: readonly ModelSelectorProvider[];
     failedModel: string | null;
@@ -67,11 +74,17 @@ export function PolarFailureNotice({
     onTryWith?: (model: ModelEntry) => void;
 }) {
     const t = useTranslations("polar");
-    const failure: PolarFailure | null = stored?.code === "provider" ? stored : null;
+    // A refusal for the conversation's content reads as one, also when it was stored as a key problem before `content` existed.
+    const failure: PolarFailure | null =
+        stored?.code === "provider" ? (refusedForContent(stored) ? { ...stored, kind: "content" } : stored) : null;
     const alternative = failure && onTryWith ? standIn(failure, failedModel, providers) : null;
     // Only a key problem is somebody's to fix: a limit or an outage passes.
-    const keyProblem =
-        failure?.kind === "key" || failure?.kind === "credit" || failure?.kind === "paid";
+    const fixable = (kind: string | undefined): kind is "key" | "credit" | "paid" =>
+        kind === "key" || kind === "credit" || kind === "paid";
+    const keyProblem = fixable(failure?.kind) || !!failure?.tried?.some((entry) => fixable(entry.kind));
+    const keysHref =
+        failure?.payer === "own" ? "/polar/settings/providers" : "/admin/apps/polar/settings/providers";
+    const mayFix = !!failure && (failure.payer === "own" || isAdmin);
     const sentence =
         stored?.code === "usage_limit"
             ? t("errors.usageLimit", {
@@ -80,17 +93,44 @@ export function PolarFailureNotice({
                   period: t(`usage.periods.${stored.period}`)
               })
             : stored?.code === "file_unreadable"
-              ? t("errors.fileUnreadable", { name: stored.name })
+              ? stored.reason === "missing"
+                  ? t("errors.fileMissing", { name: stored.name })
+                  : stored.reason === "budget"
+                    ? t("errors.fileOverTurn", { name: stored.name })
+                    : t("errors.fileUnreadable", { name: stored.name })
               : stored?.code === "too_many_runs"
                 ? t("errors.tooManyRuns", { max: stored.max })
+                : stored?.code === "hook_blocked"
+                  ? stored.reason
+                      ? t("errors.hookBlocked", { reason: stored.reason })
+                      : t("errors.hookBlockedPlain")
                 : stored?.code === "running"
                   ? t("errors.running")
-                  : failure
-                    ? t(`errors.provider.${failure.kind}`, { provider: failure.provider })
-                    : t("errors.failed");
-    // A limit or a file is not fixed by asking again.
+                  : stored?.code === "route"
+                    ? t(`gatewayRouting.refusals.${stored.reason}`)
+                  : stored?.code === "subscription"
+                    ? stored.reason === "offline"
+                        ? t("claudeSubscription.needsComputer")
+                        : t(`claudeSubscription.errors.${stored.reason}`)
+                  : stored?.code === "local"
+                    ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
+                  : failure?.tried && failure.tried.length > 1
+                    ? t("errors.provider.allTried", { count: failure.tried.length })
+                    : failure?.detail
+                      ? t(`errors.provider.details.${failure.detail}`, { provider: failedName(failure) })
+                    : failure?.kind === "content" && failure.said
+                      ? t("errors.provider.contentSaid", { provider: failedName(failure), said: failure.said })
+                    : failure
+                      ? t(`errors.provider.${failure.kind}`, { provider: failedName(failure) })
+                      : t("errors.failed");
+    // A limit or a file is not fixed by asking again; storage that was away may
+    // be back.
     const retry =
-        stored?.code === "usage_limit" || stored?.code === "file_unreadable" ? undefined : onRetry;
+        stored?.code === "usage_limit" ||
+        stored?.code === "route" ||
+        (stored?.code === "file_unreadable" && stored.reason !== "missing")
+            ? undefined
+            : onRetry;
 
     return (
         <div
@@ -98,19 +138,55 @@ export function PolarFailureNotice({
             className="flex flex-col gap-2 rounded-md border border-danger-edge bg-danger-soft p-2 text-sm text-danger-ink"
         >
             <p>{sentence}</p>
+            {failure?.said && failure.kind !== "content" ? (
+                <p className="min-w-0 break-words">
+                    {t("errors.provider.said", { provider: failure.provider, said: failure.said })}
+                </p>
+            ) : null}
+            {failure?.tried && failure.tried.length > 1 ? (
+                <details className="min-w-0" open>
+                    <summary className="cursor-pointer font-medium">
+                        {t("errors.provider.triedList")}
+                    </summary>
+                    <ul className="mt-1 flex flex-col gap-0.5">
+                        {failure.tried.map((entry, index) => (
+                            <li key={index} className="min-w-0 break-words">
+                                {entry.key
+                                    ? t("errors.provider.triedEntryKey", {
+                                          provider: entry.provider,
+                                          model: entry.model,
+                                          key: entry.key,
+                                          reason: t(`errors.provider.reasons.${entry.kind}`)
+                                      })
+                                    : t("errors.provider.triedEntry", {
+                                          provider: entry.provider,
+                                          model: entry.model,
+                                          reason: t(`errors.provider.reasons.${entry.kind}`)
+                                      })}
+                                {mayFix && fixable(entry.kind) ? (
+                                    <>
+                                        {" "}
+                                        <Link href={keysHref} className="font-medium underline">
+                                            {t(`errors.provider.fixes.${entry.kind}`)}
+                                        </Link>
+                                    </>
+                                ) : null}
+                            </li>
+                        ))}
+                    </ul>
+                </details>
+            ) : null}
+            {failure?.keptToPick ? (
+                <p className="min-w-0 break-words">
+                    {t("errors.provider.keptToPick", { model: failure.model ?? failure.provider })}
+                </p>
+            ) : null}
             {failure && keyProblem && failure.payer === "instance" && !isAdmin ? (
                 <p>{t("errors.provider.askAdmin", { provider: failure.provider })}</p>
             ) : null}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {failure && keyProblem && (failure.payer === "own" || isAdmin) ? (
-                    <Link
-                        href={
-                            failure.payer === "own"
-                                ? "/account/ai-keys"
-                                : "/admin/integrations/models"
-                        }
-                        className="font-medium underline"
-                    >
+                {failure && keyProblem && mayFix ? (
+                    <Link href={keysHref} className="font-medium underline">
                         {failure.payer === "own"
                             ? t("errors.provider.ownKey")
                             : t("errors.provider.openKey")}
@@ -124,6 +200,18 @@ export function PolarFailureNotice({
                     >
                         {t("errors.provider.tryWith", { model: alternative.name })}
                     </button>
+                ) : null}
+                {failure?.keptToPick ? (
+                    <Link href="/polar/settings/routing" className="font-medium underline">
+                        {t("errors.provider.keptToPickChange")}
+                    </Link>
+                ) : null}
+                {stored?.code === "subscription" && (stored.reason === "offline" || stored.reason === "relink") ? (
+                    <Link href="/polar/settings/providers" className="font-medium underline">
+                        {stored.reason === "relink"
+                            ? t("claudeSubscription.signInAgain")
+                            : t("claudeSubscription.signIn")}
+                    </Link>
                 ) : null}
                 {retry ? (
                     <button type="button" className="font-medium underline" onClick={retry}>

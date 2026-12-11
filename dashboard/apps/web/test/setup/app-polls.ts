@@ -256,24 +256,24 @@ vi.mock("@/app/(app)/apps/servers/servers-polls", () => ({
     sharedHost: forward(() => import("@/app/(app)/apps/servers/actions"), "sharedHostAction", 1)
 }));
 
-vi.mock("@/app/(app)/apps/agents/sessions/sessions-polls", () => ({
+vi.mock("@/components/agents/sessions/sessions-polls", () => ({
     sessionScreen: forward(
-        () => import("@/app/(app)/apps/agents/sessions/actions"),
+        () => import("@/components/agents/sessions/actions"),
         "sessionScreenAction",
         1
     ),
     sessionChoices: forward(
-        () => import("@/app/(app)/apps/agents/sessions/actions"),
+        () => import("@/components/agents/sessions/actions"),
         "sessionChoicesAction",
         0
     ),
     sessionChanges: forward(
-        () => import("@/app/(app)/apps/agents/sessions/actions"),
+        () => import("@/components/agents/sessions/actions"),
         "sessionChangesAction",
         1
     ),
     sessionHistory: forward(
-        () => import("@/app/(app)/apps/agents/sessions/actions"),
+        () => import("@/components/agents/sessions/actions"),
         "sessionHistoryAction",
         1
     )
@@ -314,16 +314,6 @@ vi.mock("@/app/(app)/home/home-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/admin/inbox/inbox-polls", () => {
-    const actions = () => import("@/app/(app)/admin/inbox/actions");
-    return {
-        conversations: forward(actions, "listConversationsAction", 0),
-        messages: forward(actions, "getMessagesAction", 1),
-        activity: forward(actions, "listActivityAction", 0),
-        channelState: forward(actions, "channelStateAction", 1)
-    };
-});
-
 vi.mock("@/app/(app)/mail-server/mail-server-polls", () => ({
     serverDetail: forward(() => import("@/app/(app)/mail-server/actions"), "serverDetailAction", 1),
     dnsPlan: forward(() => import("@/app/(app)/mail-server/actions"), "planDnsAction", 1)
@@ -340,9 +330,9 @@ vi.mock("@/app/(app)/automations/automations-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/admin/settings/settings-polls", () => ({
+vi.mock("@/app/(app)/admin/updates/update-polls", () => ({
     updateStatus: forward(
-        () => import("@/app/(app)/admin/settings/actions"),
+        () => import("@/app/(app)/admin/updates/actions"),
         "checkUpdatesAction",
         1
     )
@@ -462,7 +452,15 @@ vi.mock("@/app/(app)/chat/chat-reads", () => ({
         "callsUnavailableAction",
         0
     ),
-    editHistory: forward(() => import("@/app/(app)/chat/actions"), "editHistoryAction", 2),
+    // The abort signal sits between the proof and the cursor here.
+    editHistory: async (messageId: unknown, proof: unknown, _signal: unknown, cursor: unknown) =>
+        (
+            (await loadOnce(() => import("@/app/(app)/chat/actions"))) as typeof import("@/app/(app)/chat/actions")
+        ).editHistoryAction(
+            messageId as string,
+            proof as string | null,
+            cursor as string | null
+        ),
     conversationsElsewhere: forward(
         () => import("@/app/(app)/chat/actions"),
         "conversationsElsewhereAction",
@@ -479,8 +477,22 @@ vi.mock("@/app/(app)/chat/chat-reads", () => ({
     messageDelivery: forward(() => import("@/app/(app)/chat/actions"), "messageDeliveryAction", 1),
     linkPreview: forward(() => import("@/app/(app)/chat/actions"), "linkPreviewAction", 2),
     chatProfile: forward(() => import("@/app/(app)/chat/actions"), "profileAction", 2),
-    meetingList: forward(() => import("@/app/(app)/chat/meeting-actions"), "listMeetingsAction", 0)
+    meetingList: forward(() => import("@/app/(app)/chat/meeting-actions"), "listMeetingsAction", 0),
+    channelList: forward(() => import("@/app/(app)/chat/actions"), "listChannelsAction", 0),
+    receipts: forward(() => import("@/app/(app)/chat/actions"), "receiptsAction", 1),
+    reread: forward(() => import("@/app/(app)/chat/actions"), "rereadAction", 1),
+    sealedReactionsPage: forward(() => import("@/app/(app)/chat/actions"), "sealedReactionsAction", 1)
 }));
+
+vi.mock("@/app/(app)/chat/chat-signals", () => {
+    const typing = forward(() => import("@/app/(app)/chat/actions"), "typingAction", 2);
+    return {
+        // Fire and forget, as the real one is: a test whose actions mock has no
+        // typing signal must not fail on it.
+        sendTyping: (...args: unknown[]) => void typing(...args).catch(() => undefined),
+        markChannelsRead: forward(() => import("@/app/(app)/chat/actions"), "markChannelsReadAction", 1)
+    };
+});
 
 vi.mock("@/app/(app)/admin/admin-polls", () => ({
     callServerSettings: forward(
@@ -498,29 +510,13 @@ vi.mock("@/app/(app)/admin/admin-polls", () => ({
         "networkStatusAction",
         0
     ),
-    firstDiscordChannel: forward(
-        () => import("@/app/(app)/admin/inbox/actions"),
-        "firstDiscordChannelAction",
-        0
-    ),
-    channelTargets: forward(
-        () => import("@/app/(app)/admin/inbox/actions"),
-        "listChannelTargetsAction",
-        1
-    ),
-    inboxAgents: forward(() => import("@/app/(app)/admin/inbox/actions"), "listAgentsAction", 0),
-    inboxContacts: forward(
-        () => import("@/app/(app)/admin/inbox/actions"),
-        "listContactsAction",
-        0
-    ),
     mailBodyHeld: forward(
         () => import("@/app/(app)/admin/retention/actions"),
         "mailBodyHeldAction",
         0
     ),
     ownVulnerabilities: forward(
-        () => import("@/app/(app)/admin/settings/actions"),
+        () => import("@/app/(app)/admin/updates/actions"),
         "ownVulnerabilitiesAction",
         0
     )
@@ -612,15 +608,20 @@ vi.mock("@/app/(app)/tasks/tasks-polls", () => ({
     )
 }));
 
-vi.mock("@/app/(app)/apps/analytics/analytics-polls", () => ({
+vi.mock("@/app/(app)/analytics/analytics-polls", () => ({
     analyticsSites: forward(
-        () => import("@/app/(app)/apps/analytics/actions"),
+        () => import("@/app/(app)/analytics/actions"),
         "listAnalyticsSitesAction",
         0
     ),
     analyticsOverview: forward(
-        () => import("@/app/(app)/apps/analytics/actions"),
+        () => import("@/app/(app)/analytics/actions"),
         "getAnalyticsOverviewAction",
+        1
+    ),
+    analyticsReport: forward(
+        () => import("@/app/(app)/analytics/actions"),
+        "runAnalyticsReportAction",
         1
     )
 }));
@@ -698,21 +699,28 @@ vi.mock("@/app/(app)/apps/runners/runners-polls", () => ({
     scopePreview: forward(() => import("@/app/(app)/apps/runners/actions"), "previewScopeAction", 1)
 }));
 
-vi.mock("@/app/(app)/apps/telemetry/telemetry-polls", () => ({
+vi.mock("@/app/(app)/telemetry/telemetry-polls", () => ({
     telemetryOverview: forward(
-        () => import("@/app/(app)/apps/telemetry/actions"),
+        () => import("@/app/(app)/telemetry/actions"),
         "telemetryOverviewAction",
         1
     ),
     telemetryIssue: forward(
-        () => import("@/app/(app)/apps/telemetry/actions"),
+        () => import("@/app/(app)/telemetry/actions"),
         "openIssueAction",
         2
-    )
+    ),
+    telemetryIssues: forward(() => import("@/app/(app)/telemetry/actions"), "searchIssuesAction", 1),
+    telemetryEvents: forward(() => import("@/app/(app)/telemetry/actions"), "eventsPageAction", 1),
+    telemetryEvent: forward(() => import("@/app/(app)/telemetry/actions"), "openEventAction", 1),
+    telemetryProjects: forward(() => import("@/app/(app)/telemetry/actions"), "projectsPageAction", 1),
+    telemetryActivity: forward(() => import("@/app/(app)/telemetry/actions"), "issueActivityAction", 1),
+    telemetryReleases: forward(() => import("@/app/(app)/telemetry/actions"), "releasesAction", 1),
+    telemetryEnvironments: forward(() => import("@/app/(app)/telemetry/actions"), "environmentsAction", 1)
 }));
 
-vi.mock("@/app/(app)/apps/agents/repos/repos-polls", () => ({
-    repoAdvice: forward(() => import("@/app/(app)/apps/agents/actions"), "adviseRepoAction", 1)
+vi.mock("@/app/(app)/automations/code-review/repos-polls", () => ({
+    repoAdvice: forward(() => import("@/app/(app)/automations/code-review/actions"), "adviseRepoAction", 1)
 }));
 
 vi.mock("@/app/(app)/mail/mail-polls", () => ({

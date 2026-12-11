@@ -6,15 +6,32 @@
  */
 
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { PortableImportMetaUrl } from "./scripts/portable-import-meta.mjs";
 
 const workspaceRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-/** Every path except a published calendar's embed and Polar's embed, in the
- *  matcher syntax Next uses for `headers()`. */
-const FRAMEABLE_EXCEPT_EMBEDS = "/:path((?!cal/embed/|polar/embed$).*)";
+/** @polaris/core's source, and an exact alias from each export to its file there
+ *  (`./dist/x.js` -> `src/x.ts`), for the browser build (see `webpack`). */
+const coreRoot = join(workspaceRoot, "packages", "core");
+const coreSourceTest = new RegExp(`${join(coreRoot, "src").replace(/[\\/]/g, "[\\\\/]")}[\\\\/]`);
+const coreSourceAliases = Object.fromEntries(
+    Object.entries(JSON.parse(readFileSync(join(coreRoot, "package.json"), "utf8")).exports).flatMap(
+        ([subpath, target]) => {
+            const built = typeof target === "string" ? target : target?.import;
+            const match = typeof built === "string" ? /^\.\/dist\/(.+)\.js$/.exec(built) : null;
+            const source = match ? join(coreRoot, "src", `${match[1]}.ts`) : null;
+            if (!source || !existsSync(source)) return [];
+            return [[`@polaris/core${subpath.slice(1)}$`, source]];
+        }
+    )
+);
+
+/** Every path except a published calendar's embed, a shared analytics link's
+ *  embed and Polar's embed, in the matcher syntax Next uses for `headers()`. */
+const FRAMEABLE_EXCEPT_EMBEDS = "/:path((?!cal/embed/|sa/embed/|polar/embed$).*)";
 
 /**
  * The browser extension's own origin, as `lib/polar/embed-bridge.ts` spells it
@@ -51,15 +68,19 @@ const PLAYER_ORIGINS = [
 
 /**
  * The top-level paths whose address is itself the credential: a shared chat,
- * a Drive link, a drop point, a form, a published note, a vote, a lent door or UPS... Their pages
- * send no Referer at all, so following a link out of one never hands the token
+ * a Drive link, a drop point, a form, a published note, a vote, a lent door or UPS,
+ * a "Continue on phone" code, a paid check's receipt (`/hospitality-link/r/<token>`)...
+ * Their pages send no Referer at all, so following a link out of one never hands the token
  * to the site at the other end. `test/seo/never-indexed.test.ts` holds every
  * public route folder to this list.
  */
 export const TOKEN_PATH_PREFIXES = [
     "c",
     "cal",
+    "continue",
+    "f",
     "forms",
+    "hospitality-link",
     "k",
     "m",
     "n",
@@ -67,6 +88,7 @@ export const TOKEN_PATH_PREFIXES = [
     "p",
     "r",
     "s",
+    "sa",
     "t",
     "tr",
     "vs"
@@ -89,13 +111,23 @@ const BUILD_STAMP = BUILD_SHA
     ? createHash("sha256").update(BUILD_SHA).digest("hex").slice(0, 16)
     : Date.now().toString(36);
 
+/** How many static generation workers `next build` may start (see `experimental`). */
+const BUILD_CPUS = Number.parseInt(process.env.POLARIS_BUILD_CPUS ?? "", 10);
+
 /** How long webpack keeps a compile cache entry no build has read (see `webpack`). */
-const WEBPACK_CACHE_MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000;
+const WEBPACK_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 /** @type {import("next").NextConfig} */
 const nextConfig = {
     output: "standalone",
     reactStrictMode: true,
+    // A Code session's preview (`/api/agents/preview/...`) is somebody's web
+    // server: `/3000/` and `/3000/docs/` must reach it as they were asked, or
+    // its relative addresses resolve one level up and a server that redirects a
+    // directory to its slash loops with Next taking the slash off again. Next's
+    // own slash removal is done by the first redirect below instead, for every
+    // other path.
+    skipTrailingSlashRedirect: true,
     env: { NEXT_PUBLIC_POLARIS_BUILD_STAMP: BUILD_STAMP },
     // Next only compiles in a separate worker by default when there is no custom
     // `webpack` hook, and there is one below. Without the worker, the server, edge
@@ -103,10 +135,19 @@ const nextConfig = {
     // build (any lockfile change empties .next/cache) died at CI's 6 GB cap. The
     // worker runs each compilation in a process of its own and frees it after;
     // the memory optimizations trade a little build time for a smaller peak.
+    //
+    // After the compile, "Collecting page data" and "Generating static pages" run
+    // in `experimental.cpus` worker processes (cores - 1 by default: 3 on a CI
+    // runner), each with Node's default heap. POLARIS_BUILD_CPUS caps them where a
+    // CI job sets it; unset, Next picks as before. They are not the build's peak:
+    // CI sampled them at about 1.3 GB each, against 14 GB for the server
+    // compilation's worker while it held a compile cache (see the `webpack` hook
+    // below, and BUG-0308).
     experimental: {
         serverActions: { bodySizeLimit: "32mb" },
         webpackBuildWorker: true,
-        webpackMemoryOptimizations: true
+        webpackMemoryOptimizations: true,
+        ...(BUILD_CPUS > 0 ? { cpus: BUILD_CPUS } : {})
     },
     // CI's checks job runs ESLint over these same sources beside the app build, so
     // linting again inside `next build` proved nothing new. Skipped only where that
@@ -139,7 +180,22 @@ const nextConfig = {
         // it: the viewer reaches it from the browser through another package,
         // and externalising it breaks that import instead.
         "sharp",
-        "@napi-rs/canvas"
+        "@napi-rs/canvas",
+        // Messaging channels: discord.js reaches optional native modules and
+        // Baileys loads a WebAssembly module of its own, so both load from
+        // node_modules at runtime.
+        "discord.js",
+        "@whiskeysockets/baileys",
+        // One yjs per process. Bundled, every server chunk that reaches it carried
+        // its own copy: yjs warns "already imported" and a Y.Doc made by one copy
+        // fails `instanceof` in another. y-protocols and y-prosemirror stay
+        // bundled and import this single copy.
+        "yjs",
+        // The Rust core's facades load their Node binding from the package's own
+        // `native/` folder, found next to `dist/`. Bundled into a server chunk
+        // that folder is no longer beside them, so the package stays in
+        // node_modules, where the image puts the binding (docker/Dockerfile).
+        "@polaris/core-rs"
     ],
     // Trace from the monorepo root so the standalone server lands at the path the
     // Docker image expects (apps/web/.next/standalone/apps/web/server.js).
@@ -150,16 +206,24 @@ const nextConfig = {
     // start, which is why it is named explicitly.
     outputFileTracingIncludes: {
         "/api/agents/runtime/bundle/**": ["../../packages/agent-runtime/dist/**"],
+        // The native session engine, built by scripts/build-native-agent.mjs.
+        "/api/agents/native/bundle/**": ["./native-agent/**"],
         // The command-line client and its install scripts, served by
         // `/cli/[file]` and imported by nothing - so named, or the image ships
         // without them and the install line downloads a 503.
         "/cli/**": ["../../packages/cli/dist/**", "../../packages/cli/scripts/**"],
+        // The link-preview pictures read their faces from disk (the renderer
+        // cannot take WOFF2, so these are WOFF copies nothing imports).
+        "/api/og/**": ["./src/fonts/og/**"],
         // The Code step's engine is loaded by a worker thread from a path, so
         // nothing imports it and tracing would leave it out of the image.
         "/**": [
             "../../node_modules/quickjs-emscripten-core/**",
             "../../node_modules/@jitl/quickjs-ffi-types/**",
-            "../../node_modules/@jitl/quickjs-singlefile-cjs-release-sync/**"
+            "../../node_modules/@jitl/quickjs-singlefile-cjs-release-sync/**",
+            // Likewise the OPAQUE module the clear-password check threads load
+            // (lib/chat/e2ee/clear-password-pool.ts).
+            "../../node_modules/@serenity-kit/opaque/**"
         ]
     },
     // Pages that moved; the old paths keep working for anything already linking to
@@ -177,11 +241,16 @@ const nextConfig = {
     // permanence buys here is an unfixable mistake. The landing screen now answers
     // at /home for the same reason - a path nobody's browser has a stale answer for.
     redirects: async () => [
+        // What Next did itself before `skipTrailingSlashRedirect`, everywhere but
+        // a session's preview.
+        { source: "/:path((?!api/agents/preview/).+)/", destination: "/:path", permanent: false },
         { source: "/notifications", destination: "/account/notifications", permanent: false },
         // Signed webhooks moved into Automations; deploy hooks went to each
         // service's settings in Deploy.
         { source: "/account/webhooks", destination: "/automations/webhooks", permanent: false },
         { source: "/overview", destination: "/home", permanent: false },
+        // The Drive overview was folded away; a saved link lands on the files.
+        { source: "/drive/overview", destination: "/drive", permanent: false },
         // The chat settings moved under Polaris apps > Chat > Settings. Kept for
         // good, temporary for the reason above.
         { source: "/admin/chat", destination: "/admin/apps/chat/settings", permanent: false },
@@ -207,7 +276,9 @@ const nextConfig = {
             ["/apps/vpn", "/vpn"],
             ["/apps/network-filter", "/network-filter"],
             ["/apps/mail-server", "/mail-server"],
-            ["/apps/games", "/game-servers"]
+            ["/apps/games", "/game-servers"],
+            ["/apps/analytics", "/analytics"],
+            ["/apps/telemetry", "/telemetry"]
         ].flatMap(([source, destination]) => [
             { source, destination, permanent: false },
             {
@@ -236,8 +307,6 @@ const nextConfig = {
         { source: "/admin/images", destination: "/admin/security/scans", permanent: false },
         { source: "/settings", destination: "/admin/settings", permanent: false },
         { source: "/settings/:path*", destination: "/admin/settings/:path*", permanent: false },
-        { source: "/inbox", destination: "/admin/inbox", permanent: false },
-        { source: "/inbox/:path*", destination: "/admin/inbox/:path*", permanent: false },
         { source: "/favorites", destination: "/drive/favorites", permanent: false },
         // Security scans and Cloud servers were marketplace apps at the top
         // level; they are sections of Servers now, on every Polaris.
@@ -277,12 +346,12 @@ const nextConfig = {
         {
             source: "/account/polar-tools",
             has: [{ type: "query", key: "connector", value: "(?:signed_in|failed)" }],
-            destination: "/polar/settings#connectors",
+            destination: "/polar/settings/connectors",
             permanent: false
         },
         {
             source: "/account/polar-tools",
-            destination: "/polar/settings#permissions",
+            destination: "/polar/settings/permissions",
             permanent: false
         },
         // Linear and Jira are connected from Connected accounts, beside every
@@ -326,12 +395,15 @@ const nextConfig = {
      * itself working - and the ones it draws today are `srcdoc` documents (mail
      * bodies, print previews), which carry no headers of their own anyway.
      *
-     * The one exception is a published calendar's embed, `/cal/embed/<token>`, whose
-     * whole purpose is to be framed by the operator's own website.
+     * The exceptions are a published calendar's embed, `/cal/embed/<token>`, and a
+     * shared analytics link's embed, `/sa/embed/<token>`, whose whole purpose is to
+     * be framed by the operator's own website.
      *
      * The same policy says what Polaris itself may frame (`frame-src`): its own
      * pages and the chat's players, and nothing else - so a frame injected into a
-     * page cannot load an arbitrary site inside Polaris.
+     * page cannot load an arbitrary site inside Polaris. `polaris-plugin:` (and `polaris-addon:`, its name in desktop apps from before the rename) is a
+     * device plugin's own view, which only the desktop app serves, from the
+     * package installed on that computer (`clients/desktop/src/main/plugins/view.ts`).
      */
     headers: async () => [
         // Nothing Polaris serves belongs in a search engine: not a page, not a
@@ -360,7 +432,7 @@ const nextConfig = {
             headers: [
                 {
                     key: "Content-Security-Policy",
-                    value: `frame-ancestors 'self'; frame-src 'self' ${PLAYER_ORIGINS.join(" ")}`
+                    value: `frame-ancestors 'self'; frame-src 'self' ${PLAYER_ORIGINS.join(" ")} polaris-plugin: polaris-addon:`
                 },
                 { key: "X-Frame-Options", value: "SAMEORIGIN" }
             ]
@@ -435,20 +507,49 @@ const nextConfig = {
         // the package is a native build nobody should be compiling to serve a
         // .pptx. Resolved to nothing so the optional require stays optional.
         config.resolve.alias = { ...config.resolve.alias, canvas: false };
+        // @polaris/core's built `dist/index.js` is one 1.5 MB module, and a
+        // module cannot be split between pages: every tab downloaded all of it
+        // (1 MB, 348 KB gzipped) before the sign-in screen could run, whatever
+        // that page used. Browsers get the package's TypeScript source instead,
+        // one module per file, which webpack drops page by page when unused -
+        // the source is pure and imports nothing for its side effects. Every
+        // subpath goes to its source too, so a page importing both `@polaris/core`
+        // and `@polaris/core/launcher` still has one copy of each value.
+        if (!isServer) {
+            Object.assign(config.resolve.alias, coreSourceAliases);
+            config.module.rules.push({ test: coreSourceTest, sideEffects: false });
+        }
         // A bare `import.meta.url` would otherwise ship this machine's absolute
         // path to every browser (scripts/portable-import-meta.mjs), and the
         // postbuild check fails the build if any path still gets through.
         if (!isServer) config.plugins.push(new PortableImportMetaUrl(workspaceRoot, webpack));
+        // mlkem (chat encryption) falls back to `import("node:crypto")` when the
+        // global Web Crypto is missing. A tab always has it, but webpack cannot
+        // read a `node:` URL for the browser and fails the whole build on it.
+        if (!isServer) {
+            const browserCrypto = join(dirname(fileURLToPath(import.meta.url)), "scripts", "browser-node-crypto.mjs");
+            config.plugins.push(new webpack.NormalModuleReplacementPlugin(/^node:crypto$/, (resource) => { resource.request = browserCrypto; }));
+        }
         // The production compile cache is carried from one CI build to the next
-        // (dashboard-publish.yml, dashboard-ci.yml), and webpack keeps an entry it
-        // has not used for 60 days by default. Minified chunks are stored by their
-        // content hash, so every commit added entries no later build asks for: the
-        // image's copy passed 5 GB, and restoring, copying and exporting it cost a
-        // publish more time than the compile it saved. Each build marks what it
-        // reads as used, so two days still keeps everything the current tree needs.
+        // (dashboard-ci.yml), and webpack keeps an entry it has not used for 60
+        // days by default. Minified chunks are stored by their content hash, so
+        // every commit added entries no later build asks for. Each build marks what
+        // it reads as used, so a short age still keeps everything the current tree
+        // needs. Webpack drops at most one stale pack per build, though, so this
+        // only slows the growth: the image build stopped carrying its copy once it
+        // sat at 16 GB (dashboard-publish.yml).
         if (!dev && config.cache && typeof config.cache === "object") {
             config.cache.maxAge = WEBPACK_CACHE_MAX_AGE_MS;
         }
+        // The image build (docker/Dockerfile) starts from an empty .next and never
+        // keeps it, so a compile cache there is only written, never read. Holding
+        // and serializing it is what pushed the compile past the memory of CI's
+        // runner and the box that builds an update: Next keeps every cache entry in
+        // memory for the whole production compile (`maxMemoryGenerations:
+        // Infinity`) and writes them all at the end. Measured on one tree, 14.7 GB
+        // with the cache and 8.3 GB without. CI's builds turn it off too
+        // (BUG-0308). The compiled output is the same either way.
+        if (!dev && process.env.POLARIS_BUILD_COMPILE_CACHE === "off") config.cache = false;
         return config;
     }
 };

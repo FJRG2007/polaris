@@ -16,7 +16,7 @@
  *   for them to have missed. Their telephone is deliberately silent, and a
  *   notification saying they missed a call would walk straight around that.
  *
- * The one judgement worth stating: a declined call and an unanswered one are the
+ * The one judgment worth stating: a declined call and an unanswered one are the
  * same thing here, exactly as they are on the card that rang. Polaris has no
  * business telling a caller which of the two happened.
  */
@@ -59,4 +59,72 @@ export function whoMissedTheCall(outcome: CallOutcome): string[] {
             )
         )
     ];
+}
+
+/**
+ * The most people a call frame names as seated. Past this the room is a meeting,
+ * not a telephone call somebody missed, and naming everybody in it to every
+ * member of the conversation on every move is not worth what it costs.
+ */
+export const MOST_SEATED_NAMED = 25;
+
+/**
+ * Whose missed calls a person has answered by sitting in a call: everybody else
+ * seated in it, if they are seated there themselves, or nobody.
+ *
+ * A missed call is answered by talking to whoever made it, wherever that
+ * happens - the conversation it rang in, another one, a group call both walked
+ * into. Tying it to the conversation alone left "Missed call from Arnau" on
+ * screen through an hour on the phone with Arnau.
+ */
+export function callersMet(seated: readonly string[] | undefined, viewerId: string): string[] {
+    if (!seated || !viewerId || !seated.includes(viewerId)) return [];
+    return [...new Set(seated.filter((userId) => userId !== "" && userId !== viewerId))];
+}
+
+/** Who made the missed call a bell row is about, from its metadata, or null for
+ *  a row written before it was recorded there. */
+export function missedCallerOf(metadata: string | null): string | null {
+    if (!metadata) return null;
+    try {
+        const parsed: unknown = JSON.parse(metadata);
+        if (parsed && typeof parsed === "object" && "callerId" in parsed) {
+            const callerId = (parsed as { callerId: unknown }).callerId;
+            return typeof callerId === "string" && callerId !== "" ? callerId : null;
+        }
+    } catch {
+        // Not JSON: a row with nothing to say about who called.
+    }
+    return null;
+}
+
+/** How long one caller's silenced attempts in one conversation make one line. */
+export const SILENCED_CALL_WINDOW_MS = 10 * 60 * 1000;
+
+/** The most caller-and-conversation pairs remembered at once. */
+const MOST_SILENCED_REMEMBERED = 10_000;
+
+const silencedAt = new Map<string, number>();
+
+/**
+ * Whether a silenced call should be written down now (ledger row 10).
+ *
+ * A call kept from ringing by "who can call you" leaves a line in the
+ * conversation, but only the first in a window: pressing the button again must
+ * not become a way to fill somebody's conversation. Kept per process, which is
+ * a bound on noise and not a security boundary - the call itself is refused by
+ * `mayRing` either way. The map is capped and drops its oldest entry, so it
+ * never grows without end.
+ */
+export function silencedCallDue(callerId: string, channelId: string, now = Date.now()): boolean {
+    const key = `${callerId}:${channelId}`;
+    const last = silencedAt.get(key);
+    if (last !== undefined && now - last < SILENCED_CALL_WINDOW_MS) return false;
+    silencedAt.delete(key);
+    silencedAt.set(key, now);
+    if (silencedAt.size > MOST_SILENCED_REMEMBERED) {
+        const oldest = silencedAt.keys().next().value;
+        if (oldest !== undefined) silencedAt.delete(oldest);
+    }
+    return true;
 }

@@ -20,9 +20,20 @@
  * only written down when the page answers, and a check endpoint only when asking
  * it without a key is actually refused - a provider whose model list is public
  * would "verify" every string ever pasted.
+ *
+ * This table is now the seed of a stored catalog (`provider-catalog.ts`), not
+ * the catalog itself: it is written into the database on every boot, beside
+ * the providers the public index adds and the ones an operator adds by hand,
+ * and the readers read that store. A row here is the curated description of a
+ * provider; the store is how there can be thousands of them.
+ *
+ * The one exception to "the slug is its id in the public index" is a provider
+ * the index does not carry (`outsideIndex`, e.g. Coarena): it names its own
+ * OpenAI- or Anthropic-compatible endpoint, and the runtimes are handed that.
  */
 
 import type { IntegrationCatalogEntry } from "@/lib/integrations/registry";
+import type { ProviderLifecycle } from "@/lib/integrations/provider-record";
 
 /**
  * Whether a provider can be tried without paying, as the screens badge it.
@@ -43,8 +54,10 @@ export interface FreeTier {
     note: string;
 }
 
-/** What a provider is, which is what its description is built out of. */
-type ProviderKind = "lab" | "host" | "gateway";
+/** What a provider is, which is what its description is built out of. `listed`
+ *  is a provider the public index carries and nothing more is known about, so
+ *  its description claims nothing about whose models it serves. */
+export type ProviderKind = "lab" | "host" | "gateway" | "listed";
 
 /** One provider, as the three lists that read this need it. */
 export interface ModelProviderSeed {
@@ -68,6 +81,29 @@ export interface ModelProviderSeed {
     /** What a repository runs on when this is the provider picked. */
     defaultModel: { label: string; slug: string };
     free?: FreeTier;
+    /**
+     * The exception to "the slug is its id in the public index": a provider the
+     * index does not carry, which no agent runtime can resolve by name. It is
+     * reached by its endpoint instead - `baseUrl` speaking `wire` - and the
+     * runtimes are handed that endpoint the way they are handed the gateway's
+     * (`opencode-model.ts`, `polar/models.ts`). Every operator-added provider is
+     * one of these; a seeded one names its endpoint from the provider's docs.
+     */
+    outsideIndex?: boolean;
+    /** The OpenAI- or Anthropic-compatible endpoint a chat is sent to. */
+    baseUrl?: string;
+    wire?: "openai" | "anthropic";
+    /** Where an Anthropic-compatible client is pointed, when the provider serves
+     *  one beside its OpenAI-compatible endpoint. */
+    anthropicBaseUrl?: string;
+    /** The key the shared logo lookup draws it by, when that is not its slug
+     *  (`IntegrationLogo`). Absent draws by slug, and a monogram without one. */
+    logo?: string;
+    /** Where it is in its life (`provider-record.ts`). Absent is active. */
+    status?: ProviderLifecycle;
+    /** The provider catalog level needed to read this record
+     *  (`PROVIDER_CATALOG_LEVEL`). Absent is 1. */
+    requires?: number;
 }
 
 /**
@@ -612,6 +648,58 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         docsUrl: "https://creator.poe.com/docs/external-applications/openai-compatible-api",
         defaultModel: { label: "Grok 4 Fast (Poe)", slug: "poe/xai/grok-4-fast-reasoning" } // i18n-ignore
     },
+    // -----------------------------------------------------------------------
+    // Cloud accounts: more than a key, added from the cloud accounts card
+    // (`agents/cloud-credentials.ts`) rather than pasted
+    // -----------------------------------------------------------------------
+    {
+        slug: "amazon-bedrock",
+        name: "Amazon Bedrock",
+        kind: "host",
+        envVar: "AWS_BEARER_TOKEN_BEDROCK",
+        summary: "The labs' models on an AWS account, billed by AWS.",
+        docsUrl: "https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html",
+        defaultModel: { label: "Claude Sonnet 4.6 (Bedrock)", slug: "amazon-bedrock/eu.anthropic.claude-sonnet-4-6" } // i18n-ignore
+    },
+    {
+        slug: "azure",
+        name: "Azure OpenAI",
+        kind: "host",
+        envVar: "AZURE_API_KEY",
+        summary: "OpenAI's models deployed in your own Azure resource.",
+        docsUrl: "https://learn.microsoft.com/en-us/azure/ai-services/openai/concepts/models",
+        defaultModel: { label: "GPT-5.4 (Azure)", slug: "azure/gpt-5.4" } // i18n-ignore
+    },
+    {
+        slug: "google-vertex",
+        name: "Google Vertex AI",
+        kind: "host",
+        envVar: "GOOGLE_VERTEX_API_KEY",
+        summary: "Gemini on a Google Cloud project, billed by Google Cloud.",
+        docsUrl: "https://cloud.google.com/vertex-ai/generative-ai/docs/models",
+        defaultModel: { label: "Gemini 3.1 Pro (Vertex)", slug: "google-vertex/gemini-3.1-pro-preview" } // i18n-ignore
+    },
+    {
+        slug: "snowflake-cortex",
+        name: "Snowflake Cortex",
+        kind: "host",
+        envVar: "SNOWFLAKE_CORTEX_PAT",
+        summary: "Models that run inside your Snowflake account.",
+        docsUrl: "https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-rest-api",
+        defaultModel: { label: "Claude Sonnet 4.6 (Snowflake)", slug: "snowflake-cortex/claude-sonnet-4-6" } // i18n-ignore
+    },
+    {
+        slug: "digitalocean",
+        name: "DigitalOcean",
+        kind: "host",
+        envVar: "DIGITALOCEAN_ACCESS_TOKEN",
+        summary: "Serverless inference on a DigitalOcean account.",
+        docsUrl: "https://docs.digitalocean.com/products/gradient-ai-platform/details/models/",
+        defaultModel: {
+            label: "Claude 4.5 Sonnet (DigitalOcean)", // i18n-ignore
+            slug: "digitalocean/anthropic-claude-4.5-sonnet"
+        }
+    },
     {
         slug: "helicone",
         name: "Helicone",
@@ -684,6 +772,47 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         defaultModel: { label: "GPT 5.5 Pro (Zen)", slug: "opencode/gpt-5.5-pro" } // i18n-ignore
     },
     {
+        // The flat-rate plan beside Zen, from the same console. models.dev gives
+        // both `OPENCODE_API_KEY`, but two providers on one variable means the
+        // second key overwrites the first, so Go's is named here. Nothing reads
+        // it by that name: OpenCode takes the chosen key from its own config
+        // (`opencode-model.ts`), and Polar calls the endpoint directly.
+        slug: "opencode-go",
+        name: "OpenCode Go",
+        kind: "gateway",
+        envVar: "OPENCODE_GO_API_KEY",
+        summary: "A flat monthly plan for the open coding models.",
+        docsUrl: "https://opencode.ai/docs/go",
+        keyUrl: "https://opencode.ai/auth",
+        defaultModel: { label: "Kimi K3 (Go)", slug: "opencode-go/kimi-k3" } // i18n-ignore
+    },
+    {
+        // Signed in from AI provider keys (`provider-logins.ts`), never pasted:
+        // the stored secret is the login, and Polar unwraps its token. The
+        // index names GITHUB_TOKEN, which is the sessions' git credential, so
+        // the Copilot CLI's own first-choice variable is used instead (GitHub's
+        // Copilot CLI docs, "Authenticating with a personal access token").
+        slug: "github-copilot",
+        name: "GitHub Copilot",
+        kind: "gateway",
+        envVar: "COPILOT_GITHUB_TOKEN",
+        summary: "Chats on the models a Copilot plan already includes.",
+        docsUrl: "https://docs.github.com/en/copilot",
+        defaultModel: { label: "GPT-5 mini (Copilot)", slug: "github-copilot/gpt-5-mini" } // i18n-ignore
+    },
+    {
+        // Signed in like Copilot. The index names GITLAB_TOKEN, the sessions'
+        // git credential, so this login gets a name of its own that nothing
+        // else reads; Polar calls GitLab's AI gateway itself (`login-models.ts`).
+        slug: "gitlab",
+        name: "GitLab Duo",
+        kind: "gateway",
+        envVar: "GITLAB_DUO_TOKEN",
+        summary: "Chats on the models a GitLab Duo seat already includes.",
+        docsUrl: "https://docs.gitlab.com/user/gitlab_duo/",
+        defaultModel: { label: "Claude Sonnet 4.5 (Duo)", slug: "gitlab/duo-chat-sonnet-4-5" } // i18n-ignore
+    },
+    {
         slug: "cortecs",
         name: "Cortecs",
         kind: "gateway",
@@ -712,6 +841,257 @@ export const MODEL_PROVIDER_SEEDS: readonly ModelProviderSeed[] = [
         docsUrl: "https://docs.cline.bot/getting-started/clinepass",
         keyUrl: "https://app.cline.bot/",
         defaultModel: { label: "Kimi K3 (ClinePass)", slug: "cline-pass/cline-pass/kimi-k3" } // i18n-ignore
+    },
+    {
+        // Not in the public index, so this is the documented exception: reached
+        // by its endpoint rather than by name. Every fact below is from its own
+        // docs (https://coarena.ai/docs); its model list answers without a key,
+        // which is why the check asks /limits instead.
+        slug: "coarena",
+        name: "Coarena",
+        kind: "gateway",
+        envVar: "COARENA_API_KEY",
+        summary: "Frontier models behind one key, some of them free every day.",
+        docsUrl: "https://coarena.ai/docs",
+        keyUrl: "https://coarena.ai/account/api",
+        probe: "https://coarena.ai/api/v1/limits",
+        outsideIndex: true,
+        baseUrl: "https://coarena.ai/api/v1",
+        wire: "openai",
+        anthropicBaseUrl: "https://coarena.ai/api",
+        defaultModel: { label: "Claude Sonnet 5.5 (Coarena)", slug: "coarena/claude-sonnet-5-5" }, // i18n-ignore
+        free: { kind: "free", note: "Some models are free every day, with no card needed." }
+    },
+    {
+        // Not in the public index either. Every fact below is from its own docs
+        // (https://numes.ai/docs/api-reference/overview): an OpenAI-compatible
+        // API at /api/v1, a Bearer key, and a model list that answers 401
+        // without one - so it is the key check, and the list is read with the
+        // key once it is saved (`endpoint-models.ts`). The default is the model
+        // its own quickstart sends. Prepaid only, so no free tier.
+        slug: "numes",
+        name: "Numes",
+        kind: "gateway",
+        envVar: "NUMES_API_KEY",
+        summary: "A marketplace of independent hosts behind one key, paid in USD or Bitcoin.",
+        docsUrl: "https://numes.ai/docs/quickstart",
+        probe: "https://api.numes.ai/api/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.numes.ai/api/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT 6 Luna (Numes)", slug: "numes/openai/gpt-6-luna" } // i18n-ignore
+    },
+    {
+        // Not in the public index. Every fact below is from its own site and
+        // docs (https://oneaiapikey.com/docs/api-reference, read 2026-12-07): an
+        // OpenAI-compatible API at /v1 and an Anthropic-compatible one at the
+        // root, a Bearer key, and a model list that answers 401 without one
+        // (observed), so that list is the key check. The default is the model
+        // its API reference sends. No free-tier badge: the site advertises free
+        // models, but the same reference says API keys need its paid Verified
+        // Go plan, and a badge that may be false is worse than none.
+        slug: "oneaiapikey",
+        name: "One AI API Key",
+        kind: "gateway",
+        envVar: "ONEAIAPIKEY_API_KEY",
+        summary: "Many models behind one key, with OpenAI- and Anthropic-compatible APIs.",
+        docsUrl: "https://oneaiapikey.com/docs/api-reference",
+        keyUrl: "https://oneaiapikey.com/console/keys",
+        probe: "https://api.oneaiapikey.com/v1/models",
+        outsideIndex: true,
+        baseUrl: "https://api.oneaiapikey.com/v1",
+        wire: "openai",
+        anthropicBaseUrl: "https://api.oneaiapikey.com",
+        defaultModel: { label: "GPT 6 Luna free (One AI API Key)", slug: "oneaiapikey/gpt-6-luna:free" } // i18n-ignore
+    },
+    // -----------------------------------------------------------------------
+    // Free-tier providers the public index does not carry. Each endpoint is
+    // the one the provider documents (read 2026-11-30), every one of them
+    // OpenAI-compatible with a Bearer key. A
+    // probe is only written where the endpoint is documented to refuse an
+    // unknown key; the rest are proven by their first call.
+    // -----------------------------------------------------------------------
+    {
+        // Anonymous access works for its basic models, so
+        // it is one of the keyless providers an administrator can switch on
+        // (`polar/keyless.ts`); a token only raises the hourly allowance.
+        slug: "llm7",
+        name: "LLM7",
+        kind: "gateway",
+        envVar: "LLM7_API_KEY",
+        summary: "A handful of open models behind one endpoint, usable without a key.",
+        docsUrl: "https://llm7.io",
+        outsideIndex: true,
+        baseUrl: "https://api.llm7.io/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT OSS 20B (LLM7)", slug: "llm7/gpt-oss-20b" }, // i18n-ignore
+        free: { kind: "free", note: "Anonymous calls are allowed, rate limited per address." }
+    },
+    {
+        // A volunteer cluster behind an OpenAI-compatible proxy; the documented
+        // anonymous key is ten zeros, at the lowest queue priority.
+        slug: "aihorde",
+        name: "AI Horde",
+        kind: "host",
+        envVar: "AI_HORDE_API_KEY",
+        summary: "Community-run workers serving open models, free with an anonymous key.",
+        docsUrl: "https://aihorde.net",
+        keyUrl: "https://aihorde.net/register",
+        outsideIndex: true,
+        baseUrl: "https://oai.aihorde.net/v1",
+        wire: "openai",
+        defaultModel: { label: "Horde default", slug: "aihorde/koboldcpp/default" }, // i18n-ignore
+        free: { kind: "free", note: "Free and anonymous, answered by whichever volunteer worker is free." }
+    },
+    {
+        // The unified endpoint publishable keys use now; its model list is
+        // public, so the check asks the authenticated key endpoint instead.
+        slug: "pollinations",
+        name: "Pollinations",
+        kind: "gateway",
+        envVar: "POLLINATIONS_API_KEY",
+        summary: "Shared free capacity across open models, with a publishable key.",
+        docsUrl: "https://pollinations.ai",
+        keyUrl: "https://enter.pollinations.ai",
+        probe: "https://gen.pollinations.ai/account/key",
+        outsideIndex: true,
+        baseUrl: "https://gen.pollinations.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "OpenAI (Pollinations)", slug: "pollinations/openai" }, // i18n-ignore
+        free: { kind: "free", note: "Free capacity accrues over time for each key." }
+    },
+    {
+        // The key is "account_id:token": the account goes in the address and
+        // the token is the Bearer (`provider-endpoints.ts` endpointForKey). The
+        // token is checked at Cloudflare's own verify endpoint.
+        slug: "cloudflare-workers-ai",
+        name: "Cloudflare Workers AI",
+        kind: "host",
+        envVar: "CLOUDFLARE_WORKERS_AI_KEY",
+        summary: "Open models on Cloudflare's network, with a daily free allowance.",
+        docsUrl: "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+        keyUrl: "https://dash.cloudflare.com/profile/api-tokens",
+        probe: "https://api.cloudflare.com/client/v4/user/tokens/verify",
+        defaultModel: {
+            label: "Llama 3.3 70B (Workers AI)", // i18n-ignore
+            slug: "cloudflare-workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+        },
+        free: { kind: "free", note: "A daily allowance of free neurons on every account." }
+    },
+    {
+        slug: "routeway",
+        name: "Routeway",
+        kind: "gateway",
+        envVar: "ROUTEWAY_API_KEY",
+        summary: "An aggregator with free models on a key that needs no card.",
+        docsUrl: "https://routeway.ai",
+        outsideIndex: true,
+        baseUrl: "https://api.routeway.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Routeway default", slug: "routeway/deepseek-v3.1:free" }, // i18n-ignore
+        free: { kind: "free", note: "Free models on a key made without a card." }
+    },
+    {
+        slug: "navy",
+        name: "NavyAI",
+        kind: "gateway",
+        envVar: "NAVY_API_KEY",
+        summary: "One unified API in front of several labs' models.",
+        docsUrl: "https://api.navy",
+        outsideIndex: true,
+        baseUrl: "https://api.navy/v1",
+        wire: "openai",
+        defaultModel: { label: "GPT 4.1 Mini (NavyAI)", slug: "navy/gpt-4.1-mini" } // i18n-ignore
+    },
+    {
+        slug: "sealion",
+        name: "SEA-LION",
+        kind: "lab",
+        envVar: "SEALION_API_KEY",
+        summary: "AI Singapore's models for Southeast Asian languages.",
+        docsUrl: "https://docs.sea-lion.ai",
+        keyUrl: "https://playground.sea-lion.ai",
+        outsideIndex: true,
+        baseUrl: "https://api.sea-lion.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Gemma SEA-LION v4", slug: "sealion/aisingapore/Gemma-SEA-LION-v4-27B-IT" }, // i18n-ignore
+        free: { kind: "free", note: "A recurring free tier, rate limited rather than metered." }
+    },
+    {
+        slug: "agnes",
+        name: "Agnes AI",
+        kind: "lab",
+        envVar: "AGNES_API_KEY",
+        summary: "The Agnes models from Sapiens AI, served on their own platform.",
+        docsUrl: "https://platform.agnes-ai.com",
+        outsideIndex: true,
+        baseUrl: "https://apihub.agnes-ai.com/v1",
+        wire: "openai",
+        defaultModel: { label: "Agnes 2.0 Flash", slug: "agnes/agnes-2.0-flash" } // i18n-ignore
+    },
+    {
+        slug: "aion",
+        name: "Aion Labs",
+        kind: "gateway",
+        envVar: "AION_API_KEY",
+        summary: "An aggregator whose free models change with its catalog.",
+        docsUrl: "https://aionlabs.ai",
+        outsideIndex: true,
+        baseUrl: "https://api.aionlabs.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Aion 1.0 Mini", slug: "aion/aion-labs/aion-1.0-mini" } // i18n-ignore
+    },
+    {
+        slug: "reka",
+        name: "Reka",
+        kind: "lab",
+        envVar: "REKA_API_KEY",
+        summary: "Reka's own multimodal models, on prepaid credit.",
+        docsUrl: "https://docs.reka.ai",
+        keyUrl: "https://platform.reka.ai",
+        outsideIndex: true,
+        baseUrl: "https://api.reka.ai/v1",
+        wire: "openai",
+        defaultModel: { label: "Reka Flash 3", slug: "reka/reka-flash-3" } // i18n-ignore
+    },
+    {
+        slug: "zhipu",
+        name: "Zhipu BigModel",
+        kind: "lab",
+        envVar: "BIGMODEL_API_KEY",
+        summary: "The GLM models on Zhipu's mainland China platform.",
+        docsUrl: "https://docs.bigmodel.cn",
+        keyUrl: "https://open.bigmodel.cn/usercenter/apikeys",
+        outsideIndex: true,
+        baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+        wire: "openai",
+        defaultModel: { label: "GLM 4.5 Flash (BigModel)", slug: "zhipu/glm-4.5-flash" }, // i18n-ignore
+        free: { kind: "free", note: "Its Flash models are free to call." }
+    },
+    {
+        slug: "qianfan",
+        name: "Baidu Qianfan",
+        kind: "lab",
+        envVar: "QIANFAN_API_KEY",
+        summary: "Baidu's ERNIE models and others hosted on Qianfan.",
+        docsUrl: "https://cloud.baidu.com/doc/qianfan-api/index.html",
+        outsideIndex: true,
+        baseUrl: "https://qianfan.baidubce.com/v2",
+        wire: "openai",
+        defaultModel: { label: "ERNIE 4.5 Turbo", slug: "qianfan/ernie-4.5-turbo-128k" } // i18n-ignore
+    },
+    {
+        slug: "xfyun",
+        name: "iFlytek Spark",
+        kind: "lab",
+        envVar: "XFYUN_API_KEY",
+        summary: "iFlytek's Spark models over its OpenAI-compatible endpoint.",
+        docsUrl: "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html",
+        outsideIndex: true,
+        baseUrl: "https://spark-api-open.xf-yun.com/v1",
+        wire: "openai",
+        defaultModel: { label: "Spark Lite", slug: "xfyun/lite" }, // i18n-ignore
+        free: { kind: "free", note: "Its Lite model is free to call." }
     }
 ];
 
@@ -722,7 +1102,8 @@ const KIND_SENTENCE: Record<ProviderKind, (name: string) => string> = {
     host: (name) =>
         `Connects ${name}, which serves open models on its own hardware rather than training them.`,
     gateway: (name) =>
-        `Routes agent runs through ${name}, which serves models from several providers behind one credential.`
+        `Routes agent runs through ${name}, which serves models from several providers behind one credential.`,
+    listed: (name) => `Connects ${name} so agents can run on the models it serves.`
 };
 
 /** The line every one of them ends on, since it is true of every one of them. */
@@ -730,7 +1111,7 @@ const HANDLING =
     "The key is held here and handed to a run over an authenticated call, never copied into your repositories.";
 
 /** One provider's description, assembled rather than written out. */
-function describe(seed: ModelProviderSeed): string {
+export function describe(seed: ModelProviderSeed): string {
     const billing =
         seed.kind === "gateway"
             ? `Usage is billed by ${seed.name} directly.`

@@ -358,7 +358,7 @@ export function MinecraftXray({
                         <Skeleton className="h-24 w-full" />
                     ) : !loaded ? null : (
                         <>
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <label className="flex flex-col gap-1 text-sm">
                                     <span className="font-medium">
                                         {t("xray.honeypotsAroundEachPlayer")}
@@ -428,7 +428,7 @@ export function MinecraftXray({
                             )}
 
                             {draft.action === "warn-and-ban" && (
-                                <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                     <label className="flex flex-col gap-1 text-sm">
                                         <span className="font-medium">
                                             {t("xray.banAfterThisManyHoneypots")}
@@ -603,7 +603,7 @@ export function MinecraftXray({
                                 <td className="hidden px-3 py-2 align-top text-xs text-muted-foreground md:table-cell">
                                     {suspect.lastAt ? display.dateTime(suspect.lastAt) : "-"}
                                 </td>
-                                <td className="px-3 py-2 text-right align-top">
+                                <td className="px-3 py-2 text-end align-top">
                                     {(suspect.hits > 0 ||
                                         suspect.flights + suspect.teleports > 0) && (
                                         <PlayerIconAction

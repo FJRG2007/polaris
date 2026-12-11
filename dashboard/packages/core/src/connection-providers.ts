@@ -279,7 +279,7 @@ export const CONNECTION_PROVIDERS: readonly ConnectionProvider[] = [
         // application to register - switching it on is the whole of it.
         requires: "Steam",
         // A gaming account, phished at scale and shared between friends far more
-        // often than an email one. It is linked here to be recognised on a game
+        // often than an email one. It is linked here to be recognized on a game
         // server, and that is all it should ever unlock.
         signInDefault: false,
         signInWarning:

@@ -267,6 +267,7 @@ export function callState(ctx: SceneContext, shape: CallShape = standupShape(ctx
             participants
         },
         participantId: seat(1),
+        lock: "on",
         localStream: viewerCamera,
         localScreen: null,
         remote,
@@ -321,6 +322,10 @@ export function callState(ctx: SceneContext, shape: CallShape = standupShape(ctx
         toggleMic: nothing,
         toggleCamera: nothing,
         toggleShare: nothing,
+        changeShare: nothing,
+        changingShare: false,
+        shareAudio: { has: false, on: false },
+        setShareAudio: nothing,
         toggleDeafen: nothing,
         chooseMicrophone: nothing,
         chooseCamera: nothing,
@@ -345,6 +350,10 @@ export function callState(ctx: SceneContext, shape: CallShape = standupShape(ctx
         hosting: true,
         reactions: [],
         react: nothing,
+        // Nobody is playing a game in this call.
+        setActivity: nothing,
+        sendActivity: nothing,
+        listenActivity: () => nothing,
         audio: { ok: true, blame: "fault", farEnd: false, headline: "", fix: "", lines: [] },
         outgoing: null
     };
@@ -403,7 +412,9 @@ export function meetingSummary(ctx: SceneContext, shape: CallShape): MeetingSumm
         requireAccount: false,
         approveGuests: true,
         mine: true,
-        invited: shape.people.slice(1).map(({ id: who, name }) => ({ id: who, name }))
+        invited: shape.people.slice(1).map(({ id: who, name }) => ({ id: who, name })),
+        invitedEmails: [],
+        joinCode: null
     };
 }
 

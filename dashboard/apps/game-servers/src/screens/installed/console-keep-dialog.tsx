@@ -11,10 +11,11 @@
  * offered for a command the server will take.
  */
 
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
     Button,
+    Checkbox,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -32,9 +33,11 @@ import {
     MAX_SAVED_LABEL,
     MAX_SAVED_SEQUENCE,
     isSequence,
+    joinStartDelay,
     keptCommandCount,
-    normalizeCommandText,
-    savedCommandProblem
+    savedCommandProblem,
+    splitStartDelay,
+    startDelayProblem
 } from "../../lib/console-commands";
 import * as vars from "../../lib/console-vars";
 
@@ -65,11 +68,22 @@ export function KeepCommandDialog({
 }) {
     const t = useGameText("games");
     const schemaText = useSchemaText();
-    const [draft, setDraft] = useState<KeepDraft>(initial);
+    // A leading `wait N` is the "Start after" field, and the box holds the rest
+    // (`splitStartDelay`); a command without one is carried in as it was.
+    const [opened] = useState(() => splitStartDelay(initial.command));
+    const [draft, setDraft] = useState<KeepDraft>(() =>
+        opened.delay ? { ...initial, command: opened.body } : initial
+    );
+    const [delay, setDelay] = useState(opened.delay);
     const field = useRef<HTMLTextAreaElement | null>(null);
-    // What is kept: every line trimmed and the empty ones dropped, as the server
-    // will store it, so what is checked here is what is checked there.
-    const command = useMemo(() => normalizeCommandText(draft.command), [draft.command]);
+    // What is kept: the delay's `wait` line, then every line trimmed and the
+    // empty ones dropped, as the server will store it, so what is checked here
+    // is what is checked there.
+    const delayProblem = useMemo(() => startDelayProblem(delay), [delay]);
+    const command = useMemo(
+        () => joinStartDelay(delayProblem ? "" : delay, draft.command),
+        [delay, delayProblem, draft.command]
+    );
     // A box of several lines puts the caret at its start; what was carried in
     // from the console is added to at its end. Placed once, when the box is
     // first attached - the dialog's portal mounts it after this renders.
@@ -88,6 +102,15 @@ export function KeepCommandDialog({
                 at === index ? { ...declared, ...patch } : declared
             )
         });
+
+    /** Swap a variable with its neighbor: the order is the order it is asked in. */
+    const move = (index: number, by: -1 | 1) => {
+        const to = index + by;
+        if (to < 0 || to >= draft.variables.length) return;
+        const variables = [...draft.variables];
+        [variables[index], variables[to]] = [variables[to]!, variables[index]!];
+        set({ variables });
+    };
 
     // A row still being named is not finished, not wrong: it is left out of the
     // check until it has a name, and Keep waits for it.
@@ -115,7 +138,7 @@ export function KeepCommandDialog({
                 .custom.filter((one) => !normalized.some((declared) => declared.name === one.name)),
         [command, normalized]
     );
-    const ready = command.length > 0 && !problem && !unnamed && !pending;
+    const ready = command.length > 0 && !problem && !delayProblem && !unnamed && !pending;
 
     /** Put a `{name}` where the caret is, and leave the caret after it. */
     function insert(token: string): void {
@@ -152,7 +175,7 @@ export function KeepCommandDialog({
                         })}
                     </DialogDescription>
                 </DialogHeader>
-                <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+                <div className="grid grid-cols-1 min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
                     <div className="flex min-w-0 flex-col gap-3">
                         <label className="flex flex-col gap-1">
                             <span className="text-sm font-medium">{t("console.command")}</span>
@@ -160,7 +183,7 @@ export function KeepCommandDialog({
                                 ref={attach}
                                 autoFocus
                                 value={draft.command}
-                                rows={isSequence(command) ? 6 : 2}
+                                rows={isSequence(draft.command.trim()) ? 6 : 2}
                                 spellCheck={false}
                                 maxLength={MAX_SAVED_SEQUENCE}
                                 className="font-mono text-xs"
@@ -193,6 +216,30 @@ export function KeepCommandDialog({
                             )}
                         </label>
                         <label className="flex flex-col gap-1">
+                            <span className="text-sm font-medium">{t("console.startAfter")}</span>
+                            <Input
+                                value={delay}
+                                inputMode="decimal"
+                                maxLength={8}
+                                className="max-w-32"
+                                placeholder="0"
+                                aria-invalid={delayProblem ? true : undefined}
+                                onChange={(event) => setDelay(event.target.value)}
+                            />
+                            <span
+                                role={delayProblem ? "alert" : undefined}
+                                className={
+                                    delayProblem
+                                        ? "text-xs text-danger"
+                                        : "text-xs text-muted-foreground"
+                                }
+                            >
+                                {delayProblem
+                                    ? schemaText(delayProblem)
+                                    : t("console.startAfterHint")}
+                            </span>
+                        </label>
+                        <label className="flex flex-col gap-1">
                             <span className="text-sm font-medium">{t("console.name")}</span>
                             <Input
                                 value={draft.label}
@@ -212,6 +259,9 @@ export function KeepCommandDialog({
                                         key={index}
                                         declared={declared}
                                         onChange={(patch) => setVariable(index, patch)}
+                                        onMove={(by) => move(index, by)}
+                                        first={index === 0}
+                                        last={index === draft.variables.length - 1}
                                         onRemove={() =>
                                             set({
                                                 variables: draft.variables.filter(
@@ -283,18 +333,67 @@ export function KeepCommandDialog({
 function VariableEditor({
     declared,
     onChange,
-    onRemove
+    onRemove,
+    onMove,
+    first,
+    last
 }: {
     declared: vars.CustomVariable;
     onChange: (patch: Partial<vars.CustomVariable>) => void;
     onRemove: () => void;
+    onMove: (by: -1 | 1) => void;
+    first: boolean;
+    last: boolean;
 }) {
     const t = useGameText("games");
     const schemaText = useSchemaText();
+    // The bounds are typed as text and kept as numbers: what is typed stays
+    // on screen while it is not yet a number.
+    const [minText, setMinText] = useState(declared.min === undefined ? "" : String(declared.min));
+    const [maxText, setMaxText] = useState(declared.max === undefined ? "" : String(declared.max));
+    // A row is keyed by its place, so moving one hands it another's bounds:
+    // the text follows the bound whenever the bound changes from outside.
+    const [seen, setSeen] = useState({ min: declared.min, max: declared.max });
+    if (seen.min !== declared.min || seen.max !== declared.max) {
+        setSeen({ min: declared.min, max: declared.max });
+        if (boundOf(minText) !== (declared.min ?? null)) {
+            setMinText(declared.min === undefined ? "" : String(declared.min));
+        }
+        if (boundOf(maxText) !== (declared.max ?? null)) {
+            setMaxText(declared.max === undefined ? "" : String(declared.max));
+        }
+    }
+    const bounded = vars.BOUNDED_TYPES.includes(declared.type);
     const initial = vars.normalizeValue(declared.type, declared.initial);
     // An empty default is allowed: the run dialog then starts empty.
-    const initialProblem = initial.length > 0 ? vars.valueProblem(declared.type, initial) : null;
-    const remove = t("consoleVars.removeVariable", { name: declared.name || "?" });
+    const initialProblem =
+        initial.length > 0 ? vars.valueProblem(declared.type, initial, declared) : null;
+    const boundProblem =
+        bounded && [minText, maxText].some((text) => text.trim() && boundOf(text) === null)
+            ? vars.valueProblem("number", "x")
+            : null;
+    const name = declared.name || "?";
+    const remove = t("consoleVars.removeVariable", { name });
+    const moveButton = (by: -1 | 1) => {
+        const label = t(by < 0 ? "consoleVars.moveUp" : "consoleVars.moveDown", { name });
+        const Icon = by < 0 ? ChevronUp : ChevronDown;
+        return (
+            <button
+                type="button"
+                onClick={() => onMove(by)}
+                disabled={by < 0 ? first : last}
+                aria-label={label}
+                title={label}
+                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+            >
+                <Icon className="size-4" />
+            </button>
+        );
+    };
+    const setBound = (which: "min" | "max", text: string) => {
+        (which === "min" ? setMinText : setMaxText)(text);
+        onChange({ [which]: boundOf(text) ?? undefined });
+    };
     return (
         <div className="flex flex-col gap-1 rounded-md bg-muted/40 p-2">
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
@@ -321,24 +420,33 @@ function VariableEditor({
                         onChange={(event) => onChange({ label: event.target.value })}
                     />
                 </label>
-                <button
-                    type="button"
-                    onClick={onRemove}
-                    aria-label={remove}
-                    title={remove}
-                    className="rounded p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
-                >
-                    <Trash2 className="size-4" />
-                </button>
+                <div className="flex items-center">
+                    {moveButton(-1)}
+                    {moveButton(1)}
+                    <button
+                        type="button"
+                        onClick={onRemove}
+                        aria-label={remove}
+                        title={remove}
+                        className="rounded p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                    >
+                        <Trash2 className="size-4" />
+                    </button>
+                </div>
                 <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-xs text-muted-foreground">
                         {t("consoleVars.variableType")}
                     </span>
                     <Select
                         value={declared.type}
-                        onValueChange={(value) =>
-                            onChange({ type: value as vars.CustomVariableType })
-                        }
+                        onValueChange={(value) => {
+                            const type = value as vars.CustomVariableType;
+                            // A bound means nothing on a type that is not a number.
+                            if (vars.BOUNDED_TYPES.includes(type)) return onChange({ type });
+                            setMinText("");
+                            setMaxText("");
+                            onChange({ type, min: undefined, max: undefined });
+                        }}
                         options={vars.CUSTOM_VARIABLE_TYPES.map((type) => ({
                             value: type,
                             label: t(`consoleVars.types.${type}`)
@@ -353,16 +461,69 @@ function VariableEditor({
                     <Input
                         value={declared.initial}
                         maxLength={vars.MAX_VARIABLE_VALUE}
+                        className={declared.type === "coordinates" ? "font-mono" : undefined}
+                        placeholder={
+                            declared.type === "coordinates"
+                                ? t("consoleVars.coordinatesPlaceholder")
+                                : undefined
+                        }
                         aria-invalid={initialProblem ? true : undefined}
                         onChange={(event) => onChange({ initial: event.target.value })}
                     />
                 </label>
             </div>
-            {initialProblem && (
+            {bounded && (
+                <div className="grid min-w-0 grid-cols-2 gap-2">
+                    <label className="flex min-w-0 flex-col gap-0.5">
+                        <span className="text-xs text-muted-foreground">
+                            {t("consoleVars.variableMin")}
+                        </span>
+                        <Input
+                            value={minText}
+                            inputMode="decimal"
+                            maxLength={14}
+                            aria-invalid={
+                                minText.trim() && boundOf(minText) === null ? true : undefined
+                            }
+                            onChange={(event) => setBound("min", event.target.value)}
+                        />
+                    </label>
+                    <label className="flex min-w-0 flex-col gap-0.5">
+                        <span className="text-xs text-muted-foreground">
+                            {t("consoleVars.variableMax")}
+                        </span>
+                        <Input
+                            value={maxText}
+                            inputMode="decimal"
+                            maxLength={14}
+                            aria-invalid={
+                                maxText.trim() && boundOf(maxText) === null ? true : undefined
+                            }
+                            onChange={(event) => setBound("max", event.target.value)}
+                        />
+                    </label>
+                </div>
+            )}
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                <Checkbox
+                    checked={declared.optional === true}
+                    onChange={(event) =>
+                        onChange({ optional: event.target.checked ? true : undefined })
+                    }
+                />
+                <span>{t("consoleVars.variableOptional")}</span>
+            </label>
+            {(initialProblem ?? boundProblem) && (
                 <span role="alert" className="text-xs text-danger">
-                    {schemaText(initialProblem)}
+                    {schemaText((initialProblem ?? boundProblem) as string)}
                 </span>
             )}
         </div>
     );
+}
+
+/** A bound as typed, or null when it is not a number a bound can be. */
+function boundOf(text: string): number | null {
+    const trimmed = text.trim();
+    return /^-?\d{1,9}(?:\.\d{1,4})?$/.test(trimmed) ? Number(trimmed) : null;
 }

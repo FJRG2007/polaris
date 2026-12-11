@@ -15,6 +15,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const installed = new Set<string>(["tiny"]);
+/** Apps treated as part of Polaris, updated only with it. */
+const natives = new Set<string>();
+vi.mock("@/lib/apps/native-apps", () => ({ isNativeApp: (id: string) => natives.has(id) }));
 vi.mock("@/lib/apps/install-presence", () => ({
     isAppInstalled: async (id: string) => installed.has(id),
     invalidateInstallPresence: () => undefined
@@ -52,6 +55,7 @@ const saved = {
 /** What the stub registry publishes on the app's channel now. */
 const channel: {
     bundle?: TinyBundle;
+    version?: string;
     hostApi?: string;
     blob?: Buffer;
     manifest?: string;
@@ -84,6 +88,13 @@ beforeAll(async () => {
     for (const label of ["one", "two", "three"])
         builds[label] = await tinyBundle("tiny", { label, version: `0.${label.length}.0` });
     builds.broken = await tinyBundle("tiny", { label: "broken", broken: true });
+    builds.newer = await tinyBundle("tiny", { label: "newer", version: "0.9.0" });
+    builds.latest = await tinyBundle("tiny", { label: "latest", version: "1.0.0" });
+    builds.badData = await tinyBundle("tiny", {
+        label: "bad-data",
+        version: "0.9.1",
+        migrations: { "0001_things.sql": "DROP TABLE things;" }
+    });
     writeIndex(builds.one!);
     process.env.POLARIS_APP_BUNDLES_DIR = join(root, "image");
     process.env.POLARIS_DATA_DIR = join(root, "data");
@@ -112,7 +123,7 @@ beforeAll(async () => {
         }
         if (url.endsWith("/manifests/latest-app-tiny") && bundle) {
             const oci = ociManifest("tiny", bundle.digest, bundle.size, {
-                version: "0.2.0",
+                version: channel.version ?? "0.2.0",
                 hostApi: channel.hostApi ?? "1.0",
                 notes: "A change line."
             });
@@ -136,8 +147,10 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+    natives.clear();
     channel.blob = undefined;
     channel.hostApi = undefined;
+    channel.version = undefined;
     channel.manifest = undefined;
     channel.hold = undefined;
     channel.requests = [];
@@ -174,8 +187,20 @@ describe("a release on an app's channel", () => {
             version: "0.2.0",
             revision: "abc123",
             notes: "A change line.",
-            hostApi: "1.0"
+            hostApi: "1.0",
+            permissions: []
         });
+    });
+
+    it("names what it asks to reach, keeping only plain names, each once", async () => {
+        const { readRelease } = await import("@/lib/app-bundles/releases");
+        const oci = ociManifest("tiny", builds.two!.digest, builds.two!.size, {
+            permissions: "mcp:drive.read, net,net,Bad Name,"
+        });
+        expect(readRelease(Buffer.from(oci.bytes), oci.digest).permissions).toEqual([
+            "mcp:drive.read",
+            "net"
+        ]);
     });
 
     it("is refused when it is not what the registry named, or not an app", async () => {
@@ -283,6 +308,25 @@ describe("an app's own updates", () => {
         });
     });
 
+    it("never updates a native app alone, and gives it the image's build back", async () => {
+        const { updateApp, rollbackApp, appReleaseStatuses } =
+            await import("@/lib/app-bundles/releases");
+        // Updated alone, as an install from before this change could have been.
+        channel.bundle = builds.two;
+        expect(await updateApp("tiny")).toEqual({ ok: true, changed: true });
+        expect(await label()).toBe("two");
+
+        natives.add("tiny");
+        expect(await appReleaseStatuses()).toEqual([]);
+        expect(await updateApp("tiny")).toEqual({ ok: false, code: "unknown" });
+        expect(await rollbackApp("tiny")).toEqual({ ok: false, code: "unknown" });
+        await restart();
+        expect(await label()).toBe("three");
+        expect(readState()).toMatchObject({
+            current: { digest: builds.three!.digest, source: "image" }
+        });
+    });
+
     it("refuses an app that is not installed, and one already being updated", async () => {
         const { updateApp, rollbackApp, anyAppUpdating, appUpdating } =
             await import("@/lib/app-bundles/releases");
@@ -315,5 +359,40 @@ describe("an app's own updates", () => {
         expect(readState().current.digest).toBe(builds.bootFails!.digest);
         const hex = builds.bootFails!.digest.slice("sha256:".length);
         expect(existsSync(join(root, "data", "apps", "tiny", hex, "manifest.json"))).toBe(true);
+    });
+
+    it("keeps the running build when the new one's data migration is refused, and drops what it unpacked", async () => {
+        const { updateApp } = await import("@/lib/app-bundles/releases");
+        const before = readState().current.digest;
+        channel.bundle = builds.badData;
+        channel.version = "0.9.1";
+        expect(await updateApp("tiny")).toEqual({ ok: false, code: "failed" });
+        expect(readState().current.digest).toBe(before);
+        const hex = builds.badData!.digest.slice("sha256:".length);
+        expect(existsSync(join(root, "data", "apps", "tiny", hex))).toBe(false);
+    });
+
+    it("keeps an app's own newer build when a dashboard update brings an older one, and gives way to a newer image", async () => {
+        const { updateApp } = await import("@/lib/app-bundles/releases");
+        channel.bundle = builds.newer;
+        channel.version = "0.9.0";
+        expect(await updateApp("tiny")).toEqual({ ok: true, changed: true });
+        expect(await label()).toBe("newer");
+        // A dashboard update whose image carries 0.3.0: the 0.9.0 the app updated to stays.
+        writeIndex(builds.one!);
+        (await import("@/lib/app-bundles/store")).forgetBundleIndex();
+        await restart();
+        expect(await label()).toBe("newer");
+        expect(readState()).toMatchObject({
+            current: { digest: builds.newer!.digest, source: "registry", version: "0.9.0" },
+            previous: { digest: builds.one!.digest, source: "image" },
+            image: builds.one!.digest
+        });
+        // An image carrying a newer build than the app's own takes over, as before.
+        writeIndex(builds.latest!);
+        (await import("@/lib/app-bundles/store")).forgetBundleIndex();
+        await restart();
+        expect(await label()).toBe("latest");
+        expect(readState().current).toMatchObject({ digest: builds.latest!.digest, source: "image" });
     });
 });

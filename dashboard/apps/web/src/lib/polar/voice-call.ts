@@ -65,6 +65,86 @@ export const speakBodySchema = z.object({
         .default(null)
 });
 
+/** A BCP 47 language tag, as a call sends the page's. */
+const langTag = z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/);
+
+/** Longest thing said in one turn of a Code call. */
+export const VOICE_DELEGATE_TEXT_MAX = 2_000;
+/** Most lines of the call's own conversation sent with a turn, and their length. */
+export const VOICE_TAIL_MOST = 12;
+export const VOICE_TAIL_LINE_MAX = 400;
+
+/** One turn of a voice call on a Code session (`/api/polar/voice/delegate`). */
+export const voiceDelegateBodySchema = z
+    .object({
+        text: z.string().trim().min(1).max(VOICE_DELEGATE_TEXT_MAX),
+        /** The session on screen. */
+        sessionId: z.string().trim().uuid(),
+        /** The call so far, `user: ...` and `assistant: ...`, oldest first. */
+        tail: z.array(z.string().max(VOICE_TAIL_LINE_MAX)).max(VOICE_TAIL_MOST).default([]),
+        /** When each session last got the full voice header in this call. */
+        explained: z
+            .record(z.string().uuid(), z.number().int().nonnegative())
+            .refine((value) => Object.keys(value).length <= 50)
+            .default({}),
+        payer: z.enum(PAYERS).nullable().default(null),
+        lang: langTag.nullable().default(null)
+    })
+    .strict();
+
+/** What a Code call's turn answers. */
+export interface VoiceDelegateAnswer {
+    /** What to say, one to three sentences. */
+    say: string;
+    /** A session to show instead of the one on screen. */
+    open: string | null;
+    /** Sessions told something, and when: their replies are read aloud. */
+    sent: Array<{ sessionId: string; at: string }>;
+    explained: Record<string, number>;
+}
+
+/** Opening a realtime call on a Code session (`/api/polar/voice/realtime`). */
+export const realtimeBodySchema = z
+    .object({
+        sessionId: z.string().trim().uuid(),
+        lang: langTag.nullable().default(null)
+    })
+    .strict();
+
+/** What a realtime call is opened with: a secret that lasts a minute, never the key. */
+export interface RealtimeGrant {
+    value: string;
+    /** Unix seconds. */
+    expiresAt: number;
+}
+
+/** Longest arguments a realtime tool call carries. */
+export const REALTIME_ARGUMENTS_MAX = 16 * 1024;
+
+/** One tool call of a realtime call (`/api/polar/voice/realtime/tool`). */
+export const realtimeToolBodySchema = z
+    .object({
+        /** The session on screen: tools default to it. */
+        sessionId: z.string().trim().uuid(),
+        name: z.string().regex(/^[a-z_]{1,40}$/),
+        arguments: z.string().max(REALTIME_ARGUMENTS_MAX),
+        tail: z.array(z.string().max(VOICE_TAIL_LINE_MAX)).max(VOICE_TAIL_MOST).default([]),
+        explained: z
+            .record(z.string().uuid(), z.number().int().nonnegative())
+            .refine((value) => Object.keys(value).length <= 50)
+            .default({})
+    })
+    .strict();
+
+/** What a realtime tool call answers: the output for the model, and what changed. */
+export interface RealtimeToolAnswer extends Omit<VoiceDelegateAnswer, "say"> {
+    /** JSON, handed back to the model as the call's output. */
+    output: string;
+}
+
 /** What this person can do with their voice, carried on `/api/polar/models`. */
 export interface VoiceAvailability {
     /** Speech to text: dictation, and hearing you in a call. */
@@ -75,13 +155,16 @@ export interface VoiceAvailability {
     transcribers: TranscriptionOption[];
     /** The one in use: the pick, or the fastest held. */
     transcriber: string | null;
+    /** A realtime call is on offer: the person holds an OpenAI key of their own. */
+    realtime?: boolean;
 }
 
 export const NO_VOICE: VoiceAvailability = {
     dictation: false,
     speech: false,
     transcribers: [],
-    transcriber: null
+    transcriber: null,
+    realtime: false
 };
 
 /** Markdown that reads badly out loud: code, links, emphasis, list markers. */
@@ -146,6 +229,12 @@ export function readySentences(
     return { sentences, upTo: at };
 }
 
+/** Whether any of `text` would be said out loud: a reply that is only code or
+ *  markup has nothing for the voice, so a call never waits on it. */
+export function speaksAnything(text: string): boolean {
+    return readySentences(text, 0, true).sentences.length > 0;
+}
+
 /** What the call is doing. */
 export type CallPhase =
     /** Waiting to hear you. */
@@ -193,6 +282,8 @@ export type CallEvent =
     | { type: "reply-done" }
     | { type: "approval" }
     | { type: "approved" }
+    /** Something to say that nobody asked for just now: a session's reply. */
+    | { type: "announce" }
     | { type: "mute" }
     | { type: "unmute" }
     | { type: "end" };
@@ -249,6 +340,9 @@ export function callReducer(state: CallState, event: CallEvent): CallState {
                 : state;
         case "approved":
             return state.phase === "approval" ? { ...state, phase: "thinking" } : state;
+        case "announce":
+            // Only into a quiet call: never over you, nor over another answer.
+            return state.phase === "listening" && !state.muted ? { ...state, phase: "thinking" } : state;
         case "mute":
             if (state.muted) return state;
             // Muted mid-sentence: that sentence is dropped, not half-sent.

@@ -1,5 +1,6 @@
 {
     "database": {
+        "unexpected": "Se detuvo por un error que Polaris no esperaba. Vuelve a intentarlo.",
         "unreadable": "No se pudo leer esta base de datos",
         "tabs": {
             "version": "Versión",
@@ -240,7 +241,15 @@
             "replicate": "Replicar...",
             "noCandidates": "No hay ningún bucket en otro almacén de este servidor. Crea antes un segundo almacén de objetos aquí.",
             "replicateInto": "Replicar hacia...",
-            "deleteTitle": "Borrar bucket"
+            "deleteTitle": "Borrar bucket",
+            "addBucket": "Nuevo bucket",
+            "create": "Crear",
+            "name": "Nombre",
+            "newKeyTitle": "Nueva clave",
+            "keyName": "Nombre",
+            "access": "Acceso",
+            "prefix": "Prefijo",
+            "deleteAfter": "Borrar tras"
         },
         "fullScreen": "Ampliar",
         "exitFullScreen": "Ventana normal",
@@ -277,7 +286,10 @@
                 "owner": "Total",
                 "readwrite": "Leer y escribir",
                 "readonly": "Solo lectura"
-            }
+            },
+            "addUser": "Nueva cuenta",
+            "addTitle": "Nueva cuenta de base de datos",
+            "cancel": "Cancelar"
         },
         "processes": {
             "title": "Conexiones abiertas",
@@ -317,9 +329,9 @@
             "creating": "Se está creando en la nube. Esta página se actualiza cuando esté lista.",
             "failed": {
                 "lost": "Polaris perdió lo que necesitaba para crear esta instancia. Bórrala y créala de nuevo.",
-                "timeout": "CloudAMQP no terminó de crear esta instancia en 30 minutos. Bórrala aquí para quitarla también allí.",
-                "keyRefused": "CloudAMQP rechazó la clave de API. Borra esta instancia y créala con una clave válida.",
-                "createRefused": "CloudAMQP rechazó el plan o la región. Borra esta instancia y créala de nuevo."
+                "timeout": "{provider} no terminó de crear esta instancia en 30 minutos. Bórrala aquí para quitarla también allí.",
+                "keyRefused": "{provider} rechazó la clave. Borra esta instancia y créala con una clave válida.",
+                "createRefused": "{provider} rechazó la petición. Borra esta instancia y créala de nuevo."
             }
         }
     },

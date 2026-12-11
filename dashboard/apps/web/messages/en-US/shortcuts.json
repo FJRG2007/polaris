@@ -91,47 +91,6 @@
                 "previous": "Go to the previous period"
             }
         },
-        "calendar": {
-            "previous": "Go to the previous period",
-            "next": "Go to the next period",
-            "today": "Today",
-            "goTo": "Go to a date",
-            "view": {
-                "day": "Day view",
-                "week": "Week view",
-                "month": "Month view",
-                "year": "Year view",
-                "list": "List view",
-                "days": "Custom view"
-            },
-            "create": "New event",
-            "open": "Open selected event",
-            "delete": "Delete selected event",
-            "undo": "Undo last change",
-            "copy": "Copy the selected event",
-            "paste": "Paste on the focused day",
-            "search": "Search",
-            "refresh": "Refresh",
-            "settings": "Settings",
-            "addCalendar": "Create a calendar",
-            "help": "Keyboard shortcuts",
-            "close": "Close",
-            "grid": {
-                "menu": "Open the menu",
-                "moveFocus": "Move between days",
-                "createHere": "New event on the focused day"
-            },
-            "editor": {
-                "save": "Save, in the editor",
-                "delete": "Delete, in the editor",
-                "duplicate": "Duplicate, in the editor"
-            },
-            "stopwatch": {
-                "startStop": "Start or stop",
-                "lap": "Lap",
-                "reset": "Reset"
-            }
-        },
         "drive": {
             "newFolder": "New folder",
             "newFile": "Create a file",
@@ -165,14 +124,6 @@
             "dictate": "Dictate into the message",
             "toggleMic": "Mute or unmute",
             "toggleDeafen": "Deafen or undeafen"
-        },
-        "places": {
-            "clips": {
-                "selectAll": "Select every clip",
-                "delete": "Delete the selected clips",
-                "open": "Play the clip",
-                "clearSelection": "Clear the selection"
-            }
         },
         "databases": {
             "run": "Run the query"
@@ -223,6 +174,18 @@
                 "duplicate": "Duplicate the slide",
                 "delete": "Delete the slide"
             }
+        },
+        "code": {
+            "newSession": "Start a new task",
+            "nextSession": "Go to the next session",
+            "previousSession": "Go to the previous session",
+            "interrupt": "Stop the agent",
+            "focusComposer": "Write a reply",
+            "commands": "Open the commands",
+            "modelPicker": "Choose the model",
+            "toggleHistory": "Show or hide your sessions",
+            "toggleWorkspace": "Show or hide files and changes",
+            "help": "Show the shortcuts"
         }
     },
     "groups": {
@@ -233,38 +196,32 @@
         "tasksList": "Lists",
         "tasksRows": "Rows",
         "tasksCalendar": "Calendar",
-        "calendarMove": "Moving around",
-        "calendarViews": "Views",
-        "calendarEvents": "Events",
-        "calendarApp": "The app",
-        "calendarGrid": "The grid",
-        "calendarEditor": "The event editor",
-        "calendarClock": "Stopwatch",
         "driveCreate": "Adding",
         "driveFiles": "Files",
         "viewerRead": "Reading",
         "viewerSlides": "Presentations",
-        "viewerPictures": "Pictures",
+        "viewerPictures": "Images",
         "chatMessages": "Messages",
         "chatComposer": "Writing",
         "chatCalls": "Calls",
-        "placesClips": "Clips",
         "databasesQuery": "Queries",
         "vaultItems": "Entries",
         "officeSlides": "Presentations",
-        "officeSlideList": "Slide list"
+        "officeSlideList": "Slide list",
+        "codeSessions": "Sessions",
+        "codeComposer": "Writing",
+        "codePanels": "Panels"
     },
     "apps": {
         "general": "Everywhere",
         "mail": "Mail",
         "tasks": "Tasks",
-        "calendar": "Calendar",
         "drive": "Drive",
         "viewer": "Viewers",
         "chat": "Chat",
-        "places": "Places",
         "databases": "Databases",
         "vault": "Vault",
-        "office": "Office"
+        "office": "Office",
+        "code": "Polar Code"
     }
 }

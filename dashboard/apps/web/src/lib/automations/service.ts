@@ -6,6 +6,8 @@
  * what they would refuse, and every read is bounded.
  */
 
+import type { AppStepView } from "./app-steps";
+import type { AppEventView } from "./app-events";
 import type { AppSlot } from "@/lib/app-extensions/types";
 import { prisma } from "@polaris/db";
 import { cancelRun, loadGraph } from "./engine";
@@ -17,7 +19,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { emitAutomationEvent, kickIntake } from "./outbox";
 import { armVersion, disarm, hookPath, manualSubject } from "./triggers";
 import { callCycle } from "./calls";
-import { graphProblems } from "./node-registry";
+import { automationIssues } from "./node-registry";
 import { mayAllowLocalNetwork, mayEditShelf, mayReadShelf, type Shelf } from "./runner";
 import { AutomationAccessError } from "./access-error";
 import { checkChatWebhooks } from "./chat-webhooks";
@@ -50,6 +52,9 @@ export interface AutomationRow {
     readonly runnable?: boolean;
     /** Somebody else's automation, shared with this reader to look at. */
     readonly shared?: boolean;
+    /** The app that made it and the thing of that app it acts on; absent on a list cached before. */
+    readonly origin?: string | null;
+    readonly originRef?: string | null;
 }
 
 /** The app an automation came from, and the thing of that app it belongs to - a place. */
@@ -93,7 +98,9 @@ export async function listAutomations(
             folderId: true,
             tags: true,
             orgId: true,
-            userId: true
+            userId: true,
+            origin: true,
+            originRef: true
         }
     });
     const own = (row: { orgId: string | null; userId: string | null }) =>
@@ -127,6 +134,8 @@ export async function listAutomations(
             // A shared one is not filed in this reader's folders.
             folderId: own(row) ? row.folderId : null,
             tags: row.tags ?? [],
+            origin: row.origin ?? null,
+            originRef: row.originRef ?? null,
             ...(own(row) ? {} : { shared: true }),
             runnable:
                 row.enabled &&
@@ -175,6 +184,10 @@ export interface AutomationDetail {
     readonly appNodes?: Readonly<Record<string, AppSlot>>;
     /** The apps whose events this viewer may start automations on; filled in by the screen's action. */
     readonly eventApps?: readonly core.AppEventApp[];
+    /** The steps installed apps declare in their manifests, this account may add. */
+    readonly appSteps?: readonly AppStepView[];
+    /** The events installed apps declare in their manifests, this account may start automations on. */
+    readonly appEvents?: readonly AppEventView[];
     /** Still under the name it was created with, in any language; filled in by the screen's action. */
     readonly unnamed?: boolean;
     readonly id: string;
@@ -392,10 +405,13 @@ export async function saveDraft(
     actor: RunActor,
     id: string,
     graph: core.AutomationGraph
-): Promise<core.GraphProblem[]> {
+): Promise<core.AutomationIssue[]> {
     const row = await load(actor, id, true);
-    const problems = await graphProblems(graph);
+    // A step still being filled in may be saved; everything else wrong is refused.
+    const problems = core.blockingIssues(await automationIssues(graph, { automationId: id }));
     if (problems.some((problem) => problem.code !== "badConfig")) return problems;
+    const cycle = await callCycle(id, graph, publishedGraphOf);
+    if (cycle) return [{ severity: "error", code: "callCycle", node: cycle.node }];
     await checkSecrets(row, graph);
     await checkChatWebhooks(actor, graph, row.draft);
     await checkNoticeTargets(actor, graph, row.draft);
@@ -407,20 +423,28 @@ export async function saveDraft(
 }
 
 /** Make the draft live: a new immutable version, armed, running as whoever published it. */
-export async function publishAutomation(actor: RunActor, id: string): Promise<core.GraphProblem[]> {
+/** The live graph of another automation, for following a chain of calls. */
+async function publishedGraphOf(target: string): Promise<core.AutomationGraph | null> {
+    const other = await prisma.automation.findUnique({
+        where: { id: target },
+        select: { publishedVersionId: true }
+    });
+    return other?.publishedVersionId ? loadGraph(other.publishedVersionId) : null;
+}
+
+export async function publishAutomation(
+    actor: RunActor,
+    id: string
+): Promise<core.AutomationIssue[]> {
     const row = await load(actor, id, true);
     const parsed = core.automationGraphSchema.safeParse(row.draft);
     if (!parsed.success) throw new AutomationAccessError("invalid");
-    const problems = await graphProblems(parsed.data, { forPublish: true });
+    const problems = core.blockingIssues(
+        await automationIssues(parsed.data, { automationId: id, forPublish: true })
+    );
     if (problems.length > 0) return problems;
-    const cycle = await callCycle(id, parsed.data, async (target) => {
-        const other = await prisma.automation.findUnique({
-            where: { id: target },
-            select: { publishedVersionId: true }
-        });
-        return other?.publishedVersionId ? loadGraph(other.publishedVersionId) : null;
-    });
-    if (cycle) return [{ code: "callCycle", node: cycle.node }];
+    const cycle = await callCycle(id, parsed.data, publishedGraphOf);
+    if (cycle) return [{ severity: "error", code: "callCycle", node: cycle.node }];
     await checkSecrets(row, parsed.data);
     await checkChatWebhooks(actor, parsed.data);
     await checkNoticeTargets(actor, parsed.data);
@@ -495,6 +519,45 @@ export async function setLocalNetwork(actor: RunActor, id: string, allow: boolea
  * A Watch alarm carried into this automation goes back to Watch switched off,
  * so it neither points at nothing nor starts announcing again unasked.
  */
+/**
+ * A copy of an automation on the same shelf, switched off and unpublished: the
+ * draft is carried over without its pinned test samples, and anything that
+ * needs its own say-so (reaching the local network, running as someone) is left
+ * for the copy's owner to grant again. Webhook addresses derive from the new
+ * id, so the copy never answers on the original's.
+ */
+export async function duplicateAutomation(
+    actor: RunActor,
+    id: string,
+    nameFor: (name: string) => string
+): Promise<string> {
+    const row = await load(actor, id, true);
+    const shelf: Shelf = { orgId: row.orgId, userId: row.orgId ? null : row.userId };
+    if ((await prisma.automation.count({ where: shelfWhere(shelf) })) >= L.perShelf)
+        throw new AutomationAccessError("limit");
+    const parsed = core.automationGraphSchema.safeParse(row.draft);
+    const extra = await prisma.automation.findUnique({
+        where: { id },
+        select: { folderId: true, tags: true }
+    });
+    const copy = await prisma.automation.create({
+        data: {
+            orgId: shelf.orgId,
+            userId: shelf.userId,
+            name: nameFor(row.name).slice(0, core.AUTOMATION_LIMITS.nameLength),
+            description: row.description,
+            folderId: extra?.folderId ?? null,
+            tags: extra?.tags ?? [],
+            draft: (parsed.success ? core.withoutPins(parsed.data) : core.emptyGraph()) as object,
+            mode: row.mode,
+            maxRuns: row.maxRuns,
+            rateLimit: row.rateLimit
+        },
+        select: { id: true }
+    });
+    return copy.id;
+}
+
 export async function deleteAutomation(actor: RunActor, id: string): Promise<void> {
     await load(actor, id, true);
     await prisma.$transaction([

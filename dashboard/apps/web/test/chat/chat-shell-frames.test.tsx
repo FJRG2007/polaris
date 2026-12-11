@@ -19,9 +19,13 @@ let full = 0;
 let channelsOnly = 0;
 let rows: unknown[] = [];
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/chat" }));
+vi.mock("next/navigation", () => ({
+    usePathname: () => "/chat",
+    useRouter: () => ({ push: () => undefined })
+}));
 vi.mock("@/app/(app)/chat/server-rail", () => ({ ServerRail: () => null }));
 vi.mock("@/app/(app)/chat/chat-sidebar", () => ({ ChatSidebar: () => null }));
+vi.mock("@/app/(app)/chat/live-location-bar", () => ({ LiveLocationBar: () => null }));
 // The lock provider sits in the shell now; its server reads are not under test here.
 vi.mock("@/app/(app)/chat/lock-dialogs", () => ({
     ChatLockProvider: ({ children }: { children: unknown }) => children
@@ -50,7 +54,10 @@ vi.mock("@/app/(app)/chat/chat-context", () => ({
         },
         refreshChannels: () => {
             channelsOnly += 1;
-        }
+        },
+        spaces: [],
+        activeSpaceId: null,
+        setActiveSpaceId: () => undefined
     })
 }));
 

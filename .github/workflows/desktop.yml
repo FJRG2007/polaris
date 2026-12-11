@@ -1,13 +1,13 @@
 name: Desktop
 
-# The Polaris desktop app (desktop/): typecheck and test it on any change there,
+# The Polaris desktop app (clients/desktop/): typecheck and test it on any change there,
 # and on a `desktop-v*` tag - or by hand - build the installers on Windows, macOS
 # and Linux and attach them to the tag's GitHub release.
 #
 # Its own npm project with its own lockfile: nothing here installs the
 # dashboard's dependencies, and nothing in the dashboard's CI installs these.
 #
-# Unsigned unless the signing secrets exist (see desktop/README.md for their
+# Unsigned unless the signing secrets exist (see clients/desktop/README.md for their
 # names). Secrets are handed only to the step that signs, never to `npm ci`,
 # which runs third-party install scripts, and only on a `desktop-v*` tag or on
 # main: a run by hand from any other branch builds unsigned.
@@ -21,7 +21,7 @@ name: Desktop
 # the difference.
 #
 # The release also carries the macOS update feeds and a SHA256SUMS of every
-# file, which the app's self-update reads (desktop/src/main/updates.ts).
+# file, which the app's self-update reads (clients/desktop/src/main/updates.ts).
 #
 # Node 22 on purpose: the packager's zip extractor stops silently, reporting
 # success, on newer Node, and the installers come out empty.
@@ -33,20 +33,39 @@ on:
     branches:
       - main
     paths:
-      - "desktop/**"
+      - "clients/desktop/**"
+      # Its notes for people are not the app (src/renderer/fonts/NOTICE.md ships).
+      - "!clients/desktop/*.md"
       - "dashboard/packages/core/src/tv-compat/**"
       - "dashboard/packages/core/src/search-text.ts"
+      - "dashboard/packages/core-rs/**"
+      - "crates/polaris-core*/**"
+      - "crates/polaris-native-host/**"
       - ".github/workflows/desktop.yml"
   pull_request:
     paths:
-      - "desktop/**"
+      - "clients/desktop/**"
+      # Its notes for people are not the app (src/renderer/fonts/NOTICE.md ships).
+      - "!clients/desktop/*.md"
       - "dashboard/packages/core/src/tv-compat/**"
       - "dashboard/packages/core/src/search-text.ts"
+      - "dashboard/packages/core-rs/**"
+      - "crates/polaris-core*/**"
+      - "crates/polaris-native-host/**"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A desktop-v* tag is its own ref, so a release never waits behind a main check.
+# One queue per product and ref. On main a run is never stopped once it has
+# started; a newer push only replaces a run still waiting, so the newest commit is
+# always the one that runs next. Tags are never cancelled either; a branch or pull
+# request drops a superseded run.
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) }}
 
 jobs:
   check:
@@ -54,17 +73,17 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: desktop
+        working-directory: clients/desktop
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: clients/desktop/package-lock.json
       - run: npm ci
       # What ships is only the bundled app and its runtime dependencies; the build
-      # tooling's advisories are reviewed in desktop/README.md.
+      # tooling's advisories are reviewed in clients/desktop/README.md.
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
@@ -79,17 +98,23 @@ jobs:
         include:
           - os: windows-latest
             arch: x64
+          # GitHub's macOS runners are scarce: a build that never gets one
+          # (BUG-0162) must not hold the release back from every other
+          # platform. That Mac keeps its last version until the next release.
           - os: macos-latest
             arch: arm64
+            optional: true
           - os: macos-latest
             arch: x64
+            optional: true
           - os: ubuntu-latest
             arch: x64
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional == true }}
     timeout-minutes: 45
     defaults:
       run:
-        working-directory: desktop
+        working-directory: clients/desktop
         shell: bash
     steps:
       - uses: actions/checkout@v7
@@ -97,7 +122,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: clients/desktop/package-lock.json
 
       - name: The tag names this version
         if: startsWith(github.ref, 'refs/tags/')
@@ -136,6 +161,13 @@ jobs:
           [ "$RUNNER_OS" != Linux ] || sudo apt-get install -y musl-tools
           bash vpn-helper/build.sh --test
 
+      # The browser extension's native messaging host, staged into the app's
+      # resources and signed with the app (forge signs every binary it packs).
+      - name: Native messaging host
+        env:
+          TARGET: ${{ matrix.os == 'macos-latest' && (matrix.arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin') || matrix.os == 'ubuntu-latest' && 'x86_64-unknown-linux-musl' || '' }}
+        run: bash native-host/build.sh --test
+
       - name: Which signing secrets exist
         id: signing
         if: startsWith(github.ref, 'refs/tags/desktop-v') || github.ref == 'refs/heads/main'
@@ -173,6 +205,12 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           rm -f "$certificate"
 
+      # The Rust core's Node binding for this target (build/bundle.mjs packages
+      # it outside the archive; build/core-rs-smoke.mjs checks it loads).
+      - uses: ./.github/actions/core-rs-bindings
+        with:
+          node-target: ${{ matrix.os == 'windows-latest' && 'x86_64-pc-windows-msvc' || matrix.os == 'ubuntu-latest' && 'x86_64-unknown-linux-gnu' || matrix.arch == 'arm64' && 'aarch64-apple-darwin' || 'x86_64-apple-darwin' }}
+
       - name: Build the installers
         env:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ steps.signing.outputs.windows == 'true' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
@@ -183,6 +221,7 @@ jobs:
         run: |
           npm run build
           npx electron-forge make --arch=${{ matrix.arch }}
+          POLARIS_CORE_RS_REQUIRED=1 node build/core-rs-smoke.mjs --arch ${{ matrix.arch }}
 
       - name: Remove the signing material
         if: always()
@@ -195,7 +234,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: polaris-desktop-${{ runner.os }}-${{ matrix.arch }}
-          path: desktop/out/make/**
+          path: clients/desktop/out/make/**
           if-no-files-found: error
 
   # Whether SignPath is set up at all. Secrets cannot be read in a job's `if`.
@@ -224,7 +263,9 @@ jobs:
   # file. Its artifact is uploaded last, so it exists only if every step passed.
   windows-signpath:
     needs: [build, signpath-configured]
-    if: needs.signpath-configured.outputs.configured == 'true'
+    # A Mac that never got a runner ends `cancelled`, which continue-on-error
+    # does not turn into success (BUG-0162): the Windows build is what counts.
+    if: ${{ !cancelled() && needs.signpath-configured.outputs.configured == 'true' && needs.build.result != 'skipped' }}
     continue-on-error: true
     runs-on: windows-latest
     # Above the sum of its steps' timeouts: a step that times out fails, which the
@@ -232,7 +273,7 @@ jobs:
     timeout-minutes: 210
     defaults:
       run:
-        working-directory: desktop
+        working-directory: clients/desktop
         shell: bash
     steps:
       - uses: actions/checkout@v7
@@ -242,7 +283,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: clients/desktop/package-lock.json
       - run: npm ci
         timeout-minutes: 10
 
@@ -251,6 +292,11 @@ jobs:
       - name: VPN service
         timeout-minutes: 20
         run: bash vpn-helper/build.sh
+
+      # The extension's native messaging host, likewise.
+      - name: Native messaging host
+        timeout-minutes: 20
+        run: bash native-host/build.sh
 
       # Windows through SignPath, in two rounds, because Squirrel packs the app
       # into the installer: the packaged app is signed first and the installer
@@ -270,7 +316,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unsigned-app-Windows-x64
-          path: desktop/out/Polaris-win32-x64/
+          path: clients/desktop/out/Polaris-win32-x64/
           if-no-files-found: error
           retention-days: 1
 
@@ -286,7 +332,7 @@ jobs:
           wait-for-completion: true
           # A release signing request waits for a person to approve it.
           wait-for-completion-timeout-in-seconds: 2700
-          output-artifact-directory: ${{ github.workspace }}/desktop/out/signed-app
+          output-artifact-directory: ${{ github.workspace }}/clients/desktop/out/signed-app
 
       - name: Make the installer from the signed app
         timeout-minutes: 20
@@ -294,6 +340,10 @@ jobs:
           for file in polaris.exe resources/vpn-helper/polaris-vpn-helper.exe; do
             powershell -NoProfile -Command "if ((Get-AuthenticodeSignature 'out/signed-app/$file').Status -ne 'Valid') { Write-Error '$file came back without a valid signature.'; exit 1 }"
           done
+          # Signed only once the SignPath artifact configuration lists it; until
+          # then it ships as built, which a browser starts all the same.
+          host=resources/native-host/polaris-native-host.exe
+          powershell -NoProfile -Command "if ((Get-AuthenticodeSignature 'out/signed-app/$host').Status -ne 'Valid') { Write-Output '::warning::$host came back unsigned.' }"
           rm -rf "out/Polaris-win32-x64"
           mv out/signed-app "out/Polaris-win32-x64"
           npx electron-forge make --skip-package --arch=x64
@@ -304,7 +354,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unsigned-installer-Windows-x64
-          path: desktop/out/make/squirrel.windows/x64/Polaris-Setup.exe
+          path: clients/desktop/out/make/squirrel.windows/x64/Polaris-Setup.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -319,7 +369,7 @@ jobs:
           github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 2700
-          output-artifact-directory: ${{ github.workspace }}/desktop/out/signed-installer
+          output-artifact-directory: ${{ github.workspace }}/clients/desktop/out/signed-installer
 
       - name: Put the signed installer in place
         timeout-minutes: 5
@@ -331,13 +381,16 @@ jobs:
         timeout-minutes: 5
         with:
           name: polaris-signed-Windows-x64
-          path: desktop/out/make/**
+          path: clients/desktop/out/make/**
           if-no-files-found: error
 
   release:
     # `!cancelled()` so a failed signed build, which is allowed, does not skip this,
     # while cancelling the run still stops the release.
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/desktop-v') && needs.build.result == 'success' }}
+    # Not `needs.build.result == 'success'`: a Mac that got no runner ends
+    # `cancelled` and would hold back every platform (BUG-0162). The step below
+    # requires the Windows and Linux builds instead.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/desktop-v') && needs.build.result != 'skipped' }}
     needs: [build, windows-signpath]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -346,11 +399,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: desktop/build
+          sparse-checkout: clients/desktop/build
       - uses: actions/download-artifact@v4
         with:
           pattern: polaris-desktop-*
           path: installers
+      - name: Require the Windows and Linux builds
+        run: |
+          for platform in Windows-x64 Linux-x64; do
+            if [ ! -d "installers/polaris-desktop-$platform" ]; then
+              echo "The $platform build is missing; nothing is released." >&2
+              exit 1
+            fi
+          done
       - name: Fetch the signed Windows build, if there is one
         id: signed
         if: needs.windows-signpath.result != 'skipped'
@@ -378,10 +439,10 @@ jobs:
           for arch in arm64 x64; do
             zip="$(find installers -path "*/zip/darwin/$arch/*.zip" -print -quit)"
             if [ -z "$zip" ]; then
-              echo "No macOS $arch zip to point the update feed at." >&2
-              exit 1
+              echo "::warning::No macOS $arch build in this release; that Mac stays on its version until the next one."
+              continue
             fi
-            node desktop/build/mac-feed.cjs "$arch" "$version" "https://github.com/$REPOSITORY/releases/download/$TAG/$(basename "$zip")" installers
+            node clients/desktop/build/mac-feed.cjs "$arch" "$version" "https://github.com/$REPOSITORY/releases/download/$TAG/$(basename "$zip")" installers
           done
           find installers -type f \( -name '*.exe' -o -name '*.nupkg' -o -name 'RELEASES' -o -name 'RELEASES-darwin-*.json' -o -name '*.dmg' -o -name '*.zip' -o -name '*.deb' -o -name '*.AppImage' \) \
             -exec sha256sum {} + | sed -E 's#^([0-9a-f]{64}) [ *].*/#\1  #' | sort -k 2 > SHA256SUMS
@@ -398,7 +459,7 @@ jobs:
           # The repository releases the dashboard too; the desktop app is not
           # made its "latest release".
           make_latest: "false"
-          body: "[Code signing policy](https://github.com/${{ github.repository }}/blob/main/desktop/CODE_SIGNING.md)"
+          body: "[Code signing policy](https://github.com/${{ github.repository }}/blob/main/clients/desktop/CODE_SIGNING.md)"
           files: |
             installers/**/*.exe
             installers/**/*.nupkg

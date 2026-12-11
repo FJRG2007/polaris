@@ -81,6 +81,22 @@ vi.mock("@/app/(app)/chat/chat-context", () => ({
 }));
 
 vi.mock("@/components/activity-card", () => ({ ActivityLine: () => null }));
+// The info page's block row reaches the account actions, which need a server.
+// The sealed-chat pilot row: a server action, and nothing an admin chose here.
+vi.mock("@/app/(app)/chat/sealed-pilot-actions", () => ({
+    sealedPilotAction: async () => null,
+    chooseSealedPilotAction: async () => ({ ok: true })
+}));
+
+vi.mock("@/app/(app)/account/privacy/actions", () => ({
+    blockPersonAction: async () => ({}),
+    unblockPersonAction: async () => ({})
+}));
+// Its block-after-report step reaches the account actions, which need a server.
+vi.mock("@/app/(app)/chat/report-dialog", () => ({ ReportDialog: () => null }));
+vi.mock("@/app/(app)/chat/person-card", () => ({
+    PersonCardProvider: ({ children }: { children: import("react").ReactNode }) => children
+}));
 vi.mock("@/app/(app)/chat/game-link-badge", () => ({ GameLinkChips: () => null }));
 // The picker is its own component with its own tests; here it is a button that
 // picks one person, so what is asserted is what the dialog does with them.
@@ -158,7 +174,7 @@ describe("the row of icons", () => {
 });
 
 describe("the search box", () => {
-    it("is labelled with who the conversation is with", () => {
+    it("is labeled with who the conversation is with", () => {
         header();
         expect(screen.getByPlaceholderText("Search Grace Hopper")).toBeDefined();
     });

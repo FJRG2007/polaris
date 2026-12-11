@@ -33,8 +33,10 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Checkbox
+    Checkbox,
+    useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface ShareTarget {
     connectionId: string;
@@ -66,6 +68,11 @@ export function ShareDialog({
     const [advanced, setAdvanced] = useState<LinkAdvancedValue>(EMPTY_LINK_ADVANCED);
 
     const items = targets ?? [];
+    useResetOnOpen(items.length > 0, () => {
+        setError(null);
+        setResults(null);
+        setAdvanced(EMPTY_LINK_ADVANCED);
+    });
     const many = items.length > 1;
     // Folder-only permissions are offered whenever the selection holds a folder;
     // they are ignored for the files in it, which have nothing to drop into.
@@ -132,7 +139,7 @@ export function ShareDialog({
     }
 
     async function onCopy(key: string, value: string) {
-        await navigator.clipboard.writeText(value);
+        await writeClipboardText(value);
         setCopied(key);
     }
 

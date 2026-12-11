@@ -3,7 +3,7 @@
  * online: who died last and how, and everybody's level.
  *
  * The last death is read out of the server's log, where the game writes every
- * death message as it happens, and recognised against the game's own templates
+ * death message as it happens, and recognized against the game's own templates
  * (`death-messages`) rather than guessed from the shape of a line - so a chat
  * message that happens to read "Steve fell" is never one. It is kept on the
  * install once seen, because the log starts again with every restart.

@@ -27,6 +27,8 @@ import * as alerts from "../lib/alerts";
 import * as places from "../lib/places";
 import type { Coordinate, LanDetails } from "@polaris/core";
 import { addressDetails, listAccountNetworks, type AccountNetwork } from "../lib/network-details";
+import { assignRoom, listPlaceHardware } from "../lib/place-hardware";
+import { HARDWARE_KINDS, type HardwareView } from "../lib/device-list";
 import { NearbyRefusal, reportedLocation, type NearbyRefused } from "../lib/nearby";
 import { normalizePlaceLocation, placeLocationSchema } from "../lib/place-kinds";
 import * as people from "../lib/people";
@@ -34,6 +36,8 @@ import * as rooms from "../lib/rooms";
 import * as labels from "../lib/labels";
 import * as automations from "../lib/automations";
 import * as devices from "../lib/devices";
+import * as readings from "../lib/readings";
+import * as readingKinds from "../lib/reading-kinds";
 import { operateDevice } from "../lib/device-operation";
 import * as cameras from "../lib/cameras";
 import * as privacy from "../lib/privacy";
@@ -73,6 +77,7 @@ import { LOCAL_MACHINE, needsSomewhereToRun, type Detector } from "../lib/detect
 import type { DeviceAction, DeviceEventView, DeviceView } from "../lib/device-kinds";
 import { DEVICE_ACTIONS, deviceCommandSchema } from "../lib/device-kinds";
 import { currentPlace, PLACE_COOKIE, PLACE_COOKIE_MAX_AGE } from "../lib/current-place";
+import { openPlaceShelf } from "../lib/shelf";
 import { onlyReachable, reachesDevice, type PlacesReach } from "../lib/sharing";
 import {
     faceEndpoint,
@@ -191,12 +196,58 @@ export async function listCamerasAction(): Promise<{
     return result.error ? { error: result.error } : { cameras: result.value };
 }
 
+/** The cameras, UPSes and NASes at the place being looked at, for the devices
+ *  list: each only to whoever may open it. */
+export async function listPlaceHardwareAction(): Promise<{
+    hardware?: HardwareView[];
+    error?: string;
+}> {
+    const { user, install, reach } = await requireHomeShared();
+    const result = await guard(async () => {
+        const { current } = await currentPlace(install.id);
+        return listPlaceHardware(
+            install.id,
+            current.id,
+            user,
+            reach,
+            await managesHome(user, reach)
+        );
+    });
+    return result.error ? { error: result.error } : { hardware: result.value };
+}
+
+const roomAssignmentSchema = zod.object({
+    kind: zod.enum(["device", ...HARDWARE_KINDS]),
+    id: zod.string().uuid(),
+    roomId: zod.string().uuid().nullable()
+});
+
+/** Put a device, camera, UPS or NAS in one of its place's rooms, or in none. */
+export async function assignRoomAction(input: unknown): Promise<{ error?: string }> {
+    const { user, install } = await requireHome("home.manage");
+    const parsed = roomAssignmentSchema.safeParse(input);
+    if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
+    const { kind, id, roomId } = parsed.data;
+    const result = await guard(() => assignRoom(install.id, user, kind, id, roomId));
+    if (result.error) return { error: result.error };
+    await recordAudit({
+        actorId: user.id,
+        action: "places.room.assign",
+        targetType: kind === "device" ? "placeDevice" : kind,
+        targetId: id
+    });
+    return {};
+}
+
 /** Remember which place this person is looking at. Not authorization: it narrows
  *  what is listed, and every screen still resolves what they may do. */
 export async function choosePlaceAction(placeId: string): Promise<{ error?: string }> {
-    const { install, reach } = await requireHomeShared();
+    const { user, install, reach } = await requireHomeShared();
     const result = await guard(async () => {
-        const place = await places.getPlace(install.id, String(placeId));
+        // Somebody who lives here chooses among the open workspace's places; a
+        // visitor among whatever holds what they were lent.
+        const shelf = reach.everything ? await openPlaceShelf(user) : undefined;
+        const place = await places.getPlace(install.id, String(placeId), shelf);
         if (!place) throw new Error("No such place");
         // A visitor may only stand in a place that holds something of theirs.
         // Otherwise the switcher is a way to read every property's address.
@@ -214,10 +265,11 @@ export async function choosePlaceAction(placeId: string): Promise<{ error?: stri
 }
 
 export async function listPlacesAction(): Promise<{ places?: places.PlaceView[]; error?: string }> {
-    const { install, reach } = await requireHomeShared();
-    const result = await guard(async () =>
-        reachablePlaces(install.id, reach, await places.listPlaces(install.id))
-    );
+    const { user, install, reach } = await requireHomeShared();
+    const result = await guard(async () => {
+        const shelf = reach.everything ? await openPlaceShelf(user) : undefined;
+        return reachablePlaces(install.id, reach, await places.listPlaces(install.id, shelf));
+    });
     return result.error ? { error: result.error } : { places: result.value };
 }
 
@@ -241,7 +293,7 @@ export async function savePlaceAction(
     id: string | null,
     input: { name: string; kind: string; address: string; location?: unknown }
 ): Promise<{ place?: places.PlaceView; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     // Absent leaves the coordinate alone, so a caller from before it existed
     // cannot clear one by not knowing about it.
     let location: Coordinate | null | undefined;
@@ -256,9 +308,10 @@ export async function savePlaceAction(
         address: String(input?.address ?? ""),
         ...(location !== undefined ? { location } : {})
     };
-    const result = await guard(() =>
-        id ? places.updatePlace(install.id, id, shape) : places.createPlace(install.id, shape)
-    );
+    const result = await guard(async () => {
+        const shelf = await openPlaceShelf(user);
+        return id ? places.updatePlace(install.id, id, shape, shelf) : places.createPlace(install.id, shape, shelf);
+    });
     if (result.error || !result.value)
         return { error: result.error ?? (await say("actions.placeNotSaved")) };
     revalidatePath(PATH);
@@ -271,10 +324,12 @@ export async function savePlaceLocationAction(
     id: string,
     location: unknown
 ): Promise<{ location?: Coordinate | null; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = placeLocationSchema.safeParse(normalizePlaceLocation(location));
     if (!parsed.success) return { error: await say("actions.placeLocation") };
-    const result = await guard(() => places.setPlaceLocation(install.id, String(id), parsed.data));
+    const result = await guard(async () =>
+        places.setPlaceLocation(install.id, String(id), parsed.data, await openPlaceShelf(user))
+    );
     if (result.error || result.value === undefined)
         return { error: result.error ?? (await say("actions.placeNotSaved")) };
     revalidatePath(PATH);
@@ -282,8 +337,8 @@ export async function savePlaceLocationAction(
 }
 
 export async function deletePlaceAction(id: string): Promise<{ error?: string }> {
-    const { install } = await requireHome("home.manage");
-    const result = await guard(() => places.deletePlace(install.id, id));
+    const { user, install } = await requireHome("home.manage");
+    const result = await guard(async () => places.deletePlace(install.id, id, await openPlaceShelf(user)));
     if (result.error) return { error: result.error };
     revalidatePath(PATH);
     return {};
@@ -651,7 +706,7 @@ export async function saveCameraAction(
     id: string | null,
     input: unknown
 ): Promise<{ camera?: cameras.CameraView; error?: string }> {
-    const { install } = await requireHome("home.manage");
+    const { user, install } = await requireHome("home.manage");
     const parsed = schemas.cameraInputSchema.safeParse(
         schemas.normalizeCameraInput((input ?? {}) as Record<string, unknown>)
     );
@@ -661,7 +716,9 @@ export async function saveCameraAction(
     const result = await guard(async () => {
         const { current } = await currentPlace(install.id);
         const placeId = parsed.data.placeId || current.id;
-        if (!(await places.getPlace(install.id, placeId)))
+        // Only a place on the open workspace's shelf, so a camera is never
+        // filed under a place another workspace owns.
+        if (!(await places.getPlace(install.id, placeId, await openPlaceShelf(user))))
             throw new Error("That place is not one of yours");
         parsed.data.placeId = placeId;
         if (parsed.data.storageTarget) {
@@ -1014,7 +1071,7 @@ export async function addFaceAction(
     id: string,
     image: Uint8Array,
     /** What the browser said the file is. Checked against the formats the
-     *  recognizer reads rather than trusted, and anything unrecognised is sent
+     *  recognizer reads rather than trusted, and anything unrecognized is sent
      *  as a JPEG - which is what every photograph came in as before this. */
     contentType?: string
 ): Promise<{ error?: string }> {
@@ -1599,10 +1656,12 @@ export async function syncDevicesAction(options: { probe?: boolean } = {}): Prom
     // about the ones it did not. The account comes back with them because when
     // it was last checked is the one thing on that screen that says whether any
     // of the rest is current.
+    const failed = result.value?.outcome.error;
     return {
         devices: result.value?.list,
         accounts: result.value?.connected,
-        error: result.value?.outcome.error ?? undefined
+        // In the reader's language, as the banner beside it already is.
+        error: failed ? placesRefusalText(await placesT(), failed) : undefined
     };
 }
 
@@ -1718,6 +1777,56 @@ export async function deviceUsageAction(
         return devices.deviceUsage(install.id, one);
     });
     return result.error ? { error: result.error } : { used: result.value };
+}
+
+const readingHistoryInput = zod.object({
+    deviceId: zod.string().uuid(),
+    measure: readingKinds.readingMeasureSchema,
+    range: readingKinds.readingRangeSchema
+});
+
+/** One measure's history on one device, for the Readings chart. Whoever may
+ *  open the device may read it; a measure switched off reads as empty. */
+export async function readingHistoryAction(
+    input: unknown
+): Promise<{ history?: readingKinds.ReadingHistory; error?: string }> {
+    const { install, reach } = await requireHomeShared();
+    const parsed = readingHistoryInput.safeParse(input);
+    if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
+    const { deviceId, measure, range } = parsed.data;
+    const result = await guard(() => {
+        if (!reachesDevice(reach, deviceId)) throw new HomeError("That device is not shared with you");
+        return readings.readingHistory(install.id, deviceId, measure, range);
+    });
+    return result.error ? { error: result.error } : { history: result.value };
+}
+
+const readingTrackingInput = zod.object({
+    deviceId: zod.string().uuid(),
+    measure: readingKinds.readingMeasureSchema,
+    on: zod.boolean()
+});
+
+/** Keep or stop keeping one measure's history. `home.manage`, like the rest of
+ *  the device's settings; off deletes what was stored for it. */
+export async function setReadingTrackingAction(
+    input: unknown
+): Promise<{ readingsOff?: string[]; error?: string }> {
+    const { user, install } = await requireHome("home.manage");
+    const parsed = readingTrackingInput.safeParse(input);
+    if (!parsed.success) return { error: await schemaSay(undefined, "actions.checkDetails") };
+    const { deviceId, measure, on } = parsed.data;
+    const result = await guard(() =>
+        readings.setReadingTracking(install.id, deviceId, measure, on)
+    );
+    if (result.error) return { error: result.error };
+    await recordAudit({
+        actorId: user.id,
+        action: on ? "places.device.readings.on" : "places.device.readings.off",
+        targetType: "placeDevice",
+        targetId: deviceId
+    });
+    return { readingsOff: result.value };
 }
 
 /**
@@ -1985,6 +2094,31 @@ export async function pollDevicePairingAction(input: unknown): Promise<{
 }
 
 /** Take one connection away, and the devices and their history with it. */
+/**
+ * A device that left and came back, made this house's again (`restore`), or one
+ * that left removed for good (`forget`) - after which, if it came back, the next
+ * read lists it as a new device with nothing of the old one's.
+ */
+export async function settleGoneDeviceAction(
+    deviceId: string,
+    choice: "restore" | "forget"
+): Promise<{ devices?: DeviceView[]; error?: string }> {
+    const { user, install } = await requireHome("home.manage");
+    const result = await guard(async () => {
+        await devices.settleGoneDevice(install.id, String(deviceId), String(choice));
+        const { current } = await currentPlace(install.id);
+        return devices.listDevices(install.id, current.id);
+    });
+    if (result.error) return { error: result.error };
+    await recordAudit({
+        actorId: user.id,
+        action: choice === "restore" ? "places.device.restore" : "places.device.forget",
+        targetType: "installedApp",
+        targetId: install.id
+    });
+    return { devices: result.value };
+}
+
 export async function disconnectDeviceAccountAction(accountId: string): Promise<{
     devices?: DeviceView[];
     accounts?: deviceAccounts.DeviceAccountView[];

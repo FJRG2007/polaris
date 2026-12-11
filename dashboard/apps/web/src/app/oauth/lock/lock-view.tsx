@@ -6,37 +6,57 @@
  * PIN never becomes a dead end.
  */
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark } from "@polaris/ui";
 import { signOut } from "@/lib/auth-client";
 import { unlockSessionAction } from "./actions";
+import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { gatePasswordToSend } from "@/lib/password-proof-client";
 
 export function LockView({
     name,
     email,
-    hasPin
+    hasPin,
+    pinLength
 }: {
     name: string;
     email: string;
     hasPin: boolean;
+    pinLength: number | null;
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
     const [method, setMethod] = useState<"pin" | "password">(hasPin ? "pin" : "password");
     const [pending, setPending] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [pin, setPin] = useState("");
+    const box = useRef<HTMLInputElement>(null);
+    // One check per PIN: the last digit and the button can both ask.
+    const checking = useRef(false);
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        const secret = String(new FormData(event.currentTarget).get("secret") ?? "");
+        const secret = method === "pin" ? pin : String(new FormData(event.currentTarget).get("secret") ?? "");
+        if (checking.current || (method === "pin" && !pinReady(pin, pinLength))) return;
+        checking.current = true;
         setPending(true);
+        setProtecting(false);
         setError(null);
-        const result = await unlockSessionAction(secret, method);
+        // The password goes as an OPAQUE proof when the account has one; the PIN as typed.
+        const sent = method === "pin" ? secret : await gatePasswordToSend(secret, () => setProtecting(true));
+        const result = await unlockSessionAction(sent, method);
         setPending(false);
+        checking.current = false;
         if (result.error) {
             setError(result.error);
+            if (method === "pin") {
+                setPin("");
+                box.current?.focus();
+            }
             return;
         }
         router.push("/");
@@ -50,7 +70,7 @@ export function LockView({
     }
 
     return (
-        <main className="grid min-h-dvh place-items-center p-4">
+        <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />
@@ -63,19 +83,34 @@ export function LockView({
                     <form onSubmit={onSubmit} className="flex flex-col gap-3">
                         <label className="flex flex-col gap-1 text-sm">
                             {method === "pin" ? t("lock.pin") : t("lock.password")}
-                            <Input
-                                name="secret"
-                                type="password"
-                                autoFocus
-                                inputMode={method === "pin" ? "numeric" : "text"}
-                                maxLength={method === "pin" ? 6 : undefined}
-                                autoComplete={method === "pin" ? "off" : "current-password"}
-                                required
-                            />
+                            {method === "pin" ? (
+                                <QuickPinInput
+                                    ref={box}
+                                    name="secret"
+                                    autoFocus
+                                    length={pinLength}
+                                    value={pin}
+                                    readOnly={pending}
+                                    onValueChange={setPin}
+                                    required
+                                />
+                            ) : (
+                                <Input
+                                    name="secret"
+                                    type="password"
+                                    autoFocus
+                                    autoComplete="current-password"
+                                    required
+                                />
+                            )}
                         </label>
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <Button type="submit" disabled={pending}>
-                            {pending ? t("lock.unlocking") : t("lock.unlock")}
+                        <Button type="submit" disabled={pending || (method === "pin" && !pinReady(pin, pinLength))}>
+                            {pending ? (
+                                <SlowSubmitLabel busyLabel={t("lock.unlocking")} protecting={protecting} />
+                            ) : (
+                                t("lock.unlock")
+                            )}
                         </Button>
                     </form>
                     <div className="mt-4 flex justify-between text-xs">
@@ -85,6 +120,7 @@ export function LockView({
                                 className="text-muted-foreground underline-offset-2 hover:underline"
                                 onClick={() => {
                                     setMethod(method === "pin" ? "password" : "pin");
+                                    setPin("");
                                     setError(null);
                                 }}
                             >

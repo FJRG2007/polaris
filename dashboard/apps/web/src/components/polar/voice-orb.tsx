@@ -3,7 +3,7 @@
 /**
  * The orb voice mode is drawn around: it swells and wobbles with your voice
  * while Polar hears you, with Polar's own voice while it speaks, breathes while
- * it thinks, and sits still in another colour while it waits on you, is muted
+ * it thinks, and sits still in another color while it waits on you, is muted
  * or has failed. The level is read every frame from a function and written
  * straight to the elements' styles, so nothing re-renders per frame. With
  * reduced motion it neither moves nor scales: a ring brightens with the level.
@@ -11,6 +11,7 @@
 
 import { cn } from "@polaris/ui";
 import { useEffect, useRef } from "react";
+import { animateWhileAwake, isIdle } from "@/lib/idle";
 
 export type OrbState =
     | "listening"
@@ -22,7 +23,7 @@ export type OrbState =
     | "muted"
     | "error";
 
-/** The colour token each state is drawn in. */
+/** The color token each state is drawn in. */
 const TONE: Record<OrbState, string> = {
     listening: "--primary",
     hearing: "--primary",
@@ -62,7 +63,7 @@ export function VoiceOrb({
             typeof window.matchMedia === "function" &&
             window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         let smooth = 0;
-        let frame = 0;
+        let stopLoop: (() => void) | null = null;
         let timer: ReturnType<typeof setInterval> | null = null;
 
         const target = (now: number): number => {
@@ -104,16 +105,14 @@ export function VoiceOrb({
         };
 
         if (reduced) {
-            timer = setInterval(() => draw(Date.now()), 200);
+            timer = setInterval(() => {
+                if (!isIdle()) draw(Date.now());
+            }, 200);
         } else {
-            const loop = (now: number) => {
-                draw(now);
-                frame = requestAnimationFrame(loop);
-            };
-            frame = requestAnimationFrame(loop);
+            stopLoop = animateWhileAwake(draw);
         }
         return () => {
-            cancelAnimationFrame(frame);
+            stopLoop?.();
             if (timer) clearInterval(timer);
         };
     }, []);

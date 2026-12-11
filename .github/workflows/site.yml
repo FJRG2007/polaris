@@ -10,8 +10,15 @@ on:
     branches: [main]
     paths:
       - "README.md"
-      - "README.es.md"
+      - "docs/README.es.md"
       - "docs/assets/**"
+      # The guides the site renders as pages (scripts/generate.ts).
+      - "docs/features/**"
+      - "docs/developers/**"
+      - "docs/integrations-setup*.md"
+      - "docs/connecting-ai-assistants*.md"
+      - "docs/roadmap*.md"
+      - "docs/privacy*.md"
       - "dashboard/apps/site/**"
       - "dashboard/packages/ui/**"
       - "dashboard/apps/web/src/lib/apps/**"
@@ -25,6 +32,13 @@ on:
       - "tv/themes/*/screenshot.*"
       - "tv/addons/README.md"
       - "tv/addons/*/screenshot.*"
+      # The device plugins the marketplace lists, as their manifests describe them.
+      - "clients/device-plugins/*/manifest.json"
+      - "clients/device-plugins/*/listing.json"
+      - "clients/device-plugins/*/*.png"
+      - "clients/device-plugins/*/*.svg"
+      - "clients/device-plugins/*/*.webp"
+      - "dashboard/apps/web/messages/*/marketplace.json"
       - ".github/workflows/site.yml"
   # Releases are published with each workflow's own token, which starts no
   # other workflow, so a release is noticed when the workflow that made it ends.
@@ -58,7 +72,12 @@ env:
 
 jobs:
   build:
-    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request') }}
+    # After another workflow, only when that run can have published a release:
+    # a tag (desktop-v*, extension-v*, cli-v*, dashboard-v*), a run by hand, or the
+    # companion and Stream Deck plugin, which release from main. Desktop also runs
+    # for every desktop change on main and releases nothing there; each of those
+    # rebuilt and redeployed the whole site for nothing (BUG-0153).
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request' && (github.event.workflow_run.event == 'workflow_dispatch' || github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.name == 'Companion module' || github.event.workflow_run.name == 'Stream Deck plugin')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -70,7 +89,7 @@ jobs:
           cache-dependency-path: dashboard/package-lock.json
       - run: npm ci --prefer-offline
       - run: npm run db:generate
-      - run: npm run build:packages
+      - uses: ./.github/actions/workspace-packages
       - run: npm run test -w @polaris/site
       - name: Build
         run: npm run build -w @polaris/site

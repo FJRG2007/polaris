@@ -5,7 +5,7 @@
  * bound on it - dates, hours, uses, which actions, only near the place - is
  * judged on the server for each press (`lib/access/grants` `linkReach`). A
  * door and a camera are Places' to draw, so their page comes from the app's
- * bundle, and so does a wall panel, drawn full screen; a UPS, a NAS, a server and a domain are core's and drawn here. A link that opens nothing says why in one sentence
+ * bundle, and so does a wall panel, drawn full screen; a UPS, a NAS, a server, a domain and a terminal are core's and drawn here. A link that opens nothing says why in one sentence
  * and nothing about what it was.
  */
 
@@ -26,11 +26,22 @@ import { getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
 import { LinkUnavailable, PublicShell } from "@/components/public-shell";
 import { renderAppPage, type AppPageProps } from "@/lib/app-bundles/serve-page";
+import { artifactDetail } from "@/lib/agents/session-artifacts";
+import { SharedArtifact } from "./artifact-guest";
+import { linkPreviewMetadata } from "@/lib/link-preview/metadata";
+import { TerminalGuest } from "./terminal-guest";
+import { linkedTerminal } from "@/lib/terminal/instances";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+/** A lent link opens a door, a camera or a device: its preview never names which. */
+export async function generateMetadata(): Promise<Metadata> {
+    return {
+        robots: { index: false, follow: false },
+        ...(await linkPreviewMetadata("access", ""))
+    };
+}
 
 export default async function GuestLinkPage(props: AppPageProps) {
     const { path = [] } = await props.params;
@@ -96,6 +107,32 @@ export default async function GuestLinkPage(props: AppPageProps) {
         return (
             <PublicShell>
                 <StatusGuest view={view} />
+            </PublicShell>
+        );
+    }
+    if (reached.subjectType === "agents.artifact") {
+        const detail = await artifactDetail(reached.subjectId);
+        if (!detail) return <LinkUnavailable message={words("guestLink.gone")} />;
+        return (
+            <PublicShell>
+                <Messages namespaces={["polar", "publicPages", "driveViewer"]}>
+                    <SharedArtifact token={token} artifact={detail.artifact} versions={detail.versions} />
+                </Messages>
+            </PublicShell>
+        );
+    }
+    if (reached.subjectType === "terminal.instance") {
+        const [terminal, account] = await Promise.all([linkedTerminal(reached.subjectId), getTranslations("account")]);
+        if (!terminal) return <LinkUnavailable message={words("guestLink.gone")} />;
+        return (
+            <PublicShell className="max-w-4xl">
+                <Messages namespaces={["account", "publicPages"]}>
+                    <TerminalGuest
+                        token={token}
+                        terminalId={terminal.view.id}
+                        name={terminal.view.name ?? account("terminals.page.linkTitle")}
+                    />
+                </Messages>
             </PublicShell>
         );
     }

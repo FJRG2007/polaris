@@ -21,7 +21,9 @@ import {
     ANTHROPIC_WORKSPACE_HEADER,
     anthropicWorkspaceHeaders
 } from "@/lib/agents/agent-providers";
-import { MODEL_PROVIDER_SEEDS } from "@/lib/integrations/model-providers";
+import { catalogProvider } from "@/lib/integrations/provider-catalog-snapshot";
+import { configuredRequest, readAtMost, RefusedAddressError } from "@/lib/safe-fetch";
+import { cloudflareKey } from "@/lib/polar/provider-endpoints";
 
 /** Why a key was not accepted, in the terms a caller can branch on. `workspace`
  *  is an Anthropic key that needs a workspace ID, or was given a wrong one. */
@@ -57,8 +59,14 @@ interface Probe {
     header: string;
     /** What precedes it in that header, when anything does. */
     prefix: string | null;
+    /** An address the catalog store holds (the index's, an operator's own)
+     *  rather than one written here: asked through the guarded fetch. */
+    guarded?: boolean;
     /** Anything else the vendor requires for the call to be understood. */
     extraHeaders?: Record<string, string>;
+    /** The part of a stored key that is sent, for a key that carries more
+     *  than a credential; null when the key does not read as that shape. */
+    credential?: (secret: string) => string | null;
 }
 
 /**
@@ -129,29 +137,43 @@ const PROBES: Record<string, Probe> = {
         header: "Authorization",
         prefix: "Bearer "
     },
-
-    // The long tail, from the table that carries the rest of what a provider is.
-    // Only the ones whose model list is actually refused without a key appear
-    // there, which is why this is thinner than the provider list: a provider
-    // that publishes its catalogue publicly would accept every string pasted at
-    // it, and saying "checked" about that is worse than saying nothing.
-    ...Object.fromEntries(
-        MODEL_PROVIDER_SEEDS.filter((seed) => seed.probe).map((seed) => [
-            seed.slug,
-            {
-                endpoint: seed.probe as string,
-                method: "GET" as const,
-                header: "Authorization",
-                prefix: "Bearer "
-            }
-        ])
-    )
+    // Stored as "account_id:token"; only the token is Cloudflare's credential,
+    // and its verify endpoint answers for any token without running a model.
+    "cloudflare-workers-ai": {
+        endpoint: "https://api.cloudflare.com/client/v4/user/tokens/verify",
+        method: "GET",
+        header: "Authorization",
+        prefix: "Bearer ",
+        credential: (secret) => cloudflareKey(secret)?.token ?? null
+    }
 };
+
+/**
+ * The probe for one provider: the nine above, else the catalog's (the seed
+ * table, the public index, operator-added providers). Only rows whose endpoint
+ * actually refuses a request without a key carry one, which is why far fewer
+ * are checkable than are listed: a provider that publishes its model list would
+ * accept every string pasted at it, and saying "checked" about that is worse
+ * than saying nothing.
+ */
+function probeFor(provider: string): Probe | undefined {
+    const written = PROBES[provider];
+    if (written) return written;
+    const row = catalogProvider(provider);
+    if (!row?.probe) return undefined;
+    return {
+        endpoint: row.probe,
+        method: "GET",
+        header: "Authorization",
+        prefix: "Bearer ",
+        guarded: row.source !== "seed"
+    };
+}
 
 /** Whether this provider can be checked at all, for a screen that says so before
  *  somebody presses Save. */
 export function providerIsCheckable(provider: string): boolean {
-    return provider in PROBES;
+    return probeFor(provider) !== undefined;
 }
 
 /** How long to wait. Long enough for a provider having a slow morning, short
@@ -187,10 +209,34 @@ async function inReadersWords(check: KeyCheck): Promise<KeyCheck> {
     return { ...check, reason: t(`refusals.aiKeys.check.${check.words.key}`, check.words.values) };
 }
 
+/**
+ * Ask the provider about a stored key, for the periodic health probe: the
+ * same read-only request a pasted key gets, with the body of a successful
+ * answer handed back (parsed as JSON, at most `ERROR_BODY_BYTES`) so a
+ * provider that describes the key there can say what is left on it. The
+ * reasons stay untranslated: nobody reads them but the probe.
+ */
+export async function probeProviderKey(
+    provider: string,
+    secret: string,
+    options: { workspaceId?: string | null } = {}
+): Promise<{ check: KeyCheck; body: unknown }> {
+    let body: unknown = null;
+    const check = await probeKey(provider, secret, options, (text) => {
+        try {
+            body = JSON.parse(text);
+        } catch {
+            body = null;
+        }
+    });
+    return { check, body };
+}
+
 async function probeKey(
     provider: string,
     secret: string,
-    options: { workspaceId?: string | null }
+    options: { workspaceId?: string | null },
+    onBody?: (text: string) => void
 ): Promise<KeyCheck> {
     if (provider === GATEWAY_SLUG) {
         return {
@@ -200,7 +246,7 @@ async function probeKey(
             words: { key: "ownEndpoint" }
         };
     }
-    const probe = PROBES[provider];
+    const probe = probeFor(provider);
     if (!probe) {
         return {
             state: "unverified",
@@ -210,20 +256,48 @@ async function probeKey(
         };
     }
 
-    const credential = probe.prefix ? `${probe.prefix}${secret.trim()}` : secret.trim();
+    const sent = probe.credential ? probe.credential(secret.trim()) : secret.trim();
+    if (sent === null) {
+        return {
+            state: "rejected",
+            code: "invalid",
+            reason: "The provider did not accept that key.",
+            words: { key: "invalid" }
+        };
+    }
+    const credential = probe.prefix ? `${probe.prefix}${sent}` : sent;
     // Only Anthropic knows what a workspace is; anywhere else the header would be
     // a stray value sent to somebody who never asked for it.
     const workspace =
         provider === "anthropic" ? anthropicWorkspaceHeaders(options.workspaceId) : {};
     let response: Response;
     try {
-        response = await fetch(probe.endpoint, {
+        const init = {
             method: probe.method,
-            headers: { [probe.header]: credential, ...probe.extraHeaders, ...workspace },
-            signal: AbortSignal.timeout(TIMEOUT_MS),
-            cache: "no-store"
-        });
+            headers: { [probe.header]: credential, ...probe.extraHeaders, ...workspace }
+        };
+        // A stored address is checked where it resolves, at the moment of
+        // asking: a name that now points inside the network is refused.
+        response = probe.guarded
+            ? await configuredRequest(
+                  probe.endpoint,
+                  { ...init, timeoutMs: TIMEOUT_MS },
+                  { allowPrivate: false }
+              )
+            : await fetch(probe.endpoint, {
+                  ...init,
+                  signal: AbortSignal.timeout(TIMEOUT_MS),
+                  cache: "no-store"
+              });
     } catch (caught) {
+        if (caught instanceof RefusedAddressError) {
+            return {
+                state: "unverified",
+                code: "network",
+                reason: "Could not reach the provider to check the key.",
+                words: { key: "unreachable" }
+            };
+        }
         const timedOut = caught instanceof Error && caught.name === "TimeoutError";
         return {
             state: "unverified",
@@ -235,9 +309,28 @@ async function probeKey(
         };
     }
 
-    if (response.ok) return classify(response.status);
-    const body = await response.text().catch(() => "");
+    if (response.ok) {
+        if (onBody) onBody(await errorBody(response));
+        return classify(response.status);
+    }
+    const body = await errorBody(response);
     return classify(response.status, providerMessage(body, secret), provider);
+}
+
+/** The most of an error body read: far more than any provider's sentence, and
+ *  a bound on what an endpoint somebody else chose can make the server hold. */
+const ERROR_BODY_BYTES = 64 * 1024;
+
+async function errorBody(response: Response): Promise<string> {
+    try {
+        const bytes = await readAtMost(
+            response as unknown as Parameters<typeof readAtMost>[0],
+            ERROR_BODY_BYTES
+        );
+        return bytes ? new TextDecoder().decode(bytes) : "";
+    } catch {
+        return "";
+    }
 }
 
 /** How much of a provider's own sentence is shown: enough for any error message

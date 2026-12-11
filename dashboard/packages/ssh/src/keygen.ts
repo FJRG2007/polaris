@@ -21,7 +21,7 @@ const PAD_BLOCK = 8;
 /** How wide OpenSSH wraps the base64 body of a private key. */
 const PEM_WIDTH = 70;
 
-/** The armour label OpenSSH puts around the container. */
+/** The armor label OpenSSH puts around the container. */
 const PEM_LABEL = "OPENSSH PRIVATE KEY";
 
 export interface SshKeyPair {

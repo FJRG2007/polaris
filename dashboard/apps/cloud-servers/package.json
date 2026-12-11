@@ -1,13 +1,72 @@
 {
     "name": "@polaris-app/cloud-servers",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "private": true,
     "type": "module",
     "description": "Cloud servers: create, run, resize and destroy servers at eight cloud providers, each enrolled as a Polaris server on first boot, with what they cost. A section of Servers on every Polaris.",
     "polaris": {
         "id": "cloud-servers",
+        "hostApi": "1.19",
         "extension": "src/lib/cloud-extension.ts#cloudServersExtension",
-        "slot": "src/screens/extension-slot.tsx#CloudServersSlot"
+        "slot": "src/screens/extension-slot.tsx#CloudServersSlot",
+        "integrations": {
+            "screenKinds": [
+                {
+                    "route": "/apps/servers/cloud/[[...path]]",
+                    "kind": null
+                }
+            ]
+        },
+        "catalog": {
+            "name": {
+                "en-US": "Cloud servers",
+                "es-ES": "Servidores cloud"
+            },
+            "summary": {
+                "en-US": "Create servers at your cloud providers, ready in Polaris as they boot.",
+                "es-ES": "Crea servidores en tus proveedores cloud, listos en Polaris al arrancar."
+            },
+            "description": {
+                "en-US": "Connect DigitalOcean, Hetzner Cloud, Vultr, Linode, AWS, Azure, Google Cloud or IONOS and create servers from here. Each one joins your Polaris servers on its first boot. Switch them on and off, restart, resize and destroy them, and see what each costs where the provider publishes its prices.",
+                "es-ES": "Conecta DigitalOcean, Hetzner Cloud, Vultr, Linode, AWS, Azure, Google Cloud o IONOS y crea servidores desde aquí. Cada uno se une a tus servidores de Polaris en su primer arranque. Enciéndelos y apágalos, reinicia, cambia su tamaño y destrúyelos, y consulta lo que cuesta cada uno cuando el proveedor publica sus precios."
+            },
+            "permissions": [
+                "cloud-servers.power"
+            ],
+            "permissionDefs": [
+                {
+                    "key": "cloud-servers.power",
+                    "label": {
+                        "en-US": "Turn cloud computers on and off",
+                        "es-ES": "Encender y apagar equipos en la nube"
+                    },
+                    "hint": {
+                        "en-US": "Lets other apps start and stop an instance at the cloud accounts this person may use.",
+                        "es-ES": "Permite a otras apps encender y apagar instancias de las cuentas cloud que puede usar."
+                    },
+                    "implies": [],
+                    "writes": true
+                }
+            ],
+            "feeds": {
+                "provides": [
+                    {
+                        "contract": "cloud-power/1",
+                        "permission": "cloud-servers.power"
+                    }
+                ],
+                "consumes": []
+            },
+            "category": "Tools",
+            "icon": "Cloud",
+            "opensAt": "/apps/servers/cloud",
+            "store": {
+                "rank": 11,
+                "screenshots": [
+                    "cloud-servers"
+                ]
+            }
+        }
     },
     "dependencies": {
         "@polaris/app-host": "0.1.0",

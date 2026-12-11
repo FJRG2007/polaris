@@ -4,6 +4,9 @@ import { requirePermission } from "@/lib/session";
 import { PageHeader, Skeleton } from "@polaris/ui";
 import { getTranslations } from "@/lib/i18n/request";
 import { listTunnels } from "@/lib/deploy/wireguard/tunnel-service";
+import { listShares } from "@/lib/deploy/wireguard/share-service";
+import { SharesView } from "./shares-view";
+import { prisma } from "@polaris/db";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +21,14 @@ export default async function TunnelsPage() {
     return (
         <>
             <PageHeader title={t("page.title")} description={t("page.description")} />
-            <Suspense fallback={<ListSkeleton />}>
-                <TunnelList />
-            </Suspense>
+            <div className="flex min-w-0 flex-col gap-8">
+                <Suspense fallback={<ListSkeleton />}>
+                    <TunnelList />
+                </Suspense>
+                <Suspense fallback={<ListSkeleton />}>
+                    <ShareList />
+                </Suspense>
+            </div>
         </>
     );
 }
@@ -31,10 +39,24 @@ async function TunnelList() {
     return <TunnelsView tunnels={tunnels} />;
 }
 
+async function ShareList() {
+    const user = await requirePermission("deploy.manage");
+    const [shares, memberships] = await Promise.all([
+        listShares(user.id),
+        prisma.organizationMember.findMany({
+            where: { userId: user.id },
+            select: { org: { select: { id: true, name: true } } },
+            orderBy: { createdAt: "asc" },
+            take: 100
+        })
+    ]);
+    return <SharesView shares={shares} orgs={memberships.map((row) => row.org)} />;
+}
+
 function ListSkeleton() {
     return (
         <div className="flex flex-col gap-3" aria-hidden>
-            <Skeleton className="ml-auto h-7 w-28" />
+            <Skeleton className="ms-auto h-7 w-28" />
             <Skeleton className="h-32" />
             <Skeleton className="h-32" />
         </div>

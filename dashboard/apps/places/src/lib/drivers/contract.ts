@@ -38,9 +38,14 @@ export type Credentials = Readonly<Record<string, string>>;
  * not answer has to leave everything exactly where it was and be tried again in
  * half a minute. Telling a house those are the same thing is how a network blip
  * disconnects somebody's front door.
+ *
+ * `lapsed` is the account's own standing at the maker rather than the key: a
+ * paid or trial plan the connection runs on has run out. Like a refused key it
+ * stops every device on the account until somebody acts, but the fix is in the
+ * maker's console, not a new credential typed here.
  */
 export class DriverError extends Error {
-    readonly kind: "unauthorized" | "unreachable" | "refused";
+    readonly kind: "unauthorized" | "lapsed" | "unreachable" | "refused";
 
     constructor(message: string, kind: DriverError["kind"]) {
         super(message);
@@ -76,7 +81,7 @@ export interface DeviceSnapshot {
     /** How a purifier or humidifier is set, what it can be set to and what it
      *  measures. Its headline figure is also `value`, in `unit`. */
     readonly air?: AirSettings | null;
-    /** How bright, warm and coloured a light is, and what it accepts. Null or
+    /** How bright, warm and colored a light is, and what it accepts. Null or
      *  absent for a light that only switches. */
     readonly light?: LightSettings | null;
     /** What a kitchen appliance is doing, as far as it says. */
@@ -298,7 +303,7 @@ export interface DiscoveredUnit {
     readonly name: string;
     readonly model: string;
     /** `AA:BB:CC:DD:EE:FF`, or null when neither the unit nor the host's
-     *  neighbour table said. */
+     *  neighbor table said. */
     readonly mac: string | null;
     readonly address: string;
 }

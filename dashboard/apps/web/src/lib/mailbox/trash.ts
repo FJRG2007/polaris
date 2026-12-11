@@ -27,8 +27,11 @@ import { publishMail } from "./live";
 import { catchUpFolder } from "./sync";
 import { refreshThreads } from "./sync";
 import { findFolderForRole } from "./folder-roles";
+import * as refusal from "./action-refusal";
 import { ACCOUNT_COLUMNS, MailAccessError, ownedAccount, ownedMessages } from "./access";
 import { addDelta, nudgeFolderUnread, unseenByFolder } from "./folder-counts";
+import { rememberRemoved } from "./removed-uids";
+import { sweepableUids } from "./trash-sweep";
 
 /** What is remembered about a message on its way to the trash. */
 interface Trashed {
@@ -86,15 +89,22 @@ export async function forgetTrashOrigins(
  */
 export async function restoreFromTrash(
     userId: string,
-    messageIds: readonly string[]
+    messageIds: readonly string[],
+    /** `strict` throws when the server refused any of them - see
+     *  `MailActionOptions` in `messages.ts`. */
+    options: { readonly strict?: boolean } = {}
 ): Promise<number> {
     const messages = await ownedMessages(userId, messageIds);
     if (messages.length === 0) return 0;
 
     let moved = 0;
+    /** What each refused move was refused with. A refusal answered as done is a
+     *  message that stays in the trash after somebody put it back. */
+    const refused: refusal.MailRefusalCode[] = [];
     for (const accountId of new Set(messages.map((message) => message.accountId))) {
         const mine = messages.filter((message) => message.accountId === accountId);
         const account = await ownedAccount(userId, accountId);
+        refusal.refuseWhileSignedOut(account);
         const origins = await prisma.mailTrashOrigin.findMany({
             where: {
                 accountId,
@@ -144,12 +154,17 @@ export async function restoreFromTrash(
                         const going = here.filter(
                             (message) => targets.get(message.id)?.path === path
                         );
+                        refusal.forgetRefusal(client);
                         const ok = await client.messageMove(
                             going.map((message) => Number(message.uid)),
                             path,
                             { uid: true }
                         );
-                        if (!ok) continue;
+                        if (!ok) {
+                            refused.push(refusal.lastRefusal(client));
+                            continue;
+                        }
+                        rememberRemoved(sourceId, going.map((message) => message.uid));
                         // The row goes with the move: the destination decides the
                         // uid, and a guessed one points at somebody else's mail.
                         await prisma.mailMessage.deleteMany({
@@ -175,9 +190,12 @@ export async function restoreFromTrash(
             }
         });
 
+        // Only for what actually left: a refused one is still in the trash, and
+        // its note is what puts it back in the right folder on the next try.
+        const stayed = refused.length > 0 ? await stillHere(accountId, mine) : new Set<string>();
         await forgetTrashOrigins(
             accountId,
-            mine.map((message) => message.messageId)
+            mine.map((message) => message.messageId).filter((id) => !stayed.has(id))
         );
         await nudgeFolderUnread(deltas);
         await refreshThreads(accountId);
@@ -187,7 +205,23 @@ export async function restoreFromTrash(
         // so nothing anybody clicks is queued behind it.
         settleLater(userId, accountId, [...landed]);
     }
+    if (options.strict && refused.length > 0) {
+        throw new refusal.MailActionRefused(refused[0] ?? "server");
+    }
     return moved;
+}
+
+/** The Message-Ids of these messages whose rows are still in place - the ones a
+ *  refused move left where they were. */
+async function stillHere(
+    accountId: string,
+    messages: readonly { id: string; messageId: string }[]
+): Promise<Set<string>> {
+    const rows = await prisma.mailMessage.findMany({
+        where: { accountId, id: { in: messages.map((message) => message.id) } },
+        select: { messageId: true }
+    });
+    return new Set(rows.map((row) => row.messageId));
 }
 
 /**
@@ -211,7 +245,17 @@ export async function emptyFolderOfRole(
         try {
             // `all` is the server's own search, so this reaches every message in
             // the folder and not only the ones cached here.
-            await client.messageDelete({ all: true }, { uid: true });
+            const emptied = await client.messageDelete({ all: true }, { uid: true });
+            if (emptied) {
+                const held = await prisma.mailMessage.findMany({
+                    where: { folderId: folder.id },
+                    select: { uid: true }
+                });
+                rememberRemoved(
+                    folder.id,
+                    held.map((row) => row.uid)
+                );
+            }
         } finally {
             lock.release();
         }
@@ -260,9 +304,10 @@ export async function emptyEveryFolderOfRole(
  * empties is not a safety net, it is a second mailbox that grows for ever - on
  * the mail server, where the quota is, and in Polaris' own copy of it.
  *
- * The date is the server's own search rather than a scan of what is cached here:
- * the window Polaris holds is the newest few hundred messages of the folder, and
- * the ones old enough to go are exactly the ones outside it. A mailbox set to
+ * The period counts from when a message entered the trash, which only Polaris'
+ * own row knows (`trashedAt`): the server's date is when it arrived, and an old
+ * message binned today is not a month in the bin. So only messages held here are
+ * swept, and one the server has that is not held here waits. A mailbox set to
  * zero is not asked about at all.
  *
  * Never throws. One unreachable mailbox must not stop the sweep for every other
@@ -282,14 +327,25 @@ export async function sweepTrash(): Promise<number> {
             await withImap(account, async (client) => {
                 const lock = await client.getMailboxLock(folder.path);
                 try {
-                    // `before` is the server's own comparison, against the date
-                    // the message carries - which is what a reader means by "it
-                    // has been in the bin a month".
+                    // The server's `before` compares the date a message arrived,
+                    // which a move keeps; the row's `trashedAt` is when it went
+                    // in the bin. Only what both call old goes - see
+                    // `sweepableUids`.
                     const old = await client.search({ before }, { uid: true });
                     if (!old || old.length === 0) return;
-                    await client.messageDelete(old, { uid: true });
+                    const held = await prisma.mailMessage.findMany({
+                        where: { folderId: folder.id, trashedAt: { lt: before } },
+                        select: { uid: true, trashedAt: true },
+                        orderBy: { uid: "asc" },
+                        take: SWEEP_BATCH
+                    });
+                    const due = sweepableUids(old, held, before);
+                    if (due.length === 0) return;
+                    const removed = await client.messageDelete(due, { uid: true });
+                    if (!removed) return;
+                    rememberRemoved(folder.id, due);
                     const { count } = await prisma.mailMessage.deleteMany({
-                        where: { folderId: folder.id, uid: { in: old.map((uid) => BigInt(uid)) } }
+                        where: { folderId: folder.id, uid: { in: due.map((uid) => BigInt(uid)) } }
                     });
                     dropped += count;
                 } finally {
@@ -306,6 +362,9 @@ export async function sweepTrash(): Promise<number> {
     }
     return dropped;
 }
+
+/** Rows read per mailbox per sweep; the rest go on the next one. */
+const SWEEP_BATCH = 2000;
 
 /** A day, for the window above. */
 const DAY_MS = 24 * 60 * 60 * 1000;

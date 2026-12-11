@@ -1,6 +1,7 @@
 {
     "database": {
         "unreadable": "Could not read this database",
+        "unexpected": "It stopped on an error Polaris did not expect. Try again.",
         "tabs": {
             "version": "Version",
             "settings": "Settings",
@@ -27,8 +28,8 @@
             "scheduleTitle": "Schedule the move to {engine} {version}?",
             "refreshTitle": "Update to the newest {version} release?",
             "upgradeTitle": "Upgrade to {engine} {version}?",
-            "refreshMembers": "Every member restarts on the newest release of the version it runs, at the same time. Their data stays where it is.",
-            "refreshInstance": "The instance restarts on the newest release of the version it runs. Its data stays where it is.",
+            "refreshMembers": "Every member restarts on the latest release of the version it runs, at the same time. Their data stays where it is.",
+            "refreshInstance": "The instance restarts on the latest release of the version it runs. Its data stays where it is.",
             "replicaSet": "Each member restarts on {engine} {version} in turn, secondaries first, while the set keeps a primary. Then its feature compatibility version is raised, and from there it cannot go back to {current}. If a member does not come back before that, every member returns to {current}.",
             "store": "The store restarts on {version} with the data it has. If it does not start, it goes back to {current}.",
             "dumpRestore": "Its data is copied out, {engine} {version} starts on a new volume, and the copy is loaded into it. It is unavailable while that runs. If any step fails it goes back to {current} on its old data, which is kept either way.",
@@ -240,7 +241,15 @@
             "replicate": "Replicate...",
             "noCandidates": "No bucket in another store on this server. Create a second object store here first.",
             "replicateInto": "Replicate into...",
-            "deleteTitle": "Delete bucket"
+            "deleteTitle": "Delete bucket",
+            "addBucket": "New bucket",
+            "create": "Create",
+            "name": "Name",
+            "newKeyTitle": "New access key",
+            "keyName": "Key name",
+            "access": "Access",
+            "prefix": "Prefix",
+            "deleteAfter": "Delete after"
         },
         "fullScreen": "Full screen",
         "exitFullScreen": "Exit full screen",
@@ -277,7 +286,10 @@
                 "owner": "Full",
                 "readwrite": "Read and write",
                 "readonly": "Read only"
-            }
+            },
+            "addUser": "New account",
+            "addTitle": "New account on this database",
+            "cancel": "Cancel"
         },
         "processes": {
             "title": "Open connections",
@@ -289,7 +301,7 @@
             "seconds": "{seconds}s",
             "kill": "End",
             "killTitle": "End connection #{id}?",
-            "killBody": "Whatever {user} is running is cancelled and the app has to reconnect.",
+            "killBody": "Whatever {user} is running is canceled and the app has to reconnect.",
             "killConfirm": "End connection"
         },
         "tuning": {
@@ -317,9 +329,9 @@
             "creating": "Being created in the cloud. This page updates when it is ready.",
             "failed": {
                 "lost": "Polaris lost what it needed to create this instance. Delete it and create it again.",
-                "timeout": "CloudAMQP did not finish creating this instance within 30 minutes. Delete it here to remove it there too.",
-                "keyRefused": "CloudAMQP refused the API key. Delete this instance and create it with a valid key.",
-                "createRefused": "CloudAMQP refused the plan or region. Delete this instance and create it again."
+                "timeout": "{provider} did not finish creating this instance within 30 minutes. Delete it here to remove it there too.",
+                "keyRefused": "{provider} refused the key. Delete this instance and create it with a valid key.",
+                "createRefused": "{provider} refused the request. Delete this instance and create it again."
             }
         }
     },

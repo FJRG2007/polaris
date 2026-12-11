@@ -96,7 +96,7 @@
         "required": "A name is required.",
         "tooLong": "That is too long.",
         "email": "Enter an email address, like name@company.com.",
-        "phone": "Enter a phone number: digits, spaces and + ( ) - only.",
+        "phone": "Enter a whole phone number, with its country.",
         "url": "Enter a web address, like https://company.com.",
         "domain": "Enter a domain, like company.com.",
         "number": "Enter a number.",
@@ -650,7 +650,7 @@
             "done": "Done",
             "stopped": "Stopped by a filter",
             "failed": "Failed",
-            "cancelled": "Cancelled"
+            "cancelled": "Canceled"
         },
         "chatChannel": "Channel",
         "chatBody": "Message",
@@ -675,7 +675,8 @@
         "waitTimeouts": {
             "stop": "End the run",
             "continue": "Go on anyway"
-        }
+        },
+        "notStarted": "It is switched off or held back by its limit"
     },
     "favorites": {
         "add": "Add to favorites",
@@ -907,5 +908,12 @@
         "keep": "Keep this record. Its empty fields are filled from the others, which go to the trash.",
         "confirm": "Merge",
         "done": "Records merged"
+    },
+    "automations": {
+        "appName": "CRM",
+        "new": "New automation",
+        "newName": "New {objects} automation",
+        "startFailed": "The automation could not be started",
+        "noAccess": "You do not have access to Automations"
     }
 }

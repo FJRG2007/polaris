@@ -9,7 +9,7 @@
  *
  * So a session records what it was opened in and where from, and this is the
  * comparison against what turned up. Pure, and here rather than beside the guard,
- * because every one of its judgement calls is a false positive waiting to happen
+ * because every one of its judgment calls is a false positive waiting to happen
  * and each of them is worth being able to state and check on its own.
  *
  * The two bindings are deliberately not the same strength.
@@ -180,9 +180,29 @@ export function addressPinned(rules: BindingRules, session: SessionOrigin): bool
  */
 function movedBrowser(session: SessionOrigin, request: RequestOrigin): boolean {
     if (session.brandHinted === true && request.brandHinted === true) {
-        return differs(session.browser, request.browser);
+        return differs(engineOf(session.browser, "Android WebView"), engineOf(request.browser, "Android WebView"));
     }
-    return differs(session.claimedBrowser ?? session.browser, request.claimedBrowser ?? request.browser);
+    return differs(
+        engineOf(session.claimedBrowser ?? session.browser, "Chrome"),
+        engineOf(request.claimedBrowser ?? request.browser, "Chrome")
+    );
+}
+
+/**
+ * The phone app as the engine it runs in.
+ *
+ * The app is the system WebView with `PolarisMobile/` added to the page's
+ * user-agent, and Android does not carry that override everywhere the app's
+ * WebView makes requests - a service worker's fetches, among others, go out with
+ * the WebView's own user-agent. Read as two browsers, the app signed its owner
+ * out of their own phone and told them somebody had stolen the session. The
+ * marker is the app's word about itself, which any WebView could add or leave
+ * out; the engine is what can be compared. Its name depends on the reading:
+ * the brands call it Android WebView, and its user-agent without the marker
+ * reads as Chrome.
+ */
+function engineOf(browser: string, engine: string): string {
+    return browser.trim().toLowerCase() === "polaris mobile" ? engine : browser;
 }
 
 /**
@@ -202,10 +222,23 @@ function movedSystem(session: SessionOrigin, request: RequestOrigin): boolean {
     return differs(session.claimedOs ?? session.os, request.claimedOs ?? request.os);
 }
 
+/**
+ * Whether two readings of a client's address say it moved. Exact, because a
+ * looser match (a shared IPv6 prefix, the same network) is a neighbor passing
+ * as the caller. Not knowing at either end is not a move. Shared by every check
+ * that ties something to where it was asked for - a session, an emailed link.
+ */
+export function addressMoved(
+    from: string | null | undefined,
+    to: string | null | undefined
+): boolean {
+    return Boolean(from) && Boolean(to) && from !== to;
+}
+
 /** Whether the request came from somewhere other than where the session was last
- *  seen. Not knowing at either end is not a move. */
+ *  seen. */
 function movedAddress(session: SessionOrigin, request: RequestOrigin): boolean {
-    return session.ip !== null && request.ip !== null && session.ip !== request.ip;
+    return addressMoved(session.ip, request.ip);
 }
 
 /**

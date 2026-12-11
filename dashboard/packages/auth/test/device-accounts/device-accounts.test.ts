@@ -21,6 +21,7 @@ import {
     deviceAccountsPlugin,
     enrollDeviceAccount,
     listDeviceAccounts,
+    presentedSessionTokens,
     signOutAllDeviceAccounts,
     signOutDeviceAccount,
     staleDeviceCookies,
@@ -153,7 +154,52 @@ describe("adding an account", () => {
         expect(db.session.filter((row) => row.userId === ids.ana)).toHaveLength(2); // one from sign-up
     });
 
-    it("enrols a session opened before accounts could be added, so the next sign-in cannot push it out", async () => {
+    it("signing in again to the active account rotates its session, never adds a row", async () => {
+        const browser = new Browser();
+        await signIn(browser, "ana");
+        await signIn(browser, "ben");
+        const before = db.session.filter((row) => row.userId === ids.ben).length;
+        await signIn(browser, "ben");
+
+        const accounts = await listDeviceAccounts(auth, browser.headers());
+        expect(accounts.map((account) => [account.name, account.active])).toEqual([
+            ["ben", true],
+            ["ana", false]
+        ]);
+        expect(browser.multiCookies()).toHaveLength(2);
+        expect(db.session.filter((row) => row.userId === ids.ben)).toHaveLength(before);
+    });
+
+    it("lists an account once even when the browser holds two of its sessions", async () => {
+        const browser = new Browser();
+        await signIn(browser, "ana");
+        await signIn(browser, "ben");
+        // A second session of ana's in the same browser, as a flow that skipped
+        // the replacement on sign-in would leave it.
+        const elsewhere = new Browser();
+        await signIn(elsewhere, "ana");
+        for (const name of elsewhere.multiCookies()) browser.jar.set(name, elsewhere.jar.get(name)!);
+        expect(browser.multiCookies()).toHaveLength(3);
+
+        const accounts = await listDeviceAccounts(auth, browser.headers());
+        expect(accounts.map((account) => account.name)).toEqual(["ben", "ana"]);
+        // The one left over is cleared from the browser like any dead cookie.
+        expect(
+            staleDeviceCookies(
+                browser.headers().get("cookie"),
+                accounts.map((account) => account.token)
+            )
+        ).toHaveLength(1);
+    });
+
+    it("carries each account's username for the sign-in screen to match against", async () => {
+        const browser = new Browser();
+        await signIn(browser, "ana");
+        const [account] = await listDeviceAccounts(auth, browser.headers());
+        expect(account).toMatchObject({ email: "ana@fixture.test", username: null });
+    });
+
+    it("enrolls a session opened before accounts could be added, so the next sign-in cannot push it out", async () => {
         const browser = new Browser();
         await signIn(browser, "ana");
         // What a browser signed in before this existed holds: the session cookie alone.
@@ -235,7 +281,7 @@ describe("signing out", () => {
         ).toEqual(["ben"]);
     });
 
-    it("signs the last account out completely, even one that predates enrolment", async () => {
+    it("signs the last account out completely, even one that predates enrollment", async () => {
         const browser = new Browser();
         await signIn(browser, "ana");
         for (const name of browser.multiCookies()) browser.jar.delete(name);
@@ -355,5 +401,34 @@ describe("staleDeviceCookies", () => {
             `__Secure-${SESSION_COOKIE}_multi-gone`
         ]);
         expect(staleDeviceCookies(null, [])).toEqual([]);
+    });
+});
+
+describe("presentedSessionTokens", () => {
+    it("still names a session Polaris ended, from the cookies the browser kept", async () => {
+        const browser = new Browser();
+        await signIn(browser, "ana");
+        await signIn(browser, "ben");
+        const ben = (await listDeviceAccounts(auth, browser.headers())).find((account) => account.active)!;
+
+        // The guard deletes the row; the browser never hears about it.
+        db.session = db.session.filter((row) => row.id !== ben.sessionId);
+
+        const accounts = await listDeviceAccounts(auth, browser.headers());
+        expect(accounts.map((account) => account.name)).toEqual(["ana"]);
+        expect(presentedSessionTokens(browser.headers().get("cookie"), SESSION_COOKIE)).toContain(
+            ben.token.toLowerCase()
+        );
+    });
+
+    it("reads the session cookie and the extra ones, and nothing else", () => {
+        const header = [
+            `${SESSION_COOKIE}=Live%2Etok.sig%3D`,
+            `${SESSION_COOKIE}_multi-abc=abc.sig`,
+            "polaris.ended=deadbeef",
+            "other_multi-zzz=1"
+        ].join("; ");
+        expect(presentedSessionTokens(header, SESSION_COOKIE).sort()).toEqual(["abc", "live"]);
+        expect(presentedSessionTokens(null, SESSION_COOKIE)).toEqual([]);
     });
 });

@@ -4,7 +4,7 @@
  * Postgres keeps two figures and neither is a count: the statistics system's
  * live tuples, moved on every write, and the planner's `reltuples`, moved only
  * by ANALYZE. The list showed the planner's, so a table that grew since its last
- * analyse read "2" with thousands of rows in it. These are the fixture rows of
+ * analyze read "2" with thousands of rows in it. These are the fixture rows of
  * both sources and the figure each one becomes.
  */
 
@@ -48,7 +48,7 @@ describe("which figure a table's size comes from", () => {
         expect(rowEstimate("0", "-1")).toBe(0);
     });
 
-    it("says nothing rather than -1 for a table never analysed and never counted", () => {
+    it("says nothing rather than -1 for a table never analyzed and never counted", () => {
         expect(rowEstimate(null, "-1")).toBeNull();
         expect(rowEstimate(null, null)).toBeNull();
     });

@@ -81,7 +81,7 @@ describe("what a message's own footer says", () => {
         expect(unsub.unsubscribeInBody(html)?.url).toBe("https://mail.example/unsubscribe/abc");
     });
 
-    it("prefers the link that says so itself over one whose neighbourhood does", () => {
+    it("prefers the link that says so itself over one whose neighborhood does", () => {
         const html = `
             <p>Para dejar de recibir esto, visita <a href="https://a.example/help">nuestra ayuda</a>
             o bien <a href="https://a.example/unsubscribe">darse de baja</a>.</p>

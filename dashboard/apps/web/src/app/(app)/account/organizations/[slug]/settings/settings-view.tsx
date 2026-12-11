@@ -16,6 +16,7 @@
  */
 
 import { useState } from "react";
+import { cn, settingType, useOptimisticToggle, useOptimisticValue } from "@polaris/ui";
 import * as core from "@polaris/core";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -23,6 +24,8 @@ import { runAction } from "@/lib/run-action";
 import type { OrgDeletionImpact, OrgDetail } from "@/lib/orgs/org-service";
 import { useConfirm } from "@/components/confirm-dialog";
 import { StepUpFields } from "@/components/step-up-fields";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import { OrgPicturesCard } from "@/app/(app)/account/avatar-card";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { orgValidationMessage } from "@/app/(app)/account/organizations/org-validation";
@@ -33,6 +36,7 @@ import {
     deleteOrgAction,
     setOrgChatAction,
     setOrgNameTagAction,
+    setOrgSealedDeviceDaysAction,
     transferOrgAction,
     updateOrgAction
 } from "@/app/(app)/account/organizations/actions";
@@ -62,7 +66,8 @@ export function SettingsView({
     chatOffered,
     nameTag,
     nameTagStaff,
-    orgImage
+    orgImage,
+    sealedDevices
 }: {
     org: OrgDetail;
     isOwner: boolean;
@@ -88,6 +93,10 @@ export function SettingsView({
     /** An instance administrator, who may use the reserved words here too. */
     nameTagStaff: boolean;
     orgImage: string | null;
+    /** The organization's sealed-chat device limit (null days: the instance's)
+     *  and the instance's own; null while sealed chat is off or for somebody who
+     *  cannot manage it. */
+    sealedDevices: { days: number | null; instance: number } | null;
 }) {
     const tt = useTranslations("badges");
     const router = useRouter();
@@ -110,7 +119,7 @@ export function SettingsView({
             {error && (
                 <p
                     role="alert"
-                    className="bg-danger-soft text-danger-ink rounded-md px-3 py-2 text-sm"
+                    className={cn(settingType.body, "bg-danger-soft text-danger-ink rounded-md px-3 py-2")}
                 >
                     {error}
                 </p>
@@ -130,6 +139,7 @@ export function SettingsView({
                         changes what people see rather than what the
                         organization is called. */}
                     {chatOffered && <ChatCard orgId={org.id} isolated={chatIsolated} onRun={run} />}
+                    {sealedDevices && <SealedDevicesCard orgId={org.id} {...sealedDevices} />}
                     {nameTag && (
                         <NameTagEditor
                             title={tt("nameTags.org.title")}
@@ -172,19 +182,13 @@ export function SettingsView({
  */
 function ChatCard({ orgId, isolated, onRun }: { orgId: string; isolated: boolean; onRun: Runner }) {
     const t = useTranslations("accountOrgs");
-    const [on, setOn] = useState(isolated);
-    const [saving, setSaving] = useState(false);
-
-    const change = async (next: boolean) => {
-        if (saving) return;
-        setSaving(true);
-        // Moved first and put back if the write is refused: a switch that waits
-        // for a round trip reads as a switch that did not take.
-        setOn(next);
-        const ok = await onRun(() => setOrgChatAction(orgId, next));
-        setSaving(false);
-        if (!ok) setOn(!next);
-    };
+    // Moved first and put back if the write is refused: a switch that waits for a
+    // round trip reads as a switch that did not take. `onRun` already shows why.
+    const [on, change] = useOptimisticToggle(
+        isolated,
+        async (next) => ((await onRun(() => setOrgChatAction(orgId, next))) ? null : { ok: false }),
+        { onRefused: () => undefined }
+    );
 
     return (
         <Card>
@@ -194,16 +198,77 @@ function ChatCard({ orgId, isolated, onRun }: { orgId: string; isolated: boolean
             <CardBody>
                 <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                        <p className="text-sm font-medium">{t("settings.chat.label")}</p>
-                        <p className="text-muted-foreground text-xs">{t("settings.chat.hint")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>{t("settings.chat.label")}</p>
+                        <p className={settingType.hint}>{t("settings.chat.hint")}</p>
                     </div>
                     <Switch
                         checked={on}
                         onChange={change}
-                        disabled={saving}
                         aria-label={t("settings.chat.label")}
                     />
                 </div>
+            </CardBody>
+        </Card>
+    );
+}
+
+/** The choices an organization may pick, before the instance's own cuts them. */
+const DEVICE_DAY_CHOICES = [7, 14, 30, 45, 60] as const;
+
+/**
+ * How long a sealed-chat device of anybody here may go unused before it leaves
+ * their conversations. Only shorter than the instance's limit: an account in
+ * several organizations gets the strictest, so a longer value would do nothing.
+ */
+function SealedDevicesCard({ orgId, days, instance }: { orgId: string; days: number | null; instance: number }) {
+    const t = useTranslations("accountOrgs");
+    const [error, setError] = useState<string | null>(null);
+    const [value, save, pending] = useOptimisticValue<number | null>(
+        days,
+        async (next) => {
+            setError(null);
+            return setOrgSealedDeviceDaysAction(orgId, next);
+        },
+        { onRefused: setError }
+    );
+    const shorter: number[] = DEVICE_DAY_CHOICES.filter((choice) => choice < instance);
+    // A value set before the instance's limit moved under it still shows as itself.
+    const choices = value === null || shorter.includes(value) ? shorter : [...shorter, value].sort((a, b) => a - b);
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{t("settings.sealedDevices.title")}</CardTitle>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                        <p className={cn(settingType.body, "font-medium")}>{t("settings.sealedDevices.label")}</p>
+                        <p id="org-sealed-devices" className={settingType.hint}>
+                            {t("settings.sealedDevices.hint")}
+                        </p>
+                    </div>
+                    <Select
+                        className={cn(settingType.body, "h-8 w-full shrink-0 sm:w-56")}
+                        aria-label={t("settings.sealedDevices.label")}
+                        aria-describedby="org-sealed-devices"
+                        value={value === null ? "instance" : String(value)}
+                        disabled={pending}
+                        options={[
+                            { value: "instance", label: t("settings.sealedDevices.instance", { count: instance }) },
+                            ...choices.map((choice) => ({
+                                value: String(choice),
+                                label: t("settings.sealedDevices.days", { count: choice })
+                            }))
+                        ]}
+                        onValueChange={(next) => {
+                            const chosen = next === "instance" ? null : Number.parseInt(next, 10);
+                            if (chosen !== null && !Number.isFinite(chosen)) return;
+                            if (chosen !== value) save(chosen);
+                        }}
+                    />
+                </div>
+                {error ? <p role="alert" className={settingType.error}>{error}</p> : null}
             </CardBody>
         </Card>
     );
@@ -240,11 +305,11 @@ function ProfileCard({ org, onRun }: { org: OrgDetail; onRun: Runner }) {
                         await onRun(() => updateOrgAction(org.id, parsed.data));
                     }}
                 >
-                    <label className="text-muted-foreground flex flex-col gap-1 text-xs">
+                    <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                         {t("form.name")}
                         <Input value={name} onChange={(event) => setName(event.target.value)} />
                     </label>
-                    <label className="text-muted-foreground flex flex-col gap-1 text-xs">
+                    <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                         {t("form.description")}
                         <Textarea
                             value={description}
@@ -254,7 +319,7 @@ function ProfileCard({ org, onRun }: { org: OrgDetail; onRun: Runner }) {
                         />
                     </label>
                     <div className="flex items-center justify-between gap-2">
-                        <p className="text-danger text-xs">
+                        <p className={settingType.error}>
                             {changed && !parsed.success
                                 ? orgValidationMessage(t, tv, parsed.error.issues[0]?.message)
                                 : ""}
@@ -317,7 +382,7 @@ function HandleCard({
                         router.replace(`/account/organizations/${result.slug}/settings`);
                     }}
                 >
-                    <label className="text-muted-foreground flex min-w-48 flex-1 flex-col gap-1 text-xs">
+                    <label className={cn(settingType.hint, "flex min-w-48 flex-1 flex-col gap-1")}>
                         {t("form.handle")}
                         <Input
                             value={slug}
@@ -333,7 +398,7 @@ function HandleCard({
                     >
                         {t("settings.handle.change")}
                     </Button>
-                    <p className="text-muted-foreground w-full text-xs">
+                    <p className={cn(settingType.hint, "w-full")}>
                         {changed && !parsed.success
                             ? orgValidationMessage(t, tv, parsed.error.issues[0]?.message)
                             : t("settings.handle.hint")}
@@ -363,9 +428,9 @@ function TransferCard({
             </CardHeader>
             <CardBody>
                 {candidates.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">{t("settings.transfer.nobody")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.transfer.nobody")}</p>
                 ) : (
-                    <label className="text-muted-foreground flex max-w-sm flex-col gap-1 text-xs">
+                    <label className={cn(settingType.hint, "flex max-w-sm flex-col gap-1")}>
                         {t("settings.transfer.to")}
                         <Select
                             value=""
@@ -414,6 +479,7 @@ function DangerCard({ org, impact }: { org: OrgDetail; impact: OrgDeletionImpact
     const [open, setOpen] = useState(false);
     const [proof, setProof] = useState<core.StepUpProofInput | null>(null);
     const [pending, setPending] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState("");
 
     const counts = { spaces: impact.spaces, tasks: impact.tasks };
@@ -428,7 +494,7 @@ function DangerCard({ org, impact }: { org: OrgDetail; impact: OrgDeletionImpact
                 <CardTitle>{t("settings.danger.title")}</CardTitle>
             </CardHeader>
             <CardBody className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-muted-foreground text-xs">
+                <p className={settingType.hint}>
                     {t("settings.danger.body", counts)}
                     {impact.projects > 0 &&
                         ` ${t("settings.danger.projects", { count: impact.projects })}`}
@@ -451,7 +517,13 @@ function DangerCard({ org, impact }: { org: OrgDetail; impact: OrgDeletionImpact
                 onOpenChange={setOpen}
                 name={org.name}
                 kind="organization"
-                confirmLabel={t("settings.danger.button")}
+                confirmLabel={
+                    pending ? (
+                        <SlowSubmitLabel busyLabel={t("settings.danger.button")} protecting={protecting} />
+                    ) : (
+                        t("settings.danger.button")
+                    )
+                }
                 error={error}
                 pending={pending}
                 confirmDisabled={proof === null}
@@ -459,8 +531,10 @@ function DangerCard({ org, impact }: { org: OrgDetail; impact: OrgDeletionImpact
                 onConfirm={async () => {
                     if (!proof) return;
                     setPending(true);
+                    setProtecting(false);
                     setError("");
-                    const result = await runAction(() => deleteOrgAction(org.id, proof), setError);
+                    const sent = await stepUpProofToSend(proof, () => setProtecting(true));
+                    const result = await runAction(() => deleteOrgAction(org.id, sent), setError);
                     setPending(false);
                     if (!result || result.error) {
                         if (result?.error) setError(result.error);

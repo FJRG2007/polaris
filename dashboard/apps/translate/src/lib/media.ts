@@ -1,13 +1,14 @@
 /**
  * Reading a picture or a recording on the server, for `/api/translate/image`
- * and `/api/translate/transcribe`: the host's models (Polar's), the failure
- * as a code the route words for the reader.
+ * and `/api/translate/transcribe`: the host's document reader (which ends at
+ * Polar's vision model) and Polar's transcription model, the failure as a code
+ * the route words for the reader.
  *
  * Server-only.
  */
 
 import { host } from "@polaris/app-host";
-import { failureOf, type Served } from "./serve";
+import { failureOf, type ServeFailure, type Served } from "./serve";
 import type { ImageLine } from "../model/media";
 
 export interface MediaStatus {
@@ -24,16 +25,29 @@ export async function mediaStatus(userId: string): Promise<MediaStatus> {
     }
 }
 
-export async function readImage(
-    userId: string,
-    bytes: Uint8Array,
-    mediaType: string
-): Promise<Served<{ lines: ImageLine[] }>> {
+/** The document reader's refusal as Translate words it. */
+function readFailure(caught: unknown): ServeFailure {
+    if (caught instanceof Error && caught.name === "DocumentReadRefusal") {
+        const code = (caught as Error & { code?: string }).code;
+        if (code === "not-configured") return "unavailable";
+        if (code === "limit") return "limit";
+        return "failed";
+    }
+    return failureOf(caught);
+}
+
+export async function readImage(userId: string, bytes: Uint8Array): Promise<Served<{ lines: ImageLine[] }>> {
     try {
-        const answer = await host.translateEngines.serverReadImage(userId, bytes, mediaType);
-        return { ok: true, engine: "polar", lines: answer.lines };
+        const read = await host.documents.readDocument(userId, { bytes, surface: "translate" });
+        const lines = read.lines.map(
+            (line): ImageLine => ({
+                text: line.text,
+                box: line.box ? [line.box[0], line.box[1], line.box[2], line.box[3]] : null
+            })
+        );
+        return { ok: true, engine: "polar", lines };
     } catch (caught) {
-        return { ok: false, failure: failureOf(caught) };
+        return { ok: false, failure: readFailure(caught) };
     }
 }
 

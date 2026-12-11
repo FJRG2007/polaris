@@ -38,6 +38,7 @@
 
 import * as polarisLogin from "./polaris-login";
 import { versionAtLeast } from "./version-compare";
+import { isModpackType, withoutOptionalSeed } from "./runtime";
 import { anticheatMovedTo, withoutAnticheatBuild } from "./polaris-anticheat";
 import { hasSymbiote, symbioteMovedTo, withoutSymbiote } from "./symbiote";
 import { soundsHoldPlugin, soundsMovedTo } from "./sounds-env";
@@ -91,7 +92,7 @@ export interface JoinGuard {
  * passwords are not hidden from the log. Modrinth does not carry ProtocolLib, so
  * the image cannot install it and every server that gets this gets that too. It
  * is still the better of the two states: the log is readable by whoever already
- * administers the server, while the gap this closes is a stranger who learnt a
+ * administers the server, while the gap this closes is a stranger who learned a
  * name. The screen says it rather than leaving somebody to find out.
  *
  * Its current builds are compiled for Java 21, which Minecraft moved to at
@@ -157,7 +158,7 @@ export function joinGuardSlugs(guard: JoinGuard): readonly string[] {
     return [guard.slug, ...guard.replaces];
 }
 
-/** Every slug any guard answers to, for the paths that need to recognise a
+/** Every slug any guard answers to, for the paths that need to recognize a
  *  password project without knowing which loader it was meant for. Not "what
  *  Polaris seeded": an operator may have added any of these themselves, and a
  *  replaced slug is never seeded at all. */
@@ -450,7 +451,22 @@ export async function guardForSave(
         soundsMovedTo(current, nextSoftware, nextVersion, mods(afterAnticheat))
     );
     // Symbiote, off a release it does not load on.
-    return overlay(afterSounds, symbioteMovedTo(nextSoftware, nextVersion, mods(afterSounds)));
+    const afterSymbiote = overlay(
+        afterSounds,
+        symbioteMovedTo(nextSoftware, nextVersion, mods(afterSounds))
+    );
+    // A move onto a modpack drops the plugin seed: the pack brings its own mods,
+    // and LuckPerms left on the list resolves to a modded build that kicks every
+    // player on NeoForge 1.21.1.
+    if (!software || !isModpackType(software)) return afterSymbiote;
+    const listed =
+        afterSymbiote.find((entry) => entry.key === PROJECTS_KEY)?.value ??
+        current.get(PROJECTS_KEY) ??
+        "";
+    const cleaned = withoutOptionalSeed(listed);
+    return cleaned === listed
+        ? afterSymbiote
+        : overlay(afterSymbiote, new Map([[PROJECTS_KEY, cleaned]]));
 }
 
 /** The saved list without a guard its software and release cannot load, as a

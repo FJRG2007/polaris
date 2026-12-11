@@ -72,5 +72,5 @@ TV_HOST=<tv ip> tools/restore.sh examples/chiq-gtvu65/debloat.txt com.google.and
 Checked on the TV the same day: YouTube and Netflix playback, the Canali TV tile, HDMI 1 from the
 launcher's Inputs menu, D-pad navigation, and the real remote's Home, Input, app buttons, gear and held volume. Not
 checked: a channel scan, Bluetooth pairing of a new remote, or several days of use. Wireless debugging and USB
-debugging were turned off with the authorisations revoked, and after a restart `tools/adb-closed.py` reported
+debugging were turned off with the authorizations revoked, and after a restart `tools/adb-closed.py` reported
 port 5555 and the Wireless debugging port closed.

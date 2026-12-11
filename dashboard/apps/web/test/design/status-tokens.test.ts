@@ -6,10 +6,10 @@
  * soft fill, the edge and the ink per theme instead, and the Tailwind preset
  * exposes them as `bg-<status>-soft`, `border-<status>-edge`, `text-<status>-ink`.
  * A raw palette hue mixed the same way (`bg-amber-500/5`) has the same defect and
- * ignores the theme altogether, and a red that means "wrong" is the danger colour.
+ * ignores the theme altogether, and a red that means "wrong" is the danger color.
  *
- * Colours that name a thing rather than a state - a file type's hue, a swatch the
- * user picked, a favourite's star - stay what they are and are not matched here.
+ * Colors that name a thing rather than a state - a file type's hue, a swatch the
+ * user picked, a favorite's star - stay what they are and are not matched here.
  */
 
 import { describe, expect, it } from "vitest";
@@ -18,16 +18,21 @@ import { basename, join, relative, resolve } from "node:path";
 
 const ROOTS = [resolve(import.meta.dirname, "../../src"), resolve(import.meta.dirname, "../../../../packages/ui/src")];
 
-/** Where a hue is an identity: file types and the colours a user can give an item. */
+/** Where a hue is an identity: file types and the colors a user can give an item. */
 const IDENTITY_FILES = new Set(["file-icons.ts", "item-icons.ts"]);
 
 const RULES: { name: string; pattern: RegExp; allow?: (match: RegExpMatchArray) => boolean }[] = [
     {
         name: "a status tint mixed with an alpha (use bg-<status>-soft)",
-        pattern: /\bbg-(success|warning|danger)\/(\d+)\b/g,
-        // A deeper alpha is a shade of the solid colour - a pressed button, a graded
+        // An arbitrary alpha (`bg-success/[0.06]`) is the same mix written longer:
+        // it washed the Deploy tab's current deployment card in green.
+        pattern: /\bbg-(success|warning|danger)\/(\d+\b|\[[\d.]+\])/g,
+        // A deeper alpha is a shade of the solid color - a pressed button, a graded
         // bar - not a chip's fill.
-        allow: (match) => Number(match[2]) > 25
+        allow: (match) => {
+            const alpha = match[2]!;
+            return (alpha.startsWith("[") ? Number(alpha.slice(1, -1)) * 100 : Number(alpha)) > 25;
+        }
     },
     {
         name: "a status border mixed with an alpha (use border-<status>-edge)",
@@ -51,7 +56,7 @@ function* sources(dir: string): Generator<string> {
     }
 }
 
-describe("status colours", () => {
+describe("status colors", () => {
     it("are drawn with the per-theme tokens everywhere", () => {
         const found: string[] = [];
         for (const root of ROOTS) {

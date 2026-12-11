@@ -41,7 +41,7 @@ for (const path of [
     "@/lib/audit-service",
     "@/lib/workspace-scope",
     "@/lib/agents/agent-readiness",
-    "@/app/(app)/apps/agents/sessions/actions",
+    "@/components/agents/sessions/actions",
     "@/lib/tasks/task-service",
     "@/lib/tasks/view-service",
     "@/lib/tasks/form-service",
@@ -82,7 +82,7 @@ describe("moving a dependency", () => {
         });
     });
 
-    it("refuses a move that names no list, or a neighbour that is not an id", async () => {
+    it("refuses a move that names no list, or a neighbor that is not an id", async () => {
         for (const move of [
             { beforeId: null, afterId: null },
             { direction: "sideways", beforeId: null, afterId: null },

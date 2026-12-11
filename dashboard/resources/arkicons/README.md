@@ -1,7 +1,7 @@
 # ArkIcons
 
 Item pictures for the ARK panel: one 64x64 WebP per item class, named after the
-class (so `PrimalItemResource_Wood.webp` is Wood). The catalogue they belong to -
+class (so `PrimalItemResource_Wood.webp` is Wood). The catalog they belong to -
 name, blueprint path, stack size - lives beside the code that reads it, at
 `apps/web/src/lib/apps/ark/item-catalog.json`.
 
@@ -21,12 +21,12 @@ from a CDN and no build step reaches the network.
 ## How they reach the app
 
 `apps/game-servers/scripts/stage-assets.mjs` stages `icons/` into the Game
-servers bundle and writes `items.json` beside it - the catalogue minus the
+servers bundle and writes `items.json` beside it - the catalog minus the
 blueprint paths, which is what the item picker searches. The staged copy is not
 committed.
 
 The paths stay on the server on purpose. A screen sends back an item's class and
-the give action looks the path up from the committed catalogue, so a browser cannot
+the give action looks the path up from the committed catalog, so a browser cannot
 name a blueprint of its own.
 
 ## Refreshing them

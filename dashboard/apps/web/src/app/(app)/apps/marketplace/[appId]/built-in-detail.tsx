@@ -12,12 +12,11 @@
  */
 
 import Link from "next/link";
-import { Fact } from "./app-detail";
 import { useId, useMemo } from "react";
 import { ReplacesRow } from "../replaces-row";
-import { ArrowLeft, Trash2 } from "lucide-react";
-import { Badge, Button, Skeleton } from "@polaris/ui";
-import { useLocalizeStoreApp } from "../use-store-words";
+import { Trash2 } from "lucide-react";
+import { DetailBack, DetailFacts, DetailHeader, DetailSection, Fact } from "@/components/store-detail";
+import { Badge, Button } from "@polaris/ui";
 import { ScreenshotGallery } from "./screenshot-gallery";
 import { builtInSettingsHref } from "@/lib/apps/app-settings";
 import { useNavLabel } from "@/components/i18n/use-nav-label";
@@ -25,57 +24,32 @@ import { builtInScreenshots } from "@/lib/apps/app-screenshots";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { BuiltInMark, BuiltInPreview, useBuiltInListing } from "../store-card";
 import { findBuiltInApp, POLARIS_APPS_PATH } from "@/lib/apps/marketplace-store";
-import { buildLabel, useAppUpdates } from "@/components/app-bundles/use-app-updates";
-import {
-    builtInNativeUpdates,
-    NativeUpdateNote,
-    switcherCategory,
-    UpdateCheckFailed
-} from "../marketplace-view";
+import { switcherCategory } from "../marketplace-view";
 
-export function BuiltInAppDetail({
-    appId,
-    canUpdateApps
-}: {
-    appId: string;
-    /** Whether this reader may update apps, the check the update action makes. */
-    canUpdateApps: boolean;
-}) {
+export function BuiltInAppDetail({ appId }: { appId: string }) {
     const t = useTranslations("marketplace");
     const navLabel = useNavLabel();
     const locale = useLocale();
     const toListing = useBuiltInListing();
-    const localize = useLocalizeStoreApp();
     const reason = useId();
     const found = findBuiltInApp(appId);
     const entry = useMemo(() => (found ? toListing(found) : null), [found, toListing]);
-    const updates = useAppUpdates({ enabled: canUpdateApps });
     if (!entry) return null;
     const settingsHref = builtInSettingsHref(entry.id);
     const shots = builtInScreenshots(entry.id, locale);
-    const natives = canUpdateApps ? builtInNativeUpdates(entry.id, updates, localize) : [];
     return (
         <div className="flex min-w-0 flex-col gap-6">
-            <Link
-                href={POLARIS_APPS_PATH}
-                className="text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 text-sm"
-            >
-                <ArrowLeft className="size-4" />
-                {t("detail.back")}
-            </Link>
+            <DetailBack href={POLARIS_APPS_PATH}>{t("detail.back")}</DetailBack>
 
-            <header className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start">
-                <BuiltInMark entry={entry} size={72} />
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <h1 className="break-words text-2xl font-semibold">{entry.name}</h1>
-                    <p className="text-muted-foreground break-words text-sm">
-                        {t("polaris.builtInBy")}
-                    </p>
-                    <div>
-                        <Badge>{t("polaris.builtIn")}</Badge>
-                    </div>
+            <DetailHeader
+                mark={<BuiltInMark entry={entry} size={72} />}
+                name={entry.name}
+                byline={t("polaris.builtInBy")}
+            >
+                <div>
+                    <Badge>{t("polaris.builtIn")}</Badge>
                 </div>
-            </header>
+            </DetailHeader>
 
             <section className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -97,64 +71,32 @@ export function BuiltInAppDetail({
                 </p>
             </section>
 
-            {natives.length > 0 && (
-                <section className="flex min-w-0 flex-col gap-2" aria-label={t("detail.builds")}>
-                    <h2 className="text-sm font-medium">{t("detail.builds")}</h2>
-                    {updates.failed && (
-                        <div className="max-w-md">
-                            <UpdateCheckFailed updates={updates} />
-                        </div>
-                    )}
-                    {updates.rows !== null || !updates.failed
-                        ? natives.map((native) =>
-                              native.state.loading ? (
-                                  <Skeleton key={native.id} className="h-10 w-full max-w-md" />
-                              ) : (
-                                  <div
-                                      key={native.id}
-                                      className="flex min-w-0 max-w-md flex-col gap-1"
-                                  >
-                                      <dl className="grid min-w-0 grid-cols-1 gap-x-6 text-sm sm:grid-cols-[max-content_1fr]">
-                                          <Fact label={native.name}>
-                                              {native.state.row?.installed
-                                                  ? buildLabel(native.state.row.installed)
-                                                  : t("detail.noBuild")}
-                                          </Fact>
-                                      </dl>
-                                      <NativeUpdateNote update={native} />
-                                  </div>
-                              )
-                          )
-                        : null}
-                </section>
-            )}
+            <ScreenshotGallery
+                name={entry.name}
+                shots={shots}
+                fallback={
+                    <div className="max-w-2xl overflow-hidden rounded-lg border border-border">
+                        <BuiltInPreview entry={entry} shot={null} />
+                    </div>
+                }
+            />
 
-            {shots.length > 0 ? (
-                <ScreenshotGallery name={entry.name} shots={shots} />
-            ) : (
-                <div className="max-w-2xl overflow-hidden rounded-lg border border-border">
-                    <BuiltInPreview entry={entry} shot={null} />
-                </div>
-            )}
-
-            <section className="flex min-w-0 flex-col gap-2">
-                <h2 className="text-sm font-medium">{t("detail.about")}</h2>
+            <DetailSection title={t("detail.about")}>
                 <p className="text-muted-foreground whitespace-pre-line break-words text-sm">
                     {entry.summary}
                 </p>
-            </section>
+            </DetailSection>
 
             <ReplacesRow appId={entry.id} />
 
-            <section className="flex min-w-0 flex-col gap-2">
-                <h2 className="text-sm font-medium">{t("detail.information")}</h2>
-                <dl className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+            <DetailSection title={t("detail.information")}>
+                <DetailFacts>
                     <Fact label={t("detail.developer")}>{t("polaris.developer")}</Fact>
                     <Fact label={t("detail.category")}>
                         {navLabel(switcherCategory(entry.category))}
                     </Fact>
-                </dl>
-            </section>
+                </DetailFacts>
+            </DetailSection>
         </div>
     );
 }

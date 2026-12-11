@@ -398,8 +398,8 @@ export function ArkGiveDialog({
     }
 
     /** What one queued line is called, for its row and for the label that removes
-     *  it. Falls back to the class the catalogue keys it by, which is at least
-     *  recognisable, for a line whose item the catalogue has since dropped. */
+     *  it. Falls back to the class the catalog keys it by, which is at least
+     *  recognizable, for a line whose item the catalog has since dropped. */
     function describe(line: ArkGiveLine): string {
         return (
             schemaText(

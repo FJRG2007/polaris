@@ -77,7 +77,7 @@ export function DesignBar({
     background: string;
     /** Whether the slide has one of its own rather than the theme's. */
     ownBackground: boolean;
-    /** A colour for this slide, or `null` for the theme's. */
+    /** A color for this slide, or `null` for the theme's. */
     onBackground: (color: string | null) => void;
     /** This slide's background made the theme's, so every slide has it. */
     onBackgroundEverywhere: () => void;
@@ -214,7 +214,7 @@ function FontSub({
                 <span className="min-w-0 flex-1 truncate" title={label}>
                     {label}
                 </span>
-                <span className="ml-3 shrink-0 text-muted-foreground">{current}</span>
+                <span className="ms-3 shrink-0 text-muted-foreground">{current}</span>
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
                 {deck.SLIDE_FONTS.map((font) => (

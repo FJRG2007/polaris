@@ -140,6 +140,9 @@ export interface CreateRunInput {
     /** What the agent is being asked to do, kept so a retry on the next model in
      *  the fallback chain asks the same thing. */
     prompt?: string | null;
+    /** The operator's instructions from an automation step; null reads the
+     *  repository's own rules. */
+    instructions?: string | null;
     /** Which try this is on that chain, and the run it followed. */
     attempt?: number;
     parentRunId?: string | null;
@@ -167,6 +170,7 @@ export async function createAgentRun(
             prNumber: input.prNumber ?? null,
             startedById: input.startedById ?? null,
             prompt: input.prompt ?? null,
+            instructions: input.instructions ?? null,
             attempt: input.attempt ?? 1,
             parentRunId: input.parentRunId ?? null,
             tokenHash: hashToken(token),
@@ -263,7 +267,7 @@ export async function finishAgentRun(runId: string, input: FinishRunInput): Prom
 /**
  * Close out runs nothing ever reported back on.
  *
- * A run whose dispatch succeeded but whose job was cancelled at the GitHub end,
+ * A run whose dispatch succeeded but whose job was canceled at the GitHub end,
  * or whose container was killed with the box, leaves a row that says "running"
  * for ever. Left alone that is worse than a failure: the screen shows work in
  * progress that stopped hours ago, and the run's callback token stays live.
@@ -297,7 +301,7 @@ export async function sweepStaleRuns(): Promise<number> {
     return closed;
 }
 
-/** Whether this run can still be cancelled. */
+/** Whether this run can still be canceled. */
 export function isCancellable(state: AgentRunState): boolean {
     return !isTerminalRunState(state);
 }

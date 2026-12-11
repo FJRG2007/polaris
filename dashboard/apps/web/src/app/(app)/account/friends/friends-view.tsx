@@ -25,7 +25,21 @@ import { runAction } from "@/lib/run-action";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PersonName, PersonRow } from "@/components/person-name";
-import { Button, Card, CardBody, Input, Textarea } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    cn,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    settingType,
+    Textarea,
+    useResetOnOpen
+} from "@polaris/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FRIEND_NOTE_MAX, normalizeFriendNote } from "@/lib/friend-note";
 import { Loader2, MessageSquarePlus, Search, UserMinus, UserPlus, X } from "lucide-react";
@@ -187,20 +201,20 @@ function FriendsCard({
                             >
                                 <Avatar openable person={request.person} size={24} />
                                 <span className="min-w-0 flex-1">
-                                    <span className="block truncate text-sm">
+                                    <span className={cn(settingType.body, "block truncate")}>
                                         <PersonName
                                             id={request.person.id}
                                             name={request.person.name}
                                         />
                                     </span>
-                                    <span className="block text-xs text-muted-foreground">
+                                    <span className={cn(settingType.hint, "block")}>
                                         {request.outgoing
                                             ? t("friends.youAsked")
                                             : t("friends.wantsAdding")}
                                     </span>
                                     {request.note ? (
                                         <span
-                                            className="mt-1 block whitespace-pre-wrap break-words rounded bg-muted px-2 py-1 text-xs"
+                                            className={cn(settingType.small, "mt-1 block whitespace-pre-wrap break-words rounded bg-muted px-2 py-1")}
                                             aria-label={t("friends.noteLabel")}
                                         >
                                             {request.note}
@@ -240,7 +254,7 @@ function FriendsCard({
                 )}
 
                 {people.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">{t("friends.empty")}</p>
+                    <p className={settingType.hint}>{t("friends.empty")}</p>
                 ) : (
                     <>
                         <ul className="flex flex-col gap-1">
@@ -254,12 +268,12 @@ function FriendsCard({
                                     <Avatar openable person={friend} size={24} />
                                     <span className="min-w-0 flex-1">
                                         <span
-                                            className="block truncate text-sm"
+                                            className={cn(settingType.body, "block truncate")}
                                             title={friend.name}
                                         >
                                             <PersonName id={friend.id} name={friend.name} />
                                         </span>
-                                        <span className="block truncate text-xs text-muted-foreground">
+                                        <span className={cn(settingType.hint, "block truncate")}>
                                             {friend.contact}
                                         </span>
                                     </span>
@@ -295,7 +309,7 @@ function FriendsCard({
                 )}
 
                 {error && (
-                    <p role="alert" className="text-sm text-danger">
+                    <p role="alert" className={settingType.error}>
                         {error}
                     </p>
                 )}
@@ -378,6 +392,7 @@ function AddFriend({
     onAsk: (run: () => Promise<{ error?: string }>) => Promise<boolean>;
 }) {
     const t = useTranslations("account");
+    const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
     // The note goes with whichever request is sent next, and is cleared once it
     // has gone - the same words are rarely right for two people.
@@ -392,6 +407,11 @@ function AddFriend({
     const [found, setFound] = useState<readonly { id: string; name: string }[]>([]);
     const [looking, setLooking] = useState(false);
     const [said, setSaid] = useState("");
+    useResetOnOpen(open, () => {
+        setQuery("");
+        setNote("");
+        setSaid("");
+    });
     const asked = useRef(0);
 
     useEffect(() => {
@@ -427,100 +447,116 @@ function AddFriend({
     };
 
     return (
-        <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-                <div className="relative min-w-0 flex-1">
-                    <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                        value={query}
-                        onChange={(event) => {
-                            setQuery(event.target.value);
-                            setSaid("");
-                        }}
-                        onKeyDown={(event) => {
-                            if (event.key !== "Enter") return;
-                            event.preventDefault();
-                            void askByHandle();
-                        }}
-                        placeholder={t("friends.searchPlaceholder")}
-                        aria-label={t("friends.add")}
-                        className="pl-7"
-                    />
-                    {looking && (
-                        <Loader2 className="absolute right-2 top-1/2 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
-                    )}
-                </div>
-                <Button
-                    size="icon"
-                    variant={writing ? "secondary" : "ghost"}
-                    aria-label={t("friends.addNote")}
-                    title={t("friends.addNote")}
-                    aria-pressed={writing}
-                    onClick={() => setWriting((open) => !open)}
-                >
-                    <MessageSquarePlus className="size-4 shrink-0" />
-                </Button>
-                <Button
-                    variant="secondary"
-                    disabled={!query.trim() || noteTooLong}
-                    onClick={() => void askByHandle()}
-                    title={t("friends.askTitle")}
-                >
-                    {t("friends.ask")}
+        <>
+            <div className="flex justify-end">
+                <Button size="sm" onClick={() => setOpen(true)}>
+                    <UserPlus className="size-4 shrink-0" />
+                    {t("friends.addFriend")}
                 </Button>
             </div>
-
-            {writing && (
-                <div className="flex flex-col gap-1">
-                    <Textarea
-                        value={note}
-                        onChange={(event) => setNote(event.target.value)}
-                        rows={3}
-                        aria-label={t("friends.noteLabel")}
-                        aria-invalid={noteTooLong || undefined}
-                        placeholder={t("friends.notePlaceholder")}
-                    />
-                    <span
-                        className={`self-end text-xs tabular-nums ${noteTooLong ? "text-danger" : "text-muted-foreground"}`}
-                        aria-live="polite"
-                    >
-                        {noteTooLong
-                            ? t("friends.noteTooLong", { max: FRIEND_NOTE_MAX })
-                            : t("friends.noteCount", { count: noteLength, max: FRIEND_NOTE_MAX })}
-                    </span>
-                </div>
-            )}
-
-            {offered.length > 0 && (
-                <ul className="flex flex-col">
-                    {offered.map((person) => (
-                        <li key={person.id}>
-                            <PersonRow
-                                as="button"
-                                personId={person.id}
-                                type="button"
-                                disabled={noteTooLong}
-                                onClick={async () => {
-                                    const words = note;
-                                    setQuery("");
-                                    setSaid("");
-                                    if (await onAsk(() => requestFriendAction(person.id, words)))
-                                        sent();
-                                }}
-                                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted"
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t("friends.addFriend")}</DialogTitle>
+                        <DialogDescription>{t("friends.addDescription")}</DialogDescription>
+                    </DialogHeader>
+                    <div className="flex flex-col gap-2">
+                        <div className="flex items-center gap-2">
+                            <div className="relative min-w-0 flex-1">
+                                <Search className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                                <Input
+                                    value={query}
+                                    onChange={(event) => {
+                                        setQuery(event.target.value);
+                                        setSaid("");
+                                    }}
+                                    onKeyDown={(event) => {
+                                        if (event.key !== "Enter") return;
+                                        event.preventDefault();
+                                        void askByHandle();
+                                    }}
+                                    placeholder={t("friends.searchPlaceholder")}
+                                    aria-label={t("friends.add")}
+                                    className="ps-7"
+                                />
+                                {looking && (
+                                    <Loader2 className="absolute end-2 top-1/2 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
+                                )}
+                            </div>
+                            <Button
+                                size="icon"
+                                variant={writing ? "secondary" : "ghost"}
+                                aria-label={t("friends.addNote")}
+                                title={t("friends.addNote")}
+                                aria-pressed={writing}
+                                onClick={() => setWriting((open) => !open)}
                             >
-                                <Avatar person={person} size={20} />
-                                <span className="min-w-0 flex-1 truncate">
-                                    <PersonName id={person.id} name={person.name} />
-                                </span>
-                                <UserPlus className="size-3.5 shrink-0 text-muted-foreground" />
-                            </PersonRow>
-                        </li>
-                    ))}
-                </ul>
-            )}
+                                <MessageSquarePlus className="size-4 shrink-0" />
+                            </Button>
+                            <Button
+                                variant="secondary"
+                                disabled={!query.trim() || noteTooLong}
+                                onClick={() => void askByHandle()}
+                                title={t("friends.askTitle")}
+                            >
+                                {t("friends.ask")}
+                            </Button>
+                        </div>
 
-            <span className="text-xs text-muted-foreground">{said || t("friends.hint")}</span>
-        </div>
+                        {writing && (
+                            <div className="flex flex-col gap-1">
+                                <Textarea
+                                    value={note}
+                                    onChange={(event) => setNote(event.target.value)}
+                                    rows={3}
+                                    aria-label={t("friends.noteLabel")}
+                                    aria-invalid={noteTooLong || undefined}
+                                    placeholder={t("friends.notePlaceholder")}
+                                />
+                                <span
+                                    className={cn(settingType.small, "self-end tabular-nums", noteTooLong ? "text-danger" : "text-muted-foreground")}
+                                    aria-live="polite"
+                                >
+                                    {noteTooLong
+                                        ? t("friends.noteTooLong", { max: FRIEND_NOTE_MAX })
+                                        : t("friends.noteCount", { count: noteLength, max: FRIEND_NOTE_MAX })}
+                                </span>
+                            </div>
+                        )}
+
+                        {offered.length > 0 && (
+                            <ul className="flex flex-col">
+                                {offered.map((person) => (
+                                    <li key={person.id}>
+                                        <PersonRow
+                                            as="button"
+                                            personId={person.id}
+                                            type="button"
+                                            disabled={noteTooLong}
+                                            onClick={async () => {
+                                                const words = note;
+                                                setQuery("");
+                                                setSaid("");
+                                                if (await onAsk(() => requestFriendAction(person.id, words)))
+                                                    sent();
+                                            }}
+                                            className={cn(settingType.body, "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start transition-colors hover:bg-muted")}
+                                        >
+                                            <Avatar person={person} size={20} />
+                                            <span className="min-w-0 flex-1 truncate">
+                                                <PersonName id={person.id} name={person.name} />
+                                            </span>
+                                            <UserPlus className="size-3.5 shrink-0 text-muted-foreground" />
+                                        </PersonRow>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+
+                        <span className={settingType.hint}>{said || t("friends.hint")}</span>
+                    </div>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }

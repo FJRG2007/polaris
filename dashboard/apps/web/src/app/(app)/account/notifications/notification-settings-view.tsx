@@ -15,10 +15,14 @@ import type { QuietHours } from "@polaris/core";
 import Link from "next/link";
 import { DeliveryLog } from "./delivery-log";
 import { EventGroups } from "./event-groups";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { applyAppMuteMentions, applyHoldMute } from "@/lib/app-mutes";
+import { setAppMuteMentionsAction } from "@/app/(app)/app-launcher-actions";
+import { useClient, useTranslations } from "@/components/i18n/i18n-provider";
 import { useConnectionsHref } from "@/components/use-connections-href";
 import { DestinationsCard } from "./destinations-card";
 import { QuietHoursCard } from "./quiet-hours-card";
+import { PushCard } from "./push-card";
+import { CallSoundsCard } from "./call-sounds-card";
 import {
     saveNotificationRuleAction,
     saveSoundVolumeAction,
@@ -63,7 +67,9 @@ import {
     CardTitle,
     SegmentedControl,
     Switch,
-    cn
+    cn,
+    settingType,
+    Slider
 } from "@polaris/ui";
 import {
     adoptSoundVolume,
@@ -84,9 +90,9 @@ import {
 import {
     EMPTY_NOTIFICATION_HOLDS,
     holdKey,
-    muteUntil,
     type HoldTarget,
     type NotificationMuteDuration,
+    type AppHoldId,
     type NotificationHolds,
     type NotificationRule,
     type NotificationSchedule
@@ -102,6 +108,7 @@ export function NotificationSettingsView({
     badgesClearOnVisit = null,
     quiet = null,
     holds: initialHolds = EMPTY_NOTIFICATION_HOLDS,
+    appHolds = [],
     timeZone = "UTC"
 }: {
     rules: Array<{ event: string; rule: NotificationRule }>;
@@ -120,10 +127,13 @@ export function NotificationSettingsView({
     quiet?: { hours: QuietHours; timeZone: string } | null;
     /** Mutes and schedules per event or group. */
     holds?: NotificationHolds;
+    /** The apps muted as a whole that this account can open (see `APP_HOLD_IDS`). */
+    appHolds?: readonly AppHoldId[];
     /** The zone schedules are read in. */
     timeZone?: string;
 }) {
     const t = useTranslations("accountNotifications");
+    const phoneApp = useClient() === "phone";
     const [state, setState] = useState(
         () => new Map(rules.map((entry) => [entry.event, entry.rule]))
     );
@@ -168,11 +178,16 @@ export function NotificationSettingsView({
     }
 
     function mute(target: HoldTarget, duration: NotificationMuteDuration | null) {
-        const key = holdKey(target);
-        const mutes = { ...holds.mutes };
-        if (duration === null) delete mutes[key];
-        else mutes[key] = { until: muteUntil(duration, new Date()) };
-        saveHolds({ ...holds, mutes }, () => setNotificationMuteAction({ target, duration }));
+        saveHolds(applyHoldMute(holds, target, duration, new Date()), () =>
+            setNotificationMuteAction({ target, duration })
+        );
+    }
+
+    /** Whether Chat's mute holds back a mention of the reader too. */
+    function muteMentions(app: AppHoldId, on: boolean) {
+        saveHolds(applyAppMuteMentions(holds, app, on, new Date()), () =>
+            setAppMuteMentionsAction({ appId: app, on })
+        );
     }
 
     function schedule(target: HoldTarget, next: NotificationSchedule | null) {
@@ -188,22 +203,27 @@ export function NotificationSettingsView({
     return (
         <div className="flex flex-col gap-4">
             {error ? (
-                <p className="flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                <p className={cn(settingType.body, "flex items-center gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
                     <AlertTriangle className="size-4 shrink-0" />
                     {error}
                 </p>
             ) : null}
 
             <BrowserNoticesCard />
+            {/* The phone app shows its notices itself and has no tab, so the
+                browser's push and the tab's icon are nothing to set there. */}
+            {phoneApp ? null : <PushCard />}
             <SoundCard />
-            <TabIconCard />
+            <CallSoundsCard />
+            {phoneApp ? null : <TabIconCard />}
             {badgesClearOnVisit !== null ? <BadgesCard initial={badgesClearOnVisit} /> : null}
 
             <EventGroups
                 state={state}
                 destinations={destinations}
                 onChange={update}
-                hold={{ holds, timeZone, onMute: mute, onSchedule: schedule }}
+                hold={{ holds, timeZone, onMute: mute, onSchedule: schedule, onMuteMentions: muteMentions }}
+                appHolds={appHolds}
             />
 
             {/* What installed apps add. Absent, heading and all, until one does:
@@ -268,10 +288,12 @@ function InGameRow({ initial, ready }: { initial: inGame.InGameChoice; ready: bo
 
     return (
         <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                    <p className="text-sm font-medium">{t("inGame.title")}</p>
-                    <p className="text-xs text-muted-foreground">
+            {/* Wraps instead of squeezing: beside a three-way choice the
+                description would be a column of single words. */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="min-w-[min(100%,16rem)] flex-1">
+                    <p className={cn(settingType.body, "font-medium")}>{t("inGame.title")}</p>
+                    <p className={settingType.hint}>
                         {ready
                             ? t("inGame.descriptionWith", { hint: hint(choice) })
                             : t("inGame.description")}
@@ -292,13 +314,13 @@ function InGameRow({ initial, ready }: { initial: inGame.InGameChoice; ready: bo
             </div>
             {ready ? null : (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                    <p className="min-w-0 text-xs text-muted-foreground">{t("inGame.notReady")}</p>
+                    <p className={cn(settingType.hint, "min-w-0")}>{t("inGame.notReady")}</p>
                     <Button asChild size="sm" variant="outline" className="shrink-0">
                         <Link href={connectionsLink}>{t("inGame.connectedAccounts")}</Link>
                     </Button>
                 </div>
             )}
-            {problem ? <p className="text-xs text-danger">{problem}</p> : null}
+            {problem ? <p className={settingType.error}>{problem}</p> : null}
         </div>
     );
 }
@@ -325,6 +347,9 @@ function InGameRow({ initial, ready }: { initial: inGame.InGameChoice; ready: bo
  */
 function BrowserNoticesCard() {
     const t = useTranslations("accountNotifications");
+    // The phone app draws its notices itself, for every kind, and the phone
+    // decides which: the switches and the sample here are the browser's.
+    const phoneApp = useClient() === "phone";
     const [standing, setStanding] = useState<NoticeStanding>("unsupported");
     const [asking, setAsking] = useState(false);
     const [kinds, setKinds] = useState<Record<NoticeKind, boolean>>(
@@ -388,7 +413,7 @@ function BrowserNoticesCard() {
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
                 <div className="flex items-center justify-between gap-3">
-                    <p className="min-w-0 text-xs text-muted-foreground">{said[standing]}</p>
+                    <p className={cn(settingType.hint, "min-w-0")}>{said[standing]}</p>
                     <div className="flex shrink-0 items-center gap-2">
                         {standing === "granted" ? (
                             <Badge variant="success">{t("browser.allowed")}</Badge>
@@ -412,7 +437,7 @@ function BrowserNoticesCard() {
                                 {t("browser.allow")}
                             </Button>
                         ) : null}
-                        {working ? (
+                        {working && !phoneApp ? (
                             <Button size="sm" variant="secondary" onClick={() => void test()}>
                                 {t("browser.showMe")}
                             </Button>
@@ -420,38 +445,47 @@ function BrowserNoticesCard() {
                     </div>
                 </div>
 
-                {shown ? <p className="text-xs text-muted-foreground">{shown}</p> : null}
+                {shown ? <p className={settingType.hint}>{shown}</p> : null}
 
-                <div className="flex flex-col divide-y divide-border rounded-md border border-border">
-                    {NOTICE_KINDS.map((kind) => (
-                        <div
-                            key={kind}
-                            className="flex items-center justify-between gap-3 px-3 py-2"
-                        >
-                            <div className="min-w-0">
-                                <p className={cn("text-sm", !working && "text-muted-foreground")}>
-                                    {t(`browser.kinds.${kind}.title` as const)}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                    {t(`browser.kinds.${kind}.hint` as const)}
-                                </p>
+                {phoneApp ? null : (
+                    <div className="flex flex-col divide-y divide-border rounded-md border border-border">
+                        {NOTICE_KINDS.map((kind) => (
+                            <div
+                                key={kind}
+                                className="flex items-center justify-between gap-3 px-3 py-2"
+                            >
+                                <div className="min-w-0">
+                                    <p
+                                        className={cn(
+                                            settingType.body,
+                                            !working && "text-muted-foreground"
+                                        )}
+                                    >
+                                        {t(`browser.kinds.${kind}.title` as const)}
+                                    </p>
+                                    <p className={settingType.hint}>
+                                        {t(`browser.kinds.${kind}.hint` as const)}
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={kinds[kind]}
+                                    // Left usable while the browser is refusing, on
+                                    // purpose: this is what will happen once it is
+                                    // allowed, and a row of dead switches teaches
+                                    // nobody which of them was on.
+                                    onChange={(next) => choose(kind, next)}
+                                    aria-label={t("browser.outsideTab", {
+                                        kind: t(`browser.kinds.${kind}.title` as const)
+                                    })}
+                                />
                             </div>
-                            <Switch
-                                checked={kinds[kind]}
-                                // Left usable while the browser is refusing, on
-                                // purpose: this is what will happen once it is
-                                // allowed, and a row of dead switches teaches
-                                // nobody which of them was on.
-                                onChange={(next) => choose(kind, next)}
-                                aria-label={t("browser.outsideTab", {
-                                    kind: t(`browser.kinds.${kind}.title` as const)
-                                })}
-                            />
-                        </div>
-                    ))}
-                </div>
+                        ))}
+                    </div>
+                )}
 
-                <p className="text-xs text-muted-foreground">{t("browser.keptHere")}</p>
+                {phoneApp ? null : (
+                    <p className={settingType.hint}>{t("browser.keptHere")}</p>
+                )}
             </CardBody>
         </Card>
     );
@@ -482,8 +516,8 @@ function SoundCard() {
             <CardBody className="flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                        <p className="text-sm font-medium">{t("sound.title")}</p>
-                        <p className="text-xs text-muted-foreground">{t("sound.description")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>{t("sound.title")}</p>
+                        <p className={settingType.hint}>{t("sound.description")}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                         <button
@@ -539,14 +573,14 @@ function BadgesCard({ initial }: { initial: boolean }) {
             <CardBody className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                        <p className="text-sm font-medium">{t("badges.title")}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className={cn(settingType.body, "font-medium")}>{t("badges.title")}</p>
+                        <p className={settingType.hint}>
                             {enabled ? t("badges.onHint") : t("badges.offHint")}
                         </p>
                     </div>
                     <Switch checked={enabled} onChange={toggle} aria-label={t("badges.label")} />
                 </div>
-                {error ? <p className="text-xs text-danger">{error}</p> : null}
+                {error ? <p className={settingType.error}>{error}</p> : null}
             </CardBody>
         </Card>
     );
@@ -623,22 +657,18 @@ function VolumeSlider() {
 
     return (
         <div className="flex flex-col gap-1">
-            <span className="flex items-center justify-between gap-2 text-sm">
-                {t("sound.volume")}
-                <span className="tabular-nums text-muted-foreground">{volume}%</span>
-            </span>
-            <input
-                type="range"
+            <span className={settingType.body}>{t("sound.volume")}</span>
+            <Slider
                 min={0}
                 max={100}
                 step={5}
                 value={volume}
                 aria-label={t("sound.volumeLabel")}
-                onChange={(event) => change(Number(event.target.value))}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                format={(level) => `${level}%`}
+                onValueChange={change}
             />
-            <span className="text-xs text-muted-foreground">{t("sound.volumeHint")}</span>
-            {error ? <p className="text-xs text-danger">{error}</p> : null}
+            <span className={settingType.hint}>{t("sound.volumeHint")}</span>
+            {error ? <p className={settingType.error}>{error}</p> : null}
         </div>
     );
 }
@@ -688,8 +718,8 @@ function TabIconCard() {
                         {preview ? <img src={preview} alt="" width={20} height={20} /> : null}
                     </span>
                     <div className="min-w-0">
-                        <p className="text-sm font-medium">{t("tabIcon.title")}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className={cn(settingType.body, "font-medium")}>{t("tabIcon.title")}</p>
+                        <p className={settingType.hint}>
                             {t(`tabIcon.styles.${style}.hint` as const)}
                         </p>
                     </div>

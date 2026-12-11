@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as parse from "@polaris-app/security-scans/src/model/parse";
 import * as specs from "@polaris-app/security-scans/src/model/specs";
 import * as schemas from "@polaris-app/security-scans/src/model/schemas";
+import * as updatesModel from "@polaris-app/security-scans/src/model/updates";
 
 const HASH_A = "a".repeat(64);
 const HASH_B = "b".repeat(64);
@@ -122,13 +123,133 @@ describe("automatic updates output", () => {
     it("reads the state and the distribution", () => {
         expect(parse.parseUpdatesLog("POLARIS_DISTRO id=debian\nPOLARIS_UPDATES=on\n")).toEqual({
             state: "on",
-            distro: "debian"
+            distro: "debian",
+            pending: null,
+            securityPending: null,
+            // An older daemon's script says nothing about restarts: unknown, not "none".
+            reboot: null,
+            rebootAt: null,
+            held: null
         });
-        expect(parse.parseUpdatesLog("POLARIS_DISTRO id=\nPOLARIS_UPDATES=unsupported")).toEqual({
-            state: "unsupported",
-            distro: null
-        });
+        expect(
+            parse.parseUpdatesLog("POLARIS_DISTRO id=\nPOLARIS_UPDATES=unsupported")
+        ).toMatchObject({ state: "unsupported", distro: null });
         expect(parse.parseUpdatesLog("garbage").state).toBeNull();
+    });
+
+    it("reads what the server is waiting on and a restart it needs", () => {
+        const waiting = parse.parseUpdatesLog(
+            "POLARIS_DISTRO id=ubuntu\nPOLARIS_UPDATES=on\nPOLARIS_PENDING=130\nPOLARIS_SECURITY=4\nPOLARIS_REBOOT=required\n"
+        );
+        expect(waiting).toMatchObject({ pending: 130, securityPending: 4, reboot: "required" });
+        const clean = parse.parseUpdatesLog("POLARIS_UPDATES=off\nPOLARIS_PENDING=0\nPOLARIS_SECURITY=0\n");
+        expect(clean.reboot).toBe("none");
+    });
+
+    it("reads a scheduled restart from systemd's microseconds", () => {
+        const at = parse.parseUpdatesLog(
+            "POLARIS_UPDATES=on\nPOLARIS_PENDING=0\nPOLARIS_SECURITY=0\nPOLARIS_REBOOT=required\nPOLARIS_REBOOT_AT=1764214200000000\n"
+        );
+        expect(at.reboot).toBe("scheduled");
+        expect(at.rebootAt?.getTime()).toBe(1764214200000);
+        // A canceled one is gone from systemd, so nothing is scheduled.
+        expect(parse.parseUpdatesLog("POLARIS_REBOOT=cancelled").reboot).toBe("none");
+    });
+
+    it("restarts only when the host says one is pending, and sets the nightly window", () => {
+        const schedule = specs.UPDATES_SCRIPTS["reboot-schedule"];
+        expect(schedule).toContain("if [ -f /var/run/reboot-required ]");
+        expect(schedule).toContain("shutdown -r 04:30 'Polaris:");
+        const now = specs.UPDATES_SCRIPTS["reboot-now"];
+        expect(now).toContain("if [ -f /var/run/reboot-required ]");
+        expect(now).toContain("shutdown -r +1 'Polaris:");
+        expect(now).toContain("POLARIS_REBOOT_AT=");
+        expect(specs.hostArgv("reboot-now")).toContain("--privileged");
+        expect(specs.hostArgv("reboot-cancel").at(-1)).toContain("shutdown -c");
+        expect(specs.hostArgv("reboot-schedule")).toContain("--privileged");
+        const on = specs.UPDATES_SCRIPTS["updates-on"];
+        expect(on).toContain("apt-daily-upgrade.timer.d/polaris.conf");
+        expect(on).toContain("dnf-automatic.timer.d/polaris.conf");
+        // The scripts reach the daemon and SSH as one line.
+        for (const script of Object.values(specs.UPDATES_SCRIPTS)) {
+            expect(/[\u0000-\u001f\u007f]/.test(script)).toBe(false);
+        }
+    });
+});
+
+describe("held packages", () => {
+    it("lists what a status read says is held, and nothing when it did not say", () => {
+        const read = parse.parseUpdatesLog(
+            "POLARIS_UPDATES=on\nPOLARIS_HOLDS\nPOLARIS_HELD=openssl\nPOLARIS_HELD=libc6\nPOLARIS_HELD=openssl\nPOLARIS_HELD=$(id)\n"
+        );
+        expect(read.held).toEqual(["openssl", "libc6"]);
+        expect(parse.parseUpdatesLog("POLARIS_UPDATES=on\nPOLARIS_HOLDS\n").held).toEqual([]);
+        expect(parse.parseUpdatesLog("POLARIS_UPDATES=on\n").held).toBeNull();
+    });
+
+    it("reads a package's versions, and a missing one", () => {
+        expect(
+            parse.parsePackageVersions(
+                "POLARIS_DISTRO id=debian\nPOLARIS_INSTALLED=3.0.15-1~deb12u1\nPOLARIS_KEPT=yes\nPOLARIS_VERSION=3.0.15-1~deb12u1\nPOLARIS_VERSION=3.0.14-1~deb12u2\n"
+            )
+        ).toEqual({
+            state: "ok",
+            installed: "3.0.15-1~deb12u1",
+            held: true,
+            versions: ["3.0.15-1~deb12u1", "3.0.14-1~deb12u2"]
+        });
+        expect(parse.parsePackageVersions("POLARIS_PACKAGE=missing")?.state).toBe("missing");
+        expect(parse.parsePackageVersions("garbage")).toBeNull();
+        expect(parse.parseHoldLog("POLARIS_HOLD=held")).toBe("held");
+        expect(parse.parseRollbackLog("POLARIS_ROLLBACK=unavailable")).toBe("unavailable");
+        expect(parse.parseRollbackLog("")).toBeNull();
+    });
+
+    it("passes the package as the script's own words, never inside it", () => {
+        const args = specs.hostArgv("package-rollback", ["libssl3", "1:3.0.15-1"]);
+        expect(args.slice(-3)).toEqual(["polaris", "libssl3", "1:3.0.15-1"]);
+        expect(args.at(-4)).toBe(specs.UPDATES_SCRIPTS["package-rollback"]);
+        expect(specs.hostArgv("package-hold").at(-1)).toBe(specs.UPDATES_SCRIPTS["package-hold"]);
+        // A rollback never removes another package to make room.
+        expect(specs.UPDATES_SCRIPTS["package-rollback"]).toContain("--no-remove");
+    });
+
+    it("accepts the names the daemon accepts and nothing that reads as an option or code", () => {
+        for (const ok of ["openssl", "libstdc++6", "python3.11", "NetworkManager", "perl_x"]) {
+            expect(schemas.packageName.safeParse(ok).success).toBe(true);
+        }
+        for (const bad of ["", "-y", "a b", "a;reboot", "$(id)", "a\nb", "a".repeat(129)]) {
+            expect(schemas.packageName.safeParse(bad).success).toBe(false);
+        }
+        expect(schemas.packageVersion.safeParse("1:3.0.15-1~deb12u1").success).toBe(true);
+        expect(schemas.packageVersion.safeParse("-1").success).toBe(false);
+        expect(
+            schemas.rollbackInput.safeParse({
+                targetId: "00000000-0000-4000-8000-000000000000",
+                package: "openssl",
+                version: "1.0",
+                extra: 1
+            }).success
+        ).toBe(false);
+    });
+});
+
+describe("updates on by default", () => {
+    it("turns them on once, only for a server nobody chose for", () => {
+        expect(updatesModel.armsUpdates(null)).toBe(true);
+        expect(updatesModel.armsUpdates({ updatesChoice: null, updatesArmedAt: null })).toBe(true);
+        // Already armed once: a later "off" by the host itself is not undone either.
+        expect(
+            updatesModel.armsUpdates({ updatesChoice: null, updatesArmedAt: new Date(0) })
+        ).toBe(false);
+    });
+
+    it("keeps a person's off for good, before or after Polaris armed it", () => {
+        expect(updatesModel.armsUpdates({ updatesChoice: "off", updatesArmedAt: null })).toBe(false);
+        expect(
+            updatesModel.armsUpdates({ updatesChoice: "off", updatesArmedAt: new Date(0) })
+        ).toBe(false);
+        expect(updatesModel.armsUpdates({ updatesChoice: "on", updatesArmedAt: null })).toBe(false);
     });
 });
 
@@ -356,11 +477,49 @@ describe("one-off specs", () => {
             new URL("../../../../../../crates/polaris-hostd/src/host_security.rs", import.meta.url),
             "utf8"
         );
-        for (const script of [specs.AUDIT_SCRIPT, ...Object.values(specs.UPDATES_SCRIPTS)]) {
+        for (const script of [
+            specs.AUDIT_SCRIPT,
+            specs.PACKAGES_SCRIPT,
+            ...Object.values(specs.UPDATES_SCRIPTS)
+        ]) {
             expect(rust).toContain(`r#"${script}"#`);
         }
         expect(rust).toContain(`"${specs.TOOLS_IMAGE}"`);
         expect(rust).toContain(`"${specs.HOST_CONTAINER}"`);
+    });
+});
+
+describe("host packages", () => {
+    const VOLUME = "polaris-secscan-image-0123abcd";
+
+    it("copies the package database read-only, with no network, into the volume", () => {
+        const argv = specs.packagesArgv(VOLUME);
+        expect(argv.list).toContain("/:/host:ro");
+        expect(argv.list).not.toContain("--privileged");
+        const network = argv.list.indexOf("--network");
+        expect(argv.list[network + 1]).toBe("none");
+        expect(argv.list.at(-1)).toBe(specs.PACKAGES_SCRIPT);
+        expect(argv.write).toContain(`${VOLUME}:/in`);
+        expect(argv.write).not.toContain("/:/host:ro");
+        expect(() => specs.packagesArgv("other")).toThrow();
+    });
+
+    it("reads the copied root as a directory with the image scanner", () => {
+        const spec = specs.hostVulnSpec(VOLUME);
+        const service = spec.services[0]!;
+        expect(service.image).toBe(specs.VULN_IMAGE);
+        expect(service.command?.[0]).toBe("dir:/in/root");
+        expect(() => specs.hostVulnSpec("x")).toThrow();
+    });
+
+    it("applies security updates with the tool the automatic ones use", () => {
+        const fix = specs.UPDATES_SCRIPTS["packages-fix"];
+        expect(fix).toContain("unattended-upgrade");
+        expect(fix).toContain("dnf upgrade --security -y");
+        expect(specs.hostArgv("packages-fix")).toContain("--privileged");
+        expect(parse.parseFixLog("POLARIS_DISTRO id=debian\nPOLARIS_FIX=done")).toBe("done");
+        expect(parse.parseFixLog("POLARIS_FIX=unavailable")).toBe("unavailable");
+        expect(parse.parseFixLog("nothing")).toBeNull();
     });
 });
 
@@ -396,5 +555,30 @@ describe("inputs", () => {
         expect(schemas.updatesInput.safeParse({ targetId: "x", enabled: true }).success).toBe(
             false
         );
+    });
+});
+
+describe("the restart security updates need", () => {
+    const clear = { players: false, deploying: false };
+
+    it("is scheduled by Polaris when nothing running there would be cut off", () => {
+        expect(updatesModel.restartStep("required", null, clear)).toBe("schedule");
+    });
+
+    it("asks first when players or a deploy would be cut off", () => {
+        expect(updatesModel.restartStep("required", null, { players: true, deploying: false })).toBe("ask");
+        expect(updatesModel.restartStep("required", null, { players: false, deploying: true })).toBe("ask");
+        expect(updatesModel.blockerReason({ players: true, deploying: true })).toBe("reasonBoth");
+        expect(updatesModel.blockerReason({ players: false, deploying: true })).toBe("reasonDeploy");
+    });
+
+    it("tells once, and ends the alert when the server answers again without needing one", () => {
+        const told = new Date();
+        expect(updatesModel.restartStep("required", told, clear)).toBeNull();
+        expect(updatesModel.restartStep("scheduled", told, clear)).toBeNull();
+        expect(updatesModel.restartStep("none", told, clear)).toBe("back");
+        expect(updatesModel.restartStep("none", null, clear)).toBeNull();
+        // A read that could not say leaves everything as it was.
+        expect(updatesModel.restartStep(null, told, clear)).toBeNull();
     });
 });

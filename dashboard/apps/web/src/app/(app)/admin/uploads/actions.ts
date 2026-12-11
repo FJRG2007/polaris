@@ -13,6 +13,8 @@ import type { WhereaboutsView } from "@/lib/storage-whereabouts/follow";
 import { requireAdmin } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { recordAudit } from "@/lib/audit-service";
+import { getDriverForConnection } from "@/lib/storage-service";
+import { refusalOf, type SignInState } from "@/lib/storage-alert";
 import { chatTarget } from "@/lib/chat/attachments";
 import { avatarSettings } from "@/lib/avatar-service";
 import { setAvatarSettings } from "@/lib/avatar-service";
@@ -297,7 +299,9 @@ const addressSchema = z.object({
         .max(15)
         .refine((value) => isLocalAddress(value)),
     /** The person saw who answers there and chose it anyway - only asked when the
-     *  storage has never said who it is, so there is nothing to prove it by. */
+     *  storage has never said who it is, so there is nothing to prove it by. At
+     *  the address it already has, it is "this is my device": the device that
+     *  answers there now (one that renamed itself, say) is remembered instead. */
     accept: z.boolean().default(false)
 });
 
@@ -307,6 +311,10 @@ const addressSchema = z.object({
  * The stored password goes wherever this points, so the device at the new
  * address has to be the one the storage remembers. One that never said who it
  * was is shown to the person first, and used only once they say so.
+ *
+ * Accepted at the address the storage already has, it re-learns the device
+ * there: what an administrator presses when Polaris refuses a NAS it knows,
+ * because the NAS renamed itself or was reset.
  */
 export async function setStorageAddressAction(input: unknown): Promise<{
     view?: WhereaboutsView;
@@ -351,11 +359,43 @@ export async function setStorageAddressAction(input: unknown): Promise<{
                 targetId: id,
                 metadata: { from: before, to: address, confirmed: check.kind === "same" }
             });
+        } else if (accept) {
+            const check = await whereabouts.checkAddress(row, address);
+            if (check.kind === "silent") return { error: t("uploads.network.silent", { address }) };
+            if (check.kind !== "same") {
+                if (!(await whereabouts.moveToAddress(row, address, check.identity))) {
+                    return { error: t("uploads.network.changed") };
+                }
+                await recordAudit({
+                    actorId: admin.id,
+                    action: "storage.identity.confirm",
+                    targetType: "connection",
+                    targetId: id,
+                    metadata: { address, device: check.label }
+                });
+            }
+            // Signed in to now, so the screen says whether the password works
+            // there rather than the refusal that was open a moment ago.
+            const signIn = await signInNow(id);
+            const view = (await whereabouts.listWhereabouts()).find((one) => one.id === id);
+            return view ? { view: { ...view, signIn } } : { error: t("uploads.network.notFound") };
         }
         const view = (await whereabouts.listWhereabouts()).find((one) => one.id === id);
         return view ? { view } : { error: t("uploads.network.notFound") };
     } catch (caught) {
         console.error(caught);
         return { error: t("uploads.errors.saveFailed") };
+    }
+}
+
+/** Open the connection once: null when it signs in, else why it would not.
+ *  Opening it is also what closes or rewrites its refusal on the bell. */
+async function signInNow(id: string): Promise<SignInState | null> {
+    try {
+        const driver = await getDriverForConnection(id);
+        await driver.dispose();
+        return null;
+    } catch (error) {
+        return { ...refusalOf(error), at: new Date().toISOString() };
     }
 }

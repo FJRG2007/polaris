@@ -10,9 +10,11 @@
  * defaults, drawn when no slot is passed.
  */
 
+import type { ViewerWords } from "@/components/shot-gallery";
 import type { ReactNode } from "react";
 import type { DownloadsData } from "@/data/builders";
 import { EXAMPLE_ORIGIN } from "@/lib/example-origin";
+import { useReaderOrigin } from "@/components/example-host";
 import { SiteTvChecker, SiteTvGallery } from "@/components/site-tv-checker";
 import type { Locale, Namespaces } from "@polaris/core";
 import { I18nContext } from "@polaris/ui/i18n";
@@ -20,8 +22,10 @@ import { AppHrefProvider } from "@polaris/ui/account-downloads/app-link";
 import { DeckCard, DeckFile } from "@polaris/ui/account-downloads/deck-card";
 import { DownloadsPage } from "@polaris/ui/account-downloads/downloads-page";
 import {
+    AndroidFilesOffer,
     DesktopFilesOffer,
-    ExtensionFilesOffer
+    ExtensionFilesOffer,
+    TerminalFilesOffer
 } from "@polaris/ui/account-downloads/app-download-offers";
 
 const nowhere = () => null;
@@ -41,13 +45,17 @@ function Messages({
 export function SiteDownloads({
     locale,
     repo,
-    data
+    data,
+    viewer
 }: {
     locale: "en" | "es";
     repo: string;
     data: DownloadsData;
+    /** The picture viewer's words, for the TV gallery's screenshots. */
+    viewer: ViewerWords;
 }) {
     const { files } = data;
+    const origin = useReaderOrigin() ?? EXAMPLE_ORIGIN;
     return (
         <Messages
             locale={locale === "es" ? "es-ES" : "en-US"}
@@ -56,11 +64,11 @@ export function SiteDownloads({
             <AppHrefProvider value={nowhere}>
                 <DownloadsPage
                     repo={repo}
-                    serverUrl={EXAMPLE_ORIGIN}
+                    serverUrl={origin}
                     extensionFiles={<ExtensionFilesOffer download={files.extension} />}
                     deck={
                         <DeckCard
-                            address={EXAMPLE_ORIGIN}
+                            address={origin}
                             repo={repo}
                             storeUrl={data.storeUrl}
                             pluginFile={
@@ -70,6 +78,11 @@ export function SiteDownloads({
                         />
                     }
                     desktopFiles={<DesktopFilesOffer download={files.desktop} />}
+                    // A site built before the terminal was looked up has no entry.
+                    terminalFiles={<TerminalFilesOffer download={files.terminal ?? null} />}
+                    mobileFiles={
+                        <AndroidFilesOffer download={files.android} stores={data.androidStores} />
+                    }
                 />
             </AppHrefProvider>
             <section
@@ -86,6 +99,7 @@ export function SiteDownloads({
                     locale={locale}
                     messages={data.messages[locale].tvCompat}
                     items={data.tvGallery ?? []}
+                    viewer={viewer}
                 />
             </section>
         </Messages>

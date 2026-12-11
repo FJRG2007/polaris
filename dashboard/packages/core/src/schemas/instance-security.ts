@@ -49,10 +49,51 @@ export const SECOND_FACTOR_ENROLLMENT_INFO: Record<
     },
     email: {
         label: "Email code",
-        description: "A code sent to the address on the account, which confirms the address as it goes.",
+        description:
+            "A code sent to the address on the account, which confirms the address as it goes.",
         requirement: "An email channel Polaris can send from."
     }
 };
+
+/** The setting row the policy is stored under, read by the dashboard and the auth layer alike. */
+export const INSTANCE_SECURITY_SETTING_KEY = "security.second-factor";
+
+/** Who has to sign in with a passkey or a security key: nobody, administrators, everybody. */
+export const PHISHING_RESISTANT_SCOPES = ["off", "admins", "everyone"] as const;
+
+export type PhishingResistantScope = (typeof PHISHING_RESISTANT_SCOPES)[number];
+
+type LowerableSecurity = {
+    requireSecondFactor: boolean;
+    challengeConnectionSignIn: boolean;
+    requireLoginApproval: boolean;
+    requirePhishingResistant: PhishingResistantScope;
+    requirePhone: boolean;
+};
+
+/**
+ * Whether going from `previous` to `next` turns a protection off or weakens one:
+ * the second step, the sign-in challenge for connected accounts, login approval,
+ * phishing-resistant keys, or the phone requirement. Raising any of them, or
+ * changing nothing, is not lowering.
+ */
+export function instanceSecurityLowers(
+    previous: LowerableSecurity,
+    next: LowerableSecurity
+): boolean {
+    const turnedOff = (
+        [
+            "requireSecondFactor",
+            "challengeConnectionSignIn",
+            "requireLoginApproval",
+            "requirePhone"
+        ] as const
+    ).some((key) => previous[key] && !next[key]);
+    const rank = (scope: PhishingResistantScope) => PHISHING_RESISTANT_SCOPES.indexOf(scope);
+    return (
+        turnedOff || rank(next.requirePhishingResistant) < rank(previous.requirePhishingResistant)
+    );
+}
 
 export const instanceSecuritySchema = z.object({
     /** Every account carries a second factor before it can use Polaris. */
@@ -72,8 +113,43 @@ export const instanceSecuritySchema = z.object({
      * on parsing instead of falling back to the defaults wholesale - which would
      * silently undo whatever the operator had chosen above it.
      */
-    challengeConnectionSignIn: z.boolean().default(false)
+    challengeConnectionSignIn: z.boolean().default(false),
+    /**
+     * Every new sign-in waits until one of the account's signed-in devices allows
+     * it, whatever the account chose for itself, and even with an authenticator
+     * armed. Defaulted for the same reason as the line above.
+     */
+    requireLoginApproval: z.boolean().default(false),
+    /**
+     * Whose sessions must have been opened with a passkey or a security key -
+     * the sign-ins a look-alike site cannot replay, since the key answers only
+     * for this address. Defaulted to nobody, so a policy stored before this
+     * existed parses exactly as it did.
+     */
+    requirePhishingResistant: z.enum(PHISHING_RESISTANT_SCOPES).default("off"),
+    /**
+     * Every account confirms a phone number before it can use Polaris. Off unless
+     * an administrator turns it on, and defaulted so a policy stored before this
+     * existed parses exactly as it did. Only binds an account a confirmation code
+     * can actually reach, and never an administrator: a requirement nobody can
+     * meet would be a locked instance.
+     */
+    requirePhone: z.boolean().default(false),
+    /**
+     * Who turned the second-step requirement off, and when. Written by the server
+     * from the session that saved it, never taken from the request; null while
+     * the requirement is on, or when it was off before this was recorded.
+     */
+    secondFactorRiskAccepted: z
+        .object({ by: z.string().min(1).max(200), at: z.string().datetime() })
+        .nullable()
+        .default(null)
 });
+
+/** Whether `scope` asks an account with this admin flag for a passkey sign-in. */
+export function phishingResistantApplies(scope: PhishingResistantScope, isAdmin: boolean): boolean {
+    return scope === "everyone" || (scope === "admins" && isAdmin);
+}
 
 export type InstanceSecurityPolicy = z.infer<typeof instanceSecuritySchema>;
 
@@ -94,5 +170,9 @@ export type InstanceSecurityPolicy = z.infer<typeof instanceSecuritySchema>;
 export const INSTANCE_SECURITY_DEFAULTS: InstanceSecurityPolicy = {
     requireSecondFactor: true,
     acceptedFactors: ["totp", "email"],
-    challengeConnectionSignIn: false
+    challengeConnectionSignIn: false,
+    requireLoginApproval: false,
+    requirePhishingResistant: "off",
+    requirePhone: false,
+    secondFactorRiskAccepted: null
 };

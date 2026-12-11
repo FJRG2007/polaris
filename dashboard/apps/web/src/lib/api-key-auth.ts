@@ -11,7 +11,9 @@
  */
 
 import { touchApiKey, verifyApiKey, type ApiKeyKind } from "@polaris/auth";
-import { cliAddressAllows } from "@/lib/cli/sessions";
+import { isDeviceBlocked } from "@/lib/device-sessions/device-key";
+import { deviceAddressAllows } from "@/lib/device-sessions/sessions";
+import { isDeviceSessionKind } from "@/lib/device-sessions/kinds";
 import { evaluateAccountAccess } from "@/lib/network-rules";
 import { userAgentAllowed, type Permission } from "@polaris/core";
 import { clientIp, clientUserAgent } from "@/lib/request-context";
@@ -25,7 +27,7 @@ export interface ApiKeyPrincipal {
     /** Set on a token minted from a Deploy project's settings. The Deploy API and
      *  its MCP tools confine such a key to that project. */
     projectId: string | null;
-    /** What issued it; "cli" for the credential `plr login` holds. */
+    /** What issued it; a device kind (`lib/device-sessions/kinds`) for an app's sign-in. */
     kind: ApiKeyKind;
 }
 
@@ -52,11 +54,24 @@ export async function authenticateApiKey(
 ): Promise<ApiKeyPrincipal | null> {
     const token = bearerToken(request);
     if (!token) return null;
+    const [ip, userAgent] = await Promise.all([clientIp(), clientUserAgent()]);
+    return authenticateKeyToken(token, ip, userAgent, { tv });
+}
 
+/**
+ * The same checks as `authenticateApiKey`, for a key that did not arrive on this
+ * request - the WebSocket sidecar passing on what a socket presented, with the
+ * address and user-agent the socket came from.
+ */
+export async function authenticateKeyToken(
+    token: string,
+    ip: string | undefined,
+    userAgent: string | undefined,
+    { tv = false }: { tv?: boolean } = {}
+): Promise<ApiKeyPrincipal | null> {
     const verified = await verifyApiKey(token);
     if (!verified || (verified.kind === "tv" && !tv)) return null;
 
-    const [ip, userAgent] = await Promise.all([clientIp(), clientUserAgent()]);
     // The key's own allowlist, and whatever an administrator imposed on the
     // account behind it: a key must not be a way around a limit set on its owner.
     const decision = await evaluateAccountAccess(verified.userId, ip, verified.rules);
@@ -67,10 +82,14 @@ export async function authenticateApiKey(
     // credential that has already been proven; it never stands in for proving one.
     if (!userAgentAllowed(verified.clients, userAgent)) return null;
 
-    // A CLI sign-in is also a session, and answers to the address lock like
-    // one: used from somewhere other than where it was last seen while locked,
-    // it is signed out rather than let through.
-    if (verified.kind === "cli" && !(await cliAddressAllows(verified, ip))) return null;
+    // A device's sign-in is also a session, and answers to the address lock
+    // like one: used from somewhere other than where it was last seen while
+    // locked, it is signed out rather than let through.
+    if (isDeviceSessionKind(verified.kind) && !(await deviceAddressAllows(verified, ip)))
+        return null;
+    // And a device its owner blocked. Blocking revokes the key already; this is
+    // the check that still holds should a key on that device outlive the write.
+    if (await isDeviceBlocked(verified.userId, verified.clientDeviceKey)) return null;
 
     // Not waited for: a usage stamp is two or three writes that decide nothing
     // about this request, and every API call was paying for them before its

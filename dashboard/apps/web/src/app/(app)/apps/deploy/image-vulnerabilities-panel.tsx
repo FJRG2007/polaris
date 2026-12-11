@@ -100,7 +100,7 @@ export function ImageVulnerabilitiesPanel({ applicationId }: { applicationId: st
                 </h3>
                 {image && (
                     <span
-                        className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
+                        className="min-w-0 flex-[1_1_16rem] truncate font-mono text-xs text-muted-foreground"
                         title={image}
                     >
                         {image}
@@ -110,7 +110,7 @@ export function ImageVulnerabilitiesPanel({ applicationId }: { applicationId: st
                     <Button
                         size="xs"
                         variant="outline"
-                        className="ml-auto shrink-0"
+                        className="ms-auto shrink-0"
                         disabled={!mayScan || pending || scanning || !image}
                         title={
                             !mayScan ? t("noScanRight") : !image ? t("notRunningHint") : undefined

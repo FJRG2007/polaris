@@ -25,6 +25,7 @@ import {
     CardBody,
     CardHeader,
     CardTitle,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -32,7 +33,9 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Textarea
+    settingType,
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
 
 export function TeamsView({
@@ -62,7 +65,7 @@ export function TeamsView({
     return (
         <div className="flex flex-col gap-4">
             {error && (
-                <p role="alert" className="bg-danger-soft text-danger-ink rounded-md px-3 py-2 text-sm">
+                <p role="alert" className={cn(settingType.body, "bg-danger-soft text-danger-ink rounded-md px-3 py-2")}>
                     {error}
                 </p>
             )}
@@ -71,7 +74,7 @@ export function TeamsView({
                 <CardHeader className="flex-row items-center justify-between">
                     <CardTitle>
                         {t("teams.title")}
-                        <span className="text-muted-foreground ml-2 text-xs font-normal">
+                        <span className={cn(settingType.hint, "ms-2 font-normal")}>
                             {teamLimit > 0 ? t("form.ofLimit", { count: teams.length, limit: teamLimit }) : teams.length}
                         </span>
                     </CardTitle>
@@ -92,8 +95,8 @@ export function TeamsView({
                         are read down a column, and a stack of cards makes each
                         of those a search rather than a glance. */}
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead className="bg-surface/60 text-muted-foreground text-left text-xs">
+                        <table className={cn(settingType.body, "w-full")}>
+                            <thead className={cn(settingType.small, "bg-surface/60 text-muted-foreground text-start")}>
                                 <tr>
                                     <th className="px-3 py-2 font-medium">{t("teams.columns.team")}</th>
                                     <th className="px-3 py-2 font-medium">{t("teams.columns.people")}</th>
@@ -120,28 +123,28 @@ export function TeamsView({
                                 <td className="px-3 py-2">
                                     <button
                                         type="button"
-                                        className="min-w-0 text-left"
+                                        className="min-w-0 text-start"
                                         onClick={() => setOpen(team)}
                                     >
                                         <span className="flex min-w-0 flex-col leading-tight">
-                                            <span className="truncate text-sm" title={team.name}>
+                                            <span className={cn(settingType.body, "truncate")} title={team.name}>
                                                 {team.name}
                                             </span>
-                                            <span className="text-muted-foreground truncate text-xs">
+                                            <span className={cn(settingType.hint, "truncate")}>
                                                 @{team.slug}
                                             </span>
                                         </span>
                                     </button>
                                 </td>
-                                <td className="text-muted-foreground whitespace-nowrap px-3 py-2 text-xs tabular-nums">
+                                <td className={cn(settingType.hint, "whitespace-nowrap px-3 py-2 tabular-nums")}>
                                     {team.memberCount}
                                 </td>
-                                <td className="text-muted-foreground whitespace-nowrap px-3 py-2 text-xs">
+                                <td className={cn(settingType.hint, "whitespace-nowrap px-3 py-2")}>
                                     {team.spaceCount + team.folderCount === 0
                                         ? t("teams.noGrants")
                                         : t("teams.grants", { count: team.spaceCount + team.folderCount })}
                                 </td>
-                                <td className="px-3 py-2 text-right">
+                                <td className="px-3 py-2 text-end">
                                     {canManage && (
                                         <button
                                             type="button"
@@ -174,7 +177,7 @@ export function TeamsView({
                         </table>
                     </div>
                     {full && (
-                        <p className="text-muted-foreground text-xs">
+                        <p className={settingType.hint}>
                             {t("teams.full", { limit: teamLimit })}
                         </p>
                     )}
@@ -217,6 +220,13 @@ function NewTeamDialog({
     const [slugTouched, setSlugTouched] = useState(false);
     const [description, setDescription] = useState("");
     const [error, setError] = useState("");
+    useResetOnOpen(open, () => {
+        setName("");
+        setSlug("");
+        setSlugTouched(false);
+        setDescription("");
+        setError("");
+    });
 
     const parsed = core.teamSchema.safeParse({ name, slug, description });
 
@@ -260,7 +270,7 @@ function NewTeamDialog({
                         onCreated();
                     }}
                 >
-                    <label className="text-muted-foreground flex flex-col gap-1 text-xs">
+                    <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                         {t("form.name")}
                         <Input
                             value={name}
@@ -272,7 +282,7 @@ function NewTeamDialog({
                             }}
                         />
                     </label>
-                    <label className="text-muted-foreground flex flex-col gap-1 text-xs">
+                    <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                         {t("form.handle")}
                         <Input
                             value={slug}
@@ -283,7 +293,7 @@ function NewTeamDialog({
                             }}
                         />
                     </label>
-                    <label className="text-muted-foreground flex flex-col gap-1 text-xs">
+                    <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                         {t("form.description")}
                         <Textarea
                             value={description}
@@ -295,7 +305,7 @@ function NewTeamDialog({
                     {error && (
                         <p
                             role="alert"
-                            className="bg-danger-soft text-danger-ink rounded-md px-3 py-2 text-sm"
+                            className={cn(settingType.body, "bg-danger-soft text-danger-ink rounded-md px-3 py-2")}
                         >
                             {error}
                         </p>

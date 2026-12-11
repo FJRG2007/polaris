@@ -1,7 +1,7 @@
 /**
  * The decorations that are drawings rather than rings.
  *
- * The catalogue could only make rings, arcs and beads - parameters around a
+ * The catalog could only make rings, arcs and beads - parameters around a
  * circle - so everything in it was a variation on a border. What people actually
  * want beside their name is a thing: a cat asleep on their head, a pair of
  * wings, a hat. Those needed a layer that carries shapes, and they break the one
@@ -29,7 +29,7 @@ const WORN = AVATAR_DECORATIONS.filter((decoration) =>
 );
 
 describe("a decoration that is a drawing", () => {
-    it("exists, because a catalogue of rings is a catalogue of one idea", () => {
+    it("exists, because a catalog of rings is a catalog of one idea", () => {
         expect(WORN.map((decoration) => decoration.id)).toContain("cat");
     });
 

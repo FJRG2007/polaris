@@ -30,6 +30,7 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { coalescer } from "@/lib/coalesce";
 import { getSetting } from "@/lib/setting-store";
 import type { StorageDriver } from "@polaris/storage";
 import { PERSONAL_LOCAL_FOLDER } from "@/lib/storage-service";
@@ -175,7 +176,7 @@ const MARKUP_HEAD = 4096;
 const MARKUP_CEILING = 1024 * 1024;
 
 /**
- * Whether this is markup nobody should hand to a rasteriser.
+ * Whether this is markup nobody should hand to a rasterizer.
  *
  * An SVG is the one thing in the drawable set that is a DOCUMENT rather than
  * pixels, and an XML document may declare entities in terms of each other. Five
@@ -214,12 +215,12 @@ function asText(bytes: Buffer): string {
  * is the difference between a portrait photograph and a portrait photograph
  * lying on its side in the grid.
  */
-async function drawImage(bytes: Buffer): Promise<Buffer> {
+async function drawImage(bytes: Buffer, edge: number): Promise<Buffer> {
     if (isHostileMarkup(bytes)) throw new Error("This drawing declares more than it draws");
     const { default: sharp } = await import("sharp");
     return await sharp(bytes, { animated: false })
         .rotate()
-        .resize(THUMBNAIL_EDGE, THUMBNAIL_EDGE, { fit: "inside", withoutEnlargement: true })
+        .resize(edge, edge, { fit: "inside", withoutEnlargement: true })
         .webp({ quality: 72 })
         .toBuffer();
 }
@@ -232,7 +233,7 @@ async function drawImage(bytes: Buffer): Promise<Buffer> {
  * directory is not there: the library warns and draws what it can, which is
  * still better than refusing to draw anything.
  */
-function pdfAssets(): { standardFontDataUrl?: string; cMapUrl?: string; cMapPacked?: boolean } {
+export function pdfAssets(): { standardFontDataUrl?: string; cMapUrl?: string; cMapPacked?: boolean } {
     const staged = join(process.cwd(), "public", "pdfjs");
     if (!existsSync(staged)) return {};
     // A plain path with a forward slash on the end, and both halves are load
@@ -308,7 +309,7 @@ async function drawDocument(bytes: Buffer): Promise<Buffer> {
  * them are routinely the same file seen from two places - a folder and a search
  * result. Without this, each one opens the original.
  */
-const inFlight = new Map<string, Promise<Buffer | null>>();
+const inFlight = coalescer<Buffer | null>();
 
 /**
  * How many originals may be open at once, across everybody.
@@ -364,12 +365,11 @@ const NOTHING = Buffer.alloc(0);
 export async function thumbnailFor(
     kind: ThumbnailKind,
     key: string,
-    read: () => Promise<Buffer>
+    read: () => Promise<Buffer>,
+    /** The longest side of an image's picture. A document's is always the grid's. */
+    edge: number = THUMBNAIL_EDGE
 ): Promise<Buffer | null> {
-    const running = inFlight.get(key);
-    if (running) return await running;
-
-    const work = (async () => {
+    return inFlight.run(key, async () => {
         const cached = await fromCache(key);
         // An entry with nothing in it is a file that was tried once and could
         // not be drawn. It keeps its icon, and the original stays shut.
@@ -378,7 +378,7 @@ export async function thumbnailFor(
         const drawn = await whileDrawing(async () => {
             const original = await read();
             try {
-                return kind === "pdf" ? await drawDocument(original) : await drawImage(original);
+                return kind === "pdf" ? await drawDocument(original) : await drawImage(original, edge);
             } catch (error) {
                 // A file that cannot be drawn keeps its icon, and says so by
                 // being absent rather than by failing: an encrypted document, an
@@ -398,12 +398,5 @@ export async function thumbnailFor(
         // edited asks a fresh question anyway.
         await intoCache(key, drawn ?? NOTHING);
         return drawn;
-    })();
-
-    inFlight.set(key, work);
-    try {
-        return await work;
-    } finally {
-        inFlight.delete(key);
-    }
+    });
 }

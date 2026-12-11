@@ -15,11 +15,17 @@
  * Everything a machine needs lives in one resource group per location
  * (`polaris-cloud-servers-<location>`). The network interface, public address
  * and OS disk are created with the machine and set to be deleted with it.
+ *
+ * Firewall sync: two rules per machine in the location's `polaris-ssh` group,
+ * `polaris-fw-<name>-tcp` and `-udp`, scoped to that machine's private address
+ * (https://learn.microsoft.com/rest/api/virtualnetwork/security-rules). A source
+ * of `*` covers IPv4 and IPv6. Rules with any other name are never touched.
  */
 
 import { z } from "zod";
 import { throwawaySshKey } from "../auth/throwaway";
 import { callJson, callVoid, ProviderError } from "../http";
+import { RULE_MARK, portRange, type FirewallProtocol, type FirewallRule } from "../firewall-rules";
 import type {
     CloudMachine,
     Credentials,
@@ -62,6 +68,59 @@ export function vmStatus(vm: z.infer<typeof vmSchema>): MachineStatus {
     if (power === "PowerState/stopped" || power === "PowerState/deallocated") return "off";
     if (power) return "transitioning";
     return "unknown";
+}
+
+const nsgSchema = z.object({
+    properties: z
+        .object({
+            securityRules: z
+                .array(
+                    z.object({
+                        name: z.string(),
+                        properties: z.object({ priority: z.number().optional() }).passthrough()
+                    })
+                )
+                .optional()
+        })
+        .optional()
+});
+
+/** The lowest priorities Polaris may give its rules, above the SSH one at 1000. */
+const FIRST_PRIORITY = 1100;
+const LAST_PRIORITY = 3999;
+
+/** The body of one machine's rule for one protocol, or null when nothing is open on it. */
+export function securityRule(
+    protocol: FirewallProtocol,
+    rules: readonly FirewallRule[],
+    privateIp: string,
+    priority: number
+): object | null {
+    const ranges = rules.filter((r) => r.protocol === protocol).map(portRange);
+    if (ranges.length === 0) return null;
+    return {
+        properties: {
+            description: RULE_MARK,
+            priority,
+            direction: "Inbound",
+            access: "Allow",
+            protocol: protocol === "tcp" ? "Tcp" : "Udp",
+            sourceAddressPrefix: "*",
+            sourcePortRange: "*",
+            destinationAddressPrefix: privateIp,
+            destinationPortRanges: ranges
+        }
+    };
+}
+
+/** A free priority in Polaris's band, keeping the one a rule already has. */
+export function priorityFor(name: string, existing: z.infer<typeof nsgSchema>): number {
+    const rules = existing.properties?.securityRules ?? [];
+    const own = rules.find((r) => r.name === name)?.properties.priority;
+    if (own !== undefined) return own;
+    const taken = new Set(rules.map((r) => r.properties.priority));
+    for (let p = FIRST_PRIORITY; p <= LAST_PRIORITY; p++) if (!taken.has(p)) return p;
+    throw new ProviderError("The Azure security group has no free rule priority left.", null);
 }
 
 export function createAdapter(credentials: Credentials<"azure">): ProviderAdapter {
@@ -109,7 +168,17 @@ export function createAdapter(credentials: Credentials<"azure">): ProviderAdapte
         });
         const net = `${group(location)}/providers/Microsoft.Network`;
         const nsg = `${net}/networkSecurityGroups/polaris-ssh`;
-        await put(`${nsg}?api-version=${NETWORK_API}`, {
+        // Written only when missing: a PUT replaces the whole group, firewall rules included.
+        const exists = await callVoid(`${nsg}?api-version=${NETWORK_API}`, {
+            headers: await headers()
+        }).then(
+            () => true,
+            (caught: unknown) => {
+                if (caught instanceof ProviderError && caught.status === 404) return false;
+                throw caught;
+            }
+        );
+        if (!exists) await put(`${nsg}?api-version=${NETWORK_API}`, {
             location,
             properties: {
                 securityRules: [
@@ -367,6 +436,50 @@ export function createAdapter(credentials: Credentials<"azure">): ProviderAdapte
                 method: "DELETE",
                 headers: await headers()
             });
+        },
+        async syncFirewall(machineRef, rules) {
+            const { location, name } = ref(machineRef.providerId);
+            const vm = await callJson(
+                z.object({
+                    properties: z.object({
+                        networkProfile: z.object({
+                            networkInterfaces: z.array(z.object({ id: z.string() })).min(1)
+                        })
+                    })
+                }),
+                `${vmUrl(location, name)}?api-version=${COMPUTE_API}`,
+                { headers: await headers() }
+            );
+            const nicId = vm.properties.networkProfile.networkInterfaces[0]!.id;
+            const nic = await callJson(
+                z.object({
+                    properties: z.object({
+                        ipConfigurations: z
+                            .array(
+                                z.object({
+                                    properties: z.object({ privateIPAddress: z.string().min(1) })
+                                })
+                            )
+                            .min(1)
+                    })
+                }),
+                `${ARM}${nicId}?api-version=${NETWORK_API}`,
+                { headers: await headers() }
+            );
+            const privateIp = nic.properties.ipConfigurations[0]!.properties.privateIPAddress;
+            const nsg = `${group(location)}/providers/Microsoft.Network/networkSecurityGroups/polaris-ssh`;
+            const existing = await callJson(nsgSchema, `${nsg}?api-version=${NETWORK_API}`, {
+                headers: await headers()
+            });
+            for (const protocol of ["tcp", "udp"] as const) {
+                const ruleName = `polaris-fw-${name}-${protocol}`;
+                const url = `${nsg}/securityRules/${encodeURIComponent(ruleName)}?api-version=${NETWORK_API}`;
+                const present = existing.properties?.securityRules?.some((r) => r.name === ruleName);
+                const body = securityRule(protocol, rules, privateIp, priorityFor(ruleName, existing));
+                if (body) await put(url, body);
+                else if (present)
+                    await callVoid(url, { method: "DELETE", headers: await headers() });
+            }
         },
         monthlyCost: price
     };

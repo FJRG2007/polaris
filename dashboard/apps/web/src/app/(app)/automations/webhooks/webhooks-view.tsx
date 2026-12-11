@@ -7,7 +7,8 @@
 
 import * as actions from "./actions";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { LINKED_RECORD_CLASS, useLinkedRecord } from "@/components/use-linked-record";
 import { IconAction } from "@/components/icon-action";
 import { RelativeTime } from "@/components/relative-time";
 import { DeliveryLogDialog } from "./delivery-log-dialog";
@@ -16,7 +17,8 @@ import { deliveryReason } from "./delivery-reason";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { OutboundHookView } from "@/lib/notifications/outbound-hooks";
-import { MAX_OUTBOUND_WEBHOOKS, outboundWebhookInputSchema } from "@polaris/core";
+import { MAX_OUTBOUND_WEBHOOKS, outboundWebhookInputSchema, type NotificationGroup } from "@polaris/core";
+import { NotificationGroupMark } from "@/components/notification-group-mark";
 import {
     KeyRound,
     ListChecks,
@@ -42,13 +44,17 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
-    Switch
+    Switch,
+    cn
 } from "@polaris/ui";
+import { useOptimisticToggle } from "@polaris/ui";
 
 export interface EventOption {
     id: string;
     label: string;
     group: string;
+    /** The group's id, for the mark beside its name. */
+    groupId: NotificationGroup;
 }
 
 type Open =
@@ -77,18 +83,16 @@ export function WebhooksView({
     // Switched here first and put back if the save fails.
     const [enabled, setEnabled] = useState<Record<string, boolean>>({});
     const atLimit = hooks.length >= MAX_OUTBOUND_WEBHOOKS;
+    // A "switched off" notice opens this list on the hook it is about.
+    const linked = useLinkedRecord(
+        "webhook",
+        (wanted) => hooks.some((hook) => hook.id === wanted),
+        (wanted) => `webhook-${wanted}`
+    );
 
-    function toggle(hook: OutboundHookView, next: boolean) {
-        setEnabled((current) => ({ ...current, [hook.id]: next }));
-        startTransition(async () => {
-            const result = await actions.setOutboundHookEnabledAction(hook.id, next);
-            if (result.error) {
-                setEnabled((current) => ({ ...current, [hook.id]: !next }));
-                setNotice({ id: hook.id, ok: false, text: result.error });
-                return;
-            }
-            router.refresh();
-        });
+    /** What one hook's switch shows, so its badge and Test follow it. */
+    function shown(id: string, on: boolean) {
+        setEnabled((current) => (current[id] === on ? current : { ...current, [id]: on }));
     }
 
     function test(hook: OutboundHookView) {
@@ -142,13 +146,18 @@ export function WebhooksView({
                         {hooks.map((hook) => {
                             const on = enabled[hook.id] ?? hook.enabled;
                             return (
-                                <li key={hook.id} className="flex flex-col gap-1 px-4 py-3">
+                                <li
+                                    key={hook.id}
+                                    id={`webhook-${hook.id}`}
+                                    aria-current={linked === hook.id ? "true" : undefined}
+                                    className={cn("flex flex-col gap-1 px-4 py-3", linked === hook.id && LINKED_RECORD_CLASS)}
+                                >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div className="min-w-0 flex-1">
                                             <button
                                                 type="button"
                                                 onClick={() => setOpen({ kind: "log", hook })}
-                                                className="block max-w-full truncate text-left text-sm font-medium hover:underline"
+                                                className="block max-w-full truncate text-start text-sm font-medium hover:underline"
                                                 title={hook.name}
                                             >
                                                 {hook.name}
@@ -176,14 +185,11 @@ export function WebhooksView({
                                                     {t("webhooks.list.off")}
                                                 </Badge>
                                             ) : null}
-                                            <Switch
-                                                checked={on}
-                                                disabled={pending}
-                                                onChange={(next) => toggle(hook, next)}
-                                                aria-label={
-                                                    on
-                                                        ? t("webhooks.list.switchOff")
-                                                        : t("webhooks.list.switchOn")
+                                            <OutboundHookSwitch
+                                                hook={hook}
+                                                onShown={shown}
+                                                onRefused={(text) =>
+                                                    setNotice({ id: hook.id, ok: false, text })
                                                 }
                                             />
                                             <IconAction
@@ -371,6 +377,7 @@ function EndpointDialog({
     const [picked, setPicked] = useState<Set<string>>(new Set(hook?.events ?? []));
     const [error, setError] = useState<string | null>(null);
     const groups = [...new Set(events.map((event) => event.group))];
+    const groupIds = new Map(events.map((event) => [event.group, event.groupId]));
 
     const checked = outboundWebhookInputSchema.safeParse({
         name: hook ? hook.name : name,
@@ -493,8 +500,13 @@ function EndpointDialog({
                         <div className="max-h-64 overflow-y-auto overscroll-contain rounded-md border border-border p-2">
                             {groups.map((group) => (
                                 <fieldset key={group} className="mb-2 last:mb-0">
-                                    <legend className="text-xs font-medium text-muted-foreground">
-                                        {group}
+                                    <legend className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                        {groupIds.get(group) ? (
+                                            <NotificationGroupMark group={groupIds.get(group)!} label={group} size={14} />
+                                        ) : null}
+                                        <span className="truncate" title={group}>
+                                            {group}
+                                        </span>
                                     </legend>
                                     {events
                                         .filter((event) => event.group === group)
@@ -558,5 +570,32 @@ function SecretDialog({ secret, onClose }: { secret: string; onClose: () => void
                 </div>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** On or off for one webhook: moves at once, back if the save is refused. */
+function OutboundHookSwitch({
+    hook,
+    onShown,
+    onRefused
+}: {
+    hook: OutboundHookView;
+    onShown: (id: string, on: boolean) => void;
+    onRefused: (message: string) => void;
+}) {
+    const t = useTranslations("accountNotifications");
+    const router = useRouter();
+    const [on, toggle] = useOptimisticToggle(
+        hook.enabled,
+        (next) => actions.setOutboundHookEnabledAction(hook.id, next),
+        { onSaved: () => router.refresh(), onRefused }
+    );
+    useEffect(() => onShown(hook.id, on), [hook.id, on, onShown]);
+    return (
+        <Switch
+            checked={on}
+            onChange={toggle}
+            aria-label={on ? t("webhooks.list.switchOff") : t("webhooks.list.switchOn")}
+        />
     );
 }

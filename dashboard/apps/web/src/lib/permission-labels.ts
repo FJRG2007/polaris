@@ -4,7 +4,7 @@
  * capabilities).
  */
 
-import { PERMISSION_META, type Permission } from "@polaris/core";
+import { permissionMeta, type Permission } from "@polaris/core";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 
 type Translate = NamespaceTranslator<"admin">;
@@ -21,7 +21,7 @@ export function areaLabel(t: Translate, area: string): string {
  *  English for one the catalog does not know yet. */
 export function permissionLabel(t: Translate, permission: Permission): string {
     const key = `roles.permissions.${permission}`;
-    return t.has(key) ? t(key) : PERMISSION_META[permission].label;
+    return t.has(key) ? t(key) : permissionMeta(permission).label;
 }
 
 /**
@@ -29,7 +29,7 @@ export function permissionLabel(t: Translate, permission: Permission): string {
  * permission list shows the logo people already know the app by. `null` is an
  * area with no logo of its own (Inbox is part of Management, not an app; Family
  * has no app yet), and an area missing here - one an organization or a later
- * version adds - draws none.
+ * version adds - draws none. Alerts arrive through an Automations trigger.
  */
 export const AREA_APPS: Readonly<Record<string, string | null>> = {
     Drive: "drive",
@@ -42,10 +42,15 @@ export const AREA_APPS: Readonly<Record<string, string | null>> = {
     CRM: "crm",
     Translate: "translate",
     Automations: "automations",
+    Alerts: "automations",
     "Status pages": "status-pages",
+    Hospitality: "hospitality",
+    "Remote desktops": "remote-desktops",
     Chat: "chat",
     Games: "arcade",
     Polar: "polar",
+    // Polaris Terminal is a native app, not one in the switcher.
+    Terminal: null,
     Apps: "apps",
     "Game servers": "games",
     Home: "home",

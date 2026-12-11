@@ -103,7 +103,9 @@ import {
     ScrollRow,
     Skeleton,
     Switch,
-    isDirty
+    TagList,
+    isDirty,
+    useOptimisticToggle
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import type { AppHostTypes } from "@polaris/app-host";
@@ -303,9 +305,13 @@ export function FivemPanel({
 
             {error && <p className="text-sm text-danger">{error}</p>}
 
+            {/* The server's screens for a phone, where the rail is a drawer away.
+                From md up the rail beside the page lists the same screens and
+                switches them in place too, so a second row of them here was the
+                same navigation drawn twice. */}
             <ScrollRow
                 as="nav"
-                className="no-scrollbar flex items-center gap-1 border-b border-border/60 text-sm"
+                className="no-scrollbar flex items-center gap-1 border-b border-border/60 text-sm md:hidden"
             >
                 {tabs.map((entry) => (
                     <a
@@ -665,7 +671,8 @@ function OverviewTab({ status }: { status: FivemStatus | null }) {
 }
 
 const PLAYER_COLUMNS: { label: GameKey<"fivem">; className?: string }[] = [
-    { label: "panel.columns.player" },
+    // The column that gives: the name truncates, everything else keeps its width.
+    { label: "panel.columns.player", className: "w-full max-w-0" },
     { label: "panel.columns.knownBy", className: "hidden md:table-cell" },
     { label: "panel.columns.standing" },
     { label: "panel.columns.lastSeen", className: "hidden sm:table-cell" }
@@ -975,9 +982,9 @@ function PlayerRow({
 
     return (
         <tr className="border-t border-border">
-            <td className="px-3 py-2">
+            <td className="w-full max-w-0 px-3 py-2">
                 <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-medium" title={entry.name}>
+                    <span className="min-w-0 truncate font-medium" title={entry.name}>
                         {entry.name}
                     </span>
                     {entry.admin && (
@@ -986,14 +993,14 @@ function PlayerRow({
                         </Badge>
                     )}
                 </span>
-                <span className="text-xs text-muted-foreground">
+                <span className="block truncate text-xs text-muted-foreground">
                     {entry.online
                         ? `${playerPresence.playing}${entry.ping ? ` - ${entry.ping} ms` : ""}`
                         : playerPresence.offline}
                 </span>
             </td>
             <td className="hidden px-3 py-2 md:table-cell">
-                <span className="flex flex-wrap gap-1">
+                <TagList>
                     {entry.identifiers.slice(0, 3).map((identifier) => {
                         const kind = kindOf(identifier);
                         return (
@@ -1006,7 +1013,7 @@ function PlayerRow({
                             </span>
                         );
                     })}
-                </span>
+                </TagList>
             </td>
             <td className="px-3 py-2">
                 <span
@@ -1027,7 +1034,7 @@ function PlayerRow({
                     </span>
                 )}
             </td>
-            <td className="hidden px-3 py-2 text-xs text-muted-foreground sm:table-cell">
+            <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground sm:table-cell">
                 {/* Which of the three things a row can say - see `presenceLine`,
                     where the cases are settled and tested. */}
                 {line === null
@@ -1235,9 +1242,17 @@ function ClosedServerCard({
     onOpenPlayers: () => void;
 }) {
     const t = useGameText("fivem");
-    const [pending, startTransition] = useTransition();
     const [error, setError] = useState<string | null>(null);
-    const closed = access?.exclusiveJoin ?? false;
+    const [closed, setClosed] = useOptimisticToggle(
+        access?.exclusiveJoin ?? false,
+        async (next) => {
+            setError(null);
+            const result = await actions.setFivemExclusiveJoinAction(installedAppId, next);
+            if (!result.error) onChanged(result.access);
+            return result;
+        },
+        { onRefused: setError }
+    );
 
     return (
         <Card>
@@ -1251,22 +1266,9 @@ function ClosedServerCard({
                     </div>
                     <Switch
                         checked={closed}
-                        disabled={!canManage || pending || access === null}
+                        disabled={!canManage || access === null}
                         aria-label={t("panel.onlyPlayersYouAddCan")}
-                        onChange={(next: boolean) =>
-                            startTransition(async () => {
-                                setError(null);
-                                const result = await actions.setFivemExclusiveJoinAction(
-                                    installedAppId,
-                                    next
-                                );
-                                if (result.error) {
-                                    setError(result.error);
-                                    return;
-                                }
-                                onChanged(result.access);
-                            })
-                        }
+                        onChange={setClosed}
                     />
                 </div>
                 {error && <p className="text-sm text-danger">{error}</p>}

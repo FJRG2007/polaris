@@ -15,7 +15,9 @@ import { ADDRESS_PIN_SCOPES } from "../session-binding.js";
 import { isCidr, isIpAddress } from "../cidr.js";
 import { CONTINENTS, COUNTRY_CODES } from "../geo.js";
 import { USER_AGENT_PATTERN_MAX } from "../user-agent.js";
-import { expandPermissions, PERMISSIONS } from "../permissions.js";
+import { otpCodeField, TWO_FACTOR_DELIVERY_METHODS } from "./two-factor.js";
+import { expandPermissions } from "../permissions.js";
+import { permissionSchema } from "./permission.js";
 
 /** A single IP address or CIDR range in a network allowlist. */
 export const ipRuleField = z
@@ -126,7 +128,7 @@ export type SessionBindingInput = z.infer<typeof sessionBindingSchema>;
  *
  * Offered as a list rather than a free number so the screen can name each one,
  * and so a value nobody chose cannot be stored through the endpoint. An
- * unrecognised one is refused rather than rounded: every direction it could be
+ * unrecognized one is refused rather than rounded: every direction it could be
  * rounded in is a different promise about the account.
  */
 export const NEW_DEVICE_GRACE_CHOICES = [0, 1, 3, 7, 14, 30] as const;
@@ -171,12 +173,34 @@ export const qrUserCodeField = z
     .transform((value) => value.replace(/[\s-]/g, ""))
     .pipe(z.string().regex(/^[A-Z0-9]{6,12}$/, "That code is not a Polaris sign-in code"));
 
+/**
+ * The account key sealed for the browser a QR sign-in lets in (chat end-to-end
+ * encryption, docs/chat-e2ee-phase1.md): an X-Wing HPKE envelope of exactly
+ * 1180 bytes and an Ed25519 signature of 64, both base64url, and the session id
+ * of the device that sealed it.
+ */
+export const qrKeyTransferSchema = z.object({
+    akVersion: z.number().int().min(1).max(0x7fffffff),
+    approverDeviceId: z.string().uuid(),
+    envelope: z.string().length(1574).regex(/^[A-Za-z0-9_-]+$/),
+    signature: z.string().length(86).regex(/^[A-Za-z0-9_-]+$/)
+});
+
+export type QrKeyTransfer = z.infer<typeof qrKeyTransferSchema>;
+
+/** The new browser's ephemeral X-Wing public key (1216 bytes), base64url. */
+export const qrKeyOfferSchema = z.string().length(1622).regex(/^[A-Za-z0-9_-]+$/);
+
 /** Answering a scanned code. Approving needs the PIN; refusing only closes a
  *  door, so the field is optional and ignored on a refusal. */
 export const qrSignInDecisionSchema = z.object({
     userCode: qrUserCodeField,
     approve: z.boolean(),
-    pin: z.string().trim().default("")
+    pin: z.string().trim().default(""),
+    /** Chat end-to-end encryption (internal flag): the account key sealed for
+     *  the browser being let in. Opaque to the server and ignored while the
+     *  flag is off, and dropped rather than refusing the answer when malformed. */
+    keyTransfer: qrKeyTransferSchema.optional().catch(undefined)
 });
 
 export type QrSignInDecision = z.infer<typeof qrSignInDecisionSchema>;
@@ -215,18 +239,31 @@ export const securityQuestionsSchema = z.object({
         .length(SECURITY_QUESTION_COUNT, `Set ${SECURITY_QUESTION_COUNT} questions`)
 });
 
-/** Proving identity without the current password: answer every question, or
- *  present a valid authenticator code. */
+/**
+ * Proving identity without the current password: a valid authenticator code, or
+ * every answer together with a code sent to the account's email or phone.
+ *
+ * The answers are never enough on their own. They are low-entropy and anyone
+ * close to the person may know them, so they only ever add to a code from a
+ * channel the account confirmed - they never stand in for one.
+ */
 export const recoverPasswordSchema = z
     .object({
         newPassword: z.string().min(10, "Use at least 10 characters").max(256),
         answers: z.array(securityAnswerField).default([]),
-        totpCode: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code").optional()
+        totpCode: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code").optional(),
+        /** The code sent alongside the answers, and where it was sent. */
+        code: z.object({ method: z.enum(TWO_FACTOR_DELIVERY_METHODS), code: otpCodeField }).optional()
     })
-    .refine((value) => value.totpCode !== undefined || value.answers.length === SECURITY_QUESTION_COUNT, {
-        message: "Answer your security questions or use an authenticator code",
-        path: ["answers"]
-    });
+    .refine(
+        (value) =>
+            value.totpCode !== undefined ||
+            (value.answers.length === SECURITY_QUESTION_COUNT && value.code !== undefined),
+        {
+            message: "Answer your security questions and enter the code we sent, or use an authenticator code",
+            path: ["answers"]
+        }
+    );
 
 // ---------------------------------------------------------------------------
 // Successor
@@ -351,7 +388,7 @@ export const createApiKeySchema = accessRulesSchema.extend({
     environment: z.enum(API_KEY_ENVIRONMENTS).default("production"),
     /** Permissions the key may exercise; it can only ever narrow its owner's own. */
     scopes: z
-        .array(z.enum(PERMISSIONS))
+        .array(permissionSchema)
         .min(1, "Pick at least one scope")
         .transform((values) => expandPermissions(values)),
     expiresInDays: z
@@ -400,7 +437,7 @@ export const updateApiKeySchema = accessRulesSchema.extend({
     description: z.string().trim().max(API_KEY_DESCRIPTION_MAX).default(""),
     environment: z.enum(API_KEY_ENVIRONMENTS).default("production"),
     scopes: z
-        .array(z.enum(PERMISSIONS))
+        .array(permissionSchema)
         .min(1, "Pick at least one scope")
         .transform((values) => expandPermissions(values)),
     expiresInDays: z

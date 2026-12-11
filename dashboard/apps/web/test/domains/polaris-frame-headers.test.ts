@@ -33,7 +33,7 @@ describe("Polaris's framing headers", () => {
     it("refuse other sites on every ordinary page", async () => {
         for (const path of ["/", "/home", "/mail", "/cal/book/abc", "/api/health", "/s/token"]) {
             expect(await headersFor(path), path).toEqual({
-                "Content-Security-Policy": `frame-ancestors 'self'; frame-src 'self' ${EMBED_FRAME_ORIGINS.join(" ")}`,
+                "Content-Security-Policy": `frame-ancestors 'self'; frame-src 'self' ${EMBED_FRAME_ORIGINS.join(" ")} polaris-plugin: polaris-addon:`,
                 "X-Frame-Options": "SAMEORIGIN"
             });
         }
@@ -51,7 +51,19 @@ describe("Polaris's framing headers", () => {
         expect(await headersFor("/cal/embed/abc123")).toEqual({});
     });
 
-    it("let a page frame itself and the chat's players, and nothing broader", async () => {
+    it("leave a booking page's embed frameable, not its own address", async () => {
+        expect(await headersFor("/cal/embed/book/intro-ab12")).toEqual({});
+        expect((await headersFor("/cal/book/intro-ab12"))["X-Frame-Options"]).toBe("SAMEORIGIN");
+        expect((await headersFor("/cal/route/route-ab12"))["X-Frame-Options"]).toBe("SAMEORIGIN");
+    });
+
+    it("leave only a shared analytics link's embed frameable, not its page", async () => {
+        expect(await headersFor("/sa/embed/abc123")).toEqual({});
+        expect((await headersFor("/sa/abc123"))["X-Frame-Options"]).toBe("SAMEORIGIN");
+        expect((await headersFor("/analytics"))["X-Frame-Options"]).toBe("SAMEORIGIN");
+    });
+
+    it("let a page frame itself, the chat's players and a device plugin's view, and nothing broader", async () => {
         const policy = (await headersFor("/chat"))["Content-Security-Policy"] ?? "";
         const frameSrc = policy
             .split(";")
@@ -59,8 +71,10 @@ describe("Polaris's framing headers", () => {
             .find((directive) => directive.startsWith("frame-src"));
         const sources = (frameSrc ?? "").split(/\s+/).slice(1);
 
-        expect(sources).toEqual(["'self'", ...EMBED_FRAME_ORIGINS]);
-        for (const source of sources.slice(1)) {
+        // The one scheme-only source is the desktop app's own: only it serves
+        // `polaris-plugin:`, from the plugin package installed on that computer.
+        expect(sources).toEqual(["'self'", ...EMBED_FRAME_ORIGINS, "polaris-plugin:", "polaris-addon:"]);
+        for (const source of sources.slice(1, -2)) {
             // An exact https origin each: no scheme-only source, no wildcard, no path.
             expect(source, source).toMatch(/^https:\/\/[a-z0-9.-]+$/);
         }

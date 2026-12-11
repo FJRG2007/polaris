@@ -21,8 +21,8 @@
  * the moment it is looked at again.
  *
  * Absent from the map means "not asked yet", which is what makes the first paint
- * quiet: a face draws with no dot rather than with a grey one that turns green,
- * because a dot that changes colour on arrival reads as somebody's status
+ * quiet: a face draws with no dot rather than with a gray one that turns green,
+ * because a dot that changes color on arrival reads as somebody's status
  * changing.
  */
 
@@ -58,6 +58,9 @@ export interface PresenceOf {
     /** Why they are showing what they are - on a call, in a meeting - when
      *  automatic status says so. Absent from a server that predates it. */
     readonly auto?: AutoPresenceView | null;
+    /** When somebody drawn as offline was last here (ISO), when both sides'
+     *  settings allow it. Absent from a server that predates it. */
+    readonly lastActive?: string | null;
 }
 
 /** The event `announcePresence` raises, heard by the provider. */
@@ -76,6 +79,24 @@ export function announcePresence(ids: readonly string[]): void {
     if (typeof window === "undefined" || ids.length === 0) return;
     window.dispatchEvent(new CustomEvent(CHANGED, { detail: [...ids] }));
 }
+
+/**
+ * Tell the store that somebody's seat on a call changed - joined, hung up, a
+ * call ended - without saying whom, so every face on screen is asked about
+ * again now.
+ *
+ * A call frame names the call, not everybody whose seat changed in it: the one
+ * who hung up is exactly the one no longer listed. Waiting for the next refresh
+ * left the call's speaker beside a face for up to `REFRESH_MS` after hanging
+ * up - on that person's own screen too. One request for the faces drawn, and
+ * only on a seat change.
+ */
+export function announceCallSeats(): void {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent(CHANGED, { detail: EVERYBODY }));
+}
+
+const EVERYBODY = "*";
 
 /** How long before what is on screen is asked about again. */
 const REFRESH_MS = 45_000;
@@ -210,6 +231,10 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         const heard = (event: Event) => {
             const ids = (event as CustomEvent<unknown>).detail;
+            if (ids === EVERYBODY) {
+                if (watched.current.size > 0) void ask([...watched.current]);
+                return;
+            }
             if (!Array.isArray(ids)) return;
             const drawn = ids.filter(
                 (id): id is string => typeof id === "string" && watched.current.has(id)

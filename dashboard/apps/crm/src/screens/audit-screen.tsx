@@ -138,7 +138,7 @@ export function AuditScreen() {
         return (
             <li key={event.id} className="flex min-w-0 flex-col gap-1 px-3 py-2">
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="shrink-0 text-[0.8125rem] font-medium">
+                    <span className="min-w-0 max-w-full shrink-0 truncate text-[0.8125rem] font-medium" title={t(`audit.kinds.${event.kind}`)}>
                         {t(`audit.kinds.${event.kind}`)}
                     </span>
                     {event.recordName !== null ? (
@@ -154,10 +154,10 @@ export function AuditScreen() {
                             {t("audit.deleted")}
                         </span>
                     )}
-                    <span className="shrink-0 text-[0.75rem] text-muted-foreground">
+                    <span className="min-w-0 max-w-full shrink-0 truncate text-[0.75rem] text-muted-foreground" title={t(`objects.${event.object}.plural`)}>
                         {t(`objects.${event.object}.plural`)}
                     </span>
-                    <span className="ml-auto flex min-w-0 items-baseline gap-2 text-[0.75rem] text-muted-foreground">
+                    <span className="ms-auto flex min-w-0 items-baseline gap-2 text-[0.75rem] text-muted-foreground">
                         <span
                             className="min-w-0 truncate"
                             title={event.actor?.name || t("audit.someone")}
@@ -261,7 +261,7 @@ export function AuditScreen() {
             >
                 <ol className="flex flex-col divide-y divide-border">{events.map(line)}</ol>
                 {moreError ? (
-                    <p role="alert" className="px-3 pb-2 text-[0.75rem] text-destructive">
+                    <p role="alert" className="px-3 pb-2 text-[0.75rem] text-danger">
                         {moreError}
                     </p>
                 ) : null}
@@ -282,7 +282,7 @@ export function AuditScreen() {
             data-crm-ready
         >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="mr-auto text-[1.0625rem] font-semibold leading-tight tracking-tight">
+                <h1 className="me-auto text-[1.0625rem] font-semibold leading-tight tracking-tight">
                     {t("audit.title")}
                 </h1>
                 <Button

@@ -18,6 +18,7 @@ import { ContainerDriver } from "@/lib/deploy/container-driver";
 import { linkedAccountToken } from "@/lib/connections/storage-token";
 import { fetchUnasMetrics, type UnasMetrics, type UnasTarget } from "@/lib/unifi-unas";
 import { deleteMetricsForSubject } from "@/lib/metrics-history-service";
+import { forgetSubject } from "@/lib/access/forget";
 import { grantedConnectionIds, grantedRootPath } from "@/lib/drive-acl-service";
 import type { StorageConfig, StorageCredentials, StorageProviderKind } from "@polaris/core";
 import { resolveContainerName, resolveLocalContainer } from "@/lib/container-files-service";
@@ -36,7 +37,12 @@ import {
     listHosts,
     type HostConnection
 } from "@/lib/host-service";
-import { hostRootAccess, managesServers, reachesLocalHost } from "@/lib/drive-root";
+import {
+    holdsServerFolders,
+    hostRootAccess,
+    managesServers,
+    reachesLocalHost
+} from "@/lib/drive-root";
 import {
     borrowSftp,
     borrowSmb,
@@ -222,7 +228,13 @@ type ConnectionRow = {
     credentialNonce: Uint8Array | null;
     credentialKeyId: string | null;
     deviceIdentity?: unknown;
+    /** Whose connection it is; a "Local folder" opens only while they may hold one. */
+    ownerId?: string | null;
 };
+
+/** Said when a "Local folder" connection belongs to somebody who may not hold one. */
+export const SERVER_FOLDER_REFUSED =
+    "This connection opens a folder on the server itself, which only an administrator who manages servers can connect.";
 
 /** Decrypt a row's credentials, whatever kind it is. */
 function credentialsOf(row: ConnectionRow): StorageCredentials {
@@ -415,6 +427,12 @@ function pooledSmbSession(
 async function buildDriver(row: ConnectionRow): Promise<StorageDriver> {
     const config = JSON.parse(row.config) as StorageConfig;
 
+    // Checked where every connection opens - the owner's Drive, a share, a
+    // background job - so one made before the rule existed is refused too.
+    if (row.kind === "local" && !(row.ownerId && (await holdsServerFolders(row.ownerId)))) {
+        throw new Error(SERVER_FOLDER_REFUSED);
+    }
+
     // Somebody's own drive is a folder on a storage that is already connected,
     // so it has no credentials of its own and never reaches the registry: the
     // storage it sits on is opened and then confined to that folder.
@@ -456,18 +474,52 @@ async function buildDriver(row: ConnectionRow): Promise<StorageDriver> {
     // for when it stops answering - a DHCP lease that moved should cost a
     // minute, not a day of uploads on the wrong disk. See lib/storage-whereabouts.
     if (whereabouts.isFollowedKind(row.kind)) {
-        await whereabouts.confirmBeforeCredentials(row);
+        try {
+            await whereabouts.confirmBeforeCredentials(row);
+        } catch (error) {
+            signInOutcome(row, error);
+            throw error;
+        }
         try {
             const driver = await signIn(row, config);
             void whereabouts.rememberAfterSuccess(row).catch(() => undefined);
+            signInOutcome(row, null);
             return driver;
         } catch (error) {
-            if (!(error instanceof SmbShareRequiredError))
+            if (!(error instanceof SmbShareRequiredError)) {
                 void whereabouts.searchFor(row.id).catch(() => undefined);
+                signInOutcome(row, error);
+            }
             throw error;
         }
     }
-    return signIn(row, config);
+    try {
+        const driver = await signIn(row, config);
+        signInOutcome(row, null);
+        return driver;
+    } catch (error) {
+        signInOutcome(row, error);
+        throw error;
+    }
+}
+
+/**
+ * Tell the administrators a storage would not sign in, or that it did again.
+ * Polaris' own notice about its own connection: without it, a refused NAS was
+ * only ever heard of through a deployed service losing its volumes. Background
+ * and best-effort; loaded when needed, as the alert module reaches back here.
+ */
+function signInOutcome(row: ConnectionRow, error: unknown): void {
+    void import("@/lib/storage-alert")
+        .then((alert) =>
+            error === null
+                ? alert.storageSignedIn(row.id)
+                : alert.reportSignInRefused(
+                      { id: row.id, name: row.name, followed: whereabouts.isFollowable(row) },
+                      error
+                  )
+        )
+        .catch(() => undefined);
 }
 
 /** Decrypt a row's credentials and open a driver with them. */
@@ -1119,6 +1171,9 @@ export async function deleteConnection(ownerId: string, connectionId: string) {
         where: { id: connectionId, ownerId, kind: { not: PERSONAL_KIND } }
     });
     await deleteMetricsForSubject("storage", connectionId);
+    // Only once the row is really gone: a personal drive is refused above.
+    const left = await prisma.storageConnection.count({ where: { id: connectionId } });
+    if (left === 0) await forgetSubject("place.nas", connectionId);
     forgetConnection(connectionId);
 }
 

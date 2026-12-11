@@ -25,6 +25,7 @@ import { CopyButton } from "@/components/copy-button";
 import type { FormView } from "@/lib/tasks/form-service";
 import type { AutomationView } from "@/lib/tasks/automation-service";
 import { Button, Card, CardBody, Input, isDirty, Select, Switch, cn } from "@polaris/ui";
+import { useOptimisticToggle } from "@polaris/ui";
 import type { CustomFieldView, StatusView, TagView } from "@/lib/tasks/space-service";
 
 interface RuleContext {
@@ -274,7 +275,7 @@ function RuleEditor({
                                             )
                                         })
                                     }
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-3.5" />
                                 </button>
@@ -404,20 +405,11 @@ export function AutomationsPanel({
                                             : ""}
                                     </p>
                                 </div>
-                                <Switch
-                                    checked={rule.enabled}
-                                    aria-label={t("automations.enable", { name: rule.name })}
-                                    onChange={async (enabled) => {
-                                        await runAction(
-                                            () =>
-                                                actions.setAutomationEnabledAction(
-                                                    context.spaceId,
-                                                    rule.id,
-                                                    enabled
-                                                ),
-                                            setError
-                                        );
-                                    }}
+                                <RuleSwitch
+                                    spaceId={context.spaceId}
+                                    rule={rule}
+                                    label={t("automations.enable", { name: rule.name })}
+                                    onRefused={setError}
                                 />
                                 <button
                                     type="button"
@@ -443,7 +435,7 @@ export function AutomationsPanel({
                                             setError
                                         );
                                     }}
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-3.5" />
                                 </button>
@@ -603,7 +595,7 @@ export function FormsPanel({
                                         aria-label={t("forms.editNamed", { name: form.name })}
                                         title={t("forms.edit")}
                                         onClick={() => setEditingId(form.id)}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         <Pencil className="size-3.5" />
                                     </button>
@@ -619,7 +611,7 @@ export function FormsPanel({
                                                 setError
                                             );
                                         }}
-                                        className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                        className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                     >
                                         <Trash2 className="size-3.5" />
                                     </button>
@@ -631,4 +623,28 @@ export function FormsPanel({
             </ul>
         </section>
     );
+}
+
+/** On or off for one automation: moves at once, back if the save is refused. */
+function RuleSwitch({
+    spaceId,
+    rule,
+    label,
+    onRefused
+}: {
+    spaceId: string;
+    rule: { id: string; enabled: boolean };
+    label: string;
+    onRefused: (message: string) => void;
+}) {
+    const [on, toggle] = useOptimisticToggle(
+        rule.enabled,
+        async (next) =>
+            (await runAction(
+                () => actions.setAutomationEnabledAction(spaceId, rule.id, next),
+                onRefused
+            )) ?? { error: true },
+        { onRefused }
+    );
+    return <Switch checked={on} aria-label={label} onChange={toggle} />;
 }

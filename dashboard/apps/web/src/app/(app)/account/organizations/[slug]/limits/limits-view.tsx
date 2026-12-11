@@ -12,12 +12,23 @@
  * the old ones back if the server refuses them.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import * as quotas from "@/lib/orgs/quotas";
 import { runAction } from "@/lib/run-action";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, Input, Skeleton, cn, useToast } from "@polaris/ui";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import {
+    Button,
+    Card,
+    CardBody,
+    Input,
+    ProgressBar,
+    Skeleton,
+    cn,
+    settingType,
+    useToast
+} from "@polaris/ui";
 import { loadOrgQuotaAction, saveOrgQuotaAction, type OrgQuotaView } from "./actions";
 
 type Drafts = Record<quotas.OrgQuotaDimension, string>;
@@ -51,8 +62,8 @@ function draftsOf(limits: quotas.OrgQuotaLimits): Drafts {
 }
 
 export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("accountOrgs");
-    const locale = useLocale();
     const toast = useToast();
     const [view, setView] = useState<OrgQuotaView | null>(null);
     const [drafts, setDrafts] = useState<Drafts | null>(null);
@@ -60,8 +71,8 @@ export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const number = useMemo(
-        () => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
-        [locale]
+        () => new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 2 }),
+        [numberLocale]
     );
 
     const load = useCallback(async () => {
@@ -141,7 +152,7 @@ export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean
         <Card>
             <CardBody className="flex flex-col gap-4">
                 <div className="flex items-start justify-between gap-3">
-                    <p className="text-muted-foreground min-w-0 flex-1 text-xs">
+                    <p className={cn(settingType.hint, "min-w-0 flex-1")}>
                         {canEdit ? t("quotas.blankHint") : t("quotas.adminsOnly")}
                     </p>
                     <Button
@@ -165,7 +176,7 @@ export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean
                         if (!view) {
                             return (
                                 <li key={dimension} className="flex flex-col gap-1.5">
-                                    <span className="text-sm font-medium">{label}</span>
+                                    <span className={cn(settingType.body, "font-medium")}>{label}</span>
                                     <Skeleton className="h-2 w-full rounded-full" />
                                 </li>
                             );
@@ -187,10 +198,10 @@ export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean
                         return (
                             <li key={dimension} className="flex flex-col gap-1.5">
                                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                                    <span className="text-sm font-medium">{label}</span>
+                                    <span className={cn(settingType.body, "font-medium")}>{label}</span>
                                     <span
                                         className={cn(
-                                            "min-w-0 text-sm tabular-nums",
+                                            settingType.body, "min-w-0 tabular-nums",
                                             over
                                                 ? "text-danger"
                                                 : full
@@ -208,26 +219,18 @@ export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean
                                     </span>
                                 </div>
                                 {share !== null ? (
-                                    <div
-                                        className="bg-muted h-2 overflow-hidden rounded-full"
-                                        role="progressbar"
+                                    <ProgressBar
+                                        className="h-2"
                                         aria-label={label}
                                         aria-valuemin={0}
                                         aria-valuemax={100}
                                         aria-valuenow={Math.min(100, Math.round(share))}
-                                    >
-                                        <div
-                                            className={cn(
-                                                "h-full rounded-full",
-                                                over || share >= 100
-                                                    ? "bg-danger"
-                                                    : share >= 80
-                                                      ? "bg-warning"
-                                                      : "bg-primary"
-                                            )}
-                                            style={{ width: `${Math.min(100, share)}%` }}
-                                        />
-                                    </div>
+                                        value={share}
+                                        tone={
+                                            over || share >= 100 ? "danger" : share >= 80 ? "warning" : "primary"
+                                        }
+                                        animated={false}
+                                    />
                                 ) : null}
                                 {canEdit && drafts ? (
                                     <div className="flex flex-col gap-1">
@@ -262,7 +265,7 @@ export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean
                                         {problem ? (
                                             <p
                                                 id={`${fieldId}-error`}
-                                                className="text-danger text-xs"
+                                                className={settingType.error}
                                             >
                                                 {problem}
                                             </p>
@@ -288,7 +291,7 @@ export function LimitsView({ orgId, canEdit }: { orgId: string; canEdit: boolean
                     </div>
                 ) : null}
 
-                {error ? <p className="text-danger text-sm">{error}</p> : null}
+                {error ? <p className={settingType.error}>{error}</p> : null}
             </CardBody>
         </Card>
     );

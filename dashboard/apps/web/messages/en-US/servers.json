@@ -67,6 +67,7 @@
         "detected": "Polaris detected <b>{name}</b> from its address. Confirm it or pick another.",
         "wildcard": "Wildcard domain for this server",
         "wildcardHint": "Point <code>*.{domain}</code> at this server, and its services get a real domain with a Let's Encrypt certificate. Leave empty to use free IP-based subdomains.",
+        "invalidWildcard": "Use a domain like apps.example.com.",
         "saved": "Saved."
     },
     "host": {
@@ -312,7 +313,9 @@
         "renameNamed": "Rename {name}",
         "enrollFirst": "Enroll a server to put one in here.",
         "kind": "server group",
-        "deleteBody": "The servers themselves stay. Any firewall rules written for this group are deleted with it."
+        "deleteBody": "The servers themselves stay. Any firewall rules written for this group are deleted with it.",
+        "newTitle": "New server group",
+        "nameLabel": "Group name"
     },
     "usage": {
         "offMaybe": "It may be off or unreachable.",
@@ -814,6 +817,7 @@
             "notFound": "The UPS is no longer on that machine's USB. Check the cable, or edit the connection.",
             "noAnswer": "The UPS did not answer. Check that it is on and that the address and name are right."
         },
+        "lastHeard": "Silent since",
         "found": {
             "title": "Removed, still plugged in",
             "add": "Add",
@@ -1339,5 +1343,10 @@
         "memory": "Memory",
         "server": "Server",
         "notMeasured": "Not measured"
+    },
+    "models": {
+        "heading": "Models for Polar",
+        "hint": "Models downloaded here answer in Polar for people allowed to use this deployment's servers.",
+        "unread": "This server's models could not be read. Try again in a moment."
     }
 }

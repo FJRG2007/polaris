@@ -85,7 +85,7 @@ export function DocumentChrome({
         // The slot wraps the header as well as the editor: the Export menu up
         // here is what reads the exporter the editor down there registers, and
         // a menu outside the provider never sees one - every in-browser format
-        // stayed greyed out.
+        // stayed grayed out.
         <OfficeExportProvider>
             <div className={cn(PAGE_BLEED, "flex min-h-0 flex-col")}>
                 <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
@@ -96,7 +96,7 @@ export function DocumentChrome({
                         aria-label={t("chrome.backToOffice")}
                         title={t("chrome.back")}
                     >
-                        <Link href="/office">
+                        <Link data-swipe-back href="/office">
                             <ArrowLeft className="size-4 shrink-0" aria-hidden />
                         </Link>
                     </Button>

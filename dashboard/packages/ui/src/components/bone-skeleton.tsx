@@ -103,7 +103,7 @@ export function BoneSkeleton({
     );
 }
 
-/** A recorded column counts as centred when its two margins match this closely. */
+/** A recorded column counts as centered when its two margins match this closely. */
 const CENTRED_TOLERANCE = 0.5;
 
 /**
@@ -113,11 +113,11 @@ const CENTRED_TOLERANCE = 0.5;
  * A capture stores x and width as percentages of the width it was taken at,
  * which only reproduces the page at that exact width: on a wider viewport a
  * `max-w-2xl` column drawn as "68% of the content area" is half as wide again as
- * the column it stands in for. A centred column is the tell - `mx-auto` is what
+ * the column it stands in for. A centered column is the tell - `mx-auto` is what
  * puts it there, and it keeps its pixel width at any viewport - so the extent
  * the bones span is recovered in pixels and the sketch is drawn at that width
  * instead of stretched. A screen that is narrow because of what is in it (a grid
- * with one card in it) sits against its left edge rather than centred, and keeps
+ * with one card in it) sits against its left edge rather than centered, and keeps
  * the percentages, which is what actually follows the content there.
  */
 export function columnOf(capture: CapturedLayout): { width: number; left: number; span: number } | null {

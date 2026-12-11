@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { clearAppFailure } from "./lifecycle";
 import { isAppInstalled } from "@/lib/apps/install-presence";
+import { isNativeApp } from "@/lib/apps/native-apps";
 import { loadedBundle, stageBundle, swapBundle, type LoadedBundle } from "./loader";
 import { HOST_API, hostApiVerdict } from "@polaris/app-host/version";
 import * as store from "./store";
@@ -47,8 +48,23 @@ export const ANNOTATIONS = {
     version: "org.opencontainers.image.version",
     revision: "org.opencontainers.image.revision",
     hostApi: "vnd.polaris.app.host-api",
-    notes: "vnd.polaris.app.notes"
+    notes: "vnd.polaris.app.notes",
+    /** What the release asks to reach, comma-separated (`polaris.permissions`
+     *  in the app's package.json). A release that asks for more than an
+     *  administrator accepted is never applied by itself. */
+    permissions: "vnd.polaris.app.permissions"
 } as const;
+
+/** One thing a release asks to reach, as the bundler writes it. */
+const PERMISSION = /^[a-z][a-z0-9.:_-]{0,63}$/;
+const MAX_PERMISSIONS = 32;
+
+/** The permissions an annotation names: valid ones, each once, in order. */
+export function readPermissions(raw: string | undefined): string[] {
+    if (!raw) return [];
+    const names = raw.split(",").map((name) => name.trim()).filter((name) => PERMISSION.test(name));
+    return [...new Set(names)].slice(0, MAX_PERMISSIONS);
+}
 
 const APP_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const Digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
@@ -77,6 +93,8 @@ export interface AppRelease {
     readonly revision?: string;
     readonly notes?: string;
     readonly hostApi?: string;
+    /** What it asks to reach; empty when it asks for nothing. */
+    readonly permissions: readonly string[];
 }
 
 /** Where an update is, for the screen showing it. */
@@ -135,7 +153,8 @@ export function readRelease(bytes: Buffer, named?: string | null): AppRelease {
         version: short(notes[ANNOTATIONS.version], 64),
         revision: short(notes[ANNOTATIONS.revision], 64),
         notes: short(notes[ANNOTATIONS.notes], 300),
-        hostApi: short(notes[ANNOTATIONS.hostApi], 16)
+        hostApi: short(notes[ANNOTATIONS.hostApi], 16),
+        permissions: readPermissions(notes[ANNOTATIONS.permissions])
     };
 }
 
@@ -160,6 +179,9 @@ async function readBounded(response: Response, max: number): Promise<Buffer> {
     return Buffer.concat(chunks);
 }
 
+/** The refreshes running behind an answer already given, one per app. */
+const refreshing = new Map<string, Promise<unknown>>();
+
 /** The newest published build of an app, from its channel in the registry. */
 export async function latestRelease(
     id: string,
@@ -167,7 +189,18 @@ export async function latestRelease(
 ): Promise<AppRelease> {
     if (!APP_ID.test(id)) throw new store.BundleUnavailable("That is not an app.");
     const cached = state.checks.get(id);
-    if (!force && cached?.release && Date.now() - cached.at < CHECK_TTL_MS) return cached.release;
+    // A known release is answered at once and an old one asked again behind it:
+    // Settings drew this card, and once the ten minutes were up it waited on
+    // the registry - up to the full timeout per app - before showing anything.
+    if (!force && cached?.release) {
+        if (Date.now() - cached.at >= CHECK_TTL_MS && !refreshing.has(id)) {
+            const behind = latestRelease(id, { force: true })
+                .catch(() => undefined)
+                .finally(() => refreshing.delete(id));
+            refreshing.set(id, behind);
+        }
+        return cached.release;
+    }
     const index = store.bundleIndex();
     if (!index)
         throw new store.BundleUnavailable("This version of Polaris was built without apps.");
@@ -227,7 +260,8 @@ function pinOf(release: AppRelease, version?: string): BundlePin {
         source: "registry",
         ...(release.version || version ? { version: release.version || version } : {}),
         ...(release.revision ? { revision: release.revision } : {}),
-        ...(release.notes ? { notes: release.notes } : {})
+        ...(release.notes ? { notes: release.notes } : {}),
+        ...(release.permissions.length > 0 ? { permissions: [...release.permissions] } : {})
     };
 }
 
@@ -257,8 +291,23 @@ async function serve(id: string, dir: string): Promise<UpdateOutcome | null> {
     return null;
 }
 
+/** Apply what the build in `dir` ships of the app's own migrations; false when they could not be. */
+async function migrated(id: string, dir: string): Promise<boolean> {
+    try {
+        const { applyAppMigrations, bundleMigrations, hostMigrationDb } = await import("./migrations");
+        const migrations = await bundleMigrations(dir);
+        if (migrations.length > 0) await applyAppMigrations(await hostMigrationDb(), id, migrations);
+        return true;
+    } catch (error) {
+        console.error(`polaris: ${id}'s data could not be brought to the new build:`, error);
+        return false;
+    }
+}
+
 async function guarded(id: string, work: () => Promise<UpdateOutcome>): Promise<UpdateOutcome> {
-    if (!APP_ID.test(id) || !knownApps().includes(id)) return { ok: false, code: "unknown" };
+    // A native app updates with Polaris, never alone.
+    if (!APP_ID.test(id) || !knownApps().includes(id) || isNativeApp(id))
+        return { ok: false, code: "unknown" };
     if (!(await isAppInstalled(id).catch(() => false))) return { ok: false, code: "notInstalled" };
     if (state.updating.has(id)) return { ok: false, code: "busy" };
     state.updating.set(id, { phase: "checking", received: 0, total: 0 });
@@ -315,6 +364,13 @@ export function updateApp(id: string): Promise<UpdateOutcome> {
             fresh = true;
         }
         state.updating.set(id, { phase: "starting", received: release.size, total: release.size });
+        // The new build's own tables before a line of it runs. They apply in one
+        // transaction under the app's lock, so a failure keeps nothing and the
+        // build serving now goes on serving on the tables it had.
+        if (!(await migrated(id, target))) {
+            if (fresh) await rm(target, { recursive: true, force: true }).catch(() => undefined);
+            return { ok: false, code: "failed" };
+        }
         const refused = await serve(id, target);
         if (refused) {
             if (fresh) await rm(target, { recursive: true, force: true }).catch(() => undefined);
@@ -375,7 +431,11 @@ export async function appReleaseStatuses({
     check = true
 }: { readonly check?: boolean } = {}): Promise<AppReleaseStatus[]> {
     const ids: string[] = [];
-    for (const id of knownApps()) if (await isAppInstalled(id).catch(() => false)) ids.push(id);
+    for (const id of knownApps()) {
+        // Part of Polaris, updated with it: not an app with builds of its own.
+        if (isNativeApp(id)) continue;
+        if (await isAppInstalled(id).catch(() => false)) ids.push(id);
+    }
     return Promise.all(
         ids.map(async (id): Promise<AppReleaseStatus> => {
             const [pinned, release] = await Promise.all([

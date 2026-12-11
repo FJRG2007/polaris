@@ -1,5 +1,5 @@
 /**
- * The Stream Deck's catalogue and runs.
+ * The Stream Deck's catalog and runs.
  *
  * What this pins: an action is offered only when the deck's key carries the
  * permission it needs, and the same check refuses a press of one it may not
@@ -210,6 +210,18 @@ describe("deckCatalogue", () => {
         });
     });
 
+    it("offers an action under a finer scope to a key that holds the permission it stands on", async () => {
+        // Calendar's timer asks for calendar.manage; a deck only ever carries calendar.use.
+        appActions = [{ ...lamp, id: "calendar.timer", scope: "calendar.manage", read: undefined }];
+        const without = await service.deckCatalogue(caller([]), words);
+        expect(without.some((action) => action.id === "calendar.timer")).toBe(false);
+        const offered = await service.deckCatalogue(caller(["calendar.use"]), words);
+        expect(offered.some((action) => action.id === "calendar.timer")).toBe(true);
+        accountScopes = ["calendar.use"];
+        const locked = await service.lockedActions(caller([]), words);
+        expect(locked.map((row) => row.id)).toContain("calendar.timer");
+    });
+
     it("never lets an app take one of core's ids", async () => {
         appActions = [{ ...lamp, id: "chat.send", scope: "home.control" }];
         const offered = await service.deckCatalogue(caller(["home.control", "chat.use"]), words);
@@ -412,7 +424,7 @@ describe("readDeckStates", () => {
 });
 
 describe("deploymentState", () => {
-    it("colours a deployment by how it went and names it in the reader's language", () => {
+    it("colors a deployment by how it went and names it in the reader's language", () => {
         expect(core.deploymentState("running", "en-US")).toEqual({ tone: "ok", detail: "Running" });
         expect(core.deploymentState("failed", "es-ES")).toEqual({ tone: "bad", detail: "Fallido" });
         expect(core.deploymentState("building", "en-US")).toEqual({
@@ -425,7 +437,7 @@ describe("deploymentState", () => {
         });
     });
 
-    it("shows only the colour for a status it has no word for", () => {
+    it("shows only the color for a status it has no word for", () => {
         expect(core.deploymentState("something-new", "en-US")).toEqual({ tone: "idle" });
     });
 });

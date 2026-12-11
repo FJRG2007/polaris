@@ -19,7 +19,7 @@ import * as motion from "@/lib/office/slide-motion";
 import type { ShowStep } from "./present";
 import { SlideDrawing } from "./slide-canvas";
 import { restingStates, STILL, useShowPlan, type SlideMotion } from "./show-stage";
-import { Button, cn, matchShortcut } from "@polaris/ui";
+import { Button, clearWindowControls, cn, matchShortcut, windowControlsBand } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     audiencePath,
@@ -253,8 +253,9 @@ export function PresenterView({
                 }
                 event.preventDefault();
             }}
-            className="fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none"
+            className={clearWindowControls("fixed inset-0 z-50 flex flex-col bg-background safe-p-0 text-foreground outline-none")}
         >
+            <div aria-hidden className={windowControlsBand("bg-background")} />
             <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2">
                 <div className="flex items-center gap-1">
                     <span
@@ -285,7 +286,7 @@ export function PresenterView({
                 <span className="text-[13px] tabular-nums text-muted-foreground" aria-live="polite">
                     {t("slides.counter", { at: Math.min(at + 1, total), total })}
                 </span>
-                <div className="ml-auto flex items-center gap-1">
+                <div className="ms-auto flex items-center gap-1">
                     {canAudience ? (
                         <Button variant="secondary" size="sm" onClick={openAudience}>
                             <MonitorUp className="size-4 shrink-0" aria-hidden />
@@ -303,7 +304,7 @@ export function PresenterView({
                 </div>
             </header>
 
-            <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-3 sm:content-stretch sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] sm:overflow-hidden">
+            <div className="grid grid-cols-1 min-h-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain p-3 sm:content-stretch sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] sm:overflow-hidden">
                 <section className="flex min-h-0 min-w-0 flex-col gap-2">
                     <h2 className="text-[12px] font-medium text-muted-foreground">
                         {t("slides.presenter.current")}

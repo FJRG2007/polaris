@@ -14,39 +14,48 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "@/lib/auth-client";
-import { useState, type FormEvent } from "react";
-import { codeDigits } from "@/components/code-input";
+import { useStepUpGate } from "@/components/use-step-up-gate";
+import { useRef, useState, type FormEvent } from "react";
+import { QuickPinInput, pinReady } from "@/components/quick-pin-input";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Check, LogOut, ScanLine, X } from "lucide-react";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { VaultClientRow } from "@/lib/vault/devices";
-import type { CliSessionView } from "@/lib/cli/sessions";
+import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
+import { deviceSessionLabel } from "@/lib/device-sessions/kinds";
 import type { ExtensionSessionView } from "@/lib/extension/sessions";
 import { TrustedDevicesCard } from "./trusted-devices-card";
+import { BlockedDevicesCard } from "./blocked-devices-card";
+import type { DeviceGroup } from "@/lib/device-sessions/device-groups";
+import type { BlockedDeviceView } from "@/lib/device-sessions/device-block";
 import { signInParts, signInText } from "@/lib/sign-in-words";
 import { SessionsTable, sessionOrigin } from "@/components/sessions-table";
 import type { SessionView, TrustedDeviceRow } from "@/lib/session-directory";
 import {
+    blockDeviceAction,
     decideLoginApprovalAction,
     disconnectExtensionAction,
+    signOutDeviceGroupAction,
     revokeOtherSessionsAction,
-    pinCliSessionAction,
+    pinDeviceSessionAction,
     pinExtensionAction,
     pinSessionAction,
     revokeSessionAction,
-    signOutCliSessionAction
+    signOutDeviceSessionAction
 } from "./actions";
 import {
     Button,
     Card,
     CardBody,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    Input
+    settingType,
+    useResetOnOpen
 } from "@polaris/ui";
 
 function Origin({ session }: { session: SessionView }) {
@@ -54,7 +63,7 @@ function Origin({ session }: { session: SessionView }) {
     const tc = useTranslations("components");
     return (
         <>
-            <p className="text-xs text-muted-foreground">
+            <p className={settingType.hint}>
                 {t.rich("sessions.origin", {
                     origin: sessionOrigin(
                         session,
@@ -68,7 +77,7 @@ function Origin({ session }: { session: SessionView }) {
                 a sign-in that already answered a code is a different thing to
                 allow than one that only had the password. */}
             {signInParts(tc, session.signIn).length > 0 ? (
-                <p className="text-xs text-muted-foreground">
+                <p className={settingType.hint}>
                     {t("sessions.signedInWith", { summary: signInText(tc, session.signIn) })}
                 </p>
             ) : null}
@@ -81,7 +90,9 @@ export function SessionsView({
     trusted,
     extensions,
     clients,
-    cliSessions
+    deviceSessions,
+    pinLength,
+    blockedDevices = []
 }: {
     sessions: SessionView[];
     /** Browsers allowed to skip the second-factor challenge. Empty on an account
@@ -96,11 +107,17 @@ export function SessionsView({
      *  beside it, and listing it separately said it was something external. */
     clients: VaultClientRow[];
     /** The command-line sign-ins, listed and ended like any other session. */
-    cliSessions: CliSessionView[];
+    deviceSessions: DeviceSessionView[];
+    /** The PIN's length, null when unknown, so approving checks it on its last digit. */
+    pinLength: number | null;
+    /** The devices this account blocked, listed with their Unblock. */
+    blockedDevices?: readonly BlockedDeviceView[];
 }) {
     const router = useRouter();
     const t = useTranslations("accountSecurity");
+    const words = useTranslations("components");
     const [confirm, confirmElement] = useConfirm();
+    const gate = useStepUpGate("device-security");
     const [busyId, setBusyId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [approving, setApproving] = useState<SessionView | null>(null);
@@ -110,7 +127,7 @@ export function SessionsView({
     const others = active.filter((session) => !session.current);
     // What "everywhere else" reaches: the other browsers and every extension.
     // And every command-line sign-in: none of them is the browser this is.
-    const elsewhere = others.length + extensions.length + cliSessions.length;
+    const elsewhere = others.length + extensions.length + deviceSessions.length;
 
     /** Refusing is immediate; allowing goes through the PIN prompt first. */
     async function deny(sessionId: string) {
@@ -132,34 +149,37 @@ export function SessionsView({
         if (!ok) return;
         setBusyId(session.id);
         setError(null);
-        const result = await revokeSessionAction(session.id);
+        const result = await gate.run(() => revokeSessionAction(session.id));
         setBusyId(null);
+        if (!result) return;
         if (result.error) setError(result.error);
         else router.refresh();
     }
 
-    /** Sign a command-line sign-in out. Its key is revoked, so the CLI's next
-     *  command says it was signed out and to run plr login. */
-    async function signOutCli(session: CliSessionView) {
+    /** Sign a device's app out. Its key is revoked, so the app's next request
+     *  says it was signed out and asks to be connected again. */
+    async function signOutDevice(session: DeviceSessionView) {
+        const named = { app: words(deviceSessionLabel(session)), name: session.name };
         const ok = await confirm({
-            title: t("sessions.cli.title"),
-            description: t("sessions.cli.description", { name: session.name }),
-            confirmLabel: t("sessions.cli.confirm"),
+            title: t("sessions.app.title", named),
+            description: t("sessions.app.description"),
+            confirmLabel: t("sessions.app.confirm"),
             danger: true
         });
         if (!ok) return;
         setBusyId(session.id);
         setError(null);
-        const result = await signOutCliSessionAction(session.id);
+        const result = await gate.run(() => signOutDeviceSessionAction(session.id));
         setBusyId(null);
+        if (!result) return;
         if (result.error) setError(result.error);
         else router.refresh();
     }
 
-    async function pinCli(session: CliSessionView, pinned: boolean | null) {
+    async function pinDevice(session: DeviceSessionView, pinned: boolean | null) {
         setBusyId(session.id);
         setError(null);
-        const result = await pinCliSessionAction(session.id, pinned);
+        const result = await pinDeviceSessionAction(session.id, pinned);
         setBusyId(null);
         if (result.error) setError(result.error);
         else router.refresh();
@@ -191,8 +211,9 @@ export function SessionsView({
         if (!ok) return;
         setBusyId(extension.id);
         setError(null);
-        const result = await disconnectExtensionAction(extension.id);
+        const result = await gate.run(() => disconnectExtensionAction(extension.id));
         setBusyId(null);
+        if (!result) return;
         if (result.error) setError(result.error);
         else router.refresh();
     }
@@ -219,6 +240,45 @@ export function SessionsView({
         else router.refresh();
     }
 
+    /** Sign out every session on one device. Confirmed first: it can reach
+     *  several apps at once. */
+    async function signOutGroup(group: DeviceGroup) {
+        const device = group.name ?? words("sessionsTable.deviceGroup.unnamed");
+        const ok = await confirm({
+            title: t("sessions.machine.signOutTitle", { device }),
+            description: t("sessions.machine.signOutDescription", { device }),
+            confirmLabel: t("sessions.machine.signOutConfirm"),
+            danger: true
+        });
+        if (!ok) return;
+        setBusyId(group.key);
+        setError(null);
+        const result = await gate.run(() => signOutDeviceGroupAction({ key: group.key, label: device, os: group.os }));
+        setBusyId(null);
+        if (!result) return;
+        if (result.error) setError(result.error);
+        else router.refresh();
+    }
+
+    /** Block one device. What it does and does not reach is said before it is done. */
+    async function blockGroup(group: DeviceGroup) {
+        const device = group.name ?? words("sessionsTable.deviceGroup.unnamed");
+        const ok = await confirm({
+            title: t("sessions.machine.blockTitle", { device }),
+            description: t("sessions.machine.blockDescription", { device }),
+            confirmLabel: t("sessions.machine.blockConfirm"),
+            danger: true
+        });
+        if (!ok) return;
+        setBusyId(group.key);
+        setError(null);
+        const result = await gate.run(() => blockDeviceAction({ key: group.key, label: device, os: group.os }));
+        setBusyId(null);
+        if (!result) return;
+        if (result.error) setError(result.error);
+        else router.refresh();
+    }
+
     /** Ending your own session goes through the auth client, so the cookie is
      *  dropped here too - deleting the row alone would leave a stale one. */
     async function signOutHere() {
@@ -241,21 +301,23 @@ export function SessionsView({
         });
         if (!ok) return;
         setBusyId("all");
-        await revokeOtherSessionsAction();
+        const result = await gate.run(() => revokeOtherSessionsAction());
         setBusyId(null);
-        router.refresh();
+        if (!result) return;
+        if (result.error) setError(result.error);
+        else router.refresh();
     }
 
     return (
         <div className="flex flex-col gap-4">
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p className={settingType.error}>{error}</p> : null}
 
             {pending.length > 0 ? (
                 <Card className="border-warning-edge">
                     <CardBody className="flex flex-col gap-3">
                         <div>
                             <h2 className="text-sm font-medium">{t("sessions.pending.title")}</h2>
-                            <p className="text-xs text-muted-foreground">
+                            <p className={settingType.hint}>
                                 {t("sessions.pending.hint")}
                             </p>
                         </div>
@@ -265,7 +327,7 @@ export function SessionsView({
                                 className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-center sm:justify-between"
                             >
                                 <div className="min-w-0">
-                                    <p className="text-sm">{session.device}</p>
+                                    <p className={settingType.body}>{session.device}</p>
                                     <Origin session={session} />
                                 </div>
                                 <div className="flex shrink-0 gap-2">
@@ -334,9 +396,11 @@ export function SessionsView({
                             void (session.current ? signOutHere() : revoke(session))
                         }
                         onPin={(session, pinned) => void pin(session, pinned)}
-                        cliSessions={cliSessions}
-                        onSignOutCli={(session) => void signOutCli(session)}
-                        onPinCli={(session, pinned) => void pinCli(session, pinned)}
+                        deviceSessions={deviceSessions}
+                        onSignOutDevice={(session) => void signOutDevice(session)}
+                        onPinDevice={(session, pinned) => void pinDevice(session, pinned)}
+                        onSignOutGroup={(group) => void signOutGroup(group)}
+                        onBlockGroup={(group) => void blockGroup(group)}
                     />
 
                     {/* The table says nothing about apps until one is connected,
@@ -344,8 +408,10 @@ export function SessionsView({
                         with no rows this page answers neither "is anything
                         connected" nor "where do I go about it", which is the
                         question that brings people here. */}
-                    {extensions.length === 0 && clients.length === 0 && cliSessions.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
+                    {extensions.length === 0 &&
+                    clients.length === 0 &&
+                    deviceSessions.length === 0 ? (
+                        <p className={settingType.hint}>
                             {t.rich("sessions.active.nothingElse", {
                                 link: (chunks) => (
                                     <Link
@@ -364,7 +430,10 @@ export function SessionsView({
 
             {trusted.length > 0 ? <TrustedDevicesCard devices={trusted} /> : null}
 
+            {blockedDevices.length > 0 ? <BlockedDevicesCard devices={blockedDevices} /> : null}
+
             <ApproveSignInDialog
+                pinLength={pinLength}
                 session={approving}
                 onOpenChange={(open) => {
                     if (!open) setApproving(null);
@@ -376,6 +445,7 @@ export function SessionsView({
             />
 
             {confirmElement}
+            {gate.dialog}
         </div>
     );
 }
@@ -385,12 +455,14 @@ export function SessionsView({
  * the person at it is the account owner, so letting a new device in asks for the
  * quick-unlock PIN - the same secret that reopens a locked session.
  */
-function ApproveSignInDialog({
+export function ApproveSignInDialog({
     session,
+    pinLength,
     onOpenChange,
     onApproved
 }: {
     session: SessionView | null;
+    pinLength: number | null;
     onOpenChange: (open: boolean) => void;
     onApproved: () => void;
 }) {
@@ -399,16 +471,27 @@ function ApproveSignInDialog({
     const [pin, setPin] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(session !== null, () => {
+        setPin("");
+        setError(null);
+    });
+    const box = useRef<HTMLInputElement>(null);
+    // One check per PIN: the last digit and the button can both ask.
+    const checking = useRef(false);
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (!session) return;
+        if (!session || checking.current || !pinReady(pin, pinLength)) return;
+        checking.current = true;
         setBusy(true);
         setError(null);
         const result = await decideLoginApprovalAction(session.id, true, pin);
         setBusy(false);
+        checking.current = false;
         if (result.error) {
             setError(result.error);
+            setPin("");
+            box.current?.focus();
             return;
         }
         setPin("");
@@ -434,24 +517,24 @@ function ApproveSignInDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
-                    <label className="flex flex-col gap-1 text-sm">
+                    <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("sessions.approve.pin")}
-                        <Input
-                            type="password"
-                            inputMode="numeric"
-                            maxLength={6}
-                            autoComplete="off"
+                        <QuickPinInput
+                            ref={box}
+                            autoFocus
+                            length={pinLength}
                             value={pin}
-                            onChange={(event) => setPin(codeDigits(event.target.value))}
+                            readOnly={busy}
+                            onValueChange={setPin}
                             required
                         />
                     </label>
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
-                        <Button type="submit" disabled={busy || pin.length < 4}>
+                        <Button type="submit" disabled={busy || !pinReady(pin, pinLength)}>
                             {busy ? t("sessions.approve.checking") : t("sessions.pending.approve")}
                         </Button>
                     </div>

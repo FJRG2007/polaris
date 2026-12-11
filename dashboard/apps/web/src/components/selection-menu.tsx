@@ -9,13 +9,21 @@
  * own calls `preventDefault`, and this reads that and stays out of the way.
  * Those menus get "Ask Polar" and "Copy" added at their foot instead, through
  * the menu extras every `ContextMenuContent` reads.
- *
- * Shift+right-click is left to the browser, on purpose and said on the menu:
- * it is the way back to spelling suggestions, "inspect", and the rest of what
- * only the browser's menu has.
  */
 
-import { ClipboardPaste, Copy, Languages, Search, TextSelect } from "lucide-react";
+import {
+    AppWindow,
+    Copy,
+    Scissors,
+    ExternalLink,
+    Languages,
+    Link2,
+    Search,
+    TextSelect
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { openLink } from "@/lib/open-link";
+import { desktopBridge } from "@/lib/desktop-bridge";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
     AppLogo,
@@ -26,13 +34,18 @@ import {
     DropdownMenuTrigger,
     DropdownMenuSeparator,
     MenuExtrasProvider,
+    listenForRowMenus,
     MenuShortcut,
     useToast,
     type MenuExtra
 } from "@polaris/ui";
 import { openSearch } from "@/lib/search/open-search";
 import * as selectionMenu from "@/lib/selection-menu";
-import { usePolar } from "@/components/polar/polar-panel";
+import * as contextMenu from "@/lib/context-menu/target";
+import { PasteItems } from "@/components/context-menu-paste-items";
+import { useMenuPaste } from "@/lib/context-menu/use-menu-paste";
+import { canEdit, copyText, deleteSelection, isTextField } from "@/lib/context-menu/editing";
+import { usePolar } from "@/components/polar/polar-state";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TextTranslationOffer } from "@/lib/app-extensions/types";
 import { TextTranslationProvider, useTextTranslator } from "@/components/text-translation/provider";
@@ -41,7 +54,6 @@ import {
     type SelectionToTranslate
 } from "@/components/text-translation/selection-translation";
 
-type PasteState = "granted" | "prompt" | "denied" | "unsupported";
 
 interface OpenMenu {
     readonly x: number;
@@ -51,34 +63,6 @@ interface OpenMenu {
     readonly fieldRange: readonly [number, number] | null;
     /** What was selected anywhere else, likewise. */
     readonly range: Range | null;
-}
-
-function isTextField(field: Element | null): field is HTMLInputElement | HTMLTextAreaElement {
-    return !!field && (field.tagName === "INPUT" || field.tagName === "TEXTAREA");
-}
-
-/** Whether this browser will let the page read the clipboard: granted, or it
- *  will ask. Browsers that cannot be asked about it are asked by trying. */
-function usePasteState(): PasteState {
-    const [state, setState] = useState<PasteState>("unsupported");
-    useEffect(() => {
-        if (typeof navigator === "undefined" || !navigator.clipboard?.readText) {
-            setState("denied");
-            return;
-        }
-        let status: PermissionStatus | null = null;
-        const read = () => status && setState(status.state as PasteState);
-        navigator.permissions
-            ?.query({ name: "clipboard-read" as PermissionName })
-            .then((answer) => {
-                status = answer;
-                read();
-                answer.addEventListener("change", read);
-            })
-            .catch(() => setState("unsupported"));
-        return () => status?.removeEventListener("change", read);
-    }, []);
-    return state;
 }
 
 /** Puts back the selection the menu was opened on, in the field or the page. */
@@ -91,29 +75,6 @@ function restore(menu: OpenMenu): void {
         const selection = document.getSelection();
         selection?.removeAllRanges();
         selection?.addRange(menu.range);
-    }
-}
-
-async function copyText(text: string): Promise<boolean> {
-    try {
-        await navigator.clipboard.writeText(text);
-        return true;
-    } catch {
-        // A page without the permission still has the selection itself.
-        try {
-            return document.execCommand("copy");
-        } catch {
-            return false;
-        }
-    }
-}
-
-/** Typed into the field, so its own undo and change handling see it. */
-function insertText(field: Element, text: string): void {
-    if (document.execCommand("insertText", false, text)) return;
-    if (isTextField(field)) {
-        field.setRangeText(text, field.selectionStart ?? 0, field.selectionEnd ?? 0, "end");
-        field.dispatchEvent(new Event("input", { bubbles: true }));
     }
 }
 
@@ -161,9 +122,14 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
     const t = useTranslations("common");
     const toast = useToast();
     const polar = usePolar();
-    const paste = usePasteState();
+    const menuPaste = useMenuPaste();
     const translates = useTextTranslator() !== null;
     const [menu, setMenu] = useState<OpenMenu | null>(null);
+    /** A right-click on a link with nothing selected under it. */
+    const [link, setLink] = useState<
+        (selectionMenu.LinkAt & { readonly x: number; readonly y: number }) | null
+    >(null);
+    const router = useRouter();
     const [translating, setTranslating] = useState<SelectionToTranslate | null>(null);
     const live = useRef({ polar, toast, t, translates });
     live.current = { polar, toast, t, translates };
@@ -173,14 +139,27 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
         // knows what was selected at the instant of the click.
         const record = (event: MouseEvent) =>
             selectionMenu.recordContextMenu(selectionMenu.selectionAt(event.target, document));
-        const onContextMenu = (event: MouseEvent) => {
-            // Something on the page already answered it with a menu of its own.
-            if (event.defaultPrevented) return;
+        // Selected text and links, before the root fallback (`lib/context-menu`):
+        // this one knows Search, Translate and Polar. A single misspelled word
+        // selected in a field is the fallback's, which has the suggestions.
+        const onContextMenu: contextMenu.ContextLayer = (event, target) => {
             const keyboard = selectionMenu.fromKeyboard(event);
-            if (!keyboard && event.shiftKey) return;
-            const found = selectionMenu.selectionAt(event.target, document);
-            if (!found) return;
-            event.preventDefault();
+            if (target.kind === "link") {
+                // A link, with nothing selected on it: opening it the way this
+                // app opens things and asking Polar about it are one press away.
+                // From the keyboard the menu sits under the link.
+                const box = keyboard
+                    ? (event.target as Element).closest("a")?.getBoundingClientRect()
+                    : null;
+                setLink({
+                    ...target.link,
+                    x: box ? box.left : event.clientX,
+                    y: box ? box.bottom : event.clientY
+                });
+                return true;
+            }
+            if (target.kind !== "selection") return false;
+            const found = target.found;
             const point = keyboard
                 ? selectionMenu.selectionPoint(found, document)
                 : { x: event.clientX, y: event.clientY };
@@ -197,6 +176,7 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
                         ? selection.getRangeAt(0).cloneRange()
                         : null
             });
+            return true;
         };
         // Text selected inside a sandboxed frame (a received email): the frame's
         // own owner already checked the sender and moved the point onto this page.
@@ -204,14 +184,24 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
             const { x, y, text } = (event as CustomEvent<selectionMenu.FramedSelection>).detail;
             setMenu({ x, y, found: { text, field: null }, fieldRange: null, range: null });
         };
+        // A link inside such a frame, with nothing selected: checked the same way.
+        const onFramedLink = (event: Event) =>
+            setLink((event as CustomEvent<selectionMenu.FramedLink>).detail);
         window.addEventListener("contextmenu", record, true);
-        window.addEventListener("contextmenu", onContextMenu);
+        const removeLayer = contextMenu.addContextLayer(10, onContextMenu);
         window.addEventListener(selectionMenu.FRAMED_SELECTION_EVENT, onFramed);
+        window.addEventListener(selectionMenu.FRAMED_LINK_EVENT, onFramedLink);
         return () => {
             window.removeEventListener("contextmenu", record, true);
-            window.removeEventListener("contextmenu", onContextMenu);
+            removeLayer();
             window.removeEventListener(selectionMenu.FRAMED_SELECTION_EVENT, onFramed);
+            window.removeEventListener(selectionMenu.FRAMED_LINK_EVENT, onFramedLink);
         };
+    }, []);
+
+    useEffect(() => {
+        contextMenu.setContextMenuNotice((title) => live.current.toast.show({ title }));
+        return () => contextMenu.setContextMenuNotice(null);
     }, []);
 
     const copy = useCallback(async (text: string) => {
@@ -254,21 +244,27 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
         return items;
     }, [copy]);
 
-    const canPaste = paste !== "denied" && !!menu?.found.field;
+    const editable = canEdit(menu?.found.field ?? null);
 
-    const pasteHere = async () => {
+    const cutHere = async () => {
         if (!menu?.found.field) return;
         const opened = menu;
-        let text: string;
-        try {
-            text = await navigator.clipboard.readText();
-        } catch {
-            toast.show({ title: t("selectionMenu.pasteFailed") });
+        restore(opened);
+        if (!(await copyText(opened.found.text))) {
+            toast.show({ title: t("selectionMenu.copyFailed") });
             return;
         }
         restore(opened);
-        insertText(opened.found.field!, text);
+        deleteSelection(opened.found.field!);
     };
+
+    const pasteHere = async (plain: boolean) => {
+        const opened = menu;
+        if (opened?.found.field) await menuPaste.paste(opened.found.field, { plain, restore: () => restore(opened) });
+    };
+
+    // A right-click on a row opens its three-dot menu (`@polaris/ui` row-context-menu).
+    useEffect(() => listenForRowMenus(document), []);
 
     return (
         <MenuExtrasProvider value={extras}>
@@ -297,17 +293,24 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
                             if (menu.found.field) restore(menu);
                         }}
                     >
+                        {editable ? (
+                            <DropdownMenuItem onSelect={() => void cutHere()}>
+                                <Scissors />
+                                {t("selectionMenu.cut")}
+                                <MenuShortcut keys="Mod+X" />
+                            </DropdownMenuItem>
+                        ) : null}
                         <DropdownMenuItem onSelect={() => void copy(menu.found.text)}>
                             <Copy />
                             {t("selectionMenu.copy")}
                             <MenuShortcut keys="Mod+C" />
                         </DropdownMenuItem>
-                        {canPaste ? (
-                            <DropdownMenuItem onSelect={() => void pasteHere()}>
-                                <ClipboardPaste />
-                                {t("selectionMenu.paste")}
-                                <MenuShortcut keys="Mod+V" />
-                            </DropdownMenuItem>
+                        {editable ? (
+                            <PasteItems
+                                menuPaste={menuPaste}
+                                rich={!isTextField(menu.found.field ?? null)}
+                                onPaste={(plain) => void pasteHere(plain)}
+                            />
                         ) : null}
                         {/* Text in a sandboxed frame cannot be reselected from here. */}
                         {menu.range || menu.found.field ? (
@@ -342,10 +345,66 @@ function SelectionMenuFor({ children }: { children: ReactNode }) {
                                 {t("selectionMenu.askPolar")}
                             </DropdownMenuItem>
                         ) : null}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuLabel className="max-w-[min(18rem,70vw)] normal-case tracking-normal">
-                            {t("selectionMenu.browserMenu")}
+                    </DropdownMenuContent>
+                ) : null}
+            </DropdownMenu>
+            <DropdownMenu
+                open={link !== null}
+                onOpenChange={(open) => (open ? undefined : setLink(null))}
+            >
+                <DropdownMenuTrigger asChild>
+                    <span
+                        aria-hidden
+                        tabIndex={-1}
+                        className="pointer-events-none fixed size-0"
+                        style={{ left: link?.x ?? 0, top: link?.y ?? 0 }}
+                    />
+                </DropdownMenuTrigger>
+                {link ? (
+                    <DropdownMenuContent
+                        align="start"
+                        sideOffset={2}
+                        data-link-menu
+                        className="max-w-[min(20rem,85vw)]"
+                        onCloseAutoFocus={(event) => event.preventDefault()}
+                    >
+                        <DropdownMenuLabel className="truncate normal-case tracking-normal">
+                            {link.copyText}
                         </DropdownMenuLabel>
+                        {link.internal ? (
+                            <DropdownMenuItem
+                                onSelect={() => {
+                                    const url = new URL(link.href);
+                                    router.push(`${url.pathname}${url.search}${url.hash}`);
+                                }}
+                            >
+                                <AppWindow />
+                                {t("selectionMenu.openLink")}
+                            </DropdownMenuItem>
+                        ) : null}
+                        <DropdownMenuItem
+                            onSelect={() => void openLink(link.href)}
+                        >
+                            <ExternalLink />
+                            {desktopBridge() && link.internal
+                                ? t("selectionMenu.openNewWindow")
+                                : t("selectionMenu.openNewTab")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void copy(link.copyText)}>
+                            <Link2 />
+                            {link.href.startsWith("mailto:")
+                                ? t("selectionMenu.copyAddress")
+                                : t("selectionMenu.copyLink")}
+                        </DropdownMenuItem>
+                        {polar.allowed ? (
+                            <DropdownMenuItem
+                                data-link-ask-polar
+                                onSelect={() => polar.ask(link.copyText)}
+                            >
+                                <AppLogo appId="polar" size={16} />
+                                {t("selectionMenu.askPolarLink")}
+                            </DropdownMenuItem>
+                        ) : null}
                     </DropdownMenuContent>
                 ) : null}
             </DropdownMenu>

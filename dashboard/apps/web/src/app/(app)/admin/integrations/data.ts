@@ -1,9 +1,12 @@
 "use server";
 
+import { DEFAULT_IOS_BUNDLE } from "@/lib/mobile/voip-push";
 import { requireAdmin } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
+import { isAppInstalled } from "@/lib/apps/install-presence";
+import { GAME_SERVERS_APP_ID } from "@/lib/apps/games-catalog";
 import { getGithubStatus } from "@/lib/github-service";
-import { getRunnerAccess } from "@/lib/github-runners";
+import { runnerAccessForScreen } from "@/lib/github-runners";
 import { connectionProven } from "@/lib/connections/proven";
 import { listIntegrationStates } from "@/lib/integration-service";
 import { readConnectionFailure } from "@/lib/connections/attention";
@@ -29,6 +32,7 @@ import {
     connectionSignInAllowed
 } from "@/lib/connections/store";
 import { integrationWords } from "@/lib/integrations/registry-words";
+import { IMAGERY_INTEGRATION, customImageryTemplate, readImageryFailure } from "@/lib/map-imagery";
 
 /** Whether each service people can link an account of may also sign them in,
  *  keyed by slug. Read together so the cards can be built without awaiting. */
@@ -80,7 +84,9 @@ export async function loadIntegrationsAction() {
         oauthLimits,
         signIn,
         proven,
-        emailTrust
+        emailTrust,
+        imageryFailure,
+        gamesApp
     ] = await Promise.all([
         listIntegrationStates(),
         getGithubStatus(),
@@ -110,7 +116,12 @@ export async function loadIntegrationsAction() {
         provenApplications(),
         // And whether each one's word confirms the address it hands over. Same
         // reason: resolved up front so the mapping below stays synchronous.
-        emailTrustAllowances()
+        emailTrustAllowances(),
+        // The last time the chosen satellite imagery provider refused its key.
+        readImageryFailure(),
+        // Minecraft accounts only matter to the Game servers app, so its card is
+        // offered only while that app is installed. Its stored settings stay.
+        isAppInstalled(GAME_SERVERS_APP_ID).catch(() => false)
     ]);
     const accountLimits = new Map(oauthLimits);
     // What a step can ask the operator to paste in: the public pages a review desk
@@ -118,7 +129,8 @@ export async function loadIntegrationsAction() {
     // the address the round trips run on, so what is copied is what is sent.
     const common = commonSetupValues(baseUrl);
 
-    const cards: IntegrationCard[] = SERVICE_INTEGRATIONS.map((entry) => {
+    const offered = SERVICE_INTEGRATIONS.filter((entry) => entry.slug !== "minecraft" || gamesApp);
+    const cards: IntegrationCard[] = offered.map((entry) => {
         const state = states.get(entry.slug);
         // The service's own copy, in the reader's words.
         const words = integrationWords(t, entry);
@@ -196,6 +208,32 @@ export async function loadIntegrationsAction() {
                 entry.slug === "krisp" && typeof state?.config.moduleUrl === "string"
                     ? state.config.moduleUrl
                     : undefined,
+            // The Apple key's identifiers. Not secret - the .p8 beside them is.
+            applePush:
+                entry.slug === "apple-push"
+                    ? {
+                          keyId: typeof state?.config.keyId === "string" ? state.config.keyId : "",
+                          teamId: typeof state?.config.teamId === "string" ? state.config.teamId : "",
+                          bundleId:
+                              typeof state?.config.bundleId === "string"
+                                  ? state.config.bundleId
+                                  : DEFAULT_IOS_BUNDLE,
+                          sandbox: state?.config.sandbox === true
+                      }
+                    : undefined,
+            // The imagery provider is config, not a secret; the key beside it is.
+            imagery:
+                entry.slug === IMAGERY_INTEGRATION
+                    ? {
+                          provider:
+                              state?.enabled &&
+                              (state.config.provider === "maptiler" || state.config.provider === "esri")
+                                  ? state.config.provider
+                                  : "default",
+                          envOverride: customImageryTemplate() !== null,
+                          failure: imageryFailure
+                      }
+                    : undefined,
             accountLimit:
                 entry.slug === "github"
                     ? githubLimit
@@ -218,7 +256,8 @@ export async function loadIntegrationsAction() {
 export async function loadRunnerAccessAction() {
     await requireAdmin();
     try {
-        const access = await getRunnerAccess();
+        const access = await runnerAccessForScreen();
+        if (!access) return null;
         return { ready: access.ready, advice: access.advice };
     } catch (error) {
         console.error("[integrations] runner access check failed", error);

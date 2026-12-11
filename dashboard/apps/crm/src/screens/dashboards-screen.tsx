@@ -9,6 +9,7 @@
  * once and go back if the server refuses them.
  */
 
+import "../lib/share-subjects";
 import { useCrmT } from "./i18n";
 import { unwrap, messageOf } from "./call";
 import { customDef } from "../model/fields";
@@ -208,7 +209,7 @@ export function DashboardsScreen() {
         );
     } else if (!data) {
         body = (
-            <div className="grid gap-3 md:grid-cols-2" aria-busy="true">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-busy="true">
                 {[0, 1, 2, 3].map((index) => (
                     <div key={index} className="h-48 rounded-lg border border-border bg-card p-4">
                         <Block className="h-4 w-32" />
@@ -251,7 +252,7 @@ export function DashboardsScreen() {
         );
     } else {
         body = (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {current.widgets.map((widget, index) => (
                     <WidgetCard
                         key={widget.id}
@@ -365,7 +366,7 @@ export function DashboardsScreen() {
                 {current?.shared ? (
                     <Badge variant="neutral">{t("dashboards.sharedWithYou")}</Badge>
                 ) : null}
-                <span className="mr-auto" />
+                <span className="me-auto" />
                 {manage && current ? (
                     <Button
                         variant="ghost"
@@ -583,12 +584,12 @@ function WidgetCard({
         widget.currency ?? (measured?.kind === "money" ? (measured.options?.[0] ?? null) : null);
 
     const formatValue = useMemo(() => {
-        const number = new Intl.NumberFormat(format.preferences.language, {
+        const number = new Intl.NumberFormat(format.numberLocale, {
             maximumFractionDigits: 2
         });
         if (currency) {
             try {
-                const money = new Intl.NumberFormat(format.preferences.language, {
+                const money = new Intl.NumberFormat(format.numberLocale, {
                     style: "currency",
                     currency,
                     maximumFractionDigits: 2
@@ -690,7 +691,7 @@ function WidgetCard({
             aria-label={title}
         >
             <div className="flex min-w-0 items-center gap-1">
-                <h2 className="mr-auto min-w-0 truncate text-[0.875rem] font-medium" title={title}>
+                <h2 className="me-auto min-w-0 truncate text-[0.875rem] font-medium" title={title}>
                     {title}
                 </h2>
                 {reading.data?.kind === "groups" && reading.data.capped ? (

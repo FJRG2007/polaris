@@ -337,7 +337,7 @@ async function tearDown(ownerId: string, hostId: string): Promise<string[]> {
  * difference between "our dedicated user" and "the operator's own user" is the
  * difference between tidying up and locking somebody out of their machine.
  *
- * Enrolment recorded the exact authorized_keys entry, so exactly that line is what
+ * Enrollment recorded the exact authorized_keys entry, so exactly that line is what
  * is removed. The sudoers drop-in and the account itself only go where the login
  * was granted the sudo to remove them.
  */

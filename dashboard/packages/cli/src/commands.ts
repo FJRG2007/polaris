@@ -179,6 +179,26 @@ export const GROUPS: readonly Group[] = [
         }))
     },
     {
+        noun: "terminal",
+        title: "Polaris Terminal (on this computer, or anywhere you signed one in)",
+        defaultVerb: "list",
+        commands: [
+            {
+                verb: "list",
+                aliases: ["ls"],
+                summary: "Every terminal you can reach, and whether it is ready",
+                run: async (context, flags) => (await import("./commands/terminal.js")).list(context, flags)
+            },
+            {
+                verb: "run",
+                usage: "ACTION [--params JSON] [--instance ID] [--window W] [--tab T] [--pane P]",
+                summary: "Run one terminal action (e.g. pane.list, input.insert) and print its answer as JSON",
+                run: async (context, flags, [action]) =>
+                    (await import("./commands/terminal.js")).runAction(context, flags, action)
+            }
+        ]
+    },
+    {
         noun: "dashboard",
         title: "Dashboard",
         commands: [
@@ -202,6 +222,46 @@ export const GROUPS: readonly Group[] = [
                 summary:
                     "Browse projects, services, deployments, logs and variables; deploy and restart",
                 run: async (context, flags) => (await import("./tui/run.js")).tui(context, flags)
+            }
+        ]
+    },
+    {
+        noun: "session",
+        title: "Agent sessions",
+        commands: [
+            {
+                verb: "run",
+                usage: '"PROMPT" [--repo OWNER/NAME] [--agent ID] [--model P/M] [--continue|--resume ID] [--output-format text|json|stream-json] [--format json] [--stop]',
+                summary: "Put a coding agent on a task and follow it to the end of its turn",
+                run: async (context, flags, args) =>
+                    (await import("./commands/run.js")).run(context, flags, args)
+            }
+        ]
+    },
+    {
+        noun: "tunnel",
+        title: "Sharing a port",
+        defaultVerb: "list",
+        commands: [
+            {
+                verb: "share",
+                usage: "PORT [--tcp|--udp] [--name NAME] [--password|--org-only [--org ID]|--public] [--expires 2h] [--keep] [--server ID]",
+                summary: "Put a port of this computer on a public address until Ctrl+C",
+                run: async (context, flags, args) =>
+                    (await import("./commands/share.js")).share(context, flags, args)
+            },
+            {
+                verb: "list",
+                aliases: ["ls"],
+                summary: "Your shared ports",
+                run: async (context, flags) => (await import("./commands/share.js")).list(context, flags)
+            },
+            {
+                verb: "stop",
+                usage: "ID",
+                summary: "Stop a shared port",
+                run: async (context, flags, args) =>
+                    (await import("./commands/share.js")).stop(context, flags, args)
             }
         ]
     },
@@ -235,7 +295,14 @@ type Target = readonly [noun: string, verb?: string];
  */
 export const SHORTCUTS: Readonly<Record<string, Target>> = {
     login: ["auth", "login"],
-    logout: ["auth", "logout"]
+    logout: ["auth", "logout"],
+    run: ["session", "run"],
+    // What somebody types to look after the CLI itself. `plr cli update` is the
+    // same command and keeps working; the short one is the name to say.
+    update: ["cli", "update"],
+    uninstall: ["cli", "uninstall"],
+    // What ngrok and bore call it: `plr share 3000`.
+    share: ["tunnel", "share"]
 };
 
 /** The names before `plr <noun> <verb>`. Hidden from the help; they keep working. */
@@ -250,9 +317,7 @@ export const DEPRECATED: Readonly<Record<string, Target>> = {
     "build-log": ["deployment", "logs"],
     logs: ["service", "logs"],
     restart: ["service", "restart"],
-    open: ["dashboard", "open"],
-    update: ["cli", "update"],
-    uninstall: ["cli", "uninstall"]
+    open: ["dashboard", "open"]
 };
 
 /**

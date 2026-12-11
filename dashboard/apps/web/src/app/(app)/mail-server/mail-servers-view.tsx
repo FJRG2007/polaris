@@ -37,8 +37,10 @@ import {
     DialogTitle,
     EmptyState,
     Input,
-    Skeleton
+    Skeleton,
+    useResetOnOpen
 } from "@polaris/ui";
+import { loadPage } from "@/lib/keep-call";
 
 export function MailServersView({ canUninstall }: { canUninstall: boolean }) {
     const t = useTranslations("mailServer");
@@ -155,7 +157,7 @@ function UninstallDialog({
                 return;
             }
             // A full load: the rail and the search drop the app as well.
-            window.location.assign("/mail-server");
+            loadPage("/mail-server");
         });
     }
 
@@ -240,6 +242,12 @@ function SetupDialog({
     const [domain, setDomain] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setServerId("local");
+        setHostname("");
+        setDomain("");
+        setError(null);
+    });
 
     // Suggest the name from the domain the way almost everybody names it.
     const suggested =

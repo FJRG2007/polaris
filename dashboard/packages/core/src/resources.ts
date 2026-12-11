@@ -53,7 +53,7 @@ export function resourceRef(kind: ResourceKind, id: string): ResourceRef {
 /**
  * Read a resource string back.
  *
- * Anything unrecognised is null rather than a guess. This value arrives from a
+ * Anything unrecognized is null rather than a guess. This value arrives from a
  * stored row and from an admin-authored policy, and a grant nobody can parse must
  * reach nothing at all - the same fail-closed rule every other grant parser in
  * Polaris follows.
@@ -84,7 +84,7 @@ export function resourcePatterns(ref: ResourceRef): string[] {
 /** How a kind is named, and which permissions may be scoped to one of them.
  *  Granting `users.manage` on a game server is not a narrower grant, it is a
  *  meaningless one, so the editors are built from this rather than from the whole
- *  catalogue. */
+ *  catalog. */
 export interface ResourceKindMeta {
     readonly label: string;
     readonly plural: string;
@@ -112,7 +112,7 @@ export function grantableOn(kind: ResourceKind, permission: Permission): boolean
     return RESOURCE_KIND_META[kind].actions.includes(permission);
 }
 
-/** Drop anything that cannot be scoped to the kind, keeping catalogue order. */
+/** Drop anything that cannot be scoped to the kind, keeping catalog order. */
 export function grantableActions(kind: ResourceKind, actions: Iterable<Permission>): Permission[] {
     const wanted = new Set(actions);
     return RESOURCE_KIND_META[kind].actions.filter((action) => wanted.has(action));

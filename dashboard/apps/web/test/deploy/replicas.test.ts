@@ -178,7 +178,7 @@ describe("changing over a service with several copies", () => {
 
     it("answers every name a route still dials when it runs fewer copies than the one it replaces", () => {
         // Three copies to two: until the edge takes the file naming two - and an edge
-        // frozen on its last good one never does - the third name is still dialled.
+        // frozen on its last good one never does - the third name is still dialed.
         const route = copiesOf({ replicas: 3, target: { runtime: "compose" } }, "web")!;
         const copies = release("web", "abc1234", 2, 3);
         expect(copies.map((copy) => copy.name)).toEqual(["web-abc1234", "web-abc1234-r2"]);

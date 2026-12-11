@@ -29,6 +29,8 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { AccountInput } from "@/components/account-input";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import type { LinkVisitor } from "@/lib/link-visitor";
+import { LinkVisitorCell, VisitOriginCell } from "../../link-visitor-cell";
 import { RequestDialog } from "@/app/(app)/drive/request-dialog";
 import { useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { DeleteDropPointDialog } from "@/app/(app)/drive/drop-points/delete-drop-point-dialog";
@@ -59,7 +61,9 @@ import {
     DialogContent,
     DialogDescription,
     Checkbox,
-    DateInput
+    DateInput,
+    ScrollRow,
+    useResetOnOpen
 } from "@polaris/ui";
 import {
     deleteFileRequestAction,
@@ -106,13 +110,14 @@ export interface SubmissionRow {
     size: string;
     status: string;
     at: string;
-    uploader: string | null;
+    uploader: LinkVisitor | null;
 }
 
 export interface VisitorRow {
     id: string;
     ip: string | null;
-    user: string | null;
+    country: string | null;
+    user: LinkVisitor | null;
     userAgent: string | null;
     uploads: number;
     firstSeenAt: string;
@@ -303,7 +308,7 @@ export function DropPointDetail({
 
     return (
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
-            <Link
+            <Link data-swipe-back
                 href="/drive/drop-points"
                 className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -374,14 +379,15 @@ export function DropPointDetail({
                 </div>
             </div>
 
-            <div className="flex gap-1 border-b border-border">
+            <ScrollRow className="no-scrollbar flex gap-1 border-b border-border">
                 {tabs.map((entry) => (
                     <button
                         key={entry.id}
                         type="button"
                         onClick={() => setTab(entry.id)}
+                        aria-current={tab === entry.id ? "page" : undefined}
                         className={cn(
-                            "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors",
+                            "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors",
                             tab === entry.id
                                 ? "border-primary text-foreground"
                                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -394,7 +400,7 @@ export function DropPointDetail({
                         ) : null}
                     </button>
                 ))}
-            </div>
+            </ScrollRow>
 
             {tab === "overview" ? <OverviewTab config={config} /> : null}
             {tab === "files" ? (
@@ -555,7 +561,7 @@ function FilesTab({
             <CardBody className="p-0">
                 <div className="max-h-[55vh] overflow-auto overscroll-contain">
                     <table className="w-full min-w-[42rem] text-sm">
-                        <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+                        <thead className="sticky top-0 bg-card text-start text-xs text-muted-foreground">
                             <tr>
                                 <th className="px-4 py-2 font-medium">{t("detail.files.file")}</th>
                                 <th className="px-4 py-2 font-medium">{t("detail.files.size")}</th>
@@ -582,7 +588,7 @@ function FilesTab({
                                         {formatBytes(BigInt(row.size))}
                                     </td>
                                     <td className="px-4 py-2 text-muted-foreground">
-                                        {row.uploader ?? t("detail.anonymous")}
+                                        <LinkVisitorCell visitor={row.uploader} />
                                     </td>
                                     <td className="px-4 py-2 text-muted-foreground">
                                         {format.dateTime(row.at)}
@@ -592,7 +598,7 @@ function FilesTab({
                                     >
                                         {row.status}
                                     </td>
-                                    <td className="px-4 py-2 text-right">
+                                    <td className="px-4 py-2 text-end">
                                         <button
                                             type="button"
                                             onClick={() => onDelete(row)}
@@ -633,7 +639,7 @@ function VisitorsTab({ visitors }: { visitors: VisitorRow[] }) {
             <CardBody className="p-0">
                 <div className="max-h-[55vh] overflow-auto overscroll-contain">
                     <table className="w-full min-w-[42rem] text-sm">
-                        <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+                        <thead className="sticky top-0 bg-card text-start text-xs text-muted-foreground">
                             <tr>
                                 <th className="px-4 py-2 font-medium">{t("detail.visitors.ip")}</th>
                                 <th className="px-4 py-2 font-medium">
@@ -662,11 +668,15 @@ function VisitorsTab({ visitors }: { visitors: VisitorRow[] }) {
                                         key={row.id}
                                         className="border-t border-border hover:bg-card-hover"
                                     >
-                                        <td className="px-4 py-2 font-mono text-xs">
-                                            {row.ip ?? t("detail.visitors.unknown")}
+                                        <td className="px-4 py-2 text-xs">
+                                            <VisitOriginCell
+                                                ip={row.ip}
+                                                country={row.country}
+                                                signedIn={row.user !== null}
+                                            />
                                         </td>
-                                        <td className="px-4 py-2 text-muted-foreground">
-                                            {row.user ?? t("detail.anonymous")}
+                                        <td className="px-4 py-2">
+                                            <LinkVisitorCell visitor={row.user} />
                                         </td>
                                         <td className="px-4 py-2 text-muted-foreground">
                                             {format.dateTime(row.firstSeenAt)}
@@ -727,6 +737,10 @@ function SaveTemplateDialog({
     const [name, setName] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setError(null);
+    });
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -817,6 +831,20 @@ function EditDropPointDialog({
         allowedCidrs: config.allowedCidrs,
         allowedCountries: config.allowedCountries,
         allowedContinents: config.allowedContinents
+    });
+    useResetOnOpen(open, () => {
+        setError(null);
+        setAdvanced({
+            ...EMPTY_LINK_ADVANCED,
+            days,
+            hoursFrom,
+            hoursTo,
+            timeZone,
+            expiresAt: initialExpiry,
+            allowedCidrs: config.allowedCidrs,
+            allowedCountries: config.allowedCountries,
+            allowedContinents: config.allowedContinents
+        });
     });
     const { formProps, changed: fieldsChanged } = useFormChanged();
 

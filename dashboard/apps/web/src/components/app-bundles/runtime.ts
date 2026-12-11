@@ -18,6 +18,7 @@ import * as core from "@polaris/core";
 import * as nextLink from "next/link";
 import * as nextImage from "next/image";
 import * as zoom from "@polaris/ui/zoom";
+import * as useZoomPan from "@polaris/ui/use-zoom-pan";
 import * as automation from "@polaris/ui/automation";
 import * as automationRules from "@polaris/ui/automation-rules";
 import * as automationAdd from "@polaris/ui/automation-add";
@@ -26,11 +27,17 @@ import * as automationBlocks from "@polaris/ui/automation-blocks";
 import * as automationHistory from "@polaris/ui/automation-history";
 import * as automationCanvas from "@polaris/ui/automation-canvas";
 import * as automationClipboard from "@polaris/ui/automation-clipboard";
+import * as clipboard from "@polaris/ui/clipboard";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as nextNavigation from "next/navigation";
 import * as hostClient from "@polaris/app-host/client";
 import { fromWire, toWire } from "@/lib/app-bundles/wire";
+import { probe, retryAddress, withRetry, reportPartFailure } from "@/components/app-bundles/part-retry";
+import * as receiptPrint from "@polaris/core/receipt-print";
+import * as documentReader from "@polaris/core/document-reader";
 import * as catalogSearch from "@polaris/core/catalog-search";
+import * as moneyInput from "@polaris/core/money-input";
+import * as instanceFallback from "@polaris/core/instance-fallback";
 
 type Router = { push: (href: string) => void; refresh: () => void };
 
@@ -38,8 +45,13 @@ const MODULES: Record<string, object> = {
     "@polaris/app-host/client": hostClient,
     "@polaris/core": core,
     "@polaris/core/catalog-search": catalogSearch,
+    "@polaris/core/money-input": moneyInput,
+    "@polaris/core/document-reader": documentReader,
+    "@polaris/core/instance-fallback": instanceFallback,
+    "@polaris/core/receipt-print": receiptPrint,
     "@polaris/ui": ui,
     "@polaris/ui/zoom": zoom,
+    "@polaris/ui/use-zoom-pan": useZoomPan,
     // The automation editor Places draws its automations with, and the
     // dashboard draws Mail's filters with: one copy, the page's.
     "@polaris/ui/automation": automation,
@@ -50,6 +62,8 @@ const MODULES: Record<string, object> = {
     "@polaris/ui/automation-history": automationHistory,
     "@polaris/ui/automation-clipboard": automationClipboard,
     "@polaris/ui/automation-canvas": automationCanvas,
+    // The page's own copy, so an app's refused copy opens the page's by-hand dialog.
+    "@polaris/ui/clipboard": clipboard,
     "next/image": nextImage,
     "next/link": nextLink,
     "next/navigation": nextNavigation,
@@ -136,6 +150,8 @@ function isComponent(value: unknown): value is React.ElementType {
     return value !== null && typeof value === "object" && "$$typeof" in value;
 }
 
+const GATEWAY_STATUSES = new Set([502, 503, 504]);
+
 interface ActionAnswer {
     value?: unknown;
     revalidated?: boolean;
@@ -155,6 +171,10 @@ async function callAction(
         body: JSON.stringify({ app, module, name, args: toWire(args) })
     });
     const answer = (await response.json().catch(() => null)) as ActionAnswer | null;
+    // A gateway answered for Polaris (it is down or restarting): said the way
+    // Next says it of its own actions, so it reads as Polaris not answering.
+    if (!answer && GATEWAY_STATUSES.has(response.status))
+        throw new Error("An unexpected response was received from the server.");
     if (!response.ok || !answer)
         throw new Error(answer?.error ?? "The server could not do that. Try again.");
     if (answer.redirect) {
@@ -174,14 +194,45 @@ function install(): void {
 
 const modules = new Map<string, Promise<Record<string, unknown>>>();
 
-/** An app's browser module, imported once per page. */
+/** The addresses this page already asked the server to draw again, so a part
+ *  whose build is gone asks once rather than in a loop. */
+const refreshed = new Set<string>();
+
+/** Import `src` itself, then a fresh address for it after each failure the
+ *  network caused (`part-retry`). */
+function importApp(src: string): Promise<Record<string, unknown>> {
+    return withRetry(
+        (attempt) =>
+            import(/* webpackIgnore: true */ attempt === 0 ? src : retryAddress(src)) as Promise<
+                Record<string, unknown>
+            >
+    );
+}
+
+/**
+ * An app's browser module, imported once per page.
+ *
+ * A failed import is retried by itself (`withRetry`), and a failure that
+ * outlasts the retries is reported with what the server answers for the
+ * address. When that answer is 404 the page is older than the app - it names a
+ * build two updates back - and the server is asked to draw it again, which
+ * hands the part the address of the build installed now.
+ */
 export function loadAppModule(src: string, current: Router): Promise<Record<string, unknown>> {
     router = current;
     install();
     let module = modules.get(src);
     if (!module) {
-        module = import(/* webpackIgnore: true */ src) as Promise<Record<string, unknown>>;
-        module.catch(() => modules.delete(src));
+        module = importApp(src).catch(async (error: unknown) => {
+            modules.delete(src);
+            const answer = await probe(src);
+            reportPartFailure(src, error, answer);
+            if (answer.startsWith("404 ") && !refreshed.has(src)) {
+                refreshed.add(src);
+                router?.refresh();
+            }
+            throw error;
+        });
         modules.set(src, module);
     }
     return module;

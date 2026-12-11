@@ -5,7 +5,7 @@
  * SPECIAL-USE flags are optional and plenty of servers publish none. Polaris
  * already falls back to matching English names for the roles that matter, but a
  * mailbox in Spanish, French or German comes back with every folder drawn as the
- * same grey stack of paper, including the four everybody recognises on sight.
+ * same gray stack of paper, including the four everybody recognizes on sight.
  *
  * So the name is read here as well, in the languages this is likely to meet, and
  * it decides two things:

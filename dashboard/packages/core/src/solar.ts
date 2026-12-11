@@ -4,7 +4,7 @@
  *
  * The NOAA solar calculator's algorithm (the one behind its spreadsheet, after
  * Meeus' "Astronomical Algorithms"): the sun's declination and the equation of
- * time from the Julian century, then the hour angle at which the sun's centre
+ * time from the Julian century, then the hour angle at which the sun's center
  * sits at a given depression below the horizon. Sunrise and sunset use
  * -0.833 degrees (refraction plus the sun's radius), civil dawn and dusk -6. It
  * is good to about a minute between the polar circles, which is what NOAA
@@ -34,7 +34,7 @@ export interface CalendarDay {
     readonly day: number;
 }
 
-/** How far below the horizon the sun's centre is at each event. */
+/** How far below the horizon the sun's center is at each event. */
 const DEPRESSION: Readonly<Record<SunEvent, number>> = {
     dawn: 6,
     sunrise: 0.833,
@@ -82,7 +82,7 @@ function sunAt(at: number): { declination: number; equationOfTime: number } {
     return { declination, equationOfTime };
 }
 
-/** The hour angle (degrees) at which the sun's centre is `depression` below the
+/** The hour angle (degrees) at which the sun's center is `depression` below the
  *  horizon, or null when it never gets there that day. */
 function hourAngle(latitude: number, declination: number, depression: number): number | null {
     const phi = latitude * RAD;
@@ -166,8 +166,8 @@ export function validCoordinate(at: Coordinate): boolean {
     );
 }
 
-/** A coordinate to two decimals, about a kilometre: close enough for the sun,
- *  which a kilometre moves by a few seconds, and too coarse to find a door by. */
+/** A coordinate to two decimals, about a kilometer: close enough for the sun,
+ *  which a kilometer moves by a few seconds, and too coarse to find a door by. */
 export function roundCoordinate(at: Coordinate): Coordinate {
     const round = (value: number) => Math.round(value * 100) / 100 || 0;
     return { latitude: round(at.latitude), longitude: round(at.longitude) };

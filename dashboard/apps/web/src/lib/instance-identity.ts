@@ -23,6 +23,8 @@ import { loadEnv } from "@polaris/config";
 import { getHostLanIp } from "@/lib/host-address";
 import { appBaseUrl } from "@/lib/domain-service";
 import { dashboardHosts } from "@/lib/domain-edge";
+import { currentLanHostname } from "@/lib/lan-hostname";
+import { configuredLocalName, getLocalName } from "@/lib/local-name";
 import { challengeMessage } from "@polaris/core/instance-fallback";
 import { CredentialDecryptError, decryptSecret, encryptSecret } from "@polaris/storage";
 import {
@@ -197,19 +199,24 @@ function origin(value: string): string | null {
  * purpose - a client only sends its credential to an alternate over TLS.
  */
 export async function instanceAddresses(): Promise<string[]> {
-    const [app, hosts, lanIp] = await Promise.all([
+    const [app, hosts, lanIp, lanName, local] = await Promise.all([
         appBaseUrl().catch(() => null),
         dashboardHosts().catch(() => [] as string[]),
-        getHostLanIp().catch(() => null)
+        getHostLanIp().catch(() => null),
+        currentLanHostname().catch(() => null),
+        getLocalName().catch(() => configuredLocalName())
     ]);
-    const mdns =
-        process.env.POLARIS_MDNS_HOSTNAME || process.env.POLARIS_LOCAL_HOSTNAME || "polaris";
     const candidates = [
         ...(app ? [app] : []),
         ...hosts,
-        `${mdns}.local`,
-        "polaris.local",
-        ...(lanIp ? [lanIp] : [])
+        // On a public certificate, so the one a page on the public domain may ask.
+        ...(lanName ? [lanName] : []),
+        // The LAN address before any `.local` name: it is this box for certain, while
+        // a `.local` name is whoever won it on the network the client is on now.
+        ...(lanIp ? [lanIp] : []),
+        // The name this box's responder really holds - never a hard-coded
+        // `polaris.local`, which on a network with two Polaris boxes is the other one.
+        local.fqdn
     ];
     const origins = candidates.map(origin).filter((one): one is string => one !== null);
     return [...new Set(origins)].slice(0, 16);

@@ -30,16 +30,51 @@ describe("what a game is known by", () => {
 describe("a report from the desktop app", () => {
     it("takes a game, or nothing", () => {
         const game = core.gameReportSchema.parse({
-            game: { key: "C:\\x\\Game.EXE", name: " Game ", startedAt: "2026-09-01T10:00:00.000Z" }
+            game: { key: "C:\\x\\Game.EXE", name: " Fixture Game ", startedAt: "2026-09-01T10:00:00.000Z" }
         });
-        expect(game.game).toEqual({ key: "game.exe", name: "Game", startedAt: "2026-09-01T10:00:00.000Z" });
+        expect(game.game).toEqual({ key: "game.exe", name: "Fixture Game", startedAt: "2026-09-01T10:00:00.000Z" });
         expect(core.gameReportSchema.parse({ game: null }).game).toBeNull();
+    });
+
+    it("reads a game named after a folder or a runtime as nothing running", () => {
+        for (const name of ["bin", " BIN ", "x64", "Binaries", "java", "javaw.exe", "jdk-21", "node", "python3.12", "Electron", "Unity", "UE4"]) {
+            expect(core.gameReportSchema.parse({ game: { key: "fixture.exe", name, startedAt: "2026-09-01T10:00:00.000Z" } }).game).toBeNull();
+        }
+    });
+
+    it("keeps a real game on a runtime's program, as Minecraft on javaw", () => {
+        const report = core.gameReportSchema.parse({ game: { key: "javaw.exe", name: "Minecraft", startedAt: "2026-09-01T10:00:00.000Z" } });
+        expect(report.game?.name).toBe("Minecraft");
     });
 
     it("refuses a start that is not a moment", () => {
         expect(
             core.gameReportSchema.safeParse({ game: { key: "a", name: "A", startedAt: "yesterday" } }).success
         ).toBe(false);
+    });
+});
+
+describe("a name that is a folder or a runtime", () => {
+    it("is told apart from a game's name", () => {
+        for (const name of ["bin", "bin64", "x64", "Win64", "Binaries", "release", "build", "game", "launcher", "java", "javaw", "node", "python", "electron", "unity", "ue4", "jdk-21", "jre1.8.0_401", "node22", "", "  "]) {
+            expect(core.isGenericGameName(name)).toBe(true);
+        }
+        for (const name of ["Minecraft", "Rust", "Unreal", "Rocket League", "Binary Domain", "Game Dev Tycoon", "Java Island"]) {
+            expect(core.isGenericGameName(name)).toBe(false);
+        }
+    });
+
+    it("is refused as a game of somebody's own, while their name for a runtime is kept", () => {
+        expect(core.customGameSchema.safeParse({ executable: "fixture.exe", name: "bin" }).success).toBe(false);
+        expect(core.customGameSchema.safeParse({ executable: "javaw.exe", name: "Minecraft" }).success).toBe(true);
+    });
+
+    it("drops a remembered game an older build stored, keeping the rest", () => {
+        const raw = JSON.stringify([
+            { key: "fixture.exe", name: "bin", seenAt: "2026-09-01T10:00:00.000Z" },
+            { key: "celeste.exe", name: "Celeste", seenAt: "2026-09-01T09:00:00.000Z" }
+        ]);
+        expect(core.readStoredList(raw, core.seenGameSchema).map((game) => game.name)).toEqual(["Celeste"]);
     });
 });
 
@@ -101,6 +136,9 @@ describe("time on a card", () => {
     it("words a card the way people say it", () => {
         expect(core.activityShortLine({ source: "game", name: "Celeste" })).toBe("Playing Celeste");
         expect(core.activityShortLine({ source: "spotify", name: "Song" })).toBe("Listening to Song");
+        expect(core.activityShortLine({ source: "game", name: "Wallpaper Engine", kind: "app" })).toBe(
+            "Using Wallpaper Engine"
+        );
     });
 });
 

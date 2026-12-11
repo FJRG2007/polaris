@@ -45,17 +45,22 @@
         "featured": "Featured",
         "shelves": {
             "polaris": "Polaris apps",
-            "community": "From other developers"
+            "community": "From other developers",
+            "plugins": "Device plugins"
         },
         "empty": {
             "title": "Nothing to deploy yet",
             "body": "Apps from other developers that Polaris can run for you will be listed here.",
             "polaris": "Open Polaris apps"
+        },
+        "kinds": {
+            "label": "Show",
+            "all": "All",
+            "apps": "Apps",
+            "plugins": "Plugins"
         }
     },
     "uninstall": {
-        "games": "{name} leaves the switcher and stops running its checks. Delete your game servers first; worlds are never deleted by uninstalling.",
-        "home": "{name} leaves the switcher, and its camera and recognition containers stop. Your places, cameras and recordings are kept for when you install it again.",
         "other": "{name} leaves the switcher. What you made in it is kept for when you install it again.",
         "title": "Uninstall {name}?",
         "confirm": "Uninstall",
@@ -84,7 +89,12 @@
         "unavailable": "Not available yet",
         "locked": "Needs permission",
         "lockedHint": "Installing apps needs permission to manage apps. Ask an admin.",
-        "preview": "{name} preview"
+        "needsPolaris": "Needs Polaris {version} - Update",
+        "needsNewerPolaris": "Needs a newer Polaris - Update",
+        "needsPolarisHint": "This app needs a newer Polaris. Update it from Settings, then install the app.",
+        "preview": "{name} preview",
+        "kindApp": "App",
+        "kindPlugin": "Plugin"
     },
     "wizard": {
         "title": "Install {name}",
@@ -100,8 +110,6 @@
         "configuration": "Configuration"
     },
     "detail": {
-        "builds": "Builds",
-        "noBuild": "No build of its own",
         "back": "All apps",
         "replaces": "Replaces",
         "needsProject": "A Deploy project to run it in, and permission to manage apps there.",
@@ -142,7 +150,8 @@
         "needsSettings": "Settings you fill in: {fields}.",
         "needsOnce": "One install serves everyone on this Polaris.",
         "needsPermission": "Installing it needs permission to manage apps.",
-        "settings": "Settings"
+        "settings": "Settings",
+        "settingsNeedUpdate": "The version of this app running here has no settings on this page yet. Update it under Apps below to see them."
     },
     "templateDeploy": {
         "title": "Deploy {name}",
@@ -187,7 +196,6 @@
         "notFound": "That service is not one of this app's.",
         "waitingOutput": "Waiting for output...",
         "notRunning": "Not running.",
-        "appSettings": "Open the {name} settings",
         "state": {
             "running": "Running",
             "stopped": "Stopped",
@@ -197,7 +205,7 @@
             "success": "Done",
             "deployed": "Deployed",
             "failed": "Failed",
-            "cancelled": "Cancelled",
+            "cancelled": "Canceled",
             "rolled_back": "Rolled back",
             "removed": "Removed",
             "unknown": "Unknown"

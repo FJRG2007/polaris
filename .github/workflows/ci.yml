@@ -1,46 +1,79 @@
 name: CI
 
-# Also callable, so dashboard-publish.yml can gate the host-daemon image on it
-# rather than publishing whatever the last commit happened to leave behind.
+# Also callable, so dashboard-publish.yml can gate each daemon image on the crate
+# it ships rather than publishing whatever the last commit happened to leave behind.
 
 on:
   # Only when something it actually checks changed. This used to run on every
   # push, so a dashboard-only commit paid for a full clippy and cargo test of the
   # whole workspace before failing to say anything about itself. workflow_call is
-  # deliberately unfiltered: dashboard-publish.yml gates its image on this, and a
+  # deliberately unfiltered: dashboard-publish.yml gates its images on this, and a
   # gate that skips itself is not a gate.
   #
-  # Not on main, for the reason dashboard-ci.yml is not either: the publish calls
-  # this workflow, both instances land in the concurrency group below, and with
-  # cancellation off on main the called one waited out the standalone one and then
-  # repeated it - four minutes before the daemon image could start building. The
-  # call is the run there. A push to main touching only
-  # `rust-toolchain.toml` (which the publish does not watch, since the daemon
-  # does not depend on it) gets no run; it was checked on its pull request.
+  # On main too. The publish calls this once per daemon, scoped to that daemon's
+  # crate (`crate` below), so a test failure in a device plugin's crate no longer
+  # holds the dashboard image back - on 2026-11-27 a `polaris-stream100` manifest
+  # test did exactly that. The rest of the workspace is checked on main, here, as
+  # its own run that gates no image (see `push` below for what it leaves out). The concurrency group carries the workflow
+  # name and the crate, so this run and the publish's calls never queue behind or
+  # replace one another.
+  # Main only. A branch is checked by its pull request: a push to a branch with a
+  # pull request ran every job twice, once per event, on the same commit
+  # (BUG-0153). A branch with no pull request yet can be checked by hand.
+  #
+  # On main the two daemons and the Rust core are left out here, because they are
+  # checked elsewhere on the same commit: the publish calls this workflow once per
+  # daemon (`crate` below) whenever that daemon's image is rebuilt, and rust-core.yml
+  # checks the polaris-core crates with more features and targets than this does.
+  # What is left is the rest of the workspace: the native host and the device
+  # plugins' crates - and the daemons too when the push changed the toolchain or
+  # the workspace manifest or lock (see `Select the crate`).
   push:
-    branches-ignore: [main]
+    branches: [main]
     paths:
       - "crates/**"
+      - "!crates/polaris-hostd/**"
+      - "!crates/polaris-tunnel/**"
+      - "!crates/polaris-core*/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".github/workflows/ci.yml"
+  # The polaris-core crates are rust-core.yml's (see above); the daemons are
+  # checked here, since no publish runs for a pull request.
   pull_request:
     paths:
       - "crates/**"
+      - "!crates/polaris-core*/**"
+      - "vendor/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
+      - ".github/scripts/tunnel-inputs.py"
       - ".github/workflows/ci.yml"
+  workflow_dispatch:
   workflow_call:
+    inputs:
+      crate:
+        description: "Check only this workspace crate (fmt, clippy and tests). Empty checks the whole workspace."
+        type: string
+        default: ""
 
-# A superseded run is stopped on a branch, and left to finish on the default one.
-# GitHub records a cancelled run as a failure against its commit - a red mark on
-# work that was fine - and main's history is the one people read. Elsewhere nobody
-# is looking at the superseded commit, so the runner is worth more than the mark.
+# Keyed by workflow and crate as well as ref: inside a publish run `github.workflow`
+# is the publish's name, so the calls there never share a queue with this
+# workflow's own run on the same ref - sharing one let a pending run replace the
+# other, which reads as a cancelled gate and a dashboard that is never tagged.
+#
+# Only a pull request stops a superseded run. Anything else - a push to main or
+# to a branch, a schedule, a dispatch - gets a queue of its own per commit, so it
+# is never cancelled and never left pending behind another run. GitHub hangs
+# every run's checks on the commit, not the branch: the same commit pushed to a
+# branch and to main, or two quick pushes to main (a third run in a group replaces
+# the pending one even with cancel-in-progress off), each used to put a cancelled
+# check, a red X, on main's commit with nothing broken.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.workflow }}-${{ inputs.crate || 'all' }}-${{ github.ref }}${{ github.event_name != 'pull_request' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Incremental compilation is for a machine that keeps its target directory
@@ -59,10 +92,100 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+        with:
+          # A scoped call builds a different set of artifacts; keep it out of the
+          # whole-workspace cache. Empty is the same key as before.
+          key: ${{ inputs.crate }}
+      # Which packages: the one crate a publish asked for, or the whole workspace.
+      - name: Select the crate
+        id: scope
+        env:
+          CRATE: ${{ inputs.crate }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CRATE" ]; then
+            # The whole workspace but what is checked elsewhere on the same commit
+            # (see `on:`). Formatting stays workspace-wide: it takes seconds.
+            skip="--exclude polaris-core --exclude polaris-core-vectors --exclude polaris-core-node --exclude polaris-core-usb --exclude polaris-core-wasm --exclude polaris-core-opaque-wasm"
+            # The daemons are left to the publish on main, except when the push
+            # changed the toolchain or the workspace manifest or lock: the publish
+            # does not rebuild a daemon for a new toolchain, nor for a lock change
+            # that does not reach it, and pushes often land on main with no pull
+            # request to have tested them. A push base that cannot be read keeps
+            # them in.
+            if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then
+              shared=true
+              lock=false
+              if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] \
+                 && git fetch --no-tags --quiet --depth=1 origin "$BEFORE" \
+                 && changed=$(git diff --name-only "$BEFORE" HEAD); then
+                grep -qxE 'Cargo\.toml|rust-toolchain\.toml' <<< "$changed" || shared=false
+                grep -qx 'Cargo\.lock' <<< "$changed" && lock=true
+              fi
+              if [ "$shared" = false ]; then
+                # Cargo.lock records every member's own version, so a device plugin's
+                # bump changes it too. A daemon is checked here for it only when the
+                # entries that daemon reaches changed (lock-reaches.py).
+                for daemon in polaris-hostd polaris-tunnel; do
+                  if [ "$lock" = true ] && [ "$(python3 .github/scripts/lock-reaches.py "$daemon" "$BEFORE" HEAD || echo true)" = true ]; then
+                    echo "Cargo.lock changed what $daemon reaches: it is checked here too."
+                  else
+                    skip="$skip --exclude $daemon"
+                  fi
+                done
+              else
+                echo "The toolchain or the workspace manifest changed (or the push base is unknown): the daemons are checked here too."
+              fi
+            fi
+            { echo "fmt=--all"; echo "clippy=--workspace $skip"; echo "test=--workspace $skip"; } >> "$GITHUB_OUTPUT"
+          elif [[ "$CRATE" =~ ^[a-z0-9_-]+$ ]]; then
+            { echo "fmt=-p $CRATE"; echo "clippy=-p $CRATE"; echo "test=-p $CRATE"; } >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::not a crate name: $CRATE"
+            exit 1
+          fi
       # Instant, and the failure people hit most: run it before anything compiles.
-      - run: cargo fmt --all -- --check
+      - run: cargo fmt ${{ steps.scope.outputs.fmt }} -- --check
       # `--all-targets` compiles the tests too, so `cargo test` below reuses that
       # work rather than starting its own build. Same flags as before: this is
       # about how long the gates take, not about which code they accept.
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test --all
+      - run: cargo clippy ${{ steps.scope.outputs.clippy }} --all-targets -- -D warnings
+      - run: cargo test ${{ steps.scope.outputs.test }}
+
+  # A dashboard names the tunnel daemon's image by the crate's version and hosts
+  # pull it only when it is missing, so a published version never changes. A pull
+  # request that changes what the image is built from has to raise the version;
+  # the publish refuses to move the tag either way, this only says so before the
+  # merge. Test-only changes need no new version (see the script).
+  tunnel-version:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: A changed tunnel daemon carries a new version
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          manifest=crates/polaris-tunnel/Cargo.toml
+          version() { git show "$1:$manifest" | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1; }
+          if ! git cat-file -e "$BASE:$manifest" 2>/dev/null; then
+            echo "the base has no tunnel daemon - nothing published to compare with"
+            exit 0
+          fi
+          before=$(python3 .github/scripts/tunnel-inputs.py "$BASE")
+          after=$(python3 .github/scripts/tunnel-inputs.py HEAD)
+          if [ "$before" = "$after" ]; then
+            echo "the image's sources are unchanged"
+          elif [ "$(version "$BASE")" = "$(version HEAD)" ]; then
+            echo "::error file=$manifest,title=Tunnel daemon changed without a new version::What version $(version HEAD) is built from changed, but a published version never changes: hosts that pulled it keep it. Raise the version in $manifest."
+            exit 1
+          else
+            echo "sources changed, version $(version "$BASE") -> $(version HEAD)"
+          fi

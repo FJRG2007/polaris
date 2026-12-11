@@ -155,7 +155,10 @@
             "copyLink": "Copiar el enlace de invitación",
             "copied": "Enlace copiado.",
             "defaultRole": "Las invitaciones nuevas ofrecen {picker} por defecto.",
-            "defaultRoleLabel": "El rol que ofrecen por defecto las invitaciones nuevas"
+            "defaultRoleLabel": "El rol que ofrecen por defecto las invitaciones nuevas",
+            "open": "Invitar",
+            "cancel": "Cancelar",
+            "dialogHint": "Por correo, usuario o nombre."
         }
     },
     "teams": {
@@ -231,8 +234,7 @@
         "areas": {
             "general": "General",
             "people": "Personas",
-            "work": "Trabajo",
-            "crm": "CRM"
+            "work": "Trabajo"
         },
         "permissions": {
             "orgRead": "Ver la organización, sus personas y sus equipos",
@@ -247,12 +249,7 @@
             "vaultManage": "Gestionar las colecciones y los miembros de la bóveda compartida",
             "driveManage": "Añadir y cambiar los archivos de la organización",
             "mailManage": "Repartir los buzones de la organización",
-            "crmCompaniesEdit": "Añadir y cambiar empresas",
-            "crmCompaniesDelete": "Borrar empresas",
-            "crmPeopleEdit": "Añadir y cambiar personas",
-            "crmPeopleDelete": "Borrar personas",
-            "crmOpportunitiesEdit": "Añadir y cambiar oportunidades",
-            "crmOpportunitiesDelete": "Borrar oportunidades"
+            "agentsManage": "Iniciar las sesiones de agentes de la organización y gestionar sus entornos"
         }
     },
     "settings": {
@@ -260,6 +257,13 @@
             "title": "Chat",
             "label": "Un chat propio",
             "hint": "Las conversaciones entre las personas de aquí se quedan aquí, separadas de las que tienen con todos los demás. Cambian entre las dos igual que cambian de estante, en la cabecera. Si más adelante lo desactivas, las conversaciones vuelven en lugar de ocultarse."
+        },
+        "sealedDevices": {
+            "title": "Dispositivos de chat cifrado",
+            "label": "Dispositivos sin uso salen tras",
+            "hint": "Un dispositivo que nadie de aquí abre en ese tiempo deja de recibir chats cifrados hasta que se abre de nuevo. Solo puede ser menos de lo que permite este Polaris.",
+            "instance": "Igual que este Polaris ({count, plural, one {# día} other {# días}})",
+            "days": "{count, plural, one {# día} other {# días}}"
         },
         "profile": {
             "title": "Perfil",
@@ -381,7 +385,9 @@
         "nameSuccessor": "No se ha podido nombrar a ese sucesor.",
         "chooseHolder": "Elige para quién es este buzón.",
         "handOut": "No se ha podido repartir ese buzón.",
-        "takeBack": "No se ha podido retirar ese buzón."
+        "takeBack": "No se ha podido retirar ese buzón.",
+        "sealedChatOff": "El chat cifrado no está activado en este Polaris.",
+        "sealedDevicesNotShorter": "Elige menos días de los que ya permite este Polaris."
     },
     "quotas": {
         "title": "Límites",

@@ -15,6 +15,7 @@
  * not offered as an edit.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -27,6 +28,7 @@ import { generateSealKey, seal, withSealKey } from "@/lib/browser-seal";
 import { MAX_SNIPPET_FILES, MAX_SNIPPET_TOTAL_CHARS } from "@polaris/core";
 import { createSnippetAction, updateSnippetAction } from "./snippet-actions";
 import { Button, Card, CardBody, Input, isDirty, Select, Textarea, Checkbox } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface EditorFile {
     name: string;
@@ -82,6 +84,7 @@ function resolvedLanguage(file: EditorFile): string {
 }
 
 export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("drive");
     const router = useRouter();
     const editing = snippet !== undefined;
@@ -172,7 +175,7 @@ export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
         setError(null);
 
         // Sealing happens before anything leaves the browser, and the language is
-        // dropped with it: what the server stores is ciphertext, and labelling it
+        // dropped with it: what the server stores is ciphertext, and labeling it
         // would be a claim about bytes nobody there can read.
         const key = sealed ? await generateSealKey() : null;
         const payload = key
@@ -246,7 +249,7 @@ export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
                             title={t("snippetEditor.copyTheLink")}
                             aria-label={t("snippetEditor.copyTheLink")}
                             onClick={async () => {
-                                await navigator.clipboard.writeText(link);
+                                await writeClipboardText(link);
                                 setCopied(true);
                             }}
                         >
@@ -348,8 +351,8 @@ export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
                             aria-label={t("snippetEditor.language")}
                             className="max-w-[12rem]"
                         />
-                        <span className="ml-auto text-xs text-muted-foreground">
-                            {used.toLocaleString()} / {MAX_SNIPPET_TOTAL_CHARS.toLocaleString()}
+                        <span className="ms-auto text-xs text-muted-foreground">
+                            {used.toLocaleString(numberLocale)} / {MAX_SNIPPET_TOTAL_CHARS.toLocaleString(numberLocale)}
                         </span>
                     </div>
 

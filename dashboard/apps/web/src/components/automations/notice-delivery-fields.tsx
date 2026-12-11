@@ -65,8 +65,8 @@ function Row({
                 />
                 <span className="min-w-0 break-words">{label}</span>
             </label>
-            {hint ? <p className="ml-6 text-xs text-muted-foreground">{hint}</p> : null}
-            {children ? <div className="ml-6 min-w-0 space-y-1">{children}</div> : null}
+            {hint ? <p className="ms-6 text-xs text-muted-foreground">{hint}</p> : null}
+            {children ? <div className="ms-6 min-w-0 space-y-1">{children}</div> : null}
         </div>
     );
 }
@@ -156,7 +156,7 @@ export function NoticeDeliveryFields({
                                 <>
                                     {t("delivery.emailUnavailable")}{" "}
                                     {channels.canSetUpMail ? (
-                                        <Link className="underline" href="/admin/email">
+                                        <Link className="underline" href="/admin/integrations/email">
                                             {t("delivery.emailSetUp")}
                                         </Link>
                                     ) : (
@@ -378,9 +378,11 @@ export function NoticeDeliveryFields({
                             channels && messagingChannels.length === 0 ? (
                                 <>
                                     {t("delivery.messagingNone")}{" "}
-                                    <Link className="underline" href="/admin/inbox/channels">
-                                        {t("delivery.messagingAdd")}
-                                    </Link>
+                                    {channels.canSetUpMail ? (
+                                        <Link className="underline" href="/admin/integrations/messaging">
+                                            {t("delivery.messagingSetUp")}
+                                        </Link>
+                                    ) : null}
                                 </>
                             ) : undefined
                         }

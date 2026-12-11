@@ -11,7 +11,8 @@ import { readFileSync } from "node:fs";
 import * as pads from "@/lib/arcade/phone-pads";
 import * as input from "../../../arcade/src/screens/phone-pad-input";
 import * as phonePad from "../../../arcade/game/new-york/engine/phone-pad.js";
-import * as start from "../../../arcade/game/new-york/engine/start-screen.js";
+import * as start from "../../../arcade/game/shared/start-screen.js";
+import { t } from "../../../arcade/game/new-york/engine/i18n.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("phone pads on the server", () => {
@@ -94,6 +95,41 @@ describe("phone pads on the server", () => {
         expect(pads.waitingPads("owner")).toEqual([]);
     });
 
+    it("takes no code for a pad the game opened on its own until the game shows it", () => {
+        vi.useFakeTimers();
+        try {
+            const opened = pads.openPad("owner", { byCode: false })!;
+            const guest = { userId: "guest", name: "Guest" };
+            expect(pads.claimPad({ code: opened.code }, guest)).toBeNull();
+            expect(pads.offerCode(opened.id, "guest")).toBeNull();
+            expect(pads.offerCode(opened.id, "owner")).toEqual(opened);
+            // A shown code can be typed for a while, not for as long as the game stays open
+            pads.listenAsHost(opened.id, "owner", vi.fn());
+            vi.advanceTimersByTime(pads.PAD_UNCLAIMED_MS + 1);
+            expect(pads.claimPad({ code: opened.code }, guest)).toBeNull();
+            pads.offerCode(opened.id, "owner");
+            expect(pads.claimPad({ code: opened.code }, guest)).not.toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("keeps a pad its game is listening to, so the owner's phone still finds a game left open", () => {
+        vi.useFakeTimers();
+        try {
+            const opened = pads.openPad("owner", { byCode: false })!;
+            const end = vi.fn();
+            pads.listenAsHost(opened.id, "owner", vi.fn(), end);
+            vi.advanceTimersByTime(pads.PAD_UNCLAIMED_MS * 3);
+            expect(pads.waitingPads("owner").map((pad) => pad.id)).toEqual([opened.id]);
+            // Closing it ends the game's stream, so the page opens a new one instead of going deaf
+            pads.closeOwnedPad(opened.id, "owner");
+            expect(end).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("keeps an account to a few open pads, dropping the oldest", () => {
         const first = pads.openPad("owner")!;
         for (let i = 0; i < 4; i++) pads.openPad("owner");
@@ -104,6 +140,14 @@ describe("phone pads on the server", () => {
 });
 
 describe("the phone's controls", () => {
+    it("ignores a resting thumb and still reaches the rim", () => {
+        expect(input.stickDeadZone({ x: 0.1, y: 0 })).toEqual({ x: 0, y: 0 });
+        expect(input.stickDeadZone({ x: 1, y: 0 }).x).toBeCloseTo(1);
+        const half = input.stickDeadZone({ x: 0, y: 0.56 });
+        expect(half.x).toBe(0);
+        expect(half.y).toBeCloseTo(0.5);
+    });
+
     it("clamps the stick to its ring", () => {
         expect(input.stickAxes(50, 0, 100)).toEqual({ x: 0.5, y: 0 });
         const far = input.stickAxes(300, 400, 100);
@@ -136,7 +180,31 @@ describe("the phone's controls", () => {
         expect(input.phonePadLink("", "http://polaris.local", "123456")).toBe(
             "http://polaris.local/games/pad?code=123456"
         );
-        expect(input.svgDataUrl("<svg/>")).toBe("data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E");
+    });
+
+    it("writes the SVG namespace into the QR image, which as an image does not draw without it", () => {
+        const decoded = (url: string) => {
+            const prefix = "data:image/svg+xml;charset=utf-8,";
+            expect(url.startsWith(prefix)).toBe(true);
+            return decodeURIComponent(url.slice(prefix.length));
+        };
+        // What an <svg> drawn into an HTML page serializes to: no namespace
+        const drawn = decoded(
+            input.svgDataUrl(
+                '<svg height="176" viewBox="0 0 31 31"><path d="M0,0h31v31H0z"/></svg>'
+            )
+        );
+        const svg = new DOMParser().parseFromString(drawn, "image/svg+xml").documentElement;
+        expect(svg.namespaceURI).toBe("http://www.w3.org/2000/svg");
+        expect(svg.localName).toBe("svg");
+        expect(svg.querySelector("parsererror")).toBeNull();
+        // One that already names it is left alone, not given a second
+        const named =
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"/>';
+        expect(decoded(input.svgDataUrl(named))).toBe(named);
+        expect(decoded(input.svgDataUrl('<svg xmlns:xlink="http://www.w3.org/1999/xlink"/>'))).toBe(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"/>'
+        );
     });
 });
 
@@ -250,13 +318,15 @@ describe("the start screen with a phone", () => {
         };
         const onChoose = vi.fn();
         const view = new start.StartScreen({
+            t,
+            storageKey: "nyc-input",
             gamepad: () => ({ connected: false, padName: "" }),
             phone: phone as never,
             onChoose,
             onOpenChange: vi.fn()
         });
         view.open();
-        document.querySelector<HTMLButtonElement>('[data-start-open="controller"]')!.click();
+        // The phone is a way to play on the first page, not behind another
         document.querySelector<HTMLButtonElement>('[data-start-open="phone"]')!.click();
         expect(phone.request).toHaveBeenCalled();
         expect(
@@ -273,20 +343,53 @@ describe("the start screen with a phone", () => {
         phone.connected = true;
         listeners.forEach((listener) => listener());
         expect(onChoose).toHaveBeenCalledWith("phone");
-        expect(start.rememberedChoice()).toBe("phone");
+        expect(start.rememberedChoice("nyc-input")).toBe("phone");
     });
 
-    it("goes back from the phone page to the controllers", () => {
+    it("goes back from the phone page to every way to play", () => {
         const view = new start.StartScreen({
+            t,
+            storageKey: "nyc-input",
             gamepad: () => ({ connected: false, padName: "" }),
             onChoose: vi.fn(),
             onOpenChange: vi.fn()
         });
         view.open();
-        view.show("controller");
         view.show("phone");
         expect(document.getElementById("start-phone-status")!.textContent).not.toBe("");
         view.goBack();
-        expect(view.view).toBe("controller");
+        expect(view.view).toBe("main");
+        expect(document.activeElement).toBe(document.querySelector('[data-start-open="phone"]'));
+    });
+});
+
+describe("a phone on the same account", () => {
+    beforeEach(() => pads.resetPadsForTests());
+
+    it("lists the owner's waiting games by game and device, and nobody else's", () => {
+        const mine = pads.openPad("owner", { game: "new-york", device: "Chrome on Windows" })!;
+        pads.openPad("stranger", { game: "new-york", device: "Firefox on Linux" });
+        expect(pads.waitingPads("owner")).toEqual([
+            {
+                id: mine.id,
+                openedAt: expect.any(Number),
+                game: "new-york",
+                device: "Chrome on Windows"
+            }
+        ]);
+        // An older game page names nothing: still listed, with nothing to name it by
+        const bare = pads.openPad("owner")!;
+        expect(pads.waitingPads("owner").find((pad) => pad.id === bare.id)).toMatchObject({
+            game: "",
+            device: ""
+        });
+    });
+
+    it("connects with one tap only for the owner; another account needs the code", () => {
+        const pad = pads.openPad("owner", { game: "new-york" })!;
+        expect(pads.claimPad({ id: pad.id }, { userId: "stranger", name: "Stranger" })).toBeNull();
+        expect(pads.waitingPads("owner")).toHaveLength(1);
+        expect(pads.claimPad({ id: pad.id }, { userId: "owner", name: "Owner" })).not.toBeNull();
+        expect(pads.waitingPads("owner")).toEqual([]);
     });
 });

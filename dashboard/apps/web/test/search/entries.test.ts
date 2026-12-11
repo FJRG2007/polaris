@@ -20,6 +20,27 @@ describe("navigationEntries", () => {
         expect(hrefs.length).toBe(new Set(hrefs).size);
     });
 
+    it("finds Calendar's Time area and each of its tabs, only with Calendar", () => {
+        const hrefs = navigationEntries(false, ["calendar"]).map((entry) => entry.href);
+        expect(hrefs).toEqual(
+            expect.arrayContaining([
+                "/calendar",
+                "/calendar/time",
+                "/calendar/time?tab=alarms",
+                "/calendar/time?tab=timers",
+                "/calendar/time?tab=stopwatch",
+                "/calendar/time?tab=world"
+            ])
+        );
+        const timers = navigationEntries(false, ["calendar"]).find(
+            (entry) => entry.href === "/calendar/time?tab=timers"
+        );
+        expect(timers?.keywords).toContain("pomodoro");
+        expect(
+            navigationEntries(false, ["drive"]).some((entry) => entry.href.startsWith("/calendar"))
+        ).toBe(false);
+    });
+
     it("withholds the admin app and its pages from a normal user", () => {
         const hrefs = navigationEntries(false, ALL_APPS).map((entry) => entry.href);
         expect(hrefs).not.toContain("/admin");
@@ -27,6 +48,7 @@ describe("navigationEntries", () => {
         // Management owns these two despite living at the top level.
         expect(hrefs).not.toContain("/admin/integrations");
         expect(hrefs).not.toContain("/admin/settings");
+        expect(hrefs).not.toContain("/admin/updates");
         expect(navigationEntries(true, ALL_APPS).map((entry) => entry.href)).toContain(
             "/admin/users"
         );
@@ -51,7 +73,9 @@ describe("navigationEntries", () => {
     it("covers every section the left rail can reach", () => {
         const hrefs = new Set(navigationEntries(true, ALL_APPS).map((entry) => entry.href));
         for (const sections of Object.values(APP_SECTIONS)) {
-            for (const section of sections) expect(hrefs.has(section.href)).toBe(true);
+            // The desktop app's own settings are found only inside the app (see
+            // test/account/app-settings-view.test.tsx).
+            for (const section of sections) if (!section.desktopOnly) expect(hrefs.has(section.href)).toBe(true);
         }
         for (const app of POLARIS_APPS) expect(hrefs.has(app.href)).toBe(true);
     });

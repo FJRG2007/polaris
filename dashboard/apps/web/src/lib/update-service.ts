@@ -43,6 +43,10 @@
 import { loadEnv } from "@polaris/config";
 import { readPublishedImage } from "./registry";
 import { getUpdateSource } from "./update-source";
+import { getSetting, setSetting } from "@/lib/setting-store";
+import { settleInstalled } from "@/lib/update-installed";
+import { runningBuild, type RunningBuild } from "@/lib/update-running";
+import { coalescer } from "@/lib/coalesce";
 import { DEFAULT_UPDATE_SOURCE, type UpdateSource } from "@polaris/core";
 
 /** Where a deployment stands relative to what has been published. */
@@ -89,6 +93,9 @@ export interface UpdateStatus {
     readonly checkedAt: string;
     /** Present when the last check failed; the rest is best-effort/stale. */
     readonly error?: string;
+    /** When the running build arrived here and was built. Added as the answer is
+     *  served, never kept with it; absent from an answer made by an older build. */
+    readonly running?: RunningBuild;
 }
 
 /** Registry reads are cheap and updates land at CI speed; ten minutes is stale
@@ -102,9 +109,27 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
  *  Every app under `apps/` but the browser extension: the image builds the
  *  dashboard and the app packages it carries, while the extension ships in nothing
  *  a deployment runs. Counting it would leave the card promising a build that is
- *  never published, which is the state this filter exists to keep off the screen. */
+ *  never published, which is the state this filter exists to keep off the screen.
+ *
+ *  The lockfile is not in it: the workflow rebuilds for it only when the installed
+ *  packages changed, which a file list cannot tell, and a workspace version bump -
+ *  the extension's, on nearly every merge - changes it too. Counting it promised a
+ *  build after every one of those. A dependency change shows here once its image
+ *  is published, and it nearly always comes with a package.json, which counts. */
 export const WEB_IMAGE_PATHS =
-    /^dashboard\/apps\/(?!extension\/)|^dashboard\/(packages|cli|patches|scripts)\/|^dashboard\/resources\/|^dashboard\/docker\/(Dockerfile|entrypoint\.sh)|^dashboard\/package(-lock)?\.json$|^\.github\/workflows\/dashboard-publish\.yml$/;
+    /^dashboard\/apps\/(?!(?:extension|site|companion|streamdeck)\/)|^dashboard\/(packages|cli|patches|scripts)\/|^dashboard\/resources\/|^dashboard\/docker\/(Dockerfile|entrypoint\.sh)|^dashboard\/package\.json$|^crates\/polaris-core|^\.github\/workflows\/dashboard-publish\.yml$/;
+
+/** Tests and their runner's config: in the image's build context, in nothing it
+ *  runs. A change to nothing else publishes no image worth offering, so it never
+ *  counts as a build on its way (mirrors `NOT_SHIPPED` in dashboard-publish.yml).
+ *  Only a package's or crate's own test folder: a route can be called `test`. */
+export const NOT_SHIPPED =
+    /^dashboard\/(apps|packages)\/[^/]+\/(test|tests)\/|^dashboard\/scripts\/test\/|^crates\/[^/]+\/(tests|benches)\/|\.test\.[cm]?[jt]sx?$|(^|\/)vitest\.config\.[cm]?[jt]s$/;
+
+/** Whether a changed path rebuilds the web image. */
+export function rebuildsWebImage(file: string): boolean {
+    return WEB_IMAGE_PATHS.test(file) && !NOT_SHIPPED.test(file);
+}
 
 /** Check runs that decide whether the dashboard image is safe to install (mirrors
  *  dashboard-publish.yml: `changes` picks the images, `web` builds this one, and
@@ -116,13 +141,17 @@ export const WEB_IMAGE_PATHS =
 const WEB_IMAGE_CHECKS = /^(changes|web|tag|dashboard-ci \/ .+)$/;
 
 let cache: { status: UpdateStatus; at: number } | null = null;
-let inflight: Promise<UpdateStatus> | null = null;
+const inflight = coalescer<UpdateStatus>();
+/** False once the cached answer was thrown away on purpose (`resetUpdateStatus`):
+ *  the kept copy describes the same past, so it is not read back either. */
+let trustKept = true;
 
 function short(sha: string): string {
     return sha.slice(0, 7);
 }
 
-async function github(path: string): Promise<unknown> {
+/** One read of the GitHub API, unauthenticated, with the timeout every caller wants. */
+export async function github(path: string): Promise<unknown> {
     const response = await fetch(`https://api.github.com${path}`, {
         headers: { accept: "application/vnd.github+json", "user-agent": "polaris-dashboard" },
         // Never let a slow API call hang a page render or the poll endpoint.
@@ -170,6 +199,10 @@ interface ChecksResult {
     readonly verdict: ChecksVerdict;
     /** The failing run, when one failed. */
     readonly url: string | null;
+    /** The publish run for this commit decided no dashboard image comes of it:
+     *  its `web` job was skipped, as it is for a push that changed only apps
+     *  shipped as bundles (those update on their own, never through this card). */
+    readonly noImage: boolean;
 }
 
 /**
@@ -181,9 +214,9 @@ interface ChecksResult {
  * skipped on any given commit, so treating that as anything but fine would call
  * every commit broken.
  *
- * `gates` narrows the answer to the suites that produce the artefact being
+ * `gates` narrows the answer to the suites that produce the artifact being
  * offered. Without it every run counts, which is what a host building the whole
- * checkout needs; with it, a suite covering a different artefact cannot veto
+ * checkout needs; with it, a suite covering a different artifact cannot veto
  * this one. Filtering everything out is the same as finding nothing: unjudged,
  * not failed.
  */
@@ -202,13 +235,17 @@ async function checksFor(repo: string, ref: string, gates?: RegExp): Promise<Che
         const all = data.check_runs ?? [];
         const runs = gates ? all.filter((run) => gates.test(run.name ?? "")) : all;
         if (runs.length === 0) return null;
+        const noImage = all.some(
+            (run) => run.name === "web" && run.status === "completed" && run.conclusion === "skipped"
+        );
         const failed = runs.find(
             (run) => run.conclusion === "failure" || run.conclusion === "timed_out"
         );
-        if (failed) return { verdict: "failed", url: failed.html_url ?? null };
+        if (failed) return { verdict: "failed", url: failed.html_url ?? null, noImage };
         return {
             verdict: runs.some((run) => run.status !== "completed") ? "running" : "passed",
-            url: null
+            url: null,
+            noImage
         };
     } catch {
         // Best-effort: an unanswered check leaves the phase where it was.
@@ -335,13 +372,18 @@ async function query(): Promise<UpdateStatus> {
     if (running === target) {
         // Already in flight: `running` and `target` are the same commit here.
         const pending = await pendingFromRunning;
-        const rebuilds = pending?.files.some((file) => WEB_IMAGE_PATHS.test(file)) ?? false;
-        const building = (pending?.aheadBy ?? 0) > 0 && rebuilds;
+        const rebuilds = pending?.files.some(rebuildsWebImage) ?? false;
         // A commit that failed its suites is not a build on its way: publishing
         // waits on them, so no image is coming and "still building" would be a
-        // wait with nothing at the end of it.
-        const checks = building ? await checksFor(repo, branch, WEB_IMAGE_CHECKS) : null;
+        // wait with nothing at the end of it. Nor is one whose publish skipped
+        // the image: it changed only apps, which update by themselves.
+        const checks =
+            (pending?.aheadBy ?? 0) > 0 && rebuilds
+                ? await checksFor(repo, branch, WEB_IMAGE_CHECKS)
+                : null;
         const blocked = checks?.verdict === "failed";
+        const building =
+            (pending?.aheadBy ?? 0) > 0 && rebuilds && (blocked || !checks?.noImage);
         return {
             ...base,
             phase: blocked ? "blocked" : building ? "building" : "up-to-date",
@@ -389,45 +431,103 @@ async function query(): Promise<UpdateStatus> {
  */
 export function resetUpdateStatus(): void {
     cache = null;
+    trustKept = false;
+    void setSetting(KEPT_KEY, null).catch(() => undefined);
+}
+
+/** The last answer, kept across restarts. An update is a restart, and the first
+ *  thing anybody does after one is open Settings to see it landed. */
+const KEPT_KEY = "updates.lastStatus";
+
+/** The kept answer, when it was made by this very build - one from before an
+ *  update describes a version that is no longer running. */
+async function keptStatus(): Promise<{ status: UpdateStatus; at: number } | null> {
+    try {
+        const raw = await getSetting(KEPT_KEY);
+        if (!raw) return null;
+        const kept = JSON.parse(raw) as { status?: UpdateStatus; at?: unknown };
+        if (!kept.status || typeof kept.at !== "number") return null;
+        const sha = loadEnv().POLARIS_BUILD_SHA;
+        if ((sha ? short(sha) : null) !== kept.status.current) return null;
+        return { status: kept.status, at: kept.at };
+    } catch {
+        return null;
+    }
+}
+
+/** The build the kept answer was made by, whichever build that was. */
+async function keptBuild(): Promise<string | null> {
+    try {
+        const raw = await getSetting(KEPT_KEY);
+        const current = raw ? (JSON.parse(raw) as { status?: { current?: unknown } }).status?.current : null;
+        return typeof current === "string" ? current : null;
+    } catch {
+        return null;
+    }
 }
 
 /**
- * Current update status. Serves the cached result within the TTL; `force`
- * bypasses the cache (the settings "Check now" button). On a failed fetch it
- * keeps and returns the last good status, annotated with the error, rather than
- * throwing - a missing update check must never break a page.
+ * Current update status, without waiting on GitHub whenever an answer exists.
+ *
+ * The check asks GitHub and the registry, which takes seconds, and Settings
+ * waited for it every ten minutes and after every restart. So a known answer is
+ * served at once - from memory, or from the one kept across the restart - and a
+ * stale one is refreshed behind it for the next read. Only a deployment that has
+ * never checked waits. `force` (the "Check now" button) always asks. On a failed
+ * fetch it keeps and returns the last good status, annotated with the error,
+ * rather than throwing - a missing update check must never break a page.
  */
 export async function getUpdateStatus(force = false): Promise<UpdateStatus> {
     const now = Date.now();
-    if (!force && cache && now - cache.at < CACHE_TTL_MS) return cache.status;
-    if (inflight) return inflight;
+    if (!force) {
+        if (!cache && trustKept) cache = await keptStatus();
+        if (cache) {
+            if (now - cache.at >= CACHE_TTL_MS && inflight.size === 0) void check();
+            return withRunning(cache.status);
+        }
+    }
+    return withRunning(await check());
+}
 
-    inflight = query()
-        .then((status) => {
-            cache = { status, at: Date.now() };
-            return status;
-        })
-        .catch((caught): UpdateStatus => {
-            const env = loadEnv();
-            const message = caught instanceof Error ? caught.message : "Update check failed";
-            const fallback: UpdateStatus = cache?.status ?? {
-                phase: "unknown",
-                source: DEFAULT_UPDATE_SOURCE,
-                current: env.POLARIS_BUILD_SHA ? short(env.POLARIS_BUILD_SHA) : null,
-                latest: null,
-                behindBy: null,
-                upToDate: false,
-                buildingCount: null,
-                publishedAt: null,
-                checks: null,
-                checksUrl: null,
-                url: `https://github.com/${env.POLARIS_REPO}/commits/${env.POLARIS_UPDATE_BRANCH}`,
-                checkedAt: new Date().toISOString()
-            };
-            return { ...fallback, error: message };
-        })
-        .finally(() => {
-            inflight = null;
-        });
-    return inflight;
+/** The answer with the running build's dates, which a failure to read leaves out
+ *  rather than failing the answer. */
+async function withRunning(status: UpdateStatus): Promise<UpdateStatus> {
+    const published = { sha: status.latest, at: status.source === "image" ? status.publishedAt : null };
+    const running = await runningBuild(loadEnv().POLARIS_BUILD_SHA, published).catch(() => null);
+    return running ? { ...status, running } : status;
+}
+
+function check(): Promise<UpdateStatus> {
+    return inflight.run("status", () =>
+        query()
+            .then(async (status) => {
+                // The answer about to be replaced was made by whichever build ran
+                // last; when that is not this one, it names the build this update
+                // was installed over - the only record an install started by an
+                // older build leaves behind.
+                await settleInstalled(loadEnv().POLARIS_BUILD_SHA, await keptBuild()).catch(() => undefined);
+                cache = { status, at: Date.now() };
+                void setSetting(KEPT_KEY, JSON.stringify(cache)).catch(() => undefined);
+                return status;
+            })
+            .catch((caught): UpdateStatus => {
+                const env = loadEnv();
+                const message = caught instanceof Error ? caught.message : "Update check failed";
+                const fallback: UpdateStatus = cache?.status ?? {
+                    phase: "unknown",
+                    source: DEFAULT_UPDATE_SOURCE,
+                    current: env.POLARIS_BUILD_SHA ? short(env.POLARIS_BUILD_SHA) : null,
+                    latest: null,
+                    behindBy: null,
+                    upToDate: false,
+                    buildingCount: null,
+                    publishedAt: null,
+                    checks: null,
+                    checksUrl: null,
+                    url: `https://github.com/${env.POLARIS_REPO}/commits/${env.POLARIS_UPDATE_BRANCH}`,
+                    checkedAt: new Date().toISOString()
+                };
+                return { ...fallback, error: message };
+            })
+    );
 }

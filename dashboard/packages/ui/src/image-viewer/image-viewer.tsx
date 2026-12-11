@@ -15,10 +15,11 @@
  * it) is what the caller passes in, and a picture with no message behind it
  * simply gets neither.
  *
- * Zoom is the pointer's, which is the only kind that feels right: the wheel
- * zooms around where the pointer is, and a drag moves the picture rather than
- * the page. Double-press toggles between fit and life size, which is the gesture
- * every viewer has settled on.
+ * Zoom is the pointer's, which is the only kind that feels right: the wheel, a
+ * trackpad pinch and two fingers zoom around where they are, and a drag moves
+ * the picture rather than the page. Double-press (or double-tap) toggles between
+ * fit and close up, which is the gesture every viewer has settled on. It is the
+ * same engine as the calls' and the cameras' zoom - see `use-zoom-pan`.
  *
  * The menu is the same set twice - once as three dots and once as the right
  * click - because those are two habits and neither is wrong. What is in it is
@@ -30,10 +31,20 @@
  * here so zoom, pan and fit behave the way they do everywhere else, and keeps
  * everything else its own. The frame never resizes while stepping: the last
  * picture stays up until the next one has decoded, then swaps in place.
+ *
+ * A video is a slide of its own kind in the same set, so a conversation's
+ * pictures and clips are looked through in one place. It plays with the
+ * browser's own controls and is never zoomed: the pointer belongs to the
+ * scrubber, so the stage takes no pointer capture over it, and stepping is the
+ * arrows and the keys. It fades in rather than flying from a thumbnail, stops
+ * when it is stepped away from, and its menu is whatever the caller gives a
+ * video - in the chat, only saving it.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as flying from "./flight";
+import { useZoomPan } from "../lib/use-zoom-pan";
+import { clearWindowControls, windowControlsBand } from "../shell/window-controls";
 import { MoreHorizontal, X, ZoomIn, ZoomOut, ChevronLeft, ChevronRight } from "lucide-react";
 import {
     ContextMenu,
@@ -49,14 +60,6 @@ import {
     cn,
     shortcutPressed
 } from "../index";
-
-/** How far in and out a picture goes. Past four times, a photo is pixels; below
- *  a quarter it is a thumbnail nobody asked for. */
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 4;
-
-/** What one notch of the wheel does. */
-const WHEEL_STEP = 0.0015;
 
 /** How the next picture arrives: from this far to the side, over this long. */
 const SLIDE_PX = 48;
@@ -78,6 +81,17 @@ export interface ViewedImage {
     /** Whether whoever sent it lets it be passed on. The menu offers the action
      *  or does not; it never offers one that would be refused. */
     readonly forwardable?: boolean;
+    /** A blurred stand-in (an image address, such as a decoded ThumbHash) shown
+     *  at the picture's shape until the picture itself has arrived. */
+    readonly placeholder?: string;
+    /** A video rather than a picture: played with its own controls, never
+     *  zoomed, and opened with a fade rather than a flight. */
+    readonly video?: boolean;
+    /** A video's still, shown until it plays. */
+    readonly poster?: string;
+    /** False where whoever sent it does not let it be saved, for the menu to
+     *  leave the download out. */
+    readonly downloadable?: boolean;
 }
 
 /** The viewer's own words, in the reader's language. */
@@ -85,6 +99,8 @@ export interface ViewerLabels {
     readonly zoomIn: string;
     readonly zoomOut: string;
     readonly more: string;
+    /** The three dots on a video. Falls back to `more`. */
+    readonly moreVideo?: string;
     readonly close: string;
     readonly previous: string;
     readonly next: string;
@@ -115,6 +131,17 @@ export function thumbnailOf(image: ViewedImage): Element | null {
         if (img.src === wanted || img.currentSrc === wanted) return img;
     }
     return null;
+}
+
+/** The next slide comes in from the side it was asked for. */
+function slideFrom(element: HTMLElement, from: -1 | 1): void {
+    element.animate(
+        [
+            { opacity: 0, translate: `${from * SLIDE_PX}px 0` },
+            { opacity: 1, translate: "0 0" }
+        ],
+        { duration: SLIDE_MS, easing: flying.EASE }
+    );
 }
 
 /** The layers that fade while the picture flies: backdrop, toolbar, arrows. */
@@ -160,15 +187,29 @@ export function ImageViewer({
     /** The picture on screen finished loading (each one, as it swaps in). */
     onPictureLoad?: (picture: HTMLImageElement) => void;
 }) {
-    const [zoom, setZoom] = useState(1);
-    const [at, setAt] = useState({ x: 0, y: 0 });
+    // Zoom and pan never go through React while a gesture lasts: the hook
+    // moves the picture on the compositor and tells this component once it
+    // settles. See `use-zoom-pan`.
+    const look = useZoomPan({ looseAtFit: true });
+    const { reset, zoomIn, zoomOut, targetRef } = look;
     const [said, setSaid] = useState("");
-    const dragging = useRef<{ x: number; y: number } | null>(null);
     /** Where a press started and whether it started off the picture, so a press
      *  on the dark around it can close and a drag across it cannot. */
     const press = useRef<ViewerPress | null>(null);
     const root = useRef<HTMLDivElement | null>(null);
     const picture = useRef<HTMLImageElement | null>(null);
+    /** The video on screen, when the slide is one. */
+    const clip = useRef<HTMLVideoElement | null>(null);
+    const video = image?.video === true;
+    const pictureRef = useCallback(
+        (node: HTMLImageElement | null) => {
+            picture.current = node;
+            return targetRef(node);
+        },
+        [targetRef]
+    );
+    // Which picture has arrived, for its blurred stand-in to step aside.
+    const [arrivedUrl, setArrivedUrl] = useState<string | null>(null);
     // Whether this opening has flown in yet, and whether it is on its way out.
     // Moving to the next picture is not an opening, so it does not fly.
     const flown = useRef(false);
@@ -223,14 +264,31 @@ export function ImageViewer({
         sliding.current = null;
         if (!from || !element || typeof element.animate !== "function") return;
         if (flying.reducedMotion()) return;
-        element.animate(
-            [
-                { opacity: 0, translate: `${from * SLIDE_PX}px 0` },
-                { opacity: 1, translate: "0 0" }
-            ],
-            { duration: SLIDE_MS, easing: flying.EASE }
-        );
+        slideFrom(element, from);
     }, []);
+
+    // A video arrives on its own terms: stepped onto, it slides in like a
+    // picture; opened, it fades in, since there is no thumbnail flight for it.
+    // Whatever it was doing stops the moment it is left - stepped past or
+    // closed - rather than playing on behind the next slide.
+    useLayoutEffect(() => {
+        const element = clip.current;
+        if (!video || !element) return;
+        const from = sliding.current;
+        sliding.current = null;
+        const opening = !flown.current;
+        flown.current = true;
+        if (typeof element.animate === "function" && !flying.reducedMotion()) {
+            if (from) slideFrom(element, from);
+            else if (opening) {
+                element.animate([{ opacity: 0 }, { opacity: 1 }], {
+                    duration: flying.OPEN_MS,
+                    easing: flying.EASE
+                });
+            }
+        }
+        return () => element.pause();
+    }, [video, image?.url]);
 
     /** Grow the picture out of its thumbnail, once it has a size to grow to. */
     const flyIn = useCallback(() => {
@@ -255,21 +313,39 @@ export function ImageViewer({
     const close = useCallback(() => {
         const element = picture.current;
         if (closing.current) return;
+        if (video) {
+            // Fades back out the way it came in: there is no thumbnail to
+            // shrink a video into.
+            const playing = clip.current;
+            playing?.pause();
+            if (!playing || typeof playing.animate !== "function" || flying.reducedMotion()) {
+                onClose();
+                return;
+            }
+            closing.current = true;
+            fadeChrome(root.current, 1, 0, flying.CLOSE_MS);
+            playing
+                .animate([{ opacity: 1 }, { opacity: 0 }], {
+                    duration: flying.CLOSE_MS,
+                    easing: flying.EASE,
+                    fill: "forwards"
+                })
+                .finished.then(onClose, onClose);
+            return;
+        }
         if (!image || !flying.canFly(element)) {
             onClose();
             return;
         }
         closing.current = true;
-        // The box as laid out: the pan moves its centre, the zoom only scales
-        // about it.
-        const rect = element.getBoundingClientRect();
-        const width = element.offsetWidth;
-        const height = element.offsetHeight;
+        // The box as laid out, before the zoom's transform: offsets ignore
+        // transforms, so they are measured from the stage the picture sits in.
+        const stage = element.offsetParent?.getBoundingClientRect();
         const laidOut = {
-            x: rect.left + rect.width / 2 - at.x - width / 2,
-            y: rect.top + rect.height / 2 - at.y - height / 2,
-            width,
-            height
+            x: (stage?.left ?? 0) + element.offsetLeft,
+            y: (stage?.top ?? 0) + element.offsetTop,
+            width: element.offsetWidth,
+            height: element.offsetHeight
         };
         const now = getComputedStyle(element).transform;
         fadeChrome(root.current, 1, 0, flying.CLOSE_MS);
@@ -281,16 +357,15 @@ export function ImageViewer({
                 now && now !== "none" ? now : "none"
             )
             .then(onClose);
-    }, [image, onClose, origin, at.x, at.y]);
+    }, [image, onClose, origin, video]);
 
     // Back to fit whenever a different picture is opened: reopening one at three
     // times the size, panned into a corner, is the last picture's state wearing
     // this one's pixels.
     useEffect(() => {
-        setZoom(1);
-        setAt({ x: 0, y: 0 });
+        reset({ animate: false });
         setSaid("");
-    }, [image?.url]);
+    }, [image?.url, reset]);
 
     const position = image && gallery ? gallery.findIndex((one) => one.url === image.url) : -1;
     const browsable = Boolean(onNavigate && gallery && gallery.length > 1 && position >= 0);
@@ -310,18 +385,21 @@ export function ImageViewer({
             if (embedded) {
                 // The caller owns Escape and stepping; the zoom keys are the
                 // picture's, unless somebody is typing somewhere on the page.
-                if (typingIn(event.target)) return;
-                if (shortcutPressed(event, "viewer.zoomIn")) setZoom((now) => step(now, 1));
-                if (shortcutPressed(event, "viewer.zoomOut")) setZoom((now) => step(now, -1));
+                if (typingIn(event.target) || video) return;
+                if (shortcutPressed(event, "viewer.zoomIn")) zoomIn();
+                if (shortcutPressed(event, "viewer.zoomOut")) zoomOut();
                 return;
             }
             if (event.key === "Escape") {
                 event.preventDefault();
                 close();
             }
+            // A focused video's own controls seek on the arrows; stepping away
+            // from under them would lose the place somebody was finding.
             const inMenu =
                 event.defaultPrevented ||
-                (event.target instanceof Element && event.target.closest("[role='menu']") !== null);
+                (event.target instanceof Element && event.target.closest("[role='menu']") !== null) ||
+                (typeof HTMLMediaElement !== "undefined" && event.target instanceof HTMLMediaElement);
             if (!inMenu && shortcutPressed(event, "viewer.previousFile")) {
                 event.preventDefault();
                 go(-1);
@@ -330,12 +408,13 @@ export function ImageViewer({
                 event.preventDefault();
                 go(1);
             }
-            if (shortcutPressed(event, "viewer.zoomIn")) setZoom((current) => step(current, 1));
-            if (shortcutPressed(event, "viewer.zoomOut")) setZoom((current) => step(current, -1));
+            if (video) return;
+            if (shortcutPressed(event, "viewer.zoomIn")) zoomIn();
+            if (shortcutPressed(event, "viewer.zoomOut")) zoomOut();
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [image, close, go, embedded]);
+    }, [image, close, go, embedded, zoomIn, zoomOut, video]);
 
     const say = useCallback((words: string) => {
         setSaid(words);
@@ -346,23 +425,73 @@ export function ImageViewer({
 
     const items = (Item: typeof DropdownMenuItem, Separator: typeof DropdownMenuSeparator) =>
         menu?.({ image, announce: say, Item, Separator });
+    // A menu with nothing in it for this slide - a video that may not be saved -
+    // draws no three dots and leaves the right click to the browser.
+    const menuItems = items(DropdownMenuItem, DropdownMenuSeparator);
+    const hasMenu = Boolean(menu) && menuItems !== null && menuItems !== undefined && menuItems !== false;
 
-    const stage = (
+    const stage = video ? (
         <div
+            key="video"
             className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
-            // A zoomed picture is being moved, not swiped past: the caller's
-            // swipe-to-step never hears a touch that is panning it.
-            onTouchStart={embedded && zoom > 1 ? (event) => event.stopPropagation() : undefined}
-            onTouchEnd={embedded && zoom > 1 ? (event) => event.stopPropagation() : undefined}
-            onWheel={(event) => {
-                setZoom((current) => clamp(current * Math.exp(-event.deltaY * WHEEL_STEP)));
-            }}
-            onDoubleClick={() => {
-                setZoom((current) => (current === 1 ? 2 : 1));
-                setAt({ x: 0, y: 0 });
-            }}
+            // No zoom and no pointer capture: a press on the video is its
+            // controls'. Only a press on the dark around it closes.
             onPointerDown={(event) => {
-                dragging.current = { x: event.clientX - at.x, y: event.clientY - at.y };
+                press.current = {
+                    x: event.clientX,
+                    y: event.clientY,
+                    outside: event.target === event.currentTarget
+                };
+            }}
+            onPointerUp={(event) => {
+                const from = press.current;
+                press.current = null;
+                if (!embedded && closesOnRelease(from, event)) close();
+            }}
+            onPointerCancel={() => {
+                press.current = null;
+            }}
+        >
+            {image.placeholder && arrivedUrl !== image.url && (
+                // eslint-disable-next-line @next/next/no-img-element -- a few-pixel data URL
+                <img
+                    src={image.placeholder}
+                    alt=""
+                    aria-hidden
+                    draggable={false}
+                    className="pointer-events-none absolute inset-0 size-full select-none object-contain"
+                />
+            )}
+            <video
+                key={image.url}
+                ref={clip}
+                data-viewer-video=""
+                src={image.url}
+                poster={image.poster}
+                controls
+                playsInline
+                preload="metadata"
+                aria-label={image.name}
+                onLoadedData={() => setArrivedUrl(image.url)}
+                className="relative max-h-full max-w-full"
+            />
+        </div>
+    ) : (
+        <div
+            ref={look.frameRef}
+            className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+            // A zoomed or pinched picture is being moved, not swiped past: the
+            // caller's swipe-to-step never hears a touch that is panning it.
+            // Read live, because a pinch that started unzoomed has not told
+            // React yet by the time its fingers lift.
+            onTouchStart={
+                embedded ? (event) => look.engaged() && event.stopPropagation() : undefined
+            }
+            onTouchEnd={
+                embedded ? (event) => look.engaged() && event.stopPropagation() : undefined
+            }
+            onDoubleClick={look.frameProps.onDoubleClick}
+            onPointerDown={(event) => {
                 press.current = {
                     x: event.clientX,
                     y: event.clientY,
@@ -373,46 +502,60 @@ export function ImageViewer({
                     // here on, and every later event says "stage".
                     outside: event.target === event.currentTarget
                 };
-                event.currentTarget.setPointerCapture(event.pointerId);
+                look.frameProps.onPointerDown(event);
             }}
-            onPointerMove={(event) => {
-                const from = dragging.current;
-                if (!from) return;
-                setAt({ x: event.clientX - from.x, y: event.clientY - from.y });
-            }}
+            onPointerMove={look.frameProps.onPointerMove}
             // A press on the dark closes, the way every viewer does -
             // but only a press. A drag that started there was somebody
             // moving the picture, and closing on it would undo the
             // gesture they were in the middle of.
             onPointerUp={(event) => {
                 const from = press.current;
-                dragging.current = null;
                 press.current = null;
+                look.frameProps.onPointerUp(event);
                 if (!embedded && closesOnRelease(from, event)) close();
             }}
-            onPointerCancel={() => {
-                dragging.current = null;
+            onPointerCancel={(event) => {
                 press.current = null;
+                look.frameProps.onPointerCancel(event);
             }}
         >
+            {image.placeholder && arrivedUrl !== image.url && (
+                // eslint-disable-next-line @next/next/no-img-element -- a few-pixel data URL
+                <img
+                    src={image.placeholder}
+                    alt=""
+                    aria-hidden
+                    draggable={false}
+                    className="pointer-events-none absolute inset-0 size-full select-none object-contain"
+                />
+            )}
             {/* eslint-disable-next-line @next/next/no-img-element -- one picture, sized by the viewer */}
             <img
-                ref={picture}
+                ref={pictureRef}
                 data-viewer-picture=""
+                decoding="async"
                 onLoad={(event) => {
+                    setArrivedUrl(image.url);
                     flyIn();
                     slideIn();
                     onPictureLoad?.(event.currentTarget);
+                    // Decoded at its full size now, off the main thread, while
+                    // nobody is touching it. Otherwise the browser decodes only
+                    // what the fitted size needs and decodes the whole picture
+                    // again the first time it is zoomed - a 20-megapixel PNG
+                    // froze the view for a third of a second right there.
+                    event.currentTarget.decode?.().catch(() => undefined);
                 }}
                 src={embedded ? (painted ?? image.url) : image.url}
                 alt={image.name}
                 draggable={false}
-                style={{
-                    transform: `translate(${at.x}px, ${at.y}px) scale(${zoom})`
-                }}
+                // No transition class and no shadow or filter here: this is the
+                // layer that moves, and anything that repaints with it is paid
+                // for on every frame of a pan.
                 className={cn(
-                    "max-h-full max-w-full select-none object-contain transition-transform duration-fast",
-                    zoom > 1 ? "cursor-grab" : "cursor-zoom-in"
+                    "max-h-full max-w-full select-none object-contain",
+                    look.zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
                 )}
             />
         </div>
@@ -425,7 +568,7 @@ export function ImageViewer({
                 data-image-stage=""
                 className="relative flex size-full min-h-0 min-w-0 flex-col"
             >
-                {menu ? (
+                {hasMenu ? (
                     <ContextMenu>
                         <ContextMenuTrigger asChild>{stage}</ContextMenuTrigger>
                         <ContextMenuContent className="w-56">
@@ -436,18 +579,15 @@ export function ImageViewer({
                     stage
                 )}
                 {/* Only once it has been zoomed: back to fit in one press. */}
-                {zoom !== 1 ? (
+                {look.zoomed ? (
                     <button
                         type="button"
                         aria-label={labels.fit ?? labels.zoomOut}
                         title={labels.fit ?? labels.zoomOut}
-                        onClick={() => {
-                            setZoom(1);
-                            setAt({ x: 0, y: 0 });
-                        }}
-                        className="absolute right-3 top-3 rounded bg-background/80 px-1.5 py-1 text-[0.6875rem] tabular-nums text-muted-foreground transition-colors hover:text-foreground"
+                        onClick={() => reset()}
+                        className="absolute end-3 top-3 rounded bg-background/80 px-1.5 py-1 text-[0.6875rem] tabular-nums text-muted-foreground transition-colors hover:text-foreground"
                     >
-                        {Math.round(zoom * 100)}%
+                        {Math.round(look.zoom.scale * 100)}%
                     </button>
                 ) : null}
             </div>
@@ -463,7 +603,7 @@ export function ImageViewer({
             data-image-viewer=""
             ref={root}
             tabIndex={-1}
-            className="fixed inset-0 z-50 flex flex-col outline-none"
+            className={clearWindowControls("fixed inset-0 z-50 flex flex-col safe-p-0 outline-none")}
         >
             {/* Its own layer, so it fades while the picture flies. */}
             <div
@@ -471,6 +611,7 @@ export function ImageViewer({
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 bg-background/95"
             />
+            <div data-viewer-chrome="" aria-hidden="true" className={windowControlsBand("bg-background/95")} />
             <div
                 data-viewer-chrome=""
                 className="relative flex shrink-0 items-center gap-2 px-3 py-2"
@@ -485,40 +626,42 @@ export function ImageViewer({
                     </span>
                 ) : null}
 
-                <button
-                    type="button"
-                    aria-label={labels.zoomOut}
-                    onClick={() => setZoom((current) => step(current, -1))}
-                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                    <ZoomOut className="size-4" />
-                </button>
-                <span className="w-12 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
-                    {Math.round(zoom * 100)}%
-                </span>
-                <button
-                    type="button"
-                    aria-label={labels.zoomIn}
-                    onClick={() => setZoom((current) => step(current, 1))}
-                    className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                    <ZoomIn className="size-4" />
-                </button>
+                {video ? null : (
+                    <>
+                        <button
+                            type="button"
+                            aria-label={labels.zoomOut}
+                            onClick={zoomOut}
+                            className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                            <ZoomOut className="size-4" />
+                        </button>
+                        <span className="w-12 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
+                            {Math.round(look.zoom.scale * 100)}%
+                        </span>
+                        <button
+                            type="button"
+                            aria-label={labels.zoomIn}
+                            onClick={zoomIn}
+                            className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                            <ZoomIn className="size-4" />
+                        </button>
+                    </>
+                )}
 
-                {menu ? (
+                {hasMenu ? (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <button
                                 type="button"
-                                aria-label={labels.more}
+                                aria-label={video ? (labels.moreVideo ?? labels.more) : labels.more}
                                 className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             >
                                 <MoreHorizontal className="size-4" />
                             </button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            {items(DropdownMenuItem, DropdownMenuSeparator)}
-                        </DropdownMenuContent>
+                        <DropdownMenuContent align="end">{menuItems}</DropdownMenuContent>
                     </DropdownMenu>
                 ) : null}
 
@@ -532,7 +675,7 @@ export function ImageViewer({
                 </button>
             </div>
 
-            {menu ? (
+            {hasMenu ? (
                 <ContextMenu>
                     <ContextMenuTrigger asChild>{stage}</ContextMenuTrigger>
                     <ContextMenuContent className="w-56">
@@ -550,7 +693,7 @@ export function ImageViewer({
                         aria-label={labels.previous}
                         title={labels.previous}
                         onClick={() => go(-1)}
-                        className="absolute left-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/90 text-foreground shadow-sm transition-colors hover:bg-muted"
+                        className="absolute start-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/90 text-foreground shadow-sm transition-colors hover:bg-muted"
                     >
                         <ChevronLeft className="size-5 shrink-0" aria-hidden="true" />
                     </button>
@@ -560,7 +703,7 @@ export function ImageViewer({
                         aria-label={labels.next}
                         title={labels.next}
                         onClick={() => go(1)}
-                        className="absolute right-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/90 text-foreground shadow-sm transition-colors hover:bg-muted"
+                        className="absolute end-3 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full border border-border bg-card/90 text-foreground shadow-sm transition-colors hover:bg-muted"
                     >
                         <ChevronRight className="size-5 shrink-0" aria-hidden="true" />
                     </button>
@@ -596,14 +739,4 @@ export function closesOnRelease(
 function typingIn(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
     return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
-
-function clamp(value: number): number {
-    return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
-}
-
-/** One press of a zoom button: a quarter either way, which is enough to see the
- *  change and small enough to land where somebody meant. */
-function step(current: number, direction: 1 | -1): number {
-    return clamp(current + direction * 0.25);
 }

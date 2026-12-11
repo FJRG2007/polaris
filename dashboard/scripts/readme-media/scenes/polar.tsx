@@ -343,6 +343,7 @@ function openThread() {
 /** The dashboard's Polar page. */
 export const polar = defineScene({
     id: "polar",
+    app: "polar",
     path: "/polar",
     api: (ctx) => polarApi(ctx, () => ({ stage: PAGE_PLAY[current]!.stage, shop: false })),
     render: () => {
@@ -362,6 +363,7 @@ export const polar = defineScene({
 
 export const polarSidePanel = defineScene({
     id: "polar-side-panel",
+    app: "polar",
     path: "/polar",
     api: (ctx) => polarApi(ctx, () => ({ stage: PANEL ?? PANEL_PLAY[current]!.stage, shop: true })),
     render: (ctx) => {

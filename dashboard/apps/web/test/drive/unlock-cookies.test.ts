@@ -3,8 +3,8 @@
  * one: an access lock, a share link, a file drop point and a text drop point.
  *
  * Each of these once signed the link id and nothing else, so the value was the
- * same for every visitor, honoured for as long as anybody kept it, and still
- * honoured after the owner changed the password to shut somebody out. These pin
+ * same for every visitor, honored for as long as anybody kept it, and still
+ * honored after the owner changed the password to shut somebody out. These pin
  * what the value is bound to now - the password it was solved against, a
  * server-side expiry, and for a lock the user who solved it - through the same
  * functions the pages and actions call.

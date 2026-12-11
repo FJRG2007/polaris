@@ -16,6 +16,7 @@ import { VariableGroupsButton } from "./variable-groups";
 import { createProjectAction, deleteProjectAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
+import { openLink } from "@/lib/open-link";
 import {
     forwardRef,
     useEffect,
@@ -63,8 +64,10 @@ import {
     MenuShortcut,
     ShortcutHint,
     shortcutPressed,
-    pollWhileVisible
+    pollWhileVisible,
+    useResetOnOpen
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export interface ProjectCardData {
     id: string;
@@ -103,11 +106,15 @@ export function ProjectsGrid({
     projects,
     canManage,
     localReady,
-    canCreateHere = canManage
+    canCreateHere = canManage,
+    isolationOffered = 0
 }: {
     projects: ProjectCardData[];
     canManage: boolean;
     localReady: boolean;
+    /** Environments still on the machine-wide network that Deploy settings
+     *  offers to close (see `lib/deploy/network-isolation.ts`). */
+    isolationOffered?: number;
     /** Whether the reader may make a project on the open shelf - the import's own check. */
     canCreateHere?: boolean;
 }) {
@@ -202,6 +209,17 @@ export function ProjectsGrid({
                 </div>
             </div>
 
+            {canManage && isolationOffered > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 px-4 py-3 text-sm">
+                    <p className="min-w-0 text-muted-foreground">
+                        {tSafety("isolation.homeNotice", { count: isolationOffered })}
+                    </p>
+                    <Button asChild size="sm" variant="outline">
+                        <Link href="/apps/deploy/settings">{tSafety("isolation.review")}</Link>
+                    </Button>
+                </div>
+            )}
+
             {failure && (
                 <div className="flex items-start justify-between gap-3 rounded-lg border border-danger-edge bg-danger-soft px-4 py-3 text-sm text-danger-ink">
                     <p>
@@ -231,12 +249,12 @@ export function ProjectsGrid({
 
             <div data-tour="deploy.search" className="flex items-center justify-between gap-2">
                 <div className="relative max-w-xs flex-1">
-                    <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         placeholder={t("projects.search", { count })}
-                        className="h-8 pl-8"
+                        className="h-8 ps-8"
                     />
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
@@ -315,7 +333,7 @@ export function ProjectsGrid({
                     {t("projects.noMatch", { search })}
                 </p>
             ) : layout === "grid" ? (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {filtered.map((project) => (
                         <ProjectMenu
                             key={project.id}
@@ -401,7 +419,7 @@ function ProjectMenu({
                         <MenuShortcut keys="Enter" />
                     </ContextMenuItem>
                     <ContextMenuItem
-                        onSelect={() => window.open(href, "_blank", "noopener,noreferrer")}
+                        onSelect={() => openLink(href)}
                     >
                         <SquareArrowOutUpRight className="size-4" /> {t("projects.openNewTab")}
                         <MenuShortcut keys="Mod+Enter" />
@@ -410,7 +428,7 @@ function ProjectMenu({
                         <Settings className="size-4" /> {t("projects.settings")}
                     </ContextMenuItem>
                     <ContextMenuItem
-                        onSelect={() => void navigator.clipboard?.writeText(project.id)}
+                        onSelect={() => void writeClipboardText(project.id)}
                     >
                         <Copy className="size-4" /> {t("projects.copyId")}
                     </ContextMenuItem>
@@ -548,7 +566,7 @@ const ProjectCard = forwardRef<
                 <h3 className="truncate text-sm font-medium" title={project.name}>
                     {project.name}
                 </h3>
-                <span className="shrink-0 text-xs text-muted-foreground">
+                <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("projects.services", { count: project.total })}>
                     {t("projects.services", { count: project.total })}
                 </span>
             </div>
@@ -638,6 +656,10 @@ function CreateProjectButton() {
     const [open, setOpen] = useState(false);
     const [name, setName] = useState("");
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setError(null);
+    });
     const [pending, startTransition] = useTransition();
 
     function submit() {

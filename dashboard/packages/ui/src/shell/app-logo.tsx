@@ -3,9 +3,9 @@
 /**
  * Each Polaris app's own logo - the one place they are drawn.
  *
- * The launcher used to show the same purple tile with a grey line glyph for
+ * The launcher used to show the same purple tile with a gray line glyph for
  * every app, so a grid of sixteen read as sixteen copies of one thing. Each app
- * here has a glyph of its own in a colour of its own, drawn to one standard so
+ * here has a glyph of its own in a color of its own, drawn to one standard so
  * the set still looks like one family:
  *
  * - one 32-unit canvas with the glyph kept inside 4..28, so every logo has the
@@ -20,7 +20,7 @@
  *   dark one alike.
  *
  * Hues are spread so that apps next to each other in the default launcher
- * order never share a colour family. A logo is decorative - the app's name is
+ * order never share a color family. A logo is decorative - the app's name is
  * always written beside it - so it is hidden from assistive technology.
  */
 
@@ -254,6 +254,44 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
             </>
         )
     },
+    // A serving cloche on its tray, with a highlight on the dome.
+    hospitality: {
+        palette: ["#FCA5A5", "#B91C1C", "#7F1D1D"],
+        draw: ({ base, face }) => (
+            <>
+                <circle cx="16" cy="7.6" r="2.8" fill={face} />
+                <path d="M3.5 23a12.5 12.5 0 0 1 25 0z" fill={base} />
+                <rect x="2" y="23.8" width="28" height="4.2" rx="2.1" fill={face} />
+                <path d="M8.6 19.6a8.2 8.2 0 0 1 5.4-6" fill="none" stroke={WHITE} strokeWidth="2.4" strokeLinecap="round" opacity="0.9" />
+            </>
+        )
+    },
+    // A stack of coins with one standing in front, its rim drawn in.
+    finance: {
+        palette: ["#BEF264", "#84CC16", "#4D7C0F"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="4" y="22.5" width="16" height="5.5" rx="2.75" fill={base} />
+                <rect x="4" y="16.5" width="16" height="5.5" rx="2.75" fill={base} />
+                <rect x="4" y="10.5" width="16" height="5.5" rx="2.75" fill={base} />
+                <circle cx="20.5" cy="17.5" r="7.5" fill={face} />
+                <circle cx="20.5" cy="17.5" r="4.2" fill="none" stroke={WHITE} strokeWidth="2.6" opacity="0.9" />
+            </>
+        )
+    },
+    // A monitor on its stand, a desktop window open on it.
+    "remote-desktops": {
+        palette: ["#BAE6FD", "#38BDF8", "#0369A1"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="3" y="5" width="26" height="17" rx="3" fill={base} />
+                <rect x="7" y="9" width="13" height="9" rx="1.5" fill={WHITE} opacity="0.9" />
+                <path d="M7 11.2h13" stroke={face} strokeWidth="1.6" />
+                <path d="M13 22h6l1.2 4.2h-8.4z" fill={face} />
+                <rect x="9" y="25.6" width="14" height="2.4" rx="1.2" fill={face} />
+            </>
+        )
+    },
     // A status page: a header and a row of uptime bars.
     "status-pages": {
         palette: ["#6EE7B7", "#10B981", "#047857"],
@@ -424,6 +462,29 @@ const LOGOS: Readonly<Record<string, LogoDefinition>> = {
                 <circle cx="10" cy="21.5" r="1.8" fill={face} />
                 <circle cx="16" cy="21.5" r="1.8" fill={face} />
                 <circle cx="22" cy="21.5" r="1.8" fill={face} />
+            </>
+        )
+    },
+    // Analytics: three bars rising on a panel.
+    analytics: {
+        palette: ["#FDBA74", "#EA580C", "#9A3412"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="4" y="4" width="24" height="24" rx="6" fill={base} />
+                <rect x="9" y="16" width="3.4" height="7" rx="1.7" fill={face} />
+                <rect x="14.3" y="12" width="3.4" height="11" rx="1.7" fill={face} />
+                <rect x="19.6" y="8.5" width="3.4" height="14.5" rx="1.7" fill={WHITE} />
+            </>
+        )
+    },
+    // Telemetry: a pulse that breaks, on a panel.
+    telemetry: {
+        palette: ["#FDA4AF", "#E11D48", "#9F1239"],
+        draw: ({ base, face }) => (
+            <>
+                <rect x="4" y="4" width="24" height="24" rx="6" fill={base} />
+                <path d="M8 16.5h4l2.5-5.5 3.5 10 2.5-4.5H24" {...LINE} strokeWidth={2.6} />
+                <circle cx="24" cy="16.5" r="1.8" fill={face} />
             </>
         )
     },

@@ -58,6 +58,8 @@ const PROVIDERS = [
 
 beforeEach(() => {
     chats.clear();
+    // The chat this tab had open is kept in its session storage; each test is a new tab.
+    window.sessionStorage.clear();
     vi.stubGlobal(
         "fetch",
         vi.fn(async (url: string) => {
@@ -103,7 +105,7 @@ const { PolarChat, resetReloadForTests } = await import("@/components/polar/pola
 describe("opening a stored chat", () => {
     it("shows its messages after one click", async () => {
         render(<PolarChat />, { wrapper: MessagesWrapper });
-        await waitFor(() => expect(screen.getByText("Model One", { exact: false })).toBeTruthy());
+        await waitFor(() => expect(screen.getAllByText("Automatic", { exact: false })[0]).toBeTruthy());
         fireEvent.click(screen.getByLabelText("Conversations"));
         fireEvent.click(await screen.findByText("Old chat"));
         expect(await screen.findByText("What was said before")).toBeTruthy();
@@ -112,10 +114,11 @@ describe("opening a stored chat", () => {
     it("opens nothing when the remembered chat answers with something else", async () => {
         // A chat remembered from before a reload, whose address answers with no chat.
         const stored = new Map([["polar.thread", "t-gone"]]);
-        resetReloadForTests();
-        vi.spyOn(performance, "getEntriesByType").mockReturnValue([
-            { type: "reload" } as unknown as PerformanceEntry
+        vi.spyOn(performance, "getEntriesByType").mockImplementation(() => [
+            { type: "reload", name: window.location.href } as unknown as PerformanceEntry
         ]);
+        // The side panel was open when the page reloaded.
+        resetReloadForTests({ panelOpen: true });
         vi.stubGlobal("localStorage", {
             getItem: (key: string) => stored.get(key) ?? null,
             setItem: (key: string, value: string) => void stored.set(key, value),

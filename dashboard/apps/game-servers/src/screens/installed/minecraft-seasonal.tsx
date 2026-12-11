@@ -11,7 +11,7 @@
 
 import { useGameText } from "../game-text";
 import { hostUi } from "@polaris/app-host/client";
-import { Card, CardBody, Select, Skeleton, Switch } from "@polaris/ui";
+import { Card, CardBody, Select, Skeleton, Switch, useOptimisticToggle } from "@polaris/ui";
 import * as seasonal from "../../lib/minecraft/seasonal";
 import * as winter from "../../lib/minecraft/seasonal-winter";
 import { figureLanguage, formatPlain } from "../../lib/figures";
@@ -84,6 +84,18 @@ export function MinecraftSeasonal({
         });
     }
 
+    const [on, setOn] = useOptimisticToggle(
+        view?.on ?? false,
+        async (next) => {
+            setError(null);
+            const result = await saveSeasonalAction({ installedAppId, on: next });
+            answered.current = true;
+            if (result.view) setView(result.view);
+            return result.view ? result : { error: result.error ?? t("seasonal.notSaved") };
+        },
+        { onRefused: setError }
+    );
+
     const status = !view
         ? null
         : view.blocked
@@ -112,9 +124,9 @@ export function MinecraftSeasonal({
                     </div>
                     {view ? (
                         <Switch
-                            checked={view.on}
-                            disabled={!canManage || !heard || pending || view.blocked}
-                            onChange={(on) => save({ on })}
+                            checked={on}
+                            disabled={!canManage || !heard || view.blocked}
+                            onChange={setOn}
                             aria-label={t("seasonal.turnOn")}
                         />
                     ) : error ? null : (
@@ -123,7 +135,7 @@ export function MinecraftSeasonal({
                 </div>
                 {status && <p className="text-xs text-muted-foreground">{status}</p>}
                 {view && view.on && !view.blocked && (
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <MobChoice
                             id={`${installedAppId}-night-spawns`}
                             label={t("seasonal.nightSpawns")}
@@ -180,7 +192,7 @@ export function MinecraftSeasonal({
                 {view?.on && view.mobsNeedRestart && (
                     <p className="text-xs text-muted-foreground">{t("seasonal.mobsNeedRestart")}</p>
                 )}
-                {error && <p className="text-xs text-destructive">{error}</p>}
+                {error && <p className="text-xs text-danger">{error}</p>}
             </CardBody>
         </Card>
     );
@@ -252,7 +264,7 @@ function WinterChoices({
                 <p className="text-sm font-medium">{t("seasonal.winterTitle")}</p>
                 <p className="text-xs text-muted-foreground">{t("seasonal.winterHint")}</p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {winter.WINTER_AMOUNTS.map((key) => (
                     <MobChoice
                         key={key}
@@ -268,7 +280,7 @@ function WinterChoices({
                     />
                 ))}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {winter.WINTER_SWITCHES.map((key) => (
                     <div key={key} className="flex items-start justify-between gap-3">
                         <div className="min-w-0">

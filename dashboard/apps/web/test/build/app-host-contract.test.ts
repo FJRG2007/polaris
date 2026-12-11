@@ -67,7 +67,7 @@ const offered = (() => {
 const EAGER = [
     "appsCatalog.catalogApps",
     "appsCatalog.findApp",
-    // The rest of the catalogue's own vocabulary - what a setting accepts, how it
+    // The rest of the catalog's own vocabulary - what a setting accepts, how it
     // is spelled back, which ones are asked at install - read while a form is
     // being checked, synchronously, from the same list.
     "appsCatalog.envFormatHint",
@@ -182,6 +182,9 @@ const EAGER_UI = [
     // later, and the dialog it renders is itself loaded with `dynamic`.
     "filePicker.useChooseFiles",
     "gameLogo.GameLogo",
+    // Host API 1.6: the app bar's slot for a screen's chooser - a portal into a
+    // div the shell already draws, with nothing behind it to load.
+    "headerPortal.HeaderPortal",
     // The language a page is drawn in: a hook over a context the root layout
     // already provides.
     "i18nProvider.useLocale",
@@ -193,6 +196,11 @@ const EAGER_UI = [
     // How loud Polaris' sounds are: a number the frame's own chime and toasts
     // already read, so its module is in the shell's chunk anyway.
     "notificationSound.soundGain",
+    // Whether the desktop app sounds for the account instead of this page: a
+    // read of what the notification stream said, in a module the shell's own
+    // message chime (`device-once`) already loads.
+    "soundingClient.anotherClientSounds",
+    "soundingClient.thisClientRings",
     // Telling the rail an app's favorites changed: a function in the module
     // the rail itself (in the shell) already loads.
     "appFavorites.refreshAppFavorites",
@@ -200,6 +208,13 @@ const EAGER_UI = [
     // later, and the shell's own screens load the module anyway.
     "liveRead.useKeptSnapshot",
     "liveRead.useLiveRead",
+    // An app's action kept while Polaris cannot be reached: functions and a
+    // hook over the device's own queue, no UI to draw later.
+    "offline.attempt",
+    "offline.discard",
+    "offline.keep",
+    "offline.retry",
+    "offline.useKept",
     "metricsHistory.CONSUMPTION_METRICS",
     "metricsHistory.PLAYER_METRICS",
     "relativeTime.RelativeTime",
@@ -217,6 +232,7 @@ const EAGER_UI = [
     "appAppsInstalledIdAccessActions.revokeInstallAccessAction",
     "appAppsInstalledIdAccessActions.shareInstallAction",
     "arcadeInvite.gameInviteAccess",
+    "arcadeRooms.publicRoomCounts",
     "serverPicker.dropServerOptions"
 ];
 

@@ -47,6 +47,7 @@ import {
     Input,
     Select
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How long the link can last, in days. A week unless somebody says otherwise:
  *  long enough to be read, short enough that a forgotten share expires on its own. */
@@ -194,7 +195,7 @@ export function ShareItemDialog({
                                 title={t("share.copyLink")}
                                 aria-label={t("share.copyLink")}
                                 onClick={async () => {
-                                    await navigator.clipboard.writeText(link);
+                                    await writeClipboardText(link);
                                     setCopied(true);
                                 }}
                             >
@@ -235,7 +236,7 @@ export function ShareItemDialog({
                             ))}
                         </fieldset>
 
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <label className="flex flex-col gap-1 text-sm">
                                 <span className="text-xs text-muted-foreground">
                                     {t("share.stopsAfter")}

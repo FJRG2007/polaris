@@ -23,6 +23,7 @@ const FILES = [
     "service-settings.tsx",
     "service-source-cards.tsx",
     "edge-settings.tsx",
+    "service-login.tsx",
     "deploy-behaviour-section.tsx",
     "scaling-section.tsx",
     "build-machine-section.tsx",
@@ -30,6 +31,8 @@ const FILES = [
     "private-network-panel.tsx",
     "gpu-card.tsx",
     "deploy-hooks-card.tsx",
+    "restart-policy-card.tsx",
+    "build-options-card.tsx",
     "registries/registry-pick-card.tsx"
 ];
 

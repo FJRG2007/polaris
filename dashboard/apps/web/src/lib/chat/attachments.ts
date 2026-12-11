@@ -19,7 +19,7 @@
 
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
-import { isWatchableVideo, mimeForName, typeOfFile } from "@/lib/mime";
+import { isInlineImage, isWatchableVideo, mimeForName, typeOfFile } from "@/lib/mime";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { keepChannelForReports, keepForReports } from "./report-files";
 import {
@@ -73,19 +73,9 @@ const EVIDENCE_ROOT = "polaris/chat-reports";
  */
 export const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 
-/**
- * What the browser is allowed to show inline.
- *
- * Everything else is a download. An `<img>` pointed at a file somebody uploaded
- * is the browser being asked to interpret bytes from an untrusted source, so the
- * list is the formats that are images and nothing that can carry script - which
- * is why SVG is not on it.
- */
-const INLINE_IMAGE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
-
-export function isInlineImage(contentType: string): boolean {
-    return INLINE_IMAGE.has(baseType(contentType));
-}
+/** What the browser is allowed to show inline - kept in `lib/mime`, where the
+ *  sender's own screen can ask it too. */
+export { isInlineImage };
 
 /**
  * What may be served as the sound or the picture-with-sound that it is.
@@ -98,7 +88,7 @@ export function isInlineImage(contentType: string): boolean {
  *
  * A fixed list rather than `startsWith("audio/")`, because the type comes from
  * an upload: this decides what a browser is told to do with somebody else's
- * bytes, and the safe answer for anything unrecognised is "save it".
+ * bytes, and the safe answer for anything unrecognized is "save it".
  */
 const PLAYABLE = new Set([
     "audio/webm",
@@ -172,6 +162,10 @@ export async function chatTarget(): Promise<UploadTarget> {
 
 /** One file, as it was stored. */
 export interface StoredAttachment {
+    /** The row's id, when it is chosen before the row exists: a sealed file keeps its upload's id, named inside its message's seal. */
+    readonly id?: string;
+    /** Sealed in the sender's browser - see `ChatAttachment.sealed`. */
+    readonly sealed?: boolean;
     readonly name: string;
     readonly size: number;
     readonly contentType: string;
@@ -187,9 +181,22 @@ export interface StoredAttachment {
     readonly posterConnectionId: string | null;
     /** Whether it arrives covered - the sender's decision, per file. */
     readonly spoiler: boolean;
+    /** Pixel size and ThumbHash, as measured by the sender - see
+     *  `lib/chat/media-shape`. Absent for anything not measured. */
+    readonly width?: number | null;
+    readonly height?: number | null;
+    readonly thumbhash?: string | null;
     /** Whether the bytes are somebody else's, shared out of a Drive rather than
      *  copied in here. See `borrowAttachment`. */
     readonly borrowed: boolean;
+    /** Sent to be seen once, on a phone - see `lib/chat/view-once`. */
+    readonly viewOnce?: boolean;
+    /** Seconds on screen once opened; null is until it is closed. */
+    readonly viewSeconds?: number | null;
+    /** "camera" or "gallery", as the sender's phone app said. */
+    readonly captured?: string | null;
+    /** Whether the phone draws the reader's name across it, as the sender had it set. */
+    readonly watermark?: boolean;
 }
 
 /**
@@ -452,8 +459,9 @@ const READ_TIMEOUT_MS = 20_000;
  * thumbnails and none of the files.
  */
 export async function readAttachmentPoster(attachmentId: string): Promise<Uint8Array | null> {
+    // A view-once file has no still for anybody: see `lib/chat/view-once`.
     const row = await prisma.chatAttachment.findUnique({
-        where: { id: attachmentId },
+        where: { id: attachmentId, viewOnce: false },
         select: { posterPath: true, posterConnectionId: true }
     });
     if (!row?.posterPath) return null;
@@ -474,10 +482,16 @@ export async function describeAttachment(attachmentId: string): Promise<{
     readonly contentType: string;
     readonly connectionId: string | null;
     readonly path: string;
+    readonly size: bigint;
+    /** Lives in the sender's Drive, where its owner may change it. */
+    readonly borrowed: boolean;
 } | null> {
+    // Never a view-once file: those are served by their own route, to the
+    // phone app alone, once (`lib/chat/view-once`). Refused here, where every
+    // reader of a chat file passes, rather than at each of them.
     return prisma.chatAttachment.findUnique({
-        where: { id: attachmentId },
-        select: { name: true, contentType: true, connectionId: true, path: true }
+        where: { id: attachmentId, viewOnce: false },
+        select: { name: true, contentType: true, connectionId: true, path: true, size: true, borrowed: true }
     });
 }
 
@@ -487,7 +501,7 @@ export async function readAttachment(attachmentId: string): Promise<{
     readonly bytes: Uint8Array;
 } | null> {
     const row = await prisma.chatAttachment.findUnique({
-        where: { id: attachmentId },
+        where: { id: attachmentId, viewOnce: false },
         select: { name: true, contentType: true, connectionId: true, path: true }
     });
     if (!row) return null;
@@ -770,6 +784,8 @@ export async function removeStoredFiles(
 
     const byTarget = new Map<string, string[]>();
     for (const file of files) {
+        // A view-once file already purged: its row keeps a marker, not a path.
+        if (file.path === "view-once-spent") continue;
         const target = file.connectionId ?? LOCAL_TARGET;
         byTarget.set(target, [...(byTarget.get(target) ?? []), file.path]);
     }

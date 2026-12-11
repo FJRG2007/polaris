@@ -5,10 +5,9 @@
  * Anything left on "Platform default" follows what the operator set for the
  * deployment.
  *
- * A couple of the settings here are per browser rather than per account - what
- * is cached on this device, and whether covers are taken off before they are
- * seen. They say so on their own cards: they are statements about the screen
- * somebody is reading on, not about the person.
+ * Emptying what this browser holds is per browser rather than per account, and
+ * says so on its card. Chat's own choices - spoilers, media kept on this device -
+ * are on Chat's settings (/chat/settings), not here.
  *
  * The reference screen for translation (docs/i18n.md): the page's own words come
  * from `getTranslations`, the client cards' from `useTranslations` under the
@@ -18,17 +17,18 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { resolveDisplayPreferences } from "@polaris/core";
-import { SpoilersCard } from "@/app/(app)/chat/spoilers-card";
 import { DeviceCacheCard } from "@/components/device-cache-card";
 import { SeasonalCard } from "@/components/seasonal/seasonal-card";
 import { getSeasonalChoice, seasonCalendar, seasonsAllowed } from "@/lib/seasonal-service";
 import { AccessibilityForm } from "@/components/accessibility-form";
-import { Button, Card, CardBody, CardHeader, CardTitle } from "@polaris/ui";
+import { Button, Card, CardBody, CardHeader, CardTitle, cn, settingType } from "@polaris/ui";
 import { LanguageCard } from "./language-card";
 import { SidebarPresetCard } from "@/components/setup/sidebar-preset-card";
 import { getLocale, getTranslations } from "@/lib/i18n/request";
 import { Messages } from "@/components/i18n/messages";
-import { saveDisplayPreferencesAction, saveTextSizeAction, setLocaleAction } from "./actions";
+import { saveDisplayPreferencesAction, saveTextSizeAction, setLocaleAction, setOpenLinksInAppAction } from "./actions";
+import { OpenInAppCard } from "./open-in-app-card";
+import { prisma } from "@polaris/db";
 import { DisplayPreferencesForm } from "@/components/display-preferences-form";
 import {
     getPlatformDisplayPreferences,
@@ -40,7 +40,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PreferencesPage() {
     const session = await requireUser();
-    const [platform, mine, mayChooseTheme, locale, t, seasonsOn, seasonal, calendar] =
+    const [platform, mine, mayChooseTheme, locale, t, seasonsOn, seasonal, calendar, links] =
         await Promise.all([
             getPlatformDisplayPreferences(),
             getUserDisplayPreferences(session.id),
@@ -49,7 +49,11 @@ export default async function PreferencesPage() {
             getTranslations("account"),
             seasonsAllowed(),
             getSeasonalChoice(session.id),
-            seasonCalendar()
+            seasonCalendar(),
+            prisma.user.findUnique({
+                where: { id: session.viewingAs?.actorId ?? session.id },
+                select: { openLinksInApp: true }
+            })
         ]);
 
     const effective = resolveDisplayPreferences(platform, mine, locale);
@@ -64,7 +68,7 @@ export default async function PreferencesPage() {
                     <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                         {t("preferences.title")}
                     </h1>
-                    <p className="text-sm text-muted-foreground">{t("preferences.intro")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("preferences.intro")}</p>
                 </div>
                 <LanguageCard current={locale} save={setLocaleAction} />
                 <DisplayPreferencesForm
@@ -85,7 +89,7 @@ export default async function PreferencesPage() {
                 />
                 <SidebarPresetCard />
                 <SeasonalCard allowed={seasonsOn} initial={seasonal} calendar={calendar} />
-                <SpoilersCard />
+                <OpenInAppCard initial={links?.openLinksInApp ?? true} save={setOpenLinksInAppAction} />
                 <DeviceCacheCard />
                 {/* The install offer used to be on this page, because this is where the
                     browser's own install prompt was already being held. It has moved to
@@ -96,7 +100,7 @@ export default async function PreferencesPage() {
                         <CardTitle>{t("apps.title")}</CardTitle>
                     </CardHeader>
                     <CardBody className="flex flex-col items-start gap-3">
-                        <p className="text-sm text-muted-foreground">{t("apps.body")}</p>
+                        <p className={cn(settingType.body, "text-muted-foreground")}>{t("apps.body")}</p>
                         <Button asChild size="sm" variant="secondary">
                             <Link href="/account/downloads">{t("apps.downloads")}</Link>
                         </Button>

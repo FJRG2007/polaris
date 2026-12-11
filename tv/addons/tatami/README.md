@@ -56,7 +56,7 @@ whether to show the Tatami card.
 - **The effects:** the first row picks the **Look**: Both (the default), Nagaya or Yojōhan. The next sets how
   often Both swaps looks: every 5, 10, 30 or 60 minutes, with a short dip to dark. Below them, turn each effect on
   or off and see it change behind the list: film grain, vignette, tilt-shift edges, doors, fixtures, and camera
-  drift and zoom. In Nagaya, the vignette switch turns its colour wash on and off, the camera switch holds the
+  drift and zoom. In Nagaya, the vignette switch turns its color wash on and off, the camera switch holds the
   view still (the walls and doors still move), and fixtures do nothing.
 - **The screensaver** uses the same look and effects. It starts when the TV's own wait runs out: Settings >
   Device Preferences > Screen saver > When to start. To see it now:

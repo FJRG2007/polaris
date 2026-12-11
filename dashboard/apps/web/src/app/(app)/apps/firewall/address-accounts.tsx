@@ -146,7 +146,7 @@ export function AddressAccounts({ accounts }: { accounts: AddressAccountsView })
     );
 }
 
-/** How the sign-ins from this address turned out, as one line. Coloured by the
+/** How the sign-ins from this address turned out, as one line. Colored by the
  *  refusals, which are the half that means somebody was trying. */
 function SignInTally({ signIns }: { signIns: AddressAccount["signIns"] }) {
     const t = useTranslations("firewall");

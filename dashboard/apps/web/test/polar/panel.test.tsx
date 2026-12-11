@@ -10,7 +10,7 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const chat = {
     status: "ready" as "ready" | "submitted" | "streaming" | "error",
@@ -74,11 +74,14 @@ beforeEach(() => {
     ownCommands = [];
     suggestionReply = null;
     suggestionAsks.length = 0;
-    try {
-        window.localStorage.clear();
-        window.sessionStorage.clear();
-    } catch {
-        // No storage in this environment.
+    // Each on its own: one area missing here must not leave the other's
+    // remembered chat for the next test.
+    for (const area of ["localStorage", "sessionStorage"] as const) {
+        try {
+            window[area].clear();
+        } catch {
+            // No storage in this environment.
+        }
     }
     vi.stubGlobal(
         "fetch",
@@ -129,7 +132,7 @@ async function type(text: string) {
 
 async function ready() {
     // The model list arrives before anything can be sent.
-    await waitFor(() => expect(screen.getByText("Model One", { exact: false })).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("Automatic", { exact: false })[0]).toBeTruthy());
 }
 
 describe("the side panel", () => {
@@ -166,7 +169,7 @@ describe("an empty panel", () => {
             expect(screen.getByText("Polar needs an AI provider key")).toBeTruthy()
         );
         const link = screen.getByText("Add your own key").closest("a");
-        expect(link?.getAttribute("href")).toBe("/account/ai-keys");
+        expect(link?.getAttribute("href")).toBe("/polar/settings/providers");
         expect(screen.queryByText("Manage this Polaris's keys")).toBeNull();
     });
 
@@ -269,6 +272,8 @@ describe("a question sent from outside the composer", () => {
             setItem: (key: string, value: string) => void stored.set(key, value),
             removeItem: (key: string) => void stored.delete(key)
         });
+        // The extension's per-tab chat, from this same opening of its panel.
+        window.sessionStorage.setItem(scopedThreadKey("doc"), "t-old");
         storedThread = { id: "t-old", projectId: null, messages: [], queue: [], choice: null };
         const thread = holdFetch("/api/polar/threads/t-old", () =>
             Response.json({ thread: storedThread })
@@ -296,11 +301,13 @@ describe("the / commands", () => {
         mount();
         await ready();
         slash("/");
-        // Polar's six, the eleven that act on the chat, then the entry that
-        // writes a new one.
-        expect(options()).toHaveLength(18);
+        // Polar's eight (with /config and /hooks), the sixteen that act on the chat (with /btw and /recap),
+        // then the entry that writes a new one.
+        expect(options()).toHaveLength(25);
         expect(screen.getByText("Keep working until a condition is met")).toBeTruthy();
-        expect(options()[17]).toMatch(/^New command/);
+        expect(options().some((option) => option?.startsWith("/btw"))).toBe(true);
+        expect(options().some((option) => option?.startsWith("/recap"))).toBe(true);
+        expect(options()[24]).toMatch(/^New command/);
         expect(highlighted()).toMatch(/^\/new/);
         const box = screen.getByLabelText("Message Polar");
         expect(box.getAttribute("aria-activedescendant")).toBe(
@@ -454,7 +461,7 @@ describe("your own / commands", () => {
         fireEvent.mouseDown(entry);
         const shortcut = (await screen.findByLabelText("Shortcut *")) as HTMLInputElement;
         expect(shortcut.value).toBe("review");
-        expect(screen.getByText("Automatic")).toBeTruthy();
+        expect(within(screen.getByRole("dialog")).getByText("Automatic")).toBeTruthy();
         fireEvent.change(shortcut, { target: { value: "new" } });
         expect(screen.getByText("Polar already has a command with this name.")).toBeTruthy();
     });
@@ -584,6 +591,46 @@ describe("a failure kept in the conversation", () => {
         // A file is not fixed by asking again.
         expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     });
+
+    it("says a file storage could not hand over was never sent, and offers to try again", async () => {
+        chat.messages = [
+            { id: "u1", role: "user", parts: [{ type: "text", text: "Read this" }] },
+            {
+                id: "a1",
+                role: "assistant",
+                parts: [
+                    {
+                        type: "data-polar-failure",
+                        data: { code: "file_unreadable", name: "scan.pdf", reason: "missing" }
+                    } as never
+                ]
+            }
+        ];
+        mount();
+        await ready();
+        expect(screen.getByText(/scan\.pdf could not be read from storage/)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    });
+
+    it("says a file past what one message carries did not fit", async () => {
+        chat.messages = [
+            { id: "u1", role: "user", parts: [{ type: "text", text: "Read these" }] },
+            {
+                id: "a1",
+                role: "assistant",
+                parts: [
+                    {
+                        type: "data-polar-failure",
+                        data: { code: "file_unreadable", name: "scan-3.png", reason: "budget" }
+                    } as never
+                ]
+            }
+        ];
+        mount();
+        await ready();
+        expect(screen.getByText(/scan-3\.png did not fit/)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    });
 });
 
 describe("a message's copy button", () => {
@@ -660,6 +707,15 @@ describe("a message's copy button", () => {
     });
 });
 
+/** The words of each queued message, in the order the queue shows them. */
+function queued() {
+    const section = screen.queryByRole("region", { name: "Sends next" });
+    if (!section) return [];
+    return within(section)
+        .getAllByRole("listitem")
+        .map((item) => item.querySelector("p")?.textContent ?? "");
+}
+
 describe("the queue", () => {
     const busyThread = () => {
         chat.status = "streaming";
@@ -673,8 +729,7 @@ describe("the queue", () => {
         await type("second");
         await type("third");
         expect(chat.sent).toEqual([]);
-        const items = screen.getAllByLabelText("Queued message") as HTMLInputElement[];
-        expect(items.map((item) => item.value)).toEqual(["second", "third"]);
+        expect(queued()).toEqual(["second", "third"]);
         expect(patches.at(-1)).toMatchObject({ queue: [{ text: "second" }, { text: "third" }] });
     });
 
@@ -684,13 +739,19 @@ describe("the queue", () => {
         await ready();
         await type("second");
         await type("third");
-        const [first] = screen.getAllByLabelText("Queued message") as HTMLInputElement[];
-        fireEvent.change(first!, { target: { value: "second, edited" } });
-        fireEvent.blur(first!);
+        fireEvent.click(screen.getAllByLabelText("Edit")[0]!);
+        const box = screen.getByLabelText("Queued message");
+        fireEvent.change(box, { target: { value: "second, edited" } });
+        fireEvent.keyDown(box, { key: "Enter" });
         expect(patches.at(-1)).toMatchObject({
             queue: [{ text: "second, edited" }, { text: "third" }]
         });
-        fireEvent.click(screen.getAllByLabelText("Move down")[0]!);
+        fireEvent.pointerDown(screen.getAllByLabelText("Message options")[0]!, {
+            button: 0,
+            ctrlKey: false,
+            pointerType: "mouse"
+        });
+        fireEvent.click(await screen.findByText("Move down"));
         expect(patches.at(-1)).toMatchObject({
             queue: [{ text: "third" }, { text: "second, edited" }]
         });
@@ -706,15 +767,11 @@ describe("the queue", () => {
         await type("third");
         fireEvent.click(screen.getByLabelText("Stop"));
         expect(chat.stopped).toBe(1);
-        expect(screen.getAllByLabelText("Queued message")).toHaveLength(2);
+        expect(queued()).toHaveLength(2);
         chat.status = "ready";
         act(() => view.again());
         await waitFor(() => expect(chat.sent.map((message) => message.text)).toEqual(["second"]));
-        expect(
-            (screen.getAllByLabelText("Queued message") as HTMLInputElement[]).map(
-                (item) => item.value
-            )
-        ).toEqual(["third"]);
+        expect(queued()).toEqual(["third"]);
     });
 
     it("comes back with the thread after a reload", async () => {
@@ -732,19 +789,19 @@ describe("the queue", () => {
         fireEvent.click(screen.getByLabelText("Conversations"));
         fireEvent.click(await screen.findByText("Old chat"));
         await waitFor(() =>
-            expect((screen.getByLabelText("Queued message") as HTMLInputElement).value).toBe(
-                "waiting since before the reload"
-            )
+            expect(queued()).toEqual(["waiting since before the reload"])
         );
     });
 });
 
-/** This page load as the browser reports it: a reload, or a visit. */
-function loadedBy(type: "reload" | "navigate") {
-    resetReloadForTests();
-    return vi
+/** This page load as the browser reports it: a reload, or a visit; `panelOpen`
+ *  is the side panel left open across it. */
+function loadedBy(type: "reload" | "navigate", panelOpen = false) {
+    const spy = vi
         .spyOn(performance, "getEntriesByType")
-        .mockReturnValue([{ type } as unknown as PerformanceEntry]);
+        .mockReturnValue([{ type, name: window.location.href } as unknown as PerformanceEntry]);
+    resetReloadForTests({ panelOpen });
+    return spy;
 }
 
 describe("the open conversation after a reload", () => {
@@ -757,7 +814,7 @@ describe("the open conversation after a reload", () => {
             removeItem: (key: string) => void kept.delete(key),
             clear: () => kept.clear()
         });
-        loadedBy("reload");
+        loadedBy("reload", true);
     });
     afterEach(() => vi.restoreAllMocks());
 
@@ -774,9 +831,7 @@ describe("the open conversation after a reload", () => {
         chat.status = "streaming";
         mount();
         await waitFor(() =>
-            expect((screen.getByLabelText("Queued message") as HTMLInputElement).value).toBe(
-                "still here after the reload"
-            )
+            expect(queued()).toEqual(["still here after the reload"])
         );
     });
 
@@ -821,6 +876,14 @@ describe("opening Polar again", () => {
             removeItem: (key: string) => void kept.delete(key),
             clear: () => kept.clear()
         });
+        // This tab's own: empty, as a new tab's is.
+        const tab = new Map<string, string>();
+        vi.stubGlobal("sessionStorage", {
+            getItem: (key: string) => tab.get(key) ?? null,
+            setItem: (key: string, value: string) => void tab.set(key, value),
+            removeItem: (key: string) => void tab.delete(key),
+            clear: () => tab.clear()
+        });
         storedThread = {
             id: "t-old",
             messages: [
@@ -848,12 +911,39 @@ describe("opening Polar again", () => {
         await waitFor(() => expect(opened()).toBe(true));
     });
 
-    it("starts on a new chat when opened again after a reload", async () => {
-        loadedBy("reload");
+    // BUG-0016: closed and opened again in the same tab, the panel brought back
+    // the chat it was last in although the setting said a new chat.
+    it("starts on a new chat in a tab that was already in one, with the setting off", async () => {
+        window.sessionStorage.setItem("polar.thread", "t-old");
+        mount();
+        await ready();
+        expect(opened()).toBe(false);
+    });
+
+    it("brings this tab's own chat back for a person who asked for the last one", async () => {
+        window.sessionStorage.setItem("polar.thread", "t-old");
+        window.localStorage.setItem("polar.thread", "t-elsewhere");
+        polarDisplayStore.set({ ...polarDisplayStore.get(), reopenLastChat: true });
         mount();
         await waitFor(() => expect(opened()).toBe(true));
+    });
+
+    // BUG-0007/BUG-0016: the first opening after a reload, with the panel closed
+    // when the page reloaded, is an opening like any other.
+    it("starts on a new chat when opened after a reload that found it closed", async () => {
+        loadedBy("reload", false);
+        window.sessionStorage.setItem("polar.thread", "t-old");
+        mount();
+        await ready();
+        expect(opened()).toBe(false);
+    });
+
+    it("stays on a new chat this tab asked for, whatever the setting", async () => {
+        window.sessionStorage.setItem("polar.thread", "");
+        mount();
+        await ready();
         cleanup();
-        vi.mocked(globalThis.fetch as ReturnType<typeof vi.fn>).mockClear();
+        polarDisplayStore.set({ ...polarDisplayStore.get(), reopenLastChat: true });
         mount();
         await ready();
         expect(opened()).toBe(false);
@@ -888,7 +978,7 @@ describe("matching the / list", () => {
     });
     const labels = (input: string, own = [row("tldr"), row("translate"), row("fix-tests")]) =>
         slashMatches(input, own).map((match) =>
-            match.kind === "own" ? match.row.shortcut : match.command
+            match.kind === "own" ? match.row.shortcut : match.kind === "enigma" ? match.command.name : match.command
         );
 
     it("ranks a prefix over a contained run over letters in order, Polar's first", () => {
@@ -898,6 +988,8 @@ describe("matching the / list", () => {
             "compact",
             "context",
             "export",
+            "stop",
+            "btw",
             "tldr",
             "translate",
             "fix-tests"
@@ -905,6 +997,22 @@ describe("matching the / list", () => {
         expect(labels("/ft")).toEqual(["fix-tests"]);
         expect(labels("/zz")).toEqual([]);
         expect(labels("/tldr now")).toEqual([]);
+    });
+
+    it("lists Enigma's chat commands last, behind Polar's and the person's own names", () => {
+        const enigma = [
+            { name: "standup", description: "Sum up.", argumentHint: null },
+            { name: "tldr", description: "Shadowed by the person's own.", argumentHint: null },
+            { name: "stop", description: "Shadowed by Polar's.", argumentHint: null }
+        ];
+        const found = slashMatches("/", [row("tldr")], enigma);
+        expect(found.filter((match) => match.kind === "enigma")).toEqual([{ kind: "enigma", command: enigma[0] }]);
+        expect(found.at(-1)?.kind).toBe("enigma");
+        expect(slashMatches("/standu", [], enigma)).toEqual([{ kind: "enigma", command: enigma[0] }]);
+        // Polar's own /recap now shadows an Enigma command of that name.
+        expect(slashMatches("/recap", [], [{ name: "recap", description: "Sum up.", argumentHint: null }])).toEqual(
+            slashMatches("/recap", [], [])
+        );
     });
 
     it("finds the command a message starts with, and nothing for any other", () => {
@@ -934,7 +1042,7 @@ describe("suggested next message", () => {
 
     const box = () => document.getElementById("polar-input") as HTMLTextAreaElement;
 
-    it("shows it greyed in the empty composer, and Tab puts it in the box unsent", async () => {
+    it("shows it grayed in the empty composer, and Tab puts it in the box unsent", async () => {
         suggestionReply = "Add a custom domain";
         const view = mount();
         answer(view);

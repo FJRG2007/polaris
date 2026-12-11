@@ -29,28 +29,21 @@ import { setSoundSeason } from "@/lib/sound-season";
 import { useRouter } from "next/navigation";
 import { Button } from "@polaris/ui";
 import * as core from "@polaris/core";
-import { createContext, useContext, useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Eye, Ghost, PartyPopper, Snowflake, Sparkles, type LucideIcon } from "lucide-react";
 import { stopSeasonPreviewAction } from "@/app/(app)/account/preferences/seasonal-actions";
+import {
+    HostCalendarContext,
+    PreviewContext,
+    SeasonContext,
+    useDecorationSeason,
+    usePreviewSeason
+} from "./season-context";
 
 /** How often the date is looked at again, for a tab left open across midnight. */
 const RECHECK_MS = 30 * 60_000;
 
-const SeasonContext = createContext<core.Season | null>(null);
-/** The season this session is previewing, as the frame drew it. `undefined`
- *  outside a frame, so a reader can tell "no frame" from "no preview". */
-const PreviewContext = createContext<core.Season | null | undefined>(undefined);
-
-/** The season decorating this frame, or null when there is none or it is off. */
-export function useDecorationSeason(): core.Season | null {
-    return useContext(SeasonContext);
-}
-
-/** The season this session is previewing, from the frame: what a control that
- *  starts or stops a preview reads, so it follows a stop made elsewhere. */
-export function usePreviewSeason(): core.Season | null | undefined {
-    return useContext(PreviewContext);
-}
+export { useDecorationSeason, usePreviewSeason };
 
 /** The season on the reader's calendar today, and the run of the sound pack it
  *  plays (see `packOn`), followed across midnight. Both null until the page is
@@ -120,12 +113,14 @@ export function SeasonalFrame({
 
     return (
         <PreviewContext.Provider value={preview}>
-            <SeasonContext.Provider value={decoration}>
-                {children}
-                {preview ? <DriftOnce key={preview} season={preview} always /> : null}
-                {!preview && decoration ? <DriftOnce key={decoration} season={decoration} /> : null}
-                {preview ? <PreviewBar season={preview} /> : null}
-            </SeasonContext.Provider>
+            <HostCalendarContext.Provider value={allowed ? calendar : null}>
+                <SeasonContext.Provider value={decoration}>
+                    {children}
+                    {preview ? <DriftOnce key={preview} season={preview} always /> : null}
+                    {!preview && decoration ? <DriftOnce key={decoration} season={decoration} /> : null}
+                    {preview ? <PreviewBar season={preview} /> : null}
+                </SeasonContext.Provider>
+            </HostCalendarContext.Provider>
         </PreviewContext.Provider>
     );
 }
@@ -158,7 +153,7 @@ const DRIFT_MS = (5 + 17) * 1000;
 
 /** Whether this device has drifted this season today, kept per device. A
  *  browser that will not store it drifts on every load, which is the old
- *  behaviour and harmless. */
+ *  behavior and harmless. */
 function driftedToday(season: core.Season): boolean {
     const key = `polaris.seasonDrift.${season}`;
     const today = new Date().toDateString();
@@ -255,7 +250,7 @@ function PreviewBar({ season }: { season: core.Season }) {
     return (
         <div
             role="status"
-            className="fixed bottom-4 left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-border bg-card py-1.5 pl-4 pr-1.5 text-sm shadow-lg"
+            className="fixed bottom-[calc(1rem+var(--safe-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full border border-border bg-card py-1.5 pl-4 pr-1.5 text-sm shadow-lg"
         >
             <Eye aria-hidden="true" className="size-4 shrink-0 text-[hsl(var(--season-a))]" />
             <span className="min-w-0 truncate">

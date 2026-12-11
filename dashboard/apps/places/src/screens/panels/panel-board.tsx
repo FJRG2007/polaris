@@ -23,7 +23,11 @@ import { whereNow } from "@polaris/core";
 import { PanelGrid } from "./panel-grid";
 import { useRouter } from "next/navigation";
 import { usePlacesT } from "../use-places-t";
-import type { PanelCard } from "../../lib/panel-layout";
+import { stackOrder, type PanelCard, type PanelDensity, type PanelStyle } from "../../lib/panel-layout";
+import { PanelFitGrid } from "./panel-fit-grid";
+import type { ListRoom } from "../../lib/panel-list";
+import { PanelDeviceList } from "./panel-list";
+import { cardWeather, type WeatherState } from "./panel-weather";
 import { useDeviceAct } from "../devices/use-device-act";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LentActionsProvider } from "../devices/lent-actions";
@@ -31,7 +35,7 @@ import { applyPanelChange, optimisticDevice, rolledBack } from "./panel-state";
 import { parseDeviceFrame, useDeviceStream } from "../devices/use-device-stream";
 import type { DeviceAction, DeviceCommand, DeviceView } from "../../lib/device-kinds";
 import { Button } from "@polaris/ui";
-import { ShieldQuestion } from "lucide-react";
+import { Settings2, ShieldQuestion } from "lucide-react";
 import { CameraViewer } from "../camera-viewer";
 import type { CameraView } from "../../lib/cameras";
 import type { PanelAutomation } from "../../lib/panels";
@@ -46,6 +50,7 @@ import {
     GuestCameraCard,
     RoomCard,
     SensorCard,
+    WeatherCard,
     type CardActs
 } from "./panel-cards";
 
@@ -182,7 +187,14 @@ export function PanelBoard({
     access,
     editing = false,
     onCardsChange,
-    onError
+    onError,
+    view = "grid",
+    density = "comfortable",
+    weather = { state: "loading" },
+    roomLabels,
+    fitStyle,
+    fitClassName,
+    onWeatherSettings
 }: {
     placeId: string;
     cards: readonly PanelCard[];
@@ -197,6 +209,18 @@ export function PanelBoard({
     editing?: boolean;
     onCardsChange?: (cards: PanelCard[]) => void;
     onError: (message: string) => void;
+    /** The cards, or every device on them as one list. */
+    view?: "grid" | "list";
+    density?: PanelDensity;
+    weather?: WeatherState;
+    /** The room and floor of each device, for the list's headings. */
+    roomLabels?: readonly ListRoom[];
+    /** Fit the cards to the box they are in, as the wall does, instead of the
+     *  arranged 12-column grid. Ignored while arranging. */
+    fitStyle?: Pick<PanelStyle, "density" | "cardSize" | "textScale">;
+    fitClassName?: string;
+    /** Opens a weather card's settings; given only to somebody who may arrange. */
+    onWeatherSettings?: (card: Extract<PanelCard, { type: "weather" }>) => void;
 }) {
     const t = usePlacesT();
     const router = useRouter();
@@ -297,10 +321,23 @@ export function PanelBoard({
             );
         if (card.type === "action")
             return automationById.get(card.automationId)?.name ?? t("panels.addAction");
+        if (card.type === "weather") return t("panels.weather");
         return t("panels.clock");
     };
+    const listRooms = useMemo<readonly ListRoom[]>(
+        () => roomLabels ?? rooms.map((room) => ({ id: room.id, name: room.name, floor: null })),
+        [roomLabels, rooms]
+    );
     const render = (card: PanelCard) => {
         if (card.type === "clock") return <ClockCard />;
+        if (card.type === "weather")
+            return (
+                <WeatherCard
+                    weather={cardWeather(weather, card)}
+                    forecast={card.forecast}
+                    onPick={onWeatherSettings ? () => onWeatherSettings(card) : undefined}
+                />
+            );
         if (card.type === "device") {
             const device = byId.get(card.deviceId);
             return device ? <DeviceTile device={device} acts={acts} /> : <GoneCard />;
@@ -354,16 +391,59 @@ export function PanelBoard({
         return <RoomCard name={room.name} devices={inRoom} acts={acts} />;
     };
 
+    const kindOf = (card: PanelCard) =>
+        card.type === "device" || card.type === "sensor" ? byId.get(card.deviceId)?.kind : undefined;
+
+    if (view === "list" && !editing)
+        return (
+            <LentActionsProvider lent={lent}>
+                <PanelDeviceList devices={devices} rooms={listRooms} acts={acts} />
+            </LentActionsProvider>
+        );
+
+    if (fitStyle && !editing)
+        return (
+            <LentActionsProvider lent={lent}>
+                <PanelFitGrid
+                    cards={stackOrder(cards)}
+                    style={fitStyle}
+                    kindOf={kindOf}
+                    render={render}
+                    className={fitClassName}
+                />
+                {viewed && access.kind === "session" ? (
+                    <CameraViewer
+                        camera={viewed}
+                        canControl={access.canControl}
+                        onClose={() => setViewing(null)}
+                    />
+                ) : null}
+            </LentActionsProvider>
+        );
+
     return (
         <LentActionsProvider lent={lent}>
             <PanelGrid
                 cards={cards}
                 editing={editing}
+                density={density}
                 onChange={(next) => onCardsChange?.(next)}
                 render={render}
                 labelOf={labelOf}
                 extra={(card) =>
-                    card.type === "action" && onCardsChange ? (
+                    card.type === "weather" && onWeatherSettings ? (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            aria-label={t("weatherCard.settings")}
+                            title={t("weatherCard.settings")}
+                            onClick={() => onWeatherSettings(card)}
+                            className="size-9 p-0"
+                        >
+                            <Settings2 className="size-4" />
+                        </Button>
+                    ) : card.type === "action" && onCardsChange ? (
                         <Button
                             type="button"
                             size="sm"

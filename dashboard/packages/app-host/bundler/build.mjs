@@ -35,6 +35,7 @@ import { builtinModules } from "node:module";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { catalogEntry } from "../../../scripts/app-catalog.mjs";
 import {
     existsSync,
     mkdirSync,
@@ -51,6 +52,23 @@ export const SHARED = /^(react|react-dom|next|zod|@polaris\/[a-z0-9-]+)(\/.*)?$/
 /** Bumped when the shape of a bundle changes, so a dashboard can refuse one it
  *  does not know how to load. */
 export const BUNDLE_FORMAT = 1;
+
+/**
+ * The browsers an app's browser half is compiled for: the ones the dashboard
+ * itself is compiled for, which is Next's default browserslist
+ * (`next/dist/shared/lib/modern-browserslist-target`: Chrome 64, Edge 79,
+ * Firefox 67, Opera 51, Safari 12), so a phone that opens the dashboard can
+ * run the apps on it too. Safari is the one exception: esbuild cannot lower
+ * destructuring below Safari 14.1 (iOS 14.5), so that is the floor.
+ *
+ * It used to be `es2022`, which leaves in what Safari before 16.4 cannot even
+ * parse - a regular expression with lookbehind (Hospitality), a class static
+ * block (the PDF reader in Translate) - and a module that does not parse is a
+ * part that never loads on that iPhone, however often it is retried (BUG-0206).
+ * Lowered, a lookbehind becomes `new RegExp(...)`, which only the code that
+ * uses it can fail on. A test holds this to Next's list.
+ */
+export const BROWSER_TARGET = ["chrome64", "edge79", "firefox67", "opera51", "safari14.1", "ios14.5"];
 
 /** A zip's entries carry a date; a fixed one keeps two builds byte-identical. */
 const ZIP_DATE = new Date("2000-01-01T00:00:00Z");
@@ -76,6 +94,42 @@ function moduleId(src, file) {
     return posix(relative(src, file)).replace(/\.tsx?$/, "");
 }
 
+/**
+ * Every chunk a browser entry imports before it can run, directly or through
+ * another chunk, as esbuild's metafile names them. The browser finds these one
+ * level at a time - fetch a file, parse it, find its imports, fetch those - so a
+ * screen ten chunks deep is ten round trips after the page is already up. The
+ * dashboard names them all to the browser with the page instead (BUG-0203), so
+ * they are fetched at once. A dynamic `import()` is left out: it is fetched when
+ * it is asked for, which is the point of writing one.
+ */
+function staticImports(outputs, output) {
+    const found = new Set();
+    const pending = [output];
+    while (pending.length > 0) {
+        for (const ref of outputs[pending.pop()]?.imports ?? []) {
+            if (ref.external || ref.kind !== "import-statement" || found.has(ref.path)) continue;
+            found.add(ref.path);
+            pending.push(ref.path);
+        }
+    }
+    return [...found].sort();
+}
+
+/**
+ * How it plugs into core's shared surfaces, from `polaris.integrations`: carried
+ * into the manifest as written, so an app built into the image and one delivered
+ * later declare it alike. The dashboard checks it field by field where it reads
+ * it (`lib/apps/app-integrations.ts`); here only its shape is.
+ */
+function integrationsOf(name, value) {
+    if (value === undefined) return null;
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error(`${name}: polaris.integrations must be an object`);
+    }
+    return value;
+}
+
 /** What an app says about itself, in its package.json under `polaris`. */
 function readApp(dir) {
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -93,10 +147,30 @@ function readApp(dir) {
         extensionFile: resolve(dir, extensionFile),
         extensionExport,
         slot: app.slot ? app.slot.split("#") : null,
+        prefetch: Array.isArray(app.prefetch) ? app.prefetch.map((file) => resolve(dir, file)) : [],
         prepare: app.prepare ? resolve(dir, app.prepare) : null,
         assets: app.assets ?? {},
-        hostApi: hostApiOf(pkg.name, app.hostApi)
+        hostApi: hostApiOf(pkg.name, app.hostApi),
+        permissions: permissionsOf(pkg.name, app.permissions),
+        integrations: integrationsOf(pkg.name, app.integrations)
     };
+}
+
+/**
+ * What an app asks to reach, from `polaris.permissions`: written on its OCI
+ * manifest so a dashboard holds an update that asks for more than an
+ * administrator accepted. Refused when it is not a list of plain names.
+ */
+function permissionsOf(name, declared) {
+    if (declared === undefined) return [];
+    if (
+        !Array.isArray(declared) ||
+        declared.length > 32 ||
+        !declared.every((one) => typeof one === "string" && /^[a-z][a-z0-9.:_-]{0,63}$/.test(one))
+    ) {
+        throw new Error(`${name}: polaris.permissions must be a list of up to 32 plain names`);
+    }
+    return [...new Set(declared)].sort();
 }
 
 /** The host API this workspace's dashboard provides (`@polaris/app-host`). */
@@ -155,6 +229,27 @@ function sharedPlugin(side, used) {
     };
 }
 
+/**
+ * The browser half of one module of server actions: each a call the dashboard
+ * forwards, carrying which action it is under `polaris.app-action-ref`, so the
+ * dashboard can keep the call and make it later when Polaris cannot be reached
+ * (`hostUi.offline`). Exported for the tests.
+ */
+export function actionStubSource(appId, moduleId, names) {
+    const at = (name) =>
+        `${JSON.stringify(appId)}, ${JSON.stringify(moduleId)}, ${JSON.stringify(name)}`;
+    const ref = (name) =>
+        `{ app: ${JSON.stringify(appId)}, module: ${JSON.stringify(moduleId)}, name: ${JSON.stringify(name)} }`;
+    return [
+        `const call = globalThis[Symbol.for("polaris.app-action")];`,
+        `const ref = Symbol.for("polaris.app-action-ref");`,
+        ...names.map(
+            (name) =>
+                `export const ${name} = Object.assign((...args) => call(${at(name)}, args), { [ref]: ${ref(name)} });`
+        )
+    ].join("\n");
+}
+
 /** In the browser half, a server action is a call the dashboard forwards. */
 function actionStubPlugin(app, src, actions) {
     return {
@@ -164,14 +259,7 @@ function actionStubPlugin(app, src, actions) {
                 const id = actions.get(args.path);
                 if (!id) return undefined;
                 const names = actions.names.get(args.path);
-                const lines = [
-                    `const call = globalThis[Symbol.for("polaris.app-action")];`,
-                    ...names.map(
-                        (name) =>
-                            `export const ${name} = (...args) => call(${JSON.stringify(app.id)}, ${JSON.stringify(id)}, ${JSON.stringify(name)}, args);`
-                    )
-                ];
-                return { contents: lines.join("\n"), loader: "js" };
+                return { contents: actionStubSource(app.id, id, names), loader: "js" };
             });
         }
     };
@@ -250,7 +338,7 @@ export async function buildAppBundle(dir, out, build = "") {
         splitting: true,
         format: "esm",
         platform: "browser",
-        target: "es2022",
+        target: BROWSER_TARGET,
         jsx: "automatic",
         minify: true,
         outdir: join(target, "client"),
@@ -269,7 +357,10 @@ export async function buildAppBundle(dir, out, build = "") {
         clients.set(file, {
             id: moduleId(src, file),
             file: posix(relative(target, resolve(dir, output))),
-            exports: meta.exports
+            exports: meta.exports,
+            imports: staticImports(client.metafile.outputs, output).map((chunk) =>
+                posix(relative(target, resolve(dir, chunk)))
+            )
         });
     }
 
@@ -357,13 +448,25 @@ export async function buildAppBundle(dir, out, build = "") {
         client: Object.fromEntries(
             [...clients.values()].map((entry) => [
                 entry.id,
-                { file: entry.file, exports: entry.exports }
+                { file: entry.file, exports: entry.exports, imports: entry.imports }
             ])
         ),
         shared: { server: [...serverShared].sort(), client: [...clientShared].sort() },
+        // The screens someone on one of the app's pages is likely to open next:
+        // the dashboard has the browser fetch them while it is idle.
+        ...(app.prefetch.length > 0
+            ? {
+                  prefetch: app.prefetch.map((file) => {
+                      if (!clients.has(file))
+                          throw new Error(`${app.name}: prefetch names ${file}, which is no "use client" module`);
+                      return moduleId(src, file);
+                  })
+              }
+            : {}),
         ...(app.slot
             ? { slot: { module: moduleId(src, resolve(dir, app.slot[0])), name: app.slot[1] } }
-            : {})
+            : {}),
+        ...(app.integrations ? { integrations: app.integrations } : {})
     };
     writeFileSync(join(target, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
@@ -383,7 +486,9 @@ export async function buildAppBundle(dir, out, build = "") {
     const archive = join(out, `${app.id}.zip`);
     writeFileSync(archive, bytes);
     const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-    return { manifest, archive, digest, size: bytes.length };
+    // What it asks to reach rides on the OCI manifest, not in the zip, so a
+    // bundle's digest does not move with it.
+    return { manifest, archive, digest, size: bytes.length, permissions: app.permissions };
 }
 
 function walkAll(directory, found = []) {
@@ -451,7 +556,8 @@ export function ociManifest(id, digest, size, about = {}) {
             ["org.opencontainers.image.version", about.version],
             ["org.opencontainers.image.revision", about.revision],
             ["vnd.polaris.app.host-api", about.hostApi],
-            ["vnd.polaris.app.notes", about.notes]
+            ["vnd.polaris.app.notes", about.notes],
+            ["vnd.polaris.app.permissions", about.permissions]
         ].filter(([, value]) => typeof value === "string" && value.length > 0)
     );
     const bytes = JSON.stringify({
@@ -472,6 +578,10 @@ export function ociManifest(id, digest, size, about = {}) {
     return { bytes, digest: `sha256:${createHash("sha256").update(bytes).digest("hex")}` };
 }
 
+/** What an image's own catalog entries say they were published at: a fixed
+ *  date, so an index built twice from the same sources reads the same. */
+const IMAGE_PUBLISHED = "1970-01-01T00:00:00.000Z";
+
 async function main() {
     const args = process.argv.slice(2);
     const out = args.shift();
@@ -486,20 +596,25 @@ async function main() {
     const dashboard = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
     const index = { format: BUNDLE_FORMAT, build, apps: {} };
     for (const dir of dirs.length > 0 ? dirs : appPackages(dashboard)) {
-        const { manifest, digest, size } = await buildAppBundle(dir, resolve(out), build);
+        const { manifest, digest, size, permissions } = await buildAppBundle(dir, resolve(out), build);
         const oci = ociManifest(manifest.id, digest, size, {
             version: manifest.version,
             hostApi: manifest.hostApi,
             revision: process.env.POLARIS_BUILD_SHA || undefined,
-            notes: changeLine(dir)
+            notes: changeLine(dir),
+            permissions: permissions.length > 0 ? permissions.join(",") : undefined
         });
         writeFileSync(join(resolve(out), `${manifest.id}.oci.json`), oci.bytes);
-        index.apps[manifest.id] = {
-            file: `${manifest.id}.zip`,
-            digest,
-            size,
-            manifest: oci.digest
-        };
+        const ref = { file: `${manifest.id}.zip`, digest, size };
+        // The app's catalog entry rides in the index, so the image registers the
+        // apps it carries from their own manifests without the published catalog.
+        const catalog = catalogEntry(
+            JSON.parse(readFileSync(join(dir, "package.json"), "utf8")),
+            ref,
+            manifest.hostApi,
+            IMAGE_PUBLISHED
+        );
+        index.apps[manifest.id] = { ...ref, manifest: oci.digest, ...(catalog ? { catalog } : {}) };
         process.stdout.write(
             `[app-bundles] ${manifest.id}: ${(size / 1024).toFixed(0)} KiB ${digest}\n`
         );

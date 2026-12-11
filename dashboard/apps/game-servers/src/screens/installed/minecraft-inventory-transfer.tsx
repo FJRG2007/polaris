@@ -25,13 +25,13 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
     SegmentedControl,
-    Select,
-    Textarea
+    Select
 } from "@polaris/ui";
 import { hostUi } from "@polaris/app-host/client";
 import { Download, FileUp, Loader2, Upload } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import type { RowMenuEntry } from "../../components/row-menu";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 const { useChooseFiles } = hostUi.filePicker;
 
@@ -99,7 +99,7 @@ export function useInventoryExport(
             });
             if (how === "copy") {
                 try {
-                    await navigator.clipboard.writeText(transfer.toJson(file));
+                    await writeClipboardText(transfer.toJson(file));
                     onMessage({ note: t("inventoryTransfer.copied") });
                 } catch {
                     onMessage({ error: t("inventoryTransfer.copyFailed") });
@@ -347,18 +347,18 @@ export function InventoryImportDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
-                    <Textarea
+                    {/* JSON is painted; a CSV export has no grammar and stays plain. */}
+                    <hostUi.jsonView.CodeEditor
                         value={text}
-                        onChange={(event) => {
-                            setText(event.target.value);
+                        onChange={(next: string) => {
+                            setText(next);
                             reset();
                         }}
+                        language={/^\s*[[{]/.test(text) ? "json" : null}
                         placeholder={t("inventoryTransfer.pasteHere")}
-                        aria-label={t("inventoryTransfer.pasteHere")}
-                        aria-invalid={problem ? true : undefined}
-                        rows={5}
-                        className="font-mono text-xs"
-                        spellCheck={false}
+                        label={t("inventoryTransfer.pasteHere")}
+                        invalid={Boolean(problem)}
+                        className="max-h-72"
                     />
                     {problem ? <p className="text-xs text-danger">{problem}</p> : null}
                     <div className="flex flex-wrap items-center gap-3">
@@ -454,16 +454,16 @@ export function InventoryImportDialog({
                                         })}
                                     </p>
                                 ) : (
-                                    <table className="w-full text-left text-xs">
+                                    <table className="w-full text-start text-xs">
                                         <thead className="text-muted-foreground">
                                             <tr>
-                                                <th className="py-1 pr-2 font-normal">
+                                                <th className="py-1 pe-2 font-normal">
                                                     {t("inventoryTransfer.slot")}
                                                 </th>
-                                                <th className="py-1 pr-2 font-normal">
+                                                <th className="py-1 pe-2 font-normal">
                                                     {t("inventoryTransfer.now")}
                                                 </th>
-                                                <th className="py-1 pr-2 font-normal">
+                                                <th className="py-1 pe-2 font-normal">
                                                     {t("inventoryTransfer.after")}
                                                 </th>
                                                 <th className="py-1 font-normal" />
@@ -475,13 +475,13 @@ export function InventoryImportDialog({
                                                     key={slot.slot}
                                                     className="border-t border-border/60 align-top"
                                                 >
-                                                    <td className="py-1 pr-2 whitespace-nowrap">
+                                                    <td className="py-1 pe-2 whitespace-nowrap">
                                                         {slotLabelIn(t, slot.slot)}
                                                     </td>
-                                                    <td className="py-1 pr-2 break-all">
+                                                    <td className="py-1 pe-2 break-all">
                                                         {stackText(t, slot.before)}
                                                     </td>
-                                                    <td className="py-1 pr-2 break-all">
+                                                    <td className="py-1 pe-2 break-all">
                                                         {stackText(
                                                             t,
                                                             slot.change === "refused"

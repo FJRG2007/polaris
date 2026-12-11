@@ -16,7 +16,7 @@
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { TotpCode } from "./totp-code";
-import { ItemIcon } from "./item-icon";
+import { ItemIcon, readLogosChoice } from "./item-icon";
 import { RecoveryCodes } from "./recovery-codes";
 import { PasswordState } from "@/components/password-state";
 import { totpCode } from "@/lib/vault/totp-browser";
@@ -90,15 +90,11 @@ import {
     ExternalLink,
     Eye,
     EyeOff,
-    FileText,
     FolderCog,
     FolderInput,
-    Contact,
     Pencil,
     MoveRight,
     Building2,
-    KeyRound,
-    KeySquare,
     Loader2,
     Lock,
     Plus,
@@ -106,21 +102,13 @@ import {
     Search,
     Share2,
     Star,
-    Terminal,
     Trash2,
     UserCheck
 } from "lucide-react";
 import * as polls from "./vault-polls";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** The icon each kind of item is drawn with. */
-const TYPE_ICON: Record<number, typeof KeyRound> = {
-    [core.CIPHER_LOGIN]: KeyRound,
-    [core.CIPHER_SECURE_NOTE]: FileText,
-    [core.CIPHER_CARD]: CreditCard,
-    [core.CIPHER_IDENTITY]: Contact,
-    [core.CIPHER_SSH_KEY]: Terminal,
-    [ITEM_API_KEY]: KeySquare
-};
 
 /** The second line under an item's name: who it signs in as, where an API key
  *  is used, or else what kind of item it is. */
@@ -175,11 +163,6 @@ function CardMark({ number }: { number: string }) {
     }
 }
 
-/** Where this browser's choice about favicons is kept. A habit of the person
- *  looking rather than a property of the vault, and one whose cost is a request
- *  to somebody else's site. */
-const FAVICON_KEY = "polaris.vault.favicons";
-
 /** What the list can be narrowed to. */
 type Filter =
     | "all"
@@ -208,22 +191,14 @@ export function VaultApp() {
     const [revealed, setRevealed] = useState(false);
     const [copied, setCopied] = useState<string | null>(null);
     /**
-     * Whether to fetch a site's own favicon for the list.
-     *
-     * Off unless it is turned on, and kept in this browser rather than in the
-     * vault: it is not a property of the vault, it is a disclosure this person
-     * is choosing to make from this machine. The request goes from here to that
-     * site, and a site that receives it learns somebody with a Polaris vault has
-     * an account there - which is why it never goes through the server, and
-     * never through an icon service.
+     * Whether to draw site logos, kept in this browser rather than in the vault:
+     * it is a habit of the person looking, not a property of the vault. On unless
+     * it was turned off (`readLogosChoice`). Read after the first paint, so the
+     * server render and the browser's first render agree.
      */
-    const [favicons, setFavicons] = useState(false);
+    const [logos, setLogos] = useState(false);
     useEffect(() => {
-        try {
-            setFavicons(window.localStorage.getItem(FAVICON_KEY) === "on");
-        } catch {
-            // Storage off, or a private window. Letters are a fine answer.
-        }
+        setLogos(readLogosChoice());
     }, []);
     const [confirm, confirmDialog] = useConfirm();
     const format = useDisplayFormat();
@@ -335,7 +310,7 @@ export function VaultApp() {
     );
 
     async function copy(label: string, value: string): Promise<void> {
-        await navigator.clipboard.writeText(value);
+        if (!(await writeClipboardText(value).then(() => true, () => false))) return;
         setCopied(label);
         window.setTimeout(() => setCopied(null), 2000);
     }
@@ -547,16 +522,16 @@ export function VaultApp() {
                 stays put beside it. Searching and filtering belong over the list
                 they narrow rather than over the whole screen, since neither has
                 anything to do with the item on the right. */}
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
                 <Card className="lg:sticky lg:top-4">
                     <CardBody className="flex flex-col gap-2 p-2">
                         <div className="relative">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 value={query}
                                 onChange={(event) => setQuery(event.target.value)}
                                 placeholder={t("app.search")}
-                                className="pl-9"
+                                className="ps-9"
                             />
                         </div>
                         <div className="flex items-center gap-2">
@@ -615,9 +590,8 @@ export function VaultApp() {
                                 {items.length === 0 ? t("app.empty") : t("app.noMatch")}
                             </p>
                         ) : (
-                            <ul className="-mr-1 flex max-h-[calc(100dvh-16rem-var(--notice-height))] flex-col gap-0.5 overflow-y-auto overscroll-contain pr-1">
+                            <ul className="-me-1 flex max-h-[calc(100dvh-16rem-var(--notice-height))] flex-col gap-0.5 overflow-y-auto overscroll-contain pe-1">
                                 {visible.map((item) => {
-                                    const Icon = TYPE_ICON[itemKind(item)] ?? KeyRound;
                                     return (
                                         // Right-click does what right-click does
                                         // everywhere else in Polaris. Copying the
@@ -639,20 +613,13 @@ export function VaultApp() {
                                                             setRevealed(false);
                                                         }}
                                                         onKeyDown={(event) => onRowKey(event, item)}
-                                                        className={`flex w-full items-center gap-3 rounded-md border p-2.5 text-left transition-colors ${
+                                                        className={`flex w-full items-center gap-3 rounded-md border p-2.5 text-start transition-colors ${
                                                             item.id === selected
                                                                 ? "border-primary/40 bg-primary/5"
                                                                 : "border-transparent hover:bg-card-hover"
                                                         }`}
                                                     >
-                                                        {item.type === core.CIPHER_LOGIN ? (
-                                                            <ItemIcon
-                                                                item={item}
-                                                                favicons={favicons}
-                                                            />
-                                                        ) : (
-                                                            <Icon className="size-4 shrink-0 text-muted-foreground" />
-                                                        )}
+                                                        <ItemIcon item={item} logos={logos} />
                                                         <div className="min-w-0 flex-1">
                                                             <p className="truncate text-sm font-medium">
                                                                 {item.name || t("labels.untitled")}
@@ -875,23 +842,7 @@ export function VaultApp() {
                         <CardBody className="flex flex-col gap-5">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="flex min-w-0 items-center gap-3">
-                                    {current.type === core.CIPHER_LOGIN ? (
-                                        <ItemIcon
-                                            item={current}
-                                            favicons={favicons}
-                                            className="size-10 rounded-lg"
-                                        />
-                                    ) : (
-                                        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted">
-                                            {(() => {
-                                                const Icon =
-                                                    TYPE_ICON[itemKind(current)] ?? KeyRound;
-                                                return (
-                                                    <Icon className="size-5 text-muted-foreground" />
-                                                );
-                                            })()}
-                                        </span>
-                                    )}
+                                    <ItemIcon item={current} logos={logos} size="header" />
                                     <div className="min-w-0">
                                         <h2 className="truncate text-base font-medium">
                                             {current.name || t("labels.untitled")}
@@ -1104,7 +1055,11 @@ export function VaultApp() {
                                     >
                                         {current.login.totp ? (
                                             <div className="px-3 py-2">
-                                                <TotpCode value={current.login.totp} />
+                                                <TotpCode
+                                                    value={current.login.totp}
+                                                    issuer={current.name}
+                                                    account={current.login.username}
+                                                />
                                             </div>
                                         ) : null}
                                         {recoveryCodes ? (
@@ -1277,24 +1232,57 @@ export function VaultApp() {
                                                       </Button>
                                                   </div>
                                               ) : (
-                                                  rows.map(({ field }) => (
-                                                      <Row
-                                                          key={field}
-                                                          label={t(identityLabelKey(field))}
-                                                          value={current.identity[field] ?? ""}
-                                                          copied={copied === `id-${field}`}
-                                                          onCopy={() =>
-                                                              copy(
-                                                                  `id-${field}`,
-                                                                  current.identity[field] ?? ""
-                                                              )
+                                                  rows.flatMap(({ field }) => {
+                                                      // The other emails and phones follow the main one,
+                                                      // numbered the way they are stored.
+                                                      const extras =
+                                                          field === "email" || field === "phone"
+                                                              ? core.readContacts(current.fields)[
+                                                                    field === "email" ? "emails" : "phones"
+                                                                ]
+                                                              : [];
+                                                      return [current.identity[field] ?? "", ...extras].map(
+                                                          (value, at) => {
+                                                              const id = at === 0 ? `id-${field}` : `id-${field}-${at + 1}`;
+                                                              const label = t(identityLabelKey(field));
+                                                              return (
+                                                                  <Row
+                                                                      key={id}
+                                                                      label={at === 0 ? label : `${label} ${at + 1}`}
+                                                                      value={value}
+                                                                      copied={copied === id}
+                                                                      onCopy={() => copy(id, value)}
+                                                                  />
+                                                              );
                                                           }
-                                                      />
-                                                  ))
+                                                      );
+                                                  })
                                               )}
                                           </Section>
                                       );
                                   })
+                                : null}
+
+                            {current.type === core.CIPHER_IDENTITY
+                                ? (() => {
+                                      const person = core.readPerson(current.fields);
+                                      const shown: Array<[core.PersonKey, string]> = core.PERSON_KEYS.map(
+                                          (key): [core.PersonKey, string] => [key, personText(key, person[key], locale, t)]
+                                      ).filter(([, text]) => text !== "");
+                                      return (
+                                          <Section title={t("identity.groups.person")} when={shown.length > 0}>
+                                              {shown.map(([key, text]) => (
+                                                  <Row
+                                                      key={key}
+                                                      label={t(`identity.person.${key}`)}
+                                                      value={text}
+                                                      copied={copied === `person-${key}`}
+                                                      onCopy={() => copy(`person-${key}`, text)}
+                                                  />
+                                              ))}
+                                          </Section>
+                                      );
+                                  })()
                                 : null}
 
                             {current.type === core.CIPHER_SSH_KEY ? (
@@ -1526,7 +1514,33 @@ function Section({
     );
 }
 
-/** One labelled value, with the affordances that value deserves. */
+/** One labeled value, with the affordances that value deserves. */
+/** One personal detail as a reader wants it: a date in their own format, a
+ *  country by its name, a status in words. Text another client stored in some
+ *  other shape is shown as it was. */
+function personText(
+    key: core.PersonKey,
+    stored: string,
+    locale: string,
+    t: ReturnType<typeof useTranslations<"vault">>
+): string {
+    if (!stored) return "";
+    if (key === "birthDate") {
+        const parts = core.dateParts(stored);
+        if (!parts) return stored;
+        return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
+            new Date(Date.UTC(parts.year, parts.month - 1, parts.day))
+        );
+    }
+    if (key === "birthCountry" || key === "nationality") return countryText(stored, locale);
+    if (key === "maritalStatus") {
+        return (core.MARITAL_STATUSES as readonly string[]).includes(stored)
+            ? t(`identity.person.statuses.${stored as core.MaritalStatus}`)
+            : stored;
+    }
+    return stored;
+}
+
 function Row({
     label,
     value,

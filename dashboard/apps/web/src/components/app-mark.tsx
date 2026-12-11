@@ -4,7 +4,7 @@
  * An app's own mark, wherever one is drawn.
  *
  * Every card in the marketplace wore a line-drawing from the icon set - a little
- * grey gamepad for Minecraft, a grey chat bubble for the messaging bridge - which
+ * gray gamepad for Minecraft, a gray robot for an assistant - which
  * is what a category looks like, not what an app looks like. A store where every
  * shelf is the same six glyphs is a store nobody can scan.
  *
@@ -22,14 +22,15 @@
  * somebody's brand.
  *
  * The tint is `tintFor`, the same function behind every face in Polaris, so an
- * app and a person drawn side by side are coloured by the same rule.
+ * app and a person drawn side by side are colored by the same rule.
  */
 
 import { AppLogo, cn, hasAppLogo } from "@polaris/ui";
 import type { JSX, SVGProps } from "react";
 import { initialsInk, tintFor } from "@polaris/core";
 import type { AppManifest } from "@/lib/apps/catalog";
-import { DiscordMark, SteamMark } from "@/components/brand-icons";
+import { SteamMark } from "@/components/brand-icons";
+import { aliasedAppId } from "@/lib/app-aliases";
 
 /**
  * The marks Polaris holds that belong to an app in the catalog.
@@ -41,38 +42,44 @@ import { DiscordMark, SteamMark } from "@/components/brand-icons";
  * they keep their icon.
  */
 const BRAND_MARKS: Record<string, (props: SVGProps<SVGSVGElement>) => JSX.Element> = {
-    // The bridge speaks to several platforms; the one Polaris has an asset for
-    // is Discord, and it is the one most operators recognise the app by.
-    "messaging-bridge": DiscordMark,
     // ARK is a Steam title and the app installs a Steam-based server image.
     ark: SteamMark,
     "ark-manager": SteamMark
 };
 
 /**
- * Catalog entries that install one of Polaris's own apps, by the app id they
- * become. They wear that app's logo here too, so the card in the store is the
- * tile the launcher will show once it is installed.
+ * Catalog entries that install one of Polaris's own apps. They wear that app's
+ * logo here too, so the card in the store is the tile the launcher will show
+ * once it is installed. The app id a catalog id becomes comes from the shared
+ * alias table (`game-servers` is `games`).
  */
-const OWN_APPS: Readonly<Record<string, string>> = {
-    tools: "tools",
-    calendar: "calendar",
-    crm: "crm",
-    arcade: "arcade",
-    "status-pages": "status-pages",
-    translate: "translate",
-    "dns-blocker": "dns-blocker",
-    vpn: "vpn",
-    home: "home",
-    "game-servers": "games"
-};
+const OWN_APPS: ReadonlySet<string> = new Set([
+    "tools",
+    "calendar",
+    "crm",
+    "arcade",
+    "status-pages",
+    "hospitality",
+    "remote-desktops",
+    "finance",
+    "analytics",
+    "telemetry",
+    "translate",
+    "security-scans",
+    "cloud-servers",
+    "mail-server",
+    "dns-blocker",
+    "vpn",
+    "home",
+    "game-servers"
+]);
 
 /**
  * The Polaris app logo a catalog entry wears, by its `AppLogo` id, or null for
  * an entry that is not one of Polaris's own apps.
  */
 export function ownAppLogo(catalogId: string): string | null {
-    const own = Object.hasOwn(OWN_APPS, catalogId) ? OWN_APPS[catalogId]! : null;
+    const own = OWN_APPS.has(catalogId) ? aliasedAppId(catalogId) : null;
     return own && hasAppLogo(own) ? own : null;
 }
 
@@ -103,7 +110,7 @@ export function AppMark({
     if (app.logo) {
         // Always on white, the way the README's tiles are drawn: several of these
         // marks are black (Umami, Langflow) or near it, and a full-colour logo on
-        // the dark surface would be a silhouette nobody recognises.
+        // the dark surface would be a silhouette nobody recognizes.
         return (
             <span
                 className={cn(
@@ -142,9 +149,9 @@ export function AppMark({
     return (
         <span
             className={cn("grid shrink-0 place-items-center rounded-md", className)}
-            // Its own colour rather than the same grey tile for all of them: two
+            // Its own color rather than the same gray tile for all of them: two
             // apps in a row have to be tellable apart before either name is read,
-            // and the id is stable so an app is the same colour on every screen.
+            // and the id is stable so an app is the same color on every screen.
             style={{
                 width: size,
                 height: size,

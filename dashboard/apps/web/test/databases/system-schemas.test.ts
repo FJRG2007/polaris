@@ -65,7 +65,7 @@ describe("the pattern itself", () => {
 });
 
 describe("what it hides", () => {
-    it("hides the catalogues", () => {
+    it("hides the catalogs", () => {
         for (const schema of ["pg_catalog", "pg_toast"]) {
             expect(likeMatches(POSTGRES_SYSTEM_SCHEMA_LIKE, schema), schema).toBe(true);
         }

@@ -66,21 +66,59 @@
         "count": "{count, plural, =0 {on nothing} one {on # message} other {on # messages}}",
         "deleteNamed": "Delete the label {name}",
         "deleteHint": "Delete the label {name}. The mail it is on is not touched.",
-        "deleted": "{name} is gone. The mail it was on is not."
+        "deleted": "{name} is gone. The mail it was on is not.",
+        "addLabel": "Add a label",
+        "addTitle": "New mail label",
+        "addDescription": "Name it and pick a color.",
+        "cancel": "Cancel",
+        "columns": {
+            "name": "Label",
+            "messages": "Messages",
+            "actions": "Actions"
+        }
     },
     "blocked": {
         "noMailboxTitle": "No mailbox yet",
         "noMailboxBody": "Connect one and you can start refusing senders on it.",
-        "explain": "Mail cannot be refused before it arrives. A message is delivered to your mailbox by the sending server long before Polaris sees it, and no mail client can stop that - only your provider can. So a block here means the next best thing: everything from that address goes straight to the trash and never reaches your inbox. It still arrives and it still counts against your mailbox, but you never see it, and it goes somewhere you can get it back from rather than somewhere you cannot.",
+        "explain": "Mail from these senders skips your inbox and goes to the trash or spam, where you can still recover it.",
         "title": "Blocked senders",
-        "empty": "Nobody. Blocking one from a message adds them here.",
+        "empty": "Nobody yet. Block someone here or from any message.",
         "toSpam": "Straight to spam",
         "toTrash": "Straight to the trash",
         "caught": "{count, plural, =0 { - nothing yet} one { - # message so far} other { - # messages so far}}",
-        "off": " - switched off",
         "unblocked": "{address} is no longer blocked.",
         "unblock": "Unblock",
-        "filters": "Each of these is an ordinary filter, so you can open one in <link>Filters</link> to change what happens instead of throwing the mail away."
+        "count": "{count, plural, =0 {none} one {# blocked} other {# blocked}}",
+        "search": "Search blocked senders",
+        "searchPlaceholder": "Search by address, domain or name",
+        "noMatches": "Nothing starts with \"{query}\".",
+        "selectAll": "Select all shown",
+        "selectOne": "Select {value}",
+        "selectHint": "Select several to unblock them at once.",
+        "unblockSelected": "{count, plural, one {Unblock #} other {Unblock #}}",
+        "unblockOneTitle": "Unblock {value}?",
+        "unblockManyTitle": "{count, plural, one {Unblock # sender?} other {Unblock # senders?}}",
+        "unblockBody": "Their next messages reach your inbox. Mail already in the trash stays there.",
+        "unblockedMany": "{count, plural, one {# sender unblocked.} other {# senders unblocked.}}",
+        "more": "Show more",
+        "loading": "Loading...",
+        "retry": "Try again",
+        "unreachable": "Polaris could not be reached. Try again.",
+        "addLabel": "Block an address or domain",
+        "addPlaceholder": "name@example.com or example.com",
+        "valueLabel": "Address or domain",
+        "cancel": "Cancel",
+        "actionLabel": "Where their mail goes",
+        "add": "Block",
+        "added": "{value} is blocked.",
+        "notBlockable": "Enter an email address or a domain like example.com.",
+        "domainValue": "Anyone at {domain}",
+        "export": "Export",
+        "import": "Import",
+        "importing": "Importing...",
+        "imported": "Added {added}. Skipped {skipped} already blocked or not valid.",
+        "importTooBig": "That file is over 20 MB.",
+        "importFailed": "That file could not be read."
     },
     "shortcuts": {
         "saving": "Saving...",
@@ -185,7 +223,10 @@
         "mailtoUnsupported": "{surface, select, app {This app cannot take over email links. Do it from Polaris in Chrome, Edge or Firefox.} other {This browser cannot hand email links to a website. Chrome, Edge and Firefox can.}}",
         "mailtoConfirm": "Confirm it in the bar your browser shows.",
         "mailtoRefused": "{surface, select, app {This app refused. It only allows it on a page opened over https.} other {This browser refused. It only allows it on a page opened over https.}}",
-        "mailtoButton": "Open email links in Polaris"
+        "mailtoButton": "Open email links in Polaris",
+        "mailtoWindowsHint": "Windows now lists Polaris among the apps for email links. Pick it for mailto in Default apps, and every link you click opens a new message here.",
+        "mailtoWindowsButton": "Choose Polaris in Windows",
+        "mailtoWindowsFailed": "Windows Settings did not open. Find Default apps in the Start menu."
     },
     "privacy": {
         "keep": {
@@ -198,19 +239,19 @@
         "modes": {
             "block": {
                 "title": "Never load anything from outside",
-                "body": "The strictest. Some messages will look broken, because they are mostly pictures."
+                "body": "The strictest. Some messages will look broken, because they are mostly images."
             },
             "trusted": {
                 "title": "Only from senders I have allowed",
-                "body": "Stricter than it needs to be now that pictures come through Polaris, and slower to read: nothing is drawn until you allow that sender."
+                "body": "Stricter than it needs to be now that images come through Polaris, and slower to read: nothing is drawn until you allow that sender."
             },
             "always": {
-                "title": "Show pictures",
+                "title": "Show images",
                 "body": "The usual choice. Polaris fetches them on your behalf, so the sender never learns your address, your browser, or when you opened it."
             }
         },
-        "title": "Pictures and anything else a message loads",
-        "lead": "A message can carry an invisible picture that tells its sender the moment you opened it, from where, and on what. Polaris fetches every one of them for you, so what they get is a request from this server rather than anything about you.",
+        "title": "Images and anything else a message loads",
+        "lead": "A message can carry an invisible image that tells its sender the moment you opened it, from where, and on what. Polaris fetches every one of them for you, so what they get is a request from this server rather than anything about you.",
         "nameTrackersLabel": "Name the trackers",
         "nameTrackers": "Say which companies were tracking",
         "nameTrackersHint": "A message says how many trackers it carried and who they belong to, rather than only that something was blocked.",
@@ -223,9 +264,9 @@
         "codesHint": "A verification code stops working in a few minutes and then sits in your mailbox for years. Off by default: this deletes mail, so it is something to switch on rather than something to switch off.",
         "keepLabel": "How long a code is kept",
         "thenTrash": "then to the trash, where you can still get it back.",
-        "trusted": "Senders whose pictures load",
+        "trusted": "Senders whose images load",
         "trustedEmpty": "Nobody yet. Allowing a sender from inside a message adds them here.",
-        "untrust": "Stop loading pictures from {address}"
+        "untrust": "Stop loading images from {address}"
     },
     "accounts": {
         "linked": "{provider} account authorized. Add the mailbox below and it will be offered without a password.",
@@ -248,7 +289,7 @@
         "trashHint": "Messages in this mailbox's trash are deleted on the mail server once they are this old",
         "trash": "Empty the trash",
         "trashLabel": "When this mailbox's trash is emptied",
-        "trashKeep": "{days, plural, =0 {Until I empty it} other {After # days}}",
+        "trashKeep": "{days, plural, =0 {Until I empty it} =1 {After a day} other {After # days}}",
         "checkNow": "Check this mailbox now",
         "edit": "Edit this mailbox",
         "share": "Share this mailbox",
@@ -282,7 +323,16 @@
             "attachment": "attachments (yes or no)",
             "size": "the size in bytes",
             "cc": "the Cc line",
-            "header": "a header"
+            "header": "a header",
+            "replyTo": "the Reply-To",
+            "addressed": "how you were addressed",
+            "anywhere": "the subject or message",
+            "attachmentName": "an attachment's name",
+            "attachmentType": "an attachment's type",
+            "age": "its age",
+            "read": "whether it was read",
+            "starred": "whether it is starred",
+            "spamScore": "the spam score"
         },
         "operators": {
             "contains": "contains",
@@ -294,7 +344,9 @@
             "matches": "matches the regular expression",
             "greaterThan": "is more than",
             "lessThan": "is less than",
-            "similar": "is similar to"
+            "similar": "is similar to",
+            "exists": "is present",
+            "notExists": "is missing"
         },
         "title": "Filters on {address}",
         "hint": "Run on arrival, top to bottom. A rule set to stop there is the last one a message meets.",
@@ -320,7 +372,23 @@
             "largerThan": "it is larger than {size}",
             "smallerThan": "it is smaller than {size}",
             "stop": "and stop the filters below",
-            "caseSensitive": " (capitals count)"
+            "caseSensitive": " (capitals count)",
+            "isRead": "it has been read",
+            "isUnread": "it is unread",
+            "isStarred": "it is starred",
+            "notStarred": "it is not starred",
+            "olderThan": "it is more than {days, plural, one {# day} other {# days}} old",
+            "newerThan": "it is less than {days, plural, one {# day} other {# days}} old",
+            "spamAbove": "its spam score is above {score}",
+            "spamBelow": "its spam score is below {score}",
+            "addressedTo": "you are in the To line",
+            "addressedCc": "you are only in the Cc line",
+            "addressedBcc": "you are in neither To nor Cc",
+            "notAddressedTo": "you are not in the To line",
+            "notAddressedCc": "you are not only in Cc",
+            "notAddressedBcc": "you are in To or Cc",
+            "exists": "{field} is present",
+            "notExists": "{field} is missing"
         },
         "sentence": "If {conditions}, {actions}.",
         "actions": {
@@ -333,7 +401,9 @@
             "trash": "put it in the trash",
             "pin": "pin it",
             "mute": "mute the conversation",
-            "forward": "send it on to somebody"
+            "forward": "send it on to somebody",
+            "important": "mark it important",
+            "neverSpam": "never send it to spam"
         },
         "name": "Name it",
         "namePlaceholder": "Invoices into Accounts",
@@ -362,7 +432,19 @@
             "list": "Mailing list",
             "header": "Header",
             "attachment": "Attachments",
-            "size": "Size"
+            "size": "Size",
+            "replyTo": "Reply-To",
+            "addressed": "Sent to me",
+            "anywhere": "Subject or text",
+            "attachmentName": "Attachment name",
+            "attachmentType": "Attachment type",
+            "age": "Age",
+            "read": "Read",
+            "starred": "Starred",
+            "spamScore": "Spam score",
+            "fromName": "Sender's name",
+            "fromAddress": "Sender's address",
+            "fromDomain": "Sender's domain"
         },
         "steps": {
             "move": "Move to a folder",
@@ -375,7 +457,9 @@
             "pin": "Pin",
             "mute": "Mute the conversation",
             "forward": "Forward",
-            "stop": "Stop here"
+            "stop": "Stop here",
+            "important": "Mark as important",
+            "neverSpam": "Never send to spam"
         },
         "trigger": {
             "arrival": "A message arrives",
@@ -437,7 +521,29 @@
             "addNor": "Nor another value",
             "valueNumber": "Value {number}",
             "removeValue": "Remove value {number}",
-            "caseSensitive": "Match capitals exactly"
+            "caseSensitive": "Match capitals exactly",
+            "part": "Which part",
+            "parts": {
+                "any": "Name or address",
+                "name": "Name only",
+                "address": "Address only",
+                "domain": "Domain only"
+            },
+            "addressedAs": "How",
+            "addressed": {
+                "to": "In the To line",
+                "cc": "Only in Cc",
+                "bcc": "In neither (Bcc or a list)"
+            },
+            "days": "Days",
+            "score": "Score",
+            "isRead": "Has been read",
+            "isUnread": "Is unread",
+            "isStarred": "Is starred",
+            "notStarred": "Is not starred",
+            "caseSensitiveHint": "Off, capitals and accents are ignored: \"José\" matches \"jose\". On, they have to match exactly.",
+            "allOfHint": "All of these: every condition in the group has to hold.",
+            "anyOfHint": "Any of these: one condition in the group is enough."
         },
         "canvas": {
             "layout": "Layout",
@@ -489,6 +595,59 @@
             "notForwarded": "Mail already here is not forwarded.",
             "unverified": "Not forwarding: {to} is not a verified address on your account.",
             "unreachable": "Polaris could not be reached. Try again."
+        },
+        "fieldParts": {
+            "name": "{field} (name only)",
+            "address": "{field} (address only)",
+            "domain": "{field} (domain only)"
+        },
+        "kindHints": {
+            "from": "Who sent it: the name they write under and their address.",
+            "to": "Everyone on the To line, by name and address.",
+            "cc": "Everyone on the Cc line, by name and address.",
+            "recipient": "Anyone on the To or Cc line.",
+            "replyTo": "Where replies go, when the sender set it apart from themselves.",
+            "addressed": "Whether this mailbox is on the To line, only on Cc, or on neither (a blind copy or a list).",
+            "subject": "The subject line.",
+            "body": "The text of the message, without its formatting.",
+            "anywhere": "The subject and the text together.",
+            "list": "The mailing list it came through (its List-Id).",
+            "header": "Any header by name, like X-GitHub-Reason.",
+            "attachment": "Whether it carries files.",
+            "attachmentName": "The file name of any attachment, like invoice.pdf.",
+            "attachmentType": "The type of any attachment, like application/pdf or image/.",
+            "size": "The whole message, attachments included.",
+            "age": "Days since it was sent. Useful when running the filter over mail already here.",
+            "read": "Whether it has been opened.",
+            "starred": "Whether it has a star.",
+            "spamScore": "The score your mail server's spam filter wrote on it, when it writes one."
+        },
+        "explain": {
+            "title": "What this filter does",
+            "noConditions": "Add a condition to say which messages it catches.",
+            "when": "Runs on every message that arrives in the inbox, top filter first.",
+            "inbox": "Already in the inbox",
+            "finish": "Finish the conditions to see which messages it catches.",
+            "unreachable": "Could not check the inbox. It will try again when the filter changes.",
+            "emptyInbox": "The inbox is empty.",
+            "countAll": "{matched, plural, =0 {None of the {scanned} messages match.} one {# of {scanned} messages matches.} other {# of {scanned} messages match.}}",
+            "countNewest": "{matched, plural, =0 {None of the newest {scanned} messages match.} one {# of the newest {scanned} messages matches.} other {# of the newest {scanned} messages match.}}",
+            "noSubject": "(no subject)",
+            "more": "Show more",
+            "loadingMore": "Loading..."
+        },
+        "fromName": "Messages from {name}",
+        "apply": {
+            "label": "Also apply to messages already in the inbox",
+            "hint": "Finish the conditions to see how many match.",
+            "count": "{count, plural, =0 {No message there matches now.} one {# message there matches now.} other {# messages there match now.}}",
+            "countAtLeast": "{count, plural, one {At least # message matches now.} other {At least # messages match now.}}",
+            "confirmTitle": "{count, plural, one {Apply to # message in the inbox?} other {Apply to # messages in the inbox?}}",
+            "confirmTitleAtLeast": "{count, plural, one {Apply to # or more messages in the inbox?} other {Apply to # or more messages in the inbox?}}",
+            "confirmTitleUnknown": "Apply to matching messages in the inbox?",
+            "confirmBody": "Its steps run on each of them now, up to the newest 5,000.",
+            "confirm": "Apply",
+            "nothing": "Nothing in the inbox matches {name}."
         }
     }
 }

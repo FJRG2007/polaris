@@ -46,7 +46,7 @@ describe("readProfileLevel", () => {
         expect(readProfileLevel(Buffer.concat([NOISE, level(71)]))).toBe(72);
     });
 
-    it("reads a survivor who has never levelled as level 1", () => {
+    it("reads a survivor who has never leveled as level 1", () => {
         expect(readProfileLevel(Buffer.concat([NOISE, level(0)]))).toBe(1);
     });
 
@@ -131,7 +131,7 @@ describe("parseArkProfile", () => {
         });
     });
 
-    it("reads a survivor who has never levelled as level 1", () => {
+    it("reads a survivor who has never leveled as level 1", () => {
         // The property is simply absent until they gain one, and the file having
         // given up a player number is what says it was understood - as against a
         // file that could not be read, which knows nothing.

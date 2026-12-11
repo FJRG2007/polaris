@@ -25,6 +25,13 @@ export interface DocPage {
     readonly text: Readonly<Record<string, string>>;
 }
 
+/** Polaris's one top-level roadmap: a docs page of its own, rendered from these files. */
+export const ROADMAP = {
+    slug: "roadmap",
+    en: "docs/roadmap.md",
+    es: "docs/roadmap.es.md"
+} as const;
+
 /** `game-servers.es.md` as `game-servers`. */
 export function docSlug(file: string): string {
     return file.replace(/(\.es)?\.md$/, "");
@@ -158,7 +165,7 @@ export function readmeSections(readme: string): DocSection[] {
             continue;
         }
         if (!current) continue;
-        for (const match of line.matchAll(/docs\/features\/([a-z0-9-]+)(?:\.es)?\.md/g)) {
+        for (const match of line.matchAll(/(?:docs\/)?features\/([a-z0-9-]+)(?:\.es)?\.md/g)) {
             const slug = match[1]!;
             if (seen.has(slug)) continue;
             seen.add(slug);
@@ -188,6 +195,18 @@ export function arrangeSections(
     const rest = slugs.filter((slug) => !placed.has(slug));
     if (rest.length) out.push({ label: moreLabel, slugs: rest });
     return out;
+}
+
+/**
+ * Guide files in the order an index page links them (`[mcp.md](mcp.md)`), then
+ * any it does not link, alphabetically - so a new guide is listed without
+ * editing a list, and the index decides where it sits once it links it.
+ */
+export function orderByIndex(files: readonly string[], index: string): string[] {
+    const linked: string[] = [];
+    for (const match of index.matchAll(/\]\((?:\.\/)?([a-z0-9-]+\.md)\)/g))
+        if (files.includes(match[1]!) && !linked.includes(match[1]!)) linked.push(match[1]!);
+    return [...linked, ...files.filter((file) => !linked.includes(file)).sort()];
 }
 
 /** The pages before and after one, across section boundaries. */

@@ -105,11 +105,13 @@ export async function readInstallCopySource(
     if (!app) throw new InstallCopyRefusal("not-found");
     const rows = await prisma.envVar.findMany({
         where: { scopeType: "application", scopeId: app.id },
-        select: { id: true, key: true, value: true, isSecret: true },
+        select: { id: true, key: true, value: true, isSecret: true, sealed: true },
         orderBy: { key: "asc" }
     });
     const env: { key: string; value: string; isSecret: boolean }[] = [];
     for (const row of rows) {
+        // A sealed value is never carried into a copy; the copy mints its own.
+        if (row.sealed) continue;
         const value = row.isSecret ? await revealEnvVar(row.id, ownerId) : row.value;
         // A secret that cannot be opened is dropped rather than copied empty: the
         // copy's own default (or a freshly minted one) is better than a blank.
@@ -165,7 +167,7 @@ export async function createInstallCopy(
 ): Promise<{ installedAppId: string; applicationId: string }> {
     const install = await prisma.installedApp.findFirst({
         where: { id: sourceInstalledAppId, ownerId, status: { not: "removed" } },
-        select: { id: true, catalogId: true, targetId: true, applicationId: true }
+        select: { id: true, catalogId: true, targetId: true, applicationId: true, orgId: true }
     });
     if (!install?.applicationId) throw new InstallCopyRefusal("not-found");
     const source = await prisma.application.findUnique({
@@ -268,7 +270,9 @@ export async function createInstallCopy(
                 applicationId: application.id,
                 status: "installing",
                 installedById: actorId,
-                config: JSON.stringify(input.config)
+                config: JSON.stringify(input.config),
+                // A copy stays on the workspace shelf its source is on.
+                orgId: install.orgId
             }
         });
         await copyGrants(install.id, input.installedAppId, actorId);

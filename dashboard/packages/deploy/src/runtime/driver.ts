@@ -93,9 +93,8 @@ export interface AppDeployPlan {
      *  every service joined before an environment could keep its own. */
     readonly networks?: readonly string[];
     /** External networks this service joins beyond the proxy network. The messaging
-     *  hub uses it to join the control-plane's default network so it can reach the
-     *  web's inbound ingest directly; empty for a normal app. Each must already
-     *  exist on the target (compose declares them external). */
+     *  hub uses it to join the dedicated web<->hub network; empty for a normal app.
+     *  Each must already exist on the target (compose declares them external). */
     readonly extraNetworks?: readonly string[];
     /** Names the service answers to on one network only, keyed by network: on a
      *  network of the operator's own it was asked to join, the names their other
@@ -144,7 +143,7 @@ export interface AppDeployPlan {
     readonly edge?: AppEdgeConfig;
     /** Further ports to publish beside the main one. A Java Minecraft server that
      *  Bedrock clients can also join answers on a second, UDP port - one service,
-     *  two doors, so it cannot be modelled as the single exposed port. */
+     *  two doors, so it cannot be modeled as the single exposed port. */
     readonly extraPorts?: readonly {
         readonly host: number;
         readonly container: number;
@@ -182,9 +181,19 @@ export interface AppDeployPlan {
     /** The most CPU (cores) and memory (MB) the container may use. Absent is no
      *  limit. */
     readonly limits?: ResourceLimits;
+    /** What happens when the container exits. Absent restarts it unless it was
+     *  stopped on purpose. */
+    readonly restart?: RestartPolicy;
     /** Arguments that replace the image's own command, handed over as they are
      *  rather than through a shell. Absent runs what the image says. */
     readonly command?: readonly string[];
+}
+
+/** Railway's restart policy: never start an exited container again, start it
+ *  again only after it fails - at most `maxRetries` times - or always. */
+export interface RestartPolicy {
+    readonly policy: "never" | "on-failure" | "always";
+    readonly maxRetries: number;
 }
 
 /** Resource ceilings for one container. */
@@ -299,7 +308,7 @@ export interface DeployResult {
     /**
      * The container port read from the image, when it differed from the one the plan
      * guessed. Handed back so the caller can store it: a service kept off the host's
-     * interfaces is dialled by the edge on exactly this port, and a guess left in the
+     * interfaces is dialed by the edge on exactly this port, and a guess left in the
      * route is a 502 with a healthy container behind it.
      */
     readonly detectedPort?: { readonly from: number; readonly to: number };

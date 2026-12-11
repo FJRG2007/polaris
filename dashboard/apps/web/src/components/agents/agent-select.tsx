@@ -5,7 +5,7 @@
  *
  * A plain listbox was what this was, and it was wrong on both counts. It listed
  * eleven tools as bare names, which is the one list where the name is the LEAST
- * recognisable thing about each entry - people know these by their marks - and it
+ * recognizable thing about each entry - people know these by their marks - and it
  * said nothing at all about whether the one being picked could actually sign in.
  * A person picked Claude Code, pressed Start, and got a session that came up at a
  * login prompt inside a container nobody would ever look at.
@@ -23,14 +23,13 @@ import { Badge, Button, Input } from "@polaris/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentOption } from "@/lib/agents/agent-readiness";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useConnectionsHref } from "@/components/use-connections-href";
-import { AI_KEYS_SECTION } from "@/lib/connections/hub-href";
+import { useAiProvidersHref } from "@/components/use-connections-href";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 
 type Words = NamespaceTranslator<"components">;
 
-/** What a row is called: the catalogue's name, or the reader's words for the
- *  entry that stands for a tool the catalogue does not know. */
+/** What a row is called: the catalog's name, or the reader's words for the
+ *  entry that stands for a tool the catalog does not know. */
 function labelOf(t: Words, option: AgentOption): string {
     return option.key === CUSTOM_CHOICE.key ? t("agentSelect.custom") : option.label;
 }
@@ -46,7 +45,7 @@ const READY_BADGE = {
     unknown: null
 };
 
-/** An entry for a tool that is not in the catalogue. Carried here rather than by
+/** An entry for a tool that is not in the catalog. Carried here rather than by
  *  the caller so every screen that picks an agent offers it on the same terms. */
 export const CUSTOM_CHOICE: AgentOption = {
     key: "custom",
@@ -61,6 +60,8 @@ export const CUSTOM_CHOICE: AgentOption = {
     account: null,
     mine: null,
     machine: false,
+    apiKey: false,
+    env: null,
     missing: []
 };
 
@@ -123,7 +124,7 @@ export function AgentSelect({
                     />
                 ) : null}
                 <span
-                    className="min-w-0 flex-1 truncate text-left"
+                    className="min-w-0 flex-1 truncate text-start"
                     title={chosen ? labelOf(t, chosen) : undefined}
                 >
                     {chosen ? labelOf(t, chosen) : t("agentSelect.pick")}
@@ -165,7 +166,7 @@ export function AgentSelect({
                     {/* enigma:allow-hand-rolled-select - this is a combobox,
                         not a select: it filters as you type and each row carries
                         a mark, a name and a badge. The Select primitive this
-                        project standardises on has no filter and one line per
+                        project standardizes on has no filter and one line per
                         row, so the panel is its own here. */}
                     <div className="max-h-64 overflow-y-auto overscroll-contain p-1" role="listbox">
                         {results.map((option) => {
@@ -182,7 +183,7 @@ export function AgentSelect({
                                         setQuery("");
                                         setOpen(false);
                                     }}
-                                    className="h-auto w-full justify-start gap-2 px-2 py-1.5 text-left font-normal hover:bg-option-hover"
+                                    className="h-auto w-full justify-start gap-2 px-2 py-1.5 text-start font-normal hover:bg-option-hover"
                                 >
                                     <Check
                                         className={`size-4 shrink-0 ${option.key === value ? "opacity-100" : "opacity-0"}`}
@@ -217,16 +218,24 @@ export function AgentSelect({
                                             title={
                                                 option.machine
                                                     ? t("agentSelect.machineHint")
-                                                    : option.mine
-                                                      ? t("agentSelect.yourAccount", {
-                                                            account: option.account
-                                                        })
-                                                      : t("agentSelect.providedAccount", {
-                                                            account: option.account
-                                                        })
+                                                    : option.apiKey
+                                                      ? t("agentSelect.apiKeyHint")
+                                                      : option.mine
+                                                        ? t("agentSelect.yourAccount", {
+                                                              account: option.account
+                                                          })
+                                                        : t("agentSelect.providedAccount", {
+                                                              account: option.account
+                                                          })
                                             }
                                         >
-                                            {option.account}
+                                            {option.machine
+                                                ? t("agentSelect.machineAccount")
+                                                : option.apiKey
+                                                  ? t("agentSelect.apiKeyAccount", {
+                                                        account: option.account
+                                                    })
+                                                  : option.account}
                                         </span>
                                     ) : option.vendor ? (
                                         <span className="text-muted-foreground shrink-0 text-xs">
@@ -304,7 +313,7 @@ export function machineOf(value: string): boolean {
  */
 export function SignInNotice({ agent }: { agent: AgentOption }) {
     const t = useTranslations("components");
-    const keysLink = useConnectionsHref(AI_KEYS_SECTION);
+    const keysLink = useAiProvidersHref();
     return (
         <div className="space-y-2 rounded-md border border-warning-edge bg-warning-soft p-3">
             <p className="text-sm">{t("agentSelect.nothingSigns", { agent: labelOf(t, agent) })}</p>

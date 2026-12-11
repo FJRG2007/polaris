@@ -1,11 +1,14 @@
 import { prisma } from "@polaris/db";
 import type { MessageReceipt } from "@polaris/core";
+import { plainExcerpt } from "@/components/rich-text/excerpt";
 
 /** The newest top-level message in a conversation, as its row in the list shows it. */
 export interface ChatLastMessage {
     readonly authorId: string | null;
     readonly kind: string;
-    /** Cut short: the row shows one line of it. Empty for a deleted message. */
+    /** Plain text, cut short: the row shows one line of it. Never the stored
+     *  Markdown - a link read `[https://...](https://...)` in the list. Empty
+     *  for a deleted message. */
     readonly body: string;
     readonly at: string;
     /** Whether the ticks may be drawn at all: the reader's own message in a
@@ -17,6 +20,11 @@ export interface ChatLastMessage {
     readonly delivered: boolean;
     readonly read: boolean;
     readonly deleted: boolean;
+    /** The message's id when it is sealed (docs/chat-e2ee-mls.md): its body is
+     *  empty here, and the row opens it on the device to show a line of it. */
+    readonly sealedId?: string;
+    /** When that sealed message was last edited, so a line opened from the earlier version is opened again. */
+    readonly sealedEditedAt?: string;
 }
 
 interface Row {
@@ -28,10 +36,20 @@ interface Row {
     delivered: boolean;
     read: boolean;
     deleted: boolean;
+    messageId: string;
+    sealed: boolean;
+    editedAt: Date | null;
 }
 
 /** As much of a body as one row can show, with room to spare. */
 const PREVIEW_CHARS = 160;
+
+/**
+ * How much of the stored Markdown is read to make that line. More than the line
+ * itself, since the marks around a link or a code block take room and a cut
+ * through the middle of one would leave half of it showing as text.
+ */
+const SOURCE_CHARS = 2000;
 
 /**
  * The last message of each conversation, in one round trip.
@@ -47,19 +65,33 @@ const PREVIEW_CHARS = 160;
  * the whole read and every row in the list drew with nothing under its name.
  */
 export async function lastMessages(
+    /** Who is reading: what they deleted for themselves, or cleared, is not
+     *  what the conversation last said to them. */
+    viewerId: string,
     channelIds: readonly string[]
 ): Promise<Map<string, ChatLastMessage>> {
     if (channelIds.length === 0) return new Map();
     const rows = await prisma.$queryRaw<Row[]>`
         SELECT c.id::text AS "channelId", m."authorId"::text AS "authorId", m.kind,
-               CASE WHEN m."deletedAt" IS NULL THEN left(m.body, ${PREVIEW_CHARS}::int) ELSE '' END AS body,
+               CASE WHEN m."deletedAt" IS NULL THEN left(m.body, ${SOURCE_CHARS}::int) ELSE '' END AS body,
                m."createdAt", m."deliveredAt" IS NOT NULL AS delivered,
-               m."readAt" IS NOT NULL AS read, m."deletedAt" IS NOT NULL AS deleted
+               m."readAt" IS NOT NULL AS read, m."deletedAt" IS NOT NULL AS deleted,
+               m.id::text AS "messageId", m."e2eeEpoch" IS NOT NULL AS sealed, m."editedAt"
         FROM unnest(${[...channelIds]}::uuid[]) AS c(id)
         CROSS JOIN LATERAL (
-            SELECT "authorId", kind, body, "createdAt", "deliveredAt", "readAt", "deletedAt"
+            SELECT id, "authorId", kind, body, "createdAt", "deliveredAt", "readAt", "deletedAt", "e2eeEpoch", "editedAt"
             FROM "ChatMessage"
             WHERE "channelId" = c.id AND "parentId" IS NULL
+              AND cardinality("audience") = 0
+              AND ("expiresAt" IS NULL OR "expiresAt" > now())
+              AND NOT EXISTS (
+                  SELECT 1 FROM "ChatMessageHidden" h
+                  WHERE h."messageId" = "ChatMessage".id AND h."userId" = ${viewerId}::uuid
+              )
+              AND "createdAt" >= COALESCE((
+                  SELECT cm."clearedAt" FROM "ChatChannelMember" cm
+                  WHERE cm."channelId" = c.id AND cm."userId" = ${viewerId}::uuid
+              ), '-infinity'::timestamp)
             ORDER BY "createdAt" DESC
             LIMIT 1
         ) m`;
@@ -69,12 +101,15 @@ export async function lastMessages(
             {
                 authorId: row.authorId,
                 kind: row.kind,
-                body: row.body,
+                body: row.deleted ? "" : plainExcerpt(row.body, PREVIEW_CHARS),
                 at: row.createdAt.toISOString(),
                 receipts: false,
                 delivered: row.delivered,
                 read: row.read,
-                deleted: row.deleted
+                deleted: row.deleted,
+                ...(row.sealed && !row.deleted
+                    ? { sealedId: row.messageId, ...(row.editedAt ? { sealedEditedAt: row.editedAt.toISOString() } : {}) }
+                    : {})
             }
         ])
     );

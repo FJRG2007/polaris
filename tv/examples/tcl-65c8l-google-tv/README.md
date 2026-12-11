@@ -153,7 +153,7 @@ Google's screensaver back. To remove the new launcher as well, run
 
 ## When you're done
 
-Turn off Wireless/USB debugging and **Revoke USB debugging authorisations** in Developer options, restart
+Turn off Wireless/USB debugging and **Revoke USB debugging authorizations** in Developer options, restart
 the TV, then check the port is closed ("Connection refused" means it worked):
 
 ```

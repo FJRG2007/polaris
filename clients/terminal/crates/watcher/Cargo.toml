@@ -1,0 +1,16 @@
+[package]
+name = "watcher"
+version = "0.1.0"
+edition = "2024"
+authors = ["Polaris Terminal Contributors"]
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+pterm_errors.workspace = true
+async-channel.workspace = true
+ptermui_core.workspace = true
+log.workspace = true
+anyhow.workspace = true
+notify-debouncer-full.workspace = true
+futures.workspace = true

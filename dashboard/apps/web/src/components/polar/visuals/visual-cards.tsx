@@ -6,15 +6,22 @@
  * places and a conversion. Each fits the message column at any width; a long
  * value wraps or truncates with the whole of it in its title.
  *
- * Nothing here reaches the network: language names and times come from the
- * runtime's `Intl`, and "Listen" is the browser's own speech synthesis.
+ * Language names and times come from the runtime's `Intl`, and "Listen" is
+ * the browser's own speech synthesis. The one exception is a live translation
+ * card (`VisualInteractive`): editing the text or the languages retranslates
+ * through `/api/polar/widgets/translate`, the same path a chat question takes
+ * (`lib/polar/intents/run.ts`); a shared transcript renders with no network
+ * calls at all.
  */
 
-import { cn, CopyIcon, useCopied } from "@polaris/ui";
+import { useDisplayFormat } from "@/components/display-format";
+import { cn, CopyIcon, LanguageSelect, Textarea, useCopied } from "@polaris/ui";
+import { INTENT_TRANSLATE_MAX, LANGUAGE_CODES } from "@/lib/polar/intents/detect";
 import { MessageAction } from "@/components/polar/elements/message";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ComponentType } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import {
+    ArrowLeftRight,
     Cloud,
     CloudDrizzle,
     CloudFog,
@@ -60,10 +67,88 @@ function canSpeak(): boolean {
     );
 }
 
-export function TranslationCard({ view }: { view: visuals.TranslationView }) {
+/** Set where a card can act: a live chat, not a shared transcript. */
+export const VisualInteractive = createContext(false);
+
+/** What a translation card shows: the stored one until the person changes it. */
+interface Shown {
+    readonly source: string;
+    readonly translation: string;
+    readonly from: string | null;
+    readonly to: string;
+}
+
+/** Waits this long after the last keystroke before translating again. */
+const RETRANSLATE_MS = 600;
+
+const LANGUAGES = LANGUAGE_CODES.map((code) => ({ value: code, tag: code }));
+
+/** Translates again through the chat's own path; null when it could not. */
+async function retranslate(want: Omit<Shown, "translation">, signal: AbortSignal): Promise<Shown | null> {
+    const response = await fetch("/api/polar/widgets/translate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: want.source, from: want.from, to: want.to }),
+        signal
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { translation?: unknown; from?: unknown };
+    if (typeof body.translation !== "string") return null;
+    return {
+        ...want,
+        translation: body.translation,
+        from: typeof body.from === "string" ? body.from : want.from
+    };
+}
+
+export function TranslationCard({ view: stored }: { view: visuals.TranslationView }) {
     const t = useTranslations("polar");
     const locale = useLocale();
-    const from = visuals.sourceLanguageOf(view);
+    const interactive = useContext(VisualInteractive);
+    const [shown, setShown] = useState<Shown>(() => ({
+        source: stored.source,
+        translation: stored.translation,
+        from: visuals.sourceLanguageOf(stored),
+        to: stored.to
+    }));
+    // What the person asked for; translated once they stop typing.
+    const [want, setWant] = useState<Omit<Shown, "translation">>(() => ({
+        source: stored.source,
+        from: visuals.sourceLanguageOf(stored),
+        to: stored.to
+    }));
+    const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+    useEffect(() => {
+        const same = want.source === shown.source && want.from === shown.from && want.to === shown.to;
+        if (same || !want.source.trim()) return;
+        const abort = new AbortController();
+        const timer = window.setTimeout(() => {
+            setState("busy");
+            retranslate(want, abort.signal)
+                .then((next) => {
+                    if (abort.signal.aborted) return;
+                    if (next) setShown(next);
+                    setState(next ? "idle" : "failed");
+                })
+                .catch(() => {
+                    if (!abort.signal.aborted) setState("failed");
+                });
+        }, RETRANSLATE_MS);
+        return () => {
+            window.clearTimeout(timer);
+            abort.abort();
+        };
+    }, [want, shown]);
+    // Alternatives and notes were for the stored translation only.
+    const changed = shown.translation !== stored.translation;
+    const view = {
+        ...stored,
+        source: shown.source,
+        translation: shown.translation,
+        to: shown.to,
+        ...(changed ? { alternatives: undefined, notes: undefined } : {})
+    };
+    const from = shown.from;
     const fromName = from ? visuals.languageName(from, locale) : t("visual.translation.detected");
     const toName = visuals.languageName(view.to, locale);
     const { copied, copy } = useCopied();
@@ -98,6 +183,47 @@ export function TranslationCard({ view }: { view: visuals.TranslationView }) {
 
     return (
         <div className="flex min-w-0 flex-col gap-2">
+            {interactive ? (
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <LanguageSelect
+                        className="min-w-0 flex-1 basis-40"
+                        aria-label={t("visual.translation.from")}
+                        languages={LANGUAGES}
+                        readerLocale={locale}
+                        searchPlaceholder={t("visual.translation.search")}
+                        emptyText={t("visual.translation.noMatch")}
+                        value={want.from ?? ""}
+                        placeholder={t("visual.translation.detected")}
+                        onValueChange={(value) => setWant((current) => ({ ...current, from: value || null }))}
+                    />
+                    <MessageAction
+                        label={t("visual.translation.swap")}
+                        disabled={!shown.from}
+                        onClick={() => {
+                            if (!shown.from) return;
+                            setShown((current) => ({
+                                source: current.translation,
+                                translation: current.source,
+                                from: current.to,
+                                to: current.from ?? current.to
+                            }));
+                            setWant({ source: shown.translation, from: shown.to, to: shown.from });
+                        }}
+                    >
+                        <ArrowLeftRight />
+                    </MessageAction>
+                    <LanguageSelect
+                        className="min-w-0 flex-1 basis-40"
+                        aria-label={t("visual.translation.to")}
+                        languages={LANGUAGES}
+                        readerLocale={locale}
+                        searchPlaceholder={t("visual.translation.search")}
+                        emptyText={t("visual.translation.noMatch")}
+                        value={want.to}
+                        onValueChange={(value) => value && setWant((current) => ({ ...current, to: value }))}
+                    />
+                </div>
+            ) : null}
             <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-2">
                 <section className="flex min-w-0 flex-col gap-1 rounded-md bg-muted/50 px-3 py-2">
                     <h4
@@ -106,12 +232,24 @@ export function TranslationCard({ view }: { view: visuals.TranslationView }) {
                     >
                         {fromName}
                     </h4>
-                    <p
-                        lang={from ?? undefined}
-                        className="whitespace-pre-wrap break-words text-sm text-foreground"
-                    >
-                        {view.source}
-                    </p>
+                    {interactive ? (
+                        <Textarea
+                            lang={from ?? undefined}
+                            aria-label={t("visual.translation.edit")}
+                            value={want.source}
+                            maxLength={INTENT_TRANSLATE_MAX}
+                            rows={Math.min(6, Math.max(2, want.source.split("\n").length))}
+                            onChange={(event) => setWant((current) => ({ ...current, source: event.target.value }))}
+                            className="min-h-0 resize-y text-sm"
+                        />
+                    ) : (
+                        <p
+                            lang={from ?? undefined}
+                            className="whitespace-pre-wrap break-words text-sm text-foreground"
+                        >
+                            {view.source}
+                        </p>
+                    )}
                 </section>
                 <section className="flex min-w-0 flex-col gap-1 rounded-md bg-primary/5 px-3 py-2">
                     <div className="flex min-w-0 items-center gap-1">
@@ -151,6 +289,15 @@ export function TranslationCard({ view }: { view: visuals.TranslationView }) {
                     >
                         {view.translation}
                     </p>
+                    {state === "busy" ? (
+                        <p role="status" className="text-xs text-muted-foreground">
+                            {t("visual.translation.working")}
+                        </p>
+                    ) : state === "failed" ? (
+                        <p role="alert" className="text-xs text-danger-ink">
+                            {t("visual.translation.failed")}
+                        </p>
+                    ) : null}
                 </section>
             </div>
             {view.alternatives?.length ? (
@@ -205,11 +352,12 @@ function wallDate(value: string): Date {
 }
 
 export function WeatherCard({ view }: { view: visuals.WeatherView }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
     const label = useWeatherLabel();
     const unit = visuals.weatherUnits(view.units);
-    const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
+    const whole = new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 0 });
     const degrees = (value: number) => `${whole.format(value)}${unit.temperature}`;
     const now = view.current;
     const asOf = view.asOf
@@ -415,11 +563,12 @@ export function TimeCard({ view }: { view: visuals.TimeView }) {
 // ---------------------------------------------------------------------------
 
 export function ConversionCard({ view }: { view: visuals.ConversionView }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("polar");
     const locale = useLocale();
-    const from = visuals.amountText(view.from, view.type, locale);
-    const to = visuals.amountText(view.to, view.type, locale);
-    const how = visuals.rateText(view, locale) ?? view.formula?.trim();
+    const from = visuals.amountText(view.from, view.type, numberLocale);
+    const to = visuals.amountText(view.to, view.type, numberLocale);
+    const how = visuals.rateText(view, numberLocale) ?? view.formula?.trim();
     const asOf = view.asOf
         ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
               wallDate(view.asOf)

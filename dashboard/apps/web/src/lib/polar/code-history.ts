@@ -10,9 +10,23 @@
  * the browser's merge of several pages agree on what one task is.
  */
 
+import { z } from "zod";
 import type { PolarCodeRow } from "@/lib/polar/code";
 
 type HistoryRow = Pick<PolarCodeRow, "id" | "title" | "repo" | "branch" | "live" | "createdAt">;
+
+/**
+ * Whether the sidebar lists the Code sessions: only on the Code side, and only
+ * for somebody who may read them. The chats are one list on both sides, but a
+ * coding session listed in Chat opened Code from there, so switching to Chat
+ * kept showing the sessions it had just left.
+ */
+export function listsCodeSessions(
+    mode: "chat" | "code",
+    access: "none" | "read" | "manage" | null
+): boolean {
+    return mode === "code" && access !== null && access !== "none";
+}
 
 /** Sessions to a page of the history. */
 export const POLAR_CODE_PAGE = 20;
@@ -51,4 +65,93 @@ export function mergeCodeRows<T extends HistoryRow>(
     fresh: readonly T[]
 ): T[] {
     return dedupeCodeRows([...fresh, ...(current ?? [])]);
+}
+
+/** The Code sessions that match the words typed, every word somewhere in the
+ *  title or the repository. */
+export function filterCodeRows<T extends Pick<PolarCodeRow, "title" | "repo">>(
+    rows: readonly T[],
+    query: string
+): T[] {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [...rows];
+    return rows.filter((row) => {
+        const text = `${row.title} ${row.repo}`.toLowerCase();
+        return words.every((word) => text.includes(word));
+    });
+}
+
+/** The session "/stop" stops the turn of. */
+export const polarCodeInterruptSchema = z.object({ sessionId: z.string().trim().uuid() }).strict();
+
+/** One subagent of a session, by the CLI's agent id, for its own transcript. */
+export const polarCodeSubagentSchema = z
+    .object({
+        sessionId: z.string().trim().uuid(),
+        agentId: z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/)
+    })
+    .strict();
+
+/** A change to one row of the Code history, as the sidebar sends it. */
+export const polarCodeEditSchema = z.discriminatedUnion("action", [
+    z.object({ action: z.literal("delete"), sessionId: z.string().trim().uuid() }).strict(),
+    z
+        .object({
+            action: z.literal("rename"),
+            sessionId: z.string().trim().uuid(),
+            title: z.string().trim().min(1).max(80)
+        })
+        .strict()
+]);
+
+/** A change to a message waiting in a session's queue: new words, or taken
+ *  back out. */
+export const polarCodeQueueSchema = z.discriminatedUnion("action", [
+    z
+        .object({
+            action: z.literal("edit"),
+            sessionId: z.string().trim().uuid(),
+            id: z.string().trim().uuid(),
+            text: z.string().trim().min(1).max(20_000)
+        })
+        .strict(),
+    z
+        .object({
+            action: z.literal("remove"),
+            sessionId: z.string().trim().uuid(),
+            id: z.string().trim().uuid()
+        })
+        .strict(),
+    // One place up or down in the queue.
+    z
+        .object({
+            action: z.literal("move"),
+            sessionId: z.string().trim().uuid(),
+            id: z.string().trim().uuid(),
+            direction: z.enum(["up", "down"])
+        })
+        .strict(),
+    // Stop what the agent is doing and give it this message next.
+    z
+        .object({
+            action: z.literal("now"),
+            sessionId: z.string().trim().uuid(),
+            id: z.string().trim().uuid()
+        })
+        .strict(),
+    // Stop the turn and wait: what was typed comes back to the box unsent.
+    z.object({ action: z.literal("stop"), sessionId: z.string().trim().uuid() }).strict()
+]);
+
+/** As many lines of activity as the thread shows; the session's own page keeps
+ *  the rest. */
+const EVENTS_SHOWN = 80;
+
+/** Events that only mark a reply as over. The answer itself says that, so a
+ *  line for it is noise; a failed turn, a stop or a question still shows. */
+const QUIET_EVENTS = new Set(["turn.end"]);
+
+/** The events a thread draws, newest last and bounded. */
+export function threadEvents<T extends { kind: string }>(events: readonly T[]): T[] {
+    return events.filter((event) => !QUIET_EVENTS.has(event.kind)).slice(-EVENTS_SHOWN);
 }

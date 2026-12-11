@@ -9,11 +9,8 @@
 import { prisma } from "@polaris/db";
 import { MARKETPLACE_PROJECT_SLUG } from "@/lib/deploy/managed-projects";
 import { randomBytes } from "node:crypto";
-import { loadEnv } from "@polaris/config";
 import { slugify } from "@polaris/deploy";
 import { listHosts } from "@/lib/host-service";
-import { encryptSecret } from "@polaris/storage";
-import { appBaseUrl } from "@/lib/domain-service";
 import { publishAccessChange } from "@/lib/access-live";
 import { createVolume } from "@/lib/deploy-volume-service";
 import { availableHostPort } from "@/lib/apps/port-registry";
@@ -39,7 +36,6 @@ import {
     pauseOwnedServices,
     resumeOwnedServices
 } from "@/lib/apps/app-lifecycle";
-import { invalidateBridgeCache } from "@/lib/messaging/bridge-endpoint";
 import { isPluginServer, purgeInstallFiles } from "@/lib/app-extensions/registry";
 import {
     getOrCreateHostTarget,
@@ -58,7 +54,7 @@ import {
     uninstallRefusal as mailServerUninstallRefusal
 } from "@/lib/mail-server/app-install";
 import {
-    appHasCapability,
+    catalogApps,
     findApp,
     isAllowedEnvValue,
     isInstallable,
@@ -178,7 +174,10 @@ export async function installApp(
     actorId: string,
     input: AppInstallInput,
     ports?: InstallPorts,
-    seed?: InstallSeed
+    seed?: InstallSeed,
+    /** The organization shelf it is installed on; null or absent is personal.
+     *  The caller has already checked the actor may manage that organization. */
+    orgId?: string | null
 ): Promise<{ installedAppId: string; applicationId: string | null }> {
     const app = findApp(input.catalogId);
     if (!app) throw new Error("Unknown app");
@@ -207,7 +206,8 @@ export async function installApp(
                 ownerId,
                 name: input.name,
                 status: "running",
-                installedById: actorId
+                installedById: actorId,
+                orgId: orgId ?? null
             }
         });
         // An app the switcher only draws once it exists has to appear on the next
@@ -230,13 +230,6 @@ export async function installApp(
     // isInstallable guarantees a compose template with an image.
     const template = app.template!;
     const image = template.image!;
-
-    // The messaging hub needs the web and the bridge to share two secrets: the API
-    // bearer and the inbound ingest key. Minted here, injected as the bridge's env,
-    // and stored (encrypted) on the install so the web can resolve them later.
-    const isHub = appHasCapability(app, "messaging-hub");
-    const bridgeToken = isHub ? randomBytes(32).toString("hex") : null;
-    const ingestKey = isHub ? randomBytes(32).toString("hex") : null;
 
     // Resolve the server the operator chose: the local host, or an SSH host
     // adopted as a deploy target on first use (same path as Deploy).
@@ -266,7 +259,7 @@ export async function installApp(
     const hostPort = pinned
         ? pinned.host
         : declared?.host
-          ? await availableHostPort(declared.host, protocol)
+          ? await availableHostPort(declared.host, protocol, target.id)
           : undefined;
     const extraPorts = ports?.extra;
     const application = await createApplication(ownerId, {
@@ -285,6 +278,20 @@ export async function installApp(
         // by the port its clients type - so its port is published.
         publishPort: true
     });
+
+    // A model server is handed the machine's cards when it has any; asking for
+    // cards on a machine without them is a container that never starts.
+    if (template.gpu) {
+        const row = await prisma.deployTarget.findUnique({
+            where: { id: target.id },
+            select: { kind: true, hostId: true, runtime: true }
+        });
+        const { gpuRefusal, machineSubjectOf } = await import("@/lib/deploy/gpu-service");
+        const { machineGpus } = await import("@/lib/gpu/gpu-live");
+        if (row && gpuRefusal(row, machineGpus(machineSubjectOf(row)) !== null) === null) {
+            await prisma.application.update({ where: { id: application.id }, data: { useGpu: true } });
+        }
+    }
 
     // Env: manifest defaults overlaid with the operator's values, preserving each
     // var's secret flag so secrets are stored encrypted.
@@ -331,20 +338,6 @@ export async function installApp(
             });
         }
     }
-    // Hub wiring: the bridge reads these at startup (see services/messaging-bridge).
-    // WEB_INGEST_URL defaults to the public app URL; a locally-installed hub has it
-    // overridden to the web's internal ingest (service DNS) at deploy time, since the
-    // public URL does not resolve from inside a deployed container.
-    if (isHub && bridgeToken && ingestKey) {
-        const bridgePort = template.ports?.[0]?.container ?? 8787;
-        envByKey.set("BRIDGE_TOKEN", { value: bridgeToken, isSecret: true });
-        envByKey.set("WEB_INGEST_KEY", { value: ingestKey, isSecret: true });
-        envByKey.set("WEB_INGEST_URL", {
-            value: `${await appBaseUrl()}/api/inbox/ingest`,
-            isSecret: false
-        });
-        envByKey.set("BRIDGE_PORT", { value: String(bridgePort), isSecret: false });
-    }
     for (const entry of seed?.env ?? []) {
         envByKey.set(entry.key, { value: entry.value, isSecret: entry.isSecret });
     }
@@ -369,16 +362,6 @@ export async function installApp(
         });
     }
 
-    // Persist the hub's shared secrets (encrypted) on the install, so the web can
-    // resolve the bridge's bearer + ingest key when it dials it later.
-    const secretBlob =
-        isHub && bridgeToken && ingestKey
-            ? encryptSecret(
-                  JSON.stringify({ token: bridgeToken, ingestKey }),
-                  loadEnv().POLARIS_MASTER_KEY
-              )
-            : null;
-
     const installed = await prisma.installedApp.create({
         data: {
             ...(seed ? { id: seed.installedAppId } : {}),
@@ -389,13 +372,7 @@ export async function installApp(
             applicationId: application.id,
             status: "installing",
             installedById: actorId,
-            ...(secretBlob
-                ? {
-                      encryptedSecret: secretBlob.ciphertext,
-                      secretNonce: secretBlob.nonce,
-                      secretKeyId: secretBlob.keyId
-                  }
-                : {})
+            orgId: orgId ?? null
         }
     });
 
@@ -414,9 +391,6 @@ export async function installApp(
             where: { id: installed.id },
             data: { status: "running" }
         });
-        // The inbox resolves the bridge from installs; drop the cache so it appears
-        // configured immediately after this hub install rather than after the TTL.
-        if (isHub) invalidateBridgeCache();
     } catch {
         await prisma.installedApp.update({
             where: { id: installed.id },
@@ -468,7 +442,8 @@ export async function listInstalledApps(
  * install would refuse.
  */
 export async function instanceWideInstallIds(): Promise<string[]> {
-    const catalogIds = POLARIS_APP_CATALOG.filter((app) => app.instanceWide).map((app) => app.id);
+    // catalogApps, not the image's list: an app from the published catalog is instance-wide too.
+    const catalogIds = catalogApps().filter((app) => app.instanceWide).map((app) => app.id);
     const rows = await prisma.installedApp.findMany({
         where: { catalogId: { in: catalogIds }, status: { not: "removed" } },
         select: { id: true }
@@ -726,8 +701,7 @@ export async function uninstallApp(
         }
         await prisma.installedApp.deleteMany({ where: { id: { in: ids } } });
     } else {
-        // Kept so a reinstall finds what was made in it, but not the credential:
-        // a removed install has no bridge to dial.
+        // Kept so a reinstall finds what was made in it, but not a credential.
         await prisma.installedApp.updateMany({
             where: { id: { in: ids } },
             data: {
@@ -756,8 +730,6 @@ export async function uninstallApp(
     // And gone: a switcher still offering it opens a screen for something that
     // is no longer installed.
     publishAccessChange();
-    // Forget any cached bridge endpoint so the inbox reflects the removal at once.
-    if (row.catalogId === "messaging-bridge") invalidateBridgeCache();
     // A private network the app was the last one on is not wanted any more. Not
     // awaited: the scheduled reconcile does the same, this only does it now.
     if (application) void reconcilePrivateNetworks().catch(() => undefined);

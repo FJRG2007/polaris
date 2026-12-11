@@ -29,7 +29,7 @@ describe("naming a kept release", () => {
         expect(isReleaseImage(one)).toBe(true);
     });
 
-    it("recognises only its own names, because the answer decides a removal", () => {
+    it("recognizes only its own names, because the answer decides a removal", () => {
         for (const other of [
             "nginx:latest",
             "polaris-release/web:latest",

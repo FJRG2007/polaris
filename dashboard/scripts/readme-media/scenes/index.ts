@@ -4,6 +4,7 @@ import { chat } from "./chat";
 import {
     chatChannelSettings,
     chatDirect,
+    chatGroup,
     chatMedia,
     chatPoll,
     chatPrivacy,
@@ -39,22 +40,35 @@ import { securityScans } from "./security-scans";
 import { crm } from "./crm";
 import { networkFilter } from "./network-filter";
 import { router } from "./router";
+import { finance } from "./finance";
+import { telemetry } from "./telemetry";
+import { remoteDesktops } from "./remote-desktops";
+import { translate } from "./translate";
+import { arcade } from "./arcade";
+import { vpn } from "./vpn";
+import { hospitality } from "./hospitality";
+import { analytics } from "./analytics";
 import type { SceneDefinition } from "../runtime/scene";
 
-/** Every scene the README shows, in the order the capture takes them. */
+/**
+ * Every scene the README shows, in the order the capture takes them - which is
+ * also the order an app's Marketplace page shows its scenes in, the first one
+ * on its card.
+ */
 export const SCENES: readonly SceneDefinition[] = [
     chat,
     chatThread,
     chatMedia,
     chatPoll,
     chatDirect,
+    chatGroup,
     chatChannelSettings,
     chatRules,
     chatPrivacy,
     tasks,
     taskPanel,
-    deploy,
     deployProject,
+    deploy,
     deployLogs,
     drive,
     driveLinks,
@@ -86,6 +100,14 @@ export const SCENES: readonly SceneDefinition[] = [
     crm,
     networkFilter,
     router,
+    finance,
+    telemetry,
+    remoteDesktops,
+    translate,
+    arcade,
+    vpn,
+    hospitality,
+    analytics,
     marketplace,
     marketplaceInstall,
     launcher,

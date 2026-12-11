@@ -18,6 +18,7 @@ import userEvent from "@testing-library/user-event";
 import { cleanup, render, screen } from "@testing-library/react";
 import { ExtensionCard } from "@/app/(app)/account/downloads/extension-card";
 import { AssistantsCard, FEATURED_ASSISTANTS } from "@/app/(app)/account/downloads/assistants-card";
+import { TerminalCard } from "@polaris/ui/account-downloads/terminal-card";
 
 // What jsdom does not implement and the pickers call on the way open.
 Object.assign(Element.prototype, {
@@ -66,7 +67,7 @@ describe("the extension card", () => {
         expect(screen.queryByRole("link", { name: "release files" })).toBeNull();
         await userEvent.click(screen.getByRole("radio", { name: "Download" }));
         expect(screen.getByRole("link", { name: "release files" })).toBeTruthy();
-        expect(screen.getByText("chrome://extensions")).toBeTruthy();
+        expect(screen.getByText("chrome://extensions", { selector: "code" })).toBeTruthy();
         expect(screen.getByText("Developer mode")).toBeTruthy();
     });
 
@@ -76,7 +77,9 @@ describe("the extension card", () => {
             screen.getByRole("combobox", { name: "Which browser you are loading it into" })
         );
         await userEvent.click(await screen.findByRole("option", { name: "Firefox" }));
-        expect(await screen.findByText("about:debugging#/runtime/this-firefox")).toBeTruthy();
+        expect(
+            await screen.findByText("about:debugging#/runtime/this-firefox", { selector: "code" })
+        ).toBeTruthy();
         expect(screen.queryByText("One line, and it keeps itself up to date")).toBeNull();
         expect(screen.getByRole("radio", { name: "Command" }).hasAttribute("disabled")).toBe(true);
         expect(screen.getByRole("link", { name: "release files" })).toBeTruthy();
@@ -92,7 +95,7 @@ describe("the extension card", () => {
                 screen.getByRole("combobox", { name: "Which browser you are loading it into" })
             );
             await userEvent.click(await screen.findByRole("option", { name: "Firefox" }));
-            await screen.findByText("about:debugging#/runtime/this-firefox");
+            await screen.findByText("about:debugging#/runtime/this-firefox", { selector: "code" });
             expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
         } finally {
             delete desktop.polarisDesktop;
@@ -122,6 +125,27 @@ describe("the assistants card", () => {
     });
 });
 
+describe("the Polaris Terminal card", () => {
+    it("lists the installers and the address to sign it in with, ready to copy", () => {
+        render(
+            <TerminalCard
+                serverUrl="https://polaris.example.test/"
+                files={<a href="/terminal-files">terminal files</a>}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+        expect(screen.getByRole("heading", { name: "Polaris Terminal" })).toBeTruthy();
+        expect(screen.getByText("terminal files")).toBeTruthy();
+        expect(screen.getByText("https://polaris.example.test")).toBeTruthy();
+        expect(screen.getByText(/Settings > Account/)).toBeTruthy();
+    });
+
+    it("falls back to the address this page is open on", () => {
+        render(<TerminalCard serverUrl={null} files={null} />, { wrapper: MessagesWrapper });
+        expect(screen.getByText(window.location.origin)).toBeTruthy();
+    });
+});
+
 describe("the page", () => {
     it("draws every card, the wide one first", async () => {
         const source =
@@ -138,6 +162,8 @@ describe("the page", () => {
             "<ExtensionCard",
             "<StreamDeckSection",
             "<CliSection",
+            "<TerminalCard",
+            "terminalFiles={",
             "<AssistantsCard",
             'id="desktop"',
             'id="mobile"'
@@ -147,7 +173,7 @@ describe("the page", () => {
         expect(source).toContain('className="lg:col-span-2"');
     });
 
-    it("installs from the browser as a row of the desktop card, with the TV card next", async () => {
+    it("installs from the browser as a row of the desktop card, with the phone and then the TV next", async () => {
         const layout = await readFile(
             `${SRC}../../../packages/ui/src/downloads/account/downloads-page.tsx`,
             "utf8"
@@ -155,18 +181,20 @@ describe("the page", () => {
         const desktop = layout.indexOf('id="desktop"');
         const app = layout.indexOf('id="app"');
         const tv = layout.indexOf("{tv ?? (");
+        const phone = layout.indexOf('id="mobile"');
         // Inside the desktop card, before it closes.
         expect(app).toBeGreaterThan(desktop);
         expect(app).toBeLessThan(layout.indexOf("</DownloadCard>", desktop));
         expect(layout.slice(app, tv)).toContain("<DownloadRow");
-        // The place it freed goes to the TV, ahead of every other card.
-        expect(tv).toBeGreaterThan(app);
+        // The phone comes straight after the computer, then the TV, ahead of every other card.
+        expect(phone).toBeGreaterThan(app);
+        expect(tv).toBeGreaterThan(phone);
         expect(tv).toBeLessThan(layout.indexOf("<ExtensionCard"));
         // A page with no TV slot, the public site, still draws the card.
         expect(layout.slice(tv)).toContain('id="tv"');
     });
 
-    it("offers no download for a phone, only the plain fact that it is planned", async () => {
+    it("offers Android through its own slot, and iOS only as planned", async () => {
         const source =
             await // The page and the shared layout it renders, which the public site draws too.
             Promise.all([
@@ -176,8 +204,10 @@ describe("the page", () => {
                     "utf8"
                 )
             ]).then((parts) => parts.join(" "));
-        const mobile = source.slice(source.indexOf('id="mobile"'));
+        const mobile = source.slice(source.indexOf('id="mobile"'), source.indexOf("{tv ?? ("));
+        expect(mobile).toContain("{mobileFiles ?? (");
         expect(mobile).toContain('t("downloads.mobile.planned")');
         expect(mobile).not.toContain("href=");
+        expect(source).toContain("mobileFiles={");
     });
 });

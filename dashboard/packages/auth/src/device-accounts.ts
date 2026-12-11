@@ -16,7 +16,7 @@
  *   the switch and the sign-out are server actions that read the cookies on the
  *   way in and hand back only names and opaque ids. So the endpoints refuse a
  *   request off the wire, the way the QR flow's do.
- * - **Enrolment of the session already open.** A session opened before this
+ * - **Enrollment of the session already open.** A session opened before this
  *   existed has no extra cookie, and the next sign-in would replace it without a
  *   trace. `enrollDeviceAccount` writes that cookie for the active session, with
  *   better-auth's own signing, before another account is added.
@@ -57,7 +57,7 @@ const MULTI_MARKER = "_multi-";
 
 /**
  * The multi-session plugin with its endpoints sealed off from the network, plus
- * the enrolment endpoint.
+ * the enrollment endpoint.
  */
 export function deviceAccountsPlugin(): BetterAuthPlugin {
     const plugin = multiSession({ maximumSessions: MAX_DEVICE_ACCOUNTS }) as BetterAuthPlugin;
@@ -108,6 +108,7 @@ export interface DeviceAccount {
     readonly userId: string;
     readonly name: string;
     readonly email: string;
+    readonly username: string | null;
     readonly image: string | null;
     /** Whether this is the account the browser is acting as right now. */
     readonly active: boolean;
@@ -115,7 +116,13 @@ export interface DeviceAccount {
 
 interface ListedSession {
     session: { id: string; token: string };
-    user: { id: string; name: string; email: string; image?: string | null };
+    user: {
+        id: string;
+        name: string;
+        email: string;
+        username?: string | null;
+        image?: string | null;
+    };
 }
 
 /** The plugin's server API, which this package cannot name through `Auth`'s
@@ -160,13 +167,17 @@ function toAccount(entry: ListedSession, active: boolean): DeviceAccount {
         userId: entry.user.id,
         name: entry.user.name,
         email: entry.user.email,
+        username: entry.user.username ?? null,
         image: entry.user.image ?? null,
         active
     };
 }
 
 /**
- * The accounts whose sessions this browser actually holds, the active one first.
+ * The accounts whose sessions this browser actually holds, the active one first,
+ * each account once. Signing in to an account the browser already holds replaces
+ * its older session (the plugin's after-hook) rather than adding a second, and
+ * the plugin's list keeps one session per account besides.
  *
  * Only a cookie better-auth signed can name a session here, so no account ever
  * appears because somebody typed its id. The active session is included even
@@ -210,6 +221,41 @@ export function staleDeviceCookies(
         if (!live.has(name.slice(at + MULTI_MARKER.length).toLowerCase())) stale.push(name);
     }
     return stale;
+}
+
+/**
+ * Every session token this browser still presents, live or not: the one in the
+ * session cookie and the one each extra cookie is named after. Read without
+ * checking that any of them names a session, because the point is the ones that
+ * no longer do - a session Polaris ended leaves its token behind in these
+ * cookies, and that token is the only thing that still ties this browser to why
+ * it ended. Lowercased, the way the extra cookies spell it.
+ *
+ * Nothing here is trusted as an identity: a token only finds a record keyed by
+ * its own hash, and a token nobody holds finds nothing.
+ */
+export function presentedSessionTokens(cookieHeader: string | null, sessionCookie: string): string[] {
+    if (!cookieHeader) return [];
+    const tokens = new Set<string>();
+    for (const [name, value] of parseCookies(cookieHeader)) {
+        if (name === sessionCookie) {
+            // Signed as `<token>.<signature>`, usually percent-encoded.
+            let raw = value;
+            try {
+                raw = decodeURIComponent(value);
+            } catch {
+                // Kept as sent: a cookie that does not decode cannot be split better.
+            }
+            const token = raw.split(".")[0] ?? "";
+            if (token) tokens.add(token.toLowerCase());
+            continue;
+        }
+        const at = name.indexOf(MULTI_MARKER);
+        if (at < 0 || !name.startsWith(sessionCookie)) continue;
+        const token = name.slice(at + MULTI_MARKER.length);
+        if (token) tokens.add(token.toLowerCase());
+    }
+    return Array.from(tokens);
 }
 
 /** The request's cookies with the ones a previous call just issued laid over

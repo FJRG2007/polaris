@@ -96,6 +96,7 @@ import {
 } from "../model/schemas";
 import { forgetAction, forgetAllAction, historyAction, rememberAction } from "../actions/translate";
 import { AUTO, languageName, normalizeDetected, type SourceLanguage } from "../model/languages";
+import { readLastTarget, writeLastTarget } from "./last-target";
 
 /** How long typing has to pause before a request leaves. */
 const DEBOUNCE_MS = 450;
@@ -172,6 +173,14 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
 
     const [from, setFrom] = useState<SourceLanguage>(AUTO);
     const [to, setTo] = useState<string | null>(null);
+    // Read after the first paint: the server cannot see this device's storage.
+    const [lastTarget, setLastTarget] = useState<string | null>(null);
+    useEffect(() => setLastTarget(readLastTarget()), []);
+    const pickTarget = useCallback((code: string) => {
+        setTo(code);
+        setLastTarget(code);
+        writeLastTarget(code);
+    }, []);
     const [chosen, setChosen] = useState<EngineId | null>(null);
     const [input, setInput] = useState<Input>({ kind: "text" });
     const [dragging, setDragging] = useState(false);
@@ -276,7 +285,14 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
         [browser, local, available, settings]
     );
     const engineId = pickEngine(usable, chosen);
-    const targetLanguage = to ?? status?.defaultTarget ?? DEFAULT_SETTINGS.defaultTarget;
+    // A link's language, then the one last picked, then the language Polaris is
+    // read in; the administrator's default only for a language Translate lacks.
+    const targetLanguage =
+        to ??
+        lastTarget ??
+        normalizeDetected(locale) ??
+        status?.defaultTarget ??
+        DEFAULT_SETTINGS.defaultTarget;
     const charLimit = status?.charLimit ?? null;
     const overLimit = charLimit !== null && source.length > charLimit;
 
@@ -481,7 +497,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                 ? { source: nextSource, from: nextFrom, to: swapFrom, chosen }
                 : null;
         setFrom(nextFrom);
-        setTo(swapFrom);
+        pickTarget(swapFrom);
         setSource(nextSource);
         setTarget(loaded.current ? source : "");
         setDetected(null);
@@ -678,6 +694,8 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                 from === AUTO && detected
                     ? t("lang.detected", { language: languageName(detected, locale) })
                     : t("lang.auto"),
+            // In the flags' column, so every language name below starts level with it.
+            icon: <Languages className="size-4 text-muted-foreground" />,
             keywords: "auto"
         },
         ...languages
@@ -759,7 +777,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                                     </Link>
                                 </Button>
                                 <Button asChild size="sm" variant="outline">
-                                    <Link href="/admin/integrations/models">{t("none.polar")}</Link>
+                                    <Link href="/admin/apps/polar/settings/providers">{t("none.polar")}</Link>
                                 </Button>
                             </div>
                         ) : undefined
@@ -795,14 +813,14 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                     className="w-full min-w-0 sm:w-56"
                     aria-label={t("lang.to")}
                     value={targetLanguage}
-                    onValueChange={setTo}
+                    onValueChange={pickTarget}
                     options={languages}
                     searchPlaceholder={t("lang.search")}
                     emptyText={t("lang.none")}
                 />
                 {usable.length > 1 ? (
                     <Select
-                        className="w-full min-w-0 sm:ml-auto sm:w-48"
+                        className="w-full min-w-0 sm:ms-auto sm:w-48"
                         aria-label={t("engine.label")}
                         value={chosen ?? "auto"}
                         onValueChange={(value) =>
@@ -819,7 +837,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                         {t(INPUT_KEY[input.kind])}
                         {"file" in input ? (
                             <span
-                                className="ml-2 font-normal text-muted-foreground"
+                                className="ms-2 font-normal text-muted-foreground"
                                 title={input.file.name}
                             >
                                 {input.file.name}
@@ -970,7 +988,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                             }
                         >
                             {dictating ? (
-                                <Square className="size-4 shrink-0 text-destructive" aria-hidden />
+                                <Square className="size-4 shrink-0 text-danger" aria-hidden />
                             ) : (
                                 <Mic className="size-4 shrink-0" aria-hidden />
                             )}
@@ -1013,14 +1031,14 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                         {charLimit !== null ? (
                             <span
                                 className={cn(
-                                    "ml-auto text-xs tabular-nums text-muted-foreground",
-                                    overLimit && "text-destructive"
+                                    "ms-auto text-xs tabular-nums text-muted-foreground",
+                                    overLimit && "text-danger"
                                 )}
                             >
                                 {t("pane.count", { count: source.length, max: charLimit })}
                             </span>
                         ) : (
-                            <span className="ml-auto" />
+                            <span className="ms-auto" />
                         )}
                         <Button
                             variant="ghost"
@@ -1048,11 +1066,11 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                     </div>
                     <div className="flex flex-wrap items-center gap-1 border-t border-border px-2 py-1.5">
                         <span
-                            className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                            className="min-w-0 flex-[1_1_16rem] truncate text-xs text-muted-foreground"
                             role="status"
                         >
                             {error ? (
-                                <span className="text-destructive">{error}</span>
+                                <span className="text-danger">{error}</span>
                             ) : download !== null && download < 1 ? (
                                 t("engine.downloading", { percent: Math.round(download * 100) })
                             ) : answeredBy && target ? (
@@ -1064,6 +1082,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                         </span>
                         {canSpeak ? (
                             <Button
+                                className="ms-auto"
                                 variant="ghost"
                                 size="icon"
                                 onClick={listen}
@@ -1113,7 +1132,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
                                     type="button"
                                     onClick={() => open(entry)}
                                     title={t("history.open")}
-                                    className="min-w-0 flex-1 text-left"
+                                    className="min-w-0 flex-1 text-start"
                                 >
                                     <span className="block text-xs text-muted-foreground">
                                         {languageName(entry.fromLang, locale)} {"->"}{" "}
@@ -1167,7 +1186,7 @@ export function TranslateScreen({ manager }: { manager: boolean }) {
 function GlossaryMark({ label }: { label: string }) {
     return (
         <span
-            className="ml-2 inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+            className="ms-2 inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
             title={label}
         >
             <BookA className="size-3.5 shrink-0" aria-hidden />

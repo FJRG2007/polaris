@@ -18,10 +18,13 @@
  */
 
 import * as os from "node:os";
+import { readFileSync } from "node:fs";
 import * as core from "@polaris/core";
 import { captureEvent } from "./store";
 import { buildStamp } from "@/lib/build-stamp";
 import { systemProject } from "./project-service";
+import { readOsRelease } from "./environment";
+import * as phonePerf from "@/lib/phone-perf";
 
 /** How many of the same fault to accept in a row before going quiet for a
  *  while. A dashboard in a crash loop must not spend its remaining capacity
@@ -77,6 +80,57 @@ function framesOf(error: Error): core.StackFrame[] {
     return frames.reverse().slice(-40);
 }
 
+/** The system as Sentry's Node SDK reports it, read once: it does not change
+ *  while the process runs. */
+let systemOs: core.ContextGroup["fields"] | null = null;
+
+/**
+ * The operating system, named the way a person would: on Linux the
+ * distribution from `/etc/os-release` (`Ubuntu` `22.04`) with the kernel beside
+ * it as `kernel_version`, which is what Sentry's Node SDK sends - `os.type()`
+ * alone is "Linux" on every one of them. Inside a container, which is how
+ * Polaris runs, this is the distribution of the container's image rather than
+ * of the host underneath it; the kernel is the host's.
+ */
+function systemFields(): core.ContextGroup["fields"] {
+    if (systemOs) return systemOs;
+    const kind = os.type();
+    const kernel = os.release();
+    let fields: { key: string; value: string }[] = [
+        {
+            key: "name",
+            value: kind === "Darwin" ? "macOS" : kind === "Windows_NT" ? "Windows" : kind
+        },
+        { key: "version", value: kernel }
+    ];
+    if (kind === "Linux") {
+        let release: ReturnType<typeof readOsRelease> = null;
+        for (const file of ["/etc/os-release", "/usr/lib/os-release"]) {
+            try {
+                release = readOsRelease(readFileSync(file, "utf8"));
+            } catch {
+                release = null;
+            }
+            if (release) break;
+        }
+        if (release) {
+            fields = [
+                { key: "name", value: release.name },
+                { key: "version", value: release.version ?? "" },
+                { key: "kernel_version", value: kernel },
+                { key: "raw_description", value: release.pretty ?? "" }
+            ].filter((field) => field.value !== "");
+        } else {
+            fields = [
+                { key: "name", value: kind },
+                { key: "kernel_version", value: kernel }
+            ];
+        }
+    }
+    systemOs = [...fields, { key: "arch", value: os.arch() }];
+    return systemOs;
+}
+
 /**
  * Where this is running, in the shape every other reporter sends it.
  *
@@ -103,11 +157,7 @@ function hereContexts(): core.ContextGroup[] {
         },
         {
             name: "os",
-            fields: [
-                { key: "name", value: os.type() },
-                { key: "version", value: os.release() },
-                { key: "arch", value: os.arch() }
-            ]
+            fields: systemFields()
         },
         {
             name: "device",
@@ -130,6 +180,68 @@ function hereContexts(): core.ContextGroup[] {
             ].filter((field) => field.value !== "")
         }
     ];
+}
+
+/** One in this many of Polaris' own requests is timed; a slow one always is. */
+const TIMING_SAMPLE = 10;
+const TIMING_ALWAYS_MS = 800;
+
+/**
+ * Time one of Polaris' own requests into its own project, so the Performance
+ * section shows which of its screens' reads are slow. Sampled, and the slow
+ * ones always, so a busy dashboard costs a write per ten reads at most. Never
+ * throws and is never waited on.
+ */
+export function measureInternal(name: string, startedAt: number, now: number = Date.now()): void {
+    const durationMs = now - startedAt;
+    if (durationMs < TIMING_ALWAYS_MS && Math.floor(Math.random() * TIMING_SAMPLE) !== 0) return;
+    recordOwnTiming({ name, op: "http.server", method: "GET", durationMs, values: { duration: durationMs }, now });
+}
+
+/**
+ * One of Polaris' own page loads, as the browser measured it, into its own
+ * project. The browser already sampled it (see `components/page-timing`), so
+ * every one that arrives is kept. Judged by its LCP, the way a page an SDK
+ * reports is. Never throws and is never waited on.
+ */
+export function measurePageLoad(
+    path: string,
+    values: Readonly<Partial<Record<"lcp" | "fcp" | "ttfb" | "inp" | "cls", number>>>,
+    now: number = Date.now()
+): void {
+    const durationMs = values.lcp ?? values.fcp ?? values.ttfb ?? 0;
+    recordOwnTiming({ name: path, op: "pageload", method: null, durationMs, values: { duration: durationMs, ...values }, now });
+}
+
+function recordOwnTiming(input: {
+    name: string;
+    op: string;
+    method: string | null;
+    durationMs: number;
+    values: Readonly<Record<string, number>>;
+    now: number;
+}): void {
+    void (async () => {
+        const project = await systemProject();
+        if (!project) return;
+        const [perf, store] = await Promise.all([
+            import("@/lib/telemetry/performance"),
+            import("@/lib/telemetry/performance-store")
+        ]);
+        await store.recordTransaction(project, {
+            name: perf.routeName(input.name, "url"),
+            op: input.op,
+            eventId: null,
+            durationMs: input.durationMs,
+            values: input.values,
+            release: buildStamp(),
+            environment: process.env.NODE_ENV === "production" ? "production" : "development",
+            url: null,
+            method: input.method,
+            spans: [],
+            at: new Date(input.now)
+        });
+    })().catch((error: unknown) => console.error("polaris: could not time a request:", error));
 }
 
 /**
@@ -184,6 +296,7 @@ export async function captureInternal(
             url: null,
             method: null,
             user: null,
+            userKey: null,
             tags: { ...where.tags, source: "polaris" },
             frames,
             breadcrumbs: [],
@@ -202,6 +315,97 @@ export async function captureInternal(
     } catch {
         // The thing being reported already happened. Failing to write it down is
         // not worth a second failure on top.
+    }
+}
+
+/**
+ * A performance report one of the phone apps sent from its settings
+ * (`lib/phone-perf.ts`), into Polaris' own project as an `info` event, so the
+ * administrator reads "the app lags" with the numbers next to it: one crumb per
+ * slow thing the phone recorded, a summary per kind, and the streams it had
+ * open. All reports group into one issue; each is an event under it. Never
+ * throws.
+ */
+export async function capturePhonePerformance(
+    report: phonePerf.PhonePerfReport,
+    user: { id: string; label: string }
+): Promise<void> {
+    try {
+        const project = await systemProject();
+        if (!project) return;
+        const summary = phonePerf.summarizePerf(report.records);
+        const value =
+            summary.map((line) => `${line.kind}: ${line.count} (worst ${line.worstMs} ms${line.dropped ? `, ${line.dropped} frames dropped` : ""})`).join("; ") ||
+            "nothing slow recorded";
+        const read: Parameters<typeof core.fingerprintOf>[0] = {
+            type: "PhoneAppPerformance",
+            value: `${value}; ${report.streams.length} streams over ${report.protocol || "unknown"}`,
+            culprit: "phone-app",
+            frames: []
+        };
+        const field = (key: string, value: string | number | null) => ({ key, value: value === null ? "" : String(value) });
+        await captureEvent(project, {
+            eventId: null,
+            level: "info",
+            type: read.type,
+            value: read.value,
+            culprit: read.culprit,
+            platform: "javascript",
+            release: buildStamp(),
+            environment: process.env.NODE_ENV === "production" ? "production" : "development",
+            serverName: os.hostname() || null,
+            transaction: report.path,
+            url: null,
+            method: null,
+            user: user.label,
+            userKey: `id:${user.id}`,
+            tags: { source: "polaris", surface: "phone-app", protocol: report.protocol || "unknown" },
+            frames: [],
+            breadcrumbs: report.records.map((record) => ({
+                at: null,
+                type: "default",
+                category: record.kind,
+                message: `${record.label || record.kind} ${record.duration} ms`,
+                level: "info" as const,
+                data: [
+                    field("at_ms", record.at),
+                    field("path", record.path),
+                    ...(record.dropped ? [field("frames_dropped", record.dropped)] : []),
+                    ...(record.protocol ? [field("protocol", record.protocol)] : [])
+                ]
+            })),
+            contexts: [
+                {
+                    name: "device",
+                    fields: [
+                        field("screen", `${report.screen.width}x${report.screen.height}@${report.screen.ratio}`),
+                        field("memory_mb", report.memoryMb),
+                        field("processor_count", report.cores),
+                        field("uptime_ms", report.uptimeMs)
+                    ]
+                },
+                {
+                    name: "streams",
+                    fields: [
+                        field("protocol", report.protocol),
+                        field("open", report.streams.length),
+                        ...report.streams.map((stream, index) => field(`stream_${index + 1}`, `${stream.path} (open since ${stream.openedAt} ms)`))
+                    ]
+                },
+                ...summary.map((line) => ({
+                    name: `slow_${line.kind}`,
+                    fields: [field("count", line.count), field("worst_ms", line.worstMs), field("frames_dropped", line.dropped)]
+                }))
+            ],
+            request: null,
+            sdk: { name: "polaris", version: buildStamp() ?? "" },
+            ip: null,
+            at: new Date(),
+            // One issue for every report, whatever its numbers say.
+            fingerprint: core.fingerprintOf(read, ["phone-app-performance"])
+        });
+    } catch (error) {
+        console.error("polaris: could not record a phone performance report:", error);
     }
 }
 

@@ -18,9 +18,12 @@
 import { initials, initialsInk, tintFor } from "@polaris/core";
 import { cn } from "@polaris/ui";
 import { createPortal } from "react-dom";
-import { useState, useCallback, useRef, type CSSProperties } from "react";
+import { useState, useCallback, useEffect, useRef, type CSSProperties } from "react";
+import { protectScreen } from "@/lib/mobile-bridge";
 import { ImageViewer } from "@/components/image-viewer";
 import { usePresence } from "@/components/presence-store";
+import { lastSeenLine } from "@/components/last-seen";
+import { useDisplayFormat } from "@/components/display-format";
 import { avatarUrl, orgAvatarUrl } from "@/lib/avatar-url";
 import { useNamesArePlain } from "@/components/person-name";
 import { HeadphoneOff, MicOff, Volume2 } from "lucide-react";
@@ -122,7 +125,8 @@ export function Avatar({
     fit = "cover",
     backdrop,
     onPicture,
-    lazy = false
+    lazy = false,
+    typing = false
 }: {
     person: AvatarPerson;
     size?: number;
@@ -194,7 +198,7 @@ export function Avatar({
      * where one is drawn at a size the dot would swallow.
      */
     status?: boolean;
-    /** What the colour under the initials is derived from, when the id is not
+    /** What the color under the initials is derived from, when the id is not
      *  the right thing to tell faces apart by - a sender, who has no account
      *  here, is told apart by their address. */
     tint?: string;
@@ -211,6 +215,15 @@ export function Avatar({
     /** Ask for the picture only once the face scrolls near the screen - for a
      *  long list, where the initials already say who it is meanwhile. */
     lazy?: boolean;
+    /**
+     * Whether they are writing to the reader right now, the way Discord's lists
+     * say it: the dot stretches into a pill of three dots, in the same color.
+     *
+     * For the lists only - the conversations, a room's members - where the
+     * caller already holds who is typing; the conversation itself says it in a
+     * line above the composer instead. Ignored wherever no dot would be drawn.
+     */
+    typing?: boolean;
 }) {
     const t = useTranslations("components");
     const source = person.image ?? (person.id ? avatarUrl(person.id) : null);
@@ -263,6 +276,9 @@ export function Avatar({
     // tells somebody whether to wait a minute or an afternoon.
     const auto = presence ? null : (known?.auto ?? null);
     const autoWord = auto ? t(`presenceAuto.${autoPresenceWord(auto)}`) : null;
+    // Hovering a gray dot says when they were last here, where both sides allow it.
+    const format = useDisplayFormat();
+    const seenWord = presence ? "" : lastSeenLine(known, t, format);
     // A 404 is the ordinary answer for somebody with no picture anywhere, so it
     // is not an error state - it just means the initials underneath stay.
     const [failed, setFailed] = useState(false);
@@ -408,6 +424,11 @@ export function Avatar({
         pressable
     );
 
+    // A photo shown full size is kept out of screenshots in the phone apps, as
+    // WhatsApp's are. A browser cannot do it, so nothing claims it there.
+    const showing = opened && Boolean(source);
+    useEffect(() => (showing ? protectScreen() : undefined), [showing]);
+
     // Put on the body rather than beside the face: the viewer covers the window,
     // and a face sits inside scrolling panels and transformed rows that a fixed
     // child would be positioned and clipped by.
@@ -439,7 +460,7 @@ export function Avatar({
                     <span
                         aria-label={words}
                         title={words}
-                        className="absolute -bottom-0.5 -right-0.5 grid place-items-center rounded-full bg-danger text-danger-foreground ring-2 ring-background"
+                        className="absolute -bottom-0.5 -end-0.5 grid place-items-center rounded-full bg-danger text-danger-foreground ring-2 ring-background"
                         style={{ width: dotSize(size) + 6, height: dotSize(size) + 6 }}
                     >
                         <Icon className="size-[62%]" />
@@ -448,11 +469,14 @@ export function Avatar({
             </span>
         );
     }
-    // Nothing until it is known: a grey dot that turns green a moment later
+    // Nothing until it is known: a gray dot that turns green a moment later
     // reads as somebody's status changing rather than as an answer arriving.
     // And nothing on a face too small to carry one - below this the dot is
     // larger than the initials it covers.
-    if (!where || inRoom || size < PRESENCE_FLOOR) {
+    // Somebody typing is here whatever the store has not answered yet, so the
+    // pill does not wait for it - a status still unknown is drawn as online.
+    const writing = typing && status && !square;
+    if ((!where && !writing) || inRoom || size < PRESENCE_FLOOR) {
         return viewer ? (
             <>
                 {shown}
@@ -474,7 +498,33 @@ export function Avatar({
         <span className="relative inline-flex h-fit shrink-0 align-middle">
             {shown}
             {viewer}
-            {where.inCall ? (
+            {writing ? (
+                // In place of the dot or the call, never beside them: one mark
+                // on a face. Anchored where the dot is, so it grows toward the
+                // face rather than past the edge of the row.
+                <span
+                    role="img"
+                    aria-label={t("avatar.typing")}
+                    title={t("avatar.typing")}
+                    className={cn(
+                        "typing-dots absolute -bottom-0.5 -end-0.5 flex items-center justify-center rounded-full ring-2 ring-background",
+                        PRESENCE_COLOURS[where && !where.inCall ? where.status : "online"]
+                    )}
+                    style={{
+                        width: dotSize(size) * 2 + 2,
+                        height: dotSize(size),
+                        gap: typingDot(size) * 0.6
+                    }}
+                >
+                    {[0, 1, 2].map((dot) => (
+                        <span
+                            key={dot}
+                            className="rounded-full bg-background"
+                            style={{ width: typingDot(size), height: typingDot(size) }}
+                        />
+                    ))}
+                </span>
+            ) : where?.inCall ? (
                 // A call they are in and this reader could walk into. It takes
                 // the dot's place rather than sitting beside it: somebody on a
                 // call is by definition here, and two marks on one face is a
@@ -482,18 +532,20 @@ export function Avatar({
                 <span
                     aria-label={t("avatar.onCall")}
                     title={t("avatar.onCall")}
-                    className="absolute -bottom-0.5 -right-0.5 grid place-items-center rounded-full bg-background ring-1 ring-background"
+                    className="absolute -bottom-0.5 -end-0.5 grid place-items-center rounded-full bg-background ring-1 ring-background"
                     style={{ width: dotSize(size) + 3, height: dotSize(size) + 3 }}
                 >
                     <Volume2 className="size-full p-px text-success" />
                 </span>
             ) : (
                 <span
-                    aria-label={autoWord ?? t(`presence.${where.status}`)}
-                    title={autoWord ?? t(`presence.${where.status}`)}
+                    aria-label={
+                        autoWord ?? (seenWord || t(`presence.${where?.status ?? "online"}`))
+                    }
+                    title={autoWord ?? (seenWord || t(`presence.${where?.status ?? "online"}`))}
                     className={cn(
-                        "absolute -bottom-0.5 -right-0.5 rounded-full ring-2 ring-background",
-                        PRESENCE_COLOURS[where.status]
+                        "absolute -bottom-0.5 -end-0.5 rounded-full ring-2 ring-background",
+                        PRESENCE_COLOURS[where?.status ?? "online"]
                     )}
                     style={{ width: dotSize(size), height: dotSize(size) }}
                 />
@@ -509,6 +561,12 @@ const PRESENCE_FLOOR = 20;
 /** A fifth of the face, floored so the smallest one is still a dot. */
 function dotSize(size: number): number {
     return Math.max(8, Math.round(size * 0.28));
+}
+
+/** One of the three dots in the typing pill: a quarter of its height, never
+ *  under two pixels so it is still a dot on the smallest face. */
+function typingDot(size: number): number {
+    return Math.max(2, Math.round(dotSize(size) * 0.25));
 }
 
 const PRESENCE_COLOURS: Record<Presence, string> = {
@@ -567,16 +625,16 @@ export function AvatarStack({
     const shown = people.slice(0, Math.max(1, max));
     const rest = Math.max(0, (total ?? people.length) - shown.length);
     // The cutout only exists to part faces that overlap. On a lone face there is
-    // nothing to part, and a stroke in the page's colour drawn on a card or a
+    // nothing to part, and a stroke in the page's color drawn on a card or a
     // row reads as a dark border - and, with the wrapper below taller than the
     // face, as a second person half hidden behind the first.
     const overlapping = shown.length + (rest > 0 ? 1 : 0) > 1;
     return (
         // The overlap is the point: a row of faces that touch reads as a group,
         // and a row of faces that do not reads as a list. The ring is what keeps
-        // it legible - without a stroke in the page's own colour between them,
+        // it legible - without a stroke in the page's own color between them,
         // three overlapping circles are one shape.
-        <span className={cn("flex items-center -space-x-2", className)}>
+        <span className={cn("flex items-center -space-x-2 rtl:space-x-reverse", className)}>
             {shown.map((person) => (
                 <span
                     key={person.id}

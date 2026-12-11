@@ -22,7 +22,7 @@ function withSignature(...signature: number[]): Uint8Array {
 }
 
 describe("sniffImageMime", () => {
-    it("recognises the formats every browser writes", () => {
+    it("recognizes the formats every browser writes", () => {
         expect(sniffImageMime(withSignature(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))).toBe("image/png");
         expect(sniffImageMime(withSignature(0xff, 0xd8, 0xff, 0xe0))).toBe("image/jpeg");
         expect(sniffImageMime(withSignature(0x47, 0x49, 0x46, 0x38, 0x39, 0x61))).toBe("image/gif");
@@ -39,7 +39,7 @@ describe("sniffImageMime", () => {
         expect(sniffImageMime(new TextEncoder().encode("<?xml version=\"1.0\"?><svg/>"))).toBeNull();
     });
 
-    it("refuses anything it does not recognise, rather than guessing", () => {
+    it("refuses anything it does not recognize, rather than guessing", () => {
         expect(sniffImageMime(new Uint8Array())).toBeNull();
         expect(sniffImageMime(withSignature(0x25, 0x50, 0x44, 0x46))).toBeNull();
         expect(sniffImageMime(new TextEncoder().encode("not an image at all"))).toBeNull();

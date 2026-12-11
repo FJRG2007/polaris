@@ -513,7 +513,7 @@ describe("a Minecraft name typed rather than proved", () => {
         const saved = await saveTypedConnection("ana", "minecraft", "Ana_MC");
         const after = await setConnectionSignIn("ana", saved.id, true);
         expect(after?.signInEnabled).toBe(false);
-        // Even a row somebody forced open is not honoured.
+        // Even a row somebody forced open is not honored.
         rows[0]!.signInEnabled = true;
         expect(await signInConnection("minecraft", rows[0]!.accountId)).toBeNull();
     });

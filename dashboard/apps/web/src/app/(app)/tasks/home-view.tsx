@@ -15,6 +15,7 @@ import * as core from "@polaris/core";
 import { TaskPanel } from "./task-panel";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
+import { writeTask, TASK_UPDATE } from "./offline-writes";
 import { useStableOrder } from "./stable-order";
 import { Fragment, useMemo, useState, useTransition } from "react";
 import type { RunningTimer } from "@/lib/tasks/time-service";
@@ -186,12 +187,9 @@ export function HomeView({
                 [task.id]: { ...current[task.id], ...taskOverlay(change, context) }
             }));
         }
-        const result = await runAction(
-            () => actions.updateTaskAction({ taskId: task.id, ...change }),
-            setError
-        );
+        const result = await writeTask(TASK_UPDATE, { taskId: task.id, ...change }, setError);
         if (result?.error) setError(result.error);
-        refresh(task.id);
+        if (!result?.queued) refresh(task.id);
     };
 
     /**
@@ -274,7 +272,7 @@ export function HomeView({
                 <Card>
                     <CardBody className="flex flex-wrap items-center gap-3 p-4">
                         <Play className="size-4 text-primary" />
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-[1_1_16rem]">
                             <p className="truncate text-sm font-medium">{timer.taskName}</p>
                             <p className="text-xs text-muted-foreground">
                                 {t("home.runningSince", {
@@ -289,7 +287,7 @@ export function HomeView({
                                 await runAction(() => actions.stopTimerAction(), setError);
                                 refresh();
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs transition-colors hover:bg-muted"
+                            className="ms-auto inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs transition-colors hover:bg-muted"
                         >
                             <Square className="size-3.5" /> {t("timesheet.stop")}
                         </button>
@@ -354,7 +352,7 @@ export function HomeView({
                         )}
                     >
                         {optionLabel(t, "dueBucket", group.bucket)}
-                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        <span className="ms-2 text-xs font-normal text-muted-foreground">
                             {group.tasks.length}
                         </span>
                     </h2>
@@ -382,7 +380,7 @@ export function HomeView({
                                         <button
                                             type="button"
                                             onClick={() => setOpenTaskId(task.id)}
-                                            className="flex min-w-0 items-center gap-2 text-left"
+                                            className="flex min-w-0 items-center gap-2 text-start"
                                         >
                                             <span className="hidden font-mono text-[0.6875rem] text-muted-foreground sm:inline">
                                                 {task.reference}

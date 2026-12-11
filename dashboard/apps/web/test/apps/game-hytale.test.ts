@@ -6,7 +6,7 @@
  * for two files. Everything worth pinning follows from that: the port is the one
  * a client actually reaches (UDP, because Hytale speaks QUIC and nothing else),
  * the panel can tell "not there" from "could not look", and the game is in the
- * catalogue the create dialog reads so it can be chosen at all.
+ * catalog the create dialog reads so it can be chosen at all.
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -14,14 +14,14 @@ import { findGame, GAMES, gameOfServer } from "@polaris/core";
 import { commandsFor } from "@polaris-app/game-servers/src/lib/console-complete";
 import { HYTALE_ASSETS, HYTALE_JAR, HYTALE_PORT } from "@polaris-app/game-servers/src/lib/hytale/paths";
 
-describe("Hytale in the catalogue", () => {
+describe("Hytale in the catalog", () => {
     it("is a game a server can be created for", () => {
         const game = findGame("hytale");
         expect(game?.name).toBe("Hytale");
         expect(game?.serverCatalogIds).toEqual(["hytale"]);
     });
 
-    it("is recognised from the manifest a server is built on", () => {
+    it("is recognized from the manifest a server is built on", () => {
         expect(gameOfServer("hytale")?.id).toBe("hytale");
     });
 

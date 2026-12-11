@@ -9,6 +9,7 @@
 
 import { cn } from "../lib/cn";
 import { ShellMain } from "./shell-main";
+import { TitlebarWidths } from "./titlebar-widths";
 import type { ReactNode } from "react";
 
 export function AppShell({
@@ -19,6 +20,7 @@ export function AppShell({
     account,
     sidebar,
     aside,
+    bottomBar,
     children
 }: {
     /** The wordmark in the top-left. Callers pass it wrapped in their router's
@@ -35,6 +37,10 @@ export function AppShell({
     sidebar?: ReactNode;
     /** A panel on the right of the content (Polar), which places itself. */
     aside?: ReactNode;
+    /** The tab bar along the bottom of a phone screen (see BottomTabs), under
+     *  the content. It pads itself clear of the home indicator, so while it is
+     *  drawn the content above it does not - see `data-shell-tabs`. */
+    bottomBar?: ReactNode;
     children: ReactNode;
 }) {
     return (
@@ -43,33 +49,62 @@ export function AppShell({
         // document scrolled under a sticky header, the window's scrollbar ran
         // the full height of the screen - up beside the header, as if the bar
         // itself were part of what scrolls.
-        <div className="relative flex h-[calc(100dvh-var(--connection-banner-height,0px))] flex-col overflow-hidden bg-background print:block print:h-auto print:overflow-visible">
-            <header className="app-titlebar z-40 flex h-header shrink-0 items-center justify-between gap-2 border-b border-border bg-surface px-3 sm:gap-4 sm:px-4">
-                <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
-                    {navButton}
-                    {mark ?? <PolarisMark className="shrink-0" nameClassName="hidden sm:inline" />}
-                    {switcher}
-                    {/* Pages portal contextual controls here (e.g. the Deploy project +
-                        environment selectors), to the right of the app switcher. */}
-                    <div
-                        id="polaris-header-slot"
-                        className="flex min-w-0 items-center gap-1 sm:gap-2"
-                    />
-                </div>
-                {/* The field only earns the middle of the bar once it renders as a
-                    field; below that it is an icon and sits with the account controls. */}
-                {search ? (
-                    <div className="flex min-w-0 shrink-0 justify-end px-0 lg:flex-1 lg:shrink lg:justify-center lg:px-2">
-                        {search}
+        <div className="group/shell relative flex h-[calc(100dvh-var(--connection-banner-height,0px))] flex-col overflow-hidden bg-background print:block print:h-auto print:overflow-visible">
+            {/* The bar's background runs under the notch and the status bar; its
+                controls start below them and inside the side insets of a phone
+                held sideways (see --safe-top in tokens.css). The frame is what
+                the bar's `tb-*` widths measure: the window less the desktop
+                app's buttons, so the bar shows what a browser of that width
+                shows (see `.app-titlebar-frame`). */}
+            <div className="app-titlebar-frame z-40 h-[calc(var(--header-height)+var(--header-safe-top))] shrink-0 border-b border-border bg-surface pt-[var(--header-safe-top)]">
+                <TitlebarWidths />
+                <header className="app-titlebar flex h-full items-center justify-between gap-1 pe-[calc(0.5rem+var(--safe-end))] ps-[calc(0.5rem+var(--safe-start))] tb-sm:gap-4 tb-sm:pe-[calc(1rem+var(--safe-end))] tb-sm:ps-[calc(1rem+var(--safe-start))]">
+                    {/* When the bar runs out of room - the desktop app's window
+                        buttons take its right end at the same window width - this
+                        side gives way, cut at its own edge; it never runs on under
+                        the account controls, which always stay whole. */}
+                    <div className="flex min-w-0 items-center gap-1 [overflow-clip-margin:0.5rem] [overflow:clip] tb-sm:gap-3">
+                        {navButton}
+                        {mark ?? <PolarisMark className="shrink-0" nameClassName="hidden tb-sm:inline" />}
+                        {switcher}
+                        {/* Pages portal contextual controls here (e.g. the Deploy project +
+                            environment selectors), to the right of the app switcher. */}
+                        <div
+                            id="polaris-header-slot"
+                            className="flex min-w-0 items-center gap-1 tb-sm:gap-2"
+                        />
                     </div>
-                ) : null}
-                {/* app-titlebar-end: room for the desktop app's window buttons,
-                    nothing in a browser. */}
-                <div className="app-titlebar-end flex shrink-0 items-center gap-1 sm:gap-2">
-                    {account}
-                </div>
-            </header>
-            <div className="flex min-h-0 flex-1 print:block">
+                    {/* The field only earns the middle of the bar once it renders as a
+                        field; below that it is an icon and sits with the account controls.
+                        `ms-auto` is what puts it there: the bar spreads its three
+                        children apart (`justify-between`), so an icon left to it
+                        landed halfway between the switcher and the controls -
+                        nowhere near either. The auto margin takes that slack, so
+                        the icon sits with the controls, and the negative end margin
+                        trims the bar's gap between groups down to the controls' own
+                        gap between each other. From `tb-lg` up the field grows into
+                        the slack itself and is centered. */}
+                    {search ? (
+                        <div
+                            data-shell-search=""
+                            className="-me-0.5 ms-auto flex min-w-0 shrink-0 justify-end px-0 tb-sm:-me-2 tb-lg:me-0 tb-lg:ms-0 tb-lg:flex-1 tb-lg:shrink tb-lg:justify-center tb-lg:px-2"
+                        >
+                            {search}
+                        </div>
+                    ) : null}
+                    {/* Ends where the desktop app's window buttons begin: the frame
+                        keeps their width clear. */}
+                    <div className="flex shrink-0 items-center gap-0.5 tb-sm:gap-2">
+                        {account}
+                    </div>
+                </header>
+            </div>
+            {/* Clear of a cutout at either side in landscape and of the home
+                indicator below; the strips they leave are the page's own color.
+                On a phone with a tab bar at the bottom - the shell's or a
+                screen's own - the bar is what clears the home indicator, so the
+                content stops at the bar instead of doubling the inset. */}
+            <div className="flex min-h-0 flex-1 pb-[var(--safe-bottom)] pe-[var(--safe-end)] ps-[var(--safe-start)] max-sm:group-has-[[data-shell-tabs]]/shell:pb-0 print:block print:p-0">
                 {sidebar ? (
                     // Scrolling on its own beside the content, so the rail stays
                     // reachable however far down the content the user is. An app
@@ -79,7 +114,7 @@ export function AppShell({
                     // being handed on to the page.
                     <aside
                         data-tour="shell.sidebar"
-                        className="hidden w-56 shrink-0 overflow-y-auto overscroll-contain border-r border-border bg-surface p-2 empty:hidden md:block"
+                        className="hidden w-56 shrink-0 overflow-y-auto overscroll-contain border-e border-border bg-surface p-2 empty:hidden md:block"
                     >
                         {sidebar}
                     </aside>
@@ -97,9 +132,18 @@ export function AppShell({
                 </ShellMain>
                 {aside}
             </div>
+            {bottomBar}
         </div>
     );
 }
+
+/**
+ * For a header control the shell's phone tab bar also carries (the bell, your
+ * own face): hidden on a phone while that bar is drawn, so the header is not
+ * spending its little width twice on the same thing. Back the moment a screen
+ * takes the bottom bar for its own tabs, since the control is then nowhere else.
+ */
+export const PHONE_TABS_HIDE = "max-sm:group-has-[[data-shell-tabs=global]]/shell:hidden";
 
 /**
  * The box a screen inside the shell scrolls in, or null outside the shell.
@@ -182,11 +226,21 @@ export const PAGE_BLEED =
 export const PAGE_NOTICES =
     "flex flex-col gap-2 empty:hidden -mx-3 -mt-3 mb-3 px-3 pb-2 pt-3 sm:-mx-4 sm:-mt-4 sm:mb-4 sm:px-4 md:-mx-6 md:-mt-5 md:mb-5 md:px-6";
 
+/** The Polaris star alone. Drawn centered in its 24-unit box (y 4 to 20), so it
+ *  sits on the middle of a row like any other icon instead of riding high. */
+export function PolarisStar({ className }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+            <path d="M12 4l1.9 6.6L20 12l-6.1 1.4L12 20l-1.9-6.6L4 12l6.1-1.4L12 4z" />
+        </svg>
+    );
+}
+
 /** The Polaris wordmark: the star glyph plus the name. `nameClassName` lets a
  *  cramped bar drop the name and keep the glyph.
  *
- *  The glyph is drawn in the accent colour rather than set on a gradient tile:
- *  the star IS the mark, and a coloured square behind every logo is the house
+ *  The glyph is drawn in the accent color rather than set on a gradient tile:
+ *  the star IS the mark, and a colored square behind every logo is the house
  *  style of no house in particular.
  *
  *  `className` styles the row, not the star. A size utility on it - `size-6`,
@@ -202,14 +256,7 @@ export function PolarisMark({
 }) {
     return (
         <span className={cn("flex items-center gap-2", className)}>
-            <svg
-                viewBox="0 0 24 24"
-                className="size-[18px] shrink-0 text-primary"
-                fill="currentColor"
-                aria-hidden="true"
-            >
-                <path d="M12 2l1.9 6.6L20 10l-6.1 1.4L12 18l-1.9-6.6L4 10l6.1-1.4L12 2z" />
-            </svg>
+            <PolarisStar className="size-[18px] shrink-0 text-primary" />
             <span className={cn("text-[0.8125rem] font-semibold tracking-tight", nameClassName)}>
                 Polaris
             </span>

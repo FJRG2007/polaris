@@ -14,6 +14,7 @@ import * as actions from "./actions";
 import * as core from "@polaris/core";
 import { useMemo, useRef, useState } from "react";
 import { runAction } from "@/lib/run-action";
+import { writeTask, TASK_CREATE, TASK_MOVE, TASK_UPDATE } from "./offline-writes";
 import { schemaMessage } from "./schema-message";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { settleTagIds, withCreatedTags } from "./tag-creation";
@@ -120,7 +121,7 @@ function Sortable({
                 <span
                     aria-hidden
                     className={cn(
-                        "pointer-events-none absolute left-0 z-10 h-0.5 w-full rounded bg-primary",
+                        "pointer-events-none absolute start-0 z-10 h-0.5 w-full rounded bg-primary",
                         over === "before" ? "-top-px" : "-bottom-px"
                     )}
                 />
@@ -230,8 +231,9 @@ export function SubtaskSection({
         const moved = dragging;
         setDragging(null);
         onError("");
-        await runAction(() => actions.moveTaskAction({ taskId: moved, ...position }), onError);
-        reload();
+        const result = await writeTask(TASK_MOVE, { taskId: moved, ...position }, onError);
+        if (result?.error) onError(result.error);
+        if (!result?.queued) reload();
     };
 
     const edit = async (subtaskId: string, change: TaskEdit) => {
@@ -245,12 +247,9 @@ export function SubtaskSection({
         const written = change.tagIds
             ? { ...change, tagIds: await settleTagIds(change.tagIds) }
             : change;
-        const result = await runAction(
-            () => actions.updateTaskAction({ taskId: subtaskId, ...written }),
-            onError
-        );
+        const result = await writeTask(TASK_UPDATE, { taskId: subtaskId, ...written }, onError);
         if (result?.error) onError(result.error);
-        reload();
+        if (!result?.queued) reload();
     };
 
     /** What the menu writes. It speaks about a set even here, where there is
@@ -356,9 +355,9 @@ export function SubtaskSection({
                                 <button
                                     type="button"
                                     onClick={() => onOpen(subtask.id)}
-                                    className="flex-1 truncate text-left text-sm hover:underline"
+                                    className="flex-1 truncate text-start text-sm hover:underline"
                                 >
-                                    <span className="mr-2 font-mono text-[0.6875rem] text-muted-foreground">
+                                    <span className="me-2 font-mono text-[0.6875rem] text-muted-foreground">
                                         {subtask.reference}
                                     </span>
                                     <span
@@ -382,17 +381,13 @@ export function SubtaskSection({
                     placeholder={t("subwork.addSubtask")}
                     onAdd={async (name) => {
                         onError("");
-                        const result = await runAction(
-                            () =>
-                                actions.createTaskAction({
-                                    listId,
-                                    name,
-                                    parentId: taskId
-                                }),
+                        const result = await writeTask(
+                            TASK_CREATE,
+                            { listId, name, parentId: taskId },
                             onError
                         );
                         if (result?.error) onError(result.error);
-                        reload();
+                        if (!result?.queued) reload();
                     }}
                 />
             )}
@@ -550,7 +545,7 @@ export function InlineName({
                     closed.current = false;
                     setDraft(name);
                 }}
-                className={cn("min-w-0 cursor-text truncate text-left hover:underline", className)}
+                className={cn("min-w-0 cursor-text truncate text-start hover:underline", className)}
             >
                 {name}
             </button>
@@ -989,9 +984,12 @@ export function DependencySection({
     } | null>(null);
     const { shown, apply } = useOverlay(dependencies, onChanged, onError);
 
+    // A task already linked either way is not offered again: the same side would
+    // be a duplicate, and the other side a loop the server refuses.
+    const linked = new Set([taskId, ...shown.map((edge) => edge.taskId)]);
     const matches = query.trim()
         ? candidates
-              .filter((task) => task.id !== taskId)
+              .filter((task) => !linked.has(task.id))
               .filter(
                   (task) =>
                       task.name.toLowerCase().includes(query.trim().toLowerCase()) ||
@@ -1042,9 +1040,9 @@ export function DependencySection({
                     <button
                         type="button"
                         onClick={() => onOpen(edge.taskId)}
-                        className="min-w-0 flex-1 truncate text-left text-sm hover:underline"
+                        className="min-w-0 flex-1 truncate text-start text-sm hover:underline"
                     >
-                        <span className="mr-2 font-mono text-[0.6875rem] text-muted-foreground">
+                        <span className="me-2 font-mono text-[0.6875rem] text-muted-foreground">
                             {edge.reference}
                         </span>
                         {edge.name}
@@ -1153,7 +1151,7 @@ export function DependencySection({
                                             setQuery("");
                                             onChanged();
                                         }}
-                                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
+                                        className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm transition-colors hover:bg-muted"
                                     >
                                         <Link2 className="size-3.5 text-muted-foreground" />
                                         <span className="font-mono text-[0.6875rem] text-muted-foreground">

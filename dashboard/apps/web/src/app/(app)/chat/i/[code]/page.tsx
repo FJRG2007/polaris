@@ -3,7 +3,7 @@
  *
  * Inside the authenticated shell on purpose: joining a space is something an
  * account does, so an invitation opened by a browser with no session lands on
- * sign-in and comes back here afterwards, which is the behaviour anybody who has
+ * sign-in and comes back here afterwards, which is the behavior anybody who has
  * ever been sent a link expects.
  *
  * The offer is read on the server so the space's name is in the first paint -

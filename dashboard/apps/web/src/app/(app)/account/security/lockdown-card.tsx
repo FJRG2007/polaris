@@ -14,12 +14,14 @@
  * would be answered by that attacker just as easily.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { Loader2, ShieldAlert } from "lucide-react";
 import type { StepUpProofInput } from "@polaris/core";
 import { StepUpFields } from "@/components/step-up-fields";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
+import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { SettingLock } from "./setting-card";
@@ -29,13 +31,16 @@ import {
     Button,
     Card,
     CardBody,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    Textarea
+    settingType,
+    Textarea,
+    useResetOnOpen
 } from "@polaris/ui";
 
 type Asking = "lockdown" | "lift" | "disabled" | "deleting";
@@ -74,13 +79,13 @@ export function LockdownCard({
                         <h2 className="text-sm font-medium">
                             {standing.lockedDown ? t("lockdown.lockedTitle") : t("lockdown.title")}
                         </h2>
-                        <p className="text-xs text-muted-foreground">
+                        <p className={settingType.hint}>
                             {standing.lockedDown ? t("lockdown.lockedDescription") : t("lockdown.description")}
                         </p>
                     </div>
                 </div>
 
-                <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+                <ul className={cn(settingType.hint, "flex flex-col gap-1")}>
                     {EFFECTS.map((line) => (
                         <li key={line} className="flex gap-2">
                             <span aria-hidden>-</span>
@@ -90,7 +95,7 @@ export function LockdownCard({
                 </ul>
 
                 {standing.lockedDown && standing.lockdownNote ? (
-                    <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                    <p className={cn(settingType.small, "rounded-md bg-muted px-3 py-2 text-muted-foreground")}>
                         {t("lockdown.whatYouSaid", { note: standing.lockdownNote })}
                     </p>
                 ) : null}
@@ -110,7 +115,7 @@ export function LockdownCard({
                 <div className="flex flex-col gap-3 border-t border-border pt-4">
                     <div>
                         <h2 className="text-sm font-medium">{t("lockdown.leaving.title")}</h2>
-                        <p className="text-xs text-muted-foreground">{t("lockdown.leaving.description")}</p>
+                        <p className={settingType.hint}>{t("lockdown.leaving.description")}</p>
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-2">
                         <Button variant="secondary" disabled={locked} onClick={() => setAsking("disabled")}>
@@ -196,20 +201,28 @@ function LockdownDialog({
     const [proof, setProof] = useState<StepUpProofInput | null>(null);
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
+    const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState("");
     const open = asking !== null;
+    useResetOnOpen(open, () => {
+        setProof(null);
+        setNote("");
+        setError("");
+    });
     const words = asking ? wording(t, asking) : null;
 
     async function confirm(): Promise<void> {
         if (!asking || !proof) return;
         setBusy(true);
+        setProtecting(false);
         setError("");
+        const sent = await stepUpProofToSend(proof, () => setProtecting(true));
         const result =
             asking === "lockdown"
-                ? await raiseLockdownAction({ note, proof })
+                ? await raiseLockdownAction({ note, proof: sent })
                 : asking === "lift"
-                  ? await liftLockdownAction({ proof })
-                  : await closeAccountAction({ closure: asking, proof });
+                  ? await liftLockdownAction({ proof: sent })
+                  : await closeAccountAction({ closure: asking, proof: sent });
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -219,6 +232,19 @@ function LockdownDialog({
         setProof(null);
         onDone(asking === "disabled" || asking === "deleting");
     }
+
+    // A whole code confirms on its own for locking the account down or lifting
+    // it, as in every other confirmation that asks for one
+    // (components/step-up-dialog.tsx); a password waits for the button. Closing
+    // the account never goes on a typed code alone: it is the one answer here
+    // that cannot be taken back, so it waits for the button whatever the proof.
+    // Each typed code is a new proof object, so a refused one is not resent.
+    const confirmNow = useRef(confirm);
+    confirmNow.current = confirm;
+    const confirmsOnCode = asking === "lockdown" || asking === "lift";
+    useEffect(() => {
+        if (confirmsOnCode && proof && proof.proof !== "password") void confirmNow.current();
+    }, [proof, confirmsOnCode]);
 
     return (
         <Dialog
@@ -238,7 +264,7 @@ function LockdownDialog({
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     {words?.note ? (
-                        <label className="flex flex-col gap-1 text-sm">
+                        <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("lockdown.noteLabel")}
                             <Textarea
                                 rows={3}
@@ -258,7 +284,7 @@ function LockdownDialog({
                         onChange={setProof}
                     />
                     {error ? (
-                        <p role="alert" className="text-sm text-danger">
+                        <p role="alert" className={settingType.error}>
                             {error}
                         </p>
                     ) : null}
@@ -273,7 +299,11 @@ function LockdownDialog({
                         onClick={() => void confirm()}
                     >
                         {busy && <Loader2 className="size-4 animate-spin" />}
-                        {words?.confirm}
+                        {busy && words ? (
+                            <SlowSubmitLabel busyLabel={words.confirm} protecting={protecting} />
+                        ) : (
+                            words?.confirm
+                        )}
                     </Button>
                 </DialogFooter>
             </DialogContent>

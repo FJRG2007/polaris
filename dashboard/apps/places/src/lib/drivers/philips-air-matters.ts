@@ -79,7 +79,7 @@ export const AIR_MATTERS_MODELS: Readonly<Record<"cx3550" | "ac3360", ShadowMode
 };
 
 /** Which verified model a device is, by its model or its type exactly as the
- *  source recognises them (`is_ac3360_device`), or null. */
+ *  source recognizes them (`is_ac3360_device`), or null. */
 export function airMattersModel(
     device: Pick<AirMattersDevice, "model" | "type">
 ): ShadowModel | null {

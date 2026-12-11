@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * The people under the subject, as two labelled rows.
+ * The people under the subject, as two labeled rows.
  *
  * It used to be one sentence - "to a, b, copy to c" - which read as prose and
  * needed punctuation between its two halves to make sense. Two rows with their
@@ -9,7 +9,7 @@
  * list somewhere to be folded: a fold in the middle of a sentence is a sentence
  * that stops.
  *
- * So what is pinned here is the shape: each row labelled, commas only between the
+ * So what is pinned here is the shape: each row labeled, commas only between the
  * addresses of one row and never trailing, a message delivered blind saying so
  * rather than showing a gap, and a list past a few people folded behind a count
  * that opens it.
@@ -25,6 +25,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MessagesWrapper } from "../setup/i18n";
 
 vi.mock("next/navigation", () => ({
+    useSearchParams: () => new URLSearchParams(),
     useRouter: () => ({ refresh: () => undefined, push: () => undefined, replace: () => undefined })
 }));
 
@@ -189,7 +190,7 @@ describe("a recipient nobody has ever put a name to", () => {
 });
 
 describe("the copy list", () => {
-    it("is a row of its own, labelled, rather than the tail of a sentence", () => {
+    it("is a row of its own, labeled, rather than the tail of a sentence", () => {
         draw([BEA], [CARL]);
         expect(row("to")).toBe("tobea@example.test");
         expect(row("copy to")).toBe("copy tocarl@example.test");

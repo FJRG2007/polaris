@@ -53,7 +53,7 @@ function bar(onUndo = vi.fn(), onRedo = vi.fn()) {
 }
 
 describe("the document formatting bar", () => {
-    it("is a labelled toolbar", () => {
+    it("is a labeled toolbar", () => {
         bar();
         expect(screen.getByRole("toolbar", { name: "Formatting" })).toBeTruthy();
     });
@@ -69,7 +69,7 @@ describe("the document formatting bar", () => {
         );
     });
 
-    it("underlines, and centres the paragraph", () => {
+    it("underlines, and centers the paragraph", () => {
         bar();
         act(() => fireEvent.click(screen.getByRole("button", { name: "Underline" })));
         act(() => fireEvent.click(screen.getByRole("button", { name: "Center" })));

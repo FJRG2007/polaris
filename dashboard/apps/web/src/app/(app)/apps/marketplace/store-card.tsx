@@ -6,7 +6,7 @@
  *
  * The preview is the app's first real capture. An app nobody has captured yet
  * gets a placeholder drawn from what it already is - its mark, name and summary
- * on its own colour - and never a mocked-up screen.
+ * on its own color - and never a mocked-up screen.
  */
 
 import Link from "next/link";
@@ -16,23 +16,17 @@ import type { AppManifest } from "@/lib/apps/catalog";
 import { useCallback } from "react";
 import type { AppCategory, AppEntry } from "@/lib/apps";
 import { useNavLabel } from "@/components/i18n/use-nav-label";
-import { Loader2, Lock, MoreHorizontal, type LucideIcon } from "lucide-react";
+import { Loader2, Lock, type LucideIcon } from "lucide-react";
 import type { AppScreenshot } from "@/lib/apps/app-screenshots";
 import { PREVIEW_HEIGHT, StatusBadge, StoreCardFrame, StorePreview } from "@polaris/ui/store-card";
 
 export { PREVIEW_HEIGHT, StatusBadge, StoreCardFrame };
+export { OverflowMenu, type OverflowEntry } from "@polaris/ui/store-layout";
 import type { PrimaryAction } from "@/lib/apps/marketplace-store";
+import { NEWER_POLARIS } from "@/lib/apps/runtime-catalog-schema";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceKey } from "@/lib/i18n/types";
-import {
-    AppLogo,
-    Badge,
-    Button,
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger
-} from "@polaris/ui";
+import { AppLogo, Badge, Button } from "@polaris/ui";
 
 /**
  * A 16:10 preview: the capture in the reader's theme (picked by CSS, so the
@@ -66,7 +60,7 @@ export function AppPreview({
     );
 }
 
-/** A built-in app's mark: its own logo, or its icon on its own colour for one without. */
+/** A built-in app's mark: its own logo, or its icon on its own color for one without. */
 export function BuiltInMark({ entry, size }: { entry: BuiltInListing; size: number }) {
     const Icon = entry.icon;
     const tint = tintFor(entry.id);
@@ -198,53 +192,17 @@ export function PrimaryActionButton({
             );
         case "comingSoon":
             return <Badge className="text-muted-foreground">{t("card.comingSoon")}</Badge>;
+        case "needsPolaris":
+            return (
+                <Button asChild size={size} variant="outline" title={t("card.needsPolarisHint")}>
+                    <Link href="/admin/updates">
+                        {action.version === NEWER_POLARIS
+                            ? t("card.needsNewerPolaris")
+                            : t("card.needsPolaris", { version: action.version })}
+                    </Link>
+                </Button>
+            );
         case "unavailable":
             return <Badge className="text-muted-foreground">{t("card.unavailable")}</Badge>;
     }
-}
-
-export interface OverflowEntry {
-    readonly key: string;
-    readonly label: string;
-    readonly onSelect: () => void;
-    readonly danger?: boolean;
-    readonly disabled?: boolean;
-    /** Why an entry is disabled, drawn under its label so it is read with it. */
-    readonly hint?: string;
-}
-
-/**
- * Everything a card offers besides its leading action. Rendered only when it
- * has something in it, so a reader who may do nothing more sees no empty menu.
- */
-export function OverflowMenu({ label, entries }: { label: string; entries: OverflowEntry[] }) {
-    if (entries.length === 0) return null;
-    return (
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button size="icon" variant="ghost" aria-label={label} title={label}>
-                    <MoreHorizontal className="size-4" />
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-                {entries.map((entry) => (
-                    <DropdownMenuItem
-                        key={entry.key}
-                        onSelect={entry.onSelect}
-                        disabled={entry.disabled}
-                        variant={entry.danger ? "danger" : "default"}
-                    >
-                        {entry.hint ? (
-                            <span className="flex min-w-0 flex-col">
-                                <span>{entry.label}</span>
-                                <span className="text-xs text-muted-foreground">{entry.hint}</span>
-                            </span>
-                        ) : (
-                            entry.label
-                        )}
-                    </DropdownMenuItem>
-                ))}
-            </DropdownMenuContent>
-        </DropdownMenu>
-    );
 }

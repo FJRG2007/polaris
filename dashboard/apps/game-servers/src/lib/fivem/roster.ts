@@ -7,11 +7,11 @@
  * one of the four carries a name (the live list, and the name is theirs to
  * choose); the other three carry an identifier and a label somebody typed. So the
  * fold is on the identifier, and the name shown is the best of what is available:
- * what they are called on the server right now, else what they were labelled as.
+ * what they are called on the server right now, else what they were labeled as.
  *
  * A connected player presents several identifiers at once, so a row is matched by
  * any of them - somebody allowed in by their Discord id is the same row as the
- * player whose licence the server is reporting.
+ * player whose license the server is reporting.
  *
  * Pure and client-safe: the table renders these in the browser.
  */

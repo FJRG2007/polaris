@@ -23,6 +23,7 @@
  * nothing.
  */
 
+import { authorNameOf } from "./author-name";
 import { remove } from "./messages";
 import { translate } from "@/lib/i18n/translate";
 import { prisma } from "@polaris/db";
@@ -33,6 +34,9 @@ import { copyOntoReport, reportFiles, type ChatReportFileView } from "./report-f
 import { alertAdmins } from "@/lib/notifications/admins";
 import { ChatAccessError, ChatRuleError, requireChannel, type ChatActor } from "./access";
 import * as history from "./history-visibility";
+import * as sealedReport from "./e2ee/sealed-report";
+import type { SealedFileRef } from "./e2ee/sealed-chat";
+import { readReportContext, recentReadable, recentSealed, type ReportContextEntry } from "./report-context";
 
 /** How much of a message is copied onto the report. Enough to triage without
  *  opening the conversation, short of copying the conversation. */
@@ -99,6 +103,10 @@ export interface ChatReportView {
     readonly channelName: string;
     /** Whether the message is still there to be read or removed. */
     readonly live: boolean;
+    /** "message" for one message, "conversation" for a whole conversation. */
+    readonly kind: "message" | "conversation";
+    /** The last messages the reporter could read, for a conversation. */
+    readonly context: readonly ReportContextEntry[];
 }
 
 /**
@@ -109,7 +117,7 @@ export interface ChatReportView {
  */
 export async function reportMessage(
     actor: ChatActor,
-    input: core.ChatReportInput
+    input: core.ChatReportInput & { readonly disclosure?: string }
 ): Promise<{ already: boolean }> {
     const message = await prisma.chatMessage.findUnique({
         where: { id: input.messageId },
@@ -120,10 +128,34 @@ export async function reportMessage(
             body: true,
             deletedAt: true,
             replyToId: true,
+            clientKey: true,
+            e2eeCiphertext: true,
+            e2eeEpoch: true,
+            e2eeSenderLeaf: true,
+            e2eeSignature: true,
+            e2eeSignatureKey: true,
+            e2eeRevision: true,
             _count: { select: { attachments: true } }
         }
     });
     if (!message || message.deletedAt) throw new ChatAccessError({ key: "errors.messageMissing" });
+
+    // A sealed message's words are only what the reporter hands over, opened
+    // here with its own key and checked against its sender's signature
+    // (e2ee/sealed-report). Without a disclosure (an older client, a device
+    // that cannot open it) it is filed with no excerpt rather than refused; a
+    // disclosure that does not open it is refused, never filed as words.
+    let said: string | null = message.body;
+    let sealedFiles: SealedFileRef[] = [];
+    if (sealedReport.isSealedRow(message)) {
+        said = null;
+        if (input.disclosure) {
+            const opened = await sealedReport.openReported(message, input.disclosure);
+            if (!opened) throw new ChatRuleError({ key: "errors.reportSealedUnreadable" });
+            said = sealedReport.reportedText(opened);
+            sealedFiles = opened.files ?? [];
+        }
+    }
 
     // A report of "hola" is a row a moderator can only dismiss, and a queue with
     // enough of them in it is a queue nobody reads. Refused here rather than
@@ -135,7 +167,8 @@ export async function reportMessage(
     if (
         message._count.attachments === 0 &&
         !message.replyToId &&
-        core.isPleasantry(plainExcerpt(message.body, 200))
+        said !== null &&
+        core.isPleasantry(plainExcerpt(said, 200))
     ) {
         throw new ChatRuleError({ key: "errors.reportPleasantry" });
     }
@@ -157,7 +190,7 @@ export async function reportMessage(
         // deletes the row, and the queue would be left with an id and nothing to
         // decide about.
         authorId: message.authorId,
-        excerpt: plainExcerpt(message.body, EXCERPT)
+        excerpt: said === null ? "" : plainExcerpt(said, EXCERPT)
     };
 
     if (existing) {
@@ -165,7 +198,7 @@ export async function reportMessage(
         // Again rather than only on the first press: the same report is updated,
         // and the message may have been edited in between - a picture taken off,
         // another put on.
-        await copyOntoReport(existing.id, message.id);
+        await copyOntoReport(existing.id, message.id, sealedFiles);
         return { already: true };
     }
 
@@ -180,7 +213,7 @@ export async function reportMessage(
     });
     // Rows, not bytes. They point at the same stored files the message points
     // at, and only become the report's own if the message is ever deleted.
-    await copyOntoReport(made.id, message.id);
+    await copyOntoReport(made.id, message.id, sealedFiles);
 
     // And somebody is told. A report used to be filed in silence: the row
     // appeared under /admin/safety and the only way to learn of it was to go and
@@ -219,6 +252,70 @@ export async function reportMessage(
 }
 
 /**
+ * Report a whole conversation, with the last messages the reporter can read in
+ * it (`report-context.ts`).
+ *
+ * Idempotent per person while it is open: a second press updates the same row
+ * and takes the messages again.
+ */
+export async function reportConversation(
+    actor: ChatActor,
+    input: core.ChatConversationReportInput & { readonly disclosures?: Readonly<Record<string, string>> }
+): Promise<{ already: boolean }> {
+    // The same check that lets them read it, so an id somebody guessed is
+    // answered the same as one that does not exist.
+    await requireChannel(actor, input.channelId);
+    const context = await recentReadable(actor, input.channelId, null, input.disclosures);
+    if (context.length === 0) throw new ChatRuleError({ key: "errors.reportNothingToSend" });
+    const shape = { reason: input.reason, note: input.note, context };
+    const existing = await prisma.chatReport.findFirst({
+        where: {
+            channelId: input.channelId,
+            reporterId: actor.id,
+            kind: "conversation",
+            status: "open"
+        },
+        select: { id: true }
+    });
+    if (existing) {
+        await prisma.chatReport.update({ where: { id: existing.id }, data: shape });
+        return { already: true };
+    }
+    await prisma.chatReport.create({
+        data: {
+            channelId: input.channelId,
+            reporterId: actor.id,
+            kind: "conversation",
+            ...shape
+        }
+    });
+    // The same announcement a message report makes, for the same queue.
+    if (await claimQueueAnnouncement()) {
+        const said = (locale: core.Locale) => ({
+            title: translate(locale, "chat.report.alertTitle"),
+            body: translate(locale, "chat.report.alertBody", {
+                reason: translate(locale, `chat.report.reasons.${input.reason}`)
+            })
+        });
+        await alertAdmins({
+            ...said(core.DEFAULT_LOCALE),
+            say: said,
+            actionRequired: true
+        }).catch(releaseQueueAnnouncement);
+    }
+    return { already: false };
+}
+
+/**
+ * The sealed messages a report of this conversation would carry, for the
+ * reporter's browser to hand over their keys. The same check as the report.
+ */
+export async function conversationReportSealed(actor: ChatActor, channelId: string): Promise<string[]> {
+    await requireChannel(actor, channelId);
+    return recentSealed(actor, channelId);
+}
+
+/**
  * The queue, newest first.
  *
  * Open by default, because a moderator arriving here is arriving to do the ones
@@ -240,11 +337,13 @@ export async function listReports(
             authorId: true,
             messageId: true,
             channelId: true,
+            kind: true,
+            context: true,
             createdAt: true,
             handledAt: true,
             reporter: { select: { name: true } },
             handledBy: { select: { name: true } },
-            message: { select: { deletedAt: true } }
+            message: { select: { deletedAt: true, authorLabel: true, webhookId: true, agent: true } }
         }
     });
     if (rows.length === 0) return [];
@@ -299,7 +398,9 @@ export async function listReports(
             handledAt: row.handledAt?.toISOString() ?? null,
             handledByName: row.handledBy?.name ?? null,
             reporterName: row.reporter.name,
-            authorName: row.authorId ? (named.get(row.authorId) ?? null) : null,
+            // The message's own label when no account wrote it - Polar, an app,
+            // a webhook - while the message is still there to say.
+            authorName: authorNameOf({ ...row.message, authorId: row.authorId }, named),
             excerpt: row.excerpt,
             files: files.get(row.id) ?? [],
             links: card?.ok && card.view ? [card] : [],
@@ -312,7 +413,9 @@ export async function listReports(
                     ? `#${channel.name}`
                     : "A private conversation"
                 : "A conversation that is gone",
-            live: row.messageId !== null && row.message?.deletedAt === null
+            live: row.messageId !== null && row.message?.deletedAt === null,
+            kind: row.kind === "conversation" ? "conversation" : "message",
+            context: readReportContext(row.context)
         };
     });
 }

@@ -113,7 +113,9 @@
     "docEditor": {
         "opening": "Opening",
         "saving": "Saving",
-        "thatDidNotSaveYour": "That did not save. Your work is still on screen - check your connection."
+        "thatDidNotSaveYour": "That did not save. Your work is still on screen - check your connection.",
+        "offline": "Saved on this device. Sends when Polaris is back.",
+        "retry": "Try again"
     },
     "export": {
         "thatCouldNotBeMade": "That could not be made. Try again in a moment.",
@@ -176,9 +178,6 @@
         "copyItNowItIs": "Copy it now. It is not shown again on its own, though you can ask for it.",
         "copy": "Copy",
         "whatItLetsThemDo": "What it lets them do",
-        "askForAPassword": "Ask for a password",
-        "whatTheyWillHaveTo": "What they will have to type",
-        "stopWorkingOnOptional": "Stop working on (optional)",
         "whatItIsForOnly": "What it is for (only you see this)",
         "theDesignReviewWithAcme": "The design review with Acme",
         "cancel": "Cancel",
@@ -267,9 +266,9 @@
         "image": {
             "insert": "Image",
             "name": "Image",
-            "notAPicture": "That file is not a picture.",
-            "tooLarge": "That picture is too large to add to a slide.",
-            "unreadable": "That picture could not be read."
+            "notAPicture": "That file is not an image.",
+            "tooLarge": "That image is too large to add to a slide.",
+            "unreadable": "That image could not be read."
         },
         "format": {
             "fontSize": "Font size",

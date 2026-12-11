@@ -9,9 +9,13 @@
 
 import { describe, expect, it } from "vitest";
 import {
+    isModdedType,
+    isModpackType,
     javaTagFor,
     minecraftImageFor,
-    minecraftReleaseEnv
+    withoutPluginSeed,
+    minecraftReleaseEnv,
+    withoutOptionalSeed
 } from "@polaris-app/game-servers/src/lib/minecraft/runtime";
 
 describe("the runtime a release needs", () => {
@@ -31,9 +35,21 @@ describe("the runtime a release needs", () => {
         }
     });
 
-    it("is Java 21 for the 1.x line and anything it cannot read", () => {
-        for (const version of ["1.21.4", "1.20.6", "1.16.5", "1.21.4-pre1", "21w13a", "custom"]) {
+    it("is Java 21 for 1.17 to 1.21 and anything it cannot read", () => {
+        for (const version of ["1.21.4", "1.20.6", "1.17", "1.17.1", "1.21.4-pre1", "21w13a", "custom"]) {
             expect(javaTagFor(version), version).toBe("java21");
+        }
+    });
+
+    it("is Java 11 for 1.13 to 1.16, which refuse anything newer than 16", () => {
+        for (const version of ["1.16.5", "1.16", "1.13.2"]) {
+            expect(javaTagFor(version), version).toBe("java11");
+        }
+    });
+
+    it("is Java 8 for 1.12 and older", () => {
+        for (const version of ["1.12.2", "1.8.9", "1.7.10"]) {
+            expect(javaTagFor(version), version).toBe("java8");
         }
     });
 });
@@ -49,6 +65,11 @@ describe("the image a server deploys", () => {
             "itzg/minecraft-server:java21"
         );
         expect(minecraftImageFor(managed, {})).toBe("itzg/minecraft-server:java25");
+        // A map pinned to 1.16.5 starts on a Java it accepts, and moves back once unpinned.
+        expect(minecraftImageFor(managed, { VERSION: "1.16.5" })).toBe("itzg/minecraft-server:java11");
+        expect(minecraftImageFor("itzg/minecraft-server:java11", { VERSION: "1.21.4" })).toBe(
+            "itzg/minecraft-server:java21"
+        );
     });
 
     it("leaves any other image alone, including one pinned by hand", () => {
@@ -80,5 +101,73 @@ describe("the settings every Minecraft Java server runs with", () => {
         for (const image of ["nginx:1.27", "itzg/minecraft-bedrock-server:latest", "", undefined]) {
             expect(minecraftReleaseEnv(image), String(image)).toBeUndefined();
         }
+    });
+});
+
+describe("the environment a Java 8 or 11 server gets", () => {
+    it("leaves out the optional Modrinth projects its older helper cannot read", () => {
+        expect(
+            minecraftReleaseEnv("itzg/minecraft-server:java11", {
+                MODRINTH_PROJECTS: "coreprotect?,luckperms?,worldedit"
+            })
+        ).toEqual({ BROADCAST_RCON_TO_OPS: "false", MODRINTH_PROJECTS: "worldedit" });
+    });
+
+    it("keeps them on the current tags", () => {
+        expect(
+            minecraftReleaseEnv("itzg/minecraft-server:java21", { MODRINTH_PROJECTS: "luckperms?" })
+        ).toEqual({ BROADCAST_RCON_TO_OPS: "false" });
+    });
+});
+
+describe("the plugin seed on a modded server", () => {
+    const image = "itzg/minecraft-server:java21";
+    const seed = "coreprotect?,luckperms?";
+
+    it("is left out of the deploy on a mod loader and on a modpack", () => {
+        // LuckPerms' NeoForge build kicks every player on 1.21.1; a server created
+        // before the fix stops doing so on its next start.
+        for (const type of ["NEOFORGE", "FABRIC", "FORGE", "QUILT", "MODRINTH", "AUTO_CURSEFORGE"])
+            expect(minecraftReleaseEnv(image, { TYPE: type, MODRINTH_PROJECTS: seed })).toEqual({
+                BROADCAST_RCON_TO_OPS: "false",
+                MODRINTH_PROJECTS: ""
+            });
+    });
+
+    it("keeps a plugin server's seed and a custom jar's list as they are", () => {
+        for (const type of ["PAPER", "PURPUR", "CUSTOM", ""])
+            expect(minecraftReleaseEnv(image, { TYPE: type, MODRINTH_PROJECTS: seed })).toEqual({
+                BROADCAST_RCON_TO_OPS: "false"
+            });
+    });
+
+    it("keeps what somebody added, and a LuckPerms somebody chose", () => {
+        expect(withoutPluginSeed("coreprotect?,luckperms,jei?", "NEOFORGE")).toBe("luckperms,jei?");
+        // Without CoreProtect the list is not the untouched seed.
+        expect(withoutPluginSeed("luckperms?", "NEOFORGE")).toBe("luckperms?");
+        expect(withoutPluginSeed(" CoreProtect? ,\nLuckPerms?\n,sodium", "fabric")).toBe("sodium");
+    });
+
+    it("still drops optional projects on the older image tags", () => {
+        expect(
+            minecraftReleaseEnv("itzg/minecraft-server:java8", {
+                TYPE: "FORGE",
+                MODRINTH_PROJECTS: "coreprotect?,luckperms?,jei?,worldedit"
+            })
+        ).toEqual({ BROADCAST_RCON_TO_OPS: "false", MODRINTH_PROJECTS: "worldedit" });
+    });
+
+    it("names modpack and modded types", () => {
+        expect(isModpackType("modrinth")).toBe(true);
+        expect(isModpackType("NEOFORGE")).toBe(false);
+        expect(isModpackType("CUSTOM")).toBe(false);
+        expect(isModdedType("NEOFORGE")).toBe(true);
+        expect(isModdedType("FTBA")).toBe(true);
+        expect(isModdedType("PAPER")).toBe(false);
+    });
+
+    it("drops only the optional seed when a server moves onto a modpack", () => {
+        expect(withoutOptionalSeed("luckperms?,luckperms,jei")).toBe("luckperms,jei");
+        expect(withoutOptionalSeed("jei")).toBe("jei");
     });
 });

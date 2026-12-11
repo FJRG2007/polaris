@@ -9,7 +9,7 @@
  * shared_endpoint_settings) run titles and follow-ups on a separate, smaller
  * model. Automatic is the first model Polar's own Automatic would send a quick
  * plain question to (`automatic.ts`, the "fast" ordering: no reasoning, then
- * cheapest). A chosen model whose key has gone, or that the catalogue no
+ * cheapest). A chosen model whose key has gone, or that the catalog no
  * longer carries, falls back to Automatic without a word - the settings show
  * that state - and when nothing else can be served the chat's own model does
  * the job, as Open WebUI falls back to the current chat model. The chat's
@@ -29,7 +29,7 @@ import { PLAIN_TURN } from "@/lib/polar/automatic";
 import { automaticChoice } from "@/lib/polar/shared";
 import type { PolarAccess } from "@/lib/polar/access";
 import type { PolarHelperModel } from "@/lib/polar/display";
-import { answerUsage, polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
+import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
 import {
     answeredBy,
     reasoningFor,
@@ -46,6 +46,10 @@ export interface PolarHelper {
     source: HelperSource;
 }
 
+/** A small job's calls are the router's "helper" surface, apart from the
+ *  chat's own, so a title or a suggestion never skews a chat's statistics. */
+const HELPER_ROUTE = { ask: { surface: "helper" } } as const;
+
 /**
  * The model a small job runs on for this person: their pick when it can be
  * served, else Automatic's fastest, else the chat's own model.
@@ -61,13 +65,14 @@ export async function polarHelperModel(
             userId,
             { kind: "language", ...chosen, intelligence: "fast" },
             PLAIN_TURN,
-            access
+            access,
+            HELPER_ROUTE
         );
         if (typeof picked !== "string") {
             return { resolved: backedByChat(picked, chat), source: "chosen" };
         }
     }
-    const automatic = await resolvePolarModel(userId, automaticChoice("fast"), PLAIN_TURN, access);
+    const automatic = await resolvePolarModel(userId, automaticChoice("fast"), PLAIN_TURN, access, HELPER_ROUTE);
     if (typeof automatic !== "string") {
         return { resolved: backedByChat(automatic, chat), source: "automatic" };
     }
@@ -101,10 +106,11 @@ export async function helperMaySpend(userId: string, helper: PolarHelper): Promi
     return !(await polarLimitReached(userId));
 }
 
-/** Records what a small job spent, under the thread, with no message of its own. */
+/** Records what a small job spent, under the thread (null for a job outside
+ *  any chat, such as improving a draft), with no message of its own. */
 export async function recordHelperUsage(
     userId: string,
-    threadId: string,
+    threadId: string | null,
     helper: PolarHelper,
     usage: LanguageModelUsage | undefined
 ): Promise<void> {
@@ -117,7 +123,9 @@ export async function recordHelperUsage(
             provider: option.provider,
             model: option.model,
             payer: credential.source === "instance" ? "instance" : "own",
-            usage: answerUsage(usage, option)
+            usage: answerUsage(usage, option),
+            surface: "helper",
+            ...routeRecord(helper.resolved)
         });
     } catch (error) {
         console.error("polar: could not record a small job's usage", error);

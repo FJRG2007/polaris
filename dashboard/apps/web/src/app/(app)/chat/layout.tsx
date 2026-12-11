@@ -19,6 +19,7 @@ import { ChatShell } from "./chat-shell";
 import { Messages } from "@/components/i18n/messages";
 import { requirePermission } from "@/lib/session";
 import { resolveScope } from "@/lib/workspace-scope";
+import { chatE2eeState } from "@/lib/chat/e2ee/flag";
 
 export const dynamic = "force-dynamic";
 
@@ -31,13 +32,14 @@ export default async function ChatLayout({ children }: { children: ReactNode }) 
     // The grants beside it are what the screens draw from: resolved once here
     // rather than asked for by each button, which would be a policy evaluation
     // per button per render of a rail.
-    const [scope, spaces, groups, attach, call, meetings] = await Promise.all([
+    const [scope, spaces, groups, attach, call, meetings, e2ee] = await Promise.all([
         resolveScope(user.id),
         can(user.id, "chat.spaces"),
         can(user.id, "chat.groups"),
         can(user.id, "chat.attach"),
         can(user.id, "chat.call"),
-        can(user.id, "chat.meetings")
+        can(user.id, "chat.meetings"),
+        chatE2eeState()
     ]);
 
     // The file viewer an attachment opens in is Drive's, and says Drive's words;
@@ -48,6 +50,8 @@ export default async function ChatLayout({ children }: { children: ReactNode }) 
                 viewerId={user.id}
                 viewerName={user.name}
                 may={{ spaces, groups, attach, call, meetings }}
+                sealed={e2ee !== "off"}
+                sealedHeld={e2ee === "held"}
                 orgId={scope.org?.id ?? null}
                 orgName={scope.org?.name ?? null}
             >

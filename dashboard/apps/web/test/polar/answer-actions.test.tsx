@@ -165,7 +165,7 @@ function Wrapper({ children }: { children: ReactNode }) {
 
 async function mount() {
     render(<PolarChat />, { wrapper: Wrapper });
-    await waitFor(() => expect(screen.getByText("Model One", { exact: false })).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("Automatic", { exact: false })[0]).toBeTruthy());
 }
 
 const puts = () =>
@@ -352,5 +352,52 @@ describe("answer again", () => {
         const body = prepare?.({ messages: chat.messages }).body;
         expect(body?.choice).toMatchObject({ provider: "anthropic", model: "m-2" });
         expect(body?.remember).toBe(false);
+    });
+});
+
+describe("trying a failed answer again", () => {
+    const busy = {
+        type: "data-polar-failure",
+        data: { code: "provider", kind: "busy", provider: "Anthropic", slug: "anthropic", payer: "own" }
+    };
+
+    /** The answer asked again, then shown failed, as the stream leaves it. */
+    async function failAfter(ask: () => Promise<void>) {
+        const view = render(<PolarChat />, { wrapper: Wrapper });
+        await waitFor(() => expect(screen.getAllByText("Automatic", { exact: false })[0]).toBeTruthy());
+        await ask();
+        await act(async () => undefined);
+        const sent = prepare?.({ messages: chat.messages }).body;
+        chat.messages = [chat.messages[0]!, { id: "a1", role: "assistant", parts: [busy as never] }];
+        view.rerender(<PolarChat />);
+        return sent;
+    }
+
+    function openAgain() {
+        const trigger = screen.getByLabelText("Answer again");
+        fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    }
+
+    it("asks for the same longer answer the failed turn asked for", async () => {
+        const sent = await failAfter(async () => {
+            openAgain();
+            fireEvent.click(await screen.findByRole("menuitem", { name: "Add details" }));
+        });
+        expect(sent?.refine).toBe("longer");
+        fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+        expect(chat.regenerated).toBe(2);
+        expect(prepare?.({ messages: chat.messages }).body.refine).toBe("longer");
+    });
+
+    it("never offers the model that just failed as the one to try with", async () => {
+        const sent = await failAfter(async () => {
+            openAgain();
+            const sub = await screen.findByRole("menuitem", { name: "Try another model" });
+            fireEvent.keyDown(sub, { key: "ArrowRight" });
+            fireEvent.click(await screen.findByRole("menuitem", { name: "Model One" }));
+        });
+        expect(sent?.choice).toMatchObject({ model: "m-1" });
+        expect(await screen.findByRole("button", { name: "Try with Model Two" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Try with Model One" })).toBeNull();
     });
 });

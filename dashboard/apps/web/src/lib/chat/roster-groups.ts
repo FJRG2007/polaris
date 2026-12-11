@@ -48,7 +48,7 @@ export function isAround(status: Presence): boolean {
 }
 
 /** Where a role sorts in a list that is not grouped. Lower comes first;
- *  anything unrecognised sorts last rather than crashing the list. */
+ *  anything unrecognized sorts last rather than crashing the list. */
 const RANK: Record<string, number> = { owner: 0, admin: 1, member: 2 };
 
 const byName = (left: ChatRosterMember, right: ChatRosterMember): number =>

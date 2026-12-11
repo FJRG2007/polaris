@@ -1,5 +1,7 @@
 "use client";
 
+import { holdForSecondFactor } from "@/lib/chat/e2ee/held-password";
+import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import Link from "next/link";
 import { Building2, KeyRound } from "lucide-react";
 import { QrSignInPanel } from "./qr-panel";
@@ -7,17 +9,30 @@ import { useRouter } from "next/navigation";
 import { loginSchema } from "@polaris/core";
 import { useZodForm } from "@/lib/use-zod-form";
 import { IntegrationLogo } from "@/components/logos";
-import { postLoginTarget } from "./post-login-target";
+import { landAfterSignIn, postLoginTarget } from "./post-login-target";
+import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
 import { authClient, signIn } from "@/lib/auth-client";
-import { useEffect, useState, type FormEvent } from "react";
+import { CAPTCHA_REFUSED } from "@/lib/captcha/shared";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { validationMessage } from "@/components/i18n/validation-message";
-import { signInWithPasskeys } from "@/lib/passkey-sign-in";
-import { accountHasPasskey, emailLinkOffered, passkeysFor, resolveIdentifier, ssoOffered } from "./actions";
+import { signInWithPasskeys, type PasskeyDescriptor, type PasskeySignInResult } from "@/lib/passkey-sign-in";
+import * as localPasskeys from "@/lib/local-passkeys";
+import {
+    accountHasPasskey,
+    automaticPasskeys,
+    emailLinkOffered,
+    passkeysFor,
+    resolveIdentifier,
+    ssoOffered
+} from "./actions";
 import { pendingEnrollmentAction, type PendingEnrollment } from "@/app/oauth/enroll/actions";
 import { AccountChooser } from "./account-chooser";
+import type { PhoneCountry } from "@polaris/core";
+import { SignedInNotice, useSignedInMatch, type SignedInHere } from "./signed-in-match";
+import type { EndedAccount } from "@/lib/ended-sessions";
 import { prepareAddAccountAction, type DeviceAccountView } from "@/app/device-account-actions";
 import { Button, Card, CardBody, CardHeader, CardTitle, Input, PolarisMark, cn } from "@polaris/ui";
 
@@ -95,15 +110,37 @@ export function LoginForm({
     awaitingSetup,
     providers,
     add = null,
-    chooser = []
+    chooser = [],
+    ended = [],
+    signedIn = [],
+    phoneCountry = null,
+    opaqueSignIn = false,
+    chatKeys = false
 }: {
     awaitingSetup: boolean;
+    /** The password lock (`passwordLockEnabled()`): prove the password over
+     *  OPAQUE, and move an account onto it after a password sign-in. With it
+     *  false - the kill switch - the old password sign-in runs first and
+     *  nothing is moved; only a password it refuses is tried over OPAQUE, for
+     *  the accounts whose password exists nowhere else. */
+    opaqueSignIn?: boolean;
+    /** Chat end-to-end encryption's internal flag: passkey PRF locks and the
+     *  account key carried over a QR approval. */
+    chatKeys?: boolean;
     /** The services offered as a way in. Empty on a deployment whose operator
      *  has connected none or allows none. */
     providers: SignInProvider[];
     add?: AddingAccount | null;
     /** Accounts still signed in on this browser, none of them active. */
     chooser?: DeviceAccountView[];
+    /** Accounts Polaris signed out of this browser, and why, until dismissed or
+     *  signed in to again. */
+    ended?: EndedAccount[];
+    /** Every account signed in on this browser, active or not: a typed
+     *  identifier that names one is offered the switch instead of a sign-in. */
+    signedIn?: SignedInHere[];
+    /** The country a phone number typed without its code is read in. */
+    phoneCountry?: PhoneCountry | null;
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
@@ -113,6 +150,11 @@ export function LoginForm({
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<NamespaceKey<"auth"> | null>(null);
     const [pending, setPending] = useState(false);
+    const passwordRef = useRef<HTMLInputElement>(null);
+    // Whether this submit is running the password key stretching right now:
+    // it picks the line a slow submit shows (components/slow-submit-label.tsx).
+    const [protecting, setProtecting] = useState(false);
+    const [securing, setSecuring] = useState(false);
     const [canEmailLink, setCanEmailLink] = useState(false);
     const [linkSent, setLinkSent] = useState(false);
     const [hasPasskey, setHasPasskey] = useState(false);
@@ -120,6 +162,10 @@ export function LoginForm({
     /** Set when signing in worked and this deployment still wants a second
      *  factor from the account. The whole screen becomes that step. */
     const [enrollment, setEnrollment] = useState<PendingEnrollment | null>(null);
+    /** The account on this browser the identifier names: signing in to it again
+     *  would open a second session, so every way in waits while it is typed. */
+    const alreadyHere = useSignedInMatch(values.identifier, signedIn, phoneCountry);
+    const blocked = alreadyHere !== null;
 
     // Prefill the identifier with the one used last on this device, and explain
     // why the last session ended if it ended for a reason.
@@ -127,8 +173,20 @@ export function LoginForm({
         // Not when adding an account: the one used last is the one already in.
         const remembered = add ? null : window.localStorage.getItem(LAST_IDENTIFIER_KEY);
         if (remembered) setValues((prev) => ({ ...prev, identifier: remembered }));
-        setNotice(sessionNotice());
+        // The address carries the reason only when the request that ended the
+        // session was a page load. Any other request - a stream, a poll, a
+        // prefetch - lost it, and the record the browser's own cookies still
+        // name is what says it then.
+        setNotice(sessionNotice() ?? (ended[0] ? SESSION_NOTICES[ended[0].reason]! : null));
     }, []);
+
+    /** Start signing in again to an account Polaris signed out, its address
+     *  already typed. */
+    function signInAgain(account: EndedAccount) {
+        setValues((prev) => ({ ...prev, identifier: account.email, password: "" }));
+        setError(null);
+        passwordRef.current?.focus();
+    }
 
     // However this screen was reached, the account already signed in keeps its
     // own cookie, so the sign-in about to happen adds to it instead of replacing it.
@@ -143,7 +201,7 @@ export function LoginForm({
     // re-asked from scratch whenever the identifier changes.
     useEffect(() => {
         const identifier = values.identifier.trim();
-        if (!identifier) {
+        if (!identifier || alreadyHere) {
             setHasPasskey(false);
             setCanEmailLink(false);
             setCanSso(false);
@@ -165,7 +223,7 @@ export function LoginForm({
             current = false;
             clearTimeout(timer);
         };
-    }, [values.identifier]);
+    }, [values.identifier, alreadyHere]);
 
     /**
      * Hand the browser to a provider's own screen.
@@ -213,8 +271,28 @@ export function LoginForm({
         window.location.href = url;
     }
 
+    /**
+     * The passkey ceremony. Behind the internal flag only, it also asks the
+     * authenticator for its PRF output and, once signed in, uses it to open or
+     * seal the chat account key before the page moves on; an authenticator
+     * without PRF changes nothing. With the flag off it is exactly the plain
+     * ceremony and never loads the chat key code.
+     */
+    async function passkeySignIn(allow: readonly PasskeyDescriptor[]): Promise<PasskeySignInResult> {
+        if (!chatKeys) return signInWithPasskeys(allow);
+        const prf = await import("@polaris/chat-crypto/passkey-lock");
+        const result = await signInWithPasskeys(allow, await prf.prfExtension());
+        if (result.error || !result.credentialId) return result;
+        const output = prf.prfOutputOf(result.extensionResults);
+        if (output) {
+            const keys = await import("@/lib/chat/e2ee/account-key-client");
+            await keys.settleAfterPasskey(result.credentialId, output);
+        }
+        return { error: null };
+    }
+
     /** Sign in with the device's passkey. The ceremony is the browser's; a
-     *  cancelled prompt just leaves the form as it was. With an account typed,
+     *  canceled prompt just leaves the form as it was. With an account typed,
      *  the prompt is narrowed to that account's passkeys so it goes straight to
      *  it - Windows Hello in the desktop app otherwise asks which one to use. */
     async function signInWithPasskey() {
@@ -222,11 +300,13 @@ export function LoginForm({
         setError(null);
         const identifier = values.identifier.trim();
         const allow = identifier ? await passkeysFor(identifier).catch(() => []) : [];
-        const result =
-            allow.length > 0 ? await signInWithPasskeys(allow) : await authClient.signIn.passkey();
+        // With no account typed, an empty list is the browser's own chooser -
+        // what `signIn.passkey()` asks for - through the one path that notes a
+        // passkey this device holds, so the next visit can ask for it on its own.
+        const result = await passkeySignIn(allow);
         setPending(false);
-        if (result?.error) {
-            if ((result.error as { code?: string }).code === "SSO_REQUIRED") {
+        if (result.error) {
+            if (result.error.code === "SSO_REQUIRED") {
                 setCanSso(true);
                 setError(t("login.ssoRequired"));
                 return;
@@ -234,10 +314,45 @@ export function LoginForm({
             setError(t("login.passkeyFailed"));
             return;
         }
-        window.localStorage.setItem(LAST_IDENTIFIER_KEY, values.identifier.trim());
-        router.push(postLoginTarget());
-        router.refresh();
+        if (identifier) window.localStorage.setItem(LAST_IDENTIFIER_KEY, identifier);
+        landAfterSignIn(router);
     }
+
+    // Ask for the passkey the moment the screen opens, when this browser has
+    // used one of the account's passkeys itself and the account has not turned
+    // this off (`lib/local-passkeys`, `automaticPasskeys`). Never while adding
+    // an account - the one this device knows is the one already signed in -
+    // nor right after a deliberate sign-out, nor again in a tab that dismissed
+    // it once. A dismissed prompt leaves the screen exactly as it was.
+    useEffect(() => {
+        if (add || localPasskeys.automaticPasskeyPaused()) return;
+        const ids = localPasskeys.localPasskeyIds();
+        if (ids.length === 0) return;
+        const controller = new AbortController();
+        void (async () => {
+            const allow = await automaticPasskeys(ids).catch(() => []);
+            if (allow.length === 0 || controller.signal.aborted) return;
+            const attended = await localPasskeys.whenAttended(controller.signal);
+            if (!attended || controller.signal.aborted) return;
+            const result = await passkeySignIn(allow);
+            if (result.error) {
+                if (result.error.code === "SSO_REQUIRED") {
+                    setCanSso(true);
+                    setError(t("login.ssoRequired"));
+                    localPasskeys.pauseAutomaticPasskey();
+                    return;
+                }
+                if (result.error.code === "AUTH_CANCELLED") {
+                    localPasskeys.missedLocalPasskeys(allow.map((passkey) => passkey.id));
+                } else {
+                    localPasskeys.pauseAutomaticPasskey();
+                }
+                return;
+            }
+            landAfterSignIn(router);
+        })();
+        return () => controller.abort();
+    }, []);
 
     /**
      * Email a one-time sign-in link. The answer is the same whether or not the
@@ -254,7 +369,12 @@ export function LoginForm({
         setError(null);
         const email = await resolveIdentifier(identifier);
         if (email) {
-            await authClient.signIn.magicLink({ email, callbackURL: postLoginTarget() });
+            const { error: linkError } = await authClient.signIn.magicLink({ email, callbackURL: postLoginTarget() });
+            if (signInRefusal(linkError) === "captcha") {
+                setPending(false);
+                setError(t("captcha.refused"));
+                return;
+            }
         }
         setPending(false);
         setLinkSent(true);
@@ -268,9 +388,12 @@ export function LoginForm({
 
     async function onSubmit(event: FormEvent) {
         event.preventDefault();
+        if (blocked) return;
         const parsed = form.submit(values);
         if (!parsed) return;
         setPending(true);
+        setProtecting(false);
+        setSecuring(false);
         setError(null);
         // An identifier may be an email or a username; resolve it to the email.
         const email = await resolveIdentifier(parsed.identifier);
@@ -279,10 +402,47 @@ export function LoginForm({
             setError(t("login.invalid"));
             return;
         }
-        const { data, error: signInError } = await signIn.email({
-            email,
-            password: parsed.password
-        });
+        // With the password lock on: the OPAQUE sign-in first (one Argon2id, in a
+        // worker), and the password sign-in below whenever it does not end in a
+        // session.
+        let e2ee = opaqueSignIn ? await import("@/lib/chat/e2ee/sign-in-client") : null;
+        let viaOpaque = e2ee
+            ? await e2ee.signInWithOpaque(email, parsed.password, () => setProtecting(true))
+            : null;
+        // An account this browser has seen on OPAQUE never sends its password
+        // in the clear (VULN-0057): the refusal reads as a wrong password.
+        const opaqueOnly = !viaOpaque && e2ee ? await e2ee.knownOnOpaque(email) : false;
+        let { data, error: signInError } = viaOpaque
+            ? { data: { twoFactorRedirect: viaOpaque.challenged } as unknown, error: null }
+            : opaqueOnly
+              ? {
+                    data: null as unknown,
+                    // The sign-in check refusing is said as such; anything else reads as a wrong password.
+                    error: { code: e2ee?.refusedByCheck() ? CAPTCHA_REFUSED : "INVALID_EMAIL_OR_PASSWORD", status: 401 } as unknown as never
+                }
+              : await signIn.email({
+                  email,
+                  password: parsed.password
+              });
+        // The kill switch never locks anybody out: an account whose password was
+        // set over OPAQUE has no usable hash, so a password the old route refused
+        // is tried over OPAQUE before the form says it is wrong. Nothing is moved
+        // onto OPAQUE here (no adoption below), and an account the server has
+        // not got on OPAQUE simply fails the second try too.
+        if (
+            !opaqueSignIn &&
+            signInError &&
+            (signInError as { code?: string }).code !== "SSO_REQUIRED" &&
+            signInRefusal(signInError) === "credentials"
+        ) {
+            const fallback = await import("@/lib/chat/e2ee/sign-in-client");
+            viaOpaque = await fallback.signInWithOpaque(email, parsed.password, () => setProtecting(true));
+            if (viaOpaque) {
+                e2ee = fallback;
+                data = { twoFactorRedirect: viaOpaque.challenged };
+                signInError = null;
+            }
+        }
         setPending(false);
         if (signInError) {
             // A domain that must use its identity provider is told so, and
@@ -292,13 +452,25 @@ export function LoginForm({
                 setError(t("login.ssoRequired"));
                 return;
             }
-            setError(t("login.invalid"));
+            setError(await refusalMessage(signInRefusal(signInError) ?? "credentials", t));
             return;
+        }
+        // The password was just accepted the old way: move the account onto
+        // OPAQUE while this tab still holds it. Queued behind the sign-in and
+        // waited for below before the page moves on; it never fails the
+        // sign-in, and an adoption cut short is retried at the next one.
+        if (opaqueSignIn && e2ee && !viaOpaque) {
+            const challenged = (data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect === true;
+            void e2ee.adoptInBackground(email, parsed.password, !challenged);
         }
         window.localStorage.setItem(LAST_IDENTIFIER_KEY, parsed.identifier);
         // With a second factor armed, the password alone issues no session: the
         // challenge page completes the sign-in. Carry the destination across.
         if ((data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+            // Behind the internal flag only: the challenge page settles the
+            // account key once the session is whole, with the password this
+            // form typed (held in memory across the client-side move only).
+            if (e2ee) holdForSecondFactor(parsed.password);
             router.push(`/oauth/2fa?redirect=${encodeURIComponent(postLoginTarget())}`);
             return;
         }
@@ -314,13 +486,21 @@ export function LoginForm({
         // way, and a form that goes live again for half a second invites a
         // second sign-in nobody meant to make.
         setPending(true);
+        // The account key is opened (or the account moved onto OPAQUE) on this
+        // page, with the password it holds: leaving before that finished cut
+        // off its last request, and the phone app's move is a whole page load,
+        // so a new phone never received the key (BUG-0257). Bounded, and a
+        // wait that runs out still signs in.
+        if (e2ee) {
+            setSecuring(true);
+            await e2ee.settledWithin();
+        }
         const owed = await pendingEnrollmentAction().catch(() => null);
         if (owed) {
             setEnrollment(owed);
             return;
         }
-        router.push(postLoginTarget());
-        router.refresh();
+        landAfterSignIn(router);
     }
 
     if (enrollment) {
@@ -331,15 +511,14 @@ export function LoginForm({
                 options={enrollment.options}
                 password={values.password}
                 onDone={() => {
-                    router.push(postLoginTarget());
-                    router.refresh();
+                    landAfterSignIn(router);
                 }}
             />
         );
     }
 
     return (
-        <main className="grid min-h-dvh place-items-center p-4">
+        <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm sm:max-w-2xl">
                 <CardHeader className="items-center">
                     <PolarisMark className="mb-1" />
@@ -352,9 +531,11 @@ export function LoginForm({
                 </CardHeader>
                 {/* The QR sits beside the form from the `sm` breakpoint up, and is
                     left out below it - a phone cannot scan its own screen. */}
-                <CardBody className="grid gap-6 sm:grid-cols-2">
+                <CardBody className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                     <div className="min-w-0">
-                        {chooser.length > 0 ? <AccountChooser accounts={chooser} /> : null}
+                        {chooser.length > 0 || ended.length > 0 ? (
+                            <AccountChooser accounts={chooser} ended={ended} onSignInAgain={signInAgain} />
+                        ) : null}
                         {add?.full ? (
                             <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                                 {t("login.addFull", { max: add.max })}
@@ -385,8 +566,12 @@ export function LoginForm({
                                     </p>
                                 ) : null}
                             </div>
+                            {alreadyHere ? (
+                                <SignedInNotice account={alreadyHere} back={add?.back ?? null} />
+                            ) : null}
                             <div className="flex flex-col gap-1">
                                 <Input
+                                    ref={passwordRef}
                                     type="password"
                                     placeholder={t("login.password")}
                                     autoComplete="current-password"
@@ -402,8 +587,17 @@ export function LoginForm({
                                 ) : null}
                             </div>
                             {error ? <p className="text-sm text-danger">{error}</p> : null}
-                            <Button type="submit" disabled={pending}>
-                                {pending ? t("login.submitting") : t("login.submit")}
+                            <Button
+                                type="submit"
+                                disabled={pending || blocked}
+                                aria-busy={pending}
+                                className={pending ? "disabled:opacity-100" : undefined}
+                            >
+                                {pending ? (
+                                    <SlowSubmitLabel busyLabel={t("login.submitting")} protecting={protecting} securing={securing} />
+                                ) : (
+                                    t("login.submit")
+                                )}
                             </Button>
                             {canSso ? (
                                 <Button
@@ -498,7 +692,7 @@ export function LoginForm({
                             </p>
                         ) : null}
                     </div>
-                    {add?.full ? null : <QrSignInPanel />}
+                    {add?.full ? null : <QrSignInPanel carryKeys={chatKeys} />}
                 </CardBody>
             </Card>
         </main>

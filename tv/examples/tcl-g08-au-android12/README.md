@@ -79,7 +79,7 @@ remembered channel. Two notes for that case: the launcher's `input:` targets sen
 - The set was in Google TV Basic TV mode with no Google account (`dumpsys account`: 0), which is why Netflix,
   YouTube and Stan were disabled before the list ran. Sign in under Settings → Accounts to use the Play Store.
 - After the first reboot TCL's `com.tcl.useragreement` showed a terms-update screen over the new home;
-  cancelled once, it did not come back.
+  canceled once, it did not come back.
 - With `launcherx` off, `com.tcl.partnercustomizer/.tkey.TKeyFree` appears in the app grid as "TCL Channel".
   It is hidden in `config.json`; the package itself was left alone.
 - SmartTube needs the `armeabi-v7a` APK (`ro.product.cpu.abilist` is `armeabi-v7a,armeabi`).

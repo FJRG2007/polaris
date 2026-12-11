@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@polaris/db", () => ({ prisma: {} }));
-// The rest of the catalogue loads with these tools; its operations are not under test here.
+// The rest of the catalog loads with these tools; its operations are not under test here.
 vi.mock("@/lib/deploy/api/surface", () => ({}));
 vi.mock("@/lib/tasks/access", () => ({}));
 vi.mock("@/lib/tasks/task-service", () => ({}));

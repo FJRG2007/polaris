@@ -15,8 +15,11 @@
 import Link from "next/link";
 import { cn } from "@polaris/ui";
 import { CodeBlock } from "./code-block";
+import { outlineOf, renderedFence, type OutlineEntry } from "./outline";
+import { Formula, OutlineList, RenderedFenceBlock } from "./document-blocks";
 import { RICH_TEXT_PROSE } from "./prose";
 import { Chip, TaskBox } from "./rich-text-client";
+import { PolarMention } from "@/components/polar/polar-bot";
 import {
     customEmojiAsText,
     emojiOnlyCount,
@@ -33,8 +36,11 @@ import {
     REFERENCE,
     markdownToDoc,
     READER_TABLE,
+    INLINE_MATH,
     MARKDOWN_BLOCK,
-    splitChannelMentions
+    TABLE_OF_CONTENTS,
+    splitChannelMentions,
+    splitPolarMentions
 } from "./markdown";
 
 /**
@@ -106,10 +112,11 @@ export function RichText({
      */
     flaggedLinks?: readonly FlaggedLinkMark[];
     /**
-     * Load a picture from another site as it is drawn. False leaves only this
-     * Polaris's own pictures inline and shows any other one as a link, for text
-     * nobody here wrote - a model's answer, where an image address is a way to
-     * send what it read to whoever owns that address.
+     * Draw a picture from another site inline - always fetched through this
+     * Polaris (`/api/media/remote-image`), never by the reader's browser, so the
+     * site never learns who read it or from where. False shows it as a link
+     * instead, for text nobody here wrote - a model's answer, where fetching an
+     * image address at all is a way to send what it read to whoever owns it.
      */
     remoteImages?: boolean;
 }) {
@@ -125,7 +132,7 @@ export function RichText({
         : null;
     return (
         <div className={cn(RICH_TEXT_PROSE, className, jumbo && "text-[2.75rem] leading-[1.15]")}>
-            {blocks(doc.content, { set: customEmoji, jumbo, flagged, remoteImages })}
+            {blocks(doc.content, { set: customEmoji, jumbo, flagged, remoteImages, ...outlineScope(doc) })}
         </div>
     );
 }
@@ -142,6 +149,19 @@ interface EmojiScope {
     readonly flagged: ReadonlyMap<string, string> | null;
     /** Pictures from another site load inline; false makes them links. */
     readonly remoteImages: boolean;
+    /** The document's headings, for a table of contents. */
+    readonly outline?: readonly OutlineEntry[];
+    /** Each top-level heading's anchor, by the node itself. */
+    readonly anchors?: ReadonlyMap<JSONContent, string>;
+}
+
+/** The outline a document's table of contents lists, and the anchors its
+ *  headings carry so the list can link to them. */
+function outlineScope(doc: JSONContent): Pick<EmojiScope, "outline" | "anchors"> {
+    const top = doc.content ?? [];
+    if (!top.some((node) => node.type === TABLE_OF_CONTENTS)) return {};
+    const outline = outlineOf(top);
+    return { outline, anchors: new Map(outline.map((entry) => [top[entry.index]!, entry.id])) };
 }
 
 /** A link a reputation service flagged, as far as drawing it goes. */
@@ -237,7 +257,7 @@ function Block({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
         case "heading": {
             const level = Number(node.attrs?.level ?? 1);
             const Tag = (level === 1 ? "h1" : level === 2 ? "h2" : "h3") as "h1" | "h2" | "h3";
-            return <Tag>{inline(node.content, scope)}</Tag>;
+            return <Tag id={scope.anchors?.get(node)}>{inline(node.content, scope)}</Tag>;
         }
         case "paragraph":
             return <p>{inline(node.content, scope)}</p>;
@@ -255,13 +275,20 @@ function Block({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
             // The same attribute the editor's own list carries, so one rule in
             // the shared type styles reaches both.
             return <ul data-type="taskList">{taskItems(node.content, scope)}</ul>;
-        case "codeBlock":
+        case TABLE_OF_CONTENTS:
+            return <OutlineList outline={scope.outline ?? []} />;
+        case "codeBlock": {
+            const fence = renderedFence(
+                typeof node.attrs?.language === "string" ? node.attrs.language : null
+            );
+            if (fence) return <RenderedFenceBlock code={text(node)} fence={fence} />;
             return (
                 <CodeBlock
                     code={text(node)}
                     language={typeof node.attrs?.language === "string" ? node.attrs.language : null}
                 />
             );
+        }
         case MARKDOWN_BLOCK:
             // Markdown the schema has no node for - a table, a piece of raw HTML
             // - shown as the source it is. No language to declare and nothing to
@@ -283,9 +310,9 @@ function Block({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
 }
 
 const ALIGN: Record<string, string> = {
-    left: "text-left",
+    left: "text-start",
     center: "text-center",
-    right: "text-right"
+    right: "text-end"
 };
 
 /**
@@ -304,7 +331,7 @@ function Table({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
                 className={cn(
                     "border-b border-border px-3 py-1.5 align-top [overflow-wrap:normal]",
                     Tag === "th" && "whitespace-nowrap bg-muted font-semibold",
-                    ALIGN[String(align[index] ?? "")] ?? "text-left"
+                    ALIGN[String(align[index] ?? "")] ?? "text-start"
                 )}
             >
                 {inline(cell.content, scope)}
@@ -348,6 +375,11 @@ function taskItems(nodes: readonly JSONContent[] | undefined, scope: EmojiScope)
     ));
 }
 
+/** Where a picture from another site is drawn from: through this Polaris. */
+export function remoteImageSrc(src: string): string {
+    return `/api/media/remote-image?url=${encodeURIComponent(src)}`;
+}
+
 function Media({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
     const src = typeof node.attrs?.src === "string" ? node.attrs.src.trim() : "";
     if (!src) return null;
@@ -365,8 +397,9 @@ function Media({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
         );
     }
     // Not next/image: these point at whatever somebody wrote, which is usually
-    // an attachment on this Polaris but can be any address at all.
-    return <img src={src} alt={alt} />;
+    // an attachment on this Polaris but can be any address at all - and one on
+    // another site is fetched by Polaris, so the reader's address stays theirs.
+    return <img src={local ? src : remoteImageSrc(src)} alt={alt} />;
 }
 
 function text(node: JSONContent): string {
@@ -381,6 +414,7 @@ function Inline({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
     if (node.type === "hardBreak") return <br />;
     if (node.type === "image") return <Media node={node} scope={scope} />;
     if (node.type === REFERENCE) return <Chip node={node} />;
+    if (node.type === INLINE_MATH) return <Formula latex={String(node.attrs?.latex ?? "")} />;
     if (node.type !== "text") return <>{inline(node.content, scope)}</>;
 
     // `@everyone` and `@here` are stored as the text somebody typed - there is
@@ -414,13 +448,22 @@ function Inline({ node, scope }: { node: JSONContent; scope: EmojiScope }) {
             }
             return <>{content}</>;
         }
-        const parts = splitChannelMentions(node.text ?? "");
+        const parts = splitChannelMentions(node.text ?? "").flatMap((part) =>
+            part.mention
+                ? [{ text: part.text, mention: part.mention as string }]
+                : splitPolarMentions(part.text).map((run) => ({
+                      text: run.text,
+                      mention: run.polar ? "polar" : null
+                  }))
+        );
         // Only when there is one to draw. Wrapping every run of text in an
         // element to find out would put a span around every word of every
         // message in Polaris for the sake of the handful that name a room.
         if (parts.some((part) => part.mention)) {
             content = parts.map((part, index) =>
-                part.mention ? (
+                part.mention === "polar" ? (
+                    <PolarMention key={index} text={part.text} />
+                ) : part.mention ? (
                     <span
                         key={index}
                         className="rounded bg-primary/15 px-1 py-0.5 font-medium text-primary"

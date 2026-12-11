@@ -171,7 +171,7 @@ export function ImageMode({
                                 ]}
                             />
                         ) : null}
-                        <Button variant="outline" size="sm" className="ml-auto" onClick={pick}>
+                        <Button variant="outline" size="sm" className="ms-auto" onClick={pick}>
                             {t("image.choose")}
                         </Button>
                         <Button
@@ -231,11 +231,11 @@ export function ImageMode({
                     </section>
                     <div className="flex min-w-0 flex-wrap items-center gap-1">
                         <span
-                            className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                            className="min-w-0 flex-[1_1_16rem] truncate text-xs text-muted-foreground"
                             role="status"
                         >
                             {error ? (
-                                <span className="text-destructive">{error}</span>
+                                <span className="text-danger">{error}</span>
                             ) : reading ? (
                                 t("image.reading")
                             ) : lines && lines.length === 0 ? (
@@ -244,12 +244,12 @@ export function ImageMode({
                                 t("engine.translating")
                             ) : null}
                         </span>
-                        <CopyButton value={original} label={t("image.copyOriginal")} />
+                        <CopyButton className="ms-auto" value={original} label={t("image.copyOriginal")} />
                         <CopyButton value={translation} label={t("actions.copy")} />
                     </div>
                 </>
             )}
-            {!url && error ? <p className="text-xs text-destructive">{error}</p> : null}
+            {!url && error ? <p className="text-xs text-danger">{error}</p> : null}
         </div>
     );
 }

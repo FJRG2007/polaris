@@ -2532,16 +2532,18 @@ export async function challengesView(installedAppId: string): Promise<Challenges
         await firstDayOf(settings, row.ownerId, state, clock, now),
         settings.season.weeks
     );
-    const rows = await prisma.minecraftChallengePlayer
-        .findMany({
-            where: { installedAppId },
-            select: { player: true, playerName: true, data: true },
-            orderBy: { updatedAt: "desc" },
-            take: 200
-        })
-        .catch(() => []);
+    const [rows, links] = await Promise.all([
+        prisma.minecraftChallengePlayer
+            .findMany({
+                where: { installedAppId },
+                select: { player: true, playerName: true, data: true },
+                orderBy: { updatedAt: "desc" },
+                take: 200
+            })
+            .catch(() => []),
+        linksOf(installedAppId)
+    ]);
     const records = rows.map((one) => stored.readPlayer(one.data, one.playerName, now));
-    const links = await linksOf(installedAppId);
     // One query per scope (this server's, and a shared season's), not one per player.
     const holders = new Map(
         records.map((record) => [
@@ -2553,13 +2555,18 @@ export async function challengesView(installedAppId: string): Promise<Challenges
     for (const holder of holders.values())
         byScope.set(holder.scope, (byScope.get(holder.scope) ?? new Set()).add(holder.holder));
     const found = new Map<string, string>();
-    for (const [scope, wanted] of byScope) {
-        const rows = await prisma.minecraftChallengeLedger
-            .findMany({
-                where: { scope, holder: { in: [...wanted] } },
-                select: { holder: true, data: true }
-            })
-            .catch(() => []);
+    const perScope = await Promise.all(
+        [...byScope].map(async ([scope, wanted]) => ({
+            scope,
+            rows: await prisma.minecraftChallengeLedger
+                .findMany({
+                    where: { scope, holder: { in: [...wanted] } },
+                    select: { holder: true, data: true }
+                })
+                .catch(() => [])
+        }))
+    );
+    for (const { scope, rows } of perScope) {
         for (const one of rows)
             found.set(
                 `${scope}

@@ -17,19 +17,20 @@
 
 import Link from "next/link";
 import { grouped } from "./grouped";
-import { ChipList, validAddress } from "./chip-list";
+import { ChipList, validAddress } from "@/components/rules/chip-list";
 import { AddressAccounts } from "./address-accounts";
 import { localizeJail } from "./waf-words";
 import { scopeKindLabel } from "./scope-kinds";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useDisplayFormat } from "@/components/display-format";
 import type { WafAnomalySettings } from "@/lib/waf-anomaly-service";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { WafAnomaly, WafJail, WafTrafficSummary } from "@polaris/core";
 import {
     Activity,
     Ban,
     Globe,
+    Search,
     RadarIcon,
     RefreshCw,
     ShieldCheck,
@@ -41,6 +42,7 @@ import {
     getWafAddressActivityAction,
     getWafOverviewAction,
     liftWafBanAction,
+    lookupWafBlockAction,
     setAddressListedAction,
     setWafAnomalySettingsAction,
     setWafIgnoreListAction,
@@ -198,6 +200,7 @@ export function FirewallInstancePanels({
                 callerIp={callerIp}
                 onSaved={() => load(hours)}
             />
+            <BlockLookupPanel callerIp={callerIp} onInspect={setInspecting} />
             <BansPanel
                 bans={data?.bans}
                 loading={!data}
@@ -308,7 +311,7 @@ function TrafficPanel({
                         onClick={onRefresh}
                         aria-label={t("panels.refresh")}
                         title={t("panels.refresh")}
-                        className="ml-1 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        className="ms-1 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                         <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
                     </button>
@@ -351,7 +354,7 @@ function TrafficPanel({
                             label={t("panels.blocked")}
                             formatTime={(at) => format.dateTime(at)}
                         />
-                        <div className="grid gap-4 md:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                             <TopList
                                 title={t("panels.topAddresses")}
                                 entries={traffic.topAddresses}
@@ -618,6 +621,127 @@ function AnomaliesPanel({
     );
 }
 
+/** A block page's reference shape, checked as it is typed. */
+const REFERENCE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type BlockLookupResult = Awaited<ReturnType<typeof lookupWafBlockAction>>;
+
+/**
+ * Where a reference a visitor quoted is turned back into what refused them. The
+ * address opens the same dialog as everywhere else, which is where a ban is lifted
+ * or the address trusted - the two things the answer usually leads to.
+ */
+function BlockLookupPanel({
+    callerIp,
+    onInspect
+}: {
+    callerIp?: string | null;
+    onInspect: (ip: string) => void;
+}) {
+    const t = useTranslations("firewall");
+    const format = useDisplayFormat();
+    const [value, setValue] = useState("");
+    const [result, setResult] = useState<BlockLookupResult | null>(null);
+    const [pending, startLookup] = useTransition();
+    const reference = value.trim();
+    const valid = REFERENCE.test(reference);
+    // Wrong only once there is something to be wrong: an empty field is unfinished.
+    const wrong = reference.length > 0 && !valid && reference.length >= 36;
+
+    const submit = () => {
+        if (!valid || pending) return;
+        startLookup(async () => {
+            setResult(
+                await lookupWafBlockAction(reference).catch(() => ({
+                    lookup: { state: "unreachable" as const }
+                }))
+            );
+        });
+    };
+
+    const lookup = result?.lookup;
+    const block = lookup?.state === "found" ? lookup.block : null;
+    const rows: [string, ReactNode][] = block
+        ? [
+              [t("lookup.reason"), block.reason],
+              // What the block page said, so the operator answering a visitor sees
+              // the same cause the visitor quoted. Absent from an older edge.
+              [t("lookup.told"), block.cause ? t(`lookup.causes.${block.cause}`) : null],
+              [
+                  t("lookup.address"),
+                  block.ip ? (
+                      <AddressLink ip={block.ip} callerIp={callerIp} onInspect={onInspect} />
+                  ) : null
+              ],
+              [t("lookup.site"), block.host],
+              [
+                  t("lookup.request"),
+                  block.uri ? `${block.method ?? "GET"} ${block.uri}` : null
+              ],
+              [t("lookup.when"), format.dateTime(block.at)],
+              [t("lookup.browser"), block.userAgent]
+          ]
+        : [];
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                    <Search className="size-4 text-muted-foreground" />
+                    {t("lookup.title")}
+                </CardTitle>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+                <p className="text-sm text-muted-foreground">{t("lookup.intro")}</p>
+                <form
+                    className="flex flex-col gap-2 sm:flex-row"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        submit();
+                    }}
+                >
+                    <Input
+                        value={value}
+                        onChange={(event) => {
+                            setValue(event.target.value);
+                            setResult(null);
+                        }}
+                        placeholder={t("lookup.placeholder")}
+                        aria-label={t("lookup.placeholder")}
+                        aria-invalid={wrong || undefined}
+                        spellCheck={false}
+                        autoComplete="off"
+                        className="h-9 min-w-0 flex-1 font-mono"
+                    />
+                    <Button type="submit" aria-disabled={!valid || pending} disabled={pending}>
+                        {t("lookup.submit")}
+                    </Button>
+                </form>
+                {wrong ? <p className="text-xs text-danger">{t("lookup.invalid")}</p> : null}
+                {pending ? <Skeleton className="h-24 w-full" /> : null}
+                {!pending && result?.error ? (
+                    <p className="text-sm text-danger">{result.error}</p>
+                ) : null}
+                {!pending && lookup && lookup.state !== "found" ? (
+                    <p className="text-sm text-muted-foreground">{t(`lookup.${lookup.state}`)}</p>
+                ) : null}
+                {!pending && block ? (
+                    <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+                        {rows
+                            .filter(([, shown]) => shown !== null && shown !== "")
+                            .map(([label, shown]) => (
+                                <div key={label} className="contents">
+                                    <dt className="truncate text-muted-foreground">{label}</dt>
+                                    <dd className="min-w-0 break-words">{shown}</dd>
+                                </div>
+                            ))}
+                    </dl>
+                ) : null}
+            </CardBody>
+        </Card>
+    );
+}
+
 function BansPanel({
     bans,
     loading,
@@ -679,7 +803,7 @@ function BansPanel({
                     <div className="-mx-2 overflow-x-auto">
                         <table className="w-full min-w-[36rem] text-sm">
                             <thead>
-                                <tr className="text-left text-xs text-muted-foreground">
+                                <tr className="text-start text-xs text-muted-foreground">
                                     <th className="px-2 pb-2 font-medium">
                                         {t("bans.columns.address")}
                                     </th>
@@ -704,8 +828,16 @@ function BansPanel({
                                                 onInspect={onInspect}
                                             />
                                             {ban.offences > 1 ? (
-                                                <span className="ml-2 text-muted-foreground">
+                                                <span className="ms-2 text-muted-foreground">
                                                     {t("bans.offences", { count: ban.offences })}
+                                                </span>
+                                            ) : null}
+                                            {ban.challenge ? (
+                                                <span
+                                                    className="ms-2"
+                                                    title={t("bans.challengeHint")}
+                                                >
+                                                    <Badge>{t("bans.challenge")}</Badge>
                                                 </span>
                                             ) : null}
                                         </td>
@@ -724,7 +856,7 @@ function BansPanel({
                                                 </Badge>
                                             )}
                                         </td>
-                                        <td className="px-2 py-2 text-right">
+                                        <td className="px-2 py-2 text-end">
                                             <button
                                                 type="button"
                                                 aria-label={t("bans.liftNamed", { ip: ban.ip })}
@@ -1054,7 +1186,7 @@ function IntelPanel() {
     );
 }
 
-/** A response code, coloured by what it means: refused, missing, or served. */
+/** A response code, colored by what it means: refused, missing, or served. */
 function statusTone(status: number): string {
     if (status === 403 || status === 429) return "text-danger";
     if (status >= 400) return "text-warning";
@@ -1157,7 +1289,7 @@ function AddressDecision({
     return (
         <div className="mb-4 flex flex-col gap-2 rounded-md border border-border p-3">
             <div className="flex flex-wrap items-center gap-2">
-                <p className="mr-auto text-sm font-medium">{t("decide.title")}</p>
+                <p className="me-auto text-sm font-medium">{t("decide.title")}</p>
                 <CopyButton value={ip} label={t("decide.copy")} />
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1262,7 +1394,7 @@ function AddressDialog({
     return (
         <Dialog open={ip !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
             <DialogContent className="max-w-3xl">
-                <DialogHeader className="pr-8">
+                <DialogHeader className="pe-8">
                     <DialogTitle className="font-mono">{ip}</DialogTitle>
                     <DialogDescription>
                         {t("address.intro", { window: windowLabel })}
@@ -1345,7 +1477,7 @@ function AddressDialog({
                                         <span className={statusTone(Number(entry.value))}>
                                             {entry.value}
                                         </span>
-                                        <span className="ml-1.5 text-muted-foreground">
+                                        <span className="ms-1.5 text-muted-foreground">
                                             {grouped(entry.count)}
                                         </span>
                                     </span>
@@ -1353,7 +1485,7 @@ function AddressDialog({
                             </div>
                         ) : null}
 
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             {activity.topPaths.length > 0 ? (
                                 <div className="min-w-0">
                                     <div className="mb-1 text-xs font-medium text-muted-foreground">
@@ -1402,7 +1534,7 @@ function AddressDialog({
                         <div className="max-h-80 overflow-auto overscroll-contain rounded-md border border-border">
                             <table className="w-full min-w-[34rem] text-xs">
                                 <thead className="sticky top-0 bg-card">
-                                    <tr className="text-left text-muted-foreground">
+                                    <tr className="text-start text-muted-foreground">
                                         <th className="px-2 py-1.5 font-medium">
                                             {t("address.columns.when")}
                                         </th>

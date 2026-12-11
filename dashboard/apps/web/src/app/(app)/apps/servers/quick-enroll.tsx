@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Checkbox, Input, Select } from "@polaris/ui";
+import { CodeLine } from "@/components/json-view";
 import { EnrollmentProgress } from "./enrollment-progress";
 import { dropServerOptions } from "@/components/server-picker";
 import {
@@ -32,6 +33,7 @@ import { ENVIRONMENT_CHOICES, environmentWords } from "./environment-meta";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { cancelEnrollmentAction, openEnrollmentAction } from "./actions";
 import * as polls from "./servers-polls";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 /** How often the page asks whether the machine has called home. Frequent enough
  *  to feel immediate, slow enough that a forgotten open dialog is not a load. */
@@ -236,16 +238,18 @@ export function QuickEnroll({
 
                 <div className="flex items-start gap-2 rounded-md border border-border bg-muted/30 p-3">
                     <Terminal className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                    <code className="flex-1 break-all font-mono text-xs leading-relaxed">
-                        {showing.command}
-                    </code>
+                    <CodeLine
+                        value={showing.command}
+                        language="bash"
+                        className="min-w-0 flex-1 break-all text-xs leading-relaxed"
+                    />
                     <Button
                         size="icon"
                         variant="ghost"
                         aria-label={t("enroll.copy")}
                         title={t("enroll.copy")}
                         onClick={() => {
-                            void navigator.clipboard.writeText(showing.command);
+                            void writeClipboardText(showing.command);
                             setCopied(true);
                         }}
                     >

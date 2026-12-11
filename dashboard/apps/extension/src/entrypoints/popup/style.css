@@ -1,5 +1,5 @@
 /*
- * The popup, in Polaris's own colours.
+ * The popup, in Polaris's own colors.
  *
  * The values are copied from `packages/ui/src/styles/tokens.css` rather than
  * imported, and that is the whole trick here: pulling the design system in would
@@ -11,7 +11,7 @@
  * arrives through `prefers-color-scheme` because a popup has no theme switcher
  * of its own to read.
  *
- * Colours are HSL channels, as in the dashboard, so a fill can be composed with
+ * Colors are HSL channels, as in the dashboard, so a fill can be composed with
  * an alpha - `hsl(var(--danger) / 0.14)` - instead of a second hard-coded value
  * drifting away from the first.
  */
@@ -37,7 +37,7 @@
     --primary: 258 82% 62%;
     --primary-foreground: 0 0% 100%;
 
-    /* A status is four parts, as in the tokens file: the bare colour for an icon
+    /* A status is four parts, as in the tokens file: the bare color for an icon
        or a ring, `ink` for text on the panel, and `solid` with its `foreground`
        for a filled button. Text is never drawn in one of them over another. */
     --danger: 356 68% 57%;
@@ -143,9 +143,9 @@ main {
 }
 
 /*
- * The scrollbar, in the popup's own colours.
+ * The scrollbar, in the popup's own colors.
  *
- * Left to the browser it was the operating system's: a wide grey trough against
+ * Left to the browser it was the operating system's: a wide gray trough against
  * a dark panel, which is the one part of this that looked like it belonged to
  * something else. The thumb is drawn with a border in the panel's own background
  * rather than with padding, which is the only way to inset it in WebKit.
@@ -237,7 +237,7 @@ h2 {
 
 .notice a {
     /* The violet alone is under 4.5:1 on the dark panel, so the words keep the
-       text colour and the brand marks them as a link. */
+       text color and the brand marks them as a link. */
     color: hsl(var(--foreground));
     text-decoration-color: hsl(var(--primary));
     text-underline-offset: 2px;
@@ -331,6 +331,32 @@ li {
     gap: 8px;
     padding: 8px 16px;
     border-bottom: 1px solid hsl(var(--border));
+}
+
+/* The square beside a login: the site's logo, or its letters. One size for every
+   row so the names beside them start on one edge. */
+.site-logo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 1px solid hsl(var(--border));
+    background: hsl(var(--surface));
+    color: hsl(var(--muted-foreground));
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    user-select: none;
+}
+
+.site-logo img {
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
 }
 
 /*
@@ -649,7 +675,7 @@ button.icon .copy-mark {
     gap: 4px;
 }
 
-/* A kind of character, on or off. On is the brand colour, so the set in use
+/* A kind of character, on or off. On is the brand color, so the set in use
    reads at a glance rather than by checking each box. */
 button.chip {
     padding: 3px 9px;
@@ -756,7 +782,7 @@ button.chip[aria-disabled="true"] {
  *
  * The question somebody has while looking at six digits is whether there is time
  * to type them, which is a shape rather than a number - so the arc is the answer
- * and the digit inside it is for anybody who would rather read one. The colour
+ * and the digit inside it is for anybody who would rather read one. The color
  * walks green to amber to red as that answer changes.
  */
 .ring {
@@ -805,7 +831,7 @@ button.chip[aria-disabled="true"] {
 }
 
 /* A value just copied: the copy mark becomes a check that pops in, the same
-   acknowledgement Polaris's copy buttons give. */
+   acknowledgment Polaris's copy buttons give. */
 .copy-mark.done {
     opacity: 1;
     color: hsl(var(--success));
@@ -1211,7 +1237,7 @@ button.copied {
     padding: 1px 6px;
     border-radius: 999px;
     background: hsl(var(--primary) / 0.16);
-    /* The text colour on the tint, as a pressed chip has it: violet on violet is
+    /* The text color on the tint, as a pressed chip has it: violet on violet is
        under 3:1 on the dark menu. */
     color: hsl(var(--foreground));
     font-size: 11px;
@@ -1264,6 +1290,77 @@ button.copied {
     margin: 0;
 }
 
+/* Moving the hosts list: six buttons that wrap, and the QR or paste under them. */
+.transfer-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 10px 8px;
+    min-width: 0;
+}
+
+.transfer-body > p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.transfer-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.transfer-acts > button[aria-pressed="true"] {
+    color: hsl(var(--foreground));
+    border-color: hsl(var(--border-strong));
+    background: hsl(var(--elevated));
+}
+
+.host-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+}
+
+.host-qr svg {
+    width: 220px;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius);
+}
+
+textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background: hsl(var(--field));
+    color: inherit;
+    resize: vertical;
+    overflow-wrap: anywhere;
+}
+
+.scan-page {
+    gap: 10px;
+    padding: 16px;
+}
+
+.scan-page h1 {
+    margin: 0;
+    font-size: 15px;
+}
+
+.scan-video {
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: var(--radius);
+    background: #000000;
+}
+
 button[aria-disabled="true"] {
     opacity: 0.55;
     cursor: default;
@@ -1311,6 +1408,56 @@ button.danger {
 
 .notice-act {
     margin-bottom: 6px;
+}
+
+/* A newer version out, said once: the words, and the cross that closes it. */
+.notice-update {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.notice-body {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.notice-dismiss {
+    flex-shrink: 0;
+    line-height: 1;
+}
+
+/* How to pin Polaris, while it is not on the toolbar: the line that says why in
+   the text color, and the steps under it in the muted one. */
+.pin-hint .pin-hint-title {
+    margin-bottom: 2px;
+    color: hsl(var(--foreground));
+    font-weight: 500;
+}
+
+/* Download, the extensions page and what changed: wraps rather than widening. */
+.notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 6px;
+}
+
+.notice a.notice-download {
+    padding: 4px 10px;
+    border-radius: var(--radius);
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    font-weight: 500;
+    text-decoration: none;
+}
+
+/* The steps again, under the version line, once the notice was dismissed. */
+.version-steps {
+    border-top: 1px solid hsl(var(--border));
+    border-bottom: 0;
 }
 
 /* Which version this is, and whether a newer one is out, at the foot of every
@@ -1979,4 +2126,42 @@ span.vpn-conflict-icon svg {
     .vpn-hero[data-state="connecting"] .vpn-dot {
         animation: none;
     }
+}
+
+/* The server in use has a domain now: a line and the button that moves it there. */
+.domain-offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 0 0 8px;
+}
+
+.domain-offer p {
+    flex: 1 1 10rem;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+/* Polaris's tooltip for a `title` (`@polaris/ui/title-tooltips`), in place of the browser's box. */
+.polaris-tooltip {
+    position: fixed;
+    z-index: 2147483000;
+    pointer-events: none;
+    max-width: min(20rem, calc(100vw - 1rem));
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    border: 1px solid hsl(var(--border-strong));
+    border-radius: calc(var(--radius) - 2px);
+    background: hsl(var(--elevated));
+    color: hsl(var(--foreground));
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 1.35;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
+}
+
+.polaris-tooltip[hidden] {
+    display: none;
 }

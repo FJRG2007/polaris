@@ -14,10 +14,8 @@ import { listingHref } from "@/lib/apps/marketplace-store";
 import {
     Button,
     Checkbox,
-    CopyButton,
     Input,
     Select,
-    useToast,
     type SelectOption,
     DateInput
 } from "@polaris/ui";
@@ -25,14 +23,27 @@ import type { SecretSummary } from "@/lib/automations/secrets";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AutomationDetail } from "@/lib/automations/service";
 import { useEffect, useState } from "react";
-import { rotateHookAction, thresholdSubjectsAction } from "../actions";
+import {
+    agentRepoOptionsAction,
+    polarAgentOptionsAction,
+    thresholdSubjectsAction,
+    alertTopicChoicesAction
+} from "../actions";
 import { PagedPicker } from "@/components/paged-picker";
 import type { ChatWebhookChoice } from "@/lib/chat/webhooks";
 import { RefInput, RefTextarea } from "./references";
 import { CodeEditor } from "@/components/json-view";
 import { ThresholdFields, useSubjectProbe } from "./threshold-fields";
+import { ScheduleFields } from "./schedule-fields";
+import { WebhookFields } from "./webhook-fields";
+import { AlertInFields, AlertNotifyFields } from "./alert-fields";
+
+export { WebhookAddress } from "./webhook-fields";
 import { NoticeDeliveryFields } from "@/components/automations/notice-delivery-fields";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
+import { AppStepFields } from "./app-step-fields";
+import { PackageFields } from "./package-fields";
+import { appStepView } from "../app-step-words";
 import {
     ConditionEditor,
     FLOW_FIELD_TYPES,
@@ -41,6 +52,13 @@ import {
     triggerChoices
 } from "./flow-fields";
 import * as polls from "../automations-polls";
+import {
+    AiAgentFields,
+    AiDecideFields,
+    AiExtractFields,
+    AiWriteFields,
+    POLAR_NODE_DEFAULTS
+} from "./polar-fields";
 
 export type T = ReturnType<typeof useTranslations<"automations">>;
 
@@ -59,6 +77,7 @@ export const TRIGGER_TYPES = [
     "core.failed",
     "core.threshold",
     "core.connectivity",
+    "core.alertIn",
     "core.called"
 ] as const;
 export const STEP_TYPES = [
@@ -73,6 +92,8 @@ export const STEP_TYPES = [
     "core.waitEvent",
     "core.waitCondition",
     "core.notify",
+    "core.alertNotify",
+    "core.alert",
     "core.message",
     "core.http",
     "core.chat",
@@ -80,6 +101,7 @@ export const STEP_TYPES = [
     "core.answer",
     "core.set",
     "core.code",
+    "core.package",
     "core.announce",
     "core.stop"
 ] as const;
@@ -87,7 +109,7 @@ export const STEP_TYPES = [
 export const DEFAULT_CONFIG: Record<string, () => unknown> = {
     "core.manual": () => ({}),
     "core.schedule": () => ({ kind: "every", amount: 15, unit: "minutes" }),
-    "core.webhook": () => ({ method: "POST", rotation: 0 }),
+    "core.webhook": () => core.newWebhookConfig(),
     "core.if": () => ({
         condition: {
             kind: "group",
@@ -113,6 +135,8 @@ export const DEFAULT_CONFIG: Record<string, () => unknown> = {
     "core.onEvent": () => ({ name: "" }),
     "core.failed": () => ({ automations: [] }),
     "core.connectivity": () => ({ event: "up" }),
+    "core.alertIn": () => core.CORE_NODE_CONFIGS["core.alertIn"].parse({}),
+    "core.alertNotify": () => core.CORE_NODE_CONFIGS["core.alertNotify"].parse({}),
     "core.threshold": () => ({
         source: "",
         subjectId: "",
@@ -147,7 +171,12 @@ export const DEFAULT_CONFIG: Record<string, () => unknown> = {
     "core.set": () => ({ values: [] }),
     "core.announce": () => ({ name: "", payload: [] }),
     "core.redeploy": () => ({ applicationId: "" }),
+    "core.alert": () => ({ topicId: "", title: "", body: "", priority: 3, tags: "", click: "", dedupKey: "" }),
+    "core.agentWork": () => ({ repoId: "", mode: null, instructions: "", target: "run" }),
+    "core.askAgent": () => ({ agentId: "", prompt: "" }),
+    ...POLAR_NODE_DEFAULTS,
     "core.code": () => ({ code: CODE_TEMPLATES.filter, items: "" }),
+    "core.package": () => ({ package: "", action: "", version: 1, connectionId: "", input: {} }),
     "core.chat": () => ({
         preset: "slack",
         secretId: "",
@@ -170,6 +199,9 @@ export function newNode(type: string): core.GraphNode {
 export function configValid(node: core.GraphNode): boolean {
     if (core.isCoreNodeType(node.type))
         return core.CORE_NODE_CONFIGS[node.type].safeParse(node.config).success;
+    // A step an app's manifest declares is checked by its declared fields here too.
+    const step = appStepView(node.type);
+    if (step) return core.appStepConfigSchema(step).safeParse(node.config ?? {}).success;
     // An app's node is checked by the app, on save and on publish.
     return core.nodeTypeApp(node.type) !== null;
 }
@@ -193,6 +225,9 @@ function AppNodeFields({
     const t = useTranslations("automations");
     const app = core.nodeTypeApp(node.type);
     const slot = app ? detail.appNodes?.[app] : undefined;
+    const step = detail.appSteps?.find((one) => one.type === node.type);
+    if (step)
+        return <AppStepFields step={step} config={node.config} setConfig={setConfig} disabled={!detail.canEdit} />;
     if (slot?.bundle) {
         return (
             <AppSlotView
@@ -206,9 +241,9 @@ function AppNodeFields({
             role="note"
             className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border bg-muted/40 p-3 text-sm text-muted-foreground"
         >
-            <span className="min-w-0 flex-1">{t("appNodes.missing")}</span>
+            <span className="min-w-0 flex-[1_1_16rem]">{t("appNodes.missing")}</span>
             {app ? (
-                <Button asChild size="sm" variant="outline">
+                <Button className="ms-auto" asChild size="sm" variant="outline">
                     <Link href={installHref(app)}>{t("appNodes.install")}</Link>
                 </Button>
             ) : null}
@@ -302,104 +337,23 @@ export function NodeFields({
     switch (node.type) {
         case "core.manual":
             return null;
-        case "core.webhook": {
+        case "core.webhook":
             return (
-                <div className="space-y-3">
-                    <Field label={t("fields.method")}>
-                        {/* i18n-ignore: HTTP methods, typed as is */}
-                        <Select
-                            value={config.method ?? "POST"}
-                            onValueChange={(method) => set({ method })}
-                            options={[
-                                { value: "POST", label: "POST" }, // i18n-ignore
-                                { value: "GET", label: "GET" }, // i18n-ignore
-                                { value: "any", label: t("fields.anyMethod") }
-                            ]}
-                            aria-label={t("fields.method")}
-                        />
-                    </Field>
-                    <WebhookAddress
-                        detail={detail}
-                        nodeId={node.id}
-                        rotation={typeof config.rotation === "number" ? config.rotation : 0}
-                        onRotate={(rotation) => set({ rotation })}
-                        onChanged={onChanged}
-                    />
-                </div>
+                <WebhookFields
+                    node={node}
+                    config={config}
+                    set={set}
+                    detail={detail}
+                    onChanged={onChanged}
+                />
             );
-        }
         case "core.schedule":
             return (
-                <div className="space-y-3">
-                    <Field label={t("fields.scheduleKind")}>
-                        <Select
-                            value={config.kind}
-                            onValueChange={(kind) =>
-                                setConfig(
-                                    kind === "every"
-                                        ? { kind, amount: 15, unit: "minutes" }
-                                        : kind === "daily"
-                                          ? { kind, times: ["08:00"], days: [] }
-                                          : { kind, expression: "0 8 * * 1-5" }
-                                )
-                            }
-                            options={[
-                                { value: "every", label: t("fields.every") },
-                                { value: "daily", label: t("fields.daily") },
-                                { value: "cron", label: t("fields.cron") }
-                            ]}
-                            aria-label={t("fields.scheduleKind")}
-                        />
-                    </Field>
-                    {config.kind === "every" ? (
-                        <div className="grid grid-cols-2 gap-3">
-                            <Field label={t("fields.amount")}>
-                                <Input
-                                    type="number"
-                                    min={1}
-                                    value={config.amount ?? ""}
-                                    onChange={(event) =>
-                                        set({ amount: event.target.valueAsNumber })
-                                    }
-                                />
-                            </Field>
-                            <Field label={t("fields.unit")}>
-                                <Select
-                                    value={config.unit}
-                                    onValueChange={(unit) => set({ unit })}
-                                    options={units}
-                                    aria-label={t("fields.unit")}
-                                />
-                            </Field>
-                        </div>
-                    ) : config.kind === "daily" ? (
-                        <>
-                            <Field label={t("fields.times")}>
-                                <Input
-                                    value={(config.times ?? []).join(", ")}
-                                    onChange={(event) =>
-                                        set({
-                                            times: event.target.value
-                                                .split(",")
-                                                .map((part) => part.trim())
-                                                .filter(Boolean)
-                                        })
-                                    }
-                                    placeholder="08:00, 18:30"
-                                />
-                            </Field>
-                            <Days value={config.days ?? []} onChange={(days) => set({ days })} />
-                        </>
-                    ) : (
-                        <Field label={t("fields.expression")}>
-                            <Input
-                                value={config.expression ?? ""}
-                                onChange={(event) => set({ expression: event.target.value })}
-                                placeholder="0 8 * * 1-5"
-                            />
-                        </Field>
-                    )}
-                </div>
+                <ScheduleFields
+                    config={config}
+                    setConfig={setConfig}
+                    timeZone={detail.draft.timeZone}
+                />
             );
         case "core.if":
             return (
@@ -501,6 +455,33 @@ export function NodeFields({
             return <ChatMessageFields config={config} set={set} />;
         case "core.redeploy":
             return <RedeployFields config={config} set={set} />;
+        case "core.alert":
+            return <AlertTopicFields config={config} set={set} />;
+        case "core.alertIn":
+            return <AlertInFields nodeId={node.id} config={config} set={set} detail={detail} />;
+        case "core.alertNotify":
+            return <AlertNotifyFields config={config} set={set} detail={detail} />;
+        case "core.agentWork":
+            return <AgentWorkFields config={config} set={set} />;
+        case "core.askAgent":
+            return <AskAgentFields config={config} set={set} />;
+        case "core.aiWrite":
+            return <AiWriteFields config={config} set={set} />;
+        case "core.aiAgent":
+            return <AiAgentFields config={config} set={set} />;
+        case "core.aiDecide":
+            return <AiDecideFields config={config} set={set} />;
+        case "core.aiExtract":
+            return <AiExtractFields config={config} set={set} />;
+        case "core.package":
+            return (
+                <PackageFields
+                    config={config}
+                    setConfig={setConfig}
+                    disabled={!detail.canEdit}
+                    connection={(kinds, value, onPick) => secretPick(value, kinds, onPick)}
+                />
+            );
         case "core.code":
             return <CodeFields config={config} set={set} />;
         case "core.connectivity":
@@ -522,7 +503,7 @@ export function NodeFields({
         case "core.chat":
             return (
                 <div className="space-y-3">
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field label={t("fields.preset")}>
                             <Select
                                 value={config.preset}
@@ -554,7 +535,7 @@ export function NodeFields({
                             onChange={(event) => set({ text: event.target.value })}
                         />
                     </Field>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field label={t("fields.link")}>
                             <RefInput
                                 value={config.link ?? ""}
@@ -583,7 +564,7 @@ export function NodeFields({
             const body = (config.body ?? { kind: "none" }) as Config;
             return (
                 <div className="space-y-3">
-                    <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[8rem_1fr]">
                         <Field label={t("fields.method")}>
                             <Select
                                 value={config.method}
@@ -625,7 +606,7 @@ export function NodeFields({
                             onChange={(event) => set({ url: event.target.value })}
                         />
                     )}
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field label={t("fields.auth")}>
                             <Select
                                 value={auth.kind}
@@ -717,7 +698,7 @@ export function NodeFields({
                             ) : null}
                         </>
                     ) : null}
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Field label={t("fields.timeout")}>
                             <Input
                                 type="number"
@@ -745,81 +726,6 @@ export function NodeFields({
                 return <AppNodeFields node={node} setConfig={setConfig} detail={detail} />;
             return <p className="text-sm text-muted-foreground">{t("nodes.unknown")}</p>;
     }
-}
-
-/**
- * A webhook trigger's address, from the moment the trigger is added: the saved
- * one when the editor holds the saved rotation, asked for otherwise. "New
- * address" on a trigger that is not saved yet only moves the rotation here;
- * the next save keeps it.
- */
-export function WebhookAddress({
-    detail,
-    nodeId,
-    rotation,
-    onRotate,
-    onChanged
-}: {
-    detail: AutomationDetail;
-    nodeId: string;
-    rotation: number;
-    onRotate: (rotation: number) => void;
-    onChanged: () => void;
-}) {
-    const t = useTranslations("automations");
-    const toast = useToast();
-    const savedNode = detail.draft.nodes.find((entry) => entry.id === nodeId);
-    const savedRotation = (savedNode?.config as { rotation?: unknown } | undefined)?.rotation;
-    const known =
-        detail.hooks[nodeId] && (savedRotation ?? 0) === rotation ? detail.hooks[nodeId] : null;
-    const [asked, setAsked] = useState<{ key: string; path: string } | null>(null);
-    const key = `${nodeId}:${rotation}`;
-    useEffect(() => {
-        if (known || asked?.key === key) return;
-        let cancelled = false;
-        void polls.hookAddress(detail.id, nodeId, rotation).then((answer) => {
-            if (!cancelled && answer.ok) setAsked({ key, path: answer.path });
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [known, asked?.key, key, detail.id, nodeId, rotation]);
-    const path = known ?? (asked?.key === key ? asked.path : null);
-    const url = path && typeof window !== "undefined" ? `${window.location.origin}${path}` : null;
-    return (
-        <div className="space-y-1 text-sm">
-            <span>{t("editor.webhookUrl")}</span>
-            {url ? (
-                <div className="flex min-w-0 items-center gap-2">
-                    <code
-                        className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs"
-                        title={url}
-                    >
-                        {url}
-                    </code>
-                    <CopyButton value={url} />
-                </div>
-            ) : null}
-            <p className="text-xs text-muted-foreground">{t("editor.webhookUnpublished")}</p>
-            <Button
-                variant="outline"
-                size="sm"
-                onClick={async () => {
-                    if (!savedNode) {
-                        onRotate(rotation + 1);
-                        return;
-                    }
-                    const answer = await rotateHookAction(detail.id, nodeId);
-                    toast.show({ title: answer.ok ? t("editor.newAddressDone") : answer.error });
-                    if (!answer.ok) return;
-                    onRotate(rotation + 1);
-                    onChanged();
-                }}
-            >
-                {t("editor.newAddress")}
-            </Button>
-        </div>
-    );
 }
 
 /**
@@ -919,6 +825,100 @@ function ChatMessageFields({ config, set }: { config: Config; set: (change: Conf
     );
 }
 
+/** Picked on the step, or left to the repository event that started the run. */
+const FROM_EVENT = "event";
+const AUTO_MODE = "auto";
+
+function AgentWorkFields({ config, set }: { config: Config; set: (change: Config) => void }) {
+    const t = useTranslations("automations");
+    const repoId = typeof config.repoId === "string" ? config.repoId : "";
+    const mode = typeof config.mode === "string" ? config.mode : AUTO_MODE;
+    const target = config.target === "session" ? "session" : "run";
+    return (
+        <div className="space-y-3">
+            <Field label={t("fields.agentRepo")}>
+                <PagedPicker
+                    read={agentRepoOptionsAction}
+                    scope={{}}
+                    cache="automations:agent-repos"
+                    value={repoId || FROM_EVENT}
+                    fixed={[{ value: FROM_EVENT, label: t("fields.agentRepoEvent") }]}
+                    onValueChange={(id) => set({ repoId: id === FROM_EVENT ? "" : id })}
+                    placeholder={t("fields.agentRepoEvent")}
+                    searchPlaceholder={t("fields.agentRepoSearch")}
+                    emptyText={t("fields.agentRepoNone")}
+                    aria-label={t("fields.agentRepo")}
+                />
+            </Field>
+            <Field label={t("fields.agentMode")}>
+                <Select
+                    value={mode}
+                    onValueChange={(next) => set({ mode: next === AUTO_MODE ? null : next })}
+                    options={[
+                        { value: AUTO_MODE, label: t("fields.agentModeAuto") },
+                        ...core.AGENT_RUN_MODES.map((value) => ({
+                            value,
+                            label: t(`fields.agentModes.${value}`)
+                        }))
+                    ]}
+                    aria-label={t("fields.agentMode")}
+                />
+            </Field>
+            <Field label={t("fields.agentTarget")}>
+                <Select
+                    value={target}
+                    onValueChange={(next) => set({ target: next })}
+                    options={core.AGENT_WORK_TARGETS.map((value) => ({
+                        value,
+                        label: t(`fields.agentTargets.${value}`)
+                    }))}
+                    aria-label={t("fields.agentTarget")}
+                />
+            </Field>
+            <Field label={t("fields.agentInstructions")}>
+                <RefTextarea
+                    rows={4}
+                    value={typeof config.instructions === "string" ? config.instructions : ""}
+                    onChange={(event) => set({ instructions: event.target.value })}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                    {t("fields.agentInstructionsHint")}
+                </p>
+            </Field>
+        </div>
+    );
+}
+
+function AskAgentFields({ config, set }: { config: Config; set: (change: Config) => void }) {
+    const t = useTranslations("automations");
+    const agentId = typeof config.agentId === "string" ? config.agentId : "";
+    return (
+        <div className="space-y-3">
+            <Field label={t("fields.askAgent")}>
+                <PagedPicker
+                    read={polarAgentOptionsAction}
+                    scope={{}}
+                    cache="automations:polar-agents"
+                    value={agentId}
+                    onValueChange={(id) => set({ agentId: id })}
+                    placeholder={t("fields.askAgentPick")}
+                    searchPlaceholder={t("fields.askAgentSearch")}
+                    emptyText={t("fields.askAgentNone")}
+                    aria-label={t("fields.askAgent")}
+                />
+            </Field>
+            <Field label={t("fields.askAgentPrompt")}>
+                <RefTextarea
+                    rows={4}
+                    value={typeof config.prompt === "string" ? config.prompt : ""}
+                    onChange={(event) => set({ prompt: event.target.value })}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">{t("fields.askAgentHint")}</p>
+            </Field>
+        </div>
+    );
+}
+
 /** Starting points for a Code step; picking one replaces the code. */
 export const CODE_TEMPLATES = {
     // i18n-ignore: example code
@@ -1008,6 +1008,57 @@ function RedeployFields({ config, set }: { config: Config; set: (change: Config)
                 </p>
             )}
             {missing && <p className="text-xs text-danger-ink">{t("fields.serviceGone")}</p>}
+        </div>
+    );
+}
+
+function AlertTopicFields({ config, set }: { config: Config; set: (change: Config) => void }) {
+    const t = useTranslations("automations");
+    const chosenId = typeof config.topicId === "string" ? config.topicId : "";
+    const priority = typeof config.priority === "number" ? config.priority : 3;
+    const text = (key: string) => (typeof config[key] === "string" ? (config[key] as string) : "");
+    return (
+        <div className="space-y-3">
+            <Field label={`${t("fields.alertTopic")} *`}>
+                <PagedPicker
+                    read={alertTopicChoicesAction}
+                    scope={{}}
+                    cache="automations:alert-topics"
+                    value={chosenId || null}
+                    onValueChange={(topicId) => set({ topicId })}
+                    placeholder={t("fields.alertTopicPick")}
+                    searchPlaceholder={t("fields.alertTopicSearch")}
+                    emptyText={t("fields.alertTopicNone")}
+                    aria-label={t("fields.alertTopic")}
+                />
+            </Field>
+            <p className="text-xs text-muted-foreground">{t("fields.alertTopicOpen")}</p>
+            <Field label={t("fields.alertSeverity")}>
+                <Select
+                    value={String(priority)}
+                    onValueChange={(value) => set({ priority: Number(value) })}
+                    options={core.ALERT_PRIORITIES.map((value) => ({
+                        value: String(value),
+                        label: t(`fields.alertSeverities.${value}`)
+                    }))}
+                    aria-label={t("fields.alertSeverity")}
+                />
+            </Field>
+            <Field label={t("fields.alertTitle")}>
+                <RefInput value={text("title")} onChange={(event) => set({ title: event.target.value })} />
+            </Field>
+            <Field label={`${t("fields.alertBody")} *`}>
+                <RefTextarea value={text("body")} onChange={(event) => set({ body: event.target.value })} />
+            </Field>
+            <Field label={t("fields.alertTags")}>
+                <RefInput value={text("tags")} onChange={(event) => set({ tags: event.target.value })} />
+            </Field>
+            <Field label={t("fields.alertClick")}>
+                <RefInput value={text("click")} onChange={(event) => set({ click: event.target.value })} />
+            </Field>
+            <Field label={t("fields.alertDedup")}>
+                <RefInput value={text("dedupKey")} onChange={(event) => set({ dedupKey: event.target.value })} />
+            </Field>
         </div>
     );
 }

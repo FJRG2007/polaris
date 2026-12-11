@@ -4,8 +4,9 @@
  * The control bar of a call, laid out the way voice clients draw it: the
  * microphone and the camera as split buttons in one tray, the sharing controls
  * and "more" in a second, and leaving apart. A muted microphone reads red and a
- * camera that is on reads green; the microphone's menu holds its device, its
- * noise profile, the output, the volume, the level and deafening. On a narrow
+ * camera that is on reads green; the microphone's menu holds the input side
+ * (device, noise profile, volume, level) and the headphones' menu the output
+ * side (device, volume), the way Discord splits them. On a narrow
  * bar the sharing group folds into its "more" menu.
  */
 
@@ -36,11 +37,15 @@ vi.mock("@/app/(app)/chat/call-combine-panel", () => ({
     CombineStrip: () => null
 }));
 vi.mock("@/app/(app)/chat/actions", () => ({ searchPeopleAction: async () => ({ people: [] }) }));
-// One output to pick, which jsdom has no way to list.
+// Two outputs to pick from, which jsdom has no way to list: a picker is only
+// offered when there is a choice (`device-choice`).
 vi.mock("@/app/(app)/chat/speaker-device", async (original) => ({
     ...(await original<typeof import("@/app/(app)/chat/speaker-device")>()),
     useSpeakers: () => ({
-        devices: [{ id: "s1", label: "Fixture headphones" }],
+        devices: [
+            { id: "s1", label: "Fixture headphones" },
+            { id: "s2", label: "Fixture speakers" }
+        ],
         chosenId: "s1",
         choose: () => undefined
     })
@@ -79,7 +84,10 @@ function callWith(over: Record<string, unknown> = {}): CallState {
         changingShare: false,
         screenQuality: "auto",
         screenLevel: "high",
-        microphones: [{ id: "m1", label: "Fixture desk mic" }],
+        microphones: [
+            { id: "m1", label: "Fixture desk mic" },
+            { id: "m2", label: "Fixture headset mic" }
+        ],
         microphoneId: "m1",
         cameras: [],
         cleanMic: NOISE_LEVELS[0]!.value,
@@ -207,6 +215,11 @@ describe("the call's control bar", () => {
         const menu = screen.getByRole("menu");
         expect(menu.textContent ?? "").toContain("outputDevice");
         expect(menu.textContent ?? "").toContain("Fixture headphones");
+        expect(within(menu).getByRole("slider", { name: /outputVolume/ })).toBeTruthy();
+        expect(menu.textContent ?? "").not.toContain("inputDevice");
+        expect(menu.textContent ?? "").not.toContain("microphoneVolume");
+        const settings = within(menu).getByRole("menuitem", { name: /voiceSettings/ });
+        expect(settings.getAttribute("href")).toBe("/account/devices");
     });
 
     // One outline per group: the buttons inside draw none of their own (a
@@ -222,7 +235,7 @@ describe("the call's control bar", () => {
             expect(cluster.className).toContain("[&_button.bg-muted:hover]:bg-card-hover");
         }
         for (const chevron of screen.getAllByRole("button", { name: /deviceSettings/ })) {
-            expect(chevron.className).not.toMatch(/border-l/);
+            expect(chevron.className).not.toMatch(/(^|\s)border-[ls](\s|$)/);
         }
     });
 
@@ -250,7 +263,7 @@ describe("the call's control bar", () => {
         expect(mic.getAttribute("title")).toMatch(/withKey|youCannotHearAnybodyAnd/);
     });
 
-    it("opens the microphone's menu with its devices, profile, volume, level and deafen", () => {
+    it("opens the microphone's menu on the input side only", () => {
         room();
         const [micMenu] = within(group(/bar\.media/)).getAllByRole("button", {
             name: /deviceSettings/
@@ -261,16 +274,14 @@ describe("the call's control bar", () => {
         expect(text).toContain("inputDevice");
         expect(text).toContain("Fixture desk mic");
         expect(text).toContain("inputProfile");
-        expect(text).toContain("outputDevice");
-        expect(text).toContain("Fixture headphones");
+        // The output belongs to the headphones beside it, not here.
+        expect(text).not.toContain("outputDevice");
+        expect(text).not.toContain("Fixture headphones");
+        expect(within(menu).queryByRole("slider", { name: /outputVolume/ })).toBeNull();
+        expect(within(menu).queryByRole("menuitemcheckbox", { name: /deafen/ })).toBeNull();
         expect(text).toContain("microphoneVolume");
         expect(text).toContain("inputLevel");
         expect(within(menu).getByRole("slider", { name: /microphoneVolume/ })).toBeTruthy();
-
-        const deafen = within(menu).getByRole("menuitemcheckbox", { name: /deafen/ });
-        expect(deafen.getAttribute("aria-checked")).toBe("false");
-        fireEvent.click(deafen);
-        expect(toggleDeafen).toHaveBeenCalledTimes(1);
 
         const settings = within(menu).getByRole("menuitem", { name: /voiceSettings/ });
         expect(settings.getAttribute("href")).toBe("/account/devices");
@@ -331,7 +342,7 @@ describe("the call's control bar", () => {
         room({}, null);
         open(within(group(/bar\.media/)).getAllByRole("button", { name: /deviceSettings/ })[0]!);
         const menu = screen.getByRole("menu");
-        expect(within(menu).getByRole("menuitemcheckbox", { name: /deafen/ })).toBeTruthy();
+        expect(menu.textContent ?? "").toContain("inputDevice");
         expect(within(menu).queryByRole("menuitem", { name: /voiceSettings/ })).toBeNull();
         cleanup();
 

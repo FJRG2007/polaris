@@ -2,7 +2,7 @@
  * Whether visitors can reach this line at all, and what follows from it.
  *
  * Pure. A line behind carrier-grade NAT (Starlink's residential plans, most
- * mobile uplinks, a growing number of fibre ISPs) goes out fine and takes
+ * mobile uplinks, a growing number of fiber ISPs) goes out fine and takes
  * nothing in: the address the echo services report belongs to the carrier and is
  * shared with hundreds of other customers. Publishing it in DNS sends every
  * visitor to somebody else's router, and a call server that hands it out sends
@@ -22,6 +22,11 @@ export const INBOUND_KEY = "network.inboundReach";
 
 /** Reverse names Starlink gives its customer addresses (`customer.<pop>.pop.starlinkisp.net`). */
 const STARLINK_PTR = /(^|\.)starlinkisp\.net\.?$/i;
+
+/** Whether any of these reverse names is one Starlink gives its customers. */
+export function isStarlinkPtr(names: readonly string[]): boolean {
+    return names.some((name) => STARLINK_PTR.test(name));
+}
 
 export const CGNAT_REASONS = [
     "carrier-address",
@@ -62,7 +67,9 @@ export const inboundReachSchema = z.object({
     ipv6: z.string().nullable().default(null),
     ipv6Inbound: z.boolean().nullable().default(null),
     /** The uplink changed (a new public address) since the last check. */
-    uplinkChangedAt: z.string().nullable().default(null)
+    uplinkChangedAt: z.string().nullable().default(null),
+    /** The public address is Starlink's, whatever the verdict about visitors. */
+    starlink: z.boolean().default(false)
 });
 export type InboundReach = z.infer<typeof inboundReachSchema>;
 
@@ -85,7 +92,7 @@ export interface CgnatVerdict {
  * out, is enough to stop treating the address as a way in.
  */
 export function detectCgnat(evidence: InboundEvidence): CgnatVerdict {
-    const starlink = evidence.ptr.some((name) => STARLINK_PTR.test(name));
+    const starlink = isStarlinkPtr(evidence.ptr);
     const inboundProven =
         evidence.outside === "up" || (evidence.outside === null && evidence.hairpin && !starlink);
     const found = (reason: CgnatReason, certain: boolean): CgnatVerdict => ({
@@ -206,7 +213,7 @@ export function callReach(input: {
     readonly relayAddress: string | null;
 }): CallReach {
     if (callNodeIp(input)) return "relay";
-    // A tunnel carries the web only: signalling on 443 gets through, media does not.
+    // A tunnel carries the web only: signaling on 443 gets through, media does not.
     if (input.cgnat || input.serving === "backup") return "local-only";
     return "direct";
 }

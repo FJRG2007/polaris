@@ -6,7 +6,7 @@
  * the one this Polaris was built with, there is no registry or third party in the
  * path, and an instance nobody can reach from the internet is not asked to be.
  *
- * Unauthenticated on purpose. It is the same public artefact for every caller,
+ * Unauthenticated on purpose. It is the same public artifact for every caller,
  * carries no secret, and the runner that needs it has not authenticated yet: it
  * has nothing to authenticate with until the bundle it is fetching runs and mints
  * an OIDC assertion. Integrity is the property that matters here, not secrecy,
@@ -23,7 +23,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Which file to serve. `post` is the always-run step that persists state a
- *  cancelled or timed-out run would otherwise lose. */
+ *  canceled or timed-out run would otherwise lose. */
 const FILES: Record<string, string> = { main: "runtime.mjs", post: "post.mjs" };
 
 /**

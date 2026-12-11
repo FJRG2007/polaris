@@ -43,6 +43,10 @@ import {
     type StoredAttachment
 } from "@/lib/chat/attachments";
 import { claimUploads, UploadRefused } from "@/lib/chat/uploads";
+import { readMediaShapes, withMediaShapes } from "@/lib/chat/media-shape";
+import { fromPhoneApp } from "@/lib/mobile/device-proof";
+import { senderWatermark } from "@/lib/chat/view-once";
+import { readViewOnceChoices, VIEW_ONCE_TEXT_NAME, viewOnceAllowed, viewOnceText } from "@/lib/chat/view-once-choice";
 
 /**
  * The Drive files a message is sharing, as the composer lists them.
@@ -111,6 +115,16 @@ function readUploads(raw: FormDataEntryValue | null): string[] {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** The tags of a new forum post: a JSON list of ids, checked by the schema. */
+function readForumTags(value: FormDataEntryValue | null): unknown {
+    if (typeof value !== "string" || value === "") return [];
+    try {
+        return JSON.parse(value);
+    } catch {
+        return null;
+    }
+}
 
 const fieldsSchema = z.object({
     // Empty is allowed here and nowhere else: a message that is only a file is a
@@ -184,6 +198,9 @@ async function posterBytes(entry: File | undefined): Promise<Uint8Array | null> 
     return new Uint8Array(await entry.arrayBuffer());
 }
 
+/** A view-once choice for a file that cannot be one. */
+class ViewOnceNotAllowed extends Error {}
+
 export async function POST(
     request: Request,
     { params }: { params: Promise<{ channelId: string }> }
@@ -238,6 +255,21 @@ export async function POST(
             { status: 400 }
         );
 
+    // A new post in a forum: its title and tags travel with the first message.
+    const forumTitle = form.get("forumTitle");
+    const forumPost =
+        forumTitle === null
+            ? null
+            : core.chatForumPostFieldsSchema.safeParse({
+                  title: String(forumTitle),
+                  tagIds: readForumTags(form.get("forumTags"))
+              });
+    if (forumPost && !forumPost.success)
+        return Response.json(
+            { error: (await readerWords("chat"))("errors.forum.titleRequired") },
+            { status: 400 }
+        );
+
     const files = form.getAll("files").filter((entry): entry is File => entry instanceof File);
     // One still per file, in the same order, with an empty one standing in for
     // everything that is not a video. Never required: a message whose thumbnails
@@ -267,6 +299,9 @@ export async function POST(
     // first in the message, which is the order the composer showed them in: it
     // uploads as they are picked and sends the ones it has.
     const uploads = readUploads(form.get("uploads"));
+    // Which of them are to be seen once, on a phone: by index over the same
+    // list, with the timer each was given. See `lib/chat/view-once`.
+    const once = new Map(readViewOnceChoices(form.get("viewOnce")).map((choice) => [choice.index, choice]));
     /** Everything this message carries, however it got here. The counts, the
      *  covered list, the stills and the sounds are all indexed over this. */
     const carrying = uploads.length + files.length + borrowed.length;
@@ -388,6 +423,48 @@ export async function POST(
             );
         }
 
+        // The size and blur each picture or video was measured at, by position
+        // over the files this request named. Checked in `readMediaShapes`; one
+        // that does not check out is dropped and the file is drawn the way an
+        // older one is. Never believed for anything that is not a picture or a
+        // video, whatever the browser said.
+        const shapes = readMediaShapes(form.get("media"));
+        const carried = uploads.length + files.length;
+        for (const [at, file] of withMediaShapes(stored, shapes, carried).entries()) stored[at] = file;
+
+        // Sent to be seen once. Only a photo or a video, and only one whose bytes
+        // the conversation holds: a Drive file stays readable from the Drive.
+        // Where it came from is believed only from the phone app's own picker.
+        // A typed message sent the same way is a small text file that came in
+        // this request, read here for its size and encoding before it is kept.
+        const phone = fromPhoneApp(request.headers.get("user-agent"));
+        // The sender's watermark setting as it stands now, kept with each file:
+        // turning it off later must not change what was already sent.
+        const watermark = once.size > 0 ? await senderWatermark(user.id) : true;
+        for (const [position, choice] of once) {
+            const file = stored[position];
+            const sent = position >= uploads.length ? files[position - uploads.length] : undefined;
+            const allowed =
+                file !== undefined &&
+                position < uploads.length + files.length &&
+                viewOnceAllowed({
+                    contentType: file.contentType,
+                    borrowed: file.borrowed,
+                    inForm: sent ? new Uint8Array(await sent.arrayBuffer()) : null
+                });
+            if (!file || !allowed) throw new ViewOnceNotAllowed();
+            const text = viewOnceText(file.contentType);
+            stored[position] = {
+                ...file,
+                ...(text ? { name: VIEW_ONCE_TEXT_NAME } : {}),
+                spoiler: false,
+                viewOnce: true,
+                viewSeconds: choice.seconds,
+                captured: phone && !text ? (choice.captured ?? null) : null,
+                watermark
+            };
+        }
+
         const id = await send(
             { id: user.id },
             {
@@ -400,7 +477,10 @@ export async function POST(
                 ...(fields.data.translation ? { translation: fields.data.translation } : {})
             },
             stored,
-            fields.data.replyToId ? { messageId: fields.data.replyToId, forwarded: false } : null
+            fields.data.replyToId ? { messageId: fields.data.replyToId, forwarded: false } : null,
+            null,
+            null,
+            forumPost?.success ? forumPost.data : null
         );
         return Response.json({ id });
     } catch (caught) {
@@ -417,6 +497,12 @@ export async function POST(
         // A file this message named that is not there to claim: swept, already
         // sent, or never this sender's. Whoever pressed send still has it in front
         // of them, so it is their sentence rather than an internal one.
+        if (caught instanceof ViewOnceNotAllowed) {
+            return Response.json(
+                { error: (await readerWords("chat"))("viewOnce.onlyMedia") },
+                { status: 400 }
+            );
+        }
         if (caught instanceof UploadRefused) {
             return Response.json({ error: caught.message }, { status: 409 });
         }

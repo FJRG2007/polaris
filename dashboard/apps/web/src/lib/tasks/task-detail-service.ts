@@ -19,6 +19,7 @@ import { spaceShelf } from "./shelf";
 import { translate } from "@/lib/i18n/translate";
 import { getUserLocale } from "@/lib/i18n/locale-service";
 import { TaskRefusal } from "./refusal";
+import { answerTaskPolarLater } from "./polar-comment";
 
 // ---------------------------------------------------------------------------
 // Comments
@@ -38,7 +39,7 @@ async function audience(taskId: string, exceptUserId: string | null): Promise<st
 
 /**
  * Post a comment. Commenting also starts watching the task, which is the
- * behaviour people expect: having said something, you want to hear the reply.
+ * behavior people expect: having said something, you want to hear the reply.
  */
 export async function addComment(actorId: string, input: core.CommentInput): Promise<string> {
     const commentId = await comments.post(actorId, {
@@ -85,6 +86,17 @@ export async function addComment(actorId: string, input: core.CommentInput): Pro
         except: [...recipients]
     });
     await runAutomations({ trigger: "task.commentAdded", taskId: input.taskId, actorId });
+    // Named in it, Polar answers in the same thread, later: the comment is posted now.
+    if (task) {
+        answerTaskPolarLater({
+            taskId: input.taskId,
+            spaceId: task.spaceId,
+            commentId,
+            authorId: actorId,
+            parentId: input.parentId,
+            body: input.body
+        });
+    }
     return commentId;
 }
 
@@ -168,10 +180,10 @@ export async function renameChecklistItem(
 /**
  * The order key for a row dropped between two others.
  *
- * The drop is reported as the two neighbours rather than an index, the same way
+ * The drop is reported as the two neighbors rather than an index, the same way
  * a task drag is, so two people rearranging the same checklist at once cannot
- * renumber each other. When the gap between the neighbours has run out of room
- * the whole container is re-spaced first and the neighbours are read again.
+ * renumber each other. When the gap between the neighbors has run out of room
+ * the whole container is re-spaced first and the neighbors are read again.
  */
 async function orderForDrop(
     read: (id: string) => Promise<number | null>,
@@ -180,7 +192,7 @@ async function orderForDrop(
 ): Promise<number | null> {
     const before = move.beforeId ? await read(move.beforeId) : null;
     const after = move.afterId ? await read(move.afterId) : null;
-    // A neighbour that has since been deleted means the drop was aimed at a row
+    // A neighbor that has since been deleted means the drop was aimed at a row
     // that is no longer there; refusing beats guessing a position.
     if ((move.beforeId && before === null) || (move.afterId && after === null)) return null;
 
@@ -199,7 +211,7 @@ export async function moveChecklist(
     move: { beforeId: string | null; afterId: string | null }
 ): Promise<void> {
     const order = await orderForDrop(
-        // A neighbour is read on this task only: an id from another task is not a
+        // A neighbor is read on this task only: an id from another task is not a
         // place in this list, and reading it would leak where that one sits.
         async (id) =>
             (
@@ -442,7 +454,7 @@ export async function addDependency(spaceId: string, input: core.DependencyInput
  *
  * An edge is in the blocker's "blocking" list and the blocked task's "waiting
  * on" list, each with its own key, so arranging one task's list never moves
- * anything on the other task. The edge and both neighbours have to be in that
+ * anything on the other task. The edge and both neighbors have to be in that
  * same list of the task the caller was authorized for.
  */
 export async function moveDependency(
@@ -557,6 +569,23 @@ export async function addReminder(
     await prisma.taskReminder.create({
         data: { userId, taskId, remindAt: new Date(remindAt), note }
     });
+}
+
+/** The most pending reminders one task lists for one person. */
+const TASK_REMINDERS_LISTED = 20;
+
+/** This person's reminders on one task that have not gone off, soonest first. */
+export async function pendingReminders(
+    userId: string,
+    taskId: string
+): Promise<{ id: string; remindAt: string }[]> {
+    const rows = await prisma.taskReminder.findMany({
+        where: { userId, taskId, sentAt: null },
+        orderBy: { remindAt: "asc" },
+        take: TASK_REMINDERS_LISTED,
+        select: { id: true, remindAt: true }
+    });
+    return rows.map((row) => ({ id: row.id, remindAt: row.remindAt.toISOString() }));
 }
 
 export async function deleteReminder(userId: string, reminderId: string): Promise<void> {

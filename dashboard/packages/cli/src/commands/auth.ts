@@ -8,11 +8,12 @@
  */
 
 import { learnInstance } from "../../../core/src/instance-fallback.js";
+import { deviceIdentity } from "../../../core/src/device-identity-node.js";
 import { CLI_VERSION } from "../version.js";
 import { CliError, usage } from "../errors.js";
 import { line, printJson } from "../output.js";
 import { normalizeUrl, type Flags } from "../args.js";
-import { call, send, type Connection } from "../api.js";
+import { call, send, answer, type Connection } from "../api.js";
 import { authorizeSchema, claimSchema, meSchema } from "../schemas.js";
 import { fancy, report, spinning, type Ui } from "../ui.js";
 import { chosenProfileName, requireSession, type Context } from "../context.js";
@@ -25,7 +26,13 @@ import {
 } from "../config.js";
 
 /** What `plr login` asks to be allowed. Everything the commands use, and no more. */
-export const LOGIN_SCOPES = ["deploy.read", "deploy.manage"] as const;
+export const LOGIN_SCOPES = ["deploy.read", "deploy.manage", "terminal.control"] as const;
+
+/** What a Polaris from before `polaris terminal` lets the CLI ask for. It
+ *  refuses a scope it does not know with a 400, so the sign-in asks again with
+ *  these rather than failing; `polaris terminal` then says the remote half
+ *  needs a newer Polaris. */
+export const LEGACY_LOGIN_SCOPES = ["deploy.read", "deploy.manage"] as const;
 
 /** Consecutive failed polls tolerated before giving up: a Wi-Fi blip while
  *  somebody is approving must not throw the whole sign-in away. */
@@ -134,14 +141,26 @@ export async function login(context: Context, flags: Flags): Promise<void> {
     }
 
     const anonymous: Connection = { url, token: null };
-    const opened = await call(anonymous, "POST", "/api/cli/authorize", authorizeSchema, {
+    // The computer's hashed machine id, so Account > Sessions shows this sign-in
+    // under the same device as the desktop app and the Stream Deck beside it. A
+    // Polaris from before it existed ignores the field.
+    const device = await deviceIdentity();
+    const request = (scopes: readonly string[]) => ({
         fetch: context.fetch,
         body: {
             deviceName: (context.machineName() || "Unknown computer").slice(0, 80),
             clientVersion: CLI_VERSION,
-            scopes: LOGIN_SCOPES
+            scopes,
+            ...(device.id
+                ? { device: { id: device.id, ...(device.osVersion ? { osVersion: device.osVersion } : {}) } }
+                : {})
         }
     });
+    const first = await send(anonymous, "POST", "/api/cli/authorize", request(LOGIN_SCOPES));
+    const opened =
+        first.status === 400
+            ? await call(anonymous, "POST", "/api/cli/authorize", authorizeSchema, request(LEGACY_LOGIN_SCOPES))
+            : await answer(anonymous, first, authorizeSchema);
 
     const approveUrl = `${url}${opened.approvePath}`;
     const code = formatCode(opened.userCode);
@@ -292,12 +311,12 @@ export async function logout(context: Context, flags: Flags): Promise<void> {
     } else if (outcome === "missing") {
         line(
             context.io,
-            `Removed profile ${name} from this computer. Its token was no longer here to revoke; revoke the key under API keys on ${profile.url}.`
+            `Removed profile ${name} from this computer. Its token was no longer here to revoke; sign it out under Sessions on ${profile.url} (or revoke it under API keys if it was a key you made).`
         );
     } else {
         line(
             context.io,
-            `Removed profile ${name} from this computer, but ${profile.url} could not be reached to revoke its key. It keeps working until you revoke it under API keys.`
+            `Removed profile ${name} from this computer, but ${profile.url} could not be reached to revoke its key. It keeps working until you sign it out under Sessions (or revoke it under API keys if it was a key you made).`
         );
     }
     if (current && current !== name) report(context, ui, `Now using profile ${current}.`);

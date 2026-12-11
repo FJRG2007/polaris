@@ -13,11 +13,13 @@
  */
 
 import Link from "next/link";
-import { Badge } from "@polaris/ui";
+import { Badge, cn, settingType } from "@polaris/ui";
 import type { ReactNode } from "react";
 import { OrgAvatar } from "@/components/avatar";
 import { Messages } from "@/components/i18n/messages";
 import { requireOrgFrame } from "@/lib/orgs/page-access";
+import { SeedRailNav } from "@/components/rail-nav-seed";
+import { orgNavOf } from "@/lib/orgs/org-nav";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +31,14 @@ export default async function OrganizationLayout({
     params: Promise<{ slug: string }>;
 }) {
     const { slug } = await params;
-    const { org, access } = await requireOrgFrame(slug);
+    const { user, org, access } = await requireOrgFrame(slug);
+    // What the rail may offer here, from the access this frame was drawn with, so
+    // the screens a reader may open are in the same paint as the frame.
+    const railNav = await orgNavOf(user, org, access.permissions);
 
     return (
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
+            <SeedRailNav org={{ slug, nav: railNav }} />
             <header className="flex items-start gap-3">
                 <OrgAvatar org={org} size={44} />
                 <div className="min-w-0 flex-1">
@@ -42,7 +48,7 @@ export default async function OrganizationLayout({
                         </span>
                         <Badge variant={access.isOwner ? "primary" : "neutral"}>{access.roleName}</Badge>
                     </h1>
-                    <p className="text-muted-foreground truncate text-sm">
+                    <p className={cn(settingType.body, "text-muted-foreground truncate")}>
                         {/* The handle is what a link to this organization is built
                             from, so it is shown rather than only lived in the URL. */}
                         <Link href={`/account/organizations/${org.slug}`} className="hover:text-foreground">

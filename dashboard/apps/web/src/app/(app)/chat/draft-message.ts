@@ -27,6 +27,7 @@ export function draftMessage(facts: {
      *  about somebody who is not here. */
     readonly authorName: string;
     readonly body: string;
+    readonly createdAt?: string;
 }): ChatMessageView {
     return {
         id: facts.id,
@@ -61,6 +62,7 @@ export function draftMessage(facts: {
         // guessed would draw a card and then replace it with a different one.
         references: [],
         invites: [],
+        groupInvites: [],
         // Your own words, which your own setting never stands between you and.
         forwardable: true,
         // The server has not looked at any link in it yet. Left as settled
@@ -73,7 +75,7 @@ export function draftMessage(facts: {
         // Nothing has happened to it yet, not even leaving. The first tick
         // arrives with the message the reload brings back.
         receipt: null,
-        createdAt: new Date().toISOString()
+        createdAt: facts.createdAt ?? new Date().toISOString()
     };
 }
 

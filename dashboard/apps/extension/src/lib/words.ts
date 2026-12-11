@@ -2,7 +2,7 @@
  * The words the extension says, in the reader's language.
  *
  * The language is the connected account's, as its Polaris last said - the same
- * choice the dashboard honours - and the browser's own where no account is
+ * choice the dashboard honors - and the browser's own where no account is
  * connected yet, or where the server is too old to say. Anything else falls
  * back to English, the language every message is written in first.
  *
@@ -15,13 +15,13 @@
 
 import {
     createTranslator,
-    DEFAULT_LOCALE,
-    isLocale,
-    negotiateLocale,
-    type Locale,
+    mergeCatalog,
     type MessageKey,
+    type PartialCatalogShape,
     type Translator
-} from "@polaris/core";
+} from "@polaris/core/i18n/messages";
+import { DEFAULT_LOCALE, isLocale, type Locale } from "@polaris/core/i18n/locales";
+import { negotiateLocale } from "@polaris/core/i18n/detect";
 import english from "@/messages/en-US.json";
 import spanish from "@/messages/es-ES.json";
 
@@ -29,7 +29,12 @@ export type Catalog = typeof english;
 export type WordKey = MessageKey<Catalog>;
 export type Words = Translator<WordKey>;
 
-const CATALOGS: Readonly<Record<Locale, Catalog>> = { "en-US": english, "es-ES": spanish };
+/** Every language the extension has words in. One that has only some of them
+ *  reads the source's (English) for the rest - see `wordsIn`. */
+const CATALOGS: Readonly<Partial<Record<Locale, PartialCatalogShape<Catalog>>>> = {
+    "en-US": english,
+    "es-ES": spanish
+};
 
 /** The browser's own language, as the closest one the extension speaks. */
 export function browserLocale(): Locale {
@@ -55,7 +60,7 @@ export function pickLocale(account: unknown): Locale {
 
 /** The words for one language. */
 export function wordsIn(locale: Locale): Words {
-    return createTranslator(locale, CATALOGS[locale]);
+    return createTranslator(locale, mergeCatalog(english, CATALOGS[locale]) as Catalog);
 }
 
 /** English, for a caller that has no reader to ask - and for the tests that

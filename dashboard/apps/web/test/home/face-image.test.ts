@@ -3,7 +3,7 @@
  *
  * The type comes from the browser, so it is narrowed rather than trusted: it is
  * passed on to a recognizer that may be one the house runs itself, and a service
- * handed WebP bytes labelled as a JPEG is entitled to refuse them - as is one
+ * handed WebP bytes labeled as a JPEG is entitled to refuse them - as is one
  * handed a type nobody has ever heard of.
  */
 

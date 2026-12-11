@@ -25,10 +25,13 @@ const { useDisplayFormat } = hostUi.displayFormat;
 export function AutomationStarter({
     template,
     deviceId,
+    cameraId = null,
     placeId
 }: {
     template: string | null;
     deviceId: string | null;
+    /** A camera it is started from, by "Create automation" on the camera. */
+    cameraId?: string | null;
     placeId: string | null;
 }) {
     const t = usePlacesT();
@@ -57,7 +60,13 @@ export function AutomationStarter({
                 context.devices.find((device) => device.id === deviceId),
                 context.placeId,
                 auto.readerZone(format.preferences.timeZone),
-                t
+                t,
+                cameraId &&
+                    (context.privacyTargets ?? []).some(
+                        (option) => option.target === `camera:${cameraId}`
+                    )
+                    ? cameraId
+                    : null
             );
             setDraft(next);
             setName(next.name);
@@ -98,7 +107,7 @@ export function AutomationStarter({
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
                 <Button asChild size="sm" variant="ghost" className="px-2">
-                    <Link href={auto.placesAutomationsHref(draft?.placeId ?? placeId)}>
+                    <Link data-swipe-back href={auto.placesAutomationsHref(draft?.placeId ?? placeId)}>
                         <ArrowLeft className="size-4 shrink-0" />
                         {t("automations.editor.back")}
                     </Link>

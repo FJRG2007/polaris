@@ -1,5 +1,5 @@
 /**
- * The site's data builders over fixtures: the catalogue to marketplace entries,
+ * The site's data builders over fixtures: the catalog to marketplace entries,
  * the README to the "replaces" table and the screenshots, and the OpenAPI
  * document to the reference.
  */
@@ -107,6 +107,56 @@ irm https://example.test/install.ps1 | iex
 ## Next
 `;
 
+const plugin = (id: string, extra: Partial<site.SitePlugin> = {}): site.SitePlugin => ({
+    id,
+    name: id.toUpperCase(),
+    publisher: "Polaris",
+    byline: "By Polaris",
+    summary: `${id} summary`,
+    category: `${site.PLUGIN_CATEGORY_PREFIX}devices`,
+    categoryLabel: "Devices",
+    version: "0.1.0",
+    minAppVersion: "0.1.0",
+    platforms: ["Windows (x64)"],
+    devices: [`${id} controller`],
+    permissions: [],
+    changelog: "",
+    icon: null,
+    picture: null,
+    pictureAlt: "Stream Deck, pictured",
+    tint: "hsl(200 36% 42%)",
+    ink: "#ffffff",
+    ...extra
+});
+
+describe("device plugins in the marketplace", () => {
+    it("lists apps and plugins apart by kind", () => {
+        expect(site.kindShows("all", "", "apps")).toBe(true);
+        expect(site.kindShows("all", "", "plugins")).toBe(true);
+        expect(site.kindShows("apps", "", "plugins")).toBe(false);
+        expect(site.kindShows("plugins", "", "apps")).toBe(false);
+    });
+
+    it("keeps a plugin category from listing apps, and an app category from listing plugins", () => {
+        expect(site.kindShows("all", "plugin:devices", "apps")).toBe(false);
+        expect(site.kindShows("all", "plugin:devices", "plugins")).toBe(true);
+        expect(site.kindShows("all", "Tools", "plugins")).toBe(false);
+        expect(site.kindShows("all", "Tools", "apps")).toBe(true);
+    });
+
+    it("finds a plugin by the device it drives and sorts by name", () => {
+        const plugins = [plugin("zeta"), plugin("alpha", { devices: ["Hercules Stream 100"] })];
+        const filter = { query: "", category: "", sort: "name" as const, locale: "en" as const };
+        expect(site.filterSitePlugins(plugins, filter).map((item) => item.id)).toEqual(["alpha", "zeta"]);
+        expect(site.filterSitePlugins(plugins, { ...filter, query: "hercules" }).map((item) => item.id)).toEqual(["alpha"]);
+        expect(site.filterSitePlugins(plugins, { ...filter, category: "plugin:audio" })).toEqual([]);
+    });
+
+    it("names each plugin category once, prefixed apart from the apps' own", () => {
+        expect(site.pluginCategories([plugin("a"), plugin("b")])).toEqual([{ id: "plugin:devices", label: "Devices" }]);
+    });
+});
+
 describe("README", () => {
     it("reads the replaces table with the logos the repository has", () => {
         const rows = site.parseReplaces(
@@ -157,6 +207,21 @@ describe("README", () => {
             windows: "irm https://example.test/install.ps1 | iex"
         });
     });
+
+    it("reads the install lines from inside a numbered step", () => {
+        const indented = [
+            "1. **Run one command**",
+            "",
+            "   ```bash",
+            "   curl -fsSL https://example.test/install.sh | sh",
+            "   irm https://example.test/install.ps1 | iex",
+            "   ```"
+        ].join(String.fromCharCode(10));
+        expect(site.parseInstallLines(indented)).toEqual({
+            unix: "curl -fsSL https://example.test/install.sh | sh",
+            windows: "irm https://example.test/install.ps1 | iex"
+        });
+    });
 });
 
 describe("apiOperations", () => {
@@ -193,9 +258,11 @@ describe("apiOperations", () => {
             in: "path",
             required: true,
             type: "string",
-            description: ""
+            description: "",
+            constraints: []
         });
         expect(groups[1]!.operations[1]!.body).toContain('"type": "object"');
+        expect(groups[1]!.operations[1]!.bodyShapes).toEqual([{ type: "object", fields: [] }]);
     });
 
     it("fills message placeholders and leaves unknown ones", () => {

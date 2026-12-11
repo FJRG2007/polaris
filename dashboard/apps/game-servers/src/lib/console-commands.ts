@@ -27,8 +27,16 @@
  */
 
 import { gameMessage } from "./game-message";
+import { scheduledWaitProblem } from "./console-schedule";
 import type { MinecraftEdition } from "./minecraft/service";
-import { MAX_CONSOLE_LINE, commandCount, parseQueue, type QueueStep } from "./console-queue";
+import {
+    LONGEST_WAIT_S,
+    MAX_CONSOLE_LINE,
+    WAIT,
+    commandCount,
+    parseQueue,
+    type QueueStep
+} from "./console-queue";
 import {
     hasVariables,
     needsAsking,
@@ -74,6 +82,37 @@ export const MAX_SAVED_SEQUENCE = 4000;
 /** A blank to be filled in before sending: `Broadcast <message>`. */
 const PLACEHOLDER = /<[^<>\n]*>/;
 
+/** Every `<...>` blank, for turning the ones that name something into variables. */
+const BLANKS = /<([^<>\n]*)>/g;
+
+/** What a blank's text reads as a variable's name: `<Your block>` is `your_block`. */
+const BLANK_NAME = /^[a-z][a-z0-9_]{0,23}$/;
+
+/**
+ * A blank that names what goes in it - `<player>`, `<block>` - written as the
+ * variable it means, so pressing the command asks for it instead of dropping the
+ * line into the box to be edited by hand: `fill ... securitycraft:<block>_mine`
+ * asked for nothing and sent nothing. A blank that is not a name (`< @s b run`,
+ * an inequality in an `execute if score`) stays exactly as it was typed.
+ *
+ * Minecraft only (`blanksAsVariablesIn`): variables are filled in on a Minecraft
+ * server, and elsewhere - ARK's `Kick <player>` - a brace would be sent as it is.
+ */
+export function blanksAsVariables(command: string): string {
+    return command.replace(BLANKS, (raw, inner: string) => {
+        const name = inner.trim().toLowerCase().replace(/[\s-]+/g, "_");
+        return BLANK_NAME.test(name) ? `{${name}}` : raw;
+    });
+}
+
+/** A kept list with every command's named blanks turned into variables. */
+export function blanksAsVariablesIn(list: readonly SavedCommand[]): SavedCommand[] {
+    return list.map((entry) => {
+        const command = blanksAsVariables(entry.command);
+        return command === entry.command ? entry : { ...entry, command };
+    });
+}
+
 /** A command as it is typed: every line trimmed and the empty ones dropped. The
  *  one normalizer, on the screen and on the server. */
 export function normalizeCommandText(text: string): string {
@@ -107,6 +146,52 @@ export function keptCommandCount(command: string): number {
  *  console, where the pause can be watched and stopped. */
 export function hasPauses(command: string): boolean {
     return (sequenceSteps(command) ?? []).some((step) => step.kind === "wait");
+}
+
+/** What keeps a kept command off a schedule, as a carried message, or null: its
+ *  pauses add up to more than one scheduled run may wait. */
+export function scheduleProblem(command: string): string | null {
+    const steps = sequenceSteps(command);
+    return steps ? scheduledWaitProblem(steps) : null;
+}
+
+/** What the "Start after" field takes: whole or decimal seconds, nothing else. */
+const DELAY_TEXT = /^\d+(?:\.\d+)?$/;
+
+/**
+ * A kept command split into the pause it starts with and the rest.
+ *
+ * "Start after" is not stored on its own: it is the command's first line when
+ * that line is `wait N`, which every runner already holds before the first
+ * command. So every command kept before the field existed reads back unchanged,
+ * and one that already started with a pause shows it in the field.
+ */
+export function splitStartDelay(command: string): { delay: string; body: string } {
+    const normalized = normalizeCommandText(command);
+    const [first = "", ...rest] = normalized.split("\n");
+    // A lone `wait N` is not a pause: a single line is sent to the server as is.
+    const pause = rest.length > 0 ? WAIT.exec(first) : null;
+    return pause ? { delay: pause[1]!, body: rest.join("\n") } : { delay: "", body: normalized };
+}
+
+/** What is wrong with the "Start after" field as typed, as a carried message, or
+ *  null: empty is no delay, otherwise 0 to the longest single wait. */
+export function startDelayProblem(delay: string): string | null {
+    const text = delay.trim();
+    if (text.length === 0) return null;
+    return DELAY_TEXT.test(text) && Number(text) <= LONGEST_WAIT_S
+        ? null
+        : gameMessage("games", "lib.startDelayRange", { seconds: LONGEST_WAIT_S });
+}
+
+/** The command to keep: the rest, after a `wait N` line when there is a delay.
+ *  Empty or zero adds nothing, and a delay with nothing after it is nothing:
+ *  a lone `wait N` would be kept as a line sent to the server. */
+export function joinStartDelay(delay: string, body: string): string {
+    const text = delay.trim();
+    const rest = normalizeCommandText(body);
+    if (rest.length === 0 || text.length === 0) return rest;
+    return DELAY_TEXT.test(text) && Number(text) === 0 ? rest : `wait ${text}\n${rest}`;
 }
 
 /** A kept command on one line, for the places that have room for one. */
@@ -164,7 +249,11 @@ export function normalizeSavedCommand(input: {
     if (customVariablesProblem(command, variables)) return null;
     return {
         id,
-        label: label.length > 0 ? label : command.split("\n")[0]!.slice(0, MAX_SAVED_LABEL),
+        // The first command, not the "Start after" pause in front of it.
+        label:
+            label.length > 0
+                ? label
+                : splitStartDelay(command).body.split("\n")[0]!.slice(0, MAX_SAVED_LABEL),
         command,
         ...(variables.length > 0 ? { variables } : {})
     };

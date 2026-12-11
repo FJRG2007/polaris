@@ -35,7 +35,7 @@ export function ModelFallbackList({
     const [adding, setAdding] = useState(false);
     // Read so a row can say what the model holds. The picker caches the same
     // call for the session, so this is the same one request either way, and a
-    // slug the catalogue does not carry renders as itself - which is exactly
+    // slug the catalog does not carry renders as itself - which is exactly
     // what a hand-typed specifier is.
     const [catalog, setCatalog] = useState<PickerModel[]>([]);
     useEffect(() => {

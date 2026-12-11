@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import type { FirewallRule } from "../firewall-rules";
 
 export const PROVIDERS = [
     "digitalocean",
@@ -139,12 +140,22 @@ export interface ProviderAdapter {
     /** Null when the provider no longer has it. */
     get(ref: MachineRef): Promise<CloudMachine | null>;
     action(ref: MachineRef, action: PowerAction): Promise<void>;
+    /** The machines in a region that can be switched on or off, whoever created
+     *  them; one bounded page. Absent where nothing links to existing machines. */
+    listMachines?(region: string): Promise<readonly CloudMachine[]>;
     /** Absent where the provider's API has no resize. */
     resize?(ref: MachineRef, size: string): Promise<void>;
     destroy(ref: MachineRef): Promise<void>;
     /** The published price of a size in a region; null when the provider has no
      *  price API, which the screen says rather than estimating. */
     monthlyCost(region: string, size: string): Promise<SizeChoice | null>;
+    /**
+     * Make the provider firewall in front of this machine allow exactly these
+     * rules, over IPv4 and IPv6, among the rules Polaris added; rules it did not
+     * add are never touched. Idempotent. Absent where Polaris puts no provider
+     * firewall in front of the machines it creates.
+     */
+    syncFirewall?(ref: MachineRef, rules: readonly FirewallRule[]): Promise<void>;
 }
 
 /** A machine name every provider accepts: a lowercase hostname label. */

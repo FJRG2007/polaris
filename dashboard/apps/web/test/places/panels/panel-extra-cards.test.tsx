@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 /**
- * The sensor card, the automation button and the colour wheel, drawn: a
- * reading large, a button that asks first when told to and is greyed with the
- * reason for somebody who may not run it, and a wheel only on a coloured light
+ * The sensor card, the automation button and the color wheel, drawn: a
+ * reading large, a button that asks first when told to and is grayed with the
+ * reason for somebody who may not run it, and a wheel only on a colored light
  * that a keyboard can turn.
  */
 
@@ -111,7 +111,7 @@ describe("an automation button", () => {
         expect(onRun).toHaveBeenCalledTimes(1);
     });
 
-    it("is greyed with the reason for somebody who may not run it", () => {
+    it("is grayed with the reason for somebody who may not run it", () => {
         const onRun = vi.fn(async () => null);
         render(
             withMessages(
@@ -126,8 +126,8 @@ describe("an automation button", () => {
     });
 });
 
-describe("the colour wheel", () => {
-    it("maps a point to a colour and back", () => {
+describe("the color wheel", () => {
+    it("maps a point to a color and back", () => {
         expect(hsFromPoint(0, -50, 50)).toEqual({ hue: 0, saturation: 100 });
         expect(hsFromPoint(50, 0, 50)).toEqual({ hue: 90, saturation: 100 });
         expect(hsFromPoint(0, 0, 50)).toEqual({ hue: 0, saturation: 0 });
@@ -153,7 +153,7 @@ describe("the colour wheel", () => {
         expect(stepHs({ hue: 10, saturation: 10 }, "Enter", false)).toBeNull();
     });
 
-    it("sends a key's colour once it settles", () => {
+    it("sends a key's color once it settles", () => {
         vi.useFakeTimers();
         try {
             const onCommit = vi.fn();
@@ -168,7 +168,7 @@ describe("the colour wheel", () => {
                     />
                 )
             );
-            const wheel = screen.getByRole("slider", { name: "Color" });
+        const wheel = screen.getByRole("slider", { name: "Color" });
             fireEvent.keyDown(wheel, { key: "ArrowRight" });
             fireEvent.keyDown(wheel, { key: "ArrowRight" });
             expect(onCommit).not.toHaveBeenCalled();
@@ -179,7 +179,7 @@ describe("the colour wheel", () => {
         }
     });
 
-    it("is drawn only on a light that has colour", () => {
+    it("is drawn only on a light that has color", () => {
         const acts = { canControl: true, busy: null, onAct: () => undefined };
         const lamp = (color: { hue: number; saturation: number } | null) =>
             device({
@@ -194,7 +194,11 @@ describe("the colour wheel", () => {
         render(
             withMessages(<DeviceTile device={lamp({ hue: 200, saturation: 60 })} acts={acts} />)
         );
-        const wheel = screen.getByRole("slider", { name: "Color" });
+        // The wheel is in the sheet a tap on the card opens.
+        fireEvent.click(screen.getAllByRole("button", { name: /^Open /, hidden: true }).at(-1)!);
+        // The wheel is in the sheet a tap on the card opens.
+        fireEvent.click(screen.getAllByRole("button", { name: /^Open /, hidden: true }).at(-1)!);
+        const wheel = screen.getAllByRole("slider", { name: "Color", hidden: true }).at(-1)!;
         expect(wheel.getAttribute("aria-valuetext")).toBe("Hue 200 degrees, saturation 60%");
     });
 });

@@ -14,7 +14,9 @@ import {
     LOCALE_INFO,
     LOCALES,
     isLocale,
-    localeOrDefault
+    localeDirection,
+    localeOrDefault,
+    scriptDirection
 } from "../src/i18n/locales.js";
 import {
     detectLocale,
@@ -59,6 +61,43 @@ describe("the locale registry", () => {
 
     it("names each language in itself", () => {
         expect(LOCALE_INFO["es-ES"].name).toBe("Español (España)");
+    });
+});
+
+describe("the direction a language is written in", () => {
+    it("is left to right for every locale Polaris has today", () => {
+        for (const locale of LOCALES) expect(localeDirection(locale)).toBe("ltr");
+    });
+
+    it("is right to left for Arabic, Hebrew, Persian and Urdu", () => {
+        for (const tag of ["ar", "ar-EG", "he-IL", "fa-IR", "ur-PK", "iw", "yi"])
+            expect(scriptDirection(tag)).toBe("rtl");
+        for (const tag of ["en-US", "es-ES", "fr", "ja-JP", "zh-Hant-TW"])
+            expect(scriptDirection(tag)).toBe("ltr");
+    });
+
+    it("lets a script subtag decide over the language", () => {
+        expect(scriptDirection("az-Arab")).toBe("rtl");
+        expect(scriptDirection("pa-Arab-PK")).toBe("rtl");
+        expect(scriptDirection("ku-Latn")).toBe("ltr");
+    });
+
+    it("reaches the same answer from the static lists when Intl cannot say", () => {
+        const Real = Intl.Locale;
+        // An engine with `Intl.Locale` but no text info, like Firefox.
+        const Bare = class extends Real {} as typeof Intl.Locale;
+        Object.defineProperty(Bare.prototype, "getTextInfo", { value: undefined });
+        Object.defineProperty(Bare.prototype, "textInfo", { value: undefined });
+        vi.stubGlobal("Intl", Object.assign(Object.create(Intl) as typeof Intl, { Locale: Bare }));
+        try {
+            expect(scriptDirection("ar-SA")).toBe("rtl");
+            expect(scriptDirection("he")).toBe("rtl");
+            expect(scriptDirection("az-Arab")).toBe("rtl");
+            expect(scriptDirection("en-US")).toBe("ltr");
+            expect(scriptDirection("not a tag")).toBe("ltr");
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });
 
@@ -163,6 +202,24 @@ describe("detecting a language for somebody new", () => {
     it("reads US English when nothing says anything", () => {
         expect(detectLocale({})).toEqual({ locale: "en-US", source: "default" });
     });
+
+    it("answers the deployment's default only when nothing else says", () => {
+        expect(detectLocale({ acceptLanguage: "de", fallback: "es-ES" })).toEqual({
+            locale: "es-ES",
+            source: "default"
+        });
+        expect(detectLocale({ fallback: "es-ES" })).toEqual({ locale: "es-ES", source: "default" });
+        expect(detectLocale({ acceptLanguage: "de", fallback: null })).toEqual({ locale: "en-US", source: "default" });
+    });
+
+    it("never lets the deployment's default outrank what the browser or the country says", () => {
+        expect(detectLocale({ acceptLanguage: "en-GB", fallback: "es-ES" })).toEqual({
+            locale: "en-US",
+            source: "header"
+        });
+        expect(detectLocale({ acceptLanguage: "fr", languages: ["en"], fallback: "es-ES" }).locale).toBe("en-US");
+        expect(detectLocale({ acceptLanguage: "fr", country: "MX", fallback: "en-US" }).locale).toBe("es-ES");
+    });
 });
 
 describe("formatting a message", () => {
@@ -243,6 +300,20 @@ describe("a translator", () => {
     it("never reads a key off the object's prototype", () => {
         expect(lookupMessage(catalog, "toString")).toBeUndefined();
         expect(lookupMessage(catalog, "constructor.name")).toBeUndefined();
+    });
+
+    it("reaches an entry whose own name has dots in it", () => {
+        const named = {
+            subjects: { "task.space": "space", "task.folder": "folder", task: { title: "Task" } },
+            kinds: { "container.restart": "Restart" }
+        };
+        expect(lookupMessage(named, "subjects.task.space")).toBe("space");
+        expect(lookupMessage(named, "subjects.task.folder")).toBe("folder");
+        expect(lookupMessage(named, "subjects.task.title")).toBe("Task");
+        expect(lookupMessage(named, "kinds.container.restart")).toBe("Restart");
+        expect(lookupMessage(named, "kinds.container")).toBeUndefined();
+        expect(lookupMessage(named, "subjects.task.space.extra")).toBeUndefined();
+        expect(createTranslator("en-US", named)("subjects.task.space" as never)).toBe("space");
     });
 });
 

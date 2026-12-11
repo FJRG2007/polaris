@@ -466,7 +466,7 @@ export async function haltRollout(): Promise<void> {
 
 /**
  * End the rollout and keep every server it reached on the previous version: no
- * further wave runs, the updates still waiting are cancelled, and those servers
+ * further wave runs, the updates still waiting are canceled, and those servers
  * are pinned so the next rollout leaves them alone until someone unpins them.
  */
 export async function rollbackRollout(): Promise<{ pinned: number }> {
@@ -832,7 +832,7 @@ async function assignmentsByServer(
 
 /** Everything the screen draws, in one read per table. Every waiting command is
  *  read, since each server holds at most QUEUE_LIMIT of them and any of them may
- *  be cancelled; finished ones are read per server, when asked for. */
+ *  be canceled; finished ones are read per server, when asked for. */
 export async function rolloutScreen(now = new Date()): Promise<RolloutScreen> {
     const { servers, localHostIds } = await loadServers();
     const ids = servers.map((server) => server.id);

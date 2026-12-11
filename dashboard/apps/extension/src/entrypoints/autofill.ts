@@ -47,21 +47,33 @@ import {
     type GeneratorOptions
 } from "@/lib/generator";
 import {
+    CONFIRM_WORDS,
+    dateForBox,
+    datePartForBox,
+    personSlot,
+    pickDatePart,
+    pickStatus
+} from "@/lib/person";
+import {
     autocompleteToken,
     emptyProfile,
     placePart,
+    profilePart,
     PROFILE_PARTS,
     readForm,
+    STREET_TYPE_WORDS,
     type PageFields,
     type PlacePart
 } from "@/lib/fields";
 import {
     identityRows,
     NAME_SLOTS,
+    pickStreetType,
     previewKey,
     replacedSlots,
     slotValue,
-    type FillSlot
+    type FillSlot,
+    type StreetBoxes
 } from "@/lib/identity";
 import {
     countryInput,
@@ -77,9 +89,11 @@ import { enterSendsLogin } from "@/lib/enter-submit";
 import {
     changeNeeds,
     describeInput,
+    identifierIn,
     describeSelect,
     frameOffset,
     isInput,
+    readsAsPassword,
     scanInputs,
     upFrom,
     type Change,
@@ -88,8 +102,10 @@ import {
 import { CLIPBOARD_CLEAR_MS } from "@/lib/generator";
 import {
     GENERATED_HOOK,
+    finalPassword,
     generatedPasswords,
     onOrigin,
+    pressAfterTyping,
     requestSendsForm,
     stillHolds
 } from "@/lib/submit-signals";
@@ -150,7 +166,7 @@ function origin(event: Event): EventTarget | null {
 /** The mark's size, and the room it needs at the right edge of a field. */
 const MARK = 18;
 
-/** Polaris's own violet, which is what makes the mark recognisable as ours on a
+/** Polaris's own violet, which is what makes the mark recognizable as ours on a
  *  page that knows nothing about it. */
 const BRAND = "hsl(258 82% 62%)";
 
@@ -588,7 +604,11 @@ async function start(): Promise<void> {
                 () => {
                     void askBackground({ kind: "identity", id: row.card.id }).then((answer) => {
                         if (answer.ok && "identity" in answer) {
-                            void fillIdentity(answer.identity, field);
+                            // A row for another of its emails or phones fills that one.
+                            const values = row.pick
+                                ? { ...answer.identity, [row.pick.key]: row.pick.value }
+                                : answer.identity;
+                            void fillIdentity(values, field);
                         }
                     });
                 },
@@ -645,9 +665,22 @@ async function start(): Promise<void> {
             field.ownerDocument.documentElement.lang || null,
             navigator.languages ?? [navigator.language]
         );
+        // The street parts this page asks for apart, so the street line box
+        // gets only what no other box does.
+        const typeSelect = [...(field.form?.elements ?? (fillScope(field) ?? field.ownerDocument).querySelectorAll("select"))].some(
+            (element) =>
+                element.nodeName === "SELECT" && STREET_TYPE_WORDS.test(describeSelect(element as HTMLSelectElement).words)
+        );
+        const boxes: StreetBoxes = {
+            streetType: fields.profile.streetType !== null || typeSelect,
+            streetName: fields.profile.streetName !== null,
+            houseNumber: fields.profile.houseNumber !== null,
+            floor: fields.profile.floor !== null,
+            door: fields.profile.door !== null
+        };
         const into = (box: HTMLInputElement | null, slot: FillSlot): void => {
             if (!box) return;
-            const stored = slotValue(values, slot, fields.usernameAsks);
+            const stored = slotValue(values, slot, fields.usernameAsks, boxes);
             // A country box that takes text gets the name in the page's own
             // language, or the code where the box asks for one.
             const value =
@@ -671,6 +704,95 @@ async function start(): Promise<void> {
         for (const slot of NAME_SLOTS) into(at(fields[slot]), slot);
         for (const part of PROFILE_PARTS) into(at(fields.profile[part]), part);
         await fillPlaces(values, field, replace, locales);
+        fillPerson(values, field, locales);
+    };
+
+    /**
+     * The personal details - identity document, date of birth whole or in
+     * parts, country of birth, nationality, marital status - and the boxes that
+     * ask for an email or phone a second time.
+     *
+     * Read at fill time from the same place `fillPlaces` looks, because most of
+     * these are dropdowns and none of them carries a menu of its own. Only
+     * boxes still empty, and dropdowns still on their prompt, are touched:
+     * these are never what the menu was opened on, so nothing typed by hand is
+     * replaced.
+     */
+    const fillPerson = (values: IdentityValues, field: HTMLInputElement, locales: readonly string[]): void => {
+        const scope = field.form ?? fillScope(field) ?? field.ownerDocument;
+        const pool = field.form
+            ? [...field.form.elements]
+            : [...scope.querySelectorAll("input, select")];
+        const lang = field.ownerDocument.documentElement.lang || navigator.language || "";
+        const done = new Set<string>();
+        for (const element of pool) {
+            if (element.nodeName === "SELECT") {
+                const select = element as HTMLSelectElement;
+                const described = describeSelect(select);
+                if (STREET_TYPE_WORDS.test(described.words)) {
+                    if (done.has("streetType")) continue;
+                    done.add("streetType");
+                    const chosen = select.options[select.selectedIndex];
+                    if (chosen && !isPlaceholder(optionOf(chosen))) continue;
+                    const index = pickStreetType(optionsOf(select), values.streetType);
+                    if (index !== -1 && index !== select.selectedIndex) putSelect(select, index);
+                    continue;
+                }
+                const slot = personSlot(described, groupWords(select));
+                if (slot === null || done.has(slot)) continue;
+                done.add(slot);
+                const chosen = select.options[select.selectedIndex];
+                if (chosen && !isPlaceholder(optionOf(chosen))) continue;
+                const options = optionsOf(select);
+                const index =
+                    slot === "maritalStatus"
+                        ? pickStatus(options, values.maritalStatus)
+                        : slot === "birthCountry" || slot === "nationality"
+                          ? values[slot]
+                              ? pickCountry(options, values[slot], locales)
+                              : -1
+                          : slot === "birthDay" || slot === "birthMonth" || slot === "birthYear"
+                            ? pickDatePart(options, values.birthDate, slot, locales)
+                            : -1;
+                if (index !== -1 && index !== select.selectedIndex) putSelect(select, index);
+                continue;
+            }
+            if (!isInput(element) || element === field) continue;
+            const box = element;
+            const facts = describeInput(box);
+            if (!PERSON_BOX_TYPES.has(facts.type) || box.value.trim() !== "") continue;
+            const part = profilePart(facts);
+            if ((part === "email" || part === "phone") && CONFIRM_WORDS.test(facts.words)) {
+                if (values[part]) {
+                    offeredOn.add(box);
+                    put(box, values[part]);
+                }
+                continue;
+            }
+            const slot = personSlot(facts, groupWords(box));
+            if (slot === null || done.has(slot)) continue;
+            done.add(slot);
+            const value =
+                slot === "nationalId"
+                    ? values.nationalId
+                    : slot === "birthDate"
+                      ? dateForBox(values.birthDate, {
+                            type: facts.type,
+                            hint: `${box.placeholder} ${facts.words}`,
+                            lang
+                        })
+                      : slot === "birthDay" || slot === "birthMonth" || slot === "birthYear"
+                        ? datePartForBox(values.birthDate, slot, facts.maxLength ?? null)
+                        : slot === "birthCountry" || slot === "nationality"
+                          ? countryInput(values[slot], locales, {
+                                token: autocompleteToken(facts.autocomplete),
+                                maxLength: facts.maxLength ?? null
+                            })
+                          : "";
+            if (value === "") continue;
+            offeredOn.add(box);
+            put(box, value);
+        }
     };
 
     /**
@@ -802,10 +924,13 @@ async function start(): Promise<void> {
     /** The last pair handed over, so a form reported by its button, its submit
      *  and its disappearance is offered once rather than three times. */
     let sent = "";
+    /** The password in that pair, to tell a later, longer one typed after it. */
+    let sentPassword = "";
     const send = (username: string, password: string, newAccount: boolean): void => {
         const key = `${username}\u0000${password}`;
         if (key === sent) return;
         sent = key;
+        sentPassword = password;
         void askBackground({ kind: "captured", username, password, newAccount }).then((reply) => {
             // Drawn here as well as on the next load, because a sign-in that
             // never navigates - which is most of them now - has no next load.
@@ -816,18 +941,29 @@ async function start(): Promise<void> {
     /** Whether the form in front of somebody is making an account. */
     const makingAccount = (): boolean => seen.fields.purpose === "signup";
 
+    /**
+     * The name this login is for: the username box where the page has one, and
+     * otherwise the name the page still carries - the second page of a sign-in
+     * that took the email on the first keeps it in a read-only or hidden box.
+     */
+    const nameNow = (): string =>
+        (at(seen.fields.username)?.value ?? "").trim() || identifierIn(seen.inputs);
+
     const submitted = (): void => {
+        // Looked at again first: the box read must be the one in the page now. A
+        // "show password" eye or a re-render swaps it, and the one remembered from
+        // the last look holds what was typed before the swap - a password cut short.
+        look();
         const { fields } = seen;
         const password = at(fields.newPassword) ?? at(fields.password);
-        const username = at(fields.username)?.value ?? "";
-        if (!password) {
-            // The first page of a sign-in that asks for the name alone: the
-            // worker keeps it for the page that asks for the password.
-            if (username.trim() !== "")
-                void askBackground({ kind: "captured", username, password: "" });
+        const username = nameNow();
+        if (!password || password.value === "") {
+            // The first page of a sign-in that asks for the name alone - with the
+            // password box already in the page, hidden, as often as without it:
+            // the worker keeps the name for the page that asks for the password.
+            if (username !== "") void askBackground({ kind: "captured", username, password: "" });
             return;
         }
-        if (password.value === "") return;
         typed = null;
         send(username, password.value, makingAccount());
     };
@@ -842,7 +978,7 @@ async function start(): Promise<void> {
      * that username.
      */
     const keep = (value: string): void => {
-        send(at(seen.fields.username)?.value ?? "", value, seen.fields.purpose !== "change");
+        send(nameNow(), value, seen.fields.purpose !== "change");
     };
 
     /**
@@ -885,7 +1021,7 @@ async function start(): Promise<void> {
         if (sent === "") return;
         const password = at(seen.fields.newPassword) ?? at(seen.fields.password);
         if (!password || password.value === "" || !password.isConnected) return;
-        const username = at(seen.fields.username)?.value ?? "";
+        const username = nameNow();
         const key = `${username}\u0000${password.value}`;
         if (key === sent) return;
         sent = key;
@@ -903,6 +1039,8 @@ async function start(): Promise<void> {
      * what came back, or moves the address on, fires no submit at all.
      */
     let typed: { username: string; password: string; newAccount: boolean } | null = null;
+    /** When the login's boxes were last typed into. */
+    let typedAt = 0;
     let pressedAt = 0;
     /** The last press that belongs with the login's boxes, which is all a
      *  request the page sends after it can be taken as the form going. */
@@ -910,16 +1048,30 @@ async function start(): Promise<void> {
     const remember = (event: Event): void => {
         const box = origin(event);
         const { fields } = seen;
-        const password = at(fields.newPassword) ?? at(fields.password);
         const user = at(fields.username);
+        // The box being typed into, when it is a password the last look has not
+        // caught up with yet: one swapped in by a "show password" eye or a
+        // re-render, between two looks.
+        const swapped = isInput(box) && box !== user && readsAsPassword(box) ? box : null;
+        const password = swapped ?? at(fields.newPassword) ?? at(fields.password);
         if (!password || (box !== password && box !== user)) return;
+        typedAt = Date.now();
         if (password.value === "") return;
         typed = {
-            username: user?.value ?? typed?.username ?? "",
+            username: (user?.value ?? "").trim() || typed?.username || identifierIn(seen.inputs),
             password: password.value,
             newAccount: makingAccount()
         };
     };
+
+    /** What was typed, with the password as the box holds it now. */
+    const heldNow = (held: NonNullable<typeof typed>): NonNullable<typeof typed> => ({
+        ...held,
+        password: finalPassword(
+            held.password,
+            at(seen.fields.newPassword) ?? at(seen.fields.password)
+        )
+    });
 
     /** The boxes gone, or the address moved on, right after a press: the login
      *  was sent. Called on every look. */
@@ -936,13 +1088,21 @@ async function start(): Promise<void> {
     };
 
     // The page going away right after a press - `location.assign` once a script
-    // has posted the login - is the last moment to hand it over.
+    // has posted the login - is the last moment to hand it over. So is the page
+    // going away after the start of this password was handed over and the rest
+    // typed since: what the worker holds is then the cut one, and the whole one
+    // is what the site received.
     const sendTyped = (): void => {
-        if (typed && Date.now() - pressedAt <= GONE_AFTER_PRESS_MS) {
-            const held = typed;
-            typed = null;
-            send(held.username, held.password, held.newAccount);
-        }
+        if (!typed) return;
+        const held = heldNow(typed);
+        const pressed = Date.now() - pressedAt <= GONE_AFTER_PRESS_MS;
+        const finishes =
+            sentPassword !== "" &&
+            held.password.length > sentPassword.length &&
+            held.password.startsWith(sentPassword);
+        if (!pressed && !finishes) return;
+        typed = null;
+        send(held.username, held.password, held.newAccount);
     };
     window.addEventListener("pagehide", sendTyped);
 
@@ -952,7 +1112,9 @@ async function start(): Promise<void> {
     // request's kind, address, start and status are read - never what it carried.
     try {
         new PerformanceObserver((list) => {
-            if (!typed) return;
+            // Only a press that came after the last keystroke: a request sent
+            // while somebody is still typing the password is not the form going.
+            if (!typed || !pressAfterTyping(formPressedAt, typedAt)) return;
             for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
                 const request = {
                     initiatorType: entry.initiatorType,
@@ -1142,6 +1304,39 @@ function put(field: HTMLInputElement, value: string): void {
     field.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+/** The boxes a personal detail can be typed into. */
+const PERSON_BOX_TYPES = new Set(["text", "date", "tel", "number", "search", "email"]);
+
+/**
+ * The words of the group a box or dropdown sits in: its fieldset's legend, a
+ * labeled group around it, and the text of the nearest container that is
+ * still small enough to be about it. "Día" says nothing on its own; the group
+ * around it says "Fecha de nacimiento".
+ */
+function groupWords(element: Element): string {
+    const parts: string[] = [];
+    const legend = element.closest("fieldset")?.querySelector("legend")?.textContent ?? "";
+    if (legend.trim()) parts.push(legend);
+    const group = element.closest("[role=group], [role=radiogroup]");
+    if (group) {
+        parts.push(group.getAttribute("aria-label") ?? "");
+        const root = element.getRootNode() as Document | ShadowRoot;
+        for (const id of (group.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean)) {
+            parts.push(root.getElementById?.(id)?.textContent ?? "");
+        }
+    }
+    let up = element.parentElement;
+    for (let depth = 0; up && depth < 3; depth += 1, up = up.parentElement) {
+        const text = up.textContent ?? "";
+        if (text.length > 400) break;
+        if (depth === 2 || up.querySelectorAll("input, select").length > 1) {
+            parts.push(text);
+            break;
+        }
+    }
+    return parts.join(" ").replace(/\s+/g, " ").toLowerCase();
+}
+
 /** One `<option>`, as the place rules read it. */
 function optionOf(option: HTMLOptionElement): PlaceOption {
     return { value: option.value, text: option.text, disabled: option.disabled };
@@ -1297,6 +1492,36 @@ function floating(field: HTMLInputElement): {
 }
 
 /** A button in one of our panels, drawn the same way everywhere. */
+/** A labeled box on the bar, with a line under it for a hint. */
+function field(
+    label: string,
+    type: "text" | "password",
+    value: string
+): { wrap: HTMLLabelElement; input: HTMLInputElement; hint: HTMLSpanElement } {
+    const wrap = document.createElement("label");
+    wrap.style.cssText = "display:flex;flex-direction:column;gap:2px;margin:0 0 6px;min-width:0;";
+    const caption = document.createElement("span");
+    caption.style.cssText = "font-size:12px;color:hsl(222 10% 66%);";
+    caption.textContent = label;
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    input.spellcheck = false;
+    input.style.cssText = `
+        min-width: 0;
+        border: 1px solid hsl(225 10% 20%);
+        border-radius: 6px;
+        padding: 5px 8px;
+        font: inherit;
+        color: hsl(220 14% 96%);
+        background: hsl(225 11% 7%);
+    `;
+    const hint = document.createElement("span");
+    hint.style.cssText = "font-size:11px;color:hsl(222 10% 60%);";
+    wrap.append(caption, input, hint);
+    return { wrap, input, hint };
+}
+
 function action(label: string, onPress: () => void, primary = false): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
@@ -1313,6 +1538,10 @@ function action(label: string, onPress: () => void, primary = false): HTMLButton
     button.addEventListener("mousedown", (event) => {
         event.preventDefault();
         onPress();
+    });
+    // Enter or Space on a focused button: a click with no pointer behind it.
+    button.addEventListener("click", (event) => {
+        if (event.detail === 0) onPress();
     });
     return button;
 }
@@ -1384,7 +1613,7 @@ function list(field: HTMLInputElement, items: readonly Choice[], empty: string):
 
 /**
  * What the popup's generator was last told to make, so a password made on the
- * page honours the same choices - a site that refuses symbols is told once.
+ * page honors the same choices - a site that refuses symbols is told once.
  *
  * Read straight from extension storage, which a script inside a page can do
  * without asking the worker for anything: these are choices, not a secret, and a
@@ -1643,6 +1872,93 @@ async function offerHeld(before?: () => Promise<void>): Promise<void> {
     if (reply.ok && "offer" in reply) bar(reply.offer, before);
 }
 
+/** How often a bar waiting on the vault asks whether it has opened, and for how
+ *  long: the worker holds the login for five minutes. */
+const WAITING_LOOK_MS = 1500;
+const WAITING_FOR_MS = 5 * 60 * 1000;
+
+/**
+ * "Unlock Polaris to save this login", when the vault could not take it.
+ *
+ * Without this a sign-in on a locked or disconnected vault passed in silence, and
+ * a changed password was never saved anywhere. The worker holds the login; this
+ * opens the popup to unlock or connect, and once the vault is open it is offered
+ * as an ordinary save or update in its place.
+ */
+function waitingBar(offer: OfferedCapture, before?: () => Promise<void>): void {
+    barHost?.remove();
+    const host = ourHost();
+    barHost = host;
+    host.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;width:320px;";
+    const shadow = host.attachShadow({ mode: "closed" });
+    const panel = document.createElement("div");
+    panel.setAttribute("role", "group");
+    // i18n-ignore the product's name
+    panel.setAttribute("aria-label", "Polaris");
+    panel.style.cssText = `
+        border: 1px solid hsl(225 10% 16%);
+        border-radius: 10px;
+        padding: 12px;
+        background: hsl(225 11% 9%);
+        color: hsl(220 14% 96%);
+        font: 13px/1.45 ui-sans-serif, system-ui, sans-serif;
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+    `;
+    let looking: ReturnType<typeof setInterval> | null = null;
+    const stop = (): void => {
+        if (looking !== null) clearInterval(looking);
+        looking = null;
+    };
+    const close = (): void => {
+        stop();
+        host.remove();
+        if (barHost === host) barHost = null;
+    };
+
+    const title = document.createElement("p");
+    title.style.cssText = "margin:0 0 2px;font-weight:600;";
+    title.textContent = t(offer.kind === "locked" ? "inline.unlockToCheck" : "inline.connectToSave");
+    const who = document.createElement("p");
+    who.style.cssText = "margin:0 0 10px;color:hsl(222 10% 66%);word-break:break-all;";
+    who.textContent = [offer.username, offer.name].filter(Boolean).join(" - ");
+
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+    row.append(
+        action(
+            t(offer.kind === "locked" ? "inline.unlock" : "inline.connect"),
+            () => {
+                void askBackground({ kind: "openUnlock" });
+                if (looking !== null) return;
+                const started = Date.now();
+                // The popup unlocks in its own window, so nothing tells this page
+                // it happened: it asks, briefly, until the answer changes.
+                looking = setInterval(() => {
+                    if (!host.isConnected || Date.now() - started > WAITING_FOR_MS) {
+                        stop();
+                        return;
+                    }
+                    void askBackground({ kind: "pendingCapture" }).then((reply) => {
+                        if (!reply.ok || !("offer" in reply) || !host.isConnected) return;
+                        const next = reply.offer;
+                        if (next.kind === "locked" || next.kind === "unlinked") return;
+                        close();
+                        bar(next, before);
+                    });
+                }, WAITING_LOOK_MS);
+            },
+            true
+        ),
+        action(t("inline.notNow"), () => {
+            void askBackground({ kind: "dismissCapture", never: false });
+            close();
+        })
+    );
+    panel.append(title, who, row);
+    shadow.append(panel);
+    document.body.append(host);
+}
+
 /** The bar in the corner is drawn once at a time, however many forms a page has. */
 let barHost: HTMLElement | null = null;
 
@@ -1659,6 +1975,10 @@ let barHost: HTMLElement | null = null;
  */
 function bar(offer: OfferedCapture, before?: () => Promise<void>): void {
     if (offer.kind === "none") return;
+    if (offer.kind === "locked" || offer.kind === "unlinked") {
+        waitingBar(offer, before);
+        return;
+    }
     barHost?.remove();
 
     const host = ourHost();
@@ -1700,38 +2020,69 @@ function bar(offer: OfferedCapture, before?: () => Promise<void>): void {
             : t("inline.saveThis");
 
     const who = document.createElement("p");
-    who.style.cssText = "margin:0 0 10px;color:hsl(222 10% 66%);word-break:break-all;";
-    who.textContent = [offer.username, offer.kind === "save" ? offer.name : null]
-        .filter(Boolean)
-        .join(" - ");
+    who.style.cssText = "margin:0 0 8px;color:hsl(222 10% 66%);word-break:break-all;";
+    who.textContent = offer.kind === "save" ? (offer.name ?? "") : "";
+
+    // Both values can be corrected before anything is saved: a capture can miss
+    // the name on a sign-in split over two pages, and the count beside the
+    // password shows one that was cut short. A new login is never saved without
+    // a name - Save waits for one.
+    const username = field(t("inline.usernameLabel"), "text", offer.username ?? "");
+    username.input.autocomplete = "off";
+    const password = field(t("inline.passwordLabel"), "password", "");
+    password.input.autocomplete = "new-password";
+    password.input.placeholder = t("inline.passwordReplace");
+    if (offer.passwordLength !== undefined) {
+        password.hint.textContent = t("inline.passwordKept", { count: offer.passwordLength });
+    }
+    const needsName = (): boolean => offer.kind === "save" && username.input.value.trim() === "";
 
     const row = document.createElement("div");
-    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+    row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;";
+    const saveButton = action(
+        offer.kind === "update" ? t("inline.update") : t("popup.save"),
+        () => {
+            if (needsName()) {
+                username.input.focus();
+                return;
+            }
+            const typedName = username.input.value.trim();
+            const edits = {
+                ...(typedName !== (offer.username ?? "") ? { username: typedName } : {}),
+                ...(password.input.value !== "" ? { password: password.input.value } : {})
+            };
+            // What the form says now goes in, not what it said when the bar
+            // appeared: a username typed after a password was generated. What
+            // was typed on the bar goes over both.
+            void (before?.() ?? Promise.resolve())
+                .catch(() => undefined)
+                .then(() => askBackground({ kind: "saveCaptured", ...edits }))
+                .then((reply) => {
+                    if (reply.ok) {
+                        close();
+                        return;
+                    }
+                    // The one place a refusal is worth showing: somebody pressed a
+                    // button and nothing happened otherwise. It keeps a way out -
+                    // a bar that says why it failed and cannot be closed is worse
+                    // than the failure.
+                    title.textContent = "error" in reply ? reply.error : t("errors.notSaved");
+                    who.remove();
+                    username.wrap.remove();
+                    password.wrap.remove();
+                    row.replaceChildren(action(t("generator.close"), close));
+                });
+        },
+        true
+    );
+    const syncSave = (): void => {
+        saveButton.setAttribute("aria-disabled", String(needsName()));
+        saveButton.style.opacity = needsName() ? "0.5" : "1";
+    };
+    username.input.addEventListener("input", syncSave);
+    syncSave();
     row.append(
-        action(
-            offer.kind === "update" ? t("inline.update") : t("popup.save"),
-            () => {
-                // What the form says now goes in, not what it said when the bar
-                // appeared: a username typed after a password was generated.
-                void (before?.() ?? Promise.resolve())
-                    .catch(() => undefined)
-                    .then(() => askBackground({ kind: "saveCaptured" }))
-                    .then((reply) => {
-                        if (reply.ok) {
-                            close();
-                            return;
-                        }
-                        // The one place a refusal is worth showing: somebody pressed a
-                        // button and nothing happened otherwise. It keeps a way out -
-                        // a bar that says why it failed and cannot be closed is worse
-                        // than the failure.
-                        title.textContent = "error" in reply ? reply.error : t("errors.notSaved");
-                        who.remove();
-                        row.replaceChildren(action(t("generator.close"), close));
-                    });
-            },
-            true
-        ),
+        saveButton,
         action(t("inline.notNow"), () => {
             void askBackground({ kind: "dismissCapture", never: false });
             close();
@@ -1742,7 +2093,7 @@ function bar(offer: OfferedCapture, before?: () => Promise<void>): void {
         })
     );
 
-    panel.append(title, who, row);
+    panel.append(title, who, username.wrap, password.wrap, row);
     shadow.append(panel);
     document.body.append(host);
 }

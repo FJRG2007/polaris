@@ -36,216 +36,39 @@
  */
 
 import { z } from "zod";
+import { LAUNCHER_SHORTCUTS } from "./launcher.js";
 
-// ---------------------------------------------------------------------------
-// Bindings
-// ---------------------------------------------------------------------------
-
-const MODIFIERS = ["Mod", "Alt", "Shift"] as const;
-
-/** The browser's names for keys that are not one character, as they are kept. */
-const NAMED_KEYS = new Set([
-    "Enter",
-    "Escape",
-    "Delete",
-    "Backspace",
-    "Tab",
-    "Space",
-    "ArrowUp",
-    "ArrowDown",
-    "ArrowLeft",
-    "ArrowRight",
-    "Home",
-    "End",
-    "PageUp",
-    "PageDown",
-    "Insert",
-    "ContextMenu",
-    ...Array.from({ length: 12 }, (_, at) => `F${at + 1}`)
-]);
-
-/** Other spellings browsers have used for the same keys. */
-const ALIASES: Readonly<Record<string, string>> = {
-    " ": "Space",
-    Spacebar: "Space",
-    Esc: "Escape",
-    Del: "Delete",
-    Up: "ArrowUp",
-    Down: "ArrowDown",
-    Left: "ArrowLeft",
-    Right: "ArrowRight",
-    Apps: "ContextMenu"
-};
-
-/** Keys that only modify another, never a shortcut of their own. */
-const MODIFIER_KEYS = new Set([
-    "Shift",
-    "Control",
-    "Alt",
-    "AltGraph",
-    "Meta",
-    "OS",
-    "CapsLock",
-    "Fn",
-    "FnLock",
-    "Hyper",
-    "Super",
-    "Process",
-    "Dead",
-    "Unidentified"
-]);
-
-/**
- * Presses that are never offered as a binding: the ones the browser keeps for
- * itself and never hands a page (close the tab, open a window, quit), and Tab,
- * which is how somebody without a mouse gets from one control to the next.
- */
-const RESERVED = new Set([
-    "Tab",
-    "Shift+Tab",
-    "Mod+w",
-    "Mod+Shift+w",
-    "Mod+t",
-    "Mod+Shift+t",
-    "Mod+n",
-    "Mod+Shift+n",
-    "Mod+q",
-    "Mod+Tab",
-    "Mod+Shift+Tab",
-    "Mod+l"
-]);
-
-/** The named keys by their lowercase spelling, so `enter` reads as `Enter`. */
-const NAMED_BY_LOWER = new Map([...NAMED_KEYS].map((key) => [key.toLowerCase(), key]));
-
-/** A key, in the form a binding keeps it, or null when it is not one. */
-function canonicalKey(raw: string): string | null {
-    // Some browsers send a keydown with no key at all (an autofill, an IME).
-    if (typeof raw !== "string" || raw === "") return null;
-    const named = Object.hasOwn(ALIASES, raw) ? (ALIASES[raw] as string) : raw;
-    if (NAMED_KEYS.has(named)) return named;
-    if ([...named].length > 1) {
-        const found = NAMED_BY_LOWER.get(named.toLowerCase());
-        if (found) return found;
-    }
-    const lowered = named.toLowerCase();
-    // F-keys written in lowercase.
-    if (/^f([1-9]|1[0-2])$/.test(lowered)) return lowered.toUpperCase();
-    const chars = [...named];
-    if (chars.length !== 1 || /\s/.test(named)) return null;
-    return /\p{L}/u.test(named) ? lowered : named;
-}
-
-/** Whether a key is a letter, the one kind where Shift is part of the press. */
-function isLetter(key: string): boolean {
-    return [...key].length === 1 && /\p{L}/u.test(key);
-}
-
-/**
- * A binding in its one written form, or null when it is not a binding.
- *
- * `Ctrl`, `Cmd`, `Meta` and `Control` all mean `Mod`; `Option` means `Alt`. The
- * order is fixed, so `Shift+Mod+K` and `Mod+Shift+k` are the same string. Shift
- * on a symbol is dropped - `Shift+?` is `?` - since the symbol already says it.
- */
-export function normalizeBinding(raw: string): string | null {
-    const text = raw.trim();
-    if (!text) return null;
-    // The last token is the key, which is what lets `Mod++` and `Mod+-` parse.
-    // The key itself may be "+": alone, or after a modifier (`Mod++`).
-    const plus = text === "+" || text.endsWith("++");
-    const tokens = plus
-        ? [...(text === "+" ? [] : text.slice(0, -2).split("+")), "+"]
-        : text.split("+");
-    const keyToken = tokens.pop();
-    if (keyToken === undefined || keyToken === "") return null;
-    const held = new Set<string>();
-    for (const token of tokens) {
-        const word = token.trim().toLowerCase();
-        if (["mod", "ctrl", "control", "cmd", "command", "meta"].includes(word)) held.add("Mod");
-        else if (["alt", "option"].includes(word)) held.add("Alt");
-        else if (word === "shift") held.add("Shift");
-        else return null;
-    }
-    const key = canonicalKey(keyToken.trim() || keyToken);
-    if (!key) return null;
-    if (held.has("Shift") && [...key].length === 1 && !isLetter(key)) held.delete("Shift");
-    return [...MODIFIERS.filter((modifier) => held.has(modifier)), key].join("+");
-}
-
-/** What a key press reads as, in the form a binding is written, or null for a
- *  press that is only a modifier going down. */
-export function bindingOfEvent(event: {
-    readonly key: string;
-    readonly code?: string;
-    readonly ctrlKey: boolean;
-    readonly metaKey: boolean;
-    readonly altKey: boolean;
-    readonly shiftKey: boolean;
-}): string | null {
-    if (MODIFIER_KEYS.has(event.key)) return null;
-    // With Alt held a Mac types a different character (Alt+D is "∂"), so the
-    // physical key is what was meant for letters and digits.
-    let key = event.key;
-    if (event.altKey && event.code) {
-        const letter = /^Key([A-Z])$/.exec(event.code)?.[1];
-        const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
-        if (letter) key = letter.toLowerCase();
-        else if (digit) key = digit;
-    }
-    const canonical = canonicalKey(key);
-    if (!canonical) return null;
-    const parts: string[] = [];
-    if (event.ctrlKey || event.metaKey) parts.push("Mod");
-    if (event.altKey) parts.push("Alt");
-    // Shift is part of a letter, a named key or a digit; a symbol was typed with it.
-    if (
-        event.shiftKey &&
-        ([...canonical].length > 1 || isLetter(canonical) || /^[0-9]$/.test(canonical))
-    )
-        parts.push("Shift");
-    return [...parts, canonical].join("+");
-}
-
-/** Whether a binding is one somebody may choose: valid, and not one the browser
- *  or keyboard navigation keeps. */
-export function isBindable(binding: string): boolean {
-    const normalized = normalizeBinding(binding);
-    return normalized !== null && !RESERVED.has(normalized);
-}
-
-/** The pieces of a binding, for drawing one key cap each: the modifiers, then
- *  the key. */
-export function bindingParts(binding: string): string[] {
-    const normalized = normalizeBinding(binding) ?? binding;
-    if (normalized === "+") return ["+"];
-    if (normalized.endsWith("++")) return [...normalized.slice(0, -2).split("+"), "+"];
-    return normalized.split("+");
-}
+export * from "./key-binding.js";
+import { bindingOfEvent, normalizeBinding, isBindable } from "./key-binding.js";
 
 // ---------------------------------------------------------------------------
 // The table
 // ---------------------------------------------------------------------------
 
-/** The apps a shortcut is listed under, in the order the settings list them. */
+/**
+ * Polaris's own lists a shortcut is listed under, in the order the settings
+ * list them. An installable app's list joins after them from its manifest
+ * (`registerAppShortcuts`), so core names no app's keys.
+ */
 export const SHORTCUT_APPS = [
     "general",
     "mail",
     "tasks",
-    "calendar",
     "drive",
     "viewer",
     "chat",
-    "places",
     "databases",
     "vault",
-    "office"
+    "office",
+    "code"
 ] as const;
 
-export type ShortcutApp = (typeof SHORTCUT_APPS)[number];
+/** A list's name: one of `SHORTCUT_APPS`, or the list an installed app registered. */
+export type ShortcutApp = string;
 
 export interface ShortcutDefinition {
-    /** `app.group.action`. Its words are `shortcuts.actions.<id>` in the catalog. */
+    /** `app.group.action`. Its words are `shortcuts.actions.<id>` in the catalog,
+     *  or the app's own manifest for one an app registered. */
     readonly id: string;
     readonly app: ShortcutApp;
     /** The box it is listed in on the help sheet: `shortcuts.groups.<group>`. */
@@ -262,7 +85,7 @@ export interface ShortcutDefinition {
 type Entry = [id: string, group: string, scope: string, defaults: string[], fixed?: string[]];
 
 /** Every definition of one app, from a compact table. */
-function app(name: ShortcutApp, entries: readonly Entry[]): ShortcutDefinition[] {
+function app(name: (typeof SHORTCUT_APPS)[number], entries: readonly Entry[]): ShortcutDefinition[] {
     return entries.map(([id, group, scope, defaults, fixed]) => ({
         id: `${name}.${id}`,
         app: name,
@@ -275,7 +98,9 @@ function app(name: ShortcutApp, entries: readonly Entry[]): ShortcutDefinition[]
 
 export const SHORTCUTS: readonly ShortcutDefinition[] = [
     ...app("general", [
-        ["commandPalette", "general", "global", ["Mod+k"]],
+        // Alt+Space first, as launchers bind it; Ctrl/Cmd+K for when the OS or a
+        // launcher keeps Alt+Space (`launcher.ts` explains both).
+        ["commandPalette", "general", "global", [...LAUNCHER_SHORTCUTS]],
         // Every list with a name to change - a folder, a server, a note, a camera.
         ["rename", "general", "rename", ["F2"]],
         // The same lists' Delete, which asks before it removes anything - and
@@ -328,46 +153,6 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
         ["calendar.next", "tasksCalendar", "tasks.calendar", ["j"]],
         ["calendar.previous", "tasksCalendar", "tasks.calendar", ["k"]]
     ]),
-    // The union of Nextcloud's and Google's.
-    ...app("calendar", [
-        ["previous", "calendarMove", "calendar", ["k", "p"]],
-        ["next", "calendarMove", "calendar", ["j", "n"]],
-        ["today", "calendarMove", "calendar", ["t"]],
-        ["goTo", "calendarMove", "calendar", ["g"]],
-        ["view.day", "calendarViews", "calendar", ["1", "d"]],
-        ["view.week", "calendarViews", "calendar", ["2", "w"]],
-        ["view.month", "calendarViews", "calendar", ["3", "m"]],
-        ["view.year", "calendarViews", "calendar", ["4", "y"]],
-        ["view.list", "calendarViews", "calendar", ["5", "l", "a"]],
-        ["view.days", "calendarViews", "calendar", ["6", "x"]],
-        ["create", "calendarEvents", "calendar", ["c"]],
-        ["open", "calendarEvents", "calendar", ["e"]],
-        ["delete", "calendarEvents", "calendar", ["Delete", "Backspace"]],
-        ["undo", "calendarEvents", "calendar", ["z"]],
-        ["copy", "calendarEvents", "calendar.grid", ["Mod+c"]],
-        ["paste", "calendarEvents", "calendar.grid", ["Mod+v"]],
-        ["search", "calendarApp", "calendar", ["/"]],
-        ["refresh", "calendarApp", "calendar", ["r"]],
-        ["settings", "calendarApp", "calendar", ["s"]],
-        ["addCalendar", "calendarApp", "calendar", ["+"]],
-        ["help", "calendarApp", "calendar", ["?"]],
-        ["close", "calendarApp", "calendar", [], ["Escape"]],
-        [
-            "grid.moveFocus",
-            "calendarGrid",
-            "calendar.grid",
-            [],
-            ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]
-        ],
-        ["grid.createHere", "calendarGrid", "calendar.grid", [], ["Enter"]],
-        ["grid.menu", "calendarGrid", "calendar.grid", ["Shift+F10"], ["ContextMenu"]],
-        ["editor.save", "calendarEditor", "calendar.editor", ["Mod+Enter", "Mod+s"]],
-        ["editor.delete", "calendarEditor", "calendar.editor", ["Mod+Delete", "Mod+Backspace"]],
-        ["editor.duplicate", "calendarEditor", "calendar.editor", ["Mod+d"]],
-        ["stopwatch.startStop", "calendarClock", "clock", [], ["Space"]],
-        ["stopwatch.lap", "calendarClock", "clock", ["l"]],
-        ["stopwatch.reset", "calendarClock", "clock", ["r"]]
-    ]),
     ...app("drive", [
         ["newFolder", "driveCreate", "drive", ["n"]],
         ["newFile", "driveCreate", "drive", ["f"]],
@@ -403,12 +188,6 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
         ["dictate", "chatComposer", "chat", ["Alt+m"]],
         ["toggleMic", "chatCalls", "call", ["F9"]],
         ["toggleDeafen", "chatCalls", "call", ["F10"]]
-    ]),
-    ...app("places", [
-        ["clips.selectAll", "placesClips", "places.clips", ["Mod+a"]],
-        ["clips.delete", "placesClips", "places.clips", ["Delete"]],
-        ["clips.open", "placesClips", "places.clips", [], ["Enter"]],
-        ["clips.clearSelection", "placesClips", "places.clips", [], ["Escape"]]
     ]),
     ...app("databases", [["run", "databasesQuery", "databases", ["Mod+Enter"]]]),
     // On the entry that has focus in the list.
@@ -468,14 +247,125 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
         ["slideList.moveDown", "officeSlideList", "office.slideList", ["Mod+ArrowDown"]],
         ["slideList.duplicate", "officeSlideList", "office.slideList", ["Mod+d"]],
         ["slideList.delete", "officeSlideList", "office.slideList", [], ["Delete", "Backspace"]]
+    ]),
+    // Polar Code. OpenCode's keybinds (`session_new`, `session_list`,
+    // `sidebar_toggle`, `model_list`, `command_list`, `session_interrupt`) sit
+    // behind a Ctrl+X leader in a terminal; a browser keeps Ctrl+N/W/T/P, so
+    // these take Alt instead. Escape stops a turn on one press, as in Claude Code.
+    ...app("code", [
+        ["newSession", "codeSessions", "polar.code", ["Alt+n"]],
+        ["nextSession", "codeSessions", "polar.code", ["Alt+ArrowDown"]],
+        ["previousSession", "codeSessions", "polar.code", ["Alt+ArrowUp"]],
+        ["interrupt", "codeSessions", "polar.code", ["Escape"]],
+        ["focusComposer", "codeComposer", "polar.code", ["i"]],
+        ["commands", "codeComposer", "polar.code", ["Mod+/"]],
+        ["modelPicker", "codeComposer", "polar.code", ["Alt+m"]],
+        ["toggleHistory", "codePanels", "polar.code", ["Alt+b"]],
+        ["toggleWorkspace", "codePanels", "polar.code", ["Alt+w"]],
+        ["help", "codePanels", "polar.code", ["?"]]
     ])
 ];
 
-const BY_ID = new Map(SHORTCUTS.map((definition) => [definition.id, definition]));
+// ---------------------------------------------------------------------------
+// The apps' own keys
+// ---------------------------------------------------------------------------
+
+/** One installed app's list of shortcuts, as its manifest declares it. */
+export interface AppShortcutList {
+    /** The app that declared it. */
+    readonly app: string;
+    /** The list's name and every id's first word: `places` for `places.clips.open`. */
+    readonly list: string;
+    readonly definitions: readonly Omit<ShortcutDefinition, "app">[];
+}
+
+const SHORTCUT_LIST = /^[a-z][a-zA-Z0-9]{1,23}$/;
+const SHORTCUT_TAIL = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*){0,3}$/;
+const SHORTCUT_SCOPE = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*){0,3}$/;
+/** What a stored change's id has to look like to be kept for an app that is not here now. */
+const SHORTCUT_ID = /^[a-z][a-zA-Z0-9]{1,23}(\.[a-z][a-zA-Z0-9]*){1,4}$/;
+
+const CORE_LISTS: ReadonlySet<string> = new Set(SHORTCUT_APPS);
+
+interface ShortcutTable {
+    all: readonly ShortcutDefinition[];
+    byId: Map<string, ShortcutDefinition>;
+    lists: readonly string[];
+    key: string;
+    listeners: Set<() => void>;
+}
+
+const table = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.shortcuts.apps")] ??= {
+    all: SHORTCUTS,
+    byId: new Map(SHORTCUTS.map((definition) => [definition.id, definition])),
+    lists: [...SHORTCUT_APPS],
+    key: "[]",
+    listeners: new Set()
+}) as ShortcutTable;
+
+/**
+ * Replace every app's shortcuts with `lists`, from the installed apps'
+ * manifests. A list named like one of Polaris's own, or one another app
+ * already holds, is left out; so is an action listening everywhere (`global`),
+ * an id that is not under its list, and a key that is not one - an app adds
+ * keys to its own screens and never takes one from another.
+ */
+export function registerAppShortcuts(lists: readonly AppShortcutList[]): void {
+    const key = JSON.stringify(lists);
+    if (key === table.key) return;
+    const all: ShortcutDefinition[] = [...SHORTCUTS];
+    const byId = new Map(SHORTCUTS.map((definition) => [definition.id, definition]));
+    const names: string[] = [...SHORTCUT_APPS];
+    for (const list of lists) {
+        if (!SHORTCUT_LIST.test(list.list) || CORE_LISTS.has(list.list) || names.includes(list.list)) continue;
+        const own: ShortcutDefinition[] = [];
+        for (const definition of list.definitions) {
+            const tail = definition.id.startsWith(`${list.list}.`) ? definition.id.slice(list.list.length + 1) : "";
+            if (!SHORTCUT_TAIL.test(tail) || byId.has(definition.id)) continue;
+            if (!SHORTCUT_SCOPE.test(definition.scope) || definition.scope === "global") continue;
+            const keys = [...definition.defaults, ...(definition.fixed ?? [])];
+            if (keys.length > MAX_BINDINGS_PER_SHORTCUT * 2 || keys.some((binding) => normalizeBinding(binding) === null)) continue;
+            const entry: ShortcutDefinition = {
+                id: definition.id,
+                app: list.list,
+                group: definition.group,
+                scope: definition.scope,
+                defaults: definition.defaults.slice(0, MAX_BINDINGS_PER_SHORTCUT),
+                ...(definition.fixed?.length ? { fixed: definition.fixed } : {})
+            };
+            own.push(entry);
+            byId.set(entry.id, entry);
+        }
+        if (own.length === 0) continue;
+        all.push(...own);
+        names.push(list.list);
+    }
+    table.all = all;
+    table.byId = byId;
+    table.lists = names;
+    table.key = key;
+    for (const listener of table.listeners) listener();
+}
+
+/** Every shortcut there is now: Polaris's own, then those of the installed apps. */
+export function allShortcuts(): readonly ShortcutDefinition[] {
+    return table.all;
+}
+
+/** Every list there is now, in the order the settings list them. */
+export function shortcutLists(): readonly string[] {
+    return table.lists;
+}
+
+/** Called when the installed apps' shortcuts change; returns the unsubscribe. */
+export function onShortcutsChanged(listener: () => void): () => void {
+    table.listeners.add(listener);
+    return () => table.listeners.delete(listener);
+}
 
 /** One definition by its id, or undefined for one that does not exist. */
 export function shortcutDefinition(id: string): ShortcutDefinition | undefined {
-    return BY_ID.get(id);
+    return table.byId.get(id);
 }
 
 /** Whether somebody may move an action's keys: it has keys of its own to move. */
@@ -497,6 +387,15 @@ export const NO_SHORTCUT_OVERRIDES: ShortcutOverrides = {};
 /** The most keys one action may hold. */
 export const MAX_BINDINGS_PER_SHORTCUT = 4;
 
+/** The most moved actions one account or device keeps. */
+export const MOST_SHORTCUT_OVERRIDES = 512;
+
+/** Whether `id` could be an installed app's action that is not registered now:
+ *  under a list that is not one of Polaris's own. */
+function isAppShortcutId(id: string): boolean {
+    return SHORTCUT_ID.test(id) && !CORE_LISTS.has(id.split(".")[0]!);
+}
+
 /** Every action's keys, from the defaults up: the account's changes, then this
  *  device's. Fixed keys are not in it - they never move. */
 export function resolveShortcuts(
@@ -504,7 +403,7 @@ export function resolveShortcuts(
     device: ShortcutOverrides = NO_SHORTCUT_OVERRIDES
 ): ReadonlyMap<string, readonly string[]> {
     const out = new Map<string, readonly string[]>();
-    for (const definition of SHORTCUTS) {
+    for (const definition of table.all) {
         const chosen = device[definition.id] ?? account[definition.id] ?? definition.defaults;
         out.set(
             definition.id,
@@ -519,7 +418,7 @@ export function keysOf(
     resolved: ReadonlyMap<string, readonly string[]>,
     id: string
 ): readonly string[] {
-    const definition = BY_ID.get(id);
+    const definition = table.byId.get(id);
     if (!definition) return [];
     return [...(resolved.get(id) ?? definition.defaults), ...(definition.fixed ?? [])];
 }
@@ -547,7 +446,7 @@ export function shortcutConflicts(
     resolved: ReadonlyMap<string, readonly string[]>
 ): ShortcutConflict[] {
     const holders: { binding: string; id: string; scope: string; fixed: boolean }[] = [];
-    for (const definition of SHORTCUTS) {
+    for (const definition of table.all) {
         for (const binding of resolved.get(definition.id) ?? [])
             holders.push({ binding, id: definition.id, scope: definition.scope, fixed: false });
         for (const binding of definition.fixed ?? [])
@@ -566,7 +465,7 @@ export function shortcutConflicts(
             found.set(left.binding, ids);
         }
     }
-    const order = new Map(SHORTCUTS.map((definition, at) => [definition.id, at]));
+    const order = new Map(table.all.map((definition, at) => [definition.id, at]));
     return [...found].map(([binding, ids]) => ({
         binding,
         ids: [...ids].sort((left, right) => (order.get(left) ?? 0) - (order.get(right) ?? 0))
@@ -580,11 +479,11 @@ export function conflictsFor(
     id: string,
     binding: string
 ): string[] {
-    const definition = BY_ID.get(id);
+    const definition = table.byId.get(id);
     const normalized = normalizeBinding(binding);
     if (!definition || !normalized) return [];
     const out: string[] = [];
-    for (const other of SHORTCUTS) {
+    for (const other of table.all) {
         if (other.id === id || !scopesOverlap(definition.scope, other.scope)) continue;
         const held = [...(resolved.get(other.id) ?? []), ...(other.fixed ?? [])];
         if (held.includes(normalized)) out.push(other.id);
@@ -608,9 +507,12 @@ export function cleanShortcutOverrides(
 ): ShortcutOverrides {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NO_SHORTCUT_OVERRIDES;
     const kept: Record<string, readonly string[]> = {};
-    for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-        const definition = BY_ID.get(id);
-        if (!definition || !isRebindable(definition) || !Array.isArray(value)) continue;
+    for (const [id, value] of Object.entries(raw as Record<string, unknown>).slice(0, MOST_SHORTCUT_OVERRIDES)) {
+        const definition = table.byId.get(id);
+        // An app that is not here right now - not installed yet, or its bundle
+        // not loaded - keeps what somebody moved in it, for when it is.
+        if (!definition && !isAppShortcutId(id)) continue;
+        if ((definition && !isRebindable(definition)) || !Array.isArray(value)) continue;
         const bindings = [
             ...new Set(
                 value.flatMap((entry) =>
@@ -618,7 +520,7 @@ export function cleanShortcutOverrides(
                 )
             )
         ].slice(0, MAX_BINDINGS_PER_SHORTCUT);
-        if (sameBindings(bindings, definition.defaults)) continue;
+        if (definition && sameBindings(bindings, definition.defaults)) continue;
         kept[id] = bindings;
     }
     return shortcutConflicts(resolveShortcuts(under, kept)).length > 0
@@ -639,11 +541,11 @@ export function sameBindings(left: readonly string[], right: readonly string[]):
 export const shortcutOverridesSchema = z
     .record(z.string().max(80), z.array(z.string().max(40)).max(MAX_BINDINGS_PER_SHORTCUT))
     .superRefine((value, context) => {
-        if (Object.keys(value).length > SHORTCUTS.length)
+        if (Object.keys(value).length > MOST_SHORTCUT_OVERRIDES)
             context.addIssue({ code: "custom", message: "Too many shortcuts." });
         for (const [id, bindings] of Object.entries(value)) {
-            const definition = BY_ID.get(id);
-            if (!definition || !isRebindable(definition)) {
+            const definition = table.byId.get(id);
+            if (definition ? !isRebindable(definition) : !isAppShortcutId(id)) {
                 context.addIssue({ code: "custom", message: "Not a shortcut.", path: [id] });
                 continue;
             }
@@ -664,7 +566,7 @@ export function withBindings(
     id: string,
     bindings: readonly string[]
 ): ShortcutOverrides {
-    const definition = BY_ID.get(id);
+    const definition = table.byId.get(id);
     const next: Record<string, readonly string[]> = { ...overrides };
     if (!definition || sameBindings(bindings, definition.defaults)) delete next[id];
     else next[id] = bindings.flatMap((binding) => normalizeBinding(binding) ?? []);
@@ -717,7 +619,7 @@ export function overridesFromMailKeymap(
     for (const [command, key] of Object.entries(keymap)) {
         if (typeof key !== "string") continue;
         const id = `mail.${command}`;
-        const definition = BY_ID.get(id);
+        const definition = table.byId.get(id);
         if (!definition || !isRebindable(definition)) continue;
         // Mail told `A` from `a` by the character: the capital was Shift.
         const binding = normalizeBinding(

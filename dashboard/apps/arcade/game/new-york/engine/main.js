@@ -42,7 +42,7 @@ import { buildRoadPaint } from "./road-paint.js";
 import { ThirdPersonControllerManager } from "./controllers.js";
 import { TouchControls } from "./touch-controls.js";
 import { GamepadControls } from "./gamepad-controls.js";
-import { StartScreen } from "./start-screen.js";
+import { StartScreen } from "../../shared/start-screen.js";
 import { PhonePad } from "./phone-pad.js";
 import { CameraSystem, CAMERA_PRESETS } from "./cameras.js";
 import { LightingSystem } from "./lighting.js";
@@ -51,12 +51,13 @@ import { setupSceneCulling, updateSceneCulling } from "./scene-culling.js";
 import { setBuildBudget, yieldToHost } from "./build-slice.js";
 import { CityAudioSystem } from "./audio-system.js";
 import { createRemotePlayers } from "./remote-players.js";
-import { reportFailure, reportProgress, reportReady, shareState } from "./embed.js";
+import { onRoomsChange, openRooms, reportFailure, reportProgress, reportReady, roomsState, shareState } from "./embed.js";
 import { formatNumber, onLocaleChange, t } from "./i18n.js";
 import { hudReadout } from "./player-rules.js";
 import { GameMenu } from "./game-menu.js";
 import { installBrowserGuards } from "./browser-defaults.js";
 import { startRenderer } from "./graphics-start.js";
+import { Shooter } from "./shooter.js";
 
 // js/main.js
 // Main entry point for New York City (Midtown Manhattan) in Three.js WebGPURenderer & TSL (three.js, bundled by the app build)
@@ -172,6 +173,9 @@ async function initApp() {
     const preset = PRESETS[quality];
     setCastLightShare(preset.castLights);
     renderer.shadowMap.enabled = preset.shadows;
+    // The level's render scale: Low draws fewer pixels and upscales, Ultra supersamples a high-density screen
+    const density = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+    renderer.setPixelRatio(preset.resolutionScale > 1 ? Math.min(preset.resolutionScale, density) : preset.resolutionScale);
     console.log(
         `[init] quality ${quality} (${qualitySetting}), ${renderer.backend.isWebGPUBackend ? "WebGPU" : "WebGL2"}`
     );
@@ -181,6 +185,7 @@ async function initApp() {
     const scene = new THREE.Scene();
     const lightingSystem = new LightingSystem(scene, renderer);
     lightingSystem.sunLight.castShadow = preset.shadows;
+    lightingSystem.configureShadows(preset, renderer);
     await stepDone("lighting");
 
     // 3. Build Manhattan Geography, Iconic Landmarks, Blocks, Street Details & Traffic
@@ -397,9 +402,28 @@ async function initApp() {
         scenePass.setMRT(mrt({ output }));
     }
     const colorGrade = createPostProcessing(renderer, scenePassColor, reflections, {
-        bloom: preset.bloom
+        bloom: preset.bloom,
+        depth: scenePass.getTextureNode("depth"),
+        viewZ: scenePass.getViewZNode(),
+        normal: sceneMRT ? scenePass.getTextureNode("normal") : null,
+        camera: cameraSystem.camera,
+        ao: preset.ao && !!sceneMRT,
+        shafts: preset.shafts,
+        motionBlur: preset.motionBlur
     });
     const renderPipeline = new THREE.RenderPipeline(renderer, colorGrade.outputNode);
+    // The grade ends with the display transform and its dither (post-processing.js)
+    renderPipeline.outputColorTransform = false;
+    // Weapons, crews and the wanted level, on foot and from the driver's seat (shooter.js)
+    const shooter = new Shooter({
+        scene,
+        cameraSystem,
+        controllerManager,
+        colliders: allColliders,
+        canvas: renderer.domElement,
+        damage: colorGrade.damage,
+        soundOn: () => audioSystem.enabled
+    });
     await stepDone("postFX");
 
     // 6. Wire UI Controls (Strictly using safe DOM APIs: textContent, classList, addEventListener)
@@ -432,6 +456,8 @@ async function initApp() {
         onToggleMap: () => mapSystem.toggleFullMap(!mapSystem.isFullMapOpen),
         onCloseMap: () => mapSystem.toggleFullMap(false),
         onHorn: () => audioSystem.honk(controllerManager.getActiveEntity()),
+        onSignal: (side) => controllerManager.signalTurn(side),
+        onHazard: () => controllerManager.toggleHazard(),
         onPadChange: ({ connected, name }) => {
             showPadNotice(
                 t(connected ? "controls.padConnected" : "controls.padDisconnected", {
@@ -478,6 +504,8 @@ async function initApp() {
             [["W", "S"], "move"],
             [["A", "D"], "turn"],
             [["B"], "horn"],
+            [["Q", "E"], "signal"],
+            [["X"], "hazard"],
             [["Drag"], "orbit"]
         ],
         cyclist: [
@@ -489,7 +517,7 @@ async function initApp() {
             [["W", "S"], "move"],
             [["A", "D"], "turn"],
             [["Space", "E"], "up"],
-            [["Q", "C", "Ctrl"], "down"],
+            [["Q", "C"], "down"],
             [["Shift"], "turbo"]
         ]
     };
@@ -542,7 +570,13 @@ async function initApp() {
                           [["L3"], t("controls.person.sprint")]
                       ]
                     : []),
-                ...(mode === "car" ? [[["X"], t("controls.car.horn")]] : []),
+                ...(mode === "car"
+                    ? [
+                          [["X"], t("controls.car.horn")],
+                          [[t("controls.dpadSides")], t("controls.car.signal")],
+                          [["L3"], t("controls.car.hazard")]
+                      ]
+                    : []),
                 [["Y"], t("controls.padCamera")],
                 [["LB", "RB"], t("controls.padModes")],
                 [["↑", "↓"], t("controls.padZoom")],
@@ -876,8 +910,12 @@ async function initApp() {
     const phonePad = new PhonePad();
     gamepadControls.phone = () => phonePad.pad;
     startScreen = new StartScreen({
+        t,
+        onLocaleChange,
+        storageKey: "nyc-input",
         gamepad: () => gamepadControls,
         phone: phonePad,
+        rooms: { state: roomsState, open: openRooms, onChange: onRoomsChange },
         onOpenChange: setPaused,
         onChoose: (choice) => {
             // A phone plays as a gamepad does: the page's touch controls step aside for it
@@ -945,6 +983,15 @@ async function initApp() {
             case "KeyN":
                 if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
                     audioSystem.setEnabled(!audioSystem.enabled);
+                break;
+            case "KeyQ":
+            case "KeyE":
+                if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
+                    controllerManager.signalTurn(e.code === "KeyQ" ? 1 : -1);
+                break;
+            case "KeyX":
+                if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey)
+                    controllerManager.toggleHazard();
                 break;
             case "KeyB":
                 if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !mapSystem.isFullMapOpen)
@@ -1067,6 +1114,7 @@ async function initApp() {
         // Traffic collisions can move the player after controller updates; finalize moving hierarchies here.
         for (const root of dynamicRoots) root.updateMatrixWorld();
         remotePlayers.update(dt, cameraSystem.camera);
+        shooter.update(dt);
     }
 
     if (graphicsLost) return;
@@ -1093,6 +1141,7 @@ async function initApp() {
 
         // Render frame via TSL RenderPipeline (SSR + Bloom)
         viewPosition.copy(cameraSystem.camera.position);
+        colorGrade.update(cameraSystem.camera, lightingSystem.sunLight.position, rawDt);
         pipelineGate.setNearRadius(warmedUp ? 0 : FIRST_FRAME_RADIUS);
         renderPipeline.render();
         // A pipeline that never turns up (a driver that fails it without an error) must not hold the loading screen: no

@@ -15,8 +15,12 @@ import { Marked } from "marked";
 import { prisma } from "@polaris/db";
 import { escapeHtml } from "@polaris/core";
 import { getTranslations } from "@/lib/i18n/request";
+import { shownParts } from "@/lib/polar/control-tags";
+import { toolLine } from "@/lib/polar/step-words";
+import { isHiddenStep } from "@/lib/polar/code-steps";
 import { compactionOf } from "@/lib/polar/compaction";
-import { isVisualPart, visualPartMarkdown } from "@/lib/polar/visuals";
+import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
+import { isUiPart, isVisualPart, visualPartMarkdown } from "@/lib/polar/visuals";
 import { createZipStream, type ZipSource } from "@/lib/zip-stream";
 
 /** Most messages one exported chat carries; the newest ones. */
@@ -67,7 +71,8 @@ export async function exportNames(): Promise<ExportNames> {
         untitled: t("export.untitled"),
         attachment: t("export.attachment"),
         file: (name) => t("export.file", { name }),
-        used: (name) => t("export.used", { name }),
+        // A tool in the words its step says, never its id (`step-words.ts`).
+        used: (name) => toolLine(t, name, "done"),
         truncated: t("export.truncated", { most: EXPORT_MESSAGES_MOST }),
         compacted: (auto) => t(auto ? "compact.dividerAuto" : "compact.divider"),
         columns: [t("export.columnTime"), t("export.columnAuthor"), t("export.columnMessage")]
@@ -106,19 +111,23 @@ function partsMarkdown(parts: readonly unknown[], names: ExportNames): string {
     for (const raw of parts) {
         const part = (raw ?? {}) as Part;
         const type = typeof part.type === "string" ? part.type : "";
-        if (type === "text" && typeof part.text === "string" && part.text.trim()) {
-            lines.push(part.text.trim());
+        const words =
+            type === "text" && typeof part.text === "string"
+                ? withoutPseudoToolCalls(part.text).trim()
+                : "";
+        if (words) {
+            lines.push(words);
         } else if (type === "file") {
             lines.push(
                 `> ${names.file(typeof part.filename === "string" ? part.filename : names.attachment)}`
             );
-        } else if (isVisualPart(part)) {
+        } else if (isVisualPart(part) || isUiPart(part)) {
             // A view Polar drew is kept as its Markdown; one that never drew is left out.
             const visual = visualPartMarkdown(part as never);
             if (visual) lines.push(visual);
         } else if (type.startsWith("tool-") || type === "dynamic-tool") {
             const name = type === "dynamic-tool" ? String(part.toolName ?? "tool") : type.slice(5);
-            lines.push(`> ${names.used(name)}`);
+            if (!isHiddenStep({ name })) lines.push(`> ${names.used(name)}`);
         }
     }
     return lines.join("\n\n");
@@ -224,17 +233,10 @@ export function threadJson(thread: ExportThread): string {
     return `${JSON.stringify({ version: 1, ...thread }, null, 2)}\n`;
 }
 
-/** A file name a browser keeps as typed: ASCII, no separators. */
-export function exportFileName(title: string, id: string, extension: string): string {
-    const slug = title
-        .normalize("NFKD")
-        .replace(/[^\x20-\x7e]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .slice(0, 60);
-    return `${slug || "chat"}-${id.slice(0, 8)}.${extension}`;
-}
+// Pure, so files that only name a download need not load this module.
+import { exportFileName } from "@/lib/polar/export-name";
+
+export { exportFileName };
 
 /** One chat with its messages, or null when it is not this person's. */
 export async function readExportThread(userId: string, id: string): Promise<ExportThread | null> {
@@ -272,7 +274,7 @@ export async function readExportThread(userId: string, id: string): Promise<Expo
             id: message.id,
             parentId: message.parentId,
             role: message.role,
-            parts: Array.isArray(message.parts) ? (message.parts as unknown[]) : [],
+            parts: shownParts(message.role, Array.isArray(message.parts) ? (message.parts as unknown[]) : []),
             metadata: message.metadata ?? null,
             createdAt: message.createdAt.toISOString()
         }))

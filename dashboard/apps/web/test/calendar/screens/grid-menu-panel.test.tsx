@@ -9,6 +9,7 @@
 import "@/components/app-host/client";
 import { useState } from "react";
 import { MessagesWrapper } from "../../setup/i18n";
+import { registerPackageIntegrations } from "../../helpers/app-integrations";
 import { afterEach, describe, expect, it } from "vitest";
 import { AnchoredPanel } from "@polaris-app/calendar/src/screens/ui";
 import {
@@ -19,6 +20,9 @@ import {
 import type { GridTarget } from "@polaris-app/calendar/src/screens/grid-target";
 import type { OccurrenceView } from "@polaris-app/calendar/src/lib/wire";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+// The calendar's keys come from its manifest, as the frame registers them for an installed app.
+registerPackageIntegrations();
 
 afterEach(cleanup);
 

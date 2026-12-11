@@ -21,7 +21,9 @@ import {
     DialogContent,
     DialogDescription,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    ProgressBar,
+    useResetOnOpen
 } from "@polaris/ui";
 import type { KeptPick } from "@/components/file-picker/as-files";
 import { DropZone } from "@/components/drop-zone";
@@ -166,6 +168,12 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
     const job = phase.kind === "job" ? phase.job : null;
     const running = job?.status === "running";
     const busy = phase.kind === "uploading" || running;
+    // The picked archive and its error start empty on every open; the phase is
+    // left alone, since it follows an import the server is running.
+    useResetOnOpen(open, () => {
+        setFile(null);
+        setPickError(null);
+    });
 
     // The last day's import, running or ended but not yet seen, is picked up again.
     useEffect(() => {
@@ -352,7 +360,7 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
                             {job.result.warnings.length > 0 && (
                                 <div className="rounded-lg border border-warning-edge bg-warning-soft px-3 py-2 text-warning-ink">
                                     <p className="font-medium">{t("importSite.warnings")}</p>
-                                    <ul className="mt-1 list-disc pl-5">
+                                    <ul className="mt-1 list-disc ps-5">
                                         {job.result.warnings.map((warning, index) => (
                                             <li
                                                 key={`${warning.code}-${warning.name ?? index}`}
@@ -431,18 +439,13 @@ export function ImportSiteButton({ allowed = true }: { allowed?: boolean }) {
                                     <span className="text-muted-foreground">
                                         {t("importSite.uploading", { percent: phase.percent })}
                                     </span>
-                                    <div
-                                        role="progressbar"
+                                    <ProgressBar
                                         aria-valuemin={0}
                                         aria-valuemax={100}
                                         aria-valuenow={phase.percent}
-                                        className="h-1.5 overflow-hidden rounded-full bg-muted"
-                                    >
-                                        <div
-                                            className="h-full bg-primary transition-[width]"
-                                            style={{ width: `${phase.percent}%` }}
-                                        />
-                                    </div>
+                                        className="h-1.5"
+                                        value={phase.percent}
+                                    />
                                 </div>
                             )}
                             {(phase.kind === "failed" || job?.status === "failed") && (

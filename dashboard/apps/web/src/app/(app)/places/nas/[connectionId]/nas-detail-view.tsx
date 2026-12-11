@@ -12,9 +12,10 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { formatBytes } from "@polaris/core";
-import { ArrowLeft, HardDrive, Play, Share2 } from "lucide-react";
+import { ArrowLeft, Play, Share2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+    ProductMark,
     Badge,
     Button,
     Checkbox,
@@ -117,7 +118,7 @@ export function NasDetailView({
 
     return (
         <>
-            <Link
+            <Link data-swipe-back
                 href="/places/nas"
                 className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -148,7 +149,7 @@ export function NasDetailView({
                             <>
                                 <Button variant="outline" asChild>
                                     <Link href={`/drive?c=${nas.id}`}>
-                                        <HardDrive className="size-4 shrink-0" aria-hidden />
+                                        <ProductMark app="drive" />
                                         {t("nas.openDrive")}
                                     </Link>
                                 </Button>
@@ -406,7 +407,7 @@ function NasHistory({ answer, range }: { answer: NasAnswer | null; range: nasVie
         return <p className="text-sm text-muted-foreground">{t("nas.chart.empty")}</p>;
     return (
         <>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <MultiSeriesChart
                     label={t("nas.chart.temperature")}
                     series={charts.temperature}
@@ -524,7 +525,7 @@ function NasBays({ disks }: { disks: nasView.NasDisk[] | null }) {
             </div>
             <div className="overflow-x-auto rounded-md border">
                 <table className="w-full text-sm">
-                    <thead className="text-left text-xs text-muted-foreground">
+                    <thead className="text-start text-xs text-muted-foreground">
                         <tr>
                             <th className="px-3 py-2 font-medium">{t("nas.bays.bay")}</th>
                             <th className="px-3 py-2 font-medium">{t("nas.bays.drive")}</th>

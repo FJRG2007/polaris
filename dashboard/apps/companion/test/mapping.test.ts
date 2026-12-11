@@ -1,5 +1,5 @@
 /**
- * The catalogue as Companion's actions, feedbacks, variables and presets.
+ * The catalog as Companion's actions, feedbacks, variables and presets.
  */
 
 import { readFileSync } from "node:fs";
@@ -71,7 +71,7 @@ const OPEN: DeckAction = {
 };
 const CATALOGUE = [UNREAD, PRESENCE, SEND, LIGHT, OPEN];
 
-describe("the catalogue as Companion's lists", () => {
+describe("the catalog as Companion's lists", () => {
     it("names things the way Companion accepts", () => {
         expect(mapping.companionId("chat.unread")).toBe("chat_unread");
         expect(mapping.companionId("a-b.c d")).toBe("a_b_c_d");
@@ -161,7 +161,7 @@ describe("the catalogue as Companion's lists", () => {
 });
 
 describe("state on a button", () => {
-    it("colours by tone and draws the value under the name when asked", () => {
+    it("colors by tone and draws the value under the name when asked", () => {
         expect(mapping.stateStyle("Unread", { tone: "bad", value: "3" }, true)).toEqual({
             bgcolor: mapping.COLORS.bad,
             color: mapping.COLORS.white,

@@ -9,6 +9,7 @@ import type { Permission } from "@polaris/core";
 import { APP_SECTIONS, POLARIS_APPS, type AppEntry } from "@/lib/apps";
 import { appReplaces, type ReplacedProduct } from "@/lib/apps/replaces";
 import { appProvenance } from "@/lib/apps/provenance";
+import { BUNDLED_APPS, bundledApp } from "@/lib/apps/bundled-apps";
 import { hasScreenshots } from "@/lib/apps/app-screenshots";
 import { searchItems, type SearchField } from "@polaris/core/search-text";
 import { findTemplateApp, templateApps } from "@/lib/apps/template-apps";
@@ -28,6 +29,11 @@ export const STORE_SORTS: readonly StoreSort[] = ["featured", "name", "recent"];
 /** A category, or every one of them. */
 export type StoreCategory = AppCategory | "all";
 
+/** The day `app` entered the catalog, from its manifest or the table below. */
+export function addedOn(app: AppManifest): string | undefined {
+    return app.store?.released ?? ADDED_ON[app.id];
+}
+
 /** Who an app comes from: Polaris itself, or somebody else's software. */
 export type StoreShelf = "polaris" | "community";
 
@@ -36,21 +42,21 @@ export type StoreShelf = "polaris" | "community";
  * `lib/apps/catalog.ts` (the first commit that declares its id). It is what
  * "Recently added" sorts by; an app missing here sorts after every dated one.
  */
-export const ADDED_ON: Readonly<Record<string, string>> = {
-    "messaging-bridge": "2026-07-23",
+const CORE_ADDED_ON: Readonly<Record<string, string>> = {
     openclaw: "2026-07-23",
     hermes: "2026-07-23",
-    "game-servers": "2026-08-12",
-    home: "2026-08-17",
     tools: "2026-09-09",
     "mail-server": "2026-09-11",
-    calendar: "2026-10-01",
-    crm: "2026-10-09",
-    "status-pages": "2026-10-15",
     "dns-blocker": "2026-10-18",
-    arcade: "2026-10-24",
     vpn: "2026-10-29",
-    translate: "2026-11-03"
+    analytics: "2026-11-09",
+    telemetry: "2026-11-09"
+};
+
+/** The same for every app: an app under `dashboard/apps/` says it in its manifest (`store.released`). */
+export const ADDED_ON: Readonly<Record<string, string>> = {
+    ...CORE_ADDED_ON,
+    ...Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.store?.released ? [[app.id, app.store.released]] : [])))
 };
 
 /**
@@ -96,7 +102,7 @@ export function filterStoreApps(apps: readonly AppManifest[], filter: StoreFilte
         sorted.sort((left, right) => collator.compare(left.name, right.name));
     } else if (filter.sort === "recent") {
         sorted.sort((left, right) => {
-            const byDate = (ADDED_ON[right.id] ?? "").localeCompare(ADDED_ON[left.id] ?? "");
+            const byDate = (addedOn(right) ?? "").localeCompare(addedOn(left) ?? "");
             return byDate !== 0 ? byDate : (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0);
         });
     }
@@ -131,7 +137,11 @@ export function storeShelves(
  * its capture instead.
  */
 export function featuredApps(apps: readonly AppManifest[], limit = 3): AppManifest[] {
-    return apps.filter((app) => isInstallable(app) && hasScreenshots(app.id)).slice(0, limit);
+    const byId = new Map(apps.map((app) => [app.id, app]));
+    return FEATURED.flatMap((id) => {
+        const app = byId.get(id);
+        return app && isInstallable(app) && hasScreenshots(app.id) ? [app] : [];
+    }).slice(0, limit);
 }
 
 /** What the store needs to know about one install. */
@@ -159,6 +169,7 @@ export type PrimaryAction =
     | { readonly kind: "install"; readonly configurable: boolean }
     | { readonly kind: "locked" }
     | { readonly kind: "comingSoon" }
+    | { readonly kind: "needsPolaris"; readonly version: string }
     | { readonly kind: "unavailable" };
 
 export function primaryAction(
@@ -172,6 +183,7 @@ export function primaryAction(
         return { kind: "open", href: app.opensAt ?? `/apps/installed/${first.id}` };
     }
     if (app.comingSoon) return { kind: "comingSoon" };
+    if (app.needsPolaris) return { kind: "needsPolaris", version: app.needsPolaris };
     if (!isInstallable(app)) return { kind: "unavailable" };
     if (!state.canInstall) return { kind: "locked" };
     // A template is a service in a project, not an install: Deploy's flow makes it.
@@ -207,9 +219,51 @@ export function storeScope(app: AppManifest): StoreScope {
     return storeShelf(app) === "polaris" ? "polaris" : "deployable";
 }
 
+/**
+ * The store's own order: what most deployments install first, first. The
+ * catalog's array order is where an app's manifest happens to live, not a
+ * judgment of it. Anything not named here keeps the catalog's order after
+ * these, and `SUNSET` goes last.
+ */
+const CORE_RANK: Readonly<Record<string, number>> = {
+    vpn: 1,
+    "mail-server": 5,
+    "dns-blocker": 6,
+    analytics: 9,
+    telemetry: 10,
+    tools: 14,
+    "camera-hub": 15
+};
+
+/** Every ranked app, first to last: an app under `dashboard/apps/` gives its place in its manifest (`store.rank`). */
+export const STORE_RANK: readonly string[] = Object.entries({
+    ...CORE_RANK,
+    ...Object.fromEntries(BUNDLED_APPS.flatMap((app) => (app.store?.rank !== undefined ? [[app.id, app.store.rank]] : [])))
+})
+    .sort((left, right) => left[1] - right[1])
+    .map(([id]) => id);
+
+/** Still installable for the deployments that rely on them, but being retired:
+ *  never featured, and last in the store. */
+export const SUNSET: ReadonlySet<string> = new Set<string>();
+
+/** The apps the featured row may show, in this order (those with a capture). */
+const CORE_FEATURED: ReadonlySet<string> = new Set(["vpn", "mail-server"]);
+
+/** The featured row's candidates, in store order: an app under `dashboard/apps/` asks in its manifest (`store.featured`). */
+export const FEATURED: readonly string[] = STORE_RANK.filter((id) => CORE_FEATURED.has(id) || bundledApp(id)?.store?.featured);
+
+function storeRank(app: AppManifest): number {
+    if (SUNSET.has(app.id)) return Number.MAX_SAFE_INTEGER;
+    const at = STORE_RANK.indexOf(app.id);
+    return at === -1 ? STORE_RANK.length : at;
+}
+
 /** Everything the two marketplaces list: the catalog's offered apps, then Deploy's templates. */
 export function storeApps(): AppManifest[] {
-    return [...appsByCategory().flatMap((group) => group.apps), ...templateApps()];
+    const apps = [...appsByCategory().flatMap((group) => group.apps), ...templateApps()];
+    // Stable, so everything without a rank keeps the catalog's order.
+    return apps.sort((left, right) => storeRank(left) - storeRank(right));
 }
 
 /** A catalog app or a template entry, by its store id. */
@@ -262,7 +316,7 @@ export function builtInHref(id: string): string {
 
 /** A built-in screen that does a Deploy template's job, and what opens it. */
 export interface BuiltInAlternative {
-    /** The catalogue label, translated where it is drawn (`useNavLabel`). */
+    /** The catalog label, translated where it is drawn (`useNavLabel`). */
     label: string;
     href: string;
     /** What the reader needs to open it; none for a screen open to anyone. */
@@ -272,10 +326,17 @@ export interface BuiltInAlternative {
 function alternativeFor(entry: AppEntry, item: ReplacedProduct): BuiltInAlternative | undefined {
     if (!item.section)
         return { label: entry.label, href: entry.href, permission: entry.permission };
-    const section = APP_SECTIONS[entry.id]?.find((candidate) => candidate.href === item.section);
+    // The screen may have grown into an app of its own (Analytics left Apps), so
+    // it is looked for in every rail rather than only the claiming app's.
+    const section = Object.values(APP_SECTIONS)
+        .flat()
+        .find((candidate) => candidate.href === item.section);
     if (!section) return undefined;
+    // A section that is the app's own landing page ("Overview") is named after
+    // the app, which is what the card is pointing somebody to.
+    const app = POLARIS_APPS.find((candidate) => candidate.href === section.href);
     return {
-        label: section.label,
+        label: app?.label ?? section.label,
         href: section.href,
         permission: section.needs ?? entry.permission
     };
@@ -289,7 +350,7 @@ function alternativeFor(entry: AppEntry, item: ReplacedProduct): BuiltInAlternat
  * tile is named after the template id, as Vaultwarden's is `vaultwarden` - does
  * that template's job, so the card can say so. A claim only has to be made once,
  * in the table the store page and the README already read. Where the product
- * names one section of the app (Umami's is Analytics, inside Apps), that section
+ * names one screen of its own (Umami's is Analytics), that screen
  * is the screen, with the permission it needs rather than the app's.
  */
 export function builtInAlternative(app: AppManifest): BuiltInAlternative | undefined {

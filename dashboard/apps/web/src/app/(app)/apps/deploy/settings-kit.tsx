@@ -13,7 +13,7 @@
  * what is already stored, and a card saved says so where the reader is looking.
  */
 
-import { Button, Card, cn, Input, Skeleton } from "@polaris/ui";
+import { Button, Card, cn, Input, settingType, Skeleton } from "@polaris/ui";
 import { activeSection, sameSettings, withFields } from "./settings-form";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { filterSettings, type SettingsIndex } from "./settings-search";
@@ -277,7 +277,7 @@ export function SettingsLayout({
                                     onClick={() => jump(section.id)}
                                     aria-current={active ? "true" : undefined}
                                     className={cn(
-                                        "flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-[0.8125rem] transition-colors duration-fast",
+                                        "flex w-full items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-start text-[0.8125rem] transition-colors duration-fast",
                                         active
                                             ? "bg-muted font-medium text-foreground"
                                             : "text-muted-foreground hover:bg-card-hover hover:text-foreground"
@@ -306,7 +306,7 @@ export function SettingsLayout({
                     <div className="-mb-6 flex flex-col gap-3">
                         <div className="relative">
                             <Search
-                                className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtle"
+                                className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtle"
                                 aria-hidden
                             />
                             <Input
@@ -323,10 +323,10 @@ export function SettingsLayout({
                                 placeholder={t("kit.filterPlaceholder")}
                                 aria-label={t("kit.filterLabel")}
                                 aria-keyshortcuts="/"
-                                className="pl-8 pr-9"
+                                className="ps-8 pe-9"
                             />
                             <kbd
-                                className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border px-1.5 font-mono text-[0.6875rem] text-foreground-subtle sm:block"
+                                className="pointer-events-none absolute end-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border px-1.5 font-mono text-[0.6875rem] text-foreground-subtle sm:block"
                                 aria-hidden
                             >
                                 /
@@ -337,10 +337,10 @@ export function SettingsLayout({
                                 role="status"
                                 className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-8 text-center"
                             >
-                                <p className="min-w-0 break-words text-sm font-medium">
+                                <p className={cn("min-w-0 break-words font-medium", settingType.title)}>
                                     {t("kit.filterEmpty", { query: query.trim() })}
                                 </p>
-                                <p className="text-xs text-muted-foreground">
+                                <p className={settingType.hint}>
                                     {t("kit.filterEmptyHint")}
                                 </p>
                                 <Button
@@ -418,7 +418,7 @@ export function SettingsSection({
                     >
                         {title}
                     </h2>
-                    <p className="text-xs text-muted-foreground">{intro}</p>
+                    <p className={settingType.hint}>{intro}</p>
                 </div>
             </header>
             <div className="flex flex-col gap-3">{children}</div>
@@ -479,7 +479,7 @@ export function SettingsCard({
                             {badge}
                         </h3>
                         {description && (
-                            <p className="text-xs text-muted-foreground">{description}</p>
+                            <p className={settingType.hint}>{description}</p>
                         )}
                     </div>
                     {actions && (
@@ -512,7 +512,7 @@ export function LearnMore({ children }: { children: ReactNode }) {
                 />
                 {t("kit.learnMore")}
             </summary>
-            <div className="mt-1.5 flex flex-col gap-1.5 pl-[1.125rem] text-muted-foreground">
+            <div className="mt-1.5 flex flex-col gap-1.5 ps-[1.125rem] text-muted-foreground">
                 {children}
             </div>
         </details>
@@ -551,7 +551,7 @@ export function SaveBar({
     const blocked = !dirty || Boolean(invalid) || pending || Boolean(busy);
     return (
         <>
-            <p className="mr-auto min-w-0 text-xs" role="status" aria-live="polite">
+            <p className="me-auto min-w-0 text-xs" role="status" aria-live="polite">
                 {error ? (
                     <span className="text-danger-ink">{error}</span>
                 ) : dirty && invalid ? (
@@ -576,7 +576,6 @@ export function SaveBar({
                 onClick={() => {
                     if (!blocked) onSave();
                 }}
-                className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             >
                 {pending && <Loader2 className="animate-spin" aria-hidden />}
                 {label ?? t("kit.save")}
@@ -589,7 +588,7 @@ export function SaveBar({
  * A form's values: what is stored, what is on screen, and whether they differ -
  * for the whole form, or for the fields one card of it shows. Several cards can
  * share one server write: each saves `next(itsFields)` (its own edits over what
- * is stored for the rest) and `commit`s that, so a neighbour's pending edit is
+ * is stored for the rest) and `commit`s that, so a neighbor's pending edit is
  * neither sent nor lost, and only the card that saved says "Saved".
  */
 export function useCardForm<T extends object>(initial: T) {

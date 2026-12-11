@@ -16,7 +16,8 @@
  * by which time it is somebody else's problem.
  */
 
-import { cn } from "@polaris/ui";
+import { worthChoosing } from "./device-choice";
+import { Slider, cn } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Check } from "lucide-react";
 import { useMicrophones } from "./mic-device";
@@ -36,7 +37,7 @@ export function MicSettings({ className }: { className?: string }) {
 
     return (
         <div className={cn("flex flex-col gap-3 text-xs", className)}>
-            {devices.length > 1 && (
+            {worthChoosing(devices) && (
                 <div className="flex flex-col gap-1">
                     <p className="font-medium text-foreground-subtle">
                         {t("micSettings.microphone")}
@@ -46,7 +47,7 @@ export function MicSettings({ className }: { className?: string }) {
                             key={device.id}
                             type="button"
                             onClick={() => choose(device.id)}
-                            className="flex items-center gap-2 rounded px-1 py-1 text-left transition-colors hover:bg-muted"
+                            className="flex items-center gap-2 rounded px-1 py-1 text-start transition-colors hover:bg-muted"
                         >
                             <Check
                                 className={cn(
@@ -72,7 +73,7 @@ export function MicSettings({ className }: { className?: string }) {
                         type="button"
                         onClick={() => setCleanup(level.value)}
                         title={t(level.help)}
-                        className="flex items-center gap-2 rounded px-1 py-1 text-left transition-colors hover:bg-muted"
+                        className="flex items-center gap-2 rounded px-1 py-1 text-start transition-colors hover:bg-muted"
                     >
                         <Check
                             className={cn(
@@ -88,21 +89,18 @@ export function MicSettings({ className }: { className?: string }) {
             </div>
 
             <div className="flex flex-col gap-1">
-                <span className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground-subtle">
-                        {t("micSettings.microphoneVolume")}
-                    </span>
-                    <span className="tabular-nums text-muted-foreground">{percent(gain)}</span>
+                <span className="font-medium text-foreground-subtle">
+                    {t("micSettings.microphoneVolume")}
                 </span>
-                <input
-                    type="range"
+                <Slider
                     min={GAIN_MIN * 100}
                     max={GAIN_MAX * 100}
                     step={5}
                     value={Math.round(gain * 100)}
                     aria-label={t("micSettings.microphoneVolume")}
-                    onChange={(event) => setGain(Number(event.target.value) / 100)}
-                    className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-border accent-primary"
+                    format={(level) => percent(level / 100)}
+                    onValueChange={(level) => setGain(level / 100)}
+                    inputClassName="bg-border"
                 />
                 <p className="text-muted-foreground">{t("micSettings.howLoudYouGoOut")}</p>
             </div>

@@ -76,7 +76,7 @@ beforeEach(() => {
             }
             if (url.startsWith("/api/polar/code/choices")) {
                 return Response.json({
-                    value: { sharedWorkspace: false, repos: [], hosts: [], agents: [] }
+                    value: { sharedWorkspace: false, repos: [], hosts: [], agents: [], composer: [] }
                 });
             }
             if (url.startsWith("/api/polar/code")) {
@@ -171,8 +171,8 @@ describe("an address that names what /polar opens", () => {
     it("keeps the last chat behind a Code session opened from the address on a reload", async () => {
         stored.set("polar.thread", "t-old");
         resetReloadForTests();
-        vi.spyOn(performance, "getEntriesByType").mockReturnValue([
-            { type: "reload" } as unknown as PerformanceEntry
+        vi.spyOn(performance, "getEntriesByType").mockImplementation(() => [
+            { type: "reload", name: window.location.href } as unknown as PerformanceEntry
         ]);
         await mountAt("/polar?session=new", "chat");
         expect(await screen.findByRole("textbox", { name: "Task for the agent" })).toBeTruthy();

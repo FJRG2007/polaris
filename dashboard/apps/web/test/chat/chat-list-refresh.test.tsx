@@ -27,13 +27,29 @@ let lists: {
 const routerRefresh = vi.fn();
 const router = { refresh: routerRefresh };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+let channelsAnswer: Promise<void> | null = null;
+/** The signal the last conversations-only read went out with. */
+let channelsSignal: AbortSignal | null = null;
 vi.mock("@/app/(app)/chat/actions", () => ({
-    listChannelsAction: async () => {
-        channelsOnly += 1;
-        return { channels: [{ id: "fresh" }] };
-    },
     chatRulesAction: async () => ({ rules: null })
 }));
+// The conversations alone are a request of their own now, not a server action,
+// so the real browser half runs here against the stubbed fetch below.
+vi.mock("@/app/(app)/chat/chat-reads", async (original) => ({
+    ...(await original<typeof import("@/app/(app)/chat/chat-reads")>()),
+    chatRules: async () => ({ rules: null }),
+    callsUnavailable: async () => null
+}));
+
+/** The route `/api/chat/channel-list`, as `pollRoute` answers it. */
+async function channelsReply(init?: RequestInit): Promise<Response> {
+    channelsOnly += 1;
+    channelsSignal = init?.signal ?? null;
+    if (channelsAnswer) await channelsAnswer;
+    return new Response(JSON.stringify({ value: { channels: [{ id: "fresh" }] } }));
+}
+
+const isChannelList = (url: unknown): boolean => String(url).startsWith("/api/chat/channel-list");
 vi.mock("@/app/(app)/chat/meeting-actions", () => ({ callsUnavailableAction: async () => null }));
 
 const { CHANNELS_SETTLE_MS, ChatProvider, useChat } = await import("@/app/(app)/chat/chat-context");
@@ -66,7 +82,9 @@ beforeEach(() => {
     failing = false;
     routerRefresh.mockClear();
     sessionStorage.clear();
-    vi.stubGlobal("fetch", async (_url: string) => {
+    channelsSignal = null;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+        if (isChannelList(url)) return channelsReply(init);
         full += 1;
         if (failing) return new Response("{}", { status: 503 });
         return new Response(JSON.stringify(lists));
@@ -82,7 +100,14 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    channelsAnswer = null;
+    setVisibility("visible");
 });
+
+function setVisibility(state: DocumentVisibilityState): void {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    document.dispatchEvent(new Event("visibilitychange"));
+}
 
 describe("the conversation list, asked for again", () => {
     it("is one request for everything the context holds", async () => {
@@ -159,6 +184,87 @@ describe("the conversation list, asked for again", () => {
         // asked for again.
         expect(full).toBe(1);
         expect(chat?.channels.map((entry) => entry.id)).toEqual(["fresh"]);
+    });
+
+    it("asks nothing for a hidden tab, and once on its return however many frames asked", async () => {
+        await mount();
+        setVisibility("hidden");
+        await act(async () => {
+            for (let frame = 0; frame < 50; frame += 1) chat?.refreshChannels();
+            await wait(CHANNELS_SETTLE_MS * 3);
+        });
+        expect(channelsOnly).toBe(0);
+        // Back within a moment: the conversations alone, once.
+        await act(async () => {
+            setVisibility("visible");
+            await wait(CHANNELS_SETTLE_MS + 20);
+        });
+        expect(channelsOnly).toBe(1);
+        expect(full).toBe(1);
+        expect(chat?.channels.map((entry) => entry.id)).toEqual(["fresh"]);
+    });
+
+    it("asks once more, not once per frame, for frames that came during a read", async () => {
+        let answer: () => void = () => undefined;
+        channelsAnswer = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+        await mount();
+        await act(async () => {
+            chat?.refreshChannels();
+            await wait(CHANNELS_SETTLE_MS + 20);
+        });
+        expect(channelsOnly).toBe(1);
+        // A busy room while the read is on the wire.
+        await act(async () => {
+            for (let frame = 0; frame < 20; frame += 1) {
+                chat?.refreshChannels();
+                await wait(CHANNELS_SETTLE_MS + 5);
+            }
+        });
+        expect(channelsOnly).toBe(1);
+        channelsAnswer = null;
+        await act(async () => {
+            answer();
+            await wait(CHANNELS_SETTLE_MS + 20);
+        });
+        // One more read for everything that arrived meanwhile, then quiet.
+        expect(channelsOnly).toBe(2);
+        await act(() => wait(CHANNELS_SETTLE_MS * 3));
+        expect(channelsOnly).toBe(2);
+    });
+
+    it("sends the conversations-only read as a request, and lets it go when the screen goes", async () => {
+        channelsAnswer = new Promise<void>(() => undefined);
+        await mount();
+        await act(async () => {
+            chat?.refreshChannels();
+            await wait(CHANNELS_SETTLE_MS + 20);
+        });
+        expect(channelsOnly).toBe(1);
+        expect(channelsSignal?.aborted).toBe(false);
+        cleanup();
+        expect(channelsSignal?.aborted).toBe(true);
+    });
+
+    it("keeps the list it had when the conversations-only read fails, and asks again later", async () => {
+        await mount();
+        vi.stubGlobal("fetch", async (url: string) => {
+            if (!isChannelList(url)) return new Response(JSON.stringify(lists));
+            channelsOnly += 1;
+            return new Response("{}", { status: 503 });
+        });
+        await act(async () => {
+            chat?.refreshChannels();
+            await wait(CHANNELS_SETTLE_MS + 20);
+        });
+        expect(channelsOnly).toBe(1);
+        expect(chat?.channels.map((entry) => entry.id)).toEqual(["c1"]);
+        await act(async () => {
+            chat?.refreshChannels();
+            await wait(CHANNELS_SETTLE_MS + 20);
+        });
+        expect(channelsOnly).toBe(2);
     });
 
     it.each([401, 403])("stops asking and lets the server decide on a %i", async (status) => {

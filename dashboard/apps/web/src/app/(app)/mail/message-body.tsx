@@ -34,22 +34,30 @@ import * as core from "@polaris/core";
 import { ShieldCheck } from "lucide-react";
 import { cleanedAlready, sanitizeMail } from "./sanitize";
 import * as selectionMenu from "@/lib/selection-menu";
+import { dressesItself, frameDocument, type MessagePaper } from "./frame-document";
+import { framedOpenHref, openLink } from "@/lib/open-link";
 import { TrimmedPill } from "./trimmed-pill";
 import { trimReceivedHtml, trimReceivedText } from "./trimmed-content";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { markHtml } from "./search-marks";
+
+const NO_NEEDLES: readonly string[] = [];
 
 export function MessageBody({
     html,
     text,
     remoteAllowed,
-    trackerVendors
+    trackerVendors,
+    highlight = NO_NEEDLES
 }: {
     html: string;
     text: string;
+    /** The words a search found in this message, folded, to mark in it. */
+    highlight?: readonly string[];
     /** Whether this mailbox draws pictures at all. They are served through
-     *  Polaris either way, so this is a preference rather than a defence. */
+     *  Polaris either way, so this is a preference rather than a defense. */
     remoteAllowed: boolean;
     trackerVendors: readonly string[];
 }) {
@@ -101,7 +109,12 @@ export function MessageBody({
 
             {drawn.trim() ? (
                 <>
-                    <SandboxedHtml html={shown} showRemote={remoteAllowed} paper={inForce} />
+                    <SandboxedHtml
+                        html={shown}
+                        showRemote={remoteAllowed}
+                        paper={inForce}
+                        highlight={highlight}
+                    />
                     {trimmedHtml !== null ? (
                         <TrimmedPill
                             className="mt-1 flex"
@@ -194,192 +207,6 @@ function trackerSentence(t: NamespaceTranslator<"mail">, vendors: readonly strin
     return t("body.trackers", { named });
 }
 
-/**
- * How a message is coloured.
- *
- * The hard case, and the reason this is a choice rather than a constant. A
- * newsletter carries its own colours and was designed against a white page:
- * drawing it on a dark one leaves black text on black, which is the single most
- * common complaint about dark mode in any mail client. A plain message carries
- * no colours at all, and drawing THAT on white is a bright rectangle in the
- * middle of a dark screen.
- *
- * So: a message that dresses itself keeps its own page, and one that does not
- * takes the reader's. Either way the reader can say otherwise, per message,
- * because the guess is a heuristic and heuristics are wrong sometimes.
- */
-export type MessagePaper = "own" | "reader";
-
-/**
- * Whether the message brought a page of its own.
- *
- * A background is the test, and a text colour is not. A newsletter that set a
- * background was designed against it, and taking that away is what leaves black
- * text on black. The much commoner thing - an automated message that sets a
- * colour on a heading or a signature and nothing else - was designed against
- * whatever page it happened to land on, which for most of its life was white
- * because that is what its author's client used. Treating those as designed put
- * a bright white card in the middle of a dark screen for every receipt and
- * password reset anybody gets, and there was nothing in them that needed it.
- *
- * They take the reader's page instead, with their own colours neutralised so
- * nothing arrives unreadable - see `frameDocument`. What is lost is a coloured
- * heading; what is gained is a mailbox that looks like one screen.
- */
-export function dressesItself(html: string): boolean {
-    return /(?:\bbackground(?:-color)?\s*:|\bbgcolor\s*=)/i.test(html);
-}
-
-/**
- * The reader's own colours, read off the page this frame is drawn in.
- *
- * Taken from the live tokens rather than restated, so the frame follows whatever
- * theme is in force - including a light one, a dark one, and one an operator has
- * changed the values of. `dark` is decided from the lightness of the background
- * token rather than from a media query, for the same reason: what matters is the
- * page this is actually sitting on, not what the device prefers.
- */
-function readerColors(): { foreground: string; link: string; dark: boolean } {
-    if (typeof window === "undefined")
-        return { foreground: "inherit", link: "#4f7cff", dark: false };
-    const style = getComputedStyle(document.documentElement);
-    const raw = (name: string) => style.getPropertyValue(name).trim();
-    const token = (name: string, fallback: string) => {
-        const held = raw(name);
-        return held ? `hsl(${held})` : fallback;
-    };
-    // The tokens are written as "H S% L%", so the last number is the lightness.
-    const lightness = Number(/(\d+(?:\.\d+)?)%\s*$/.exec(raw("--background"))?.[1] ?? "100");
-    return {
-        foreground: token("--foreground", "#111"),
-        link: token("--primary", "#4f7cff"),
-        dark: Number.isFinite(lightness) && lightness < 50
-    };
-}
-
-/** The wrapper the message is drawn inside. Nothing here is the message's: the
- *  policy, the base target, the colours and the height reporter are all ours. */
-function frameDocument(
-    body: string,
-    showRemote: boolean,
-    paper: MessagePaper,
-    origin: string
-): string {
-    // Only this origin, and only when the mailbox draws pictures at all. Not
-    // `https:` - that would let a message fetch straight from its sender and
-    // undo the whole point of serving them through here.
-    const images = showRemote ? `img-src ${origin} data: cid:;` : "img-src data:;";
-    const colors = readerColors();
-    // `color-scheme` is what stops a browser inverting form controls and
-    // scrollbars inside the frame against the page it is actually drawn on.
-    const page =
-        paper === "own"
-            ? "color-scheme:light;background:#ffffff;color:#111111;"
-            : `color-scheme:${colors.dark ? "dark" : "light"};background:transparent;color:${colors.foreground};`;
-    const linkColor = paper === "own" ? "#1a56db" : colors.link;
-    // A page of its own is a sheet of paper, and text has never been printed
-    // flush to the edge of one. A designed newsletter brings its own outer
-    // table and does not need this; the plain white rectangle a simple message
-    // gets is exactly what looked wrong without it.
-    const inset = paper === "own" ? "padding:16px;" : "";
-    // Their colours, on our page, made readable.
-    //
-    // Only ever on the reader's page, and only ever colours: a message that got
-    // here set no background of its own, so its author had no idea what would be
-    // behind their dark grey heading - and on a dark page it is not there at all.
-    // Anything the message drew rather than wrote is untouched, which is why this
-    // leaves images, borders and layout exactly as they are.
-    const adapt =
-        paper === "reader"
-            ? `#polaris-body,#polaris-body *:not(a){color:inherit!important;background-color:transparent!important;}
-  #polaris-body a{color:${linkColor}!important;}`
-            : "";
-    return `<!doctype html><html><head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; ${images} style-src 'unsafe-inline'; font-src data:; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none';">
-<base target="_blank">
-<style>
-  html{${page}}
-  html,body{margin:0;padding:0;}
-  body{${inset}}
-  body{font:13px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;word-break:break-word;overflow-wrap:anywhere;}
-  img,video,table{max-width:100%;height:auto;}
-  table{border-collapse:collapse;}
-  blockquote{margin:0 0 0 .75rem;padding-left:.75rem;border-left:2px solid rgba(127,127,127,.4);}
-  /* What a plain-text message is wrapped in: its own line breaks are the
-     layout, and a long address must wrap rather than widen the frame. */
-  .plain{white-space:pre-wrap;word-break:break-word;}
-  .quoted{opacity:.65;}
-  a{color:${linkColor};}
-  ${adapt}
-</style>
-<script>
-  // The one thing the frame is allowed to do: say how tall it is, so the page
-  // can size it. It cannot reach the page - the sandbox withheld same-origin -
-  // and the page treats what arrives as a number and nothing else.
-  //
-  // In the head, before the message: whatever the message's markup does to the
-  // rest of the document, it cannot swallow this or stop it running.
-  (function () {
-    function measure() {
-      var root = document.getElementById("polaris-body");
-      var html = document.documentElement;
-      return Math.max(
-        root ? root.scrollHeight : 0,
-        root ? Math.ceil(root.getBoundingClientRect().height) : 0,
-        document.body ? document.body.scrollHeight : 0,
-        // The page's own box, not its scroll height: the html height is forced
-        // back to auto at the end of the document, so this is the content plus
-        // the padding a page of its own is drawn with - while a scroll height
-        // is never less than the frame and would stop a short message shrinking.
-        html ? Math.ceil(html.getBoundingClientRect().height) : 0
-      );
-    }
-    function tell() { parent.postMessage({ polarisMailHeight: measure() }, "*"); }
-    function watch() {
-      var root = document.getElementById("polaris-body");
-      if (root && typeof ResizeObserver === "function") new ResizeObserver(tell).observe(root);
-      tell();
-    }
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch);
-    else watch();
-    window.addEventListener("load", tell);
-    // A picture that arrives after the layout settled changes the height, and a
-    // message is mostly pictures.
-    window.addEventListener("resize", tell);
-    setTimeout(tell, 300);
-    setTimeout(tell, 1500);
-    // The other thing it says: a right-click on selected text, so Polaris's own
-    // selection menu opens over the message as it does everywhere else. Only
-    // the selected text and the point travel; Shift+right-click keeps the
-    // browser's menu, as it does on the rest of the page.
-    window.addEventListener("contextmenu", function (event) {
-      if (event.shiftKey && event.button === 2) return;
-      var selection = window.getSelection();
-      var text = selection ? String(selection) : "";
-      if (!text.trim() || text.length > ${selectionMenu.FRAMED_SELECTION_MAX}) return;
-      var x = event.clientX, y = event.clientY;
-      if (event.button !== 2 || (x === 0 && y === 0)) {
-        var rect = selection.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null;
-        if (rect) { x = rect.left; y = rect.bottom; }
-      }
-      event.preventDefault();
-      parent.postMessage({ polarisMailMenu: { x: x, y: y, text: text } }, "*");
-    }, true);
-  })();
-</script>
-</head><body><div id="polaris-body">${body}</div>
-<style>
-  /* Last in the cascade on purpose, so it beats the message's own sheet.
-     Newsletters set html,body height 100% all the time, which makes the
-     document exactly as tall as the frame however long the message is - so the
-     frame stayed at its opening height and scrolled inside itself, next to the
-     pane already scrolling outside it. */
-  html,body{height:auto!important;min-height:0!important;overflow:visible!important;}
-</style>
-</body></html>`;
-}
-
 /** The tallest a message may make its own frame. A message that says it is
  *  forty thousand pixels tall is a message trying to push the rest of the
  *  screen away; past this it scrolls inside its own frame. */
@@ -421,11 +248,14 @@ export function nextFrameHeight(current: number, claimed: number): number {
 export function SandboxedHtml({
     html,
     showRemote,
-    paper
+    paper,
+    highlight = NO_NEEDLES
 }: {
     html: string;
     showRemote: boolean;
     paper: MessagePaper;
+    /** Words to mark, on the sanitized tree - see `markHtml`. */
+    highlight?: readonly string[];
 }) {
     // What this Polaris is called from where the reader is sitting. Read once,
     // and never during render: the server has no window, and a value that
@@ -479,12 +309,12 @@ export function SandboxedHtml({
      */
     const body = useMemo(() => {
         if (clean === null) return "";
-        const linked = linkifyBareAddresses(clean);
+        const linked = markHtml(linkifyBareAddresses(clean), highlight);
         return linked.replace(
             /(["'])\/api\/mail\/image\//g,
             (_match, quote: string) => `${quote}${origin}/api/mail/image/`
         );
-    }, [clean, origin]);
+    }, [clean, origin, highlight]);
 
     // Whether the frame has said how tall it is. A browser or an extension that
     // stops the frame's one script leaves it at its opening height, scrolling
@@ -505,11 +335,28 @@ export function SandboxedHtml({
             // Only the frame this component owns, and only a number. Anything
             // else on the wire is somebody else's message.
             if (event.source !== frame.current?.contentWindow) return;
+            const opened = (event.data as { polarisMailOpen?: unknown } | null)?.polarisMailOpen;
+            if (opened !== undefined) {
+                const href = framedOpenHref(opened);
+                if (href) openLink(href);
+                return;
+            }
             const menu = (event.data as { polarisMailMenu?: unknown } | null)?.polarisMailMenu;
             if (menu !== undefined) {
                 const box = frame.current.getBoundingClientRect();
                 const found = selectionMenu.framedSelection(menu, box);
                 if (found) selectionMenu.openFramedSelection(found);
+                const media = found
+                    ? null
+                    : selectionMenu.framedMedia(menu, box, window.location.origin);
+                if (media) {
+                    selectionMenu.openFramedMedia(media);
+                    return;
+                }
+                const link = found
+                    ? null
+                    : selectionMenu.framedLink(menu, box, window.location.origin);
+                if (link) selectionMenu.openFramedLink(link);
                 return;
             }
             const claimed = (event.data as { polarisMailHeight?: unknown } | null)

@@ -35,13 +35,34 @@ import {
     tcpTransport
 } from "@polaris/docker";
 import {
+    ACCOUNT_ENDED,
     DEFAULT_IDLE_MINUTES,
     DEFAULT_SCROLLBACK_BYTES,
     attachServerShell,
+    sendPaced,
     createSessionRegistry,
+    endedAccounts,
     positiveInt,
+    readBody,
+    safeEqual,
     sessionsRequest
 } from "./terminal-sessions.mjs";
+import { followConsole } from "./console-follow.mjs";
+import { RUNNER_LIMITS, RUNNER_SOCKET_PATH, createRunnerSidecar } from "./runner-sidecar.mjs";
+import { TERMINAL_CLOSE, TERMINAL_LIMITS, TERMINAL_SOCKET_PATH, createTerminalRelay } from "./terminal-relay.mjs";
+import {
+    DESKTOP_RDP_PATH,
+    DESKTOP_VNC_PATH,
+    createDesktopGateway,
+    createVolumeSpentSet,
+    desktopCallbacks,
+    gatewayDir,
+    gatewaySecret,
+    probeRequest,
+    sharedTicketKey,
+    ticketKey
+} from "./desktop-gateway.mjs";
+import os from "node:os";
 
 const port = Number(process.env.POLARIS_WS_PORT || 3001);
 const appPort = Number(process.env.PORT || 3000);
@@ -61,16 +82,183 @@ const sessions = createSessionRegistry({
 });
 setInterval(() => sessions.sweep(), 60_000).unref();
 
+// An update stops this process. Ending every shell first closes each SSH
+// connection properly, so the server hangs its shell up at once rather than
+// when its TCP keepalive notices, and every open browser is told the terminal
+// ended instead of seeing a bare drop.
+for (const signal of ["SIGTERM", "SIGINT"]) {
+    process.once(signal, () => {
+        sessions.endAll(1001, "session ended");
+        terminals.endAll(1001, "going away");
+        for (const ws of liveTerminals.keys()) ws.close(1001, "session ended");
+        setTimeout(() => process.exit(0), 500).unref();
+    });
+}
+
+/**
+ * The container and agent terminals open right now, by the account that opened
+ * them. Server shells are in `sessions`; these end with their socket, so they
+ * are only tracked while it is open.
+ *
+ * Either kind is ended when its account is (VULN-0038): the web app says so
+ * when it bans an account or ends its sessions (`end-user` below), and in case
+ * that call never arrives - this process restarting, the web app's call
+ * failing - every account holding a terminal is asked about once a minute.
+ */
+const liveTerminals = new Map();
+
+function endUser(userId) {
+    let ended = sessions.endUser(userId);
+    for (const [ws, owner] of liveTerminals) {
+        if (owner !== userId) continue;
+        liveTerminals.delete(ws);
+        ws.close(ACCOUNT_ENDED, "account ended");
+        ended += 1;
+    }
+    return ended;
+}
+
+setInterval(() => void checkStanding(), 60_000).unref();
+
+async function checkStanding() {
+    const userIds = [...new Set([...sessions.userIds(), ...liveTerminals.values()])];
+    // The web app restarting or busy answers none: asked again in a minute.
+    const ended = await endedAccounts({ base: `http://127.0.0.1:${appPort}`, internalKey, userIds });
+    for (const userId of ended) endUser(userId);
+}
+
 // The same port also answers the web app's loopback calls that list, rename and
 // close a user's sessions - the sidecar is the only process holding them.
 const server = createServer((req, res) => void handleInternal(req, res));
 server.listen(port);
 
+/** Runner sockets and the terminals of sessions on a person's own computer. */
+const runners = createRunnerSidecar({ appPort, internalKey });
+setInterval(() => runners.sweep(), 5_000).unref();
+
 const wss = new WebSocketServer({
-    server,
-    path: "/api/deploy/ws",
+    noServer: true,
     // Accept and echo the offered subprotocol (the ticket token).
     handleProtocols: (protocols) => [...protocols][0] ?? false
+});
+const runnerWss = new WebSocketServer({ noServer: true, maxPayload: RUNNER_LIMITS.frameBytes + 1024 });
+
+/** Polaris Terminal's remote-control relay (terminal-relay.mjs). */
+const terminals = createTerminalRelay({
+    node: os.hostname(),
+    app: async (body) => {
+        const res = await fetch(`http://127.0.0.1:${appPort}/api/terminal/relay`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-internal-key": internalKey },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(10_000)
+        });
+        if (!res.ok) throw new Error(`terminal relay answered ${res.status}`);
+        return res.json();
+    }
+});
+setInterval(() => terminals.sweep(), 5_000).unref();
+setInterval(() => void terminals.checkStanding(), 60_000).unref();
+const terminalWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: TERMINAL_LIMITS.frameBytes + 1024,
+    // A browser viewer offers its ticket as the subprotocol; echo it back.
+    handleProtocols: (protocols) => [...protocols][0] ?? false
+});
+
+/**
+ * Remote desktops (desktop-gateway.mjs): RDP and VNC sessions to the computers
+ * the dashboard signed a ticket for. Their sockets count as live terminals, so
+ * an ended account's sessions are closed with the rest.
+ */
+const desktopSecret = gatewaySecret();
+const desktopKey = ticketKey(desktopSecret);
+// The dashboard signs with the key on the volume it shares with the standalone
+// gateway whenever that volume is mounted, so the sidecar - the fallback while
+// that gateway is missing or down - accepts that key as well as its own.
+// Tickets are spent on the same volume, so one used against the standalone
+// gateway is refused here too.
+const desktopSharedKey = sharedTicketKey(`${gatewayDir()}/secret`);
+const desktops = createDesktopGateway({
+    key: () => [desktopKey, desktopSharedKey()],
+    live: liveTerminals,
+    spent: createVolumeSpentSet(gatewayDir()),
+    ...desktopCallbacks({
+        base: process.env.POLARIS_DESKTOP_CALLBACK_URL || `http://127.0.0.1:${appPort}`,
+        internalKey: desktopSecret
+    })
+});
+
+/** The Remote desktops app's Check: whether a computer answers, the same dial a session makes. */
+async function desktopProbe(req) {
+    let input = null;
+    try {
+        input = probeRequest(JSON.parse(await readBody(req, 32 * 1024)));
+    } catch {
+        input = null;
+    }
+    if (!input) return { status: 400, body: { error: "invalid body" } };
+    return { status: 200, body: await desktops.probe(input) };
+}
+const desktopWss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 4 * 1024 * 1024,
+    // A VNC viewer offers its ticket as the subprotocol; echo it back.
+    handleProtocols: (protocols) => [...protocols][0] ?? false
+});
+
+// Several kinds of socket share the port, told apart by path: terminals, the
+// runners on people's own computers and remote desktops (under the same edge
+// prefix, so the existing router reaches them).
+server.on("upgrade", (req, socket, head) => {
+    const path = new URL(req.url ?? "/", "http://sidecar").pathname;
+    const target =
+        path === RUNNER_SOCKET_PATH
+            ? runnerWss
+            : path === TERMINAL_SOCKET_PATH
+              ? terminalWss
+              : path === DESKTOP_RDP_PATH || path === DESKTOP_VNC_PATH
+                ? desktopWss
+                : path === "/api/deploy/ws"
+                  ? wss
+                  : null;
+    if (!target) {
+        socket.destroy();
+        return;
+    }
+    target.handleUpgrade(req, socket, head, (ws) => target.emit("connection", ws, req));
+});
+runnerWss.on("connection", (ws, req) => runners.acceptRunner(ws, req));
+desktopWss.on("connection", (ws, req) => {
+    ws.on("error", (err) => console.error(`polaris ws: remote desktop socket error - ${err?.message ?? err}`));
+    const path = new URL(req.url ?? "/", "http://sidecar").pathname;
+    if (path === DESKTOP_VNC_PATH) void desktops.acceptVnc(ws, req);
+    else desktops.acceptRdp(ws);
+});
+terminalWss.on("connection", (ws, req) => {
+    ws.on("error", (err) => console.error(`polaris ws: terminal relay socket error - ${err?.message ?? err}`));
+    const header = String(req.headers.authorization ?? "");
+    const role = new URL(req.url ?? "/", "http://sidecar").searchParams.get("role") ?? "";
+    const headers = {};
+    for (const name of ["x-forwarded-for", "x-real-ip", "user-agent"]) {
+        const value = req.headers[name];
+        if (typeof value === "string") headers[name] = value.slice(0, 1024);
+    }
+    // A browser cannot send an Authorization header, so the web screen's
+    // one-shot ticket arrives as the subprotocol instead.
+    const token =
+        role === "viewer"
+            ? String(req.headers["sec-websocket-protocol"] ?? "").split(",")[0].trim()
+            : header.startsWith("Bearer ")
+              ? header.slice(7).trim()
+              : "";
+    const handlers = terminals.accept(ws, { role, token, headers });
+    // The protocol is JSON text frames only.
+    ws.on("message", (data, isBinary) => {
+        if (isBinary) ws.close(TERMINAL_CLOSE.protocol, "text frames only");
+        else handlers.message(data.toString("utf8"));
+    });
+    ws.on("close", () => handlers.close());
 });
 
 server.on("listening", () => console.error(`polaris deploy ws sidecar on :${port}`));
@@ -79,7 +267,15 @@ wss.on("connection", async (ws, req) => {
     ws.on("error", (err) => console.error(`polaris ws: socket error - ${err?.message ?? err}`));
     const token = (req.headers["sec-websocket-protocol"] || "").split(",")[0]?.trim();
     const ticket = token ? await redeem(token) : null;
-    const interactive = ["terminal", "ssh", "ssh-root", "docker", "agent"];
+    // A game server's console is output only, and never opens an exec.
+    if (ticket && ticket.mode === "console") {
+        await followConsole(ticket, ws, {
+            openLogs: (options) => new HostdClient().deployLogs(options),
+            live: liveTerminals
+        });
+        return;
+    }
+    const interactive = ["terminal", "ssh", "ssh-root", "docker", "agent", "agent-shell"];
     if (!ticket || !interactive.includes(ticket.mode)) {
         console.error(
             `polaris ws: rejecting connection - ${token ? "ticket redeem failed / wrong mode" : "no ticket"}`
@@ -93,15 +289,37 @@ wss.on("connection", async (ws, req) => {
         return;
     }
 
+    // A session running on somebody's own computer, reached through its runner.
+    if (ticket.mode === "agent" && ticket.runner) {
+        liveTerminals.set(ws, ticket.userId);
+        ws.on("close", () => liveTerminals.delete(ws));
+        await runners.openTerminal(ticket, ws);
+        return;
+    }
+
+    // An agent session on a pool server is reached over that server's engine,
+    // which the ticket names; one on this box goes through the daemon.
     const session =
         ticket.mode === "docker"
             ? await openDockerSession(ticket, ws)
-            : await openContainerSession(ticket, ws, ticket.mode === "agent");
+            : ticket.mode === "agent" && ticket.docker
+              ? await openDockerSession(ticket, ws, ATTACH_TO_AGENT)
+              : ticket.mode === "agent-shell" && ticket.docker
+                ? await openDockerSession(ticket, ws, SHELL_BESIDE_AGENT)
+                : ticket.mode === "agent-shell"
+                  ? await openContainerSession(ticket, ws, false, SHELL_BESIDE_AGENT)
+                  : await openContainerSession(ticket, ws, ticket.mode === "agent");
     if (!session) return;
+    // The browser left while the shell was opening (a closed dialog, a
+    // reload): its close already fired, so nothing below would ever end this
+    // one - end it here instead of leaving an exec running with no viewer.
+    if (ws.readyState !== ws.OPEN) {
+        session.close();
+        return;
+    }
+    liveTerminals.set(ws, ticket.userId);
 
-    session.stream.on("data", (chunk) => {
-        if (ws.readyState === ws.OPEN) ws.send(chunk);
-    });
+    session.stream.on("data", (chunk) => sendPaced(ws, session.stream, chunk));
     session.stream.on("close", () => ws.close());
     session.stream.on("error", () => ws.close());
 
@@ -122,37 +340,60 @@ wss.on("connection", async (ws, req) => {
         session.stream.write(data);
     });
 
-    ws.on("close", () => session.close());
+    ws.on("close", () => {
+        liveTerminals.delete(ws);
+        session.close();
+    });
 });
 
 /** The web app's loopback calls on a user's sessions (see `sessionsRequest`). */
 async function handleInternal(req, res) {
+    const url = new URL(req.url ?? "/", "http://sidecar");
+    if (url.pathname.startsWith("/terminal/")) {
+        const key = String(req.headers["x-internal-key"] ?? "");
+        let answer = { status: 403, body: { error: "forbidden" } };
+        if (req.method === "POST" && internalKey && safeEqual(key, internalKey)) {
+            let body = null;
+            try {
+                body = JSON.parse(await readBody(req, TERMINAL_LIMITS.frameBytes + 4096));
+            } catch {
+                body = null;
+            }
+            answer = terminals.internal(url.pathname, body) ?? { status: 404, body: { error: "not found" } };
+        }
+        res.writeHead(answer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(answer.body));
+        return;
+    }
+    if (url.pathname === "/desktop/probe") {
+        const key = String(req.headers["x-internal-key"] ?? "");
+        const answer =
+            req.method === "POST" && internalKey && safeEqual(key, internalKey)
+                ? await desktopProbe(req)
+                : { status: 403, body: { error: "forbidden" } };
+        res.writeHead(answer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(answer.body));
+        return;
+    }
+    if (url.pathname.startsWith("/runner/")) {
+        const key = String(req.headers["x-internal-key"] ?? "");
+        const answer =
+            req.method === "POST" && internalKey && safeEqual(key, internalKey)
+                ? await runners.internal(url.pathname, (limit) => readBody(req, limit))
+                : { status: 403, body: { error: "forbidden" } };
+        const { status, body } = answer ?? { status: 404, body: { error: "not found" } };
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(JSON.stringify(body));
+        return;
+    }
     const { status, body } = await sessionsRequest(sessions, internalKey, {
         method: req.method,
         url: new URL(req.url ?? "/", "http://sidecar"),
         key: String(req.headers["x-internal-key"] ?? ""),
         readBody: () => readBody(req)
-    });
+    }, { endUser });
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
-}
-
-function readBody(req) {
-    return new Promise((resolve, reject) => {
-        let size = 0;
-        const parts = [];
-        req.on("data", (chunk) => {
-            size += chunk.length;
-            if (size > 16 * 1024) {
-                reject(new Error("body too large"));
-                req.destroy();
-                return;
-            }
-            parts.push(chunk);
-        });
-        req.on("end", () => resolve(Buffer.concat(parts).toString("utf8")));
-        req.on("error", reject);
-    });
 }
 
 /**
@@ -228,10 +469,36 @@ const ATTACH_TO_AGENT = [
     ].join(" ")
 ];
 
-async function openContainerSession(ticket, ws, attachToAgent = false) {
+/**
+ * One more shell in an agent session's container, beside the agent rather than
+ * attached to it: the extra tabs of the session terminal. A terminal name the
+ * container can use, the session's checkout as the working directory, and the
+ * account the agent runs as, for the reasons given above ATTACH_TO_AGENT. A
+ * bash where the image has one, for history and line editing.
+ */
+const SHELL_BESIDE_AGENT = [
+    "/bin/sh",
+    "-c",
+    [
+        '{ [ -z "$TERM" ] || [ "$TERM" = dumb ]; } && TERM=xterm-256color; export TERM;',
+        'a="$POLARIS_RUNAS"; h="$POLARIS_HOME";',
+        'if [ -n "$h" ] && [ -d "$h" ]; then HOME="$h"; PATH="$h/.npm-global/bin:$PATH"; export HOME PATH; fi;',
+        // The checkout's path can name the home literally; the boot script
+        // (session-commands.ts) reads it the same way.
+        'w="$POLARIS_WORKDIR"; case "$w" in \'$HOME\'/*) w="$HOME/$(printf %s "$w" | cut -c7-)" ;; esac;',
+        '[ -n "$w" ] && cd "$w" 2>/dev/null;',
+        's=/bin/sh; command -v bash >/dev/null 2>&1 && s="$(command -v bash)";',
+        'if [ "$(id -u)" = 0 ] && [ -n "$a" ] && id "$a" >/dev/null 2>&1 && command -v su >/dev/null 2>&1; then',
+        '  exec su -p "$a" -s "$s";',
+        "fi;",
+        'exec "$s"'
+    ].join(" ")
+];
+
+async function openContainerSession(ticket, ws, attachToAgent = false, command = null) {
     const client = new HostdClient();
     try {
-        const cmd = attachToAgent ? ATTACH_TO_AGENT : ["/bin/sh"];
+        const cmd = command ?? (attachToAgent ? ATTACH_TO_AGENT : ["/bin/sh"]);
         const execId = await client.execCreate({ container: ticket.containerRef, cmd, tty: true });
         const stream = await client.execStart(execId);
         console.error(`polaris ws: terminal open for ${ticket.containerRef}`);
@@ -257,7 +524,7 @@ async function openContainerSession(ticket, ws, attachToAgent = false) {
  * nothing itself - and the shell falls back to `sh` on an image without bash,
  * which is most of them.
  */
-async function openDockerSession(ticket, ws) {
+async function openDockerSession(ticket, ws, command = SHELL_IN_CONTAINER) {
     const target = ticket.docker;
     if (!target) {
         ws.close(4004, "connection unavailable");
@@ -268,11 +535,7 @@ async function openDockerSession(ticket, ws) {
         driver = new DockerDriver(streamRpc(dockerTransport(target)));
         // `exec` replaces the shell, so a failed one would end the session rather
         // than fall through - hence the test before it, not a `||`.
-        const exec = await driver.attach(ticket.containerRef, [
-            "/bin/sh",
-            "-c",
-            "[ -x /bin/bash ] && exec /bin/bash; exec /bin/sh"
-        ]);
+        const exec = await driver.attach(ticket.containerRef, command);
         console.error(`polaris ws: docker terminal open for ${ticket.containerRef}`);
         return {
             stream: exec.stream,
@@ -292,6 +555,9 @@ async function openDockerSession(ticket, ws) {
         return null;
     }
 }
+
+/** A shell in a container: bash where the image has it, else sh. */
+const SHELL_IN_CONTAINER = ["/bin/sh", "-c", "[ -x /bin/bash ] && exec /bin/bash; exec /bin/sh"];
 
 function dockerTransport(target) {
     if (target.transport === "socket") return socketTransport(target.socketPath);
@@ -326,8 +592,9 @@ async function openSshSession(ticket, ws) {
         ws.close(4004, "server unavailable");
         return null;
     }
+    let client;
     try {
-        const client = await openSshClient({
+        client = await openSshClient({
             host: target.host,
             port: target.port,
             username: target.username,
@@ -357,6 +624,13 @@ async function openSshSession(ticket, ws) {
             }
         };
     } catch (error) {
+        // Signed in but no shell (sudo refused, channel limit): the connection
+        // itself is still up, and nothing else would ever end it.
+        try {
+            client?.end();
+        } catch {
+            // Already gone.
+        }
         console.error(`polaris ws: ssh failed for ${target.host}:`, error?.message ?? error);
         // The reason is a word the panel turns into a sentence, never the error
         // itself, which names addresses and internals. The upgrade has already

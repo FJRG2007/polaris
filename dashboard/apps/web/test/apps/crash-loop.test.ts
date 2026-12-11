@@ -209,7 +209,7 @@ describe("what to do about it", () => {
         expect(english(advice)).toContain("newer Minecraft");
     });
 
-    it("stays quiet about a crash it does not recognise", () => {
+    it("stays quiet about a crash it does not recognize", () => {
         expect(crashAdvice("IllegalStateException: something nobody has seen before")).toBeNull();
     });
 
@@ -259,7 +259,7 @@ describe("a server that starts and then dies", () => {
 });
 
 describe("whether the server got up", () => {
-    it("recognises the run that finally worked", () => {
+    it("recognizes the run that finally worked", () => {
         expect(reachedReady(RECOVERED)).toBe(true);
     });
 
@@ -334,7 +334,7 @@ describe("whether the verdict is spent", () => {
 });
 
 describe("the crash a folder move fixes", () => {
-    it("recognises the settings written by a newer release", () => {
+    it("recognizes the settings written by a newer release", () => {
         // The screen offers its recovery button on exactly this, so the rule lives
         // in one place rather than being spelled twice and drifting apart.
         expect(isConfigCrash('NumberFormatException: For input string: "default"')).toBe(true);

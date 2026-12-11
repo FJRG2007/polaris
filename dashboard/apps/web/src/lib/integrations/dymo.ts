@@ -86,7 +86,7 @@ export function settleIpVerdict(answer: z.infer<typeof IP_VERDICT>): {
         answer.response?.mobile === true;
     if (answer.allow || !shared) return { allow: answer.allow, reasons, shared };
     const kept = reasons.filter((reason) => !BEHAVIOURAL_IP_RULES.has(reason));
-    // Nothing behavioural to drop: whatever refused it is not this function's to undo.
+    // Nothing behavioral to drop: whatever refused it is not this function's to undo.
     if (kept.length === reasons.length) return { allow: false, reasons, shared };
     return { allow: kept.length === 0, reasons: kept, shared };
 }
@@ -273,5 +273,35 @@ export function domainReputation(
             fraud: answer.domain?.fraud === true,
             adult: adult && answer.domain?.plugins?.nsfw === true
         };
+    });
+}
+
+/** The email analysis with the spam plugin's answer, of which only the verdict
+ *  is read. `.catch` everywhere: an answer that does not carry the plugin is
+ *  "no verdict" for the caller to act on, not a failure that pauses the provider
+ *  for everybody. */
+const EMAIL_SPAM = z
+    .object({
+        email: z
+            .object({ plugins: z.object({ spam: FLAG }).partial().nullable().optional() })
+            .nullable()
+            .optional()
+    })
+    .catch({});
+
+/**
+ * Whether Dymo's spam plugin lists an email address
+ * (`isValidDataRaw({ email, plugins: ["spam"] })`, answered as
+ * `email.plugins.spam`). The plugin needs a paid plan; an answer without it is
+ * `spam: null`, which the mail filter reads as "this plan cannot answer" and
+ * stops asking, rather than as a clean sender.
+ */
+export function checkEmailSpam(apiKey: string, email: string): Promise<{ spam: boolean | null }> {
+    return whileServing(PROVIDER, NAME, async () => {
+        const answer = EMAIL_SPAM.parse(
+            await clientFor(apiKey).isValidDataRaw({ email, plugins: ["spam"] })
+        );
+        const spam = answer.email?.plugins?.spam;
+        return { spam: typeof spam === "boolean" ? spam : null };
     });
 }

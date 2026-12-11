@@ -332,7 +332,7 @@ export function parseOptionsFor(session: TuyaSession): ParseOptions {
 }
 
 /**
- * What a frame from the device says, as JSON; null for an acknowledgement with
+ * What a frame from the device says, as JSON; null for an acknowledgment with
  * nothing in it. Throws on a payload that is not this device's.
  */
 export function decodePayload(session: TuyaSession, frame: TuyaFrame): unknown {

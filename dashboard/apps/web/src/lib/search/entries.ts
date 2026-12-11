@@ -1,5 +1,5 @@
 /**
- * What the global search can find, and how it is labelled.
+ * What the global search can find, and how it is labeled.
  *
  * Navigation entries are derived from the same registries that draw the app
  * switcher and the left rail, so a page added there becomes findable without a
@@ -104,7 +104,8 @@ export function navigationEntries(
 ): CommandEntry[] {
     const entries: CommandEntry[] = [];
     const allowed = new Set([...appIds, "account"]);
-    const offered = (section: AppSection) => !gate || sectionOffered(section, { ...gate, isAdmin });
+    const offered = (section: AppSection) =>
+        gate ? sectionOffered(section, { ...gate, isAdmin }) : !section.desktopOnly;
     for (const app of POLARIS_APPS) {
         if (app.adminOnly && !isAdmin) continue;
         if (!allowed.has(app.id)) continue;

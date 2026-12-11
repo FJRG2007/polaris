@@ -16,6 +16,7 @@
  * Server-only.
  */
 
+import { liveVoiceProvider } from "@/lib/polar/live-voice";
 import type { Payer } from "@/lib/polar/shared";
 import { prisma } from "@polaris/db";
 import { createFal } from "@ai-sdk/fal";
@@ -199,14 +200,17 @@ export async function polarVoiceAvailability(
             dictation: transcribers.length > 0,
             speech: speechCandidates(sources).length > 0,
             transcribers,
-            transcriber: pickTranscription(transcribers, chosen)?.id ?? null
+            transcriber: pickTranscription(transcribers, chosen)?.id ?? null,
+            // A realtime call spends the person's own key only: the deployment's
+            // is never handed to a browser, even as a short-lived secret.
+            realtime: liveVoiceProvider(sources) !== null
         };
     } catch {
-        return { dictation: false, speech: false, transcribers: [], transcriber: null };
+        return { dictation: false, speech: false, transcribers: [], transcriber: null, realtime: false };
     }
 }
 
-/** The AI SDK transcription model for one catalogue entry. */
+/** The AI SDK transcription model for one catalog entry. */
 export function transcriptionModelFor(
     option: TranscriptionOption,
     apiKey: string
@@ -244,12 +248,14 @@ export interface PolarTranscriber {
     model: TranscriptionModel;
     option: TranscriptionOption;
     source: KeySource;
+    /** The stored key it spends, for the usage record. */
+    keyId?: string;
 }
 
 /**
  * The transcription model for this person, or null without a key for any.
  * `chosen` is the pick the browser sent; absent, the stored one. Either is
- * honoured only while its key is there; otherwise the fastest model held,
+ * honored only while its key is there; otherwise the fastest model held,
  * trying the next provider when a payer's key is missing for one.
  */
 export async function polarTranscriber(
@@ -265,7 +271,7 @@ export async function polarTranscriber(
     const options = transcriptionOptions(sources);
     const first = pickTranscription(options, stored);
     if (!first) return null;
-    // The pick first, then one model per other provider in the catalogue's order.
+    // The pick first, then one model per other provider in the catalog's order.
     const order = [
         first,
         ...options.filter(
@@ -280,7 +286,8 @@ export async function polarTranscriber(
         return {
             model: transcriptionModelFor(option, credential.secret),
             option,
-            source: credential.source
+            source: credential.source,
+            keyId: credential.keyId
         };
     }
     return null;

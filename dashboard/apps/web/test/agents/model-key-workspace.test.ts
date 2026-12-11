@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
     } | null
 }));
 
+vi.mock("@/lib/agents/machine-logins", () => ({ machineLoginOf: async () => null }));
 vi.mock("@/lib/agents/model-keys", () => ({
     createModelKey: async (
         _owner: unknown,
@@ -57,7 +58,7 @@ const { addKey, editKey } = await import("@/lib/agents/model-key-actions");
 const scope = {
     owner: "user-1",
     actorId: "user-1",
-    path: "/account/ai-keys",
+    path: "/polar/settings/providers",
     audit: "account" as const
 };
 const WORKSPACE = "wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ";

@@ -155,7 +155,10 @@
             "copyLink": "Copy the invitation link",
             "copied": "Link copied.",
             "defaultRole": "New invitations offer {picker} by default.",
-            "defaultRoleLabel": "The role new invitations offer by default"
+            "defaultRoleLabel": "The role new invitations offer by default",
+            "open": "Invite",
+            "cancel": "Cancel",
+            "dialogHint": "By email, username or name."
         }
     },
     "teams": {
@@ -231,8 +234,7 @@
         "areas": {
             "general": "General",
             "people": "People",
-            "work": "Work",
-            "crm": "CRM"
+            "work": "Work"
         },
         "permissions": {
             "orgRead": "See the organization, its people and its teams",
@@ -247,12 +249,7 @@
             "vaultManage": "Run the shared vault's collections and members",
             "driveManage": "Add to and change the organization's files",
             "mailManage": "Hand out the organization's mailboxes",
-            "crmCompaniesEdit": "Add and change companies",
-            "crmCompaniesDelete": "Delete companies",
-            "crmPeopleEdit": "Add and change people",
-            "crmPeopleDelete": "Delete people",
-            "crmOpportunitiesEdit": "Add and change opportunities",
-            "crmOpportunitiesDelete": "Delete opportunities"
+            "agentsManage": "Start the organization's agent sessions and run its environments"
         }
     },
     "settings": {
@@ -260,6 +257,13 @@
             "title": "Chat",
             "label": "A chat of its own",
             "hint": "Conversations between the people here stay here, apart from the ones they have with everybody else. They switch between the two the way they switch shelves, in the header. Turning this off later puts the conversations back rather than hiding them."
+        },
+        "sealedDevices": {
+            "title": "Encrypted chat devices",
+            "label": "Unused devices leave after",
+            "hint": "A device nobody here has opened for this long stops receiving encrypted chats until it is opened again. It can only be shorter than this Polaris allows.",
+            "instance": "Same as this Polaris ({count, plural, one {# day} other {# days}})",
+            "days": "{count, plural, one {# day} other {# days}}"
         },
         "profile": {
             "title": "Profile",
@@ -381,7 +385,9 @@
         "nameSuccessor": "Could not name that successor.",
         "chooseHolder": "Choose who this mailbox is for.",
         "handOut": "That mailbox could not be handed out.",
-        "takeBack": "That mailbox could not be taken back."
+        "takeBack": "That mailbox could not be taken back.",
+        "sealedChatOff": "Encrypted chat is not on in this Polaris.",
+        "sealedDevicesNotShorter": "Pick fewer days than this Polaris already allows."
     },
     "quotas": {
         "title": "Limits",

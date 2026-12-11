@@ -9,15 +9,20 @@
  *
  * Each row is one line where it fits: the name, the delivery chips, and a menu
  * to mute the event for a while or give it hours. The same menu on a card's
- * header does it for the whole group.
+ * header does it for the whole group. An app whose alerts are not events -
+ * Chat - has a card of its own, muted the same way and from its right click
+ * in the app menu.
  */
 
 import * as core from "@polaris/core";
 import { useEffect, useMemo, useState } from "react";
+import { appMutesMentions, mentionsMutable } from "@/lib/app-mutes";
 import {
+    AtSign,
     Bell,
     BellOff,
     CalendarClock,
+    Check,
     ChevronRight,
     Mail,
     MoreHorizontal,
@@ -25,6 +30,7 @@ import {
     Webhook
 } from "lucide-react";
 import {
+    ProductMark,
     Badge,
     Button,
     Card,
@@ -40,9 +46,12 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
     cn,
-    DateInput
+    DateInput,
+    settingType,
+    useResetOnOpen
 } from "@polaris/ui";
 import { WeekdayPicker } from "@/components/weekday-picker";
+import { NotificationGroupMark } from "@/components/notification-group-mark";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -93,25 +102,33 @@ export interface HoldControls {
     timeZone: string;
     onMute: (target: core.HoldTarget, duration: core.NotificationMuteDuration | null) => void;
     onSchedule: (target: core.HoldTarget, schedule: core.NotificationSchedule | null) => void;
+    /** Whether a whole app's mute holds back mentions too. Absent where nothing
+     *  saves it, and then it is not offered. */
+    onMuteMentions?: (app: core.AppHoldId, on: boolean) => void;
 }
 
 export function EventGroups({
     state,
     destinations,
     onChange,
-    hold
+    hold,
+    appHolds = []
 }: {
     state: Map<string, core.NotificationRule>;
     destinations: DestinationView[];
     onChange: (event: string, rule: core.NotificationRule) => void;
     hold: HoldControls;
+    /** The apps muted as a whole that this account can open. */
+    appHolds?: readonly core.AppHoldId[];
 }) {
     // Folded until this browser says otherwise. Read after mount, so the
     // server's markup and the first client render agree.
     const [open, setOpen] = useState<Set<string>>(() => new Set());
     useEffect(() => setOpen(readOpenGroups()), []);
-    const groups = core.NOTIFICATION_GROUPS.filter((group) =>
-        core.NOTIFICATION_EVENTS.some((entry) => entry.group === group)
+    // A group with no rule handed in is one the account cannot open: the page
+    // leaves out the rules of apps it has no access to.
+    const groups = core.notificationGroups().filter((group) =>
+        core.notificationEvents().some((entry) => entry.group === group && state.has(entry.id))
     );
 
     function toggle(group: string) {
@@ -138,7 +155,36 @@ export function EventGroups({
                     hold={hold}
                 />
             ))}
+            {appHolds.map((app) => (
+                <AppHoldCard key={app} app={app} hold={hold} />
+            ))}
         </div>
+    );
+}
+
+/** An app muted as a whole, with no events to list: its name, what the mute
+ *  covers, whether it is muted, and the menu that mutes it. */
+function AppHoldCard({ app, hold }: { app: core.AppHoldId; hold: HoldControls }) {
+    const t = useTranslations("accountNotifications");
+    const target: core.HoldTarget = { kind: "app", id: app };
+    const label = t(`appHolds.${app}`);
+    const hint = t(`appHolds.${app}Hint`);
+    return (
+        <Card className="overflow-visible">
+            <div className="flex items-center gap-1 pe-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2 py-2.5 ps-9 pe-3">
+                    <ProductMark app={app} />
+                    <span className={cn(settingType.body, "truncate font-semibold")} title={label}>
+                        {label}
+                    </span>
+                    <span className={cn(settingType.hint, "hidden truncate sm:inline")} title={hint}>
+                        {hint}
+                    </span>
+                </div>
+                <HoldState target={target} hold={hold} compact />
+                <HoldMenu target={target} name={label} hold={hold} schedulable={false} />
+            </div>
+        </Card>
     );
 }
 
@@ -160,7 +206,7 @@ export function EventGroup({
     hold: HoldControls;
 }) {
     const t = useTranslations("accountNotifications");
-    const events = core.NOTIFICATION_EVENTS.filter((entry) => entry.group === group);
+    const events = core.notificationEvents().filter((entry) => entry.group === group);
     const { on, total } = groupSummary(events, state);
     const target: core.HoldTarget = { kind: "group", id: group };
     const label = groupLabel(t, group);
@@ -168,13 +214,13 @@ export function EventGroup({
 
     return (
         <Card className="overflow-visible">
-            <div className="flex items-center gap-1 pr-2">
+            <div className="flex items-center gap-1 pe-2">
                 <button
                     type="button"
                     onClick={onToggle}
                     aria-expanded={open}
                     aria-controls={panelId}
-                    className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-start"
                 >
                     <ChevronRight
                         className={cn(
@@ -183,10 +229,11 @@ export function EventGroup({
                         )}
                         aria-hidden
                     />
-                    <span className="truncate text-sm font-semibold" title={label}>
+                    <NotificationGroupMark group={group} label={label} />
+                    <span className={cn(settingType.body, "truncate font-semibold")} title={label}>
                         {label}
                     </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
+                    <span className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")} title={t("holds.summary", { on, total })}>
                         {t("holds.summary", { on, total })}
                     </span>
                 </button>
@@ -207,7 +254,7 @@ export function EventGroup({
                             >
                                 <div className="min-w-0 sm:flex-1">
                                     <div className="flex min-w-0 items-center gap-2">
-                                        <p className="truncate text-sm font-medium" title={name}>
+                                        <p className={cn(settingType.body, "truncate font-medium")} title={name}>
                                             {name}
                                         </p>
                                         {core.isMuted(rule) ? (
@@ -215,7 +262,7 @@ export function EventGroup({
                                         ) : null}
                                     </div>
                                     <p
-                                        className="truncate text-xs text-muted-foreground"
+                                        className={cn(settingType.hint, "truncate")}
                                         title={eventDescription(t, entry.id)}
                                     >
                                         {eventDescription(t, entry.id)}
@@ -281,7 +328,7 @@ function HoldState({
         const text = muted ? muteText : scheduleText;
         const Icon = muted ? BellOff : CalendarClock;
         return (
-            <span className="flex min-w-0 shrink items-center gap-1.5 text-xs text-muted-foreground">
+            <span className={cn(settingType.hint, "flex min-w-0 shrink items-center gap-1.5")}>
                 <span className="flex min-w-0 items-center gap-1" title={text}>
                     <Icon className="size-3.5 shrink-0" aria-hidden />
                     <span className="hidden truncate sm:inline">{text}</span>
@@ -301,7 +348,7 @@ function HoldState({
     }
 
     return (
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+        <div className={cn(settingType.hint, "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5")}>
             {muted ? (
                 <span className="flex min-w-0 items-center gap-1">
                     <BellOff className="size-3.5 shrink-0" aria-hidden />
@@ -362,17 +409,29 @@ export function describeSchedule(
 function HoldMenu({
     target,
     name,
-    hold
+    hold,
+    schedulable = true
 }: {
     target: core.HoldTarget;
     name: string;
     hold: HoldControls;
+    /** False for a whole app's hold, which is a mute only. */
+    schedulable?: boolean;
 }) {
     const t = useTranslations("accountNotifications");
     const [editing, setEditing] = useState(false);
     const key = core.holdKey(target);
     const muted = core.muteActive(hold.holds.mutes[key], new Date());
     const schedule = hold.holds.schedules[key];
+    // Chat's mute lets a mention through unless it is set to hold it too, the
+    // same switch the app menu offers while muted.
+    const mentionsApp =
+        target.kind === "app" && muted && hold.onMuteMentions && mentionsMutable(target.id)
+            ? target.id
+            : null;
+    const mentionsMuted = mentionsApp
+        ? appMutesMentions(hold.holds, mentionsApp, new Date())
+        : false;
 
     return (
         <>
@@ -395,6 +454,20 @@ function HoldMenu({
                             {t("holds.unmute")}
                         </DropdownMenuItem>
                     ) : null}
+                    {mentionsApp ? (
+                        <DropdownMenuItem
+                            onSelect={(event) => {
+                                event.preventDefault();
+                                hold.onMuteMentions?.(mentionsApp, !mentionsMuted);
+                            }}
+                        >
+                            <AtSign />
+                            <span className="min-w-0 flex-1 truncate">
+                                {t("holds.muteMentions")}
+                            </span>
+                            {mentionsMuted ? <Check aria-label={t("holds.mentionsOn")} /> : null}
+                        </DropdownMenuItem>
+                    ) : null}
                     <DropdownMenuLabel>{t("holds.muteFor")}</DropdownMenuLabel>
                     {core.NOTIFICATION_MUTE_DURATIONS.map((duration) => (
                         <DropdownMenuItem
@@ -405,11 +478,15 @@ function HoldMenu({
                             {t(`holds.durations.${duration}`)}
                         </DropdownMenuItem>
                     ))}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => setEditing(true)}>
-                        <CalendarClock />
-                        {schedule ? t("holds.editSchedule") : t("holds.setSchedule")}
-                    </DropdownMenuItem>
+                    {schedulable ? (
+                        <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={() => setEditing(true)}>
+                                <CalendarClock />
+                                {schedule ? t("holds.editSchedule") : t("holds.setSchedule")}
+                            </DropdownMenuItem>
+                        </>
+                    ) : null}
                 </DropdownMenuContent>
             </DropdownMenu>
             {/* Mounted only while open, so it starts from what is saved each time. */}
@@ -457,6 +534,11 @@ function ScheduleDialog({
     const [days, setDays] = useState(start.days);
     const [from, setFrom] = useState(core.clockTime(start.startMinute));
     const [to, setTo] = useState(core.clockTime(start.endMinute));
+    useResetOnOpen(open, () => {
+        setDays(start.days);
+        setFrom(core.clockTime(start.startMinute));
+        setTo(core.clockTime(start.endMinute));
+    });
 
     const checked = useMemo(
         () =>
@@ -481,7 +563,7 @@ function ScheduleDialog({
                 <div className="flex flex-col gap-3">
                     <WeekdayPicker legend={t("holds.days")} days={days} onChange={setDays} />
                     <div className="grid grid-cols-2 gap-3">
-                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                        <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                             {t("quiet.from")}
                             <DateInput
                                 mode="time"
@@ -489,7 +571,7 @@ function ScheduleDialog({
                                 onChange={(e) => setFrom(e.target.value)}
                             />
                         </label>
-                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                        <label className={cn(settingType.hint, "flex flex-col gap-1")}>
                             {t("quiet.until")}
                             <DateInput
                                 mode="time"
@@ -498,12 +580,12 @@ function ScheduleDialog({
                             />
                         </label>
                     </div>
-                    {problem ? <p className="text-xs text-danger">{problem}</p> : null}
+                    {problem ? <p className={settingType.error}>{problem}</p> : null}
                     <div className="flex flex-wrap justify-end gap-2">
                         {initial ? (
                             <Button
                                 variant="ghost"
-                                className="mr-auto"
+                                className="me-auto"
                                 onClick={() => onSave(null)}
                             >
                                 {t("holds.removeSchedule")}
@@ -616,7 +698,7 @@ function Chip({
             title={title ?? label}
             aria-pressed={on}
             className={cn(
-                "inline-flex max-w-48 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors",
+                settingType.small, "inline-flex max-w-48 items-center gap-1 rounded-full border px-2 py-0.5 font-medium transition-colors",
                 on
                     ? "border-transparent bg-primary/15 text-primary"
                     : "border-border bg-muted text-muted-foreground hover:text-foreground",

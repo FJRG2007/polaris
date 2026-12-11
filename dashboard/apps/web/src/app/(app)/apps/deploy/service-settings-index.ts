@@ -144,6 +144,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["publicar puerto", "puerto abierto", "cortafuegos", "acceso directo"]
         }
     },
+    polarisLogin: {
+        section: "security",
+        keywords: {
+            en: ["login", "sign in", "require login", "private", "password", "accounts", "access"],
+            es: ["inicio de sesion", "iniciar sesion", "requerir login", "privado", "cuentas", "acceso"]
+        }
+    },
     traffic: {
         section: "security",
         keywords: {
@@ -225,6 +232,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["comando de build", "instalacion", "arranque", "version", "salida"]
         }
     },
+    buildOptions: {
+        section: "build",
+        keywords: {
+            en: ["build args", "build arguments", "arg", "target stage", "multi-stage", "dockerfile"],
+            es: ["argumentos de build", "arg", "etapa objetivo", "multietapa", "dockerfile"]
+        }
+    },
     buildMachine: {
         section: "build",
         keywords: {
@@ -237,6 +251,13 @@ export const SERVICE_SETTINGS_INDEX = {
         keywords: {
             en: ["zero downtime", "restart", "overlap", "volumes", "strategy"],
             es: ["sin cortes", "reinicio", "solapar", "volumenes", "estrategia"]
+        }
+    },
+    restartPolicy: {
+        section: "deploy",
+        keywords: {
+            en: ["restart policy", "restart", "on failure", "retries", "crash"],
+            es: ["politica de reinicio", "reiniciar", "fallo", "reintentos", "caida"]
         }
     },
     keepReleases: {

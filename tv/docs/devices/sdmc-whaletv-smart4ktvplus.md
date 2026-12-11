@@ -15,7 +15,7 @@ firmware** (below).
 Settings > Device Preferences > About > Build seven times, then Developer options > USB debugging. ADB answers on
 5555, `ro.adb.secure=1`, so the TV asks once to trust the computer. Close it afterwards the usual way and check with
 `tools/adb-closed.py <tv ip>`; on this unit it answered "connection refused" after debugging was switched off and the
-authorisations revoked.
+authorizations revoked.
 
 ## The launcher cannot be installed
 

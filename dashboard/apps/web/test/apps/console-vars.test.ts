@@ -106,7 +106,11 @@ describe("what is replaced", () => {
         const java = consoleVariables("java").map((spec) => spec.name);
         expect(java).toContain("player");
         expect(java).toContain("server.online");
-        expect(java).not.toContain("player.level");
+        // Asked of the game right before the line goes (`player-read`).
+        for (const name of ["player.level", "player.health", "player.x", "player.dimension"]) {
+            expect(java).toContain(name);
+        }
+        expect(java).toContain("death.x");
         expect(java).not.toContain("server.levels");
         expect(java).not.toContain("rank.level");
         expect(consoleVariables("bedrock").map((spec) => spec.name)).not.toContain("death.player");
@@ -181,7 +185,7 @@ describe("a typed value", () => {
 describe("a variable the command declares itself", () => {
     const TP = "tp {who=@p} {x=100} {y=64} {z} {Invulnerable:1b}";
 
-    it("asks for {x} and {x=default}, keeps game data and catalogue names as written", () => {
+    it("asks for {x} and {x=default}, keeps game data and catalog names as written", () => {
         const read = commandVariables(TP, []);
         expect(read.command).toBe("tp {who} {x} {y} {z} {Invulnerable:1b}");
         expect(read.custom).toEqual([

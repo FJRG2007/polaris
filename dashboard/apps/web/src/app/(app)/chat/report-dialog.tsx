@@ -17,7 +17,8 @@ import { useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { runAction } from "@/lib/run-action";
 import { BlockAfterReport } from "@/components/block-after-report";
-import { reportMessageAction } from "./actions";
+import { conversationReportSealedAction, reportConversationAction, reportMessageAction } from "./actions";
+import { discloseSealed, discloseSealedMany, sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
 import type { ChatReportReason } from "@polaris/core";
 import {
     CHAT_REPORT_REASONS,
@@ -35,18 +36,24 @@ import {
     DialogTitle,
     Select,
     Textarea,
-    cn
+    cn,
+    useResetOnOpen
 } from "@polaris/ui";
 
 export function ReportDialog({
     messageId,
+    channelId = null,
     body = "",
     author = null,
+    sealedIn = null,
     open,
     onOpenChange
 }: {
     /** The message being reported, or null when nothing is. */
     messageId: string | null;
+    /** The conversation being reported as a whole, with no message: its last
+     *  messages the reader can see go with it. */
+    channelId?: string | null;
     /** What it said, so the dialog can say up front that there is nothing here
      *  to report. The server decides; this is the same rule, one step earlier,
      *  so nobody writes a note about a message that will be refused. */
@@ -55,23 +62,45 @@ export function ReportDialog({
      *  the same moment, and the half that otherwise does not happen. Null where
      *  the account is not known, and then nothing is offered. */
     author?: { id: string; name: string } | null;
+    /** The conversation a sealed message is in: its own key goes with the
+     *  report so a moderator can read it (lib/chat/e2ee/sealed-report). */
+    sealedIn?: string | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }) {
     const t = useTranslations("chat");
-    const nothingToReport = isPleasantry(body);
+    const whole = messageId === null && channelId !== null;
+    const nothingToReport = !whole && isPleasantry(body);
     const [reason, setReason] = useState<ChatReportReason>("spam");
     const [note, setNote] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
     const [sent, setSent] = useState(false);
+    useResetOnOpen(open, () => {
+        setReason("spam");
+        setNote("");
+        setError("");
+        setSent(false);
+    });
 
     const send = async () => {
-        if (!messageId) return;
+        if (!messageId && !whole) return;
         setBusy(true);
         setError("");
+        const disclosure = messageId && sealedIn ? await discloseSealed(sealedIn, messageId) : null;
+        // A whole conversation's sealed lines go with their own keys, so the
+        // moderators read them; one this browser cannot open goes without words.
+        const disclosures =
+            whole && channelId && sealedChatActive()
+                ? await conversationReportSealedAction(channelId)
+                      .then((answer) => discloseSealedMany(channelId, answer.ids ?? []))
+                      .catch(() => ({}))
+                : {};
         const result = await runAction(
-            () => reportMessageAction({ messageId, reason, note }),
+            () =>
+                messageId
+                    ? reportMessageAction({ messageId, reason, note, ...(disclosure ? { disclosure } : {}) })
+                    : reportConversationAction({ channelId, reason, note, ...(Object.keys(disclosures).length ? { disclosures } : {}) }),
             setError
         );
         setBusy(false);
@@ -94,13 +123,17 @@ export function ReportDialog({
         <Dialog open={open} onOpenChange={close}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{t("report.reportThisMessage")}</DialogTitle>
+                    <DialogTitle>
+                        {whole ? t("report.reportThisConversation") : t("report.reportThisMessage")}
+                    </DialogTitle>
                     <DialogDescription>
                         {sent
                             ? t("report.itHasGoneToWhoever")
                             : nothingToReport
                               ? t("report.thereIsNothingHereFor")
-                              : t("report.itGoesToWhoeverRuns")}
+                              : whole
+                                ? t("report.conversationGoesWithRecent")
+                                : t("report.itGoesToWhoeverRuns")}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -156,7 +189,7 @@ export function ReportDialog({
                     {!sent && !nothingToReport && (
                         <Button
                             variant="danger"
-                            disabled={busy || !messageId}
+                            disabled={busy || (!messageId && !whole)}
                             onClick={() => void send()}
                             className={cn(busy && "opacity-70")}
                         >

@@ -60,7 +60,16 @@ vi.mock("@/lib/mailbox/credentials", () => ({
         kind: "password",
         user: "fixture@example.test",
         pass: "fixture"
-    })
+    }),
+    withMailCredential: async (
+        _account: unknown,
+        attempt: (credential: unknown) => Promise<unknown>
+    ) =>
+        attempt({
+            kind: "password",
+            user: "fixture@example.test",
+            pass: "fixture"
+        })
 }));
 
 const account = {
@@ -115,7 +124,7 @@ vi.mock("@polaris/db", () => ({
 }));
 
 vi.mock("@/lib/mailbox/rules", () => ({
-    applyRulesToMessage: async () => undefined,
+    applyRulesToMessage: async () => ({ actions: [], applied: false }),
     filterHeaderNames: async () => []
 }));
 vi.mock("@/lib/setting-store", () => ({ getSetting: async () => null }));

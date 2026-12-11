@@ -27,7 +27,7 @@ import { Loader2, Users } from "lucide-react";
 import { savePrivacyAction } from "./actions";
 import { AudienceDialog } from "./audience-dialog";
 import type { PrivacyListView } from "@/lib/privacy-service";
-import { Button, Card, CardBody, Select } from "@polaris/ui";
+import { Button, Card, CardBody, cn, Select, settingType } from "@polaris/ui";
 
 export interface NamedPerson {
     readonly id: string;
@@ -37,9 +37,13 @@ export interface NamedPerson {
 export function PrivacyView({
     settings,
     lists,
-    people
+    people,
+    locked = []
 }: {
     settings: core.PrivacySettings;
+    /** Fields the administrator holds to their default. Grayed out here; the
+     *  server ignores whatever is sent for them, so this is only the picture. */
+    locked?: readonly core.PrivacyField[];
     /** The lists this account saved under a name, which any rule may use. */
     lists: readonly PrivacyListView[];
     /** Names for everybody the rules already name, so the rows can draw them. */
@@ -113,19 +117,25 @@ export function PrivacyView({
                                         className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2"
                                     >
                                         <span className="min-w-[12rem] flex-1">
-                                            <span className="block text-[0.8125rem]">
+                                            <span className={cn("block", settingType.title)}>
                                                 {t(`fields.${field}.label` as const)}
                                             </span>
-                                            <span className="block text-[0.6875rem] leading-snug text-foreground-subtle">
+                                            <span className={cn("block", settingType.hint)}>
                                                 {t(`fields.${field}.note` as const)}
                                             </span>
+                                            {locked.includes(field) && (
+                                                <span className={cn(settingType.hint, "block")}>
+                                                    {t("lockedByAdmin")}
+                                                </span>
+                                            )}
                                         </span>
                                         <Select
-                                            className="h-8 w-full shrink-0 text-xs sm:w-64"
+                                            className={cn(settingType.body, "h-8 w-full shrink-0 sm:w-64")}
                                             aria-label={t(`fields.${field}.label` as const)}
                                             value={draft[field].audience}
                                             disabled={
-                                                field === "profile" && (savingProfile || saving)
+                                                locked.includes(field) ||
+                                                (field === "profile" && (savingProfile || saving))
                                             }
                                             options={(field === "profile"
                                                 ? core.PROFILE_AUDIENCES
@@ -163,7 +173,7 @@ export function PrivacyView({
                         </section>
                     ))}
 
-                    <p className="text-[0.6875rem] leading-snug text-muted-foreground">
+                    <p className={settingType.hint}>
                         {t.rich("adminNote", {
                             link: (chunks) => (
                                 <a
@@ -178,7 +188,7 @@ export function PrivacyView({
                     </p>
 
                     {error && (
-                        <p role="alert" className="text-sm text-danger">
+                        <p role="alert" className={settingType.error}>
                             {error}
                         </p>
                     )}
@@ -193,7 +203,7 @@ export function PrivacyView({
                             {tc("actions.save")}
                         </Button>
                         {!dirty && (
-                            <span className="text-xs text-muted-foreground">{t("saved")}</span>
+                            <span className={settingType.hint}>{t("saved")}</span>
                         )}
                     </div>
                 </CardBody>
@@ -249,29 +259,29 @@ function Who({
     const rest = shown.length - first.length;
 
     return (
-        <div className="flex w-full flex-wrap items-center gap-1.5 pl-0 sm:pl-1">
+        <div className="flex w-full flex-wrap items-center gap-1.5 ps-0 sm:ps-1">
             <Users className="size-3.5 shrink-0 text-foreground-subtle" />
             {shown.length === 0 ? (
-                <span className="text-[0.6875rem] text-warning">
+                <span className={cn(settingType.small, "text-warning")}>
                     {list ? t("who.emptyList") : t("who.nobody")}
                 </span>
             ) : (
                 <>
                     {list && (
-                        <span className="text-[0.6875rem] text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("who.listName", { name: list.name })}
                         </span>
                     )}
                     {first.map((person) => (
                         <span
                             key={person.id}
-                            className="max-w-[10rem] truncate rounded-full bg-muted px-2 py-0.5 text-[0.6875rem]"
+                            className={cn(settingType.small, "max-w-[10rem] truncate rounded-full bg-muted px-2 py-0.5")}
                         >
                             {person.name}
                         </span>
                     ))}
                     {rest > 0 && (
-                        <span className="text-[0.6875rem] text-muted-foreground">
+                        <span className={settingType.hint}>
                             {t("who.more", { count: rest })}
                         </span>
                     )}
@@ -280,7 +290,7 @@ function Who({
             <button
                 type="button"
                 onClick={onEdit}
-                className="rounded text-[0.6875rem] text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground"
+                className={cn(settingType.small, "rounded text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground")}
             >
                 {t("who.choose")}
             </button>

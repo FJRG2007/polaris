@@ -25,7 +25,7 @@
  * behind it.
  */
 
-import { KDF_PBKDF2, type KdfSettings } from "@polaris/core";
+import { KDF_PBKDF2, type KdfSettings } from "@polaris/core/vault";
 
 /** How long a call may hang before it is somebody's problem rather than a wait. */
 const TIMEOUT_MS = 20_000;
@@ -391,7 +391,7 @@ export async function createLogin(
  * and the star and nothing else, on purpose, because those are the only writes
  * that touch nothing encrypted. So a password change sends the entire item back.
  *
- * Which is why this takes the item as a loose record rather than a modelled shape.
+ * Which is why this takes the item as a loose record rather than a modeled shape.
  * What goes out is what `api/sync` sent, with the fields being changed replaced -
  * so notes, custom fields, a card's number, anything this extension does not read,
  * travel back untouched. Typing it here would mean listing every field, and any

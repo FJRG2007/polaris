@@ -1,5 +1,5 @@
 /**
- * The popup's colours, read where they are defined.
+ * The popup's colors, read where they are defined.
  *
  * "Disconnect this browser" was red words on a red fill: the menu row carries
  * the `danger` class, and `button.danger` - the filled confirmation button -
@@ -123,7 +123,7 @@ describe("a filled destructive button", () => {
 });
 
 /**
- * Colours that only ever stroke or fill a shape - the strength bar, the code's
+ * Colors that only ever stroke or fill a shape - the strength bar, the code's
  * countdown ring, a section's icon - are held to the 3:1 WCAG asks of graphics
  * rather than the 4.5:1 of text.
  */
@@ -137,7 +137,7 @@ const GRAPHICS = new Set([
     ".section-mark"
 ]);
 
-describe("every text colour on the fill it is declared with", () => {
+describe("every text color on the fill it is declared with", () => {
     // Where a rule names no fill of its own, it is drawn on the panel (`surface`)
     // or inside a menu, a dialog or a hovered row (`elevated`), so both are checked.
     const textRules = [...RULES.entries()].filter(([, body]) =>

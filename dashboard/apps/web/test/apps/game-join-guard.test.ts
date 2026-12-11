@@ -101,7 +101,7 @@ describe("which guard a server can take", () => {
         expect(joinGuardEntry("NEOFORGE")).toMatch(/\?$/);
     });
 
-    it("names every slug it may seed, so one can be recognised anywhere", () => {
+    it("names every slug it may seed, so one can be recognized anywhere", () => {
         expect(JOIN_GUARD_SLUGS).toContain(joinGuardFor("PAPER")?.slug);
         expect(JOIN_GUARD_SLUGS).toContain(joinGuardFor("NEOFORGE")?.slug);
     });
@@ -156,6 +156,18 @@ describe("what a new server's project list comes out with", () => {
     it("seeds it exactly once when it is already there", () => {
         const slug = joinGuardFor("PAPER")!.slug;
         expect(guardsOn(protectionFor("java", "PAPER", `${slug}?`, LATEST))).toEqual([slug]);
+    });
+
+    it("takes the plugin seed off a modpack, as a blueprint installs one", () => {
+        // A blueprint on MODRINTH used to keep "coreprotect?,luckperms?", and the
+        // pack's NeoForge loaded LuckPerms' modded build, which kicks every player.
+        expect(protectionFor("java", "MODRINTH", "coreprotect?,luckperms?", LATEST)).toBe("");
+        // Somebody's own LuckPerms, and anything else on the list, stays.
+        expect(protectionFor("java", "MODRINTH", "luckperms,jei?", LATEST)).toBe("luckperms,jei?");
+        // A custom jar is still left exactly as it is.
+        expect(protectionFor("java", "CUSTOM", "coreprotect?,luckperms?", LATEST)).toBe(
+            "coreprotect?,luckperms?"
+        );
     });
 
     it("leaves a pinned version alone rather than seeding beside it", () => {
@@ -282,6 +294,25 @@ describe("a release the plugin guard cannot load on", () => {
         // And nothing on a release it loads on.
         expect(
             (await guardForSave([{ key: "VERSION", value: "1.21.4" }], read)).filter(
+                (entry) => entry.key === PROJECTS_KEY
+            )
+        ).toEqual([]);
+    });
+
+    it("drops the plugin seed when a save moves the server onto a modpack", async () => {
+        const read = vi.fn(
+            async () =>
+                new Map([
+                    ["TYPE", "PAPER"],
+                    ["VERSION", "1.21.1"],
+                    ["MODRINTH_PROJECTS", "coreprotect?,luckperms?,luckperms"]
+                ])
+        );
+        const writes = await guardForSave([{ key: "TYPE", value: "MODRINTH" }], read);
+        expect(writes).toContainEqual({ key: PROJECTS_KEY, value: "luckperms" });
+        // A move between plugin servers leaves the seed alone.
+        expect(
+            (await guardForSave([{ key: "TYPE", value: "PURPUR" }], read)).filter(
                 (entry) => entry.key === PROJECTS_KEY
             )
         ).toEqual([]);
@@ -619,10 +650,10 @@ describe("a template made from a server running Polaris login", () => {
 });
 
 /**
- * A login Polaris does not manage: recognised, and never joined by a second one.
+ * A login Polaris does not manage: recognized, and never joined by a second one.
  */
 describe("a server with a login Polaris does not manage", () => {
-    it("is recognised by its slug", () => {
+    it("is recognized by its slug", () => {
         for (const slug of ["easyauth", "basic-login", "simple-auth"]) {
             expect(foreignLogin(`create?,${slug}:1.0`)).toBe(slug);
         }

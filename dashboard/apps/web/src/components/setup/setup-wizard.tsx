@@ -143,7 +143,7 @@ export function SetupWizard({
                     className="flex flex-col gap-2"
                 >
                     <p className="text-sm font-medium">{t("wizard.useCasesLabel")}</p>
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {SETUP_USE_CASES.map((use) => {
                             const on = uses.includes(use);
                             return (
@@ -230,7 +230,7 @@ export function SetupWizard({
                                                         {app.name}
                                                     </span>
                                                     {present ? (
-                                                        <span className="shrink-0 text-xs text-muted-foreground">
+                                                        <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("wizard.status.installed")}>
                                                             {t("wizard.status.installed")}
                                                         </span>
                                                     ) : null}

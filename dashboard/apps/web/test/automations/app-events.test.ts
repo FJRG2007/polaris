@@ -5,7 +5,7 @@
  * event reaches only the automations whose runner may see the thing.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const findMany = vi.fn();
 const emitted: { type: string; input: Record<string, unknown> }[] = [];
@@ -40,6 +40,11 @@ vi.mock("@/app/(app)/automations/actions", () => ({}));
 import * as core from "@polaris/core";
 import * as events from "@/lib/automations/app-events";
 import * as catalog from "@/app/(app)/automations/[id]/node-catalog";
+import { deliverApps, deliverManifests } from "../helpers/app-manifests";
+
+// The nodes Places, CRM and Game servers run come from their manifests, as the dashboard reads them.
+beforeAll(() => deliverManifests(["places", "crm", "game-servers"]));
+afterAll(() => deliverApps([]));
 
 const deploy = {
     deploymentId: "dep-1",
@@ -129,14 +134,8 @@ describe("picker", () => {
             apps: ["game-servers", "deploy", "chat", "tasks"]
         });
         expect(all.find((group) => group.id === "game-servers")!.items.map((i) => i.value)).toEqual(
-            [
-                "core.onEvent#gameServerStarted",
-                "core.onEvent#gameServerStopped",
-                "core.onEvent#gameServerCrashed",
-                "core.onEvent#playerJoined",
-                "game-servers.action.power",
-                "game-servers.action.command"
-            ]
+            // Its events come from its manifest (appEvents); its extension's steps from its manifest's automationNodes.
+            ["game-servers.action.power", "game-servers.action.command"]
         );
         for (const group of all)
             for (const item of group.items)
@@ -156,19 +155,10 @@ describe("picker", () => {
         expect(bare.map((group) => group.id)).not.toContain("game-servers");
     });
 
-    it("lists an installable app only when installed, and each app only with its permission", async () => {
+    it("lists Polaris's own event sources, each only with its permission, and no installable app", async () => {
         const user = { id: "u", email: "", name: "", isAdmin: false, sessionId: "" };
-        expect(await events.eventApps(user)).toEqual([
-            "game-servers",
-            "deploy",
-            "chat",
-            "tasks",
-            "mail",
-            "drive",
-            "calendar"
-        ]);
-        installed.mockResolvedValue(false);
-        expect(await events.eventApps(user)).toEqual(["deploy", "chat", "tasks", "mail", "drive"]);
+        // An installable app's events are its manifest's (appEventViews), not here.
+        expect(await events.eventApps(user)).toEqual(["deploy", "chat", "tasks", "mail", "drive", "code"]);
         can.mockResolvedValue(false);
         expect(await events.eventApps(user)).toEqual([]);
     });
@@ -266,5 +256,56 @@ describe("emitAppEvent", () => {
         const task = { taskId: "t", name: "n", spaceId: "s", listId: "l", actorId: null };
         await expect(events.emitAppEvent("task.created", task, anyone)).resolves.toBe(false);
         error.mockRestore();
+    });
+});
+
+describe("an app emitting its own declared events (host API 1.3)", () => {
+    const sent = { app: "bakery", name: "bakery.loaf-baked", payload: { loafId: "l-1", grams: 500 }, key: "l-1", permission: "bakery.use" };
+
+    beforeEach(() => {
+        core.registerAppEvents("bakery", [{ name: "bakery.loaf-baked", label: "Loaf baked", fields: { loafId: "id", grams: "number" } }]);
+    });
+
+    it("sends a declared event to the automations whose runner holds the app's permission", async () => {
+        armed("a1", "a2");
+        runners.set("u-a1", { id: "u-a1", isAdmin: false });
+        runners.set("u-a2", { id: "u-a2", isAdmin: false });
+        expect(await events.emitOwnAppEvent(sent)).toBe(true);
+        expect(emitted).toHaveLength(1);
+        expect(emitted[0]?.input).toMatchObject({
+            subjectKey: "bakery.loaf-baked",
+            payload: { name: "bakery.loaf-baked", payload: { loafId: "l-1", grams: 500 }, audience: ["a1", "a2"] },
+            dedupeKey: "bakery.loaf-baked:l-1"
+        });
+    });
+
+    it("refuses an event that is not the app's, a built-in one, a foreign permission or a payload off its shape", async () => {
+        armed("a1");
+        runners.set("u-a1", { id: "u-a1", isAdmin: false });
+        expect(await events.emitOwnAppEvent({ ...sent, app: "other" })).toBe(false);
+        expect(await events.emitOwnAppEvent({ ...sent, name: "deploy.failed" })).toBe(false);
+        expect(await events.emitOwnAppEvent({ ...sent, name: "bakery.never-declared" })).toBe(false);
+        expect(await events.emitOwnAppEvent({ ...sent, permission: "deploy.read" })).toBe(false);
+        expect(await events.emitOwnAppEvent({ ...sent, payload: { loafId: "l-1", grams: "heavy" } })).toBe(false);
+        expect(await events.emitOwnAppEvent({ ...sent, payload: { ...sent.payload, extra: 1 } })).toBe(false);
+        expect(emitted).toHaveLength(0);
+    });
+
+    it("sends nothing while the app is not installed, or to a runner without the permission", async () => {
+        armed("a1");
+        runners.set("u-a1", { id: "u-a1", isAdmin: false });
+        installed.mockResolvedValue(false);
+        expect(await events.emitOwnAppEvent(sent)).toBe(false);
+        installed.mockResolvedValue(true);
+        can.mockResolvedValue(false);
+        expect(await events.emitOwnAppEvent(sent)).toBe(false);
+        expect(emitted).toHaveLength(0);
+    });
+
+    it("stops once the app is withdrawn from the catalog", async () => {
+        armed("a1");
+        runners.set("u-a1", { id: "u-a1", isAdmin: false });
+        core.retainAppEvents([]);
+        expect(await events.emitOwnAppEvent(sent)).toBe(false);
     });
 });

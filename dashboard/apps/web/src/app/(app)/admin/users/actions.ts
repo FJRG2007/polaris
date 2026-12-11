@@ -17,11 +17,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { publishAccessChange } from "@/lib/access-live";
 import { setSetting } from "@/lib/setting-store";
 import { getTranslations } from "@/lib/i18n/request";
-import { setProfilesPublic } from "@/lib/profile-service";
-import { FOLLOWERS_DEFAULT_KEY, setDefaultFollowerAudience } from "@/lib/privacy-service";
 import { setSharingPolicy } from "@/lib/sharing-policy";
-import { setDiscoveryPolicy } from "@/lib/people-search";
-import { DISCOVERY_POLICY_KEY, discoveryPolicySchema } from "@/lib/discovery-policy";
 import {
     accessRulesSchema,
     createInviteSchema,
@@ -30,7 +26,7 @@ import {
     USERNAME_COOLDOWN_MAX_DAYS
 } from "@polaris/core";
 import { decideRecoveryRequest } from "@/lib/account-recovery-service";
-import { listCliSessions, type CliSessionView } from "@/lib/cli/sessions";
+import { listDeviceSessions, type DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { listUserSessions, type SessionView } from "@/lib/session-directory";
 import { createInvite, revokeInvite, type CreatedInvite } from "@/lib/invite-service";
 import type { Page } from "@/lib/pagination/cursor";
@@ -43,7 +39,7 @@ import {
 import {
     banUser,
     deleteUser,
-    revokeCliSessionForUser,
+    revokeDeviceSessionForUser,
     revokeSessionForUser,
     revokeUserSessions,
     setAdminAccess,
@@ -216,18 +212,18 @@ export async function revokeUserSessionsAction(userId: string): Promise<{ error?
  */
 export async function userSessionsAction(
     userId: unknown
-): Promise<{ sessions?: SessionView[]; cliSessions?: CliSessionView[]; error?: string }> {
+): Promise<{ sessions?: SessionView[]; deviceSessions?: DeviceSessionView[]; error?: string }> {
     const admin = await requireAdmin();
     const parsed = idSchema.safeParse(userId);
     if (!parsed.success)
         return { error: (await getTranslations("admin"))("users.errors.unknownAccount") };
     // The command-line sign-ins as well: each is this account signed in from a
     // terminal, and ending one is the same safety valve as ending a session.
-    const [sessions, cliSessions] = await Promise.all([
+    const [sessions, deviceSessions] = await Promise.all([
         listUserSessions(parsed.data, admin.sessionId),
-        listCliSessions(parsed.data)
+        listDeviceSessions(parsed.data)
     ]);
-    return { sessions, cliSessions };
+    return { sessions, deviceSessions };
 }
 
 /** End one session of somebody else's without ending the rest. */
@@ -247,7 +243,7 @@ export async function revokeUserSessionAction(
 }
 
 /** End one of somebody's command-line sign-ins without ending the rest. */
-export async function revokeUserCliSessionAction(
+export async function revokeUserDeviceSessionAction(
     userId: unknown,
     keyId: unknown
 ): Promise<{ error?: string }> {
@@ -257,7 +253,7 @@ export async function revokeUserCliSessionAction(
     if (!target.success || !key.success) {
         return { error: (await getTranslations("admin"))("users.errors.unknownSession") };
     }
-    const result = await revokeCliSessionForUser(admin.id, target.data, key.data);
+    const result = await revokeDeviceSessionForUser(admin.id, target.data, key.data);
     revalidatePath("/admin/users");
     return result;
 }
@@ -299,74 +295,6 @@ export async function setUsernameCooldownAction(days: unknown): Promise<{ error?
         targetType: "setting",
         targetId: USERNAME_COOLDOWN_KEY,
         metadata: { days: parsed.data }
-    });
-    revalidatePath("/admin/users");
-    return {};
-}
-
-/**
- * Whether somebody's page may be read without signing in.
- *
- * Audited, because it is the one setting on this screen that changes what leaves
- * the deployment: turning it on makes an address readable by anybody who has it,
- * and whoever asks later deserves to be able to see when that was decided and by
- * whom.
- */
-export async function setPublicProfilesAction(allowed: unknown): Promise<{ error?: string }> {
-    const admin = await requireAdmin();
-    const on = allowed === true;
-    await setProfilesPublic(on);
-    await recordAudit({
-        actorId: admin.id,
-        action: "settings.public-profiles",
-        targetType: "setting",
-        targetId: "profiles.public",
-        metadata: { enabled: on }
-    });
-    revalidatePath("/admin/users");
-    return {};
-}
-
-/**
- * What a new account's follower lists are shown to.
- *
- * Only the three that name nobody in particular. "Everybody except" and "only"
- * each carry a list of people, and a list belongs to an account - there is no
- * account yet for a default to have one of.
- */
-export async function setFollowerDefaultAction(audience: unknown): Promise<{ error?: string }> {
-    const admin = await requireAdmin();
-    const parsed = z.enum(["everyone", "friends", "nobody"]).safeParse(audience);
-    if (!parsed.success)
-        return { error: (await getTranslations("admin"))("users.errors.audience") };
-    await setDefaultFollowerAudience(parsed.data);
-    await recordAudit({
-        actorId: admin.id,
-        action: "settings.follower-default",
-        targetType: "setting",
-        targetId: FOLLOWERS_DEFAULT_KEY,
-        metadata: { audience: parsed.data }
-    });
-    revalidatePath("/admin/users");
-    return {};
-}
-
-/**
- * Which identifiers find somebody who is not a friend or a colleague. Each
- * account's own "who can find me" still applies on top of whatever this says.
- */
-export async function setDiscoveryPolicyAction(input: unknown): Promise<{ error?: string }> {
-    const admin = await requireAdmin();
-    const parsed = discoveryPolicySchema.safeParse(input);
-    if (!parsed.success)
-        return { error: (await getTranslations("admin"))("users.errors.checkSettings") };
-    await setDiscoveryPolicy(parsed.data);
-    await recordAudit({
-        actorId: admin.id,
-        action: "settings.people-discovery",
-        targetType: "setting",
-        targetId: DISCOVERY_POLICY_KEY,
-        metadata: parsed.data
     });
     revalidatePath("/admin/users");
     return {};

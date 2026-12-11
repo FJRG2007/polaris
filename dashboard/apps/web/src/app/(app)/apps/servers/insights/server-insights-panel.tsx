@@ -90,7 +90,7 @@ function ForecastCard({
                 {insight.diskWarning ? (
                     <Badge
                         variant={forecast.kind === "full" ? "danger" : "warning"}
-                        className="ml-auto shrink-0"
+                        className="ms-auto shrink-0"
                     >
                         {t("insights.forecast.warn")}
                     </Badge>
@@ -244,7 +244,7 @@ export function ServerInsightsPanel({
                         </Button>
                     </div>
                 ) : loading || data === null ? (
-                    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {servers.slice(0, 3).map((server) => (
                             <li key={server.id}>
                                 <Skeleton className="h-24 w-full" />
@@ -280,7 +280,7 @@ export function ServerInsightsPanel({
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="ml-auto max-w-full min-w-0"
+                                    className="ms-auto max-w-full min-w-0"
                                     aria-label={t("insights.anomalies.filter")}
                                     title={t("insights.anomalies.filter")}
                                 >

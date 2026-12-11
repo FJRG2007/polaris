@@ -12,7 +12,7 @@
  * A sleeping window never starts anything by itself: a server that woke at three
  * in the morning on a timer would only find itself empty and stop again. What does
  * start one is a player trying to join it, which the router sees because a Java
- * client names the address it dialled before it logs in - so a server that shares
+ * client names the address it dialed before it logs in - so a server that shares
  * the port can be left asleep and still be there when somebody turns up. On a
  * server that keeps its own port there is nothing listening while it is down, and
  * coming back is a window that says on, or somebody pressing start.
@@ -23,7 +23,17 @@ import { useMemo, useState, useTransition, type ReactNode } from "react";
 import type { GameKey } from "../../../messages";
 import { type GameText, useGameText, useSchemaText } from "../game-text";
 import { saveGameScheduleAction, setWakeOnJoinAction } from "./minecraft-actions";
-import { Button, Card, CardBody, Input, Select, Switch, isDirty, DateInput } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    Input,
+    Select,
+    Switch,
+    isDirty,
+    DateInput,
+    useOptimisticToggle
+} from "@polaris/ui";
 import { CalendarClock, Loader2, Moon, Plus, Power, Trash2 } from "lucide-react";
 import {
     describeSchedule,
@@ -94,8 +104,15 @@ export function MinecraftSchedule({
     const schemaText = useSchemaText();
     const t = useGameText("minecraft");
     const [schedule, setSchedule] = useState<GameSchedule>(saved);
-    const [wakes, setWakes] = useState(wakeOnJoin);
     const [error, setError] = useState<string | null>(null);
+    const [wakes, setWake] = useOptimisticToggle(
+        wakeOnJoin,
+        async (next) => {
+            setError(null);
+            return setWakeOnJoinAction(installedAppId, next);
+        },
+        { onRefused: setError }
+    );
     const [saved_, setSavedNote] = useState(false);
     const [pending, startTransition] = useTransition();
 
@@ -127,18 +144,6 @@ export function MinecraftSchedule({
     // Saved on the spot rather than with the schedule. It is one switch, and
     // holding it behind the same button as a form somebody is halfway through
     // editing is how a setting gets turned on and then lost.
-    function setWake(next: boolean): void {
-        setError(null);
-        setWakes(next);
-        startTransition(async () => {
-            const result = await setWakeOnJoinAction(installedAppId, next);
-            if (result.error) {
-                setWakes(!next);
-                setError(result.error);
-            }
-        });
-    }
-
     function save(): void {
         setError(null);
         startTransition(async () => {
@@ -187,7 +192,7 @@ export function MinecraftSchedule({
 
                 {schedule.enabled && (
                     <>
-                        <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             <Field label={t("schedule.timeZone")}>
                                 <Select
                                     value={schedule.timezone}
@@ -212,7 +217,7 @@ export function MinecraftSchedule({
                             {/* Only a rule that says "sleep when empty" ever reads
                                 this, so on a schedule where none does it is a
                                 number somebody sets and then waits for nothing to
-                                happen. Shown greyed with the reason rather than
+                                happen. Shown grayed with the reason rather than
                                 hidden: disappearing fields are their own puzzle. */}
                             <Field label={t("schedule.emptyFor")}>
                                 <div className="flex items-center gap-2">
@@ -230,7 +235,7 @@ export function MinecraftSchedule({
                                             })
                                         }
                                     />
-                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                    <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("schedule.minutes")}>
                                         {t("schedule.minutes")}
                                     </span>
                                 </div>
@@ -261,7 +266,6 @@ export function MinecraftSchedule({
                                     <Switch
                                         checked={wakes}
                                         onChange={setWake}
-                                        disabled={pending}
                                         aria-label={t("schedule.startThisServerWhenSomebody")}
                                     />
                                 </div>
@@ -450,7 +454,7 @@ function WindowRow({
                 <Button
                     size="icon"
                     variant="ghost"
-                    className="ml-auto text-danger hover:text-danger"
+                    className="ms-auto text-danger hover:text-danger"
                     onClick={onRemove}
                     aria-label={t("schedule.removeThisWindow")}
                     title={t("schedule.removeThisWindow")}
@@ -489,7 +493,7 @@ function WindowRow({
                         </button>
                     );
                 })}
-                <span className="ml-1 text-xs text-muted-foreground">
+                <span className="ms-1 text-xs text-muted-foreground">
                     {[
                         window.days.length === 0 ? t("schedule.everyDay") : null,
                         wraps ? t("schedule.pastMidnight") : null
@@ -629,7 +633,7 @@ function RoutineRow({
                 <Button
                     size="sm"
                     variant="ghost"
-                    className="ml-auto"
+                    className="ms-auto"
                     onClick={onRemove}
                     aria-label={t("schedule.removeNamed", {
                         name: routine.name || t("schedule.thisRoutine")

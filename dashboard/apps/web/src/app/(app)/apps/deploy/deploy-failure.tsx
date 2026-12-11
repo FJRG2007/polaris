@@ -82,7 +82,7 @@ export function DeployFailureNote({
     const t = useTranslations("deployService");
     const reason = deployFailureReason(status, error);
     if (!reason) return null;
-    // Stopped on purpose: said plainly, not in the colours of a failure.
+    // Stopped on purpose: said plainly, not in the colors of a failure.
     const calm = reason.kind === "canceled";
     return (
         <div
@@ -98,7 +98,7 @@ export function DeployFailureNote({
                     calm ? "text-muted-foreground" : "text-danger-ink"
                 )}
             />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
                 <p className="text-sm font-medium text-foreground">
                     {status === "failed" ? t("failure.failedTitle") : t("failure.stoppedTitle")}
                 </p>
@@ -117,7 +117,7 @@ export function DeployFailureNote({
                 <Button
                     size="sm"
                     variant="outline"
-                    className="shrink-0"
+                    className="ms-auto shrink-0"
                     disabled={redeploying}
                     onClick={onRedeploy}
                 >

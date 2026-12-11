@@ -26,6 +26,7 @@ import {
     saveConsoleCommand
 } from "../../lib/console-command-service";
 import {
+    BOUND_LIMIT,
     CUSTOM_VARIABLE_TYPES,
     MAX_CUSTOM_VARIABLES,
     MAX_VARIABLE_LABEL,
@@ -49,7 +50,7 @@ import { keptCommandSteps, keptRunProblem, runKeptCommand } from "../../lib/cons
 import {
     MAX_SAVED_LABEL,
     MAX_SAVED_SEQUENCE,
-    hasPauses,
+    scheduleProblem,
     normalizeCommandText,
     normalizeSavedCommand,
     savedCommandProblem,
@@ -99,7 +100,10 @@ const saveSchema = z.object({
                 initial: z
                     .string()
                     .max(MAX_VARIABLE_VALUE * 4)
-                    .optional()
+                    .optional(),
+                min: z.number().finite().min(-BOUND_LIMIT).max(BOUND_LIMIT).optional(),
+                max: z.number().finite().min(-BOUND_LIMIT).max(BOUND_LIMIT).optional(),
+                optional: z.boolean().optional()
             })
         )
         .max(MAX_CUSTOM_VARIABLES)
@@ -121,6 +125,32 @@ export async function listConsoleCommandsAction(
     } catch {
         return { commands: [] };
     }
+}
+
+/**
+ * A one-shot ticket for the live console: the server's output followed over
+ * the terminal socket, scoped to somebody who holds `games.console` (the
+ * permission-scoped socket token Pterodactyl's panel hands its console).
+ * `follow: false` is a server the socket cannot follow, which the console reads
+ * by polling instead; `refused` is somebody who may not open it at all.
+ */
+export async function openConsoleStreamAction(
+    installedAppId: string
+): Promise<{ token: string } | { follow: false } | { refused: true }> {
+    const parsed = z.string().uuid().safeParse(installedAppId);
+    if (!parsed.success) return { refused: true };
+    let standing: Awaited<ReturnType<typeof requireGameServer>>;
+    try {
+        standing = await requireGameServer("games.console", parsed.data);
+    } catch {
+        return { refused: true };
+    }
+    const applicationId = standing.access.install.applicationId;
+    if (!applicationId) return { follow: false };
+    const token = await host.terminalService
+        .mintConsoleTicket(standing.user.id, standing.access.ownerId, applicationId)
+        .catch(() => null);
+    return token ? { token } : { follow: false };
 }
 
 export async function saveConsoleCommandAction(
@@ -355,10 +385,9 @@ export async function scheduleKeptCommandAction(
     try {
         const resolved = await keptRun(input);
         if ("error" in resolved) return { error: resolved.error };
-        // The sweep runs a schedule in one go; a pause is only kept by the console.
-        if (hasPauses(resolved.entry.command)) {
-            return { error: await messageText(gameMessage("games", "lib.pausesOnlyLive")) };
-        }
+        // Its pauses are held in the background when it fires, up to a bound.
+        const tooLong = scheduleProblem(resolved.entry.command);
+        if (tooLong) return { error: await messageText(tooLong) };
         const schedule: ConsoleSchedule = {
             id: randomUUID(),
             commandId: resolved.entry.id,

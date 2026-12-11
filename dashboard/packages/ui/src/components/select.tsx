@@ -18,12 +18,14 @@
  */
 
 import { cn } from "../lib/cn";
+import { useOverflowMarquee } from "../lib/overflow-marquee";
 import { FLOATING_MOTION } from "../lib/motion";
 import { useUiStrings } from "../lib/ui-strings";
 import { Check, ChevronDown } from "lucide-react";
 import { SearchableSelect } from "./searchable-select";
 import * as RadixSelect from "@radix-ui/react-select";
 import { forwardRef, type ComponentPropsWithoutRef, type ElementRef, type ReactNode } from "react";
+import { clearOfWindowControls } from "../shell/window-controls";
 
 export const SelectRoot = RadixSelect.Root;
 export const SelectGroup = RadixSelect.Group;
@@ -38,7 +40,10 @@ export const SelectTrigger = forwardRef<
         className={cn(
             // The value renders as a flex row (icon beside label), which is why the
             // label carries the truncation: `line-clamp` cannot apply to a flex box.
-            "group flex h-8 w-full items-center justify-between gap-2 rounded-md border border-border bg-field px-2.5 text-[0.8125rem] transition-colors duration-fast placeholder:text-foreground-subtle hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-foreground-subtle data-[state=open]:border-border-strong [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-2",
+            // A value that is bare text has no label to carry it, so that one is a
+            // block and truncates itself; either way it is clipped at the chevron
+            // rather than running under it.
+            "group flex h-8 w-full items-center justify-between gap-2 rounded-md border border-border bg-field px-2.5 text-[0.8125rem] transition-colors duration-fast placeholder:text-foreground-subtle hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-foreground-subtle data-[state=open]:border-border-strong [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-2 [&>span]:truncate [&>span:not(:has(>*))]:!block [&>span>span]:min-w-0 [&>span>span]:truncate",
             className
         )}
         {...props}
@@ -54,12 +59,16 @@ SelectTrigger.displayName = "SelectTrigger";
 export const SelectContent = forwardRef<
     ElementRef<typeof RadixSelect.Content>,
     ComponentPropsWithoutRef<typeof RadixSelect.Content>
->(({ className, children, position = "popper", ...props }, ref) => (
+>(({ className, children, position = "popper", collisionPadding = 10, ...props }, ref) => {
+    useOverflowMarquee();
+    return (
     <RadixSelect.Portal>
         <RadixSelect.Content
             ref={ref}
             position={position}
             sideOffset={position === "popper" ? 6 : undefined}
+            // Radix's own margin, plus the band the desktop app's window buttons take.
+            collisionPadding={position === "popper" ? clearOfWindowControls(collisionPadding) : collisionPadding}
             className={cn(
                 "relative z-50 max-h-[--radix-select-content-available-height] min-w-[8rem] overflow-hidden rounded-lg border border-border-strong bg-elevated text-foreground shadow-popover",
                 FLOATING_MOTION,
@@ -77,7 +86,8 @@ export const SelectContent = forwardRef<
             </RadixSelect.Viewport>
         </RadixSelect.Content>
     </RadixSelect.Portal>
-));
+    );
+});
 SelectContent.displayName = "SelectContent";
 
 export const SelectLabel = forwardRef<
@@ -107,15 +117,17 @@ export const SelectItem = forwardRef<
             // a select item never does - Radix marks it highlighted instead - so
             // the row under the pointer was drawn exactly like the rows that were
             // not, which reads as a list that does not respond.
-            "relative flex w-full cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded py-1.5 pl-2 pr-8 text-[0.8125rem] outline-none transition-colors duration-fast focus:bg-option-hover data-[highlighted]:bg-option-hover data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[state=checked]:text-foreground",
+            "relative flex w-full cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded py-1.5 ps-2 pe-8 text-[0.8125rem] outline-none transition-colors duration-fast focus:bg-option-hover data-[highlighted]:bg-option-hover data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[state=checked]:text-foreground",
             className
         )}
         {...props}
     >
         {/* Icon as a flex sibling so it sits beside the label, never stacked above it. */}
         {icon != null && <span className="flex shrink-0 items-center">{icon}</span>}
-        <RadixSelect.ItemText>{children}</RadixSelect.ItemText>
-        <RadixSelect.ItemIndicator className="absolute right-2 flex items-center">
+        {/* Cut at the menu's edge when it is longer than the menu may grow;
+            the rest slides into view while the row is active. */}
+        <RadixSelect.ItemText className="min-w-0 truncate">{children}</RadixSelect.ItemText>
+        <RadixSelect.ItemIndicator className="absolute end-2 flex items-center">
             <Check className="size-4 text-primary" />
         </RadixSelect.ItemIndicator>
     </RadixSelect.Item>

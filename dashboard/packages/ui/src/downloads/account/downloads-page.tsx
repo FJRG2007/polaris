@@ -10,17 +10,19 @@
 import { Badge } from "../../index";
 import type { ReactNode } from "react";
 import { CliSection } from "./cli-section";
+import { AntivirusHelpLink } from "./antivirus-help";
 import { SystemMark } from "./client-marks";
 import { useTranslations } from "../../i18n";
 import { ExtensionCard } from "./extension-card";
 import { AssistantsCard } from "./assistants-card";
+import { TerminalCard } from "./terminal-card";
 import { Globe, Monitor, Smartphone, Tv } from "lucide-react";
 import { DownloadCard, DownloadRow, DownloadRows } from "../download-card";
 import { DesktopPreview, PhonePreview, TvPreview } from "./download-previews";
 
-/** The phone systems the mobile card names; product names, the same in every language. */
-// i18n-ignore systems' names
-const MOBILE_SYSTEMS = ["iOS", "Android"] as const;
+/** The phone system with no app yet; a product name, the same in every language. */
+// i18n-ignore system's name
+const IOS = "iOS";
 
 export function DownloadsPage({
     repo,
@@ -29,8 +31,11 @@ export function DownloadsPage({
     extensionFiles,
     deck,
     desktopFiles,
+    terminalFiles,
+    mobileFiles,
     tv,
-    signedFirefox
+    signedFirefox,
+    thisDevice
 }: {
     repo: string;
     /** The address the CLI signs in to, or null for the one the page is on. */
@@ -44,6 +49,10 @@ export function DownloadsPage({
     /** The Stream Deck card. */
     deck: ReactNode;
     desktopFiles: ReactNode;
+    /** Polaris Terminal's installers (`TerminalFilesOffer`). */
+    terminalFiles: ReactNode;
+    /** Every way to install it on an Android phone (`AndroidFilesOffer`). */
+    mobileFiles?: ReactNode;
     /**
      * The TV card, where this page can offer its install. Without one, the card
      * still says what Polaris TV is and what installing it takes.
@@ -51,6 +60,8 @@ export function DownloadsPage({
     tv?: ReactNode;
     /** Where the signed Firefox package is served, when the release has one. */
     signedFirefox?: Promise<string | null>;
+    /** The phone app this page runs in - its version and its updates - above the cards; nothing in a browser or the desktop app, whose own card says it. */
+    thisDevice?: ReactNode;
 }) {
     const t = useTranslations("account");
     const tc = useTranslations("components");
@@ -63,6 +74,8 @@ export function DownloadsPage({
                 </h1>
                 <p className="text-sm text-muted-foreground">{t("downloads.page.intro")}</p>
             </div>
+
+            {thisDevice}
 
             <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
                 {/* First and wide: the app itself. Its files wait on GitHub behind
@@ -82,6 +95,7 @@ export function DownloadsPage({
                             <Badge variant="neutral">{t("downloads.desktop.recommended")}</Badge>
                         </p>
                         {desktopFiles}
+                        <AntivirusHelpLink />
                     </div>
                     {/* The other way to have it in a window of its own: the
                         browser's install offer, which needs no download. Drawn
@@ -108,6 +122,33 @@ export function DownloadsPage({
                             </DownloadRow>
                         </DownloadRows>
                     </div>
+                </DownloadCard>
+
+                {/* Second, right after the computer: the phone is where most
+                    people carry Polaris. Android first, the best way to install
+                    it at the top; iOS says plainly it is not out yet. */}
+                <DownloadCard
+                    id="mobile"
+                    tint="rose"
+                    icon={<Smartphone className="size-4 shrink-0" />}
+                    title={t("downloads.mobile.title")}
+                    description={t("downloads.mobile.description")}
+                    preview={<PhonePreview />}
+                >
+                    {mobileFiles ?? (
+                        <p className="text-sm text-muted-foreground">
+                            {t("downloads.mobile.elsewhere")}
+                        </p>
+                    )}
+                    <DownloadRows>
+                        <DownloadRow
+                            mark={<SystemMark os={IOS} />}
+                            name={IOS}
+                            action={
+                                <Badge variant="neutral">{t("downloads.mobile.planned")}</Badge>
+                            }
+                        />
+                    </DownloadRows>
                 </DownloadCard>
 
                 {/* Beside the desktop app, since installing on a set goes through
@@ -141,35 +182,13 @@ export function DownloadsPage({
 
                 {deck}
 
+                {/* Wide, like the desktop app, and right above the command
+                    line: both are for working from a terminal. */}
+                <TerminalCard serverUrl={serverUrl} files={terminalFiles} />
+
                 <CliSection repo={repo} serverUrl={serverUrl} />
 
                 <AssistantsCard />
-
-                {/* Present, unlinked and honest. A real plan with nothing built,
-                    and saying so is the only thing that can be said about it - a
-                    disabled button implies a file that is nearly ready, which
-                    would be a different and untrue statement. */}
-                <DownloadCard
-                    id="mobile"
-                    tint="rose"
-                    icon={<Smartphone className="size-4 shrink-0" />}
-                    title={t("downloads.later.mobile")}
-                    description={t("downloads.later.mobileHint")}
-                    preview={<PhonePreview />}
-                >
-                    <DownloadRows label={t("downloads.later.title")}>
-                        {MOBILE_SYSTEMS.map((os) => (
-                            <DownloadRow
-                                key={os}
-                                mark={<SystemMark os={os} />}
-                                name={os}
-                                action={
-                                    <Badge variant="neutral">{t("downloads.mobile.planned")}</Badge>
-                                }
-                            />
-                        ))}
-                    </DownloadRows>
-                </DownloadCard>
             </div>
         </div>
     );

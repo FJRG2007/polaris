@@ -37,8 +37,10 @@ import { readMenuUsage } from "@/lib/app-usage";
 import { ArrowUpDown, CheckCheck, Store } from "lucide-react";
 import { badgeLabel } from "@/lib/notification-badge";
 import { AppActionsMenu } from "@/components/app-actions-menu";
+import { appMuteState } from "@/lib/app-mutes";
+import { useAppMutes } from "@/components/app-mutes-context";
 import { useFavoriteApps } from "@/components/favorite-apps-context";
-import { useInstalledNav } from "@/components/use-installed-nav";
+import { useInstalledNav } from "@/components/rail-nav-seed";
 import { anythingWaiting, useAppUnread } from "@/components/app-unread";
 import { launcherOrder, type AppUsage } from "@/lib/app-launcher";
 import { AppSwitcher, DropdownMenuItem, type PolarisApp } from "@polaris/ui";
@@ -54,7 +56,7 @@ const CATEGORY_LABEL = new Map<string, string>(
 
 /** An option under the launcher's grid, drawn as an icon button. */
 const FOOTER_ICON =
-    "size-8 justify-center p-0 text-muted-foreground hover:text-foreground focus:text-foreground";
+    "size-8 justify-center p-0 text-muted-foreground hover:text-foreground focus-visible:text-foreground";
 
 export function AppNav({
     appIds,
@@ -73,8 +75,8 @@ export function AppNav({
     const t = useTranslations("nav");
     const label = useNavLabel();
     // The description an app is listed with, by its id. Every app in the
-    // catalogue has one in the `nav` namespace - the catalog test says so - and
-    // the catalogue's own English is the answer for one that does not yet.
+    // catalog has one in the `nav` namespace - the catalog test says so - and
+    // the catalog's own English is the answer for one that does not yet.
     const describe = (
         id: string,
         key: "description" | "guestDescription" | "otherwiseDescription",
@@ -87,6 +89,7 @@ export function AppNav({
     const asGuest = new Set(guestAppIds);
     const asOtherwise = new Set(otherwiseAppIds);
     const waiting = useAppUnread();
+    const { holds } = useAppMutes();
     const places = useLastPlaces(nav.POLARIS_APPS);
     const [usage, setUsage] = useState<{ usage: AppUsage; at: number }>({ usage: {}, at: 0 });
     // A game server's own screens live with the installed apps, and belong to
@@ -104,7 +107,7 @@ export function AppNav({
     const apps = nav.POLARIS_APPS.filter((app) => allowed.has(app.id)).map((app) => {
         const category = CATEGORY_LABEL.get(app.category) ?? "";
         const otherwise = asOtherwise.has(app.id) ? (app.guest?.otherwise ?? null) : null;
-        const guest = otherwise ?? (asGuest.has(app.id) && app.guest ? app.guest : null);
+        const guest = nav.guestFace(app, asGuest.has(app.id), asOtherwise.has(app.id));
         const english = guest ? guest.label : app.label;
         const entry = {
             ...app,
@@ -125,7 +128,12 @@ export function AppNav({
         // Whatever that app has waiting, whichever app it is. Naming them
         // here is what left Mail with a number and no dot beside it.
         const badge = badgeLabel(waiting[app.id] ?? 0);
-        return badge ? { ...entry, badge } : entry;
+        const muted = appMuteState(holds, app.id, new Date()).muted;
+        return {
+            ...entry,
+            ...(badge ? { badge } : {}),
+            ...(muted ? { muted: t("switcher.mutedApp") } : {})
+        };
     });
     const isGameServer = installedId !== null && installed !== null && installed.tabs.length > 0;
     const active = isGameServer
@@ -154,7 +162,7 @@ export function AppNav({
  * The menu itself, from a list of apps already resolved for this reader - one
  * grid in the reader's order (see `launcherOrder`), the search, the arranging.
  * Apart from `AppNav` so it can be drawn from any list of apps, which is how it
- * is exercised with more apps than the catalogue holds.
+ * is exercised with more apps than the catalog holds.
  */
 export function AppLauncher({
     apps,

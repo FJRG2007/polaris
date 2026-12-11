@@ -26,17 +26,24 @@ export default defineConfig({
          *
          * A test that genuinely hangs still fails. It just fails on evidence.
          */
+        // Core is imported from its build; a stale one is made again first.
+        globalSetup: ["./test/setup/core-build.ts"],
         // What an installable app takes from the dashboard, provided before any
         // test loads one. Every service in it loads on first use, so a test that
         // replaces a dashboard module replaces it for the apps too.
         setupFiles: [
             "./test/setup/app-host.ts",
+            "./test/setup/image-apps.ts",
             "./test/setup/chat-polls.ts",
             "./test/setup/app-polls.ts",
             "./test/setup/layout-box.ts",
             "./test/setup/mention-actions.ts",
             "./test/setup/activity-card-actions.ts",
-            "./test/setup/server-options-actions.ts"
+            "./test/setup/space-moderation-actions.ts",
+            "./test/setup/vanish-actions.ts",
+            "./test/setup/server-options-actions.ts",
+            "./test/setup/polar-agent-actions.ts",
+            "./test/setup/computer-actions.ts"
         ],
         testTimeout: 30_000,
         hookTimeout: 30_000

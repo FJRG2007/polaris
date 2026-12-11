@@ -27,8 +27,10 @@
  */
 
 import { desktopBridge } from "@/lib/desktop-bridge";
-import { attending } from "@/components/use-attention";
+import { inPhoneApp } from "@/lib/mobile-bridge";
+import { attendingNow } from "@/components/use-attention";
 import { browserNoticePayload, desktopNoticePayload } from "@/lib/notice-payload";
+import { navigateInApp } from "@/lib/keep-call";
 
 /**
  * The notices this device has drawn and not yet withdrawn, by tag.
@@ -128,7 +130,7 @@ export function listenToWorker(): void {
         if (said?.kind !== "polaris-notice-open" || typeof said.href !== "string") return;
         // A path on this Polaris, never an address somewhere else.
         if (said.href.startsWith("/") && !said.href.startsWith("//"))
-            window.location.assign(said.href);
+            navigateInApp(said.href);
     });
     navigator.serviceWorker.startMessages();
 }
@@ -186,7 +188,8 @@ export function canNotify(): boolean {
 export type NoticeStanding = "app" | "granted" | "denied" | "askable" | "unsupported";
 
 export function noticeStanding(): NoticeStanding {
-    if (desktopBridge()) return "app";
+    // The desktop app and the phone app both show notices themselves.
+    if (desktopBridge() || inPhoneApp()) return "app";
     if (!canNotify()) return "unsupported";
     if (Notification.permission === "granted") return "granted";
     return Notification.permission === "denied" ? "denied" : "askable";
@@ -198,9 +201,7 @@ export function noticeStanding(): NoticeStanding {
  * there is a card nobody sees - see `components/use-attention`.
  */
 export function tabIsWatched(): boolean {
-    return (
-        typeof document !== "undefined" && attending(document.visibilityState, document.hasFocus())
-    );
+    return typeof document !== "undefined" && attendingNow();
 }
 
 /**
@@ -351,7 +352,8 @@ export async function notifyDesktop(input: {
         });
         notice.onclick = () => {
             window.focus();
-            if (input.href) window.location.assign(input.href);
+            // Through the router: pressing a notice mid-call must not end it.
+            if (input.href) navigateInApp(input.href);
             notice.close();
         };
         const handle = {

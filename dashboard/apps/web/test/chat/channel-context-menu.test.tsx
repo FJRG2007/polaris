@@ -34,6 +34,7 @@ vi.mock("@/app/(app)/chat/lock-actions", () => ({
 }));
 vi.mock("@/components/step-up-dialog", () => ({ StepUpDialog: () => null }));
 vi.mock("@/app/(app)/chat/actions", () => ({
+    messageRequestCountAction: async () => ({ count: 0 }),
     voicePresenceAction: async () => ({ inRoom: {} }),
     markChannelsReadAction: async (input: { channelIds: string[] }) => {
         called.push(`read:${input.channelIds.join(",")}`);
@@ -70,6 +71,9 @@ const channel = (id: string, name: string, unread: number) => ({
     membersMayInvite: true,
     mayInvite: true,
     membersMayMention: true,
+    membersMaySend: true,
+    maySend: true,
+    advancedPrivacy: false,
     mayMentionRoom: true,
     slowmode: 0,
     userLimit: 0,
@@ -105,6 +109,11 @@ function buildChat(): Record<string, unknown> {
         activeSpaceId: "space-1",
         setActiveSpaceId: () => undefined,
         refresh: () => undefined,
+        // The optimistic write: nothing to draw here, only the call to make.
+        change: async (_patches: unknown, call: () => Promise<unknown>) => {
+            await call();
+            return null;
+        },
         loaded: true,
         blocked: new Set<string>(),
         friends: new Set<string>()

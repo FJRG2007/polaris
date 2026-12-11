@@ -4,7 +4,7 @@
  * The roles editor. One card per role, each holding the whole answer to "what can
  * this role do" as a grid of permissions grouped the way the dashboard is.
  *
- * Two behaviours are worth naming. Permissions that imply one another are kept
+ * Two behaviors are worth naming. Permissions that imply one another are kept
  * honest as you click - taking "delete files" brings "see files" with it, and
  * dropping "see files" drops everything that cannot stand without it - so a role
  * can never be saved in a shape the evaluator would have to guess about. And Save
@@ -29,8 +29,8 @@ import { areaLabel, permissionLabel } from "@/lib/permission-labels";
 import { createRoleAction, deleteRoleAction, setRolePermissionsAction } from "./actions";
 import {
     impliedBy,
-    PERMISSION_META,
-    PERMISSIONS,
+    knownPermissions,
+    permissionMeta,
     UNEDITABLE_ROLE,
     type Permission
 } from "@polaris/core";
@@ -41,27 +41,31 @@ import {
     CardBody,
     CardHeader,
     CardTitle,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
-    Input
+    Input,
+    settingType
 } from "@polaris/ui";
 
-/** The permissions of each area, in the order the areas were declared. */
-const AREAS: { area: string; permissions: Permission[] }[] = groupByArea(
-    PERMISSIONS,
-    (permission) => PERMISSION_META[permission].area
-).map(([area, permissions]) => ({ area, permissions }));
+/** The permissions of each area, in the order the areas were declared, an
+ *  installed app's own permissions included (registered from its manifest). */
+function areas(): { area: string; permissions: Permission[] }[] {
+    return groupByArea(knownPermissions(), (permission) => permissionMeta(permission).area).map(
+        ([area, permissions]) => ({ area, permissions })
+    );
+}
 
 /** The permissions this Polaris lists: those of installed apps and of every
  *  Polaris. Resolved on the server; a grant outside it is kept, only not drawn. */
-const Listed = createContext<ReadonlySet<Permission>>(new Set(PERMISSIONS));
+const Listed = createContext<ReadonlySet<Permission>>(new Set(knownPermissions()));
 
 /** Everything that cannot be held without `permission`. */
 function dependents(permission: Permission): Permission[] {
-    return PERMISSIONS.filter((candidate) => impliedBy(candidate).includes(permission));
+    return knownPermissions().filter((candidate) => impliedBy(candidate).includes(permission));
 }
 
 /** Apply one click, carrying implied grants in and dependent grants out. */
@@ -161,7 +165,7 @@ function RoleCard({ role }: { role: RoleView }) {
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <CardTitle>{role.name}</CardTitle>
                     {role.isSystem ? <Badge>{t("roles.builtIn")}</Badge> : null}
-                    <span className="text-xs text-muted-foreground">
+                    <span className={settingType.hint}>
                         {t("roles.peopleCount", { count: role.memberCount })}
                     </span>
                 </div>
@@ -193,7 +197,7 @@ function RoleCard({ role }: { role: RoleView }) {
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
                 {locked ? (
-                    <p className="text-sm text-muted-foreground">{t("roles.locked")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("roles.locked")}</p>
                 ) : (
                     <>
                         <PermissionGrid
@@ -203,7 +207,7 @@ function RoleCard({ role }: { role: RoleView }) {
                             onChange={setHeld}
                         />
                         <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs text-muted-foreground">
+                            <p className={settingType.hint}>
                                 {shownHeld === 0
                                     ? t("roles.held.none")
                                     : t("roles.held.count", {
@@ -227,7 +231,7 @@ function RoleCard({ role }: { role: RoleView }) {
                         </div>
                     </>
                 )}
-                {error ? <p className="text-sm text-danger">{error}</p> : null}
+                {error ? <p className={settingType.error}>{error}</p> : null}
             </CardBody>
             {confirmElement}
         </Card>
@@ -249,7 +253,7 @@ function PermissionGrid({
     const listed = useContext(Listed);
     const sections = useMemo(
         () =>
-            AREAS.map(({ area, permissions }) => ({
+            areas().map(({ area, permissions }) => ({
                 id: area,
                 label: areaLabel(t, area),
                 items: permissions
@@ -304,7 +308,7 @@ function NewRoleDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void
                 </DialogHeader>
                 <div className="flex flex-col gap-4">
                     <div className="flex flex-col gap-1">
-                        <label className="text-sm" htmlFor="role-name">
+                        <label className={settingType.body} htmlFor="role-name">
                             {t("roles.create.name")}
                         </label>
                         <Input
@@ -315,7 +319,7 @@ function NewRoleDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void
                         />
                     </div>
                     <PermissionGrid held={held} disabled={busy} onChange={setHeld} />
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error ? <p className={settingType.error}>{error}</p> : null}
                     <div className="flex justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}

@@ -171,7 +171,16 @@ export class SshPorts implements RuntimePorts {
                       'tar -x -C "$d"',
                       `nixpacks build "$d"/${quoteArg(root || ".")} --name ${quoteArg(request.tag)}`
                   ].join("\n")
-                : `docker build -t ${quoteArg(request.tag)} -f ${quoteArg(dockerfile)} -`;
+                : [
+                      "docker build",
+                      `-t ${quoteArg(request.tag)}`,
+                      `-f ${quoteArg(dockerfile)}`,
+                      ...(request.target ? [`--target ${quoteArg(request.target)}`] : []),
+                      ...Object.entries(request.buildArgs ?? {}).map(
+                          ([key, value]) => `--build-arg ${quoteArg(`${key}=${value}`)}`
+                      ),
+                      "-"
+                  ].join(" ");
         const client = await this.connect();
         await this.holdImages(
             () =>
@@ -484,6 +493,23 @@ export class SshPorts implements RuntimePorts {
         return Array.isArray(parsed) ? parsed[0] : parsed;
     }
 
+    /** Whether a container is running, stopped or gone - the host daemon's
+     *  `containerState`, over SSH. One command that answers all three, so a
+     *  container that is not there is told apart from a server that is not. */
+    public async containerState(ref: string): Promise<"running" | "stopped" | "gone"> {
+        let out = "";
+        await this.run(
+            `docker inspect --format '{{.State.Running}}' ${quoteArg(ref)} 2>/dev/null || echo gone`,
+            (chunk) => {
+                out += chunk.toString("utf8");
+            }
+        );
+        const said = out.trim().split("\n").at(-1) ?? "";
+        if (said === "true") return "running";
+        if (said === "false") return "stopped";
+        return "gone";
+    }
+
     public async container(ref: string, action: "restart" | "stop" | "start"): Promise<void> {
         await this.run(`docker ${action} ${quoteArg(ref)}`);
     }
@@ -496,7 +522,7 @@ export class SshPorts implements RuntimePorts {
         // `polaris:already` when the target was mounted, `polaris:created` otherwise.
         //
         // A mount point whose server has gone away stays in the mount table but
-        // cannot be read or even stat'ed, so it is recognised from the table and
+        // cannot be read or even stat'ed, so it is recognized from the table and
         // detached - otherwise `mkdir -p` fails on it and every later deploy of
         // the service dies on a path nobody can touch.
         //
@@ -638,17 +664,25 @@ export class SshPorts implements RuntimePorts {
         );
     }
 
+    /** `tty: false` is honored: plain pipes, no PTY on either side. */
+    public readonly execPipes = true;
+
     public async exec(spec: ExecSpec): Promise<ExecStream> {
         const client = await this.connect();
         const shellCmd = (spec.cmd ?? ["/bin/sh"]).map(quoteArg).join(" ");
-        const command = `docker exec -it ${quoteArg(spec.container)} ${shellCmd}`;
-        // Run the container exec inside a PTY channel so it behaves like a terminal.
+        // A terminal unless one was explicitly declined: then plain pipes on both
+        // sides (`-i` without `-t`, and no PTY on the channel), so a program that
+        // edits lines on a terminal speaks its non-terminal protocol instead.
+        const tty = spec.tty !== false;
+        const command = `docker exec ${tty ? "-it" : "-i"} ${quoteArg(spec.container)} ${shellCmd}`;
         const channel = await new Promise<import("ssh2").ClientChannel>((resolve, reject) => {
-            client.exec(
-                command,
-                { pty: { cols: spec.cols ?? 80, rows: spec.rows ?? 24 } },
-                (error, ch) => (error ? reject(error) : resolve(ch))
-            );
+            const done = (error: Error | undefined, ch: import("ssh2").ClientChannel): void =>
+                error ? reject(error) : resolve(ch);
+            if (tty) {
+                client.exec(command, { pty: { cols: spec.cols ?? 80, rows: spec.rows ?? 24 } }, done);
+            } else {
+                client.exec(command, done);
+            }
         });
         return {
             stream: channel,
@@ -686,7 +720,28 @@ export class SshPorts implements RuntimePorts {
      * truncated file that looks like a complete backup.
      */
     public async readFile(container: string, path: string): Promise<ReadableStream<Uint8Array>> {
-        const command = `docker exec ${quoteArg(container)} cat -- ${quoteArg(path)}`;
+        return this.streamOut(container, ["cat", "--", path], path);
+    }
+
+    /**
+     * A read-only command's output, streamed - the same channel as `readFile`.
+     * Inside a running container only: the engine over SSH has no way into a
+     * stopped one's files short of starting another container, which this does
+     * not do.
+     */
+    public async readCommand(
+        container: string,
+        argv: readonly string[]
+    ): Promise<ReadableStream<Uint8Array>> {
+        return this.streamOut(container, argv, argv[0] ?? "a command");
+    }
+
+    private async streamOut(
+        container: string,
+        argv: readonly string[],
+        what: string
+    ): Promise<ReadableStream<Uint8Array>> {
+        const command = `docker exec ${quoteArg(container)} ${argv.map(quoteArg).join(" ")}`;
         const client = await this.connect();
         return new Promise<ReadableStream<Uint8Array>>((resolve, reject) => {
             client.exec(command, (error, channel) => {
@@ -711,7 +766,7 @@ export class SshPorts implements RuntimePorts {
                             }
                             controller.error(
                                 new Error(
-                                    `reading ${path} exited with code ${code}${stderr ? `: ${stderr.trim()}` : ""}`
+                                    `reading ${what} exited with code ${code}${stderr ? `: ${stderr.trim()}` : ""}`
                                 )
                             );
                         });

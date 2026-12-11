@@ -63,7 +63,7 @@ describe("placeRunners", () => {
         expect(plan.start).toEqual(["acme/uncovered"]);
     });
 
-    it("honours a per-repository ceiling even with slots to spare", () => {
+    it("honors a per-repository ceiling even with slots to spare", () => {
         const plan = placeRunners({
             free: 4,
             perTargetConcurrent: 2,

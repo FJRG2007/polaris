@@ -45,10 +45,13 @@ export interface SourceStatus {
      * about a machine that is underneath it.
      */
     local?: boolean;
+    /** For a file share that is down: whether the device answers with its file
+     *  sharing refused, or nothing answers at all. Absent when it could not be told. */
+    cause?: import("@/lib/storage/share-reach").ShareCause;
     /** Why it is not answering, in the words the connection used. */
     detail: string | null;
     /**
-     * Where Polaris dialled, as `host:port`.
+     * Where Polaris dialed, as `host:port`.
      *
      * Carried because the reason on its own is not actionable: "that address does
      * not resolve" is a different afternoon depending on whether the address is a
@@ -140,4 +143,17 @@ export interface ListingFailure {
     /** A registered server refused the folder to its login, and the reader
      *  manages servers but the server was enrolled without root access. */
     readonly noRoot?: boolean;
+    /** A different device answers at the storage's address, so its password was
+     *  not sent. An administrator gets who answers and the confirm; anybody else
+     *  gets who to ask. */
+    readonly notConfirmed?:
+        | {
+              readonly canConfirm: true;
+              readonly connectionId: string;
+              readonly device: string | null;
+              readonly address: string | null;
+              /** Who answers could not be checked, rather than being somebody else. */
+              readonly unverified: boolean;
+          }
+        | { readonly canConfirm: false; readonly admins: readonly string[] };
 }

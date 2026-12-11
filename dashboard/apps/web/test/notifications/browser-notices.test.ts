@@ -4,7 +4,7 @@
  * Everything about this setting is about not losing something somebody depends
  * on, so that is what is pinned: a device that has never been asked gets every
  * notice it got before the setting existed, one kind switched off leaves the
- * others alone, and a browser that refuses storage still honours the choice for
+ * others alone, and a browser that refuses storage still honors the choice for
  * as long as the tab is open rather than reverting halfway through the day.
  */
 

@@ -1,12 +1,12 @@
 /**
  * The plugin's actions.
  *
- * - **Action** (the key): any key the catalogue offers - run, toggle, show or open -
+ * - **Action** (the key): any key the catalog offers - run, toggle, show or open -
  *   set in its settings screen.
- * - **Device dial**: a dial the catalogue offers (a light's brightness),
+ * - **Device dial**: a dial the catalog offers (a light's brightness),
  *   turned on the Stream Deck +; the level lands once the turning stops.
  * - **Call**, **Soundboard**, **Places device** and **Places dial**: the same
- *   key and dial, offering only that part of the catalogue.
+ *   key and dial, offering only that part of the catalog.
  * - **Timer**: a countdown or stopwatch kept in the plugin, on a key or a dial;
  *   or, with its source set to Polaris, one of the account's Calendar timers.
  */
@@ -669,6 +669,14 @@ export class FolderKey extends SingletonAction<FolderSettings> {
     }
 
     override async onKeyDown(ev: KeyDownEvent<FolderSettings>): Promise<void> {
+        // Only OpenDeck runs this plugin on Linux, and OpenDeck installs no
+        // bundled profiles and takes no `switchToProfile` (docs/streamdeck-opendeck.md):
+        // the key says so instead of doing nothing.
+        if (String(streamDeck.info.application.platform) === "linux") {
+            streamDeck.logger.warn("The Polaris folder needs bundled profiles, which OpenDeck does not offer.");
+            await ev.action.showAlert();
+            return;
+        }
         const device = ev.action.device;
         const target = folderTarget(ev.payload.settings, device.type);
         if (target.to === "back") await streamDeck.profiles.switchToProfile(device.id);

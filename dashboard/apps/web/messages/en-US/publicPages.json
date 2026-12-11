@@ -1,4 +1,7 @@
 {
+    "continueSession": {
+        "gone": "This link no longer works."
+    },
     "layout": {
         "signIn": "Sign in",
         "about": "About",
@@ -62,6 +65,10 @@
         "typedCompany": "Typed by them. Polaris knows nothing about it.",
         "restricted": "This profile is private.",
         "hereSince": "Here since {date}",
+        "about": "About me",
+        "memberSince": "Member since",
+        "friendsSince": "Friends since",
+        "recentActivity": "Recent activity",
         "followersCount": "{count, plural, other {followers}}",
         "followingCount": "{count, plural, other {following}}",
         "followersTitle": "People following {name}",
@@ -91,7 +98,8 @@
         "protected": "This link is protected.",
         "unavailable": "This link is not available.",
         "downloadLimit": "This link has reached its download limit.",
-        "closed": "This link is outside its hours. Try again during the times it opens."
+        "closed": "This link is outside its hours. Try again during the times it opens.",
+        "rateLimited": "This link is being opened too often. Try again in a minute."
     },
     "share": {
         "missing": "\"{name}\" is not here any more. It was renamed, moved or deleted, so this is the nearest folder.",
@@ -303,10 +311,7 @@
         "tooMany": "Too many attempts. Wait a few minutes and try again.",
         "wrongPassword": "Incorrect password.",
         "sharedOn": "Shared on {date}",
-        "empty": "This conversation has no messages to show.",
         "readOnly": "A read-only copy of a conversation with Polar.",
-        "you": "You",
-        "assistant": "Polar",
         "busy": "Too many requests. Wait a minute and reload the page."
     },
     "guestLink": {
@@ -373,5 +378,9 @@
         "lasted": "Lasted {span}",
         "ongoing": "Still down",
         "seeOnly": "This link only shows the connection's record."
+    },
+    "analytics": {
+        "wrongPassword": "That password is not right.",
+        "tooManyAttempts": "Too many attempts. Try again in a few minutes."
     }
 }

@@ -8,11 +8,14 @@
  * volume changes by two orders of magnitude.
  */
 
+import * as policy from "./e2ee/encryption-policy";
+import { requireUnrestricted } from "./spam-restriction";
 import { can } from "@polaris/auth";
 import * as core from "@polaris/core";
 import type { ChatGameLinkView } from "./game-links";
 import { publishChatChange } from "./live";
 import { groupOwnerId } from "./ownership";
+import { z } from "zod";
 import { prisma, type Prisma } from "@polaris/db";
 import { receiptsAmong } from "@/lib/privacy-service";
 import * as groupReceipts from "./group-receipts";
@@ -23,7 +26,10 @@ import { discardChannelFiles } from "./attachments";
 import { discardAvatars } from "@/lib/avatar-service";
 import { readsOrgWhere } from "@/lib/orgs/org-service";
 import { postNotice, postSpaceNotice } from "./notices";
-import { refuseGroupStrangers } from "./group-reach";
+import { groupRefusals, refuseGroupStrangers } from "./group-reach";
+import { landsInRequests } from "./message-requests";
+import { inviteToGroup } from "./group-invites";
+import { selfConversationName } from "./self-name";
 import { blockedBetween, blockedBy } from "@/lib/blocks";
 import { discardSpaceEmoji } from "./custom-emoji";
 import { currentChatOrgId, orgChatPeople, readableChatScopes } from "./isolation";
@@ -37,6 +43,7 @@ import {
     pinsAllowed,
     invitesAllowed,
     roomMentionsAllowed,
+    sendClosed,
     membershipReach,
     reachableSpaceIds,
     requireChannel,
@@ -46,7 +53,11 @@ import {
     type ChatErrorText
 } from "./access";
 import * as history from "./history-visibility";
+import { inBatches } from "./bounded";
 import { concealedFrom, listedFor } from "./chat-lock";
+import { badgeClearedAt, laterMark } from "@/lib/badge-seen";
+import { applyDefaultTimer, chatPrivacyIn, type ChatPrivacyRules } from "./vanish";
+import { forgetSpaceModeration } from "./space-moderation";
 
 /** A space as the rail draws it. */
 export interface ChatSpaceView {
@@ -80,6 +91,8 @@ export interface ChatChannelView {
     /** The heading it sits under, or null for the ones above the first one. */
     readonly categoryId: string | null;
     readonly kind: core.ChatChannelKind;
+    /** Whether this is the conversation with yourself, pinned at the top. */
+    readonly self?: boolean;
     /** For a channel, its name. For a direct message, who is in it - resolved
      *  here because "who is in it" is the name, and the client has no roster. */
     readonly name: string;
@@ -112,6 +125,9 @@ export interface ChatChannelView {
     /** When the quiet ends, or null when it does not - either because the
      *  conversation is not muted or because it was muted with no end. */
     readonly mutedUntil: string | null;
+    /** Whether this reader's mute holds back a mention of them too. Theirs
+     *  alone, and kept across mutes. */
+    readonly muteMentions: boolean;
     /** Whether this reader administers the conversation, which is what decides
      *  whether the screen offers them anything only a moderator may do. Always
      *  false in a direct message, where everybody in one is equal in it. */
@@ -156,6 +172,23 @@ export interface ChatChannelView {
     /** Whether this reader may use `@everyone` and `@here` here. Only decides
      *  what the composer offers; sending asks the same question again. */
     readonly mayMentionRoom: boolean;
+    /** Whether the space lets members who do not run it use @everyone and
+     *  @here. False outside a space. */
+    readonly membersMayMentionEveryone: boolean;
+    /** Whether anybody may post here, or only whoever runs it (the group's
+     *  owner, a space channel's administrators). */
+    readonly membersMaySend: boolean;
+    /** A voice channel run as a stage: newcomers listen until invited to
+     *  speak. Absent is an ordinary room. */
+    readonly stage?: boolean;
+    /** Whether anybody in this group may keep a disappearing message, or only
+     *  its owner (`keep.ts`). Absent is yes. */
+    readonly membersMayKeep?: boolean;
+    /** Whether this reader may post here as far as that switch goes. Only
+     *  decides what the composer draws; sending asks `requirePostable`. */
+    readonly maySend: boolean;
+    /** Advanced chat privacy: no Polar, downloads or forwarding here. */
+    readonly advancedPrivacy: boolean;
     /** How long somebody waits between messages here, in seconds. Zero is off.
      *  Read by the composer so the wait is shown while it applies rather than
      *  discovered by being refused. */
@@ -196,6 +229,14 @@ export interface ChatMemberView {
 /** How many unread messages a badge counts up to before it says "more". Reading
  *  past this is somebody scrolling, not somebody catching up on a number. */
 const UNREAD_CAP = 99;
+
+/** The most rows one channel's unread read may return: one past the cap, so the
+ *  badge can tell 99 from "more", and never the channel's whole history. */
+export const UNREAD_LIMIT = UNREAD_CAP + 1;
+
+/** How many channels' unread reads run at once. A rail of hundreds is read a few
+ *  at a time instead of holding the pool. */
+export const UNREAD_CONCURRENCY = 8;
 
 /** Said the same way wherever it is refused, because it is one situation and the
  *  next step is the same: an administrator switches the chat on for them. */
@@ -329,6 +370,27 @@ export async function updateSpace(
             ...(input.archived !== undefined ? { archived: input.archived } : {})
         }
     });
+    // Whether its channels are public (not end-to-end encrypted) follows who may join the space.
+    if (input.visibility !== undefined) {
+        const channels = await prisma.chatChannel.findMany({ where: { spaceId: input.spaceId }, select: { id: true } });
+        await policy.applyEncryptionModes(channels.map((row) => row.id), actor.id);
+    }
+}
+
+/**
+ * Whether members who do not run the space may use @everyone and @here in it.
+ * Only a space admin decides; the send asks the same rule (`refuseRoomMention`).
+ */
+export async function setSpaceRoomMentions(
+    actor: ChatActor,
+    spaceId: string,
+    value: boolean
+): Promise<void> {
+    await requireSpace(actor, spaceId, "admin");
+    await prisma.chatSpace.update({
+        where: { id: spaceId },
+        data: { membersMayMentionEveryone: value }
+    });
 }
 
 /**
@@ -394,29 +456,74 @@ export async function deleteSpace(actor: ChatActor, spaceId: string): Promise<vo
     for (const channel of channels) await dropGrantsFor("chat.channel", channel.id);
     await dropGrantsFor("chat.space", spaceId);
     await prisma.chatSpace.delete({ where: { id: spaceId } });
+    // Its moderation rules sit in the settings table, keyed by the space.
+    await forgetSpaceModeration(spaceId);
 }
+
+/** How many people one page of a member list holds. */
+export const MEMBER_PAGE = 200;
+
+/** Past this many, a member list says "10,000+" rather than counting a space of
+ *  a million to print one number. */
+export const MEMBER_COUNT_CAP = 10_000;
+
+/** One page of a member list, the cursor for the next, and how many there are
+ *  in all - up to `MEMBER_COUNT_CAP`, past which `total` is that cap and
+ *  `more` is true. */
+export interface ChatMemberPage {
+    readonly members: ChatMemberView[];
+    readonly next: string | null;
+    readonly total: number;
+    readonly totalCapped: boolean;
+}
+
+/** The opaque cursor a page hands back: the id of the last row it drew. */
+const memberCursor = z.string().uuid();
 
 export async function listSpaceMembers(
     actor: ChatActor,
     spaceId: string
 ): Promise<ChatMemberView[]> {
+    return (await listSpaceMembersPage(actor, spaceId)).members;
+}
+
+/**
+ * A space's people a page at a time, in the order they joined, with the owner
+ * first. Never the whole roster: a space can hold a million people.
+ */
+export async function listSpaceMembersPage(
+    actor: ChatActor,
+    spaceId: string,
+    after?: string | null
+): Promise<ChatMemberPage> {
     await requireSpace(actor, spaceId);
-    const [space, members] = await Promise.all([
-        prisma.chatSpace.findUnique({
-            where: { id: spaceId },
-            select: { ownerId: true, owner: { select: { name: true } } }
-        }),
+    const cursor = after && memberCursor.safeParse(after).success ? after : null;
+    const [space, rows, counted] = await Promise.all([
+        cursor
+            ? null
+            : prisma.chatSpace.findUnique({
+                  where: { id: spaceId },
+                  select: { ownerId: true, owner: { select: { name: true } } }
+              }),
         prisma.chatSpaceMember.findMany({
             where: { spaceId },
-            orderBy: { createdAt: "asc" },
-            select: { userId: true, role: true, user: { select: { name: true } } }
-        })
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+            select: { id: true, userId: true, role: true, user: { select: { name: true } } },
+            take: MEMBER_PAGE
+        }),
+        prisma.chatSpaceMember.count({ where: { spaceId }, take: MEMBER_COUNT_CAP })
     ]);
-    if (!space) return [];
-    return [
-        { userId: space.ownerId, name: space.owner.name, role: "owner" },
-        ...members.map((row) => ({ userId: row.userId, name: row.user.name, role: row.role }))
-    ];
+    const members = rows.map((row) => ({ userId: row.userId, name: row.user.name, role: row.role }));
+    return {
+        members: space
+            ? [{ userId: space.ownerId, name: space.owner.name, role: "owner" }, ...members]
+            : members,
+        next: rows.length === MEMBER_PAGE ? rows[rows.length - 1]!.id : null,
+        // The owner has no row of their own.
+        total: Math.min(counted + 1, MEMBER_COUNT_CAP),
+        totalCapped: counted >= MEMBER_COUNT_CAP
+    };
 }
 
 export async function addSpaceMembers(
@@ -425,6 +532,11 @@ export async function addSpaceMembers(
     userIds: readonly string[]
 ): Promise<void> {
     await requireSpace(actor, spaceId, "admin");
+    await requireUnrestricted(actor.id, async () => ({
+        orgId:
+            (await prisma.chatSpace.findUnique({ where: { id: spaceId }, select: { orgId: true } }))?.orgId ?? null,
+        targets: userIds
+    }));
     const space = await prisma.chatSpace.findUnique({
         where: { id: spaceId },
         select: { ownerId: true }
@@ -451,11 +563,14 @@ export async function addSpaceMembers(
         ).map((row) => row.userId)
     );
     const fresh = wanted.filter((userId) => !already.has(userId));
+    // A space joined by invitation seals its channels, and a sealed conversation holds at most so many.
+    const filling = await policy.refuseSealedPastCap({ spaceId }, fresh.length);
 
     await prisma.chatSpaceMember.createMany({
         data: wanted.map((userId) => ({ spaceId, userId })),
         skipDuplicates: true
     });
+    if (filling) await policy.warnFillingUp({ spaceId }, actor.id);
     for (const userId of fresh) {
         await postSpaceNotice(spaceId, "added", { subjectId: userId, byId: actor.id });
     }
@@ -470,7 +585,7 @@ export async function addSpaceMembers(
 /**
  * Leaving a space, or being turned out of one.
  *
- * @param quietly - Leave without the space being told. Only honoured for
+ * @param quietly - Leave without the space being told. Only honored for
  *   somebody leaving of their own accord: an administrator removing somebody
  *   cannot also decide that the room does not get to know, because the people
  *   left behind are the ones who need the line.
@@ -753,12 +868,15 @@ export async function listChannels(
     const [spaces, memberships, administered, granted] = await Promise.all([
         reachableSpaceIds(actor),
         prisma.chatChannelMember.findMany({
-            where: { userId: actor.id },
+            // A message request waiting on this person is not on their rail
+            // until they accept it: it lives under Message requests (row 17).
+            where: { userId: actor.id, requestedAt: null },
             select: {
                 channelId: true,
                 lastReadAt: true,
                 muted: true,
                 mutedUntil: true,
+                muteMentions: true,
                 notifyLevel: true,
                 pinnedAt: true,
                 locked: true,
@@ -790,13 +908,14 @@ export async function listChannels(
             id: true,
             spaceId: true,
             orgId: true,
+            dmKey: true,
             categoryId: true,
             kind: true,
             name: true,
             topic: true,
             private: true,
             archived: true,
-            space: { select: { archived: true, newcomerHistory: true } },
+            space: { select: { archived: true, newcomerHistory: true, membersMayMentionEveryone: true } },
             lastMessageAt: true,
             newcomerHistory: true,
             ownerId: true,
@@ -804,6 +923,10 @@ export async function listChannels(
             membersMayEdit: true,
             membersMayInvite: true,
             membersMayMention: true,
+            membersMaySend: true,
+            stage: true,
+            advancedPrivacy: true,
+            membersMayKeep: true,
             slowmode: true,
             userLimit: true,
             contentMode: true,
@@ -890,6 +1013,7 @@ export async function listChannels(
         // previews, not the list - and is logged, because a failure here is
         // otherwise only a list that quietly says nothing under every name.
         lastMessages(
+            actor.id,
             channels
                 .filter((channel) => !channel.spaceId || Boolean(mine.get(channel.id)?.hiddenAt))
                 .map((channel) => channel.id)
@@ -913,9 +1037,20 @@ export async function listChannels(
         const others = channel.members.filter((member) => member.userId !== actor.id);
         if (others.length > 0) ticked.set(channel.id, { kind: channel.kind, others });
     }
+    // A conversation's own receipts rule wins inside it; only the ones that
+    // follow each person's setting are asked about the people in them.
+    const chatRules = await chatPrivacyIn([...ticked.keys()]).catch(
+        () => new Map<string, ChatPrivacyRules>()
+    );
+    const ruleOf = (channelId: string) => chatRules.get(channelId)?.receipts ?? "follow";
+    for (const channelId of [...ticked.keys()]) {
+        if (ruleOf(channelId) === "off") ticked.delete(channelId);
+    }
     const allowed = await receiptsAmong(
         { id: actor.id, isAdmin: false },
-        [...ticked.values()].flatMap(({ others }) => others.map((member) => member.userId))
+        [...ticked]
+            .filter(([channelId]) => ruleOf(channelId) === "follow")
+            .flatMap(([, { others }]) => others.map((member) => member.userId))
     ).catch(() => new Set<string>());
     // A one-to-one keeps the marks its message carries; a group's are worked
     // out from the members', because nothing on a group message is stamped.
@@ -925,15 +1060,32 @@ export async function listChannels(
             userId: member.userId,
             readAt: groupReceipts.seenAt(member),
             deliveredAt: member.lastDeliveredAt,
-            allowed: allowed.has(member.userId)
+            allowed: ruleOf(channelId) === "on" || allowed.has(member.userId)
         }));
         if (kind === "dm") {
+            // Withheld read receipts still show the message arriving, never
+            // being read: the stamp on the message, capped at delivered.
             if (marks[0]!.allowed) receipts.set(channelId, true);
+            else {
+                // Read implies it arrived, even where only the read was stamped.
+                const message = last.get(channelId)!;
+                receipts.set(channelId, message.delivered || message.read ? "delivered" : "sent");
+            }
         } else if (groupReceipts.ticksShown(marks)) {
             const at = new Date(last.get(channelId)!.at);
             receipts.set(channelId, groupReceipts.receiptAmong(marks, at));
         }
     }
+
+    // The conversation with yourself is named for you, in your language - read
+    // only when the list holds one, or a room nobody else is left in.
+    const lonely = channels.some(
+        (channel) =>
+            !channel.spaceId &&
+            !channel.name &&
+            channel.members.every((member) => member.userId === actor.id)
+    );
+    const selfName = lonely ? await selfConversationName(actor.id) : "";
 
     return channels.map((channel) => {
         const others = channel.members
@@ -962,9 +1114,12 @@ export async function listChannels(
             spaceId: channel.spaceId,
             categoryId: channel.categoryId,
             kind: channel.kind as core.ChatChannelKind,
+            // The conversation with yourself (ledger row 19): its key names only
+            // you, which a one-to-one somebody else left never does.
+            self: channel.kind === "dm" && channel.dmKey === core.dmKeyFor([actor.id], channel.orgId),
             // A group that has been named keeps it; one that has not is called
             // after the people in it, which is what it is.
-            name: channel.spaceId ? channel.name : channel.name || directName(others),
+            name: channel.spaceId ? channel.name : channel.name || directName(others, selfName),
             topic: channel.topic,
             private: channel.private,
             archived: channel.archived,
@@ -977,6 +1132,7 @@ export async function listChannels(
             // not a mute, and nothing runs to clear the flag.
             muted: membership ? core.muteInForce(membership) : false,
             mutedUntil: membership?.mutedUntil?.toISOString() ?? null,
+            muteMentions: membership?.muteMentions ?? false,
             notifyLevel: channelNotifyOf(membership?.notifyLevel),
             translation: core.readChatTranslation(membership?.translation),
             pinned: membership?.pinnedAt !== null && membership?.pinnedAt !== undefined,
@@ -1001,7 +1157,17 @@ export async function listChannels(
             mayManageSpaceDefault: Boolean(channel.spaceId && administered.has(channel.spaceId)),
             mayInvite: invitesAllowed({ ...channel, mayAdminister }, actor.id),
             membersMayMention: channel.membersMayMention,
-            mayMentionRoom: roomMentionsAllowed(channel, actor.id),
+            mayMentionRoom: roomMentionsAllowed(
+                channel,
+                actor.id,
+                Boolean(channel.spaceId && administered.has(channel.spaceId))
+            ),
+            membersMayMentionEveryone: channel.space?.membersMayMentionEveryone ?? false,
+            membersMaySend: channel.membersMaySend,
+            stage: channel.stage,
+            membersMayKeep: channel.membersMayKeep,
+            maySend: !sendClosed(channel, actor.id, mayAdminister),
+            advancedPrivacy: channel.advancedPrivacy,
             slowmode: channel.slowmode,
             userLimit: channel.kind === "voice" ? channel.userLimit : 0,
             contentMode: channel.spaceId ? contentModeOf(channel.contentMode) : "default",
@@ -1150,6 +1316,11 @@ export async function createChannel(
             topic: input.topic,
             private: input.private,
             kind: input.kind,
+            // An announcement channel is the "Announcement channel" switch
+            // already on: only the space's administrators post in it.
+            ...(input.announcement && input.kind === "text" ? { membersMaySend: false } : {}),
+            // A stage is a voice channel whose newcomers start in the audience.
+            ...(input.stage && input.kind === "voice" ? { stage: true } : {}),
             categoryId: input.categoryId,
             createdById: actor.id,
             // A private channel with nobody in it is a channel its creator
@@ -1187,6 +1358,8 @@ export async function duplicateChannel(
             topic: true,
             private: true,
             slowmode: true,
+            membersMaySend: true,
+            stage: true,
             userLimit: true,
             contentMode: true,
             order: true,
@@ -1228,6 +1401,8 @@ export async function duplicateChannel(
                 private: source.private,
                 kind: source.kind,
                 slowmode: source.slowmode,
+                membersMaySend: source.membersMaySend,
+                stage: source.stage,
                 userLimit: source.userLimit,
                 contentMode: source.contentMode,
                 order,
@@ -1379,6 +1554,9 @@ export async function updateChannel(
                 ...(input.archived !== undefined ? { archived: input.archived } : {}),
                 ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
                 ...(input.slowmode !== undefined ? { slowmode: input.slowmode } : {}),
+                ...(input.membersMaySend !== undefined
+                    ? { membersMaySend: input.membersMaySend }
+                    : {}),
                 ...(input.userLimit !== undefined ? { userLimit: input.userLimit } : {}),
                 ...(input.private !== undefined ? { private: input.private } : {}),
                 ...(input.contentMode !== undefined ? { contentMode: input.contentMode } : {})
@@ -1396,6 +1574,8 @@ export async function updateChannel(
             });
         }
     });
+    // Opening or closing the room decides whether what is sent next is end-to-end encrypted.
+    if (privacyChanges) await policy.applyEncryptionModes([input.channelId], actor.id);
     publishChatChange({ channelId: input.channelId, kind: "channels", actorId: actor.id });
 }
 
@@ -1449,11 +1629,15 @@ export async function setGroupOptions(
         membersMayEdit?: boolean;
         membersMayInvite?: boolean;
         membersMayMention?: boolean;
+        membersMaySend?: boolean;
+        membersMayKeep?: boolean;
         newcomersReadHistory?: boolean;
     }
 ): Promise<void> {
     await requireGroupOwner(actor, channelId);
     if (
+        options.membersMaySend === undefined &&
+        options.membersMayKeep === undefined &&
         options.newcomersReadHistory === undefined &&
         options.membersMayEdit === undefined &&
         options.membersMayInvite === undefined &&
@@ -1472,6 +1656,12 @@ export async function setGroupOptions(
                 : {}),
             ...(options.membersMayMention !== undefined
                 ? { membersMayMention: options.membersMayMention }
+                : {}),
+            ...(options.membersMayKeep !== undefined
+                ? { membersMayKeep: options.membersMayKeep }
+                : {}),
+            ...(options.membersMaySend !== undefined
+                ? { membersMaySend: options.membersMaySend }
                 : {}),
             ...(options.newcomersReadHistory !== undefined
                 ? { newcomerHistory: options.newcomersReadHistory ? "on" : "off" }
@@ -1584,9 +1774,18 @@ export async function addChannelMembers(
     actor: ChatActor,
     channelId: string,
     userIds: readonly string[]
-): Promise<void> {
+): Promise<{ invited: string[] } | void> {
     const access = await requireChannel(actor, channelId);
+    await requireUnrestricted(actor.id, async () => {
+        const channel = await prisma.chatChannel.findUnique({
+            where: { id: channelId },
+            select: { orgId: true, space: { select: { orgId: true } } }
+        });
+        return { orgId: channel?.orgId ?? channel?.space?.orgId ?? null, targets: userIds };
+    });
     const group = access.kind === "group";
+    /** Whoever was asked rather than added, for the caller to say so. */
+    let invited: string[] = [];
     if (!access.mayAdminister && !group) {
         throw new ChatAccessError({ key: "errors.channelAddNotAllowed" });
     }
@@ -1666,16 +1865,28 @@ export async function addChannelMembers(
             if (newcomers.some((userId) => !roster.has(userId)))
                 throw new ChatAccessError({ key: "errors.notInOrganization" });
         }
-        // Only the actor's friends and colleagues - see `group-reach.ts`. Only
-        // the newcomers: whoever is already in the group stays, whatever their
-        // standing with the person adding the next one.
-        await refuseGroupStrangers(actor, newcomers);
+        // Each newcomer's own "who can add me to groups" - see `group-reach.ts`.
+        // Only the newcomers: whoever is already in the group stays, whatever
+        // their standing with the person adding the next one. Anybody it
+        // refuses is asked instead of added (ledger row 16): an invitation they
+        // accept or ignore, never a room they were put in front of.
+        invited = await groupRefusals(actor, newcomers);
+        if (invited.length > 0) {
+            await inviteToGroup(actor, channelId, invited);
+            const asked = new Set(invited);
+            wanted.splice(0, wanted.length, ...wanted.filter((userId) => !asked.has(userId)));
+        }
     }
+    if (wanted.length === 0) return { invited };
+    // A group or a private channel is its member rows; one open to its space is counted where the space is joined.
+    const sealedRoom = group || access.kind === "dm" || Boolean((await prisma.chatChannel.findUnique({ where: { id: channelId }, select: { private: true } }))?.private);
+    const filling = sealedRoom ? await policy.refuseSealedPastCap({ channelId }, wanted.filter((id) => !already.has(id)).length) : false;
 
     await prisma.chatChannelMember.createMany({
         data: wanted.map((userId) => ({ channelId, userId })),
         skipDuplicates: true
     });
+    if (filling) await policy.warnFillingUp({ channelId }, actor.id);
     // Said in a group and nowhere else. A channel in a space announces its
     // arrivals where the space does; adding somebody to a room the whole space
     // could already read is a change to their list rather than to the room, and
@@ -1686,6 +1897,7 @@ export async function addChannelMembers(
         }
     }
     publishChatChange({ channelId, kind: "channels", actorId: actor.id, audience: wanted });
+    return { invited };
 }
 
 /**
@@ -1788,6 +2000,26 @@ export async function setMuted(
     });
     // The rail draws the bell, and the tab that pressed it is not the only one
     // showing this conversation.
+    publishChatChange({ channelId, kind: "channels", actorId: actor.id, audience: [actor.id] });
+}
+
+/**
+ * Whether this reader's mute here holds back a mention of them too. Off, a
+ * message that names them or replies to them gets through the mute.
+ */
+export async function setMuteMentions(
+    actor: ChatActor,
+    channelId: string,
+    on: boolean
+): Promise<void> {
+    await requireChannel(actor, channelId);
+    const parsed = core.muteMentionsSchema.safeParse({ channelId, on });
+    if (!parsed.success) throw new ChatAccessError({ key: "errors.muteMentionsInvalid" });
+    await prisma.chatChannelMember.upsert({
+        where: { channelId_userId: { channelId, userId: actor.id } },
+        update: { muteMentions: parsed.data.on },
+        create: { channelId, userId: actor.id, muteMentions: parsed.data.on }
+    });
     publishChatChange({ channelId, kind: "channels", actorId: actor.id, audience: [actor.id] });
 }
 
@@ -1932,7 +2164,15 @@ async function directAllowed(
     kept: readonly string[] = []
 ): Promise<{ others: string[]; orgId: string | null }> {
     const others = [...new Set(userIds)].filter((id) => id !== actor.id);
-    if (others.length === 0) throw new ChatAccessError({ key: "errors.pickSomebodyToMessage" });
+    // Naming only yourself is the conversation with yourself (ledger row 19):
+    // notes, files and voice memos across your own devices. Nobody else is in
+    // it, so none of the rules below - which are all about other people - ask
+    // anything. An empty list still names nobody.
+    if (others.length === 0) {
+        if (!userIds.includes(actor.id))
+            throw new ChatAccessError({ key: "errors.pickSomebodyToMessage" });
+        return { others, orgId: await currentChatOrgId(actor.id) };
+    }
 
     const present = await prisma.user.findMany({
         where: { id: { in: others } },
@@ -1995,7 +2235,8 @@ async function directAllowed(
  */
 export async function existingDirect(actor: ChatActor, userId: string): Promise<string | null> {
     const { others, orgId } = await directAllowed(actor, [userId]);
-    if (others.length !== 1) return null;
+    // Nobody else is the conversation with yourself, keyed by you alone.
+    if (others.length > 1) return null;
     const existing = await prisma.chatChannel.findUnique({
         where: { dmKey: core.dmKeyFor([actor.id, ...others], orgId) },
         select: { id: true }
@@ -2032,13 +2273,24 @@ export async function openDirect(
     const { others, orgId } = await directAllowed(actor, userIds, kept);
 
     const everyone = [actor.id, ...others];
-    if (others.length === 1) {
+    // One other person, or nobody but you: a one-to-one, found by its key.
+    if (others.length <= 1) {
         const key = core.dmKeyFor(everyone, orgId);
         const existing = await prisma.chatChannel.findUnique({
             where: { dmKey: key },
             select: { id: true }
         });
         if (existing) return existing.id;
+        // A new conversation reaches somebody new: refused while the account
+        // is restricted for spam. The existing one above was not.
+        await requireUnrestricted(actor.id, async () => ({ orgId, targets: others }));
+
+        // Somebody whose "who can message me" leaves the actor out is not
+        // refused: the conversation opens as a request on their side, silent
+        // and off their list until they accept it (ledger row 17). Only a new
+        // conversation - one that already exists stays exactly as it was.
+        const held = others.length === 1 && (await landsInRequests(actor.id, others[0]!));
+        const requestedAt = held ? new Date() : null;
 
         try {
             const channel = await prisma.chatChannel.create({
@@ -2061,7 +2313,17 @@ export async function openDirect(
                     // it must not reorder somebody's list.
                     lastMessageAt: new Date(),
                     createdById: actor.id,
-                    members: { createMany: { data: everyone.map((userId) => ({ userId })) } }
+                    members: {
+                        createMany: {
+                            data: everyone.map((userId) =>
+                                // Muted as well, so nothing about the request
+                                // rings, badges or pushes before it is accepted.
+                                requestedAt && userId !== actor.id
+                                    ? { userId, requestedAt, muted: true }
+                                    : { userId }
+                            )
+                        }
+                    }
                 },
                 select: { id: true }
             });
@@ -2071,6 +2333,7 @@ export async function openDirect(
                 actorId: actor.id,
                 audience: everyone
             });
+            await applyDefaultTimer(actor, channel.id);
             return channel.id;
         } catch (caught) {
             // The other tab won the race. The unique key is what makes that
@@ -2084,6 +2347,9 @@ export async function openDirect(
             return raced.id;
         }
     }
+
+    // A new group reaches new people: refused while restricted for spam.
+    await requireUnrestricted(actor.id, async () => ({ orgId, targets: others }));
 
     return createGroup(actor, others, orgId, name);
 }
@@ -2133,6 +2399,8 @@ async function createGroup(
         actorId: actor.id,
         audience: everyone
     });
+    // A group starts with its starter's default timer, as a one-to-one does.
+    await applyDefaultTimer(actor, channel.id);
     return channel.id;
 }
 
@@ -2207,33 +2475,51 @@ export async function listChannelMembers(
     actor: ChatActor,
     channelId: string
 ): Promise<ChatMemberView[]> {
+    return (await listChannelMembersPage(actor, channelId)).members;
+}
+
+/** A conversation's people a page at a time - see `listSpaceMembersPage`. */
+export async function listChannelMembersPage(
+    actor: ChatActor,
+    channelId: string,
+    after?: string | null
+): Promise<ChatMemberPage> {
     const access = await requireChannel(actor, channelId);
     if (!access.spaceId || (await isPrivate(channelId))) {
-        const [members, channel] = await Promise.all([
+        const cursor = after && memberCursor.safeParse(after).success ? after : null;
+        const [rows, channel, counted] = await Promise.all([
             prisma.chatChannelMember.findMany({
                 where: { channelId },
-                orderBy: { createdAt: "asc" },
-                select: { userId: true, role: true, user: { select: { name: true } } }
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+                select: { id: true, userId: true, role: true, user: { select: { name: true } } },
+                take: MEMBER_PAGE
             }),
             prisma.chatChannel.findUnique({
                 where: { id: channelId },
                 select: { ownerId: true, createdById: true }
-            })
+            }),
+            prisma.chatChannelMember.count({ where: { channelId }, take: MEMBER_COUNT_CAP })
         ]);
         // Worked out rather than stored. A member row is a member or an admin -
         // owning the group is a fact about the group, not about the row - and
         // reading it off the channel is also what puts a crown against the owner
         // of a group made before the column was being filled in.
         const owner = channel ? groupOwnerId(channel) : null;
-        return members.map((row) => ({
-            userId: row.userId,
-            name: row.user.name,
-            role: row.userId === owner ? "owner" : row.role
-        }));
+        return {
+            members: rows.map((row) => ({
+                userId: row.userId,
+                name: row.user.name,
+                role: row.userId === owner ? "owner" : row.role
+            })),
+            next: rows.length === MEMBER_PAGE ? rows[rows.length - 1]!.id : null,
+            total: Math.min(counted, MEMBER_COUNT_CAP),
+            totalCapped: counted >= MEMBER_COUNT_CAP
+        };
     }
     // An open channel in a space is everybody in the space, and saying so is
     // more truthful than listing the handful who happen to have a row.
-    return listSpaceMembers(actor, access.spaceId);
+    return listSpaceMembersPage(actor, access.spaceId, after);
 }
 
 // ---------------------------------------------------------------------------
@@ -2274,7 +2560,20 @@ export interface ChatUnread {
     /** How many conversations they are in, for a screen that would rather say
      *  "two conversations" than "seventeen messages". */
     readonly conversations: number;
+    /**
+     * The conversations behind the totals, newest first and at most
+     * `MOST_WAITING_LISTED` of them, each with what is waiting and when its
+     * newest message was written (milliseconds). What lets a tab drop the one it
+     * is reading, or has just read, without waiting for the count to be asked
+     * again - see `lib/chat/read-marks`. The totals stay whole however many are
+     * left off. Absent from a server before it.
+     */
+    readonly waiting?: readonly { id: string; unread: number; at: number | null }[];
 }
+
+/** The most conversations `ChatUnread.waiting` names. The one somebody is in
+ *  has nearly always just moved, so it is among the newest. */
+export const MOST_WAITING_LISTED = 200;
 
 /**
  * The conversations this reader has in a chat that is not the one open.
@@ -2302,7 +2601,7 @@ export interface ChatElsewhere {
 export async function conversationsElsewhere(actor: ChatActor): Promise<ChatElsewhere[]> {
     const scopes = await readableChatScopes(actor.id);
     const rows = await prisma.chatChannelMember.findMany({
-        where: { userId: actor.id },
+        where: { userId: actor.id, requestedAt: null },
         select: {
             channelId: true,
             lastReadAt: true,
@@ -2360,10 +2659,26 @@ export async function conversationsElsewhere(actor: ChatActor): Promise<ChatElse
 }
 
 export async function unreadTotal(actor: ChatActor): Promise<ChatUnread> {
+    const { messages, conversations } = await unreadTotalNamed(actor);
+    return { messages, conversations };
+}
+
+/** `unreadTotal` with the conversations behind it named, for the badge a tab
+ *  draws (`ChatUnread.waiting`). The bare totals stay what every other caller -
+ *  a Stream Deck key, the launcher - reads. */
+export async function unreadTotalNamed(actor: ChatActor): Promise<ChatUnread> {
     const waiting = await unreadConversations(actor);
     return {
         messages: waiting.reduce((sum, channel) => sum + channel.unread, 0),
-        conversations: waiting.length
+        conversations: waiting.length,
+        waiting: waiting
+            .map((channel) => ({
+                id: channel.id,
+                unread: channel.unread,
+                at: channel.lastMessageAt?.getTime() ?? null
+            }))
+            .sort((left, right) => (right.at ?? 0) - (left.at ?? 0))
+            .slice(0, MOST_WAITING_LISTED)
     };
 }
 
@@ -2375,19 +2690,27 @@ export interface ChatUnreadConversation {
 }
 
 /** The conversations the badge counts - see `ChatUnread` - each with
- *  something waiting, without anything the rail needs to draw them. */
+ *  something waiting, without anything the rail needs to draw them.
+ *
+ *  Counted from the later of each conversation's own read mark and the moment
+ *  the reader last cleared Chat's badge from the app list (`badge-seen`). That
+ *  clears the number on the icon and nothing else: the rail inside Chat counts
+ *  from the read marks alone, so the conversations are still unread there. */
 export async function unreadConversations(actor: ChatActor): Promise<ChatUnreadConversation[]> {
-    const memberships = await prisma.chatChannelMember.findMany({
-        where: { userId: actor.id },
-        select: {
-            channelId: true,
-            lastReadAt: true,
-            muted: true,
-            mutedUntil: true,
-            locked: true,
-            hiddenAt: true
-        }
-    });
+    const [memberships, cleared] = await Promise.all([
+        prisma.chatChannelMember.findMany({
+            where: { userId: actor.id, requestedAt: null },
+            select: {
+                channelId: true,
+                lastReadAt: true,
+                muted: true,
+                mutedUntil: true,
+                locked: true,
+                hiddenAt: true
+            }
+        }),
+        badgeClearedAt(actor.id, "chat")
+    ]);
     const concealed = await concealedFrom(actor.id, memberships);
     // Worked out rather than read, for the reason the rail works it out: a mute
     // with an end that has passed is not a mute, and nothing runs to clear it.
@@ -2426,7 +2749,12 @@ export async function unreadConversations(actor: ChatActor): Promise<ChatUnreadC
     const counts = await unreadCounts(
         actor,
         live,
-        new Map(heard.map((row) => [row.channelId, row]))
+        new Map(
+            heard.map((row) => [
+                row.channelId,
+                { lastReadAt: laterMark(row.lastReadAt, cleared) }
+            ])
+        )
     );
     return live.flatMap((channel) => {
         const unread = counts.get(channel.id) ?? 0;
@@ -2442,22 +2770,15 @@ export async function unreadConversations(actor: ChatActor): Promise<ChatUnreadC
  * of them always forgets. Own messages are excluded: sending one is having read
  * it, and a badge that counted them would never reach zero.
  *
- * One grouped query for every channel, however many there are. Each channel
- * has its own threshold - the reader's mark in it, or none - and that is
- * carried as one branch of an OR per channel rather than one count per channel:
- * a rail of forty conversations used to be forty-one round trips on every page
- * (the badge in the app switcher reads this too), plus a count of every message
- * ever written in each of them that was then thrown away for every channel with
- * a mark. The channels with no mark share one branch, since for them the
- * threshold is the same - the beginning.
- *
- * Kept in the query builder rather than written as SQL on purpose: the schema is
- * kept portable to SQLite, and a Postgres-only statement here would be the one
- * query the local setup cannot run. What it costs is the cap, which is applied
- * afterwards rather than inside the count. The index that serves the branches is
- * the one on `(channelId, createdAt)`.
+ * Read per channel, a few channels at a time (`UNREAD_CONCURRENCY`), and each
+ * read stops at `UNREAD_LIMIT` rows: what a badge shows is capped at 99, so
+ * anything past the cap is work nobody sees. It used to be one grouped COUNT
+ * across every channel with no upper bound, which for a public channel the
+ * reader never opened meant counting its entire history on every message.
+ * The index that serves each read is the partial one on unread messages,
+ * `(channelId, createdAt)` where not deleted, not a reply and not a system line.
  */
-async function unreadCounts(
+export async function unreadCounts(
     actor: ChatActor,
     channels: readonly { id: string }[],
     mine: ReadonlyMap<string, { lastReadAt: Date | null }>
@@ -2478,38 +2799,41 @@ async function unreadCounts(
     ]);
     const ignored = [actor.id, ...blocked];
 
-    const unseen: string[] = [];
-    const since: Prisma.ChatMessageWhereInput[] = [];
-    for (const channel of channels) {
+    // One bounded read per channel rather than one COUNT over all of them: a
+    // public channel nobody here ever opened has no mark, so its threshold is
+    // the beginning, and counting a million-message history to then show 99+
+    // was a full scan per reader per message. Asking for one row past the cap
+    // is all the badge can say anyway - Slack and Discord both stop at a
+    // ceiling rather than count - and the partial index on unread messages
+    // (`ChatMessage_unread_channelId_createdAt_idx`) answers each one by
+    // walking at most that many entries.
+    const reads = await inBatches(channels, UNREAD_CONCURRENCY, (channel) => {
         const mark = mine.get(channel.id)?.lastReadAt;
-        if (mark) since.push({ channelId: channel.id, createdAt: { gt: mark } });
-        else unseen.push(channel.id);
-    }
-
-    const grouped = await prisma.chatMessage.groupBy({
-        by: ["channelId"],
-        where: {
-            deletedAt: null,
-            authorId: { notIn: ignored },
-            // Somebody joining is not somebody talking. A room that lit up
-            // because a person walked into it is a badge that gets ignored,
-            // which costs the messages that really are waiting.
-            kind: { not: "system" },
-            // A thread reply is unread inside the thread, not in the channel:
-            // counting both would double every conversation that has one.
-            parentId: null,
-            OR: [...(unseen.length > 0 ? [{ channelId: { in: unseen } }] : []), ...since],
-            AND: [history.readableWhere(floors)]
-        },
-        _count: { _all: true }
+        const floor = floors.get(channel.id);
+        return prisma.chatMessage.findMany({
+            where: {
+                channelId: channel.id,
+                ...(mark ? { createdAt: { gt: mark } } : {}),
+                deletedAt: null,
+                authorId: { notIn: ignored },
+                // Somebody joining is not somebody talking. A room that lit up
+                // because a person walked into it is a badge that gets ignored,
+                // which costs the messages that really are waiting.
+                kind: { not: "system" },
+                // A thread reply is unread inside the thread, not in the
+                // channel: counting both would double every conversation that
+                // has one.
+                parentId: null,
+                AND: [history.readableWhere(floor ? new Map([[channel.id, floor]]) : new Map(), actor.id)]
+            },
+            select: { id: true },
+            take: UNREAD_LIMIT
+        });
     });
-    // Only channels with something in them come back from the group-by, so the
-    // ones with nothing are already zero.
-    const totals = new Map(grouped.map((row) => [row.channelId, row._count._all]));
 
-    for (const channel of channels) {
-        counted.set(channel.id, Math.min(totals.get(channel.id) ?? 0, UNREAD_CAP));
-    }
+    channels.forEach((channel, index) => {
+        counted.set(channel.id, Math.min(reads[index]?.length ?? 0, UNREAD_CAP));
+    });
     return counted;
 }
 
@@ -2527,8 +2851,8 @@ async function blockedIds(userId: string): Promise<string[]> {
 /** What a direct message is called: the people in it. Empty when the only other
  *  person deleted their account, which leaves a real conversation with a real
  *  history and nobody at the other end - so it says that rather than nothing. */
-function directName(others: readonly { name: string }[]): string {
-    if (others.length === 0) return "Just you";
+function directName(others: readonly { name: string }[], selfName: string): string {
+    if (others.length === 0) return selfName;
     return others.map((other) => other.name).join(", ");
 }
 

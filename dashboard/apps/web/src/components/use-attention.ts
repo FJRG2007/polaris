@@ -4,7 +4,7 @@
  * Whether somebody is actually attending to this tab.
  *
  * Two questions, and both have to be yes. `visibilityState` answers the first:
- * a backgrounded tab and a minimised window are `hidden`, and a browser reports it
+ * a backgrounded tab and a minimized window are `hidden`, and a browser reports it
  * promptly. It does not answer the second - a window with a video call, an editor
  * or a game on top of it is still `visible`, because nothing about the page
  * changed, only what is in front of it. `document.hasFocus()` is what notices
@@ -25,22 +25,28 @@
  */
 
 import type { RefObject } from "react";
-import { useEffect, useRef } from "react";
+import { isHandheld } from "@/app/(app)/chat/handheld";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 /**
  * The decision, given what the document says. Pure, and tested, because it is one
  * boolean expression that is easy to write inverted and impossible to see wrong:
  * both mistakes look like a working product until somebody misses a message.
+ *
+ * `handheld` drops the focus half (BUG-0310). A phone shows one app at a time and
+ * says so through `visibilityState`, and the page inside the Android app is a
+ * WebView whose `hasFocus()` stays false while somebody reads it: asking it made
+ * every message read there stay unread, and the sender's ticks stop at delivered.
  */
-export function attending(visibility: string, focused: boolean): boolean {
-    return visibility === "visible" && focused;
+export function attending(visibility: string, focused: boolean, handheld = false): boolean {
+    return visibility === "visible" && (focused || handheld);
 }
 
 /** What the document says right now, or attending when there is no document
  *  (the server, where nothing is being read and nothing is being marked). */
-function attendingNow(): boolean {
+export function attendingNow(): boolean {
     if (typeof document === "undefined") return true;
-    return attending(document.visibilityState, document.hasFocus());
+    return attending(document.visibilityState, document.hasFocus(), isHandheld());
 }
 
 /**
@@ -84,4 +90,21 @@ export function useAttention(onReturn?: () => void): RefObject<boolean> {
     }, []);
 
     return present;
+}
+
+function subscribeAttention(listener: () => void): () => void {
+    window.addEventListener("focus", listener);
+    window.addEventListener("blur", listener);
+    document.addEventListener("visibilitychange", listener);
+    return () => {
+        window.removeEventListener("focus", listener);
+        window.removeEventListener("blur", listener);
+        document.removeEventListener("visibilitychange", listener);
+    };
+}
+
+/** The same answer as state, for something that draws differently while the
+ *  window is not the one in front - a preview that pauses, for one. */
+export function useAttending(): boolean {
+    return useSyncExternalStore(subscribeAttention, attendingNow, () => true);
 }

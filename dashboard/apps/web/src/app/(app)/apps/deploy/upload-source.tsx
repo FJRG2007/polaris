@@ -11,10 +11,11 @@
  *
  * Inside the Polaris desktop app, "Choose folder" hands the folder to the app,
  * which zips it from the disk with the same exclusions and limits - they are
- * copied in `desktop/src/main/zip-rules.ts`, and a change here belongs there too.
+ * copied in `clients/desktop/src/main/zip-rules.ts`, and a change here belongs there too.
  */
 
 import * as deployActions from "./actions";
+import { LoginOnCreate, type LoginOnCreateValue } from "./service-login";
 import { formatBytes } from "@polaris/core";
 import { Button, Input, cn } from "@polaris/ui";
 import { FolderUp, Loader2 } from "lucide-react";
@@ -332,6 +333,7 @@ export function NewFolderForm({
     const [name, setName] = useState("");
     const [picked, setPicked] = useState<PickedSource | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [login, setLogin] = useState<LoginOnCreateValue>(null);
     const [pending, startTransition] = useTransition();
 
     function submit() {
@@ -339,6 +341,7 @@ export function NewFolderForm({
         setError(null);
         startTransition(async () => {
             const created = await deployActions.createApplicationAction({
+                login: login ?? undefined,
                 environmentId,
                 name: name.trim() || picked.name,
                 sourceType: "upload",
@@ -381,6 +384,7 @@ export function NewFolderForm({
                     if (next && !name.trim()) setName(next.name);
                 }}
             />
+            <LoginOnCreate environmentId={environmentId} value={login} onChange={setLogin} />
             {error && <p className="text-sm text-danger">{error}</p>}
             <div className="flex justify-end">
                 <Button onClick={submit} disabled={pending || !picked}>
@@ -469,14 +473,13 @@ export function UploadedSourceSection({
             }
             footer={
                 <>
-                    {error && <p className="mr-auto min-w-0 text-xs text-danger-ink">{error}</p>}
+                    {error && <p className="me-auto min-w-0 text-xs text-danger-ink">{error}</p>}
                     <Button
                         size="sm"
                         onClick={() => {
                             if (picked && !pending) send();
                         }}
                         aria-disabled={pending || !picked}
-                        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                     >
                         {pending && <Loader2 className="animate-spin" aria-hidden />}{" "}
                         {t("upload.send")}

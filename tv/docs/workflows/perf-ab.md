@@ -129,7 +129,7 @@ tools/venv/bin/python tools/screendiff.py shots/before.png shots/after.png \
 
 `identical` backs "no visible change". If it says `different`, find out why before posting.
 
-## 7. Behaviour
+## 7. Behavior
 
 On the TV, check what your change could break, and note what you saw. For the return to Home, for
 example:
@@ -143,5 +143,5 @@ example:
 - **The tables:** `trace_report.py --markdown` before, after and the change, with outliers named.
 - **The charts:** each with its `--highlight` stated.
 - **The screenshots:** the pair from `screendiff.py` and its result.
-- **The behaviour checks:** what you checked and what you saw.
+- **The behavior checks:** what you checked and what you saw.
 - **Leave out** `traces/` and raw screenshots: they're large and hold your TV's details.

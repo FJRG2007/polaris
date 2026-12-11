@@ -10,7 +10,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/polar/access", () => ({
     polarAccessFor: async () => ({ use: true, spend: false }),
     polarKeySources: async () => new Map([["openrouter", "own"]]),
-    polarCredentialFor: async () => ({ provider: "openrouter", secret: "own-key", source: "own" })
+    polarCredentialFor: async () => ({ provider: "openrouter", secret: "own-key", source: "own" }),
+    polarCredentialsFor: async () => [{ provider: "openrouter", secret: "own-key", source: "own" }]
 }));
 
 function catalogue(modelId: string, cost: number, reasoning = false) {
@@ -36,13 +37,13 @@ vi.mock("@/lib/agents/model-catalog", () => ({
         // Non-reasoning and paid: the fast route ranks it ahead of the free ones.
         catalogue("openai/gpt-mini", 0.1),
         catalogue("openai/gpt-nano", 0.2),
-        catalogue("liquid/lfm-3-1.7b:free", 0, true),
+        catalogue("liquid/lfm-3-8b:free", 0, true),
         catalogue("meta/llama:free", 0, true)
     ]
 }));
 
-const { standInMiddleware, standInRetry, isFreeModel, creditMiddleware, PaidModelError } =
-    await import("@/lib/polar/credit");
+const { isFreeModel, creditMiddleware, PaidModelError } = await import("@/lib/polar/credit");
+const { isRoutable: standInRetry } = await import("@/lib/polar/router/chain");
 const { classifyProviderFailure } = await import("@/lib/polar/provider-failure");
 const { answeredBy, resolvePolarModel, withStandIn } = await import("@/lib/polar/models");
 const { polarHelperModel } = await import("@/lib/polar/helper-model");
@@ -58,7 +59,7 @@ function upstreamBusy() {
             error: {
                 code: 429,
                 message:
-                    "liquid/lfm-3-1.7b:free is temporarily rate-limited upstream. Please retry shortly.",
+                    "liquid/lfm-3-8b:free is temporarily rate-limited upstream. Please retry shortly.",
                 metadata: {
                     provider_error_code: "model_rate_limit_exceeded",
                     limit_source: "upstream_provider",
@@ -105,13 +106,6 @@ const option = (model: string, reasoning = false) => ({
 const credential = { provider: "openrouter", secret: "k", source: "own" } as never;
 const params = { prompt: [], reasoning: "low" } as never;
 
-/** A free stand-in on the same provider and key. */
-const same = (target: ReturnType<typeof fakeModel>, reasoning = true) => ({
-    model: () => target as never,
-    provider: "openrouter",
-    free: true,
-    reasoning
-});
 
 describe("the refusals a stand-in may answer", () => {
     it("reads OpenRouter's upstream 429 as busy, not as this key's rate limit", () => {
@@ -121,16 +115,18 @@ describe("the refusals a stand-in may answer", () => {
         ).toBe("rate");
     });
 
-    it("hands over on a 402, a paid-model refusal or a 429, and nothing else", () => {
+    it("hands over on a refusal another key or model answers, or a failure nothing explains, never on a bad request", () => {
         expect(standInRetry(upstreamBusy())).toBe(true);
         expect(standInRetry(paymentRequired())).toBe(true);
         expect(standInRetry(new PaidModelError(paymentRequired()))).toBe(true);
         expect(standInRetry({ lastError: upstreamBusy() })).toBe(true);
-        // Only another provider may answer these (`standInFits`).
+        // Another key or another provider answers these.
         expect(standInRetry(Object.assign(new Error("x"), { statusCode: 401 }))).toBe(true);
         expect(standInRetry(Object.assign(new Error("x"), { statusCode: 500 }))).toBe(true);
         expect(standInRetry(Object.assign(new Error("x"), { statusCode: 400 }))).toBe(false);
-        expect(standInRetry(new Error("socket hang up"))).toBe(false);
+        // A failure nothing explains (no status, no reason) is the model's: the
+        // router asks once more, then hands over (`routes` in `router/chain.ts`).
+        expect(standInRetry(new Error("socket hang up"))).toBe(true);
     });
 
     it("counts a :free model or a zero price as free, an unknown price as not", () => {
@@ -142,72 +138,6 @@ describe("the refusals a stand-in may answer", () => {
         expect(free("groq", "a/b", 0, 2)).toBe(false);
         // `:free` is OpenRouter's marker, nobody else's.
         expect(free("groq", "a/b:free", null)).toBe(false);
-    });
-});
-
-describe("standInMiddleware", () => {
-    it("asks the stand-in once, without a reasoning level it cannot take", async () => {
-        const target = fakeModel("meta/llama:free", async () => "answer");
-        const switched = vi.fn();
-        const result = await standInMiddleware("openrouter", [same(target, false)], {
-            onStandIn: switched
-        }).wrapStream!({
-            doStream: () => Promise.reject(upstreamBusy()),
-            doGenerate: vi.fn(),
-            params,
-            model: {} as never
-        });
-        expect(result).toBe("answer");
-        expect(switched).toHaveBeenCalledOnce();
-        expect(target.doStream).toHaveBeenCalledWith(
-            expect.objectContaining({ reasoning: undefined })
-        );
-    });
-
-    it("keeps the stand-in for the turn's later steps", async () => {
-        const target = fakeModel("meta/llama:free", async () => "answer");
-        const first = vi.fn(() => Promise.reject(upstreamBusy()));
-        const middleware = standInMiddleware("openrouter", [same(target)], {
-            onStandIn: () => undefined
-        });
-        for (let step = 0; step < 2; step++) {
-            await middleware.wrapGenerate!({
-                doGenerate: first,
-                doStream: vi.fn(),
-                params,
-                model: {} as never
-            });
-        }
-        expect(first).toHaveBeenCalledOnce();
-        expect(target.doGenerate).toHaveBeenCalledTimes(2);
-    });
-
-    it("surfaces the stand-in's own refusal rather than asking a third time", async () => {
-        const target = fakeModel("meta/llama:free", () => Promise.reject(upstreamBusy()));
-        const failure = await standInMiddleware("openrouter", [same(target)], {
-            onStandIn: () => undefined
-        }).wrapGenerate!({
-            doGenerate: () => Promise.reject(upstreamBusy()),
-            doStream: vi.fn(),
-            params,
-            model: {} as never
-        }).catch((error: unknown) => error);
-        expect(classifyProviderFailure(failure).kind).toBe("busy");
-        expect(target.doGenerate).toHaveBeenCalledOnce();
-    });
-
-    it("leaves a refused key alone", async () => {
-        const target = fakeModel("meta/llama:free", async () => "answer");
-        const failure = await standInMiddleware("openrouter", [same(target)], {
-            onStandIn: () => undefined
-        }).wrapGenerate!({
-            doGenerate: () => Promise.reject(Object.assign(new Error("x"), { statusCode: 401 })),
-            doStream: vi.fn(),
-            params,
-            model: {} as never
-        }).catch((error: unknown) => error);
-        expect(classifyProviderFailure(failure).kind).toBe("key");
-        expect(target.doGenerate).not.toHaveBeenCalled();
     });
 });
 
@@ -249,7 +179,7 @@ describe("creditMiddleware", () => {
 
 describe("withStandIn and answeredBy", () => {
     it("names the stand-in only once it has answered", async () => {
-        const busy = fakeModel("liquid/lfm-3-1.7b:free", () => Promise.reject(upstreamBusy()));
+        const busy = fakeModel("liquid/lfm-3-8b:free", () => Promise.reject(upstreamBusy()));
         const other = fakeModel("meta/llama:free", async () => ({ content: [] }));
         const chosen = { model: busy as never, option: option(busy.modelId), credential };
         const wrapped = withStandIn(chosen, {
@@ -257,7 +187,7 @@ describe("withStandIn and answeredBy", () => {
             option: option(other.modelId),
             credential
         });
-        expect(answeredBy(wrapped).option.model).toBe("liquid/lfm-3-1.7b:free");
+        expect(answeredBy(wrapped).option.model).toBe("liquid/lfm-3-8b:free");
         await (
             wrapped.model as unknown as { doGenerate: (p: unknown) => Promise<unknown> }
         ).doGenerate(params);
@@ -271,8 +201,10 @@ describe("Automatic for a free OpenRouter account", () => {
         if (typeof resolved === "string") throw new Error(resolved);
         expect(resolved.option.model).toBe("openai/gpt-mini");
         expect(resolved.standIns?.map((entry) => entry.option.model)).toEqual([
-            "liquid/lfm-3-1.7b:free",
-            "openai/gpt-nano"
+            "openai/gpt-nano",
+            "liquid/lfm-3-8b:free",
+            // More than one free stand-in, so a 429 on the first moves on in the same turn.
+            "meta/llama:free"
         ]);
     });
 
@@ -281,7 +213,7 @@ describe("Automatic for a free OpenRouter account", () => {
         expect(unpaidProviders("broke")).toEqual(new Set(["openrouter"]));
         const resolved = await resolvePolarModel("broke", automaticChoice("fast"), PLAIN_TURN);
         if (typeof resolved === "string") throw new Error(resolved);
-        expect(resolved.option.model).toBe("liquid/lfm-3-1.7b:free");
+        expect(resolved.option.model).toBe("liquid/lfm-3-8b:free");
         // A free first pick is backed by another free one, never a paid one.
         expect(resolved.standIns?.map((entry) => entry.option.model)).toEqual(["meta/llama:free"]);
     });
@@ -311,8 +243,10 @@ describe("the helper on a free account", () => {
         const chat = { model: chatModel as never, option: option("openai/gpt-mini"), credential };
         const helper = await polarHelperModel("helper-2", chat, null);
         expect(helper.resolved.standIns?.map((entry) => entry.option.model)).toEqual([
-            "liquid/lfm-3-1.7b:free",
-            "openai/gpt-nano"
+            "openai/gpt-nano",
+            "liquid/lfm-3-8b:free",
+            // More than one free stand-in, so a 429 on the first moves on in the same turn.
+            "meta/llama:free"
         ]);
     });
 });

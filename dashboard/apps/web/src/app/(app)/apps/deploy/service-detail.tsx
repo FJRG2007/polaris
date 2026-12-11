@@ -8,6 +8,7 @@
  */
 
 import Link from "next/link";
+import { SIDE_PANEL } from "./side-panel";
 import { CronPanel } from "./cron-panel";
 import { FilesPanel } from "./files-panel";
 import * as deployActions from "./actions";
@@ -193,7 +194,7 @@ const LINKED_TABS = [
         label: "tabs.analytics",
         title: "tabs.openAnalytics",
         icon: ChartColumn,
-        href: (id: string) => `/apps/analytics?scope=application&id=${id}`
+        href: (id: string) => `/analytics?scope=application&id=${id}`
     }
 ] as const;
 
@@ -241,7 +242,8 @@ export function ServiceDetail({
                 // deploy side panels' ground and switches").
                 data-service-panel=""
                 className={cn(
-                    "right-0 left-auto top-0 flex bg-background h-full max-h-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none rounded-l-xl border-y-0 border-r-0 p-0 data-[state=open]:slide-in-from-right-4",
+                    SIDE_PANEL,
+                    "gap-0 p-0",
                     full
                         ? "w-full max-w-none"
                         : "w-full max-w-none sm:w-[820px] sm:max-w-[calc(100vw-2rem)]"
@@ -257,11 +259,11 @@ export function ServiceDetail({
                     </DialogTitle>
                     {app.deployStatus && <RunStatePill app={app} />}
                     {staged && (
-                        <span className="shrink-0 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                        <span className="min-w-0 max-w-full shrink-0 truncate rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary" title={t("panel.removalPending")}>
                             {t("panel.removalPending")}
                         </span>
                     )}
-                    <div className="ml-auto mr-8 flex shrink-0 items-center gap-1">
+                    <div className="ms-auto me-8 flex shrink-0 items-center gap-1">
                         <DesktopServiceActions
                             projectId={project.id}
                             projectName={project.name}
@@ -302,7 +304,7 @@ export function ServiceDetail({
                             {dots[name] && (
                                 <TabAttentionDot
                                     label={dots[name]}
-                                    className="mb-0.5 ml-1.5 align-middle"
+                                    className="mb-0.5 ms-1.5 align-middle"
                                 />
                             )}
                         </button>
@@ -876,7 +878,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
     return (
         <div className="flex flex-col gap-4 py-2">
             <div className="flex flex-wrap items-center gap-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
                     {primary ? (
                         <a
                             href={`https://${primary.hostname}`}
@@ -887,7 +889,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                             <Globe className="size-4 shrink-0 text-muted-foreground" />{" "}
                             {primary.hostname}
                             {isLocalDomain(primary) && (
-                                <span className="shrink-0 rounded bg-warning-soft px-1 text-[0.625rem] font-medium text-warning-ink">
+                                <span className="min-w-0 max-w-full shrink-0 truncate rounded bg-warning-soft px-1 text-[0.625rem] font-medium text-warning-ink" title={t("deployments.lan")}>
                                     {t("deployments.lan")}
                                 </span>
                             )}
@@ -902,21 +904,21 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                             href={app.ipUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex min-w-0 items-center gap-1.5 truncate pl-[1.375rem] text-xs text-muted-foreground hover:text-primary hover:underline"
+                            className="inline-flex min-w-0 items-center gap-1.5 truncate ps-[1.375rem] text-xs text-muted-foreground hover:text-primary hover:underline"
                             title={t("deployments.ipTitle")}
                         >
                             {app.ipUrl.replace(/^https?:\/\//, "")}
                         </a>
                     )}
                 </div>
-                <div className="ml-auto hidden items-center gap-4 text-xs text-muted-foreground sm:flex">
+                <div className="ms-auto hidden items-center gap-4 text-xs text-muted-foreground sm:flex">
                     <span className="inline-flex items-center gap-1">
                         <MapPin className="size-3.5" /> {region}
                     </span>
                     <span>{t("deployments.replicas", { count: app.replicas })}</span>
                 </div>
                 {can("deploy.run") && (
-                    <Button size="sm" disabled={busy} onClick={deploy}>
+                    <Button className="ms-auto" size="sm" disabled={busy} onClick={deploy}>
                         {busy ? (
                             <Loader2 className="size-4 animate-spin" />
                         ) : (
@@ -947,7 +949,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                         }}
                     />
                     {active && (
-                        <div className="overflow-hidden rounded-xl border border-success-edge bg-success/[0.06]">
+                        <div className="overflow-hidden rounded-xl border border-success-edge bg-card">
                             <div className="flex items-center gap-3 p-3">
                                 <StateBadge deployment={active} />
                                 <DeployAvatar app={app} deployment={active} />
@@ -1001,7 +1003,7 @@ function DeploymentsTab({ app, onChanged }: { app: ProjectApp; onChanged: () => 
                                       : t("deployments.status", { status: active.status })}
                                 <ChevronDown
                                     className={cn(
-                                        "ml-auto size-3.5 transition-transform",
+                                        "ms-auto size-3.5 transition-transform",
                                         successOpen && "rotate-180"
                                     )}
                                 />
@@ -1391,7 +1393,7 @@ function DeploymentLogsView({
     return (
         <div className="flex flex-col gap-2 py-2">
             <div className="flex items-center gap-2">
-                <button
+                <button data-swipe-back
                     type="button"
                     onClick={onBack}
                     className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -1415,7 +1417,7 @@ function DeploymentLogsView({
                 {deployment && <StateBadge deployment={deployment} />}
                 {deployment && <SecurityChip deployment={deployment} />}
                 {deployment && (
-                    <span className="ml-auto text-xs text-muted-foreground">
+                    <span className="ms-auto text-xs text-muted-foreground">
                         {format.dateTime(deployment.createdAt)}
                     </span>
                 )}
@@ -1930,12 +1932,12 @@ function HttpLogsView({
         <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
                 <div className="relative min-w-0 flex-1">
-                    <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         placeholder={t("http.filterPlaceholder")}
-                        className="pl-8 text-xs"
+                        className="ps-8 text-xs"
                     />
                 </div>
                 <Button
@@ -2034,7 +2036,7 @@ function HttpLogsView({
                                 type="button"
                                 onClick={() => setIpFilter(null)}
                                 aria-label={t("http.clearIp")}
-                                className="ml-0.5 rounded-full p-0.5 hover:bg-card-hover"
+                                className="ms-0.5 rounded-full p-0.5 hover:bg-card-hover"
                             >
                                 <X className="size-3" />
                             </button>
@@ -2045,7 +2047,7 @@ function HttpLogsView({
 
             {entries === null && !error ? (
                 <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-                    <Loader2 className="mr-2 size-4 animate-spin" /> {t("http.reading")}
+                    <Loader2 className="me-2 size-4 animate-spin" /> {t("http.reading")}
                 </div>
             ) : error ? (
                 <Empty text={error} />
@@ -2076,7 +2078,7 @@ function HttpLogsView({
                 <div className="max-h-[26rem] overflow-auto overscroll-contain rounded-md border border-border">
                     <table className="w-full text-xs">
                         <thead className="sticky top-0 bg-card text-muted-foreground">
-                            <tr className="border-b border-border text-left">
+                            <tr className="border-b border-border text-start">
                                 <th className="whitespace-nowrap px-3 py-2 font-medium">
                                     {t("http.time")}
                                 </th>
@@ -2213,7 +2215,7 @@ function MetricsTab({ applicationId }: { applicationId: string }) {
             {loading ? (
                 <Loading />
             ) : data?.state ? (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Meter label={t("metrics.cpu")} value={data.cpuPercent} />
                     <Meter
                         label={t("metrics.memory")}
@@ -2340,7 +2342,7 @@ function Meter({
                 <span className="font-medium">{label}</span>
                 <span className="text-muted-foreground">
                     {display}
-                    {text ? <span className="ml-2 text-xs">{text}</span> : null}
+                    {text ? <span className="ms-2 text-xs">{text}</span> : null}
                 </span>
             </div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">

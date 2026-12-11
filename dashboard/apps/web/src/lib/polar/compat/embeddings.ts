@@ -1,0 +1,121 @@
+/**
+ * `POST /v1/embeddings`: OpenAI's embeddings API in front of Polar's keys
+ * (platform.openai.com/docs/api-reference/embeddings), answered from one
+ * embedding family with failover inside it (`gateway/embeddings.ts`). The
+ * answer names back the id asked and says the vector length in
+ * `x-polar-embedding-dimensions`, with the family in `x-polar-embedding-family`.
+ */
+
+import { EMBEDDING_INPUT_CHARS, EMBEDDING_TOTAL_CHARS, type EmbeddingRequest } from "@/lib/polar/compat/gateway-schemas";
+import { compatCaller, type CompatCaller } from "@/lib/polar/compat/auth";
+import { compatError, errorResponse, isCompatError, providerError, type CompatError } from "@/lib/polar/compat/errors";
+import { readJsonBody } from "@/lib/polar/compat/run";
+import { embeddingRequestSchema } from "@/lib/polar/compat/gateway-schemas";
+import { textTokens } from "@/lib/polar/compat/tokens";
+import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
+import { base64Vector, embedWithFailover, embeddingFamilyOf, type EmbeddingAnswer } from "@/lib/polar/gateway/embeddings";
+import { recordPolarUsage } from "@/lib/polar/usage";
+
+
+/** The inputs as strings, or why they cannot be embedded. Pure. */
+export function embeddingInputs(input: EmbeddingRequest["input"]): string[] | CompatError {
+    const values = typeof input === "string" ? [input] : input;
+    if (values.some((value) => typeof value !== "string")) {
+        return compatError("invalid_request_error", "input: token arrays are not supported; send text.");
+    }
+    const texts = values as string[];
+    if (texts.length === 0) return compatError("invalid_request_error", "input: must not be empty.");
+    let total = 0;
+    for (const text of texts) {
+        if (text.length > EMBEDDING_INPUT_CHARS) {
+            return compatError("request_too_large", `input: each input may hold at most ${EMBEDDING_INPUT_CHARS} characters.`);
+        }
+        total += text.length;
+    }
+    if (total > EMBEDDING_TOTAL_CHARS) return compatError("request_too_large", "input: the inputs are too large together.");
+    return texts;
+}
+
+/** The OpenAI answer for an embedding result. Pure. */
+export function embeddingBody(model: string, answer: Pick<EmbeddingAnswer, "embeddings" | "tokens">, base64: boolean) {
+    return {
+        object: "list",
+        data: answer.embeddings.map((embedding, index) => ({
+            object: "embedding",
+            index,
+            embedding: base64 ? base64Vector(embedding) : embedding
+        })),
+        model,
+        usage: { prompt_tokens: answer.tokens, total_tokens: answer.tokens }
+    };
+}
+
+/** What the route does once the caller is known: shared by the OpenAI route
+ *  and the Ollama emulation. */
+export async function runEmbeddings(
+    caller: CompatCaller,
+    model: string,
+    values: string[],
+    dimensions: number | undefined,
+    signal: AbortSignal
+): Promise<EmbeddingAnswer | CompatError> {
+    const admitted = await gatewayAdmission(caller, { perUser: true });
+    if (admitted) return admitted;
+    const answer = await embedWithFailover(caller.userId, caller.access, model, values, dimensions, signal);
+    if ("kind" in answer) {
+        switch (answer.kind) {
+            case "unknown_model":
+                return compatError("not_found_error", "This is not an embedding model Polaris can route to.");
+            case "no_key":
+                return compatError(
+                    "permission_error",
+                    "No model key is set up in Polaris for this embedding model. Add one in Polar's settings, or ask an administrator to share one."
+                );
+            case "limit":
+                return compatError("rate_limit_error", "This account has reached the usage limit an administrator set for the shared model key.");
+            default:
+                return providerError(answer.error);
+        }
+    }
+    const tokens = answer.tokens || values.reduce((sum, text) => sum + textTokens(text), 0);
+    void recordPolarUsage({
+        userId: caller.userId,
+        threadId: null,
+        messageId: null,
+        provider: answer.member.provider,
+        model: answer.member.model,
+        payer: answer.credential.source,
+        usage: { inputTokens: tokens, outputTokens: 0, costUsd: null },
+        keyId: answer.credential.keyId ?? null,
+        surface: "api",
+        gateway: usageClient(caller)
+    }).catch((error: unknown) => {
+        console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
+    });
+    return { ...answer, tokens };
+}
+
+/** The family a call embeds with: the profile's pinned model when it is an
+ *  embedding model (a profile pinned to a chat model leaves embeddings to the
+ *  client), else what was asked. Pure. */
+export function embeddingModelFor(caller: Pick<CompatCaller, "profile">, asked: string): string {
+    const pinned = caller.profile?.model?.trim();
+    return pinned && embeddingFamilyOf(pinned) ? pinned : asked;
+}
+
+export async function createEmbeddings(request: Request): Promise<Response> {
+    const caller = await compatCaller(request);
+    if (isCompatError(caller)) return errorResponse(caller, "openai");
+    const body = await readJsonBody(request, embeddingRequestSchema);
+    if (isCompatError(body)) return errorResponse(body, "openai");
+    const values = embeddingInputs(body.input);
+    if (isCompatError(values)) return errorResponse(values, "openai");
+    const answer = await runEmbeddings(caller, embeddingModelFor(caller, body.model), values, body.dimensions, request.signal);
+    if (isCompatError(answer)) return errorResponse(answer, "openai");
+    return Response.json(embeddingBody(body.model, answer, body.encoding_format === "base64"), {
+        headers: {
+            "x-polar-embedding-family": answer.family.id,
+            "x-polar-embedding-dimensions": String(answer.embeddings[0]?.length ?? answer.family.dimensions)
+        }
+    });
+}

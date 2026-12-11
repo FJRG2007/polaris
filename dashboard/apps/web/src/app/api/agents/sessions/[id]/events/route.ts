@@ -17,19 +17,10 @@
  * somebody's agent to change what it was doing.
  */
 
-import { hookConversation, hookEventFailed, normalizeHookEvent } from "@/lib/agents/session-hooks";
-import {
-    recordSessionConversation,
-    recordSessionEvents,
-    sessionForToken
-} from "@/lib/agents/session-service";
+import { sessionForToken } from "@/lib/agents/session-service";
 import { readerWords } from "@/lib/i18n/reader-words";
-import { isSessionOver, parseHookSequence } from "@polaris/core";
-import { after } from "next/server";
-import * as history from "@/lib/agents/session-history";
-
-/** The events after which the transcript is read. */
-const HISTORY_KINDS = new Set(["turn.end", "turn.failed", "tool.end", "tool.failed"]);
+import { parseHookSequence } from "@polaris/core";
+import { hookBearer, ingestHookPayload } from "@/lib/agents/session-hook-ingest";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,12 +29,6 @@ export const dynamic = "force-dynamic";
  *  whole file, and a limit here is what stops one agent's Write call being the
  *  instance's memory problem. */
 const MAX_BODY = 256 * 1024;
-
-function bearer(request: Request): string {
-    const header = request.headers.get("authorization") ?? "";
-    const [scheme, ...rest] = header.trim().split(/\s+/);
-    return scheme?.toLowerCase() === "bearer" ? rest.join("") : "";
-}
 
 /** A fresh response every time: a Response body is a single-use stream, so one
  *  shared object would serve the first hook and throw for every hook after it. */
@@ -56,7 +41,7 @@ export async function POST(
     { params }: { params: Promise<{ id: string }> }
 ): Promise<Response> {
     const { id } = await params;
-    const session = await sessionForToken(bearer(request));
+    const session = await sessionForToken(hookBearer(request));
     // The token names a session; the URL names one too. They have to be the same
     // one, or a token would be a way to write into any session on the instance.
     if (!session || session.id !== id)
@@ -75,31 +60,6 @@ export async function POST(
         return acknowledged();
     }
 
-    // Before the event is read: every hook carries the conversation, including
-    // the ones that say nothing about the state. Best effort - a write that
-    // failed here is a Resume that waits for the next hook, never a lost event.
-    await recordSessionConversation(id, hookConversation(payload)).catch((error) =>
-        console.error(`[agent-session] ${id}: could not keep the conversation id`, error)
-    );
-
-    const event = normalizeHookEvent(payload);
-    // An event this build cannot place says nothing, and moving the session for a
-    // reason no screen could explain is worse than missing it.
-    if (!event) return acknowledged();
-
-    // A tool that failed and one that worked arrive through the same event; the
-    // outcome is in what the tool answered.
-    const kind = event.kind === "tool.end" && hookEventFailed(payload) ? "tool.failed" : event.kind;
-
-    const state = await recordSessionEvents(
-        id,
-        [{ kind, detail: event.detail, subject: event.subject }],
-        parseHookSequence(request.headers.get("x-polaris-seq"))
-    );
-    // A finished turn or tool is when the transcript has something new. After
-    // the answer, so the hook is never held on a read of the machine; the read
-    // is claimed per session, so a burst of tools is one read.
-    if (state && isSessionOver(state)) after(() => history.syncFinalSessionHistory(id));
-    else if (HISTORY_KINDS.has(kind)) after(() => history.syncSessionHistorySoon(id));
+    await ingestHookPayload(session, payload, parseHookSequence(request.headers.get("x-polaris-seq")));
     return acknowledged();
 }

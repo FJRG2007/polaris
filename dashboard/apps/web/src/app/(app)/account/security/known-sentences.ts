@@ -35,6 +35,12 @@ const EXACT: ReadonlyMap<string, SecurityKey> = new Map<string, SecurityKey>([
     ["No codes were issued. Try again.", "known.noCodesIssued"],
     ["Add a phone number first.", "known.addPhoneFirst"],
     ["That number is already confirmed.", "known.phoneAlreadyConfirmed"],
+    ["That number is already on your account.", "known.phoneOnAccount"],
+    ["You can hold at most 5 phone numbers.", "known.phoneLimit"],
+    ["That number is not on your account.", "known.phoneNotOnAccount"],
+    ["This number cannot be confirmed on this account. Use another number.", "known.phoneKeptElsewhere"],
+    ["Your administrator requires a confirmed number. Add another first.", "known.phoneLastRequired"],
+    ["Confirm the number before making it primary.", "known.phoneConfirmFirst"],
     ["Ask for a code first.", "known.askForCodeFirst"],
     ["That code has expired. Ask for a new one.", "known.codeExpired"],
     ["Too many wrong tries. Ask for a new code.", "known.tooManyWrongTries"],
@@ -63,6 +69,11 @@ const EXACT: ReadonlyMap<string, SecurityKey> = new Map<string, SecurityKey>([
     ["Polaris has no email channel to send from.", "known.noEmailChannel"],
     ["Confirm a phone number on your profile first.", "known.confirmPhoneFirst"],
     ["None of your WhatsApp channels is connected.", "known.noWhatsAppChannel"],
+    ["WhatsApp codes are not set up. An administrator turns them on in Integrations > Messaging.", "known.noWhatsAppSender"],
+    ["SMS codes are not set up. An administrator turns them on in Integrations > Messaging.", "known.noSmsSender"],
+    ["Telegram codes are not set up. An administrator turns them on in Integrations > Messaging.", "known.noTelegramSender"],
+    ["Link your Telegram account first.", "known.linkTelegramFirst"],
+    ["That link has expired. Start again.", "known.telegramLinkExpired"],
     ["No authenticator is set up on this account.", "known.noAuthenticator"],
     ["Two-step verification is off.", "known.twoStepOff"],
     // The shared schemas behind these forms (@polaris/core).
@@ -75,7 +86,7 @@ const EXACT: ReadonlyMap<string, SecurityKey> = new Map<string, SecurityKey>([
     ["Answer is too long", "known.answerTooLong"],
     ["Question is too short", "known.questionTooShort"],
     ["Enter the 6-digit code", "known.enterCode"],
-    ["Answer your security questions or use an authenticator code", "known.answerOrCode"],
+    ["Answer your security questions and enter the code we sent, or use an authenticator code", "known.answerOrCode"],
     ["Turn the method on before making it the default", "known.methodOffDefault"],
     ["Use the international form, for example +34600111222", "known.phoneFormat"],
     ["Enter your password", "known.enterPassword"]
@@ -129,7 +140,9 @@ export function questionLabel(t: NamespaceTranslator<"accountSecurity">, questio
 const METHOD_LABELS: Readonly<Record<core.TwoFactorMethod, SecurityKey>> = {
     totp: "methods.totp.label",
     email: "methods.email.label",
-    whatsapp: "methods.whatsapp.label"
+    whatsapp: "methods.whatsapp.label",
+    sms: "methods.sms.label",
+    telegram: "methods.telegram.label"
 };
 
 /** A two-factor method's name, in the reader's language. */
@@ -164,4 +177,34 @@ export function knownMessage(
         if (match) return say(t, match);
     }
     return validationMessage(tv, message);
+}
+
+/** What the device's own passkey prompt answered, as a code the passkey client
+ *  sets. The browser's sentence for these ("The operation either timed out or
+ *  was not allowed...") names a spec section, not what happened, so it is
+ *  never shown: Windows Hello, Touch ID or a key that was canceled or left
+ *  waiting reads as exactly that. */
+const PASSKEY_PROMPT: Record<string, "passkeys.cancelled" | "passkeys.alreadyHere" | "passkeys.addressRefused"> = {
+    ERROR_CEREMONY_ABORTED: "passkeys.cancelled",
+    // NotAllowedError: the prompt was dismissed or timed out. The browser does
+    // not say which, on purpose (WebAuthn privacy considerations).
+    ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY: "passkeys.cancelled",
+    ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED: "passkeys.alreadyHere",
+    ERROR_INVALID_DOMAIN: "passkeys.addressRefused",
+    ERROR_INVALID_RP_ID: "passkeys.addressRefused"
+};
+
+/** The sentence for a passkey that was not added: the prompt's own outcome when
+ *  the device answered, the server's known sentence otherwise. */
+export function passkeyProblem(
+    t: NamespaceTranslator<"accountSecurity">,
+    tv: NamespaceTranslator<"validation">,
+    error: { code?: string; message?: string },
+    fallback: string
+): string {
+    const prompt = error.code ? PASSKEY_PROMPT[error.code] : undefined;
+    if (prompt) return t(prompt);
+    // Any other answer from the device prompt: its wording is the browser's.
+    if (error.code?.startsWith("ERROR_")) return fallback;
+    return error.message ? knownMessage(t, tv, error.message) : fallback;
 }

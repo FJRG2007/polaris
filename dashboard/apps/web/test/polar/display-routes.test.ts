@@ -87,7 +87,16 @@ describe("chat display settings", () => {
             reopenLastChat: false,
             transcriptionModel: null,
             suggestions: true,
-            helperModel: null
+            helperModel: null,
+            improveModel: null,
+            writingContext: "",
+            writingSkills: [],
+            sessionEngine: null,
+            codeTheme: "polaris",
+            codeSteps: null,
+            codeSuggestions: true,
+            workflowSize: null,
+            maxConcurrentAgents: null
         });
     });
 
@@ -101,7 +110,16 @@ describe("chat display settings", () => {
             reopenLastChat: true,
             transcriptionModel: "groq/whisper-large-v3-turbo",
             suggestions: false,
-            helperModel: { provider: "openai", model: "gpt-mini", payer: "own" }
+            helperModel: { provider: "openai", model: "gpt-mini", payer: "own" },
+            improveModel: { provider: "groq", model: "llama-small", payer: null },
+            writingContext: "I sign as Ana.",
+            writingSkills: ["Tone"],
+            sessionEngine: "opencode",
+            codeTheme: "nord",
+            codeSteps: null,
+            codeSuggestions: false,
+            workflowSize: "small",
+            maxConcurrentAgents: 6
         };
         expect(await (await preferences.GET()).json()).toEqual(state.preference);
     });
@@ -146,6 +164,38 @@ describe("chat display settings", () => {
         ]);
         expect((await patch({ transcriptionModel: "not a model" })).status).toBe(400);
         expect((await patch({ transcriptionModel: 3 })).status).toBe(400);
+        expect(state.upserts).toHaveLength(2);
+    });
+
+    it("store the session engine, put it back to Automatic, and refuse one that is not an engine id", async () => {
+        expect((await patch({ sessionEngine: "opencode" })).status).toBe(200);
+        expect((await patch({ sessionEngine: null })).status).toBe(200);
+        expect(state.upserts.map((entry) => entry.update)).toEqual([{ sessionEngine: "opencode" }, { sessionEngine: null }]);
+        expect((await patch({ sessionEngine: "Not An Engine" })).status).toBe(400);
+        expect((await patch({ sessionEngine: 3 })).status).toBe(400);
+        expect(state.upserts).toHaveLength(2);
+    });
+
+    it("store Code's theme and refuse one that is not a theme", async () => {
+        expect((await patch({ codeTheme: "gruvbox" })).status).toBe(200);
+        expect(state.upserts.map((entry) => entry.update)).toEqual([{ codeTheme: "gruvbox" }]);
+        expect((await patch({ codeTheme: "matrix" })).status).toBe(400);
+        expect((await patch({ codeTheme: null })).status).toBe(400);
+        expect((await patch({ codeSteps: "detailed" })).status).toBe(200);
+        expect(state.upserts.at(-1)?.update).toEqual({ codeSteps: "detailed" });
+        expect((await patch({ codeSteps: "loud" })).status).toBe(400);
+        expect(state.upserts).toHaveLength(2);
+    });
+
+    it("store the subagent size and agents at once, back to the default with null, and refuse others", async () => {
+        expect((await patch({ workflowSize: "large", maxConcurrentAgents: 8 })).status).toBe(200);
+        expect(state.upserts.at(-1)?.update).toEqual({ workflowSize: "large", maxConcurrentAgents: 8 });
+        expect((await patch({ workflowSize: null, maxConcurrentAgents: null })).status).toBe(200);
+        expect(state.upserts.at(-1)?.update).toEqual({ workflowSize: null, maxConcurrentAgents: null });
+        expect((await patch({ workflowSize: "huge" })).status).toBe(400);
+        expect((await patch({ maxConcurrentAgents: 0 })).status).toBe(400);
+        expect((await patch({ maxConcurrentAgents: 21 })).status).toBe(400);
+        expect((await patch({ maxConcurrentAgents: 2.5 })).status).toBe(400);
         expect(state.upserts).toHaveLength(2);
     });
 

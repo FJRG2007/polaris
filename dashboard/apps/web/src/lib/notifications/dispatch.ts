@@ -2,7 +2,7 @@
  * The one way an alert leaves Polaris.
  *
  * Everything that wants to tell somebody something calls `notify` with a
- * catalogue event. This resolves that account's rule for it, writes the in-app
+ * catalog event. This resolves that account's rule for it, writes the in-app
  * row, and fans out to mail and to whatever destinations the rule names,
  * recording each attempt so the history can say whether the alert actually
  * arrived rather than only that it was raised.
@@ -32,6 +32,7 @@ import {
 import { destinationSummary, recordDestinationResult, resolveDestination } from "./destinations";
 import {
     clearsMinLevel,
+    eventFallbackHref,
     heldByQuietHours,
     holdMuted,
     holdSchedule,
@@ -44,17 +45,18 @@ import {
 } from "@polaris/core";
 import { recipientShelf } from "@/lib/workspace-scope";
 import { deliveryText } from "./delivery-words";
+import { pushToUser, type PushPayload } from "./web-push";
 
 /** One thing worth telling somebody about. */
 export interface NotifyInput {
     userId: string;
-    /** A catalogue event id. An id nothing declares is refused. */
+    /** A catalog event id. An id nothing declares is refused. */
     event: string;
     title: string;
     body?: string | null;
     /** In-app path the alert points at, e.g. "/apps/deploy". */
     href?: string | null;
-    /** Overrides the catalogue severity when one event covers several outcomes. */
+    /** Overrides the catalog severity when one event covers several outcomes. */
     level?: NotificationLevel;
     audience?: NotificationAudience;
     audienceLabel?: string | null;
@@ -98,6 +100,13 @@ export interface NotifyInput {
      * ceiling.
      */
     dedupKey?: string | null;
+    /**
+     * Also send it to the account's subscribed devices (Web Push), drawn with
+     * these extras. Only while the bell rule is on and nothing holds it back -
+     * a mute, the event's schedule, quiet hours - and never to somebody who has
+     * the page it points at open.
+     */
+    push?: Omit<PushPayload, "title" | "body" | "href">;
 }
 
 /**
@@ -161,7 +170,8 @@ export interface DeliveryOutcome {
 /**
  * What became of the bell row. `read`: written, but already marked read because
  * the page it points at was open; `off`: the account turned this event off;
- * `refused`: the event is not in the catalogue, so nothing was written;
+ * `refused`: nothing was written - the event is not in the catalog, or the
+ * bell's row could not be stored (the other channels were still handed it);
  * `updated`: a condition already open, whose notice was rewritten in place;
  * `collapsed`: a repeat folded into the alert already on the bell, or held on
  * the burst summary - sent nowhere else.
@@ -460,6 +470,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
         console.error(`polaris: refusing to raise undeclared notification event "${input.event}"`);
         return { inapp: "refused" };
     }
+    input = { ...input, href: input.href || eventFallbackHref(event) };
     const level = input.level ?? event.level;
 
     let rule: NotificationRule;
@@ -472,24 +483,27 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
 
     // Asked once, before the bell is written: a muted or out-of-hours alert is
     // still recorded, read, so it rings nothing and badges nothing - Slack's
-    // behaviour. Quiet hours leave the bell alone, as they always have.
+    // behavior. Quiet hours leave the bell alone, as they always have.
     const extras = input.bellOnly ? { ...rule, email: false, destinations: [] } : rule;
+    const pushing = Boolean(input.push) && rule.inapp && !input.bellOnly;
     const held = await heldNow(
         input.userId,
         input.event,
         event.critical === true,
-        extras.email || extras.destinations.length > 0
+        extras.email || extras.destinations.length > 0 || pushing
     );
     const silenced = held === MUTED || held === OUTSIDE_SCHEDULE;
 
     let watching = false;
+    // The bell's row could not be stored: said so, never reported as on the bell.
+    let unwritten = false;
     if (rule.inapp) {
         // Somebody with the page open has already been told by the page. The
         // record still belongs in their history, so it is written and marked
         // read rather than dropped: the bell stays quiet, and the alert is still
         // there to be found afterwards.
         //
-        // Never for a critical event. Those are the ones the catalogue keeps on
+        // Never for a critical event. Those are the ones the catalog keeps on
         // the bell however the account's rules are set, because they are what a
         // break-in looks like - and whoever is holding the session is also
         // whoever would be reporting the page as watched.
@@ -520,6 +534,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
                 resurface: input.resurface && !watching && !silenced
             });
             if (outcome === "updated") return { inapp: "updated" };
+            unwritten = outcome === "failed";
         } else {
             const outcome = await createNotification(
                 input.dedupKey === null
@@ -543,17 +558,20 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
                 });
                 return { inapp: "collapsed" };
             }
+            unwritten = outcome === "failed";
         }
         await record({
             userId: input.userId,
             event: input.event,
             kind: "inapp",
-            status: "sent",
-            detail: watching
-                ? "Marked read: you had the page it points at open."
-                : silenced
-                  ? RECORDED_QUIETLY
-                  : null
+            status: unwritten ? "failed" : "sent",
+            detail: unwritten
+                ? "The notice could not be stored."
+                : watching
+                  ? "Marked read: you had the page it points at open."
+                  : silenced
+                    ? RECORDED_QUIETLY
+                    : null
         });
     } else {
         await record({
@@ -562,6 +580,15 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
             kind: "inapp",
             status: "skipped",
             detail: "Turned off for this event."
+        });
+    }
+
+    if (pushing && !held && !watching) {
+        void pushToUser(input.userId, {
+            ...input.push,
+            title: input.title,
+            body: input.body ?? null,
+            href: input.href ?? null
         });
     }
 
@@ -586,8 +613,40 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
     const handedOff: Array<"email" | "destination"> = [];
     if (extras.email) handedOff.push("email");
     if (extras.destinations.length > 0) handedOff.push("destination");
-    const inapp = !rule.inapp ? "off" : watching || silenced ? "read" : "sent";
+    const inapp = !rule.inapp ? "off" : unwritten ? "refused" : watching || silenced ? "read" : "sent";
     return handedOff.length > 0 ? { inapp, handedOff } : { inapp };
+}
+
+/**
+ * Send a push about an alert already on the bell, without writing another row:
+ * for a follow-up the device should show in place of the first one (same tag),
+ * such as the buttons that answer a prompt. Follows the same rule and holds as
+ * `push` on `notify`. Resolves to whether anything was sent.
+ */
+export async function pushNotice(
+    input: Pick<NotifyInput, "userId" | "event" | "title" | "body" | "href"> & {
+        push: NonNullable<NotifyInput["push"]>;
+    }
+): Promise<boolean> {
+    const event = notificationEvent(input.event);
+    if (!event) return false;
+    input = { ...input, href: input.href || eventFallbackHref(event) };
+    try {
+        const rule = resolveRule(await getNotificationPreferences(input.userId), input.event);
+        if (!rule.inapp) return false;
+        if (await heldNow(input.userId, input.event, event.critical === true, true)) return false;
+        if (!event.critical && isViewing(input.userId, input.href)) return false;
+        const sent = await pushToUser(input.userId, {
+            ...input.push,
+            title: input.title,
+            body: input.body ?? null,
+            href: input.href ?? null
+        });
+        return sent > 0;
+    } catch (error) {
+        console.error("polaris: push notice failed:", error);
+        return false;
+    }
 }
 
 /**
@@ -598,6 +657,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
 export async function emailNotice(input: NotifyInput): Promise<DeliveryOutcome> {
     const event = notificationEvent(input.event);
     if (!event) return { status: "skipped", detail: "Undeclared event." };
+    input = { ...input, href: input.href || eventFallbackHref(event) };
     const held = await heldNow(input.userId, input.event, event.critical === true);
     if (held) {
         const outcome: DeliveryOutcome = { status: "skipped", detail: held };
@@ -618,6 +678,7 @@ export async function deliverToDestination(
 ): Promise<DeliveryOutcome> {
     const event = notificationEvent(input.event);
     if (!event) return { status: "skipped", detail: "Undeclared event." };
+    input = { ...input, href: input.href || eventFallbackHref(event) };
     const held = await heldNow(input.userId, input.event, event.critical === true);
     if (held) {
         const summary = await destinationSummary(input.userId, destinationId);

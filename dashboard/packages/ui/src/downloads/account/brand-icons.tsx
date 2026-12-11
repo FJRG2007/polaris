@@ -1,11 +1,11 @@
 /**
  * Official brand marks used in the UI (GitHub, Docker, Cloudflare, Steam). Kept as
- * inline SVG so they inherit `currentColor` (or their fixed brand colour) and need
+ * inline SVG so they inherit `currentColor` (or their fixed brand color) and need
  * no network fetch or icon dependency. Add new marks here rather than pasting raw
  * SVG into feature components.
  *
  * Each one is the vendor's own mark rather than something drawn to look like it: a
- * logo nobody recognises is worse than no logo, and it is somebody else's
+ * logo nobody recognizes is worse than no logo, and it is somebody else's
  * trademark either way.
  */
 
@@ -47,7 +47,7 @@ export function CloudflareMark(props: SVGProps<SVGSVGElement>) {
 
 export function TpLinkMark(props: SVGProps<SVGSVGElement>) {
     // TP-Link's own mark (Simple Icons, sourced from tp-link.com), the brand
-    // behind Tapo and VIGI. Its brand colour is a light teal (#4ACBD6) that
+    // behind Tapo and VIGI. Its brand color is a light teal (#4ACBD6) that
     // barely shows on a white surface, so it is drawn in currentColor - a single
     // flat shape, the monochrome form the mark is published in.
     return (
@@ -67,7 +67,7 @@ export function TpLinkMark(props: SVGProps<SVGSVGElement>) {
 
 export function ShellyMark(props: SVGProps<SVGSVGElement>) {
     // Shelly's own mark (Simple Icons, sourced from shelly.com), in its brand
-    // blue. A mid-tone that reads on both surfaces, so it keeps its colour.
+    // blue. A mid-tone that reads on both surfaces, so it keeps its color.
     return (
         <svg
             viewBox="0 0 24 24"
@@ -162,7 +162,7 @@ export function NukiMark(props: SVGProps<SVGSVGElement>) {
     // currentColor rather than in their black: Nuki ship a white version of this
     // for dark backgrounds themselves, so recolouring the type to the surface is
     // their practice rather than ours. The dot keeps the brand yellow, which is
-    // the whole of the colour in this mark.
+    // the whole of the color in this mark.
     //
     // Wider than it is tall, unlike every mark above it. Give it a width class as
     // well as a height, or a square box will letterbox it.
@@ -199,7 +199,7 @@ export function NukiMark(props: SVGProps<SVGSVGElement>) {
 
 export function VercelMark(props: SVGProps<SVGSVGElement>) {
     // Vercel's whole mark is one triangle, and their brand guide has it in the
-    // foreground colour on whatever it sits on - so currentColor is the vendor's
+    // foreground color on whatever it sits on - so currentColor is the vendor's
     // own instruction rather than a convenience.
     return (
         <svg
@@ -292,7 +292,7 @@ export function TailscaleMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function GoogleMark(props: SVGProps<SVGSVGElement>) {
-    // Google's "G" in its four brand colours, as the brand guide requires
+    // Google's "G" in its four brand colors, as the brand guide requires
     // wherever the mark stands for signing in with a Google account.
     return (
         <svg
@@ -494,7 +494,7 @@ export function GiphyMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function KrispMark(props: SVGProps<SVGSVGElement>) {
-    // Krisp's own icon, which they publish as one path in a single colour - so
+    // Krisp's own icon, which they publish as one path in a single color - so
     // it is drawn in currentColor like every other monochrome mark here, and
     // stays legible on the light theme as well as the dark ones.
     return (
@@ -512,7 +512,7 @@ export function KrispMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function EnigmaMark(props: SVGProps<SVGSVGElement>) {
-    // Enigma's own basic mark, published as one flat colour, so it is drawn in
+    // Enigma's own basic mark, published as one flat color, so it is drawn in
     // currentColor here like the other monochrome marks.
     return (
         <svg
@@ -577,7 +577,7 @@ export function SpotifyMark(props: SVGProps<SVGSVGElement>) {
 
 export function BitwardenMark(props: SVGProps<SVGSVGElement>) {
     // Bitwarden's official shield, monochrome so it sits beside the lucide icons
-    // in the same colour rather than as the one blue thing on the page.
+    // in the same color rather than as the one blue thing on the page.
     return (
         <svg
             viewBox="0 0 24 24"
@@ -592,7 +592,7 @@ export function BitwardenMark(props: SVGProps<SVGSVGElement>) {
 }
 
 export function MicrosoftMark(props: SVGProps<SVGSVGElement>) {
-    // Microsoft's four-square symbol in its own colours, which is how the brand
+    // Microsoft's four-square symbol in its own colors, which is how the brand
     // guidelines have it - a monochrome Microsoft square reads as nothing at all.
     return (
         <svg
@@ -613,7 +613,7 @@ export function MicrosoftMark(props: SVGProps<SVGSVGElement>) {
 // Payment networks
 //
 // The vault names the brand from the card number as it is typed, and a mark is
-// what somebody recognises before they have read the word. These are the
+// what somebody recognizes before they have read the word. These are the
 // vendors own marks, taken from the Simple Icons set (the icon files are CC0;
 // the trademarks stay their owners), drawn in currentColor so they sit on any
 // surface the dashboard has.
@@ -887,6 +887,77 @@ export function GoogleTranslateMark(props: SVGProps<SVGSVGElement>) {
             {...mark(props)}
         >
             <path d="M22.401 4.818h-9.927L10.927 0H1.599C.72 0 .002.719.002 1.599v16.275c0 .878.72 1.597 1.597 1.597h10L13.072 24H22.4c.878 0 1.597-.707 1.597-1.572V6.39c0-.865-.72-1.572-1.597-1.572zm-15.66 8.68c-2.07 0-3.75-1.68-3.75-3.75 0-2.07 1.68-3.75 3.75-3.75 1.012 0 1.86.375 2.512.976l-.99.952a2.194 2.194 0 0 0-1.522-.584c-1.305 0-2.363 1.08-2.363 2.409S5.436 12.16 6.74 12.16c1.507 0 2.13-1.08 2.19-1.808l-2.188-.002V9.066h3.51c.05.23.09.457.09.764 0 2.147-1.434 3.669-3.602 3.669zm16.757 8.93c0 .59-.492 1.072-1.097 1.072h-8.875l3.649-4.03h.005l-.74-2.302.006-.005s.568-.488 1.277-1.24c.712.771 1.63 1.699 2.818 2.805l.771-.772c-1.272-1.154-2.204-2.07-2.89-2.805.919-1.087 1.852-2.455 2.049-3.707h2.034v.002h.002v-.94h-4.532v-1.52h-1.471v1.52H14.3l-1.672-5.21.006.022h9.767c.605 0 1.097.48 1.097 1.072v16.038zm-6.484-7.311c-.536.548-.943.873-.943.873l-.008.004-1.46-4.548h4.764c-.307 1.084-.988 2.108-1.651 2.904-1.176-1.392-1.18-1.844-1.18-1.844h-1.222s.05.678 1.7 2.61z" />
+        </svg>
+    );
+}
+
+export function NeonMark(props: SVGProps<SVGSVGElement>) {
+    // Neon's mark, from svgl (`neon`), as Neon publishes it.
+    return (
+        <svg
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+            {...mark(props)}
+        >
+            <path
+                fill="currentColor"
+                d="M63 0.0177909V63.5526L38.4178 42.2501V63.5526H0V0L63 0.0177909ZM7.72251 55.8389H30.6953V25.3238L55.2779 47.0476V7.72922L7.72251 7.71559V55.8389Z"
+            />
+        </svg>
+    );
+}
+
+export function SupabaseMark(props: SVGProps<SVGSVGElement>) {
+    // Supabase's mark, from Simple Icons 13.21.0 (`supabase`).
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+            {...mark(props)}
+        >
+            <path
+                fill="currentColor"
+                d="M11.9 1.036c-.015-.986-1.26-1.41-1.874-.637L.764 12.05C-.33 13.427.65 15.455 2.409 15.455h9.579l.113 7.51c.014.985 1.259 1.408 1.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z"
+            />
+        </svg>
+    );
+}
+
+export function UpstashMark(props: SVGProps<SVGSVGElement>) {
+    // Upstash's mark, from Simple Icons 13.21.0 (`upstash`).
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+            {...mark(props)}
+        >
+            <path
+                fill="currentColor"
+                d="M13.8027 0C11.193 0 8.583.9952 6.5918 2.9863c-3.9823 3.9823-3.9823 10.4396 0 14.4219 1.9911 1.9911 5.2198 1.9911 7.211 0 1.991-1.9911 1.991-5.2198 0-7.211L12 12c.9956.9956.9956 2.6098 0 3.6055-.9956.9955-2.6099.9955-3.6055 0-2.9866-2.9868-2.9866-7.8297 0-10.8164 2.9868-2.9868 7.8297-2.9868 10.8164 0l1.8028-1.8028C19.0225.9952 16.4125 0 13.8027 0zM12 12c-.9956-.9956-.9956-2.6098 0-3.6055.9956-.9955 2.6098-.9955 3.6055 0 2.9867 2.9868 2.9867 7.8297 0 10.8164-2.9867 2.9868-7.8297 2.9868-10.8164 0l-1.8028 1.8028c3.9823 3.9822 10.4396 3.9822 14.4219 0 3.9823-3.9824 3.9823-10.4396 0-14.4219-.9956-.9956-2.3006-1.4922-3.6055-1.4922-1.3048 0-2.6099.4966-3.6054 1.4922-1.9912 1.9912-1.9912 5.2198 0 7.211z"
+            />
+        </svg>
+    );
+}
+
+export function ObsStudioMark(props: SVGProps<SVGSVGElement>) {
+    // OBS Studio's official mark, monochrome, from Simple Icons 16.39.0 (slug
+    // obsstudio, brand color #302E31).
+    return (
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true" {...mark(props)}>
+            <path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z" />
+        </svg>
+    );
+}
+
+export function StreamlabsMark(props: SVGProps<SVGSVGElement>) {
+    // Streamlabs' official mark, monochrome, from Simple Icons 16.39.0 (slug
+    // streamlabs, brand color #80F5D2).
+    return (
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true" {...mark(props)}>
+            <path d="M8.6878 1.3459a1.365 1.365 0 0 0-.2734.0058c-.528.066-1.0133.1616-1.4843.3086A10.0568 10.0568 0 0 0 .3208 8.2697c-.147.471-.2445.9583-.3105 1.4863-.091.734.431 1.4041 1.166 1.4961.734.091 1.404-.43 1.496-1.164.05-.406.119-.7316.209-1.0196A7.3736 7.3736 0 0 1 7.727 4.221c.288-.09.6145-.157 1.0195-.207.735-.092 1.255-.7631 1.164-1.4981a1.3394 1.3394 0 0 0-1.2226-1.17Zm4.0488 5.2226c-2.629 0-3.9432.0007-4.9472.5117A4.684 4.684 0 0 0 5.7406 9.131c-.512 1.004-.5117 2.3183-.5117 4.9473v4.289c0 1.502-.001 2.2542.291 2.8282.257.505.6679.9149 1.1719 1.1719.574.292 1.326.291 2.828.291h6.9706c2.628 0 3.9442.0012 4.9472-.5098a4.6883 4.6883 0 0 0 2.0507-2.0508c.512-1.004.5117-2.3182.5117-4.9472v-1.0723c0-2.629.0003-3.9433-.5117-4.9473a4.6883 4.6883 0 0 0-2.0507-2.0508c-1.003-.511-2.3193-.5117-4.9472-.5117zm.537 6.7051c.741 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5988 1.3399-1.3398 1.3399-.74 0-1.3418-.5999-1.3418-1.3399v-2.6836c0-.74.6018-1.3398 1.3418-1.3398zm5.3632 0c.74 0 1.3399.5998 1.3399 1.3398v2.6836c0 .74-.5999 1.3399-1.3399 1.3399-.741 0-1.3398-.5999-1.3398-1.3399v-2.6836c0-.74.5989-1.3398 1.3398-1.3398z" />
         </svg>
     );
 }

@@ -25,11 +25,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpCircle, Loader2, Search, Store } from "lucide-react";
+import { ArrowUpCircle, Loader2, Store } from "lucide-react";
 import { AppMark } from "@/components/app-mark";
 import { CAPABILITY_KEYS } from "@/lib/apps/capability-words";
 import { appSettingsHref, builtInSettingsHref } from "@/lib/apps/app-settings";
-import { APP_CATEGORIES, resolveActiveApp } from "@/lib/apps";
+import { APP_CATEGORIES } from "@/lib/apps";
 import { useLocalizeStoreApp } from "./use-store-words";
 import { TemplateDeployDialog } from "./template-deploy-dialog";
 import { BuiltInAlternativeNote } from "./built-in-alternative";
@@ -38,7 +38,6 @@ import { appProvenance } from "@/lib/apps/provenance";
 import { appPreview, builtInPreview } from "@/lib/apps/app-screenshots";
 import {
     canUpdate,
-    newerBuild,
     useAppUpdates,
     type AppUpdates
 } from "@/components/app-bundles/use-app-updates";
@@ -53,7 +52,6 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import type { InstalledAppReaderView } from "@/lib/apps/install-service";
 import { appInstallInputSchema, NAS_CONNECTION_REQUIRED } from "@/lib/apps/install-schema";
 import { findApp, promptedEnvVars, type AppManifest } from "@/lib/apps/catalog";
-import { NATIVE_APPS, NATIVE_APP_IDS } from "@/lib/apps/native-apps";
 import {
     POLARIS_APPS_PATH,
     STORE_SORTS,
@@ -76,6 +74,7 @@ import {
 import { ServerPicker } from "@/components/server-picker";
 import { LOCAL_SERVER_OPTION } from "@/lib/server-options-schema";
 import { installAppAction, type StorageConnectionOption } from "./actions";
+import { loadPage } from "@/lib/keep-call";
 import {
     AppPreview,
     BuiltInMark,
@@ -88,9 +87,13 @@ import {
     type OverflowEntry
 } from "./store-card";
 import * as store from "@polaris/ui/store-card";
+import { StoreFilters, StoreNoMatch, StoreSection, STORE_GRID } from "@polaris/ui/store-layout";
+import { PLUGIN_CATEGORIES, type PluginCategory } from "@polaris/core/device-plugins";
+import { PluginsShelf } from "@/app/(app)/account/plugins/plugins-view";
 import {
     Badge,
     Button,
+    cn,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -99,6 +102,7 @@ import {
     EmptyState,
     Input,
     PageHeader,
+    SegmentedControl,
     Select
 } from "@polaris/ui";
 import { useNavLabel } from "@/components/i18n/use-nav-label";
@@ -120,6 +124,17 @@ export function statusLabel(t: Words, status: string): string {
 /** An install as the grid is handed it, with whether this reader may uninstall it
  *  (`uninstallAccess`, the check the uninstall action makes). */
 export type StoreInstallRow = InstalledAppReaderView & { readonly canUninstall?: boolean };
+
+/** What the Marketplace lists: everything, only apps, or only device plugins. */
+type StoreKind = "all" | "apps" | "plugins";
+
+const STORE_KINDS: readonly StoreKind[] = ["all", "apps", "plugins"];
+
+/** A plugin category in the shared category bar, kept apart from the apps' own. */
+type PluginCategoryFilter = `plugin:${PluginCategory}`;
+
+const pluginCategoryOf = (value: string): PluginCategory | null =>
+    value.startsWith("plugin:") ? (value.slice(6) as PluginCategory) : null;
 
 export function MarketplaceView({
     installed,
@@ -152,6 +167,7 @@ export function MarketplaceView({
 }) {
     const t = useTranslations("marketplace");
     const tc = useTranslations("components");
+    const ta = useTranslations("account");
     const words = useTranslations("catalog");
     const navLabel = useNavLabel();
     const locale = useLocale();
@@ -159,8 +175,22 @@ export function MarketplaceView({
     const [deploying, setDeploying] = useState<AppManifest | null>(null);
     const [removing, setRemoving] = useState<StoreInstallRow | null>(null);
     const [query, setQuery] = useState(initialQuery);
-    const [category, setCategory] = useState<StoreCategory>("all");
+    const [picked, setPicked] = useState<StoreCategory | PluginCategoryFilter>("all");
     const [sort, setSort] = useState<StoreSort>("featured");
+    // Device plugins belong to the reader's own computer, not to a server, so they
+    // are offered on the reader's Marketplace and never on the Polaris apps screen.
+    const withPlugins = scope === "deployable";
+    const [kind, setKind] = useState<StoreKind>("all");
+    const pluginCategory = pluginCategoryOf(picked);
+    const showsApps = !withPlugins || (kind !== "plugins" && pluginCategory === null);
+    const showsPlugins = withPlugins && kind !== "apps" && (picked === "all" || pluginCategory !== null);
+    // A plugin category lists no apps; for the app filters it reads as all of them.
+    const category: StoreCategory = pluginCategory === null ? (picked as StoreCategory) : "all";
+    const pickKind = (next: StoreKind) => {
+        setKind(next);
+        if (next === "apps" && pluginCategory !== null) setPicked("all");
+        if (next === "plugins" && pluginCategory === null) setPicked("all");
+    };
 
     // In the reader's words, so the cards and the search say what they read. An
     // app or a category named after a screen takes the rail's label for it.
@@ -174,18 +204,24 @@ export function MarketplaceView({
     );
     const categories = useMemo(() => storeCategories(all), [all]);
     const shown = useMemo(
-        () => filterStoreApps(all, { query, category, sort, locale }),
-        [all, query, category, sort, locale]
+        () => (showsApps ? filterStoreApps(all, { query, category, sort, locale }) : []),
+        [all, showsApps, query, category, sort, locale]
     );
-    const browsing = !query.trim() && category === "all";
-    const featured = useMemo(() => (browsing ? featuredApps(all) : []), [all, browsing]);
+    const browsing = !query.trim() && picked === "all" && showsApps;
+    // An app somebody already has is not advertised to them: its card is in the
+    // grid below, and a second one would be the same card, menu and all, twice.
+    const featured = useMemo(() => {
+        if (!browsing) return [];
+        const have = new Set(installed.map((item) => item.catalogId));
+        return featuredApps(all.filter((app) => !have.has(app.id)));
+    }, [all, browsing, installed]);
 
     // The apps every Polaris comes with, as cards in the same grid as the ones an
     // administrator switches on, found by the same search. Their categories are
     // the switcher's, not the store's, so they leave the grid while one is picked.
     const toListing = useBuiltInListing();
     const builtIns = useMemo((): BuiltInListing[] => {
-        if (scope !== "polaris" || category !== "all") return [];
+        if (scope !== "polaris" || category !== "all" || !showsApps) return [];
         const needle = query.trim().toLocaleLowerCase(locale);
         const listed = builtInApps()
             .map(toListing)
@@ -197,7 +233,7 @@ export function MarketplaceView({
         return sort === "name"
             ? listed.sort((a, b) => a.name.localeCompare(b.name, locale))
             : listed;
-    }, [scope, query, category, sort, locale, toListing]);
+    }, [scope, query, category, showsApps, sort, locale, toListing]);
 
     // Polaris's own apps update on their own, and their cards say so the way a
     // phone's store does. Asked after the grid has painted, and only by a reader
@@ -205,10 +241,9 @@ export function MarketplaceView({
     const asksUpdates = scope === "polaris" && canUpdateApps;
     const updates = useAppUpdates({ enabled: asksUpdates });
     const listed = useMemo(() => new Set(all.map((app) => app.id)), [all]);
-    const updatableIds = useMemo(
-        () => (asksUpdates ? new Set([...listed, ...NATIVE_APP_IDS]) : listed),
-        [asksUpdates, listed]
-    );
+    // Security scans and Cloud servers are part of Polaris and update with it,
+    // so they never have an update of their own to offer here.
+    const updatableIds = listed;
     const updatable = (updates.rows ?? []).filter(
         (row) => updatableIds.has(row.id) && canUpdate(row)
     );
@@ -218,10 +253,6 @@ export function MarketplaceView({
         installs: StoreInstallRow[]
     ): CardUpdateState | undefined =>
         asksUpdates && installs.length > 0 ? updateState(app.id) : undefined;
-    // Security scans and Cloud servers run inside a built-in app's screens, so
-    // their updates show on that app's card.
-    const nativeUpdatesFor = (entry: BuiltInListing): NativeUpdate[] =>
-        asksUpdates ? builtInNativeUpdates(entry.id, updates, localize) : [];
 
     // The Polaris apps screen draws every app as a card, installed or not, so
     // its Installed rows are only for an install no card stands for: one of
@@ -261,8 +292,29 @@ export function MarketplaceView({
             onInstall={() => (app.deployTemplate ? setDeploying(app) : install(app))}
             onConfigure={() => setWizardApp(app)}
             onUninstall={setRemoving}
+            kindLabel={withPlugins ? t("card.kindApp") : undefined}
         />
     );
+
+    const pluginsShelf = showsPlugins ? (
+        <PluginsShelf
+            query={query}
+            category={pluginCategory ?? ""}
+            byName={sort === "name"}
+            label={t("view.shelves.plugins")}
+            kind={t("card.kindPlugin")}
+        />
+    ) : null;
+
+    const kindSwitch = withPlugins ? (
+        <SegmentedControl
+            value={kind}
+            onValueChange={pickKind}
+            aria-label={t("view.kinds.label")}
+            className="w-fit max-w-full"
+            options={STORE_KINDS.map((value) => ({ value, label: t(`view.kinds.${value}`) }))}
+        />
+    ) : null;
 
     const header = (
         <PageHeader
@@ -289,6 +341,7 @@ export function MarketplaceView({
                         ) : null
                     }
                 />
+                {pluginsShelf}
             </div>
         );
 
@@ -296,49 +349,39 @@ export function MarketplaceView({
         <div className="flex min-w-0 flex-col gap-6">
             {header}
 
-            <div className="flex min-w-0 flex-col gap-3">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <div className="relative min-w-0 flex-1 basis-60 sm:max-w-md">
-                        <Search className="text-muted-foreground pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2" />
-                        <Input
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            placeholder={t("view.search")}
-                            aria-label={t("view.search")}
-                            className="pl-8"
-                        />
-                    </div>
-                    <Select
-                        value={sort}
-                        onValueChange={(value) => setSort(value as StoreSort)}
-                        aria-label={t("view.sortLabel")}
-                        className="w-44"
-                        options={STORE_SORTS.map((value) => ({
-                            value,
-                            label: t(`view.sort.${value}`)
-                        }))}
-                    />
-                </div>
-                <div
-                    role="group"
-                    aria-label={t("view.categories")}
-                    className="flex min-w-0 flex-wrap gap-1.5"
-                >
-                    {(["all", ...categories] as StoreCategory[]).map((value) => (
-                        <Button
-                            key={value}
-                            size="sm"
-                            variant={category === value ? "primary" : "secondary"}
-                            aria-pressed={category === value}
-                            onClick={() => setCategory(value)}
-                        >
-                            {value === "all"
-                                ? t("view.allCategories")
-                                : categoryLabel(words, value, navLabel)}
-                        </Button>
-                    ))}
-                </div>
-            </div>
+            {kindSwitch}
+
+            <StoreFilters
+                query={query}
+                onQueryChange={setQuery}
+                sort={sort}
+                onSortChange={setSort}
+                sorts={STORE_SORTS.map((value) => ({ value, label: t(`view.sort.${value}`) }))}
+                category={picked}
+                onCategoryChange={setPicked}
+                categories={[
+                    ...(["all", ...(kind === "plugins" ? [] : categories)] as StoreCategory[]).map(
+                        (value) => ({
+                            value: value as StoreCategory | PluginCategoryFilter,
+                            label:
+                                value === "all"
+                                    ? t("view.allCategories")
+                                    : categoryLabel(words, value, navLabel)
+                        })
+                    ),
+                    ...(withPlugins && kind !== "apps"
+                        ? PLUGIN_CATEGORIES.map((value) => ({
+                              value: `plugin:${value}` as PluginCategoryFilter,
+                              label: ta(`plugins.category.${value}`)
+                          }))
+                        : [])
+                ]}
+                words={{
+                    search: kind === "plugins" ? ta("plugins.filters.search") : t("view.search"),
+                    sortLabel: t("view.sortLabel"),
+                    categories: t("view.categories")
+                }}
+            />
 
             {error && <p className="text-sm text-danger">{error}</p>}
 
@@ -376,49 +419,32 @@ export function MarketplaceView({
             )}
 
             {featured.length > 0 && (
-                <section className="flex min-w-0 flex-col gap-3" aria-label={t("view.featured")}>
-                    <h2 className="text-sm font-medium text-muted-foreground">
-                        {t("view.featured")}
-                    </h2>
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {featured.map((app) => card(app, true))}
-                    </div>
-                </section>
+                <StoreSection label={t("view.featured")} featured>
+                    {featured.map((app) => card(app, true))}
+                </StoreSection>
             )}
 
-            {shown.length === 0 && builtIns.length === 0 ? (
-                <p className="text-muted-foreground py-10 text-center text-sm">
-                    {t("view.noMatch")}
-                </p>
+            {!showsApps ? null : shown.length === 0 && builtIns.length === 0 ? (
+                <StoreNoMatch>{t("view.noMatch")}</StoreNoMatch>
             ) : (
                 shelvesWith(storeShelves(shown), builtIns.length > 0).map((group) => (
-                    <section
-                        key={group.shelf}
-                        className="flex min-w-0 flex-col gap-3"
-                        aria-label={t(`view.shelves.${group.shelf}`)}
-                    >
-                        <h2 className="text-sm font-medium text-muted-foreground">
-                            {t(`view.shelves.${group.shelf}`)}
-                        </h2>
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                            {group.apps.map((app) => card(app))}
-                            {group.shelf === "polaris" &&
-                                builtIns.map((entry) => (
-                                    <div
-                                        key={`built-in:${entry.id}`}
-                                        data-built-in={entry.id}
-                                        className="min-w-0"
-                                    >
-                                        <BuiltInCard
-                                            entry={entry}
-                                            updates={nativeUpdatesFor(entry)}
-                                        />
-                                    </div>
-                                ))}
-                        </div>
-                    </section>
+                    <StoreSection key={group.shelf} label={t(`view.shelves.${group.shelf}`)}>
+                        {group.apps.map((app) => card(app))}
+                        {group.shelf === "polaris" &&
+                            builtIns.map((entry) => (
+                                <div
+                                    key={`built-in:${entry.id}`}
+                                    data-built-in={entry.id}
+                                    className="min-w-0"
+                                >
+                                    <BuiltInCard entry={entry} />
+                                </div>
+                            ))}
+                    </StoreSection>
                 ))
             )}
+
+            {pluginsShelf}
 
             {wizardApp && <InstallWizard app={wizardApp} onClose={() => setWizardApp(null)} />}
             {deploying?.deployTemplate && (
@@ -464,7 +490,7 @@ export function useOneClickInstall(): {
                 // An app that opens somewhere of its own usually adds itself to the
                 // switcher or a rail, and those are drawn by the layout - which a
                 // client navigation keeps. A full load brings them along.
-                if (app.opensAt) window.location.assign(app.opensAt);
+                if (app.opensAt) loadPage(app.opensAt);
                 else router.push(`/apps/installed/${result.installedAppId}`);
             })
             .catch(() => {
@@ -511,9 +537,9 @@ function InstalledSection({
     if (own.length === 0) return null;
 
     return (
-        <section className="flex min-w-0 flex-col gap-3" aria-label={t("view.installed")}>
+        <section className="flex min-w-0 flex-col gap-3 [container-type:inline-size]" aria-label={t("view.installed")}>
             <h2 className="text-sm font-medium text-muted-foreground">{t("view.installed")}</h2>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            <div className={cn(STORE_GRID.shelf, "gap-2")}>
                 {own.map((item) => {
                     const manifest = findApp(item.catalogId);
                     const href = manifest?.opensAt ?? `/apps/installed/${item.id}`;
@@ -639,56 +665,13 @@ export function cardUpdateState(updates: AppUpdates, id: string): CardUpdateStat
     };
 }
 
-/** A native app's update, on the built-in app whose screens it runs in. */
-export interface NativeUpdate {
-    readonly id: string;
-    readonly name: string;
-    readonly state: CardUpdateState;
-}
-
-/** The native apps that run inside a built-in app's screens, with their updates. */
-export function builtInNativeUpdates(
-    entryId: string,
-    updates: AppUpdates,
-    localize: (app: AppManifest) => AppManifest
-): NativeUpdate[] {
-    return NATIVE_APP_IDS.filter(
-        (id) => resolveActiveApp(NATIVE_APPS[id] ?? "").id === entryId
-    ).map((id) => {
-        const app = findApp(id);
-        return { id, name: app ? localize(app).name : id, state: cardUpdateState(updates, id) };
-    });
-}
-
-export function NativeUpdateNote({ update }: { update: NativeUpdate }) {
-    const { row, busy, refused } = update.state;
-    if (!busy && !refused && !(row && (newerBuild(row) || row.checkFailed))) return null;
-    return (
-        <div data-native-update={update.id} className="flex min-w-0 items-center gap-2">
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <p className="truncate text-xs text-muted-foreground" title={update.name}>
-                    {update.name}
-                </p>
-                <CardUpdateNote state={update.state} />
-            </div>
-            {leadsWithUpdate(update.state) && <CardUpdateButton state={update.state} />}
-        </div>
-    );
-}
-
 /**
  * An app every Polaris comes with, on the same card as the ones an
  * administrator switches on. Nothing installs it, so nothing can remove it: the
  * menu still lists Uninstall, switched off with the reason, so a reader looking
  * for it learns why rather than wondering where it went.
  */
-function BuiltInCard({
-    entry,
-    updates = []
-}: {
-    entry: BuiltInListing;
-    updates?: readonly NativeUpdate[];
-}) {
+function BuiltInCard({ entry }: { entry: BuiltInListing }) {
     const t = useTranslations("marketplace");
     const navLabel = useNavLabel();
     const locale = useLocale();
@@ -735,15 +718,6 @@ function BuiltInCard({
             }
             byline={t("polaris.builtInBy")}
             summary={entry.summary}
-            note={
-                updates.length > 0 ? (
-                    <>
-                        {updates.map((update) => (
-                            <NativeUpdateNote key={update.id} update={update} />
-                        ))}
-                    </>
-                ) : undefined
-            }
             badges={<Badge>{navLabel(switcherCategory(entry.category))}</Badge>}
             status={<Badge>{t("polaris.builtIn")}</Badge>}
             actions={
@@ -784,7 +758,8 @@ function StoreCard({
     settingsHref,
     onInstall,
     onConfigure,
-    onUninstall
+    onUninstall,
+    kindLabel
 }: {
     app: AppManifest;
     installs: StoreInstallRow[];
@@ -803,6 +778,8 @@ function StoreCard({
     onInstall: () => void;
     onConfigure: () => void;
     onUninstall: (item: StoreInstallRow) => void;
+    /** The "App" badge, where device plugins share the grid. */
+    kindLabel?: string;
 }) {
     const t = useTranslations("marketplace");
     const words = useTranslations("catalog");
@@ -882,6 +859,7 @@ function StoreCard({
             summary={app.summary}
             badges={
                 <>
+                    {kindLabel ? <Badge>{kindLabel}</Badge> : null}
                     <Badge>{categoryLabel(words, app.category, navLabel)}</Badge>
                     {app.capabilities.map((capability) => (
                         <Badge key={capability} className="text-muted-foreground">
@@ -953,7 +931,7 @@ export function InstallWizard({ app, onClose }: { app: AppManifest; onClose: () 
     const [pending, startTransition] = useTransition();
     const template = app.template;
     const volumes = template?.volumes ?? [];
-    // Only what an operator answers: the generated credentials and the licence the
+    // Only what an operator answers: the generated credentials and the license the
     // install itself accepts are not fields.
     const envFields = promptedEnvVars(app);
 

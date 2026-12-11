@@ -6,6 +6,7 @@
  * gets. A device opens the query log narrowed to it.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import { logHref } from "./dns-insights";
 import { useEffect, useState } from "react";
@@ -17,6 +18,7 @@ import { DNS_RANGE_IDS, type DnsRange } from "@/lib/dns-blocker/query-log";
 import { Button, Card, CardBody, CardHeader, CardTitle, Select, Skeleton } from "@polaris/ui";
 
 export function DnsNetworkCard({ onName }: { onName: (address: string) => void }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("dnsBlocker");
     const [range, setRange] = useState<DnsRange>("24h");
     const [devices, setDevices] = useState<NetworkDevice[] | null>(null);
@@ -95,15 +97,15 @@ export function DnsNetworkCard({ onName }: { onName: (address: string) => void }
                 {devices && devices.length > 0 ? (
                     <div className="max-h-[28rem] overflow-auto overscroll-contain">
                         <table className="w-full min-w-[40rem] text-sm">
-                            <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
+                            <thead className="sticky top-0 bg-card text-start text-xs text-muted-foreground">
                                 <tr>
                                     <th className="p-1 font-medium">{t("network.device")}</th>
                                     <th className="p-1 font-medium">{t("network.firstSeen")}</th>
                                     <th className="p-1 font-medium">{t("network.lastSeen")}</th>
-                                    <th className="p-1 text-right font-medium">
+                                    <th className="p-1 text-end font-medium">
                                         {t("network.queries")}
                                     </th>
-                                    <th className="p-1 text-right font-medium">
+                                    <th className="p-1 text-end font-medium">
                                         {t("network.blocked")}
                                     </th>
                                     <th className="p-1 font-medium">{t("network.groups")}</th>
@@ -147,11 +149,11 @@ export function DnsNetworkCard({ onName }: { onName: (address: string) => void }
                                             <td className="whitespace-nowrap p-1 align-top text-xs">
                                                 {when(device.last)}
                                             </td>
-                                            <td className="p-1 text-right align-top tabular-nums">
-                                                {device.queries.toLocaleString()}
+                                            <td className="p-1 text-end align-top tabular-nums">
+                                                {device.queries.toLocaleString(numberLocale)}
                                             </td>
-                                            <td className="whitespace-nowrap p-1 text-right align-top tabular-nums">
-                                                {device.blocked.toLocaleString()} ({share}%)
+                                            <td className="whitespace-nowrap p-1 text-end align-top tabular-nums">
+                                                {device.blocked.toLocaleString(numberLocale)} ({share}%)
                                             </td>
                                             <td
                                                 className="max-w-[10rem] truncate p-1 align-top text-xs"
@@ -159,7 +161,7 @@ export function DnsNetworkCard({ onName }: { onName: (address: string) => void }
                                             >
                                                 {groups}
                                             </td>
-                                            <td className="p-1 text-right align-top">
+                                            <td className="p-1 text-end align-top">
                                                 {device.ownName ? null : (
                                                     <Button
                                                         variant="ghost"

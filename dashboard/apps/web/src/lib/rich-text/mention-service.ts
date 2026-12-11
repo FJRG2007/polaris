@@ -17,11 +17,12 @@ import { blockedBy } from "@/lib/blocks";
 import type { Prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import * as access from "@/lib/tasks/access";
+import { spaceGrantees } from "@/lib/tasks/space-service";
 import { allowedBy } from "@/lib/privacy-service";
 import { friendIds } from "@/lib/friends-service";
 import { nicknamesFor } from "@/lib/contact-names";
 import { memberOrgIds } from "@/lib/orgs/org-service";
-import { conversationAudience } from "@/lib/chat/access";
+import { conversationAudienceWhere } from "@/lib/chat/access";
 import type { ReferenceKind } from "@/components/rich-text/references";
 import type { DiscoveryPolicy } from "@/lib/discovery-policy";
 
@@ -125,11 +126,13 @@ async function searchPeople(
     channelId?: string
 ): Promise<MentionCandidate[]> {
     const contains = term ? like(term) : undefined;
-    const inRoom = channelId ? await conversationAudience({ id: actor.id }, channelId) : null;
+    // The room as a filter the database applies, not a list of its people: a
+    // space can hold a million, and this runs on every keystroke.
+    const inRoom = channelId ? await conversationAudienceWhere({ id: actor.id }, channelId) : null;
     // Null means this account cannot reach that conversation - somebody typing
     // into a channel they were just removed from, or a bad id. Falling back to
     // the ordinary reach rather than refusing: a caret is not worth an error.
-    const scope = inRoom ?? (actor.isAdmin ? null : await reachablePeople(actor));
+    const scope = inRoom ? null : actor.isAdmin ? null : await reachablePeople(actor);
 
     // The names this reader gave other people are theirs alone, and they are the
     // name this reader actually thinks in - so typing one has to find whoever it
@@ -147,7 +150,7 @@ async function searchPeople(
 
     const users = await prisma.user.findMany({
         where: {
-            ...(scope ? { id: { in: scope } } : {}),
+            ...(inRoom ? { AND: [inRoom] } : scope ? { id: { in: scope } } : {}),
             ...(contains
                 ? {
                       OR: [
@@ -169,10 +172,19 @@ async function searchPeople(
         // them wins belongs to the avatar route - which puts an upload first.
         // Read here, it silently outranked the photo the person had actually
         // chosen, and kept being drawn after they took it down.
-        select: { id: true, name: true, username: true },
+        // The address is read only to tell whether it is what matched; it is never
+        // part of the answer (`hiddenAddressMatches`).
+        select: { id: true, name: true, username: true, email: true },
         orderBy: { name: "asc" },
         take: limit
     });
+    const { hiddenAddressMatches } = await import("@/lib/people-search");
+    const hidden = await hiddenAddressMatches(
+        { id: actor.id, isAdmin: actor.isAdmin },
+        term,
+        users,
+        new Set(named.map((row) => row.subjectId))
+    );
     // Nobody this account has blocked. Only that direction: leaving out somebody
     // who blocked THEM would take a name out of a picker for a reason the person
     // typing is not allowed to be told, and a name that quietly vanishes is how
@@ -197,7 +209,7 @@ async function searchPeople(
     );
 
     return users
-        .filter((user) => !shut.has(user.id))
+        .filter((user) => !shut.has(user.id) && !hidden.has(user.id))
         .map((user) => {
             const nickname = calls.get(user.id);
             const real = user.name || handle(user.username);
@@ -251,6 +263,7 @@ export async function searchAccounts(
             colleagues: contains
                 ? { OR: [{ name: contains }, { email: contains }, { username: contains }] }
                 : {},
+            term,
             // An empty box offers friends: they are the people this account
             // already chose, and the reason somebody opens a field like this.
             others: (friends, policy) => {
@@ -301,6 +314,9 @@ export async function accountsByIdInReach(
  *  policy - among everybody else, or nobody else when null. */
 interface AccountMatch {
     readonly colleagues: Prisma.UserWhereInput;
+    /** What was typed, when anything was: who it found by an address or a
+     *  number is held to that setting rather than to "who can find me". */
+    readonly term?: string;
     readonly others: (friends: string[], policy: DiscoveryPolicy) => Prisma.UserWhereInput | null;
 }
 
@@ -327,10 +343,8 @@ async function accountsInReach(
             search.discoveryPolicy()
         ]);
         const colleagues = new Set(scope);
-        const others = match.others(
-            [...friends].filter((id) => !colleagues.has(id)),
-            policy
-        );
+        const strangerFriends = [...friends].filter((id) => !colleagues.has(id));
+        const others = match.others(strangerFriends, policy);
         const found = await prisma.user.findMany({
             where: {
                 OR: [
@@ -348,10 +362,18 @@ async function accountsInReach(
         // if they let this account find them and neither has blocked the other.
         const findable = await search.findableBy(
             actor.id,
-            found.filter((user) => !colleagues.has(user.id)).map((user) => user.id)
+            found.filter((user) => !colleagues.has(user.id)).map((user) => user.id),
+            match.term ? { term: match.term, friends: strangerFriends, policy } : undefined
+        );
+        // A colleague matched by part of an address they keep from this account
+        // is not one the search may answer with.
+        const hidden = await search.hiddenAddressMatches(
+            { id: actor.id, isAdmin: false },
+            match.term ?? "",
+            found.filter((user) => colleagues.has(user.id))
         );
         users = found
-            .filter((user) => colleagues.has(user.id) || findable.has(user.id))
+            .filter((user) => (colleagues.has(user.id) && !hidden.has(user.id)) || findable.has(user.id))
             .slice(0, limit);
     }
 
@@ -380,15 +402,11 @@ async function reachablePeople(actor: access.TaskActor): Promise<string[]> {
     const scope = await access.visibleScope(actor);
     const spaceIds = access.scopeSpaceIds(scope);
     const orgIds = await memberOrgIds(actor.id);
-    const [members, folderGrants, roster] = await Promise.all([
-        prisma.taskSpaceMember.findMany({
-            where: { spaceId: { in: spaceIds } },
-            select: { userId: true }
-        }),
-        prisma.taskFolderMember.findMany({
-            where: { folder: { spaceId: { in: spaceIds } } },
-            select: { userId: true }
-        }),
+    const [granted, roster] = await Promise.all([
+        // Whoever the spaces in reach were handed to - people, teams and roles,
+        // on the space or a folder in it - read from the grants the share dialog
+        // writes, which is the only place Tasks keeps that now.
+        spaceGrantees(spaceIds),
         // A restricted member is on the roster for whoever runs it, and on
         // nobody else's - so not somebody the rest of it can name either.
         prisma.organizationMember.findMany({
@@ -398,8 +416,7 @@ async function reachablePeople(actor: access.TaskActor): Promise<string[]> {
     ]);
     return [
         actor.id,
-        ...members.map((row) => row.userId),
-        ...folderGrants.map((row) => row.userId),
+        ...granted,
         ...roster.map((row) => row.userId)
     ];
 }

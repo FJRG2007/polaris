@@ -84,9 +84,11 @@
         "linkedDescription": "{player} es {account} en Polaris. Desde dónde entra lo deciden las direcciones de abajo.",
         "inviteEmail": "Invitar a {email}",
         "tiedTo": "La cuenta que cree queda vinculada a {name}.",
-        "inviteFailed": "No se pudo enviar el correo a {email} ({reason}). Envíale este enlace en su lugar.",
-        "inviteLink": "Envía este enlace a {email}. Cuando cree su cuenta, quedará vinculada a {name}.",
-        "invited": "Invitación enviada a {email}. Cuando cree su cuenta, quedará vinculada a {name}.",
+        "inviteLink": "Polaris no envía correos: comparte este enlace con {email}. La cuenta que cree quedará vinculada a {name}.",
+        "inviteNoLink": "La invitación se creó sin enlace para compartir. Inténtalo de nuevo.",
+        "notified": "Se avisó a {name} en Polaris, con la dirección para entrar.",
+        "notifiedPlayer": "{player} quedó enlazado y se avisó a su cuenta en Polaris.",
+        "invitedPlayerInChat": "{player} quedó enlazado y su cuenta recibió la invitación en Chat.",
         "whereCanJoin": "Desde dónde puede entrar {name}",
         "followsHint": "Solo entra desde una dirección donde {name} tenga sesión en Polaris, y se le quita al cerrarla.",
         "typedGo": " Las direcciones escritas para él se quitan.",
@@ -465,6 +467,8 @@
         "closedHintJava": "El servidor está cerrado hasta que se registre alguien. Añádete primero: tu usuario de Minecraft y la dirección desde la que juegas - el botón de localizar pone la tuya actual.",
         "closedHintBedrock": "El servidor está cerrado hasta que se registre alguien. Añádete primero: tu gamertag y la dirección desde la que juegas - el botón de localizar pone la tuya actual.",
         "arrivedFrom": "llegó desde {address}",
+        "addressRef": "Dirección {ref}",
+        "refusedTimes": "{count} veces",
         "whoCanJoinHint": "Un jugador entra cuando su usuario está en esta lista y llega desde la dirección registrada para él.",
         "lapses": "{reason} - caduca el {date}",
         "cancelFor": "Cancelar {what} para {name}",
@@ -475,7 +479,6 @@
         "unlinkBody": "{name} deja de seguir a una cuenta de Polaris y sale de la lista.",
         "lastLevel": "Nivel {level} la última vez que se le vio, {date}",
         "linkedHint": "Entra desde donde {name} tenga sesión en Polaris",
-        "linked": "vinculado",
         "lastLogin": "Última entrada el {date}",
         "lifts": "Termina el {date}",
         "timedOut": "aislado, {left}",
@@ -838,6 +841,11 @@
         "onlyForLatest": "Solo lo que funciona en {loader}. Este servidor está en LATEST, así que no se puede filtrar por versión - comprueba que el proyecto admite la versión en la que acabe.",
         "noMatch": "Nada coincide con \"{query}\".",
         "nothingFor": "Nada en Modrinth funciona en {loader}.",
+        "packLoaderUnknown": "Este modpack no indica su loader, así que se muestran mods de todos. Añade solo lo que funcione en el loader del pack.",
+        "searchPlaceholderAnyLoader": "Buscar mods en Modrinth",
+        "onlyForAnyLoader": "Solo lo que funciona en {version}, para cualquier loader - comprueba que el mod admite el loader de este pack.",
+        "onlyForAnyLoaderLatest": "Mods de cualquier loader y versión - comprueba que el mod admite el loader y la versión de este pack.",
+        "nothingForAnyLoader": "Nada en Modrinth coincide.",
         "nothingForVersion": "Nada en Modrinth funciona en {loader} con versión para {version}.",
         "serverSideOnly": "Solo se listan mods que funcionan en un servidor, así que uno solo de cliente - un HUD, un minimapa, un shader - no aparece porque se instala en tu propio juego y no en este servidor.",
         "blocking": "{name} necesita {needs}, que no tiene versión para este servidor. Quítalo de la lista, o el servidor se reiniciará hasta que se pare.",
@@ -950,6 +958,7 @@
         "stayed": "{count} se quedaron con {from}.",
         "kept": "guardada {when}",
         "notOnServer": "{name} no está en el servidor.",
+        "busyNote": "El servidor estaba demasiado ocupado para responder. Vuelve a leer la bolsa en un momento.",
         "lastCopyNote": "Es la última copia que guardó Polaris. No se puede mover nada de ella, pero un objeto soltado en una casilla se guarda y se le da cuando entre.",
         "noCopyNote": "Polaris aún no tiene copia de su bolsa - se guarda una cada diez minutos mientras juega - así que se dibuja vacía. No se puede sacar nada de ella, pero un objeto soltado en una casilla se guarda y se le da cuando entre.",
         "unreadable": "{count, plural, one {# montón era demasiado grande} other {# montones eran demasiado grandes}} para una sola respuesta del servidor, así que no {count, plural, one {se dibuja} other {se dibujan}} aquí.",
@@ -1074,7 +1083,8 @@
             "server": {
                 "levels": "El nivel de todos"
             }
-        }
+        },
+        "numbersShown": "Antes de Minecraft 1.20.3 el juego muestra un número junto a cada línea. No se puede ocultar."
     },
     "panel": {
         "polarisLoginHasAnUpdate": "El mod de Polaris tiene novedades",
@@ -1126,7 +1136,8 @@
         "mapBuiltBy": "Creado por {author}, para Minecraft {version}.",
         "manageNamed": "Gestionar a {name}",
         "pinAndStart": "Fijar la versión instalada e iniciar",
-        "loaderPinned": "Fijado {loader} {version}. El servidor está arrancando."
+        "loaderPinned": "Fijado {loader} {version}. El servidor está arrancando.",
+        "clientPack": "Descargar {name}"
     },
     "joinPassword": {
         "restartOntoPolarisLogin": "¿Reiniciar con Polaris login?",
@@ -1367,23 +1378,19 @@
     },
     "optimize": {
         "optimizeTheWorld": "Optimizar el mundo",
-        "aWorldKeepsEveryChunk": "Un mundo guarda cada chunk que alguien haya cargado alguna vez, y casi todo lo cargado es paisaje en el que nadie entra. Esos chunks se generan otra vez, idénticos, en cuanto alguien va allí - así que quitarlos no cuesta nada y suele reducir un mundo a la mitad o más. Se conserva todo en lo que un jugador ha estado, junto con el spawn, los chunks forzados y los sitios donde la gente sale.",
+        "aWorldKeepsEveryChunk": "Un mundo guarda cada chunk que alguien haya cargado, y gran parte es terreno generado que nadie tocó. Esto solo quita chunks sin bloques como cofres, carteles o camas, sin animales ni aldeanos, y sin nadie cerca nunca; se generan igual cuando alguien va allí. El spawn, los chunks forzados y donde la gente sale se conservan siempre.",
         "measuring": "Midiendo",
         "seeWhatWouldGo": "Ver qué se iría",
         "optimizing": "Optimizando",
         "doIt": "Hacerlo",
-        "backTheWorldUpFirst": "Copiar el mundo antes",
         "theServerStopsWhileThis": "El servidor se para mientras esto se ejecuta y vuelve a arrancar después.",
-        "keepItTidyOnIts": "Mantenerlo ordenado solo",
-        "runsWhileTheServerIs": "Se ejecuta cuando el servidor ya está parado y nunca lo para para hacerlo, así que un servidor siempre en marcha nunca se toca.",
-        "optimizeThisWorldOnIts": "Optimizar este mundo por sí solo",
-        "atMostOnceEvery": "Como mucho cada",
-        "daysBetweenAutomaticRuns": "Días entre ejecuciones automáticas",
         "theLastRunDidNot": "La última ejecución falló",
-        "days": "días",
         "lastRunRemoved": "Última ejecución el {date}: {count, number} chunks, {size}.",
         "lastRunNothing": "Última ejecución el {date}: nada que quitar.",
-        "done": "Hecho."
+        "done": "Hecho.",
+        "backupFirst": "Antes se hace y se comprueba una copia del mundo. Sin ella no se quita nada.",
+        "restoreBackup": "Restaurar la copia",
+        "backupTaken": "Se hizo una copia del mundo antes. Si falta algo, restaura esa copia."
     },
     "domain": {
         "address": "Dirección",
@@ -1495,7 +1502,8 @@
         "turnOffAndRestart": "Desactivar y reiniciar",
         "polarisAntiCheat": "Anti-trampas de Polaris",
         "onThisNeoforgeServerPolaris": "En este servidor NeoForge, el mod propio de Polaris comprueba el movimiento y el combate de cada jugador paquete a paquete (vuelo, velocidad, no-fall, alcance y el resto) y envía la mena enterrada como roca normal, así que X-Ray no muestra más que los cebos de Polaris, e informa de quien cava hacia mena que no podía ver. A quien toca un bloque de un mod que no puede simular no se le comprueba ahí. Activo por defecto; surte efecto en el próximo arranque.",
-        "itRunsOnPaperPurpur": "Funciona en Paper, Purpur, Pufferfish, Leaf, Folia, Spigot y NeoForge 1.21.4. Cambia el servidor a uno de ellos en Ajustes para usarlo.",
+        "onThisForgeServerPolaris": "En este servidor Forge, el mod propio de Polaris comprueba el movimiento y el combate de cada jugador paquete a paquete (vuelo, velocidad, no-fall, alcance y el resto). A quien toca un bloque de un mod que no puede simular no se le comprueba ahí. Desactivado hasta que lo actives; surte efecto en el próximo arranque.",
+        "itRunsOnPaperPurpur": "Funciona en Paper, Purpur, Pufferfish, Leaf, Folia, Spigot, NeoForge 1.21.4 y Forge 1.20.1. Cambia el servidor a uno de ellos en Ajustes para usarlo.",
         "itNeedsThisPolarisTo": "Necesita que este Polaris tenga una dirección pública: el servidor descarga el plugin de ella al arrancar. Pon una en Dominios.",
         "readFailed": "No se pudo leer el anti-trampas",
         "turnedOn": "Activado. El servidor se reinicia con él.",
@@ -1878,6 +1886,11 @@
             "pillars": {
                 "label": "Pilares",
                 "summary": "Cada jugador que se une empieza solo en lo alto de un pilar de piedra, en un anillo sobre el vacío. Cada pocos segundos todos reciben un objeto al azar: bloques, armas, perlas, pociones y más. Tiende puentes, tira a los demás y sé el último en pie. Caer o morir solo te deja fuera: las cosas de cada uno se guardan y se devuelven.",
+                "unit": "puntos"
+            },
+            "knockback-brawl": {
+                "label": "Empujones",
+                "summary": "Todos los que se apuntan empiezan en una plataforma en el cielo, cada uno con un Palo con Empuje que empuja tanto como marque el evento, hasta nivel 255. Echa a los demás por el borde: quien cae queda fuera y mira desde arriba, y gana el último que quede en la plataforma. Si se acaba el tiempo antes, gana quien más derribos lleve de los que siguen en pie. Nadie recibe daño de verdad y nadie pierde nada suyo.",
                 "unit": "puntos"
             }
         },
@@ -2628,7 +2641,9 @@
         "voidAfter": "El vacío sube tras (min)",
         "voidAfterHint": "De 0 a 15; 0 nunca, puede durar todo",
         "pillarMiddle": "Plataforma en el centro",
-        "pillarTwists": "Giros al azar en la partida"
+        "pillarTwists": "Giros al azar en la partida",
+        "knockbackLevel": "Nivel de empuje",
+        "knockbackLevelHint": "De 1 a 255. 5 empuja fuerte; 255 es extremo."
     },
     "moderation": {
         "announcements": {
@@ -2803,6 +2818,7 @@
             "restartTitle": "¿Reiniciar el servidor ahora?",
             "restartBody": "Todos los conectados se desconectan un momento.",
             "restarting": "Reiniciando.",
+            "restartFailed": "No se pudo reiniciar el servidor.",
             "stopped": "El servidor está parado. Los jugadores recibirán los sonidos cuando arranque.",
             "serverPackTitle": "Ofrecerlos como paquete del servidor",
             "serverPackBody": "Polaris no tiene plugin ni mod para el software de este servidor, así que los sonidos no llegan a quienes ya están dentro. Como paquete de recursos del servidor, todo el que entra recibe los sonidos más nuevos.",
@@ -3209,5 +3225,21 @@
             "tooManyPlayers": "Máximo {max} jugadores con rango",
             "taken": "{player} ya tiene otro rango"
         }
+    },
+    "mapRelease": {
+        "title": "{map} solo funciona en Minecraft {version}",
+        "text": "Este servidor usa {current}. En otra versión los bloques o herramientas del mapa dejan de ir.",
+        "latest": "la última versión",
+        "switch": "Cambiar a {version}",
+        "confirmTitle": "¿Cambiar a {version} y reiniciar?",
+        "confirmText": "Los jugadores conectados se desconectan al reiniciar. El mundo se conserva.",
+        "askManager": "Quien gestiona este servidor puede cambiarlo."
+    },
+    "trimNotice": {
+        "title": "Este mundo se optimizó el {date}",
+        "body": "Polaris quitó {count, plural, one {1 chunk} other {{count, number} chunks}} de terreno que creía sin usar. En algunos servidores esa comprobación se llevó construcciones reales, así que ya nunca se ejecuta sola. Si falta algo - una construcción, un cofre, una cama - restaura una copia de antes de ese día.",
+        "backupsBefore": "Copias de antes",
+        "noBackupBefore": "No hay ninguna copia de antes de ese día en este servidor.",
+        "allThere": "Todo sigue ahí"
     }
 }

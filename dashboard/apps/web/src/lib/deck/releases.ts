@@ -4,9 +4,9 @@
  *
  * Read through `app-releases`, whose two-minute cache is shared with the
  * Downloads screen, so a room full of decks costs GitHub no more than one
- * screen does. The catalogue a deck asks for waits on this, so the lookup gets
+ * screen does. The catalog a deck asks for waits on this, so the lookup gets
  * a short head start and no more: past it the deck is told nothing this time,
- * the lookup carries on into the cache, and its next catalogue has the answer.
+ * the lookup carries on into the cache, and its next catalog has the answer.
  */
 
 import * as releases from "@/lib/app-releases";
@@ -14,7 +14,7 @@ import * as releases from "@/lib/app-releases";
 /** Where a deck sends somebody to fetch the newer file. */
 export const DOWNLOADS_PATH = "/account/downloads";
 
-/** How long a catalogue waits on GitHub before it answers without the versions. */
+/** How long a catalog waits on GitHub before it answers without the versions. */
 const WAIT_MS = 1500;
 
 export interface DeckReleases {

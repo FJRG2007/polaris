@@ -94,22 +94,56 @@ export function CodeView({
     /** What the copy button copies, for its name. */
     label: string;
 }) {
+    // The copy button sits in its own column beside the scrolling code, not on
+    // top of it: it stays in its corner while the code scrolls, and never covers
+    // the scrollbar or the end of a line.
     return (
-        <div
-            className={cn(
-                "group relative overflow-auto overscroll-contain rounded-md border border-border bg-muted/40",
-                className
-            )}
-        >
+        <div className={cn("group flex min-w-0 rounded-md border border-border bg-muted/40", className)}>
+            <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain">
+                <Painted code={value} language={language} />
+            </div>
             {copyable ? (
-                <CopyButton
-                    value={value}
-                    label={label}
-                    className="absolute right-2 top-2 z-10 transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                />
+                <div className="shrink-0 p-1.5">
+                    <CopyButton
+                        value={value}
+                        label={label}
+                        className="transition-opacity focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                    />
+                </div>
             ) : null}
-            <Painted code={value} language={language} />
         </div>
+    );
+}
+
+/**
+ * One line of code inside a row or a sentence - a shell command, an attribute,
+ * a call - painted the way `CodeView` paints a block, without the block. The
+ * caller keeps its own box and copy button around it.
+ */
+export function CodeLine({
+    value,
+    language,
+    className,
+    title
+}: {
+    value: string;
+    /** A highlight.js token: `bash`, `xml`, `javascript`, `yaml`. */
+    language: string;
+    className?: string;
+    title?: string;
+}) {
+    const highlight = useHighlighter(language);
+    const painted = highlight ? highlight(value, language) : null;
+    return painted === null ? (
+        <code className={cn("font-mono", className)} title={title}>
+            {value}
+        </code>
+    ) : (
+        <code
+            className={cn("font-mono", className)}
+            title={title}
+            dangerouslySetInnerHTML={{ __html: painted }}
+        />
     );
 }
 
@@ -206,6 +240,10 @@ export function JsonEditor({
  * file - painted as it is typed, the way `JsonEditor` paints JSON. The field's
  * label, validation and error line stay the caller's: this is only the box, so
  * it takes the `id`, `aria-invalid` and blur a plain textarea would.
+ *
+ * `singleLine` makes it the painted twin of a one-line input - a build or start
+ * command: one row tall, a pasted newline folds to a space, and Enter submits
+ * the form around it the way an input's Enter would.
  */
 export function CodeEditor({
     value,
@@ -217,6 +255,8 @@ export function CodeEditor({
     onBlur,
     placeholder,
     disabled = false,
+    maxLength,
+    singleLine = false,
     className
 }: {
     value: string;
@@ -231,6 +271,8 @@ export function CodeEditor({
     onBlur?: () => void;
     placeholder?: string;
     disabled?: boolean;
+    maxLength?: number;
+    singleLine?: boolean;
     className?: string;
 }) {
     return (
@@ -243,17 +285,34 @@ export function CodeEditor({
         >
             {/* The min height lives on the grid so a click under a short
                 command still lands in the textarea. */}
-            <div className="grid min-h-20 w-fit min-w-full">
+            <div className={cn("grid w-fit min-w-full", singleLine ? "min-h-9" : "min-h-20")}>
                 {language ? (
-                    <Painted code={value} language={language} className="pointer-events-none" />
+                    <Painted
+                        code={value}
+                        language={language}
+                        className={cn("pointer-events-none", singleLine && "py-2")}
+                    />
                 ) : (
-                    <pre className={cn(CODE_LAYER, "pointer-events-none")}>{`${value}\n`}</pre>
+                    <pre className={cn(CODE_LAYER, "pointer-events-none", singleLine && "py-2")}>{`${value}\n`}</pre>
                 )}
                 <textarea
                     id={id}
                     value={value}
-                    onChange={(event) => onChange(event.target.value)}
+                    onChange={(event) =>
+                        onChange(singleLine ? event.target.value.replace(/\r?\n/g, " ") : event.target.value)
+                    }
+                    onKeyDown={
+                        singleLine
+                            ? (event) => {
+                                  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                                  event.preventDefault();
+                                  event.currentTarget.form?.requestSubmit();
+                              }
+                            : undefined
+                    }
                     onBlur={onBlur}
+                    rows={singleLine ? 1 : undefined}
+                    maxLength={maxLength}
                     wrap="off"
                     spellCheck={false}
                     disabled={disabled}
@@ -262,6 +321,7 @@ export function CodeEditor({
                     aria-invalid={invalid || undefined}
                     className={cn(
                         CODE_LAYER,
+                        singleLine && "py-2",
                         "resize-none overflow-hidden border-0 bg-transparent text-transparent caret-foreground outline-none placeholder:text-muted-foreground"
                     )}
                 />

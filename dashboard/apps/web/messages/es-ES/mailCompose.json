@@ -40,6 +40,7 @@
         "attach": "Adjuntar archivo",
         "signature": "Insertar tu firma",
         "attachTitle": "Adjuntar a este mensaje",
+        "openAttachment": "Abrir {name}",
         "template": "Insertar una plantilla",
         "loadingTemplates": "Cargando plantillas",
         "noTemplates": "Todavía no hay plantillas para este buzón",
@@ -52,6 +53,36 @@
         "scheduleIt": "Programarlo",
         "sending": "Enviando",
         "sendNow": "Enviar ya",
-        "closePill": "Cerrar"
+        "closePill": "Cerrar",
+        "fillInFirst": "{count, plural, one {Queda 1 dato por rellenar.} other {Quedan # datos por rellenar.}} Rellénalo o vuelve a enviar para mandarlo tal cual.",
+        "answerKind": {
+            "answerAs": "Cambiar cómo responde",
+            "reply": "Responder",
+            "replyAll": "Responder a todos",
+            "forward": "Reenviar"
+        },
+        "keptOffline": "Guardado en este dispositivo. Se envía al volver Polaris.",
+        "draftKeptOffline": "Borrador guardado en este dispositivo. Pasa a Borradores al volver Polaris.",
+        "draftNotKept": "No se pudo contactar con Polaris y este dispositivo no pudo guardar el borrador.",
+        "dropToAttach": "Suelta para adjuntar"
+    },
+    "offline": {
+        "title": "En este dispositivo",
+        "noSubject": "(sin asunto)",
+        "to": "para {name}",
+        "toMany": "para {name} y {count, plural, one {# más} other {# más}}",
+        "waiting": "Se envía al volver Polaris",
+        "notSent": "No enviado",
+        "retry": "Reintentar",
+        "discard": "Descartar",
+        "discardTitle": "¿Descartar este mensaje?",
+        "discardQuestion": "¿Descartar «{subject}»? Nunca se envió.",
+        "discardBody": "Solo está en este dispositivo, así que no se puede recuperar.",
+        "draftWaiting": "Borrador, se guarda al volver Polaris",
+        "draftNotSaved": "No guardado",
+        "open": "Abrir",
+        "discardDraftTitle": "¿Descartar este borrador?",
+        "discardDraftQuestion": "¿Descartar el borrador «{subject}»?",
+        "discardDraftBody": "Nunca llegó a Borradores y solo está en este dispositivo, así que no se puede recuperar."
     }
 }

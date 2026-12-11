@@ -16,7 +16,7 @@
  * Adding by link needs nothing configured - Steam answers for a Workshop id without
  * a key. Searching does need one, so the search box says that rather than pretending
  * there are no results, and a shelf of the mods most private servers end up running
- * is offered underneath it: an empty search box is not a catalogue, and an instance
+ * is offered underneath it: an empty search box is not a catalog, and an instance
  * with no key would otherwise have nothing to browse at all.
  */
 
@@ -160,7 +160,7 @@ export function ArkMods({
                 <Button
                     size="icon"
                     variant="ghost"
-                    className="ml-auto"
+                    className="ms-auto"
                     aria-label={t("mods.readTheModsAgain")}
                     title={t("mods.readTheModsAgain")}
                     disabled={loading}
@@ -398,7 +398,7 @@ function ModShelves({
                                             aria-hidden
                                         />
                                     )}
-                                    <div className="min-w-0 flex-1">
+                                    <div className="min-w-0 flex-[1_1_16rem]">
                                         <p className="truncate text-sm font-medium">
                                             {item?.title ?? suggestion.name}
                                         </p>
@@ -426,7 +426,7 @@ function ModShelves({
                                         aria-label={t("mods.openNamed", {
                                             name: item?.title ?? suggestion.name
                                         })}
-                                        className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        className="ms-auto rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                     >
                                         <ExternalLink className="size-4" />
                                     </a>
@@ -505,9 +505,9 @@ function AddMod({
             <CardBody className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-56 flex-1">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
-                            className="pl-9"
+                            className="ps-9"
                             value={query}
                             aria-label={t("mods.aWorkshopLinkAnId")}
                             placeholder={t("mods.pasteAWorkshopLinkOr")}
@@ -613,7 +613,7 @@ function Candidate({
     return (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-border p-2">
             <Preview installedAppId={installedAppId} item={item} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-[1_1_16rem]">
                 <p className="truncate text-sm font-medium" title={item.title}>
                     {item.title}
                 </p>
@@ -635,6 +635,7 @@ function Candidate({
                 </p>
             </div>
             <Button
+                className="ms-auto"
                 size="sm"
                 variant="secondary"
                 disabled={busy}
@@ -716,7 +717,7 @@ function ModRow({
             ) : (
                 <div className="size-12 shrink-0 rounded-md bg-muted" aria-hidden />
             )}
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-[1_1_16rem]">
                 <p className="truncate text-sm font-medium">{item?.title ?? id}</p>
                 <p className="truncate text-xs text-muted-foreground">
                     {[
@@ -732,7 +733,7 @@ function ModRow({
                         .join(" - ")}
                 </p>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="ms-auto flex items-center gap-1">
                 {item?.gone && <Badge variant="danger">{t("mods.takenDown")}</Badge>}
                 {item && !item.forArk && <Badge variant="warning">{t("mods.notAnArkMod")}</Badge>}
                 {!knowsDisk ? (

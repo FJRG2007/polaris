@@ -14,7 +14,6 @@
  * opens this dialog instead of switching to an environment that does not exist.
  */
 
-import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createEnvironmentAction } from "./actions";
@@ -26,8 +25,10 @@ import {
     DialogHeader,
     DialogTitle,
     Input,
+    newOption,
     Select,
-    Checkbox
+    Checkbox,
+    useResetOnOpen
 } from "@polaris/ui";
 
 export const NEW_ENVIRONMENT = "__new_environment__";
@@ -38,15 +39,7 @@ const EMPTY = "__empty__";
 /** The trailing "New environment" entry for an environment Select. The label
  *  comes from the caller, in the reader's language. */
 export function newEnvironmentOption(canManage: boolean, label: string) {
-    return canManage
-        ? [
-              {
-                  value: NEW_ENVIRONMENT,
-                  label,
-                  icon: <Plus className="size-3.5 text-muted-foreground" />
-              }
-          ]
-        : [];
+    return canManage ? [newOption(NEW_ENVIRONMENT, label)] : [];
 }
 
 export function NewEnvironmentDialog({
@@ -72,6 +65,13 @@ export function NewEnvironmentDialog({
     const [branch, setBranch] = useState("");
     const [deploy, setDeploy] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setName("");
+        setFrom(EMPTY);
+        setBranch("");
+        setDeploy(true);
+        setError(null);
+    });
     const [pending, startTransition] = useTransition();
     const cloning = from !== EMPTY;
 

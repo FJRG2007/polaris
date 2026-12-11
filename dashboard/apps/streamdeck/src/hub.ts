@@ -1,7 +1,7 @@
 /**
  * The one connection a deck has to Polaris, shared by every key on it.
  *
- * Holds the stored credentials, the catalogue, the last state Polaris sent for
+ * Holds the stored credentials, the catalog, the last state Polaris sent for
  * each key and the single state stream that carries it; redraws keys when any
  * of those change; and runs the connect flow the settings screen starts.
  *
@@ -56,7 +56,7 @@ export type Connecting =
     | { readonly phase: "waiting"; readonly userCode: string; readonly url: string }
     | { readonly phase: "failed"; readonly message: string };
 
-/** How long the catalogue is trusted before it is asked for again. */
+/** How long the catalog is trusted before it is asked for again. */
 const CATALOGUE_TTL_MS = 10 * 60_000;
 /** A burst of keys appearing is one stream restart. */
 const RESTART_DEBOUNCE_MS = 400;
@@ -70,9 +70,9 @@ class Hub {
     link: Link = "unset";
     connecting: Connecting = { phase: "idle" };
     catalogue: DeckAction[] = [];
-    /** The newest releases this Polaris knows of, from the last catalogue. */
+    /** The newest releases this Polaris knows of, from the last catalog. */
     latest: DeckReleases | null = null;
-    /** What connecting the deck again would allow, from the last catalogue. */
+    /** What connecting the deck again would allow, from the last catalog. */
     locked: readonly DeckLocked[] = [];
     /** Keys with a press on its way. */
     readonly inFlight = new InFlight();
@@ -399,6 +399,9 @@ class Hub {
                 const claimed = await this.client.claim(address, opened.deviceCode);
                 if (claimed.status === "pending") continue;
                 if (claimed.status === "approved") {
+                    // Connecting again replaces the key this deck held; the old one
+                    // is revoked once the new one is safely kept, never before.
+                    const replaced = this.credentials;
                     this.credentials = {
                         address,
                         token: claimed.token,
@@ -409,6 +412,11 @@ class Hub {
                             .then((instance) => (instance ? { instance } : {})))
                     };
                     await this.#keep(this.credentials);
+                    if (replaced && replaced.keyId !== claimed.keyId) {
+                        await this.client.end(replaced).catch((caught: unknown) => {
+                            streamDeck.logger.warn(`Polaris did not revoke the replaced key: ${String(caught)}`);
+                        });
+                    }
                     this.connecting = { phase: "idle" };
                     this.#failures = 0;
                     await this.refreshCatalogue(true);

@@ -19,6 +19,13 @@
  * to be ten, and ten is how long somebody looking for a release that had just been
  * published was shown the one before it - by a screen that has no refresh of its own.
  *
+ * The two minutes decide when the list is looked at again, never how long a screen
+ * waits: the list held is served at once, fresh or not, and the look happens in
+ * the background, shared by every viewer that lands meanwhile
+ * (`@polaris/core/stale-while-revalidate`). It used to block on expiry, so
+ * whoever opened Downloads after the two minutes - and after every restart -
+ * waited on up to three pages of GitHub before a single file drew.
+ *
  * Past the two minutes the first page is asked for again with the `etag` it last
  * came with. An unchanged list answers `304` with no body, and the answer already
  * held is kept without walking the pages again; GitHub only promises that a `304`
@@ -53,6 +60,10 @@ export const EXTENSION_TAG_PREFIX = "extension-v";
 export const STREAMDECK_TAG_PREFIX = "streamdeck-v";
 export const COMPANION_TAG_PREFIX = "companion-v";
 export const TV_TAG_PREFIX = "tv-v";
+export const ANDROID_TAG_PREFIX = "android-v";
+/** Polaris Terminal, `terminal-v0.YYYY.MM.DD.HH.MM.oss_NN`
+ *  (`clients/terminal/script/release_tag`). */
+export const TERMINAL_TAG_PREFIX = "terminal-v";
 
 /** One release, in the fields this module reads. Everything is `unknown` because
  *  it arrives from the network and is checked here rather than trusted. */
@@ -93,7 +104,24 @@ export interface AppDownload {
      * back to the release itself.
      */
     readonly files: readonly AppFile[];
+    /**
+     * The releases of the same app before this one, newest first, each with its
+     * own files - present only when there are any.
+     *
+     * Here because a release is visible to everybody from the moment it is
+     * published, and its installers are attached one platform at a time after
+     * that. A Windows build still compiling, or one that failed while the others
+     * did not, used to read "Not in this release" on the very release somebody on
+     * Windows had come for, with the installer they needed one version back.
+     * `pickFileAcross` reaches into these when the newest has no such file.
+     */
+    readonly earlier?: readonly AppDownload[];
 }
+
+/** How many releases before the newest are carried for a file it lacks. A
+ *  platform missing for longer than that is a build that stopped working, which
+ *  is worth reading as missing. */
+const EARLIER_RELEASES = 10;
 
 /** The attached files of one release, keeping only entries that carry both a name
  *  and somewhere to fetch them from. */
@@ -136,6 +164,38 @@ export function pickFile(
     return null;
 }
 
+/** A file found on the newest release, or on the newest earlier one that has it,
+ *  with the version and the release page it came from. */
+export interface FoundFile {
+    readonly file: AppFile;
+    readonly version: string;
+    readonly url: string;
+    /** True when the newest release has no such file and an earlier one did. */
+    readonly earlier: boolean;
+}
+
+/**
+ * `pickFile` on the newest release, and on the ones before it when the newest
+ * has no such file - so a platform whose installer has not been attached yet,
+ * or whose build failed, is offered the newest one that exists, and a screen can
+ * say which version that is.
+ */
+export function pickFileAcross(
+    download: AppDownload,
+    has: readonly string[],
+    not: readonly string[] = []
+): FoundFile | null {
+    const newest = pickFile(download.files, has, not);
+    if (newest) {
+        return { file: newest, version: download.version, url: download.url, earlier: false };
+    }
+    for (const release of download.earlier ?? []) {
+        const file = pickFile(release.files, has, not);
+        if (file) return { file, version: release.version, url: release.url, earlier: true };
+    }
+    return null;
+}
+
 function publishedAt(release: ReleaseListing): number {
     const published = release.published_at;
     if (typeof published !== "string") return 0;
@@ -167,14 +227,25 @@ export function pickRelease(
             typeof release.html_url === "string" &&
             release.html_url !== ""
     );
-    const newest = [...usable].sort((a, b) => publishedAt(b) - publishedAt(a))[0];
+    const [newest, ...rest] = [...usable].sort((a, b) => publishedAt(b) - publishedAt(a));
     if (!newest) return null;
+    const earlier = rest
+        .slice(0, EARLIER_RELEASES)
+        .map((release) => downloadOf(release, prefix))
+        .filter((release) => release.files.length > 0);
+    const download = downloadOf(newest, prefix);
+    return earlier.length > 0 ? { ...download, earlier } : download;
+}
+
+function downloadOf(release: ReleaseListing, prefix: string): AppDownload {
     return {
-        url: newest.html_url as string,
-        version: (newest.tag_name as string).slice(prefix.length),
-        files: filesOf(newest)
+        url: release.html_url as string,
+        version: (release.tag_name as string).slice(prefix.length),
+        files: filesOf(release)
     };
 }
+
+import { staleWhileRevalidate } from "@polaris/core/stale-while-revalidate";
 
 /** Every prefix a screen asks about. One walk of the list answers all of them, so
  *  it stops once each has been seen rather than once the first one has. */
@@ -183,7 +254,9 @@ const KNOWN_PREFIXES = [
     EXTENSION_TAG_PREFIX,
     STREAMDECK_TAG_PREFIX,
     COMPANION_TAG_PREFIX,
-    TV_TAG_PREFIX
+    TV_TAG_PREFIX,
+    ANDROID_TAG_PREFIX,
+    TERMINAL_TAG_PREFIX
 ] as const;
 
 /** How soon a lookup that failed is tried again. Short, because the failure is
@@ -193,7 +266,9 @@ const RETRY_MS = 30 * 1000;
 interface Held {
     /** The releases the last walk that finished saw, or null when none has. */
     readonly releases: readonly ReleaseListing[] | null;
-    readonly at: number;
+    /** True when the last look failed or was cut short, so the next one is due
+     *  in `RETRY_MS` rather than the usual two minutes. */
+    readonly retry: boolean;
     /** The first page's `etag` when this list was read, if it had one. */
     readonly etag: string | null;
     /** False when the walk was cut short, so a prefix missing from `releases` may
@@ -209,8 +284,15 @@ export interface AppLookup {
     readonly reached: boolean;
 }
 
-const cache = new Map<string, Held>();
-const pending = new Map<string, Promise<Held>>();
+/** The list per repository: served at once, refreshed behind the read, one walk
+ *  at a time however many screens ask. A screen with nothing held waits at most
+ *  the walk's own deadline. */
+const lists = staleWhileRevalidate<Held>({
+    freshMs: CACHE_TTL_MS,
+    freshFor: (held) => (held.retry ? RETRY_MS : CACHE_TTL_MS),
+    waitMs: LOOKUP_TIMEOUT_MS,
+    maxKeys: 32
+});
 
 /** What a walk came back with: the releases seen, the first page's `etag`, and
  *  whether it read as far as it meant to. A `304` on that page is `unchanged`,
@@ -295,8 +377,8 @@ function merged(
 export async function appLookup(repo: string, prefix: string): Promise<AppLookup> {
     const trimmed = repo.trim();
     if (!REPO.test(trimmed)) return { download: null, reached: true };
-    const held = await heldList(trimmed);
-    if (!held.releases) return { download: null, reached: false };
+    const held = await lists.get(trimmed, (previous) => refresh(trimmed, previous));
+    if (!held?.releases) return { download: null, reached: false };
     const download = pickRelease(held.releases, prefix);
     return { download, reached: download !== null || held.complete };
 }
@@ -306,46 +388,41 @@ export async function appDownload(repo: string, prefix: string): Promise<AppDown
     return (await appLookup(repo, prefix)).download;
 }
 
-async function heldList(repo: string): Promise<Held> {
-    const held = cache.get(repo);
-    if (held && Date.now() - held.at < CACHE_TTL_MS) return held;
-
-    const running = pending.get(repo);
-    if (running) return running;
-    const lookup = refresh(repo, held).finally(() => pending.delete(repo));
-    pending.set(repo, lookup);
-    return lookup;
-}
-
 async function refresh(repo: string, held: Held | undefined): Promise<Held> {
     const asked = await ask(repo, held?.releases ? held.etag : null);
-    const now = Date.now();
-    let next: Held;
-    if ("unchanged" in asked && held?.releases) {
-        next = { ...held, at: now };
-    } else if ("releases" in asked && asked.complete) {
-        next = { releases: asked.releases, etag: asked.etag, complete: true, at: now };
-    } else if ("releases" in asked) {
+    if ("unchanged" in asked && held?.releases) return { ...held, retry: false };
+    if ("releases" in asked && asked.complete) {
+        return { releases: asked.releases, etag: asked.etag, complete: true, retry: false };
+    }
+    if ("releases" in asked) {
         // Cut short: keep what was read, fill the rest from the last list, and
         // look again soon. No `etag`, so the next look reads every page again.
-        next = {
+        return {
             releases: held?.releases ? merged(asked.releases, held.releases) : asked.releases,
             etag: null,
             complete: held?.complete ?? false,
-            at: now - CACHE_TTL_MS + RETRY_MS
-        };
-    } else {
-        // Failed, or a 304 with no list held to keep: keep whatever list was last
-        // read, and look again sooner than the usual two minutes.
-        next = {
-            releases: held?.releases ?? null,
-            etag: held?.releases ? held.etag : null,
-            complete: held?.complete ?? false,
-            at: now - CACHE_TTL_MS + RETRY_MS
+            retry: true
         };
     }
-    cache.set(repo, next);
-    return next;
+        // Failed, or a 304 with no list held to keep: keep whatever list was last
+        // read, and look again sooner than the usual two minutes.
+    return {
+        releases: held?.releases ?? null,
+        etag: held?.releases ? held.etag : null,
+        complete: held?.complete ?? false,
+        retry: true
+    };
+}
+
+/** Read the list into memory ahead of the first screen that needs it - what the
+ *  server does at boot, so the visit after a restart does not wait on GitHub. */
+export async function warmAppReleases(repo: string): Promise<void> {
+    await appLookup(repo, DESKTOP_TAG_PREFIX);
+}
+
+/** Forget every list held, for a test that needs a cold start. */
+export function forgetAppReleases(): void {
+    lists.forget();
 }
 
 /** The desktop app for Windows, macOS and Linux. */
@@ -373,9 +450,19 @@ export async function tvDownload(repo: string): Promise<AppDownload | null> {
     return appDownload(repo, TV_TAG_PREFIX);
 }
 
+/** Polaris for Android phones, as the signed APK of an `android-v*` release. */
+export async function androidDownload(repo: string): Promise<AppDownload | null> {
+    return appDownload(repo, ANDROID_TAG_PREFIX);
+}
+
+/** Polaris Terminal, as the installer `terminal-release.yml` attaches per system. */
+export async function terminalDownload(repo: string): Promise<AppDownload | null> {
+    return appDownload(repo, TERMINAL_TAG_PREFIX);
+}
+
 /**
  * Whether a TV release carries what the desktop app installs from: the APK and
- * the checksum list it verifies it against (`desktop/src/main/tv-install.ts`).
+ * the checksum list it verifies it against (`clients/desktop/src/main/tv-install.ts`).
  * A release without both is one the install refuses, so it is not offered.
  */
 export function tvInstallable(release: AppDownload | null): boolean {

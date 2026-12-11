@@ -36,9 +36,9 @@ ungrouped; People, Access and Communication are as they were.
 | Updates & settings | `/admin/settings` | Platform | General |
 | Display defaults | `/admin/display` | Platform | General |
 | Domains | `/admin/domains` | Platform | General |
-| Integrations | `/admin/integrations` | Platform | Integrations & AI |
-| AI provider keys | `/admin/integrations/models` | Platform | Integrations & AI |
-| Agent defaults | `/admin/agents` | Platform | Integrations & AI |
+| Integrations | `/admin/integrations` | Platform | Integrations |
+| AI providers | `/admin/apps/polar/settings/providers` | Platform | Polaris apps > Polar > Settings |
+| Agent defaults | `/admin/apps/polar/settings` | Platform | Polaris apps > Polar > Settings |
 | Storage locations | `/admin/storage` | Platform | Storage & data |
 | Uploads | `/admin/uploads` | Platform | Storage & data |
 | Keeping records | `/admin/retention` | Platform | Storage & data |
@@ -69,8 +69,8 @@ appear only once installed.
 | Databases | `/apps/databases` | Operations | Data & services |
 | Backups | `/apps/backups` | Operations | Data & services |
 | Mail server | `/mail-server` | Operations | Data & services |
-| Analytics | `/apps/analytics` | Operations | Observability |
-| Telemetry | `/apps/telemetry` | Operations | Observability |
+| Analytics | `/analytics` | - | An app of its own |
+| Telemetry | `/telemetry` | - | An app of its own |
 
 Paths, permissions (`needs`, `adminOnly`, `requiresApp`) and search keywords did
 not change, so search and breadcrumbs find every screen where they did before.

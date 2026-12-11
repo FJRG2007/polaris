@@ -24,6 +24,8 @@
 import { join } from "node:path";
 import { X509Certificate } from "node:crypto";
 import { deployBase } from "@/lib/domain-service";
+import { deployZoneBase } from "@/lib/domain-zones";
+import { isMagicBase } from "@polaris/deploy";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { mkdir, readFile } from "node:fs/promises";
 import { dynamicDir, writeDynamicFile } from "@/lib/traefik-dynamic";
@@ -43,6 +45,10 @@ const DYNAMIC_TLS = "polaris-wildcard.yml";
  *  rather than serving a certificate for a name nobody uses any more. */
 const ISSUED_FOR_SETTING = "tls.wildcard.issuedFor";
 
+/** Why the last order failed, kept so the Certificates screen can say so; cleared by
+ *  the next one that succeeds. */
+const LAST_ERROR_SETTING = "tls.wildcard.lastError";
+
 /**
  * Renew this long before expiry. Let's Encrypt issues for 90 days and recommends
  * renewing at 30 left; the window is generous because a failed attempt should have
@@ -59,6 +65,60 @@ export interface WildcardCertState {
     readonly reason: string | null;
 }
 
+/**
+ * Why the deploy addresses have no trusted wildcard, in terms the screen can word:
+ * `no-dns-access` - nothing here can write the zone's DNS, which DNS-01 needs, so an
+ * address nothing is deployed on is served with the edge's own certificate and the
+ * browser says it is not secure; `order-failed` - the last order did not go through;
+ * `pending` - it has not been ordered yet. Null when one covers them.
+ */
+export type WildcardProblem = "no-dns-access" | "order-failed" | "pending" | null;
+
+/** What the Certificates screen shows about the deploy addresses' wildcard. */
+export interface WildcardCertView {
+    /** False when the addresses are on a shared magic-DNS name nobody here owns. */
+    readonly needed: boolean;
+    /** The base it covers (`plr.example.com`). */
+    readonly base: string | null;
+    /** ISO time the current certificate expires, or null when there is none. */
+    readonly expiresAt: string | null;
+    readonly problem: WildcardProblem;
+}
+
+/** The deploy base a wildcard would be ordered for, or null when it is none of ours. */
+function orderableBase(base: string): string | null {
+    const clean = base.trim().toLowerCase();
+    if (!clean || clean.split(".").length < 2 || isMagicBase(clean)) return null;
+    return clean;
+}
+
+/**
+ * The base the deploy addresses are minted under right now.
+ *
+ * The zone layout first: an instance set up with zones never writes the legacy deploy
+ * base, so reading only that one left it on the magic-DNS default - the card hidden,
+ * nothing ever ordered, and every unused address on the edge's own certificate.
+ */
+async function currentBase(): Promise<string | null> {
+    return orderableBase((await deployZoneBase()) ?? (await deployBase()));
+}
+
+/** The wildcard's state for the screen, without ordering anything. */
+export async function wildcardCertView(now: number = Date.now()): Promise<WildcardCertView> {
+    const base = await currentBase();
+    if (!base) return { needed: false, base: null, expiresAt: null, problem: null };
+    const [stored, issuedFor] = await Promise.all([readStoredCert(), getSetting(ISSUED_FOR_SETTING)]);
+    if (stored && issuedFor === base && new Date(stored.validTo).getTime() > now) {
+        return { needed: true, base, expiresAt: new Date(stored.validTo).toISOString(), problem: null };
+    }
+    const [token, lastError] = await Promise.all([
+        loadCloudflareToken(),
+        getSetting(LAST_ERROR_SETTING)
+    ]);
+    const problem: WildcardProblem = !token ? "no-dns-access" : lastError ? "order-failed" : "pending";
+    return { needed: true, base, expiresAt: null, problem };
+}
+
 /** What is on disk right now, without ordering anything. */
 export async function wildcardCertState(): Promise<WildcardCertState> {
     const base = await getSetting(ISSUED_FOR_SETTING);
@@ -68,6 +128,13 @@ export async function wildcardCertState(): Promise<WildcardCertState> {
         expiresAt: cert ? new Date(cert.validTo) : null,
         reason: null
     };
+}
+
+/** The base a valid wildcard on disk covers, or null when none does: the zone whose
+ *  plain HTTP the edge may redirect onto https without landing on a warning. */
+export async function trustedWildcardBase(now: number = Date.now()): Promise<string | null> {
+    const state = await wildcardCertState();
+    return state.base && state.expiresAt && state.expiresAt.getTime() > now ? state.base : null;
 }
 
 /**
@@ -118,8 +185,8 @@ async function readStoredCert(): Promise<X509Certificate | null> {
  * are just instances that have not opted into this.
  */
 export async function ensureWildcardCertificate(): Promise<WildcardCertState> {
-    const base = (await deployBase()).trim().toLowerCase();
-    if (!base || base.split(".").length < 2) {
+    const base = await currentBase();
+    if (!base) {
         return { base: null, expiresAt: null, reason: "no deploy domain is configured" };
     }
     // A magic-DNS base (sslip.io and friends) is nobody's zone here, and its names
@@ -141,8 +208,14 @@ export async function ensureWildcardCertificate(): Promise<WildcardCertState> {
 
     try {
         const { certificate, key } = await orderWildcard(base, token);
-        await publish(certificate, key);
+        await publishCertificateFiles(WILDCARD_FILES, certificate, key);
         await setSetting(ISSUED_FOR_SETTING, base);
+        await setSetting(LAST_ERROR_SETTING, null);
+        // Re-render the routes so the covered zone's plain HTTP starts redirecting now
+        // rather than on the next deploy.
+        void import("@/lib/deploy-service")
+            .then((module) => module.syncAppRoutes())
+            .catch((error: unknown) => console.error("polaris: could not republish routes after the wildcard:", error));
         return {
             base,
             expiresAt: new Date(new X509Certificate(certificate).validTo),
@@ -151,6 +224,7 @@ export async function ensureWildcardCertificate(): Promise<WildcardCertState> {
     } catch (caught) {
         const reason = caught instanceof Error ? caught.message : "the order failed";
         console.error("polaris: could not obtain the wildcard certificate:", reason);
+        await setSetting(LAST_ERROR_SETTING, reason.slice(0, 500)).catch(() => undefined);
         // The old certificate, if there is one, keeps serving: a failed renewal is not a
         // reason to stop presenting one that is still valid.
         return { base, expiresAt: stored ? new Date(stored.validTo) : null, reason };
@@ -169,20 +243,33 @@ async function orderWildcard(
     });
 }
 
+/** The three files one DNS-issued certificate is published as. */
+export interface CertificateFiles {
+    readonly crt: string;
+    readonly key: string;
+    readonly tls: string;
+}
+
+const WILDCARD_FILES: CertificateFiles = { crt: DYNAMIC_CRT, key: DYNAMIC_KEY, tls: DYNAMIC_TLS };
+
 /**
- * Write the certificate where the edge reads it.
+ * Write a certificate where the edge reads it, under file names of its own.
  *
  * Only `tls.certificates`, never a default: the edge picks by SNI, so this covers every
  * name under the base and leaves everything else - the LAN names on the local CA, a
  * hostname with its own certificate - exactly as it was.
  */
-async function publish(certificate: string, key: string): Promise<void> {
+export async function publishCertificateFiles(
+    files: CertificateFiles,
+    certificate: string,
+    key: string
+): Promise<void> {
     const dyn = dynamicDir();
-    const crtPath = join(dyn, DYNAMIC_CRT);
-    const keyPath = join(dyn, DYNAMIC_KEY);
+    const crtPath = join(dyn, files.crt);
+    const keyPath = join(dyn, files.key);
     await mkdir(dyn, { recursive: true });
-    await writeDynamicFile(DYNAMIC_CRT, certificate);
-    await writeDynamicFile(DYNAMIC_KEY, key, { mode: 0o600 });
+    await writeDynamicFile(files.crt, certificate);
+    await writeDynamicFile(files.key, key, { mode: 0o600 });
     const tls = [
         "tls:",
         "  certificates:",
@@ -190,7 +277,7 @@ async function publish(certificate: string, key: string): Promise<void> {
         `      keyFile: ${keyPath}`,
         ""
     ].join("\n");
-    await writeDynamicFile(DYNAMIC_TLS, tls);
+    await writeDynamicFile(files.tls, tls);
 }
 
 /** Check daily, which is often enough for a 90-day certificate renewed at 30 days
@@ -206,9 +293,20 @@ export function startWildcardCertRenewal(): void {
     if (started) return;
     started = true;
     const tick = (): void => {
-        void ensureWildcardCertificate().catch((error: unknown) =>
-            console.error("polaris: the wildcard certificate check failed:", error)
-        );
+        void ensureWildcardCertificate()
+            .catch((error: unknown) =>
+                console.error("polaris: the wildcard certificate check failed:", error)
+            )
+            // The LAN name is served by this certificate, so it follows each pass: the
+            // first wildcard switches it on, a lapsed one switches it off.
+            .then(async () => {
+                const [{ syncLanHostname }, { dashboardOrigin }] = await Promise.all([
+                    import("./lan-hostname"),
+                    import("./domain-edge")
+                ]);
+                await syncLanHostname(dashboardOrigin());
+            })
+            .catch(() => undefined);
     };
     setTimeout(tick, FIRST_PASS_MS).unref();
     setInterval(tick, CHECK_EVERY_MS).unref();

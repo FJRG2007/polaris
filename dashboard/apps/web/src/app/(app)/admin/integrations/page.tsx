@@ -3,7 +3,7 @@
  * installed state. Admin-only: configuring one stores an instance-wide secret.
  */
 
-import Link from "next/link";
+import { cn, settingType } from "@polaris/ui";
 import { IntegrationsLoader } from "./loader";
 import { requireAdmin } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
@@ -28,18 +28,8 @@ export default async function IntegrationsPage({
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">
                     {t("integrations.page.title")}
                 </h1>
-                <p className="text-muted-foreground text-sm">
-                    {t.rich("integrations.page.intro", {
-                        link: (chunks) => (
-                            <Link
-                                key="link"
-                                href="/admin/integrations/models"
-                                className="text-primary hover:underline"
-                            >
-                                {chunks}
-                            </Link>
-                        )
-                    })}
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("integrations.page.intro")}
                 </p>
             </div>
             <IntegrationsLoader configure={configure} revision={Date.now()} />

@@ -4,14 +4,25 @@
         "give": "Give to an agent",
         "promptTail": "Update the task in Polaris as you go.",
         "title": "Give {reference} to an agent",
-        "noRepos": "An agent works in a repository the Agents app already reaches, and none is connected yet.",
+        "noRepos": "An agent works in a repository connected to code review, and none is connected yet.",
         "repository": "Repository",
         "pickRepository": "Pick a repository",
         "repoSearch": "Search repositories",
         "repoEmpty": "No repository matches",
-        "agent": "Agent",
+        "agent": "Model",
         "prompt": "What it is being asked",
-        "start": "Start"
+        "start": "Start",
+        "runTitle": "{count, plural, one {Give one task to agents} other {Give # tasks to agents}}",
+        "mode": "How the work is split",
+        "modeCoordinator": "One coordinator",
+        "modeWorkers": "One agent per task",
+        "modeCoordinatorHint": "A coordinator plans over these tasks and starts a worker for each.",
+        "modeWorkersHint": "{count, plural, one {One agent starts on the task.} other {# agents start, one on each task.}}",
+        "brief": "Anything to add",
+        "briefPlaceholder": "Context every agent should have",
+        "follows": "Each task's status follows its agent until someone changes it by hand.",
+        "tooMany": "One run takes up to {count} tasks. Select fewer.",
+        "noAgents": "Your account has no access to Agents. Ask an administrator for it."
     },
     "files": {
         "uploadFailed": "Could not upload that file",
@@ -225,5 +236,23 @@
         "normal": "Normal",
         "low": "Low",
         "none": "No priority"
+    },
+    "reminders": {
+        "remindMe": "Remind me",
+        "in15Minutes": "In 15 minutes",
+        "in1Hour": "In 1 hour",
+        "in3Hours": "In 3 hours",
+        "tomorrow": "Tomorrow",
+        "nextMonday": "Next Monday",
+        "custom": "Custom...",
+        "set": "Reminder for {date} at {time}",
+        "pending": "Your reminders",
+        "due": "{date} at {time}",
+        "cancel": "Call off the reminder for {when}",
+        "title": "Remind me about this task",
+        "description": "You get a notification that opens the task.",
+        "confirm": "Set reminder",
+        "busy": "Saving...",
+        "summary": "Reminds you on {date} at {time}."
     }
 }

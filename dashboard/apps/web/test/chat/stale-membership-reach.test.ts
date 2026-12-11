@@ -53,6 +53,8 @@ function shaped(room: Room) {
         membersMayEdit: false,
         membersMayInvite: false,
         membersMayMention: false,
+        membersMaySend: true,
+        advancedPrivacy: false,
         slowmode: 0,
         userLimit: 0,
         contentMode: "all",
@@ -97,6 +99,7 @@ vi.mock("@/lib/chat/access", async (original) => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         userBlock: { findMany: async () => [] },
+        userBadgeSeen: { findUnique: async () => null },
         chatSpace: {
             findMany: async ({ where }: { where: { id?: { in: string[] } } }) =>
                 [...new Set(rooms.map((room) => room.spaceId).filter(Boolean))]
@@ -124,11 +127,7 @@ vi.mock("@polaris/db", () => ({
         },
         chatMessage: {
             // One unread message in every room the count is asked about.
-            groupBy: async ({ where }: { where: { OR: { channelId: { in: string[] } }[] } }) =>
-                where.OR.flatMap((branch) => branch.channelId.in).map((channelId) => ({
-                    channelId,
-                    _count: { _all: 1 }
-                }))
+            findMany: async () => [{ id: "unread-1" }]
         }
     }
 }));

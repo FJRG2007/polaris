@@ -52,6 +52,7 @@ type Built = {
 
 let root = "";
 let built: Built[] = [];
+let appPackageDirs: string[] = [];
 const saved = {
     data: process.env.POLARIS_DATA_DIR,
     bundles: process.env.POLARIS_APP_BUNDLES_DIR,
@@ -66,7 +67,8 @@ beforeAll(async () => {
         buildAppBundle: (dir: string, out: string, build: string) => Promise<Built>;
     };
     built = [];
-    for (const dir of appPackages(DASHBOARD)) built.push(await buildAppBundle(dir, image, "test"));
+    appPackageDirs = appPackages(DASHBOARD);
+    for (const dir of appPackageDirs) built.push(await buildAppBundle(dir, image, "test"));
     const apps = Object.fromEntries(
         built.map((bundle) => [
             bundle.manifest.id,
@@ -97,12 +99,25 @@ describe("app bundles", () => {
             "calendar",
             "cloud-servers",
             "crm",
+            "finance",
             "game-servers",
             "home",
+            "hospitality",
+            "remote-desktops",
             "security-scans",
             "status-pages",
             "translate"
         ]);
+    });
+
+    // BUG-0229: how each app plugs into core's shared surfaces travels in its bundle.
+    it("carry each app's `polaris.integrations` as its package.json writes it", () => {
+        for (const bundle of built) {
+            const dir = appPackageDirs.find((one) => JSON.parse(readFileSync(join(one, "package.json"), "utf8")).polaris.id === bundle.manifest.id)!;
+            const declared = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).polaris.integrations;
+            expect((bundle.manifest as { integrations?: unknown }).integrations, bundle.manifest.id).toEqual(declared);
+        }
+        expect(built.some((bundle) => (bundle.manifest as { integrations?: unknown }).integrations)).toBe(true);
     });
 
     it("leave the Minecraft worlds out of Game servers, which downloads them on demand", async () => {

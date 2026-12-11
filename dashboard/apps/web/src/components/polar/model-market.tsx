@@ -1,0 +1,529 @@
+"use client";
+
+/**
+ * The model marketplace page: cards from the stored catalog, filtered and paged
+ * by the server and loaded as the list is scrolled. A model is added for one
+ * scope at a time (the person, an organization, the deployment) and shows in
+ * Polar's model picker for the people that scope covers.
+ */
+
+import { RefreshCw, X } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { runAction } from "@/lib/run-action";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "@/components/i18n/i18n-provider";
+import { ModelCard } from "@/components/polar/model-market-card";
+import { ModelGrid } from "@/components/polar/model-market-grid";
+import { MarketGridSkeleton } from "@/components/polar/model-market-skeleton";
+import { ScopePicker, type ScopeChoice } from "@/components/polar/model-market-scope";
+import { EMPTY_FILTERS, FilterBar, type Filters } from "@/components/polar/model-market-filters";
+import { filtersFromAddress } from "@/lib/marketplace/address";
+import { HubResults } from "@/components/polar/model-market-hub";
+import { DownloadDialog } from "@/components/polar/model-market-download";
+import { repoKey } from "@/components/polar/model-market-card";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    cn,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    settingType
+} from "@polaris/ui";
+import type { MarketFacets } from "@/lib/marketplace/facets";
+import type { MarketItem, PickedModel } from "@/lib/marketplace/picks";
+import type { PickScope } from "@/lib/marketplace/pick-scope";
+import type { BedrockListResult } from "@/app/(app)/admin/apps/[appId]/settings/_polar/marketplace/actions";
+import {
+    addPickAction,
+    listPicksAction,
+    marketFacetsAction,
+    openInChatAction,
+    removePickAction,
+    searchMarketAction
+} from "@/app/(app)/polar/settings/marketplace/actions";
+
+/** Who the page can add models for: a person, a person and their organizations, the deployment. */
+export type MarketScopes = "account" | "account-and-orgs" | "instance";
+
+/** What only an administrator of the deployment does with the catalog itself. */
+export interface MarketAdminActions {
+    refresh: () => Promise<{ stored: number; failed: string[] }>;
+    loadBedrock: () => Promise<BedrockListResult>;
+    /** Whether the deployment holds a Hugging Face token, and storing one. */
+    huggingFaceStatus: () => Promise<{ connected: boolean }>;
+    connectHuggingFace: (input: { token: string }) => Promise<{ error?: string }>;
+}
+
+const HF_TOKENS_URL =
+    "https://huggingface.co/settings/tokens/new?ownUserPermissions=inference.serverless.write&tokenType=fineGrained";
+
+function HuggingFaceDialog({
+    connectHuggingFace,
+    onClose,
+    onConnected
+}: {
+    connectHuggingFace: MarketAdminActions["connectHuggingFace"];
+    onClose: () => void;
+    onConnected: () => void;
+}) {
+    const t = useTranslations("modelMarket");
+    const [token, setToken] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const connect = async () => {
+        setBusy(true);
+        setError(null);
+        const result = await runAction(
+            () => connectHuggingFace({ token }),
+            () => setError(t("hf.failed"))
+        );
+        setBusy(false);
+        if (!result) return;
+        if (result.error)
+            return setError(result.error === "token" ? t("hf.tokenInvalid") : result.error);
+        onConnected();
+    };
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{t("hf.title")}</DialogTitle>
+                    <DialogDescription>{t("hf.hint")}</DialogDescription>
+                </DialogHeader>
+                <div className="flex flex-col gap-3">
+                    <Input
+                        type="password"
+                        autoComplete="off"
+                        value={token}
+                        onChange={(event) => setToken(event.target.value)}
+                        placeholder={t("hf.token")}
+                        aria-label={t("hf.token")}
+                        maxLength={512}
+                    />
+                    <a
+                        className={cn(settingType.hint, "w-fit underline")}
+                        href={HF_TOKENS_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        {t("hf.create")}
+                    </a>
+                    {error ? (
+                        <p className={cn(settingType.hint, "text-danger")} role="alert">
+                            {error}
+                        </p>
+                    ) : null}
+                </div>
+                <DialogFooter>
+                    <Button variant="secondary" onClick={onClose} disabled={busy}>
+                        {t("hf.cancel")}
+                    </Button>
+                    <Button onClick={() => void connect()} disabled={busy || token.trim() === ""}>
+                        {t("hf.connect")}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+export function MarketSection({
+    scopes,
+    admin
+}: {
+    scopes: MarketScopes;
+    admin?: MarketAdminActions;
+}) {
+    const t = useTranslations("modelMarket");
+    const router = useRouter();
+    const [choice, setChoice] = useState<ScopeChoice>(() => ({
+        scope: scopes === "instance" ? { kind: "instance" } : { kind: "account" },
+        label: t("scope.account")
+    }));
+    const scope: PickScope = choice.scope;
+    const [picked, setPicked] = useState<PickedModel[]>([]);
+    const address = useSearchParams();
+    // A link from elsewhere (Local models' "Find models") opens the list narrowed.
+    const [filters, setFilters] = useState<Filters>(() => ({
+        ...EMPTY_FILTERS,
+        ...filtersFromAddress(address)
+    }));
+    const [downloading, setDownloading] = useState<{ repo: string; name: string } | null>(null);
+    const [installed, setInstalled] = useState<ReadonlySet<string>>(new Set());
+    // Whether this person has anywhere to download to; offered until the server says no.
+    const [canDownload, setCanDownload] = useState(true);
+    const [facets, setFacets] = useState<MarketFacets | null>(null);
+    const [items, setItems] = useState<MarketItem[] | null>(null);
+    const [next, setNext] = useState<string | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [more, setMore] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [note, setNote] = useState<string | null>(null);
+    const generation = useRef(0);
+    const [hfConnected, setHfConnected] = useState<boolean | null>(null);
+    const [hfDialog, setHfDialog] = useState(false);
+
+    const huggingFaceStatus = admin?.huggingFaceStatus;
+    useEffect(() => {
+        if (!huggingFaceStatus) return;
+        void runAction(
+            () => huggingFaceStatus(),
+            () => setHfConnected(false)
+        ).then((result) => setHfConnected(result?.connected ?? false));
+    }, [huggingFaceStatus]);
+
+    // What is already downloaded somewhere this person may use; the cards work without it.
+    const readInstalled = useCallback(() => {
+        void fetch("/api/polar/marketplace/local?installed=1", { cache: "no-store" })
+            .then(async (response) =>
+                response.ok
+                    ? ((await response.json()) as { repos?: string[]; canDownload?: boolean })
+                    : null
+            )
+            .then((data) => {
+                if (data?.repos) setInstalled(new Set(data.repos));
+                if (typeof data?.canDownload === "boolean") setCanDownload(data.canDownload);
+            })
+            .catch(() => undefined);
+    }, []);
+    useEffect(() => readInstalled(), [readInstalled]);
+
+    // The counts in the filter menus; the page works without them.
+    useEffect(() => {
+        void marketFacetsAction().then(setFacets, () => undefined);
+    }, []);
+
+    const query = useCallback(
+        (cursor: string | null) => ({
+            q: filters.q,
+            kind: filters.kind.length > 0 ? filters.kind : null,
+            host: filters.host.length > 0 ? filters.host : null,
+            runsOn: filters.runsOn.length > 0 ? filters.runsOn : null,
+            size: filters.size.length > 0 ? filters.size : null,
+            speed: filters.speed.length > 0 ? filters.speed : null,
+            license: filters.license.length > 0 ? filters.license : null,
+            openWeights: filters.openWeights ? true : null,
+            uncensored: filters.uncensored ? true : null,
+            maxPriceIn: filters.maxPriceIn,
+            minContext: filters.minContext,
+            cursor,
+            scope
+        }),
+        [filters, scope]
+    );
+
+    /** The first page of a new question; whatever was asking before is dropped. */
+    const load = useCallback(async () => {
+        const mine = ++generation.current;
+        setLoading(true);
+        setMore(false);
+        setError(null);
+        const result = await runAction(
+            () => searchMarketAction(query(null)),
+            () => setError(t("error"))
+        );
+        if (mine !== generation.current) return;
+        setLoading(false);
+        if (!result) return;
+        setItems(result.items);
+        setNext(result.nextCursor);
+    }, [query, t]);
+
+    /** The page after the last one drawn, appended unless the question changed meanwhile. */
+    const loadMore = useCallback(async () => {
+        if (!next || more || loading) return;
+        const mine = generation.current;
+        setMore(true);
+        const result = await runAction(
+            () => searchMarketAction(query(next)),
+            () => setError(t("error"))
+        );
+        if (mine !== generation.current) return;
+        setMore(false);
+        if (!result) return;
+        setItems((previous) => [...(previous ?? []), ...result.items]);
+        setNext(result.nextCursor);
+    }, [next, more, loading, query, t]);
+
+    const loadPicked = useCallback(async () => {
+        const rows = await runAction(
+            () => listPicksAction({ scope }),
+            () => setError(t("error"))
+        );
+        if (rows) setPicked(rows);
+    }, [scope, t]);
+    useEffect(() => void loadPicked(), [loadPicked]);
+
+    // Typing waits a beat; every other filter applies at once.
+    useEffect(() => {
+        const timer = setTimeout(() => void load(), filters.q ? 300 : 0);
+        return () => clearTimeout(timer);
+    }, [load, filters.q]);
+
+    // The card flips at once and goes back if the server refuses.
+    const toggle = async (model: MarketItem) => {
+        const adding = !model.added;
+        const flip = (added: boolean) =>
+            setItems(
+                (previous) =>
+                    previous?.map((item) => (item.id === model.id ? { ...item, added } : item)) ??
+                    previous
+            );
+        flip(adding);
+        setError(null);
+        const done = await runAction(
+            () =>
+                (adding
+                    ? addPickAction({ scope, entryId: model.id })
+                    : removePickAction({ scope, entryId: model.id })
+                ).then(() => true),
+            () => setError(t("pickError"))
+        );
+        if (done) void loadPicked();
+        else flip(!adding);
+    };
+
+    const removePicked = async (entry: PickedModel) => {
+        const before = picked;
+        setPicked((previous) => previous.filter((item) => item.entryId !== entry.entryId));
+        setItems(
+            (previous) =>
+                previous?.map((item) =>
+                    item.id === entry.entryId ? { ...item, added: false } : item
+                ) ?? previous
+        );
+        const done = await runAction(
+            () => removePickAction({ scope, entryId: entry.entryId }).then(() => true),
+            () => setError(t("pickError"))
+        );
+        if (!done) {
+            setPicked(before);
+            void load();
+        }
+    };
+
+    const openInChat = async (model: MarketItem) => {
+        setBusy(true);
+        const result = await runAction(
+            () => openInChatAction({ entryId: model.id }),
+            () => setError(t("pickError"))
+        );
+        setBusy(false);
+        if (result) router.push(result.href);
+    };
+
+    const refresh = async () => {
+        setNote(null);
+        setBusy(true);
+        const result = admin
+            ? await runAction(
+                  () => admin.refresh(),
+                  () => setError(t("error"))
+              )
+            : null;
+        setBusy(false);
+        if (!result) return;
+        setNote(
+            result.failed.length > 0
+                ? t("refreshFailed", { sources: result.failed.join(", ") })
+                : t("refreshed", { count: String(result.stored) })
+        );
+        void load();
+    };
+
+    const loadBedrock = async () => {
+        setNote(null);
+        setBusy(true);
+        const result = admin
+            ? await runAction(
+                  () => admin.loadBedrock(),
+                  () => setError(t("error"))
+              )
+            : null;
+        setBusy(false);
+        if (!result) return;
+        setNote(
+            result.ok
+                ? t("targets.bedrockLoaded", { count: String(result.models) })
+                : t(`targets.${result.reason}`)
+        );
+        if (result.ok) void load();
+    };
+
+    const patch = (change: Partial<Filters>) =>
+        setFilters((previous) => ({ ...previous, ...change }));
+
+    return (
+        <section className="space-y-3">
+            <div className="flex flex-wrap items-start gap-3">
+                <div className="min-w-0 flex-[1_1_16rem] space-y-1">
+                    <h2 className={cn(settingType.body, "font-medium")}>{t("title")}</h2>
+                    <p className={settingType.hint}>{t("hint")}</p>
+                </div>
+                {admin ? (
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void refresh()}
+                        disabled={busy}
+                    >
+                        <RefreshCw className={cn("size-4 shrink-0", busy && "animate-spin")} />
+                        {t("refresh")}
+                    </Button>
+                ) : null}
+            </div>
+
+            {scopes === "account-and-orgs" ? (
+                <ScopePicker choice={choice} onChoose={setChoice} />
+            ) : null}
+            <p className={settingType.hint}>{t(`scope.hint.${scope.kind}`)}</p>
+
+            {picked.length > 0 ? (
+                <div
+                    className="flex flex-wrap items-center gap-2"
+                    role="group"
+                    aria-label={t("picked.title")}
+                >
+                    <span className={cn(settingType.hint, "shrink-0")}>{t("picked.title")}</span>
+                    {picked.map((entry) => (
+                        <Badge key={entry.entryId} className="max-w-full gap-1">
+                            <span
+                                className="min-w-0 truncate"
+                                title={`${entry.name} - ${entry.providerName}`}
+                            >
+                                {entry.name}
+                            </span>
+                            <button
+                                type="button"
+                                className="shrink-0"
+                                aria-label={t("picked.remove", { name: entry.name })}
+                                onClick={() => void removePicked(entry)}
+                            >
+                                <X className="size-3" />
+                            </button>
+                        </Badge>
+                    ))}
+                </div>
+            ) : null}
+
+            {admin ? (
+                <Card>
+                    <CardBody className="space-y-2">
+                        <p className={cn(settingType.body, "font-medium")}>{t("targets.title")}</p>
+                        <p className={settingType.hint}>{t("targets.bedrock")}</p>
+                        <div>
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => void loadBedrock()}
+                                disabled={busy}
+                            >
+                                {t("targets.bedrockLoad")}
+                            </Button>
+                        </div>
+                        <p className={settingType.hint}>{t("targets.huggingface")}</p>
+                        <p className={settingType.hint}>{t("targets.vps")}</p>
+                        <p className={settingType.hint}>{t("targets.agentcore")}</p>
+                    </CardBody>
+                </Card>
+            ) : null}
+
+            {note ? (
+                <p className={settingType.hint} role="status">
+                    {note}
+                </p>
+            ) : null}
+
+            <FilterBar filters={filters} facets={facets} onChange={patch} />
+
+            {error ? (
+                <div className="flex flex-wrap items-center gap-2" role="alert">
+                    <p className={cn(settingType.hint, "min-w-0 text-danger")}>{error}</p>
+                    <Button size="xs" variant="secondary" onClick={() => void load()}>
+                        {t("retry")}
+                    </Button>
+                </div>
+            ) : null}
+
+            {items === null ? (
+                error ? null : (
+                    <MarketGridSkeleton />
+                )
+            ) : items.length === 0 && !loading ? (
+                <p className={settingType.hint}>{t("empty")}</p>
+            ) : (
+                <ModelGrid
+                    items={items}
+                    hasMore={next !== null}
+                    loading={more}
+                    dimmed={loading}
+                    onMore={() => void loadMore()}
+                    renderCard={(model) => (
+                        <ModelCard
+                            model={model}
+                            busy={busy}
+                            onToggle={(model) => void toggle(model)}
+                            onUse={(model) => void openInChat(model)}
+                            hfConnected={hfConnected}
+                            onConnectHf={() => setHfDialog(true)}
+                            installed={installed.has(repoKey(model))}
+                            onDownload={
+                                canDownload
+                                    ? (model) =>
+                                          setDownloading({ repo: model.modelId, name: model.name })
+                                    : undefined
+                            }
+                        />
+                    )}
+                />
+            )}
+
+            {filters.runsOn.some((place) => place !== "cloud") ? (
+                <HubResults
+                    query={filters.q}
+                    onDownload={(repo, name) => setDownloading({ repo, name })}
+                />
+            ) : null}
+
+            {downloading ? (
+                <DownloadDialog
+                    repoId={downloading.repo}
+                    name={downloading.name}
+                    onClose={() => {
+                        setDownloading(null);
+                        readInstalled();
+                    }}
+                    onSearchBuilds={(name) => {
+                        setDownloading(null);
+                        setFilters((previous) => ({
+                            ...previous,
+                            q: name,
+                            runsOn: ["computer", "server"]
+                        }));
+                    }}
+                />
+            ) : null}
+
+            {hfDialog && admin ? (
+                <HuggingFaceDialog
+                    connectHuggingFace={admin.connectHuggingFace}
+                    onClose={() => setHfDialog(false)}
+                    onConnected={() => {
+                        setHfDialog(false);
+                        setHfConnected(true);
+                    }}
+                />
+            ) : null}
+        </section>
+    );
+}

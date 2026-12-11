@@ -18,21 +18,24 @@
  */
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
+import { DeviceGroupRow, GroupRowCells } from "@/components/device-group-row";
+import { deviceMembers, groupByDevice, type DeviceGroup } from "@/lib/device-sessions/device-groups";
 import { Badge, Button, cn } from "@polaris/ui";
-import type { CliSessionView } from "@/lib/cli/sessions";
+import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { RelativeTime } from "@/components/relative-time";
 import type { VaultClientRow } from "@/lib/vault/devices";
 import type { SessionView } from "@/lib/session-directory";
 import { readClientDevice } from "@/lib/vault/client-device";
-import { CliSessionRows } from "@/components/cli-session-rows";
+import { DeviceSessionRows } from "@/components/device-session-rows";
 import { clientKindText, signInText } from "@/lib/sign-in-words";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { isOnline, OnlineDot, useNow } from "@/components/presence";
 import type { ExtensionSessionView } from "@/lib/extension/sessions";
 import { addressLine, DeviceAddress } from "@/components/device-address";
 import { BrowserMark, ClientKindMark, SystemMark } from "@/components/client-marks";
-import { History, KeyRound, Lock, LockOpen, LogOut, PanelRightOpen } from "lucide-react";
+import { History, KeyRound, Lock, LockOpen, LogOut, Monitor, PanelRightOpen } from "lucide-react";
+import { machinesOf, type Machine } from "@/lib/device-sessions/machines";
 
 /**
  * When a row was last active: the reader's own phrase for it ("3 minutes ago",
@@ -67,7 +70,7 @@ export function inUseNow(row: { lastSeenAt: string; current?: boolean }, now: nu
 /**
  * The rows in use first, the reader's own at the very top, and otherwise in the
  * order they came - newest first, as the directory reads them. Stable, so a row
- * does not jump past its neighbours when nothing about it changed.
+ * does not jump past its neighbors when nothing about it changed.
  */
 export function inUseFirst<T extends { lastSeenAt: string; current?: boolean }>(
     rows: readonly T[],
@@ -88,6 +91,42 @@ function ActiveNowBadge() {
             <OnlineDot />
             {t("sessionsTable.activeNow")}
         </Badge>
+    );
+}
+
+/**
+ * The columns a narrow layout drops, folded under a row's name: where it was
+ * seen from until the Address column arrives at `lg`, and the name it arrived
+ * on until the Domain column does at `2xl`. One line, cut with an ellipsis.
+ */
+export function FoldedColumns({
+    where,
+    host,
+    compact
+}: {
+    where: ReactNode;
+    host: string | null;
+    compact: boolean;
+}) {
+    // The whole line on hover, for when the ellipsis cut it.
+    const title = [typeof where === "string" ? where : null, compact ? null : host]
+        .filter(Boolean)
+        .join(" - ");
+    // A dialog has no columns to fold back: everything is said here, at every width.
+    if (compact)
+        return (
+            <p className="truncate text-xs text-muted-foreground" title={title || undefined}>
+                {where}
+            </p>
+        );
+    return (
+        <p className="truncate text-xs text-muted-foreground 2xl:hidden" title={title || undefined}>
+            <span className="lg:hidden">
+                {where}
+                {host ? " - " : null}
+            </span>
+            {host}
+        </p>
     );
 }
 
@@ -136,7 +175,9 @@ export function AuthorizedBy({
     const how =
         session.signIn.method === "qr-code"
             ? t("sessionsTable.scannedBy")
-            : t("sessionsTable.allowedBy");
+            : session.signIn.method === "address-handoff"
+              ? t("sessionsTable.movedFrom")
+              : t("sessionsTable.allowedBy");
     return (
         <p className="flex flex-wrap items-center gap-1 truncate text-xs text-muted-foreground">
             <KeyRound className="size-3 shrink-0" aria-hidden />
@@ -201,9 +242,11 @@ export function SessionsTable({
     onPin,
     emptyLabel,
     compact = false,
-    cliSessions = [],
-    onSignOutCli,
-    onPinCli
+    deviceSessions = [],
+    onSignOutDevice,
+    onPinDevice,
+    onSignOutGroup,
+    onBlockGroup
 }: {
     sessions: SessionView[];
     /**
@@ -238,7 +281,7 @@ export function SessionsTable({
     busyId: string | null;
     /** Where this session's history is read. Left out where the reader has no
      *  business reading the account's log. */
-    activityHref?: (session: SessionView) => string;
+    activityHref?: (session: { readonly id: string }) => string;
     onRevoke: (session: SessionView) => void;
     /**
      * Tie this one session to its address, untie it, or hand it back to the
@@ -254,74 +297,173 @@ export function SessionsTable({
      *  about. The columns fold into the device cell rather than being decided by
      *  a breakpoint that would put the table on a scrollbar at every size. */
     compact?: boolean;
-    /** The command-line sign-ins (`plr login`), rows of their own kind - see
-     *  `cli-session-rows`. */
-    cliSessions?: readonly CliSessionView[];
-    onSignOutCli?: (session: CliSessionView) => void;
-    onPinCli?: (session: CliSessionView, pinned: boolean | null) => void;
+    /** The apps signed in on a device of their own (command line, Stream Deck,
+     *  TV), rows of their own kind - see `device-session-rows`. */
+    deviceSessions?: readonly DeviceSessionView[];
+    onSignOutDevice?: (session: DeviceSessionView) => void;
+    onPinDevice?: (session: DeviceSessionView, pinned: boolean | null) => void;
+    /** Signs out every session of one device. Left out where the reader is not its owner. */
+    onSignOutGroup?: (group: DeviceGroup) => void;
+    /** Blocks one device. Left out where the reader is not its owner. */
+    onBlockGroup?: (group: DeviceGroup) => void;
 }) {
     const t = useTranslations("components");
+    // Devices folded shut by the reader; every one starts open.
+    const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
     // A clock that ticks, so a row stops reading "Active now" once it is not
     // without the page having to be reloaded - and starts when it is.
     const now = useNow();
     const sessionRows = inUseFirst(sessions, now);
     const extensionRows = inUseFirst(extensions, now);
-    return (
-        <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-sm">
-                <thead className="bg-surface/60 text-left text-xs text-muted-foreground">
-                    {/* Nothing arrives at md: the navigation rail appears there, so the
-                        content area is narrower than it was a breakpoint earlier and a
-                        column added then only scrolls the table sideways. */}
-                    <tr>
-                        {/* w-full max-w-0: without the cap, the folded origin line is
-                            nowrap text and sets a floor under the column that no
-                            amount of truncating gets below, so the table spills
-                            sideways. Capped, the column takes what is left instead. */}
-                        <th className="w-full max-w-0 px-3 py-2 font-medium">
-                            {t("sessionsTable.device")}
-                        </th>
+    const groups = groupByDevice(deviceMembers({ sessions, deviceSessions, extensions }));
+    const machines = machinesOf([
+        ...sessions.map((session) => ({
+            id: session.id,
+            ip: session.ip,
+            os: session.os,
+            current: session.current
+        })),
+        ...extensions.map((extension) => ({
+            id: extension.id,
+            ip: extension.ip,
+            os: extension.os
+        })),
+        ...deviceSessions.map((device) => ({
+            id: device.id,
+            ip: device.lastUsedIp ?? device.signedInIp,
+            os: device.os,
+            hostname: device.hostname
+        }))
+    ], groups);
+    const grouped = new Set(groups.flatMap((group) => group.memberIds));
+    // Rows on no device of their own. Under the last device group with nothing
+    // between them they read as that device's, so they get a header of their own.
+    const looseCount =
+        sessions.filter((session) => !grouped.has(session.id)).length +
+        extensions.filter((extension) => !grouped.has(extension.id)).length +
+        deviceSessions.filter((device) => !grouped.has(device.id)).length +
+        clients.length;
+    function toggle(key: string) {
+        setCollapsed((was) => {
+            const next = new Set(was);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
+    }
+    function renderExtension(extension: ExtensionSessionView) {
+        return (
+                    <tr
+                        key={`extension-${extension.id}`}
+                        className={cn(
+                            "border-t border-border",
+                            busyId === extension.id && "opacity-60"
+                        )}
+                    >
+                        <td className="w-full max-w-0 px-3 py-2">
+                            <div className="flex items-center gap-3">
+                                <BrowserMark browser={extension.browser} />
+                                <div className="min-w-0">
+                                    <p className="flex flex-wrap items-center gap-1.5">
+                                        <span className="min-w-0 truncate font-medium">
+                                            {extension.browser}
+                                        </span>
+                                        <span className="min-w-0 truncate text-muted-foreground">
+                                            {extension.os}
+                                        </span>
+                                        <Badge variant="neutral">
+                                            {t("sessionsTable.extension")}
+                                        </Badge>
+                                        <MachineBadge machine={machines.get(extension.id)} />
+                                        {inUseNow(extension, now) ? <ActiveNowBadge /> : null}
+                                        {(extension.pinToAddress ?? extension.pinnedByRule) ? (
+                                            <Badge
+                                                title={t("sessionsTable.extensionLockedHint")}
+                                            >
+                                                {t("sessionsTable.addressLocked")}
+                                            </Badge>
+                                        ) : null}
+                                    </p>
+                                    <FoldedColumns
+                                        where={t.rich("sessionsTable.whereAndWhen", {
+                                            where:
+                                                extension.ip ??
+                                                t("sessionsTable.addressNotRecorded"),
+                                            time: timeTag(extension.lastSeenAt)
+                                        })}
+                                        host={extension.host}
+                                        compact={compact}
+                                    />
+                                </div>
+                            </div>
+                        </td>
                         {compact ? null : (
                             <>
-                                {/* The two halves of what the device claims to be,
-                                    each its own column so a list can be scanned down
-                                    one of them. They arrive before the address: what
-                                    it is is asked more often than where it was. */}
-                                <th className="hidden px-3 py-2 font-medium md:table-cell">
-                                    {t("sessionsTable.app")}
-                                </th>
-                                <th className="hidden px-3 py-2 font-medium md:table-cell">
-                                    {t("sessionsTable.system")}
-                                </th>
-                                <th className="hidden px-3 py-2 font-medium lg:table-cell">
-                                    {t("sessionsTable.address")}
-                                </th>
-                                <th className="hidden px-3 py-2 font-medium xl:table-cell">
-                                    {t("sessionsTable.domain")}
-                                </th>
-                                <th className="hidden px-3 py-2 font-medium lg:table-cell">
-                                    {t("sessionsTable.lastActive")}
-                                </th>
+                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
+                                    {t("sessionsTable.extension")}
+                                </td>
+                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
+                                    <ClientCell
+                                        mark={<SystemMark os={extension.os} />}
+                                        name={extension.os}
+                                        version={null}
+                                    />
+                                </td>
+                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs lg:table-cell">
+                                    <DeviceAddress
+                                        address={{ ip: extension.ip, publicIp: null }}
+                                    />
+                                </td>
+                                <td className="hidden max-w-[12rem] px-3 py-2 text-xs 2xl:table-cell">
+                                    <HostName host={extension.host} />
+                                </td>
+                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
+                                    <LastActive iso={extension.lastSeenAt} />
+                                </td>
                             </>
                         )}
-                        <th className="px-3 py-2" />
+                        <td className="px-3 py-2">
+                            <div className="flex justify-end gap-1">
+                                {activityHref ? (
+                                    <ActivityLink
+                                        href={activityHref(extension)}
+                                        device={t("sessionsTable.extensionNamed", {
+                                            browser: extension.browser
+                                        })}
+                                    />
+                                ) : null}
+                                {onPinExtension ? (
+                                    <PinButton
+                                        label={t("sessionsTable.extensionNamed", {
+                                            browser: extension.browser
+                                        })}
+                                        pinToAddress={extension.pinToAddress}
+                                        pinnedByRule={extension.pinnedByRule}
+                                        busy={busyId !== null}
+                                        onPin={(pinned) => onPinExtension(extension, pinned)}
+                                    />
+                                ) : null}
+                                {onDisconnect ? (
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        title={t("sessionsTable.disconnect")}
+                                        aria-label={t("sessionsTable.disconnectNamed", {
+                                            browser: extension.browser
+                                        })}
+                                        disabled={busyId !== null}
+                                        onClick={() => onDisconnect(extension)}
+                                    >
+                                        <LogOut className="size-4" />
+                                    </Button>
+                                ) : null}
+                            </div>
+                        </td>
                     </tr>
-                </thead>
-                <tbody>
-                    {sessions.length === 0 &&
-                    extensions.length === 0 &&
-                    clients.length === 0 &&
-                    cliSessions.length === 0 ? (
-                        <tr>
-                            <td
-                                colSpan={compact ? 2 : 7}
-                                className="px-3 py-8 text-center text-muted-foreground"
-                            >
-                                {emptyLabel}
-                            </td>
-                        </tr>
-                    ) : (
-                        sessionRows.map((session) => (
+        );
+    }
+    function renderSession(session: SessionView) {
+        return (
                             <tr
                                 key={session.id}
                                 className={cn(
@@ -340,10 +482,22 @@ export function SessionsTable({
                                                 {/* min-w-0: a truncating flex item still refuses to
                                                     shrink past its text without it, which is what
                                                     widens the row on a phone. */}
-                                                <span className="min-w-0 truncate font-medium">
+                                                <span
+                                                    data-row-name=""
+                                                    className="min-w-0 truncate font-medium"
+                                                    title={session.name}
+                                                >
                                                     {session.name}
                                                 </span>
-                                                <span className="min-w-0 truncate text-muted-foreground">
+                                                {/* "Brave on Windows" is the App and System
+                                                    columns again; said here only where the
+                                                    layout drops them. */}
+                                                <span
+                                                    className={cn(
+                                                        "min-w-0 truncate text-muted-foreground",
+                                                        !compact && "xl:hidden"
+                                                    )}
+                                                >
                                                     {session.device}
                                                 </span>
                                                 {session.current ? (
@@ -351,6 +505,10 @@ export function SessionsTable({
                                                         {t("sessionsTable.thisDevice")}
                                                     </Badge>
                                                 ) : null}
+                                                <MachineBadge
+                                                    machine={machines.get(session.id)}
+                                                    current={session.current}
+                                                />
                                                 {inUseNow(session, now) ? <ActiveNowBadge /> : null}
                                                 {session.locked ? (
                                                     <Badge>{t("sessionsTable.locked")}</Badge>
@@ -377,18 +535,15 @@ export function SessionsTable({
                                                 ) : null}
                                             </p>
                                             {/* The columns the narrow layouts drop, folded back in. */}
-                                            <p
-                                                className={cn(
-                                                    "truncate text-xs text-muted-foreground",
-                                                    !compact && "lg:hidden"
-                                                )}
-                                            >
-                                                {sessionOrigin(
+                                            <FoldedColumns
+                                                where={sessionOrigin(
                                                     session,
                                                     t("sessionsTable.unknownLocation"),
                                                     t("deviceAddress.via")
                                                 )}
-                                            </p>
+                                                host={session.host}
+                                                compact={compact}
+                                            />
                                             {compact ? (
                                                 <p className="truncate text-xs text-muted-foreground">
                                                     {t.rich("sessionsTable.lastActiveAt", {
@@ -408,14 +563,14 @@ export function SessionsTable({
                                 </td>
                                 {compact ? null : (
                                     <>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                             <ClientCell
                                                 mark={<BrowserMark browser={session.browser} />}
                                                 name={session.browser}
                                                 version={session.browserVersion}
                                             />
                                         </td>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                             <ClientCell
                                                 mark={<SystemMark os={session.os} />}
                                                 name={session.os}
@@ -425,7 +580,7 @@ export function SessionsTable({
                                         <td className="hidden whitespace-nowrap px-3 py-2 text-xs lg:table-cell">
                                             <DeviceAddress address={session} />
                                         </td>
-                                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs xl:table-cell">
+                                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs 2xl:table-cell">
                                             <HostName host={session.host} />
                                         </td>
                                         <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
@@ -436,17 +591,10 @@ export function SessionsTable({
                                 <td className="px-3 py-2">
                                     <div className="flex justify-end gap-1">
                                         {activityHref ? (
-                                            <Button variant="ghost" size="icon" asChild>
-                                                <Link
-                                                    href={activityHref(session)}
-                                                    title={t("sessionsTable.activity")}
-                                                    aria-label={t("sessionsTable.activityFrom", {
-                                                        device: session.device
-                                                    })}
-                                                >
-                                                    <History className="size-4" />
-                                                </Link>
-                                            </Button>
+                                            <ActivityLink
+                                                href={activityHref(session)}
+                                                device={session.device}
+                                            />
                                         ) : null}
                                         {onPin ? (
                                             <PinButton
@@ -472,120 +620,141 @@ export function SessionsTable({
                                     </div>
                                 </td>
                             </tr>
-                        ))
+        );
+    }
+    return (
+        <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full text-sm">
+                <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
+                    {/* Nothing arrives at md: the navigation rail appears there, so the
+                        content area is narrower than it was a breakpoint earlier and a
+                        column added then only scrolls the table sideways. */}
+                    <tr>
+                        {/* w-full max-w-0: without the cap, the folded origin line is
+                            nowrap text and sets a floor under the column that no
+                            amount of truncating gets below, so the table spills
+                            sideways. Capped, the column takes what is left instead. */}
+                        <th className="w-full max-w-0 px-3 py-2 font-medium">
+                            {t("sessionsTable.device")}
+                        </th>
+                        {compact ? null : (
+                            <>
+                                {/* The two halves of what the device claims to be,
+                                    each its own column so a list can be scanned down
+                                    one of them. They arrive at xl, after the address:
+                                    until then the name line already says "Brave on
+                                    Windows", and two more columns at lg leave the
+                                    Device column too narrow for its name and badges. */}
+                                <th className="hidden px-3 py-2 font-medium xl:table-cell">
+                                    {t("sessionsTable.app")}
+                                </th>
+                                <th className="hidden px-3 py-2 font-medium xl:table-cell">
+                                    {t("sessionsTable.system")}
+                                </th>
+                                <th className="hidden px-3 py-2 font-medium lg:table-cell">
+                                    {t("sessionsTable.address")}
+                                </th>
+                                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">
+                                    {t("sessionsTable.domain")}
+                                </th>
+                                <th className="hidden px-3 py-2 font-medium lg:table-cell">
+                                    {t("sessionsTable.lastActive")}
+                                </th>
+                            </>
+                        )}
+                        <th className="px-3 py-2" />
+                    </tr>
+                </thead>
+                <tbody>
+                    {sessions.length === 0 &&
+                    extensions.length === 0 &&
+                    clients.length === 0 &&
+                    deviceSessions.length === 0 ? (
+                        <tr>
+                            <td
+                                colSpan={compact ? 2 : 7}
+                                className="px-3 py-8 text-center text-muted-foreground"
+                            >
+                                {emptyLabel}
+                            </td>
+                        </tr>
+                    ) : (
+                        <>
+                            {groups.map((group) => {
+                                const open = !collapsed.has(group.key);
+                                const members = new Set(group.memberIds);
+                                return (
+                                    <Fragment key={`group-${group.key}`}>
+                                        <DeviceGroupRow
+                                            group={group}
+                                            open={open}
+                                            compact={compact}
+                                            busy={busyId !== null}
+                                            onToggle={() => toggle(group.key)}
+                                            onSignOut={onSignOutGroup}
+                                            onBlock={onBlockGroup}
+                                        />
+                                        {open
+                                            ? sessionRows
+                                                  .filter((session) => members.has(session.id))
+                                                  .map(renderSession)
+                                            : null}
+                                        {open ? (
+                                            <DeviceSessionRows
+                                                sessions={deviceSessions.filter((device) =>
+                                                    members.has(device.id)
+                                                )}
+                                                machines={machines}
+                                                busyId={busyId}
+                                                compact={compact}
+                                                activityHref={activityHref}
+                                                onSignOut={onSignOutDevice}
+                                                onPin={onPinDevice}
+                                            />
+                                        ) : null}
+                                        {open
+                                            ? extensionRows
+                                                  .filter((extension) => members.has(extension.id))
+                                                  .map(renderExtension)
+                                            : null}
+                                    </Fragment>
+                                );
+                            })}
+                            {groups.length > 0 && looseCount > 0 ? (
+                                <tr className="border-t border-border bg-surface/40" data-testid="other-sessions">
+                                    <td className="w-full max-w-0 px-3 py-2">
+                                        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                            <span className="min-w-0 truncate font-semibold">
+                                                {t("sessionsTable.otherSessions")}
+                                            </span>
+                                            <Badge variant="neutral">
+                                                {t("sessionsTable.deviceGroup.count", { count: looseCount })}
+                                            </Badge>
+                                        </span>
+                                    </td>
+                                    {compact ? null : <GroupRowCells />}
+                                    <td />
+                                </tr>
+                            ) : null}
+                            {sessionRows
+                                .filter((session) => !grouped.has(session.id))
+                                .map(renderSession)}
+                        </>
                     )}
                     {/* The extensions, between the browsers and the apps: each is
                         a connection Polaris made and watches, so it carries the same
                         columns a session does and the same way of ending it. */}
-                    {extensionRows.map((extension) => (
-                        <tr
-                            key={`extension-${extension.id}`}
-                            className={cn(
-                                "border-t border-border",
-                                busyId === extension.id && "opacity-60"
-                            )}
-                        >
-                            <td className="w-full max-w-0 px-3 py-2">
-                                <div className="flex items-center gap-3">
-                                    <BrowserMark browser={extension.browser} />
-                                    <div className="min-w-0">
-                                        <p className="flex flex-wrap items-center gap-1.5">
-                                            <span className="min-w-0 truncate font-medium">
-                                                {extension.browser}
-                                            </span>
-                                            <span className="min-w-0 truncate text-muted-foreground">
-                                                {extension.os}
-                                            </span>
-                                            <Badge variant="neutral">
-                                                {t("sessionsTable.extension")}
-                                            </Badge>
-                                            {inUseNow(extension, now) ? <ActiveNowBadge /> : null}
-                                            {(extension.pinToAddress ?? extension.pinnedByRule) ? (
-                                                <Badge
-                                                    title={t("sessionsTable.extensionLockedHint")}
-                                                >
-                                                    {t("sessionsTable.addressLocked")}
-                                                </Badge>
-                                            ) : null}
-                                        </p>
-                                        <p
-                                            className={cn(
-                                                "truncate text-xs text-muted-foreground",
-                                                !compact && "lg:hidden"
-                                            )}
-                                        >
-                                            {t.rich("sessionsTable.whereAndWhen", {
-                                                where:
-                                                    extension.ip ??
-                                                    t("sessionsTable.addressNotRecorded"),
-                                                time: timeTag(extension.lastSeenAt)
-                                            })}
-                                        </p>
-                                    </div>
-                                </div>
-                            </td>
-                            {compact ? null : (
-                                <>
-                                    <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
-                                        {t("sessionsTable.extension")}
-                                    </td>
-                                    <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
-                                        <ClientCell
-                                            mark={<SystemMark os={extension.os} />}
-                                            name={extension.os}
-                                            version={null}
-                                        />
-                                    </td>
-                                    <td className="hidden whitespace-nowrap px-3 py-2 text-xs lg:table-cell">
-                                        <DeviceAddress
-                                            address={{ ip: extension.ip, publicIp: null }}
-                                        />
-                                    </td>
-                                    <td className="hidden max-w-[12rem] px-3 py-2 text-xs xl:table-cell">
-                                        <HostName host={extension.host} />
-                                    </td>
-                                    <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
-                                        <LastActive iso={extension.lastSeenAt} />
-                                    </td>
-                                </>
-                            )}
-                            <td className="px-3 py-2">
-                                <div className="flex justify-end gap-1">
-                                    {onPinExtension ? (
-                                        <PinButton
-                                            label={t("sessionsTable.extensionNamed", {
-                                                browser: extension.browser
-                                            })}
-                                            pinToAddress={extension.pinToAddress}
-                                            pinnedByRule={extension.pinnedByRule}
-                                            busy={busyId !== null}
-                                            onPin={(pinned) => onPinExtension(extension, pinned)}
-                                        />
-                                    ) : null}
-                                    {onDisconnect ? (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            title={t("sessionsTable.disconnect")}
-                                            aria-label={t("sessionsTable.disconnectNamed", {
-                                                browser: extension.browser
-                                            })}
-                                            disabled={busyId !== null}
-                                            onClick={() => onDisconnect(extension)}
-                                        >
-                                            <LogOut className="size-4" />
-                                        </Button>
-                                    ) : null}
-                                </div>
-                            </td>
-                        </tr>
-                    ))}
-                    <CliSessionRows
-                        sessions={cliSessions}
+                    {extensionRows
+                        .filter((extension) => !grouped.has(extension.id))
+                        .map(renderExtension)}
+                    <DeviceSessionRows
+                        sessions={deviceSessions.filter((device) => !grouped.has(device.id))}
+                        machines={machines}
                         busyId={busyId}
                         compact={compact}
-                        onSignOut={onSignOutCli}
-                        onPin={onPinCli}
+                        activityHref={activityHref}
+                        onSignOut={onSignOutDevice}
+                        onPin={onPinDevice}
                     />
                     {/* The apps, under the browsers and in the same columns. What
                         a client reports is a name and a type, so the device column
@@ -617,13 +786,18 @@ export function SessionsTable({
                                                     {device.browser}
                                                 </span>
                                                 {device.os ? (
-                                                    <span className="min-w-0 truncate text-muted-foreground">
+                                                    <span
+                                                        className={cn(
+                                                            "min-w-0 truncate text-muted-foreground",
+                                                            !compact && "xl:hidden"
+                                                        )}
+                                                    >
                                                         {device.os}
                                                     </span>
                                                 ) : null}
                                                 <Badge
                                                     variant="neutral"
-                                                    className="max-w-full"
+                                                    className={cn("max-w-full", !compact && "xl:hidden")}
                                                     title={kind}
                                                 >
                                                     <span className="min-w-0 truncate">{kind}</span>
@@ -648,10 +822,10 @@ export function SessionsTable({
                                 </td>
                                 {compact ? null : (
                                     <>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                             {kind}
                                         </td>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs md:table-cell">
+                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
                                             {device.os ? (
                                                 <ClientCell
                                                     mark={<SystemMark os={device.os} />}
@@ -671,7 +845,7 @@ export function SessionsTable({
                                         <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
                                             {t("sessionsTable.notRecorded")}
                                         </td>
-                                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs text-muted-foreground xl:table-cell">
+                                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs text-muted-foreground 2xl:table-cell">
                                             <span className="block truncate">
                                                 {t("sessionsTable.notRecorded")}
                                             </span>
@@ -710,13 +884,72 @@ export function SessionsTable({
 }
 
 /**
- * The address lock on one session, as three states rather than two.
+ * The computer a row runs on (`lib/device-sessions/machines`): its name where a
+ * terminal or a Stream Deck on it reported one, "This computer" where it is the
+ * one the reader is using. Nothing for the reader's own session unless there is
+ * a name to add - it already says "This device".
+ */
+export function MachineBadge({
+    machine,
+    current = false,
+    named
+}: {
+    machine: Machine | undefined;
+    current?: boolean;
+    /** The row's own name, so a terminal called DRAGON is not labeled DRAGON again. */
+    named?: string;
+}) {
+    const t = useTranslations("components");
+    if (!machine || (current && !machine.name)) return null;
+    if (!machine.here && machine.name === named) return null;
+    // A machine only the address points at - its group says otherwise - is
+    // worded as the reading it is, so the badge never contradicts the group.
+    const words = machine.reading
+        ? machine.name
+            ? t("sessionsTable.sameNetworkAs", { name: machine.name })
+            : t("sessionsTable.sameNetworkAsHere")
+        : (machine.name ?? t("sessionsTable.thisComputer"));
+    return (
+        <Badge
+            variant={machine.here && !machine.reading ? "primary" : "neutral"}
+            title={machine.reading ? t("sessionsTable.sameNetworkHint") : t("sessionsTable.machineHint")}
+            className="min-w-0 max-w-[min(14rem,100%)]"
+        >
+            <Monitor aria-hidden className="size-3 shrink-0" />
+            <span className="min-w-0 truncate">{words}</span>
+        </Badge>
+    );
+}
+
+/** The way to a session's history in the activity log, the same on every kind
+ *  of row so none of them is missing it. */
+export function ActivityLink({ href, device }: { href: string; device: string }) {
+    const t = useTranslations("components");
+    return (
+        <Button variant="ghost" size="icon" asChild>
+            <Link
+                href={href}
+                title={t("sessionsTable.activity")}
+                aria-label={t("sessionsTable.activityFrom", { device })}
+            >
+                <History className="size-4" />
+            </Link>
+        </Button>
+    );
+}
+
+/**
+ * The address lock on one session: pressed, it locks or unlocks it.
  *
- * A switch would have to lie about the third: nearly every session says "follow
- * the account", and a two-way toggle showing that as either on or off would make
- * the account-wide setting stop meaning anything the moment anybody touched a
- * row. So the button cycles, and its title always says what the current answer
- * actually is and what pressing will do.
+ * Stored as three answers - locked, unlocked, or "follow the account" - but
+ * drawn and pressed as the two a person sees: the icon and its color say
+ * whether this session is locked right now, and a press turns that over. The
+ * row goes back to following the account whenever the answer it wants is the
+ * account's own, so the account-wide setting keeps meaning something and no
+ * row is left holding an answer nobody can see. The title says which it is.
+ *
+ * It used to cycle through all three, colored whenever the row had an answer
+ * of its own - so unlocking a session left a purple lock on it.
  */
 export function PinButton({
     label,
@@ -735,7 +968,9 @@ export function PinButton({
     const t = useTranslations("components");
     const state = pinToAddress;
     const effective = state ?? pinnedByRule;
-    const next = state === null ? true : state === true ? false : null;
+    // The opposite of what holds now, as the account's own answer where that
+    // is the same - see above.
+    const next = effective ? (pinnedByRule ? false : null) : pinnedByRule ? null : true;
     const says =
         state === null
             ? pinnedByRule
@@ -744,12 +979,7 @@ export function PinButton({
             : state
               ? t("sessionsTable.pin.locked")
               : t("sessionsTable.pin.unlocked");
-    const then =
-        next === true
-            ? t("sessionsTable.pin.lockIt")
-            : next === false
-              ? t("sessionsTable.pin.leaveUnlocked")
-              : t("sessionsTable.pin.follow");
+    const then = effective ? t("sessionsTable.pin.leaveUnlocked") : t("sessionsTable.pin.lockIt");
 
     return (
         <Button
@@ -761,9 +991,9 @@ export function PinButton({
             onClick={() => onPin(next)}
         >
             {effective ? (
-                <Lock className={cn("size-4", state !== null && "text-primary")} />
+                <Lock className="size-4 text-primary" />
             ) : (
-                <LockOpen className={cn("size-4", state !== null && "text-primary")} />
+                <LockOpen className="size-4" />
             )}
         </Button>
     );

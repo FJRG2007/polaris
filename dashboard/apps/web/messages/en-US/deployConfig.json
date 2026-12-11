@@ -95,6 +95,14 @@
         "closed": "Closed"
     },
     "variables": {
+        "problem": {
+            "noName": "Give it a name",
+            "keyShape": "Letters, digits and underscores, not starting with a digit",
+            "alreadySet": "{name} is already set - change it in its row",
+            "listedTwice": "{name} is listed twice",
+            "tooLong": "That value is too long",
+            "control": "{name} has a line break, tab or other control character"
+        },
         "hiddenValue": "Hidden value",
         "link": {
             "missing": "Nothing called {name} here",
@@ -112,7 +120,6 @@
         "redeployNow": "Redeploy now",
         "savedRedeploying": "Saved. Redeploying {target}.",
         "redeploySkipped": "{count, plural, one {# service was skipped: you cannot deploy it.} other {# services were skipped: you cannot deploy them.}}",
-        "rawHint": "Paste a .env - KEY=value per line. Quotes, `export` and # comments are handled. Nothing is saved until you save.",
         "upload": "Upload a .env file",
         "newAreSecrets": "New ones are secrets",
         "addToChanges": "Add to changes",
@@ -127,17 +134,12 @@
         "dropNew": "Drop this new variable",
         "removedOnSave": "Removed when you save",
         "changedUnsaved": "Changed, not saved",
-        "newValuePlaceholder": "New value - leave empty to keep it",
         "emptyValue": "(empty)",
         "isSecret": "{name} is a secret",
-        "replaceValueOf": "Replace the value of {name}",
         "replace": "Replace",
-        "hideNamed": "Hide {name}",
-        "revealNamed": "Reveal {name}",
         "hide": "Hide",
         "reveal": "Reveal",
         "keepNamed": "Keep {name}",
-        "removeNamed": "Remove {name}",
         "keep": "Keep",
         "remove": "Remove",
         "unsaved": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
@@ -182,7 +184,40 @@
             "findCtrl": "Find in the variables (Ctrl+F)",
             "download": "Download"
         },
-        "editHint": "Double-click or F2 to edit"
+        "editHint": "Double-click or F2 to edit",
+        "isSealed": "{name} is sealed",
+        "hasGenerator": "{name} is drawn from {generator}",
+        "needsValue": "Needs a value",
+        "sealAction": "Seal",
+        "generatorAction": "Generator",
+        "redeployReferrers": "{count, plural, one {Also redeploying one service that reads these variables.} other {Also redeploying # services that read these variables.}}",
+        "seal": {
+            "title": "Seal {name}?",
+            "body": "A sealed value can be replaced but never shown again, and new environments get it empty; services keep receiving it.",
+            "action": "Seal variable"
+        },
+        "promoteDialog": {
+            "title": "Share {name} with every service?",
+            "body": "The value moves to this environment's shared variables, and this service reads it from there as {reference}.",
+            "action": "Share variable"
+        },
+        "generator": {
+            "title": "Generator for {name}",
+            "body": "Every environment made from this one gets a fresh random value drawn this way.",
+            "length": "Length",
+            "characters": "Characters",
+            "lengthInvalid": "A whole number from 1 to {max}.",
+            "charactersInvalid": "At least two different characters, without quotes or backslashes.",
+            "preview": "Sample",
+            "another": "Another sample",
+            "regenerate": "Also replace the value here now",
+            "remove": "Remove generator",
+            "save": "Save generator"
+        },
+        "dialog": {
+            "cancel": "Cancel",
+            "failed": "That did not work. Try again."
+        }
     },
     "cron": {
         "presets": {
@@ -285,7 +320,9 @@
         "colValue": "Value",
         "overridden": "Overridden by a later layer",
         "secret": "Secret",
-        "hidden": "Hidden"
+        "hidden": "Hidden",
+        "newGroup": "New group",
+        "cancel": "Cancel"
     },
     "tags": {
         "title": "Search tags",
@@ -297,6 +334,10 @@
         "readOnly": "You cannot change these tags.",
         "filter": "Filter by tag",
         "all": "All tags",
-        "clear": "Clear tag filter"
+        "clear": "Clear tag filter",
+        "addTitle": "Add a new tag",
+        "name": "Tag name",
+        "taken": "Already tagged.",
+        "cancel": "Cancel"
     }
 }

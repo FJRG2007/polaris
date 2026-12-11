@@ -31,10 +31,10 @@ export function DnsLogSection() {
             <CardBody className="flex flex-wrap items-center gap-3">
                 {status ? (
                     <>
-                        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                        <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
                             {t("log.off")}
                         </p>
-                        <Button asChild size="sm" variant="outline">
+                        <Button className="ms-auto" asChild size="sm" variant="outline">
                             <Link href="/network-filter">{t("log.overview")}</Link>
                         </Button>
                     </>

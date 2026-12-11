@@ -367,7 +367,7 @@ export function mapPackUrl(baseUrl: string, map: WorldMap): string | null {
 /**
  * The host the archives were served from before Polaris carried them. Only ever
  * matched, never written: a server created then still names it in `WORLD` or
- * `RESOURCE_PACK` until the component sweep rewrites the value, and recognising
+ * `RESOURCE_PACK` until the component sweep rewrites the value, and recognizing
  * it is what lets that sweep - and a reset - replace it.
  */
 const FORMER_HOST = "cdn.jsdelivr.net";

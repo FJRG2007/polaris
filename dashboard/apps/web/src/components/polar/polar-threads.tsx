@@ -19,6 +19,7 @@
  * the actions are `usePolarSidebar`'s.
  */
 
+import Link from "next/link";
 import {
     useEffect,
     useMemo,
@@ -26,6 +27,7 @@ import {
     useState,
     type ComponentType,
     type KeyboardEvent,
+    type MouseEvent,
     type ReactNode
 } from "react";
 import {
@@ -56,9 +58,11 @@ import {
     SquareCheck,
     SquarePen,
     Trash2,
-    Code2,
     Copy,
     ExternalLink,
+    LayoutGrid,
+    ListFilter,
+    CalendarClock,
     Users,
     X
 } from "lucide-react";
@@ -106,7 +110,10 @@ import {
     SharedWithYou
 } from "@/components/polar/polar-sharing";
 import type { PolarProjectRow, PolarThreadRow } from "@/lib/polar/shared";
-import { StateDot, type PolarCodeHistory } from "@/components/polar/polar-code";
+import type { PolarCodeHistory } from "@/components/polar/polar-code";
+import type { PolarCodeRow } from "@/lib/polar/code";
+import type { SessionSearchHit } from "@/lib/agents/session-search";
+import { filterCodeRows } from "@/lib/polar/code-history";
 import dynamic from "next/dynamic";
 import {
     actedOn,
@@ -130,9 +137,9 @@ export interface PolarThreadsCode {
     /** The session on screen, or null when Code is not. */
     readonly activeId: string | null;
     readonly onOpen: (id: string) => void;
-    /** Whether Code is on screen: its sessions lead the list, and say when
-     *  there are none. */
-    readonly first: boolean;
+    /** Whether a session can be renamed here: that needs the right to manage
+     *  Agents, since the new name shows there too. */
+    readonly canRename: boolean;
 }
 
 export type ThreadRow = PolarThreadRow;
@@ -208,6 +215,9 @@ export function PolarThreads({
     const [folded, setFolded] = useState(false);
     useEffect(() => setFolded(readFolded()), []);
     const [selection, setSelection] = useState<ThreadSelection>(NO_SELECTION);
+    /** Counts the presses on empty list space: the Code sessions let their own
+     *  selection go on each, as the chats do. */
+    const [emptyPresses, setEmptyPresses] = useState(0);
     const [deletingMany, setDeletingMany] = useState<string[] | null>(null);
     const [dropProject, setDropProject] = useState<string | null>(null);
     // A drag only where there is a mouse: on a touch screen a long press is
@@ -338,11 +348,10 @@ export function PolarThreads({
             />
         );
     };
-    const codeSection = code ? <CodeSection code={code} /> : null;
 
     return (
         <nav aria-label={t("history.title")} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex h-11 shrink-0 items-center gap-1 pl-4 pr-2">
+            <div className="flex h-11 shrink-0 items-center gap-1 ps-4 pe-2">
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
                     {t("page.title")}
                 </span>
@@ -359,6 +368,11 @@ export function PolarThreads({
             <div
                 ref={list}
                 onKeyDown={onListKey}
+                onMouseDown={(event) => {
+                    if (!pressedEmptySpace(event)) return;
+                    setSelection(NO_SELECTION);
+                    setEmptyPresses((count) => count + 1);
+                }}
                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2"
             >
                 <NavRow icon={SquarePen} onClick={() => onNew(null)}>
@@ -368,24 +382,15 @@ export function PolarThreads({
                     {t("sharing.links")}
                 </NavRow>
                 {rows === null ? (
-                    <div className="space-y-2 p-2">
-                        {[0, 1, 2].map((key) => (
-                            <div
-                                key={key}
-                                className="h-6 rounded bg-muted motion-safe:animate-pulse"
-                            />
-                        ))}
-                    </div>
+                    <ListSkeleton />
                 ) : (
                     <>
-                        {code?.first ? codeSection : null}
                         {sections.pinned.length > 0 ? (
                             <Section id="polar-pinned" label={t("history.pinned")}>
                                 {sections.pinned.map(item)}
                                 <MoreButton sidebar={sidebar} list="pinned" />
                             </Section>
                         ) : null}
-                        {code && !code.first ? codeSection : null}
                         <Section id="polar-projects" label={t("history.projects")}>
                             <NavRow
                                 icon={FolderPlus}
@@ -433,13 +438,18 @@ export function PolarThreads({
                                             />
                                         </>
                                     ) : (
-                                        <p className="py-1.5 pl-9 pr-2 text-xs text-muted-foreground">
+                                        <p className="py-1.5 ps-9 pe-2 text-xs text-muted-foreground">
                                             {t("history.projectEmpty")}
                                         </p>
                                     )}
                                 </ProjectItem>
                             ))}
                         </Section>
+                        {/* The chats are the same in Chat and in Code; the
+                            Code side adds its sessions as one more section. */}
+                        {code ? (
+                            <CodeList code={code} query="" emptyPresses={emptyPresses} />
+                        ) : null}
                         <SharedWithYou rowClass={SHARED_ROW} />
                         <div className="pt-4">
                             <button
@@ -451,7 +461,7 @@ export function PolarThreads({
                                     writeFolded(!folded);
                                 }}
                                 className={cn(
-                                    "flex w-full items-center gap-1 rounded-md px-2 pb-1 text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    "flex w-full items-center gap-1 rounded-md px-2 pb-1 text-start hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                     HEADING
                                 )}
                             >
@@ -495,6 +505,7 @@ export function PolarThreads({
             {searching ? (
                 <SearchDialog
                     sidebar={sidebar}
+                    codeSearch={Boolean(code)}
                     onClose={() => setSearching(false)}
                     onOpen={(row) => {
                         sidebar.know(row);
@@ -616,7 +627,7 @@ function IconButton({
 
 /** A "shared with you" row: drawn like a chat's own row. */
 const SHARED_ROW =
-    "flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    "flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function NavRow({
     icon: Icon,
@@ -631,7 +642,7 @@ function NavRow({
         <button
             type="button"
             onClick={onClick}
-            className="flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-start text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:bg-card-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <Icon className="size-4 shrink-0 text-foreground-subtle" />
             <span className="min-w-0 truncate">{children}</span>
@@ -639,80 +650,534 @@ function NavRow({
     );
 }
 
-function Section({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+function Section({
+    id,
+    label,
+    action,
+    children
+}: {
+    id: string;
+    label: string;
+    /** A link beside the heading, such as the Code board. */
+    action?: ReactNode;
+    children: ReactNode;
+}) {
     return (
         <div role="group" aria-labelledby={id} className="pt-4">
-            <p id={id} className={cn("truncate px-2 pb-1", HEADING)}>
-                {label}
-            </p>
+            <div className="flex min-w-0 items-center gap-2 px-2 pb-1">
+                <p id={id} className={cn("min-w-0 flex-1 truncate", HEADING)}>
+                    {label}
+                </p>
+                {action}
+            </div>
             {children}
         </div>
     );
 }
 
-/** The person's Code sessions, in the rows chats are drawn in, each marked as
- *  code. Hidden beside the chats until there is one; with Code on screen it
- *  says when there are none. */
-function CodeSection({ code }: { code: PolarThreadsCode }) {
-    const t = useTranslations("polar");
-    const { rows, more, loadingMore, loadMore } = code.history;
-    if (rows === null) return null;
-    if (rows.length === 0 && !code.first) return null;
+/** Whether a press landed on the list's empty space - not on a row, a control,
+ *  a menu or the selection bar - so it lets the selection go, as Drive's does.
+ *  Only a plain left press: with Ctrl, Cmd or Shift it keeps what is chosen. */
+function pressedEmptySpace(event: MouseEvent<HTMLElement>): boolean {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+    const target = event.target as HTMLElement;
+    return !target.closest(
+        "button, a, input, textarea, label, [role='menu'], [role='dialog'], [role='toolbar'], [data-thread-id], [data-code-id]"
+    );
+}
+
+/** A Shift press on a row stretches the selection; without this the browser
+ *  would also highlight the text between the two presses. */
+function holdShiftPress(event: MouseEvent<HTMLElement>): void {
+    if (event.shiftKey) event.preventDefault();
+}
+
+/** Rows still on their way, in the shape they will take. */
+function ListSkeleton() {
     return (
-        <Section id="polar-code" label={t("code.history")}>
-            {rows.length === 0 ? (
-                <p className="px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
-                    {t("code.empty")}
-                </p>
-            ) : (
-                rows.map((row) => {
-                    const active = row.id === code.activeId;
-                    return (
-                        <button
-                            key={row.id}
-                            type="button"
-                            onClick={() => code.onOpen(row.id)}
-                            aria-current={active ? "page" : undefined}
-                            title={`${row.title} (${row.stateLabel}, ${row.repo || t("code.workspace")})`}
-                            className={cn(
-                                "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                active
-                                    ? "bg-primary/15 font-medium text-foreground"
-                                    : "hover:bg-card-hover"
-                            )}
+        <div className="space-y-2 p-2">
+            {[0, 1, 2].map((key) => (
+                <div key={key} className="h-6 rounded bg-muted motion-safe:animate-pulse" />
+            ))}
+        </div>
+    );
+}
+
+/** The person's Code sessions, drawn the way the chats are: grouped by day,
+ *  each row with the same menu, and Delete behind the same dialog. */
+function CodeList({
+    code,
+    query,
+    emptyPresses
+}: {
+    code: PolarThreadsCode;
+    query: string;
+    /** Changes on every press on the list's empty space, which lets the
+     *  selection go. */
+    emptyPresses: number;
+}) {
+    const t = useTranslations("polar");
+    const toast = useToast();
+    const [deleting, setDeleting] = useState<PolarCodeRow | null>(null);
+    const [sharing, setSharing] = useState<PolarCodeRow | null>(null);
+    /** Chosen the way the chats are (`thread-selection`): Ctrl/Cmd and Shift
+     *  with a press, the boxes, Ctrl+A, the arrows. */
+    const [selection, setSelection] = useState<ThreadSelection>(NO_SELECTION);
+    const [deletingChosen, setDeletingChosen] = useState(false);
+    const box = useRef<HTMLDivElement>(null);
+    const { rows, more, loadingMore, loadMore } = code.history;
+    const shown = rows === null ? [] : filterCodeRows(rows, query);
+    const groups = polarShared.groupThreads(
+        shown.map((row) => ({ ...row, updatedAt: row.createdAt }))
+    );
+    /** The sessions as the list draws them, top to bottom: what a stretch and
+     *  the arrows walk. */
+    const orderKey = groups.flatMap((group) => group.rows.map((row) => row.id)).join(",");
+    const order = useMemo(() => (orderKey === "" ? [] : orderKey.split(",")), [orderKey]);
+    // A session that left the list (removed elsewhere, or a page reloaded) is
+    // no longer chosen.
+    useEffect(() => setSelection((current) => keepVisible(order, current)), [order]);
+    useEffect(() => {
+        if (emptyPresses > 0) setSelection(NO_SELECTION);
+    }, [emptyPresses]);
+    if (rows === null) return <ListSkeleton />;
+    const picked = selection.chosen.filter((id) => order.includes(id));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    // Only a finished session can leave the history; a running one is kept and
+    // said so, the way its own menu says it.
+    const removable = picked.filter((id) => byId.get(id)?.live === false);
+    const removeChosen = () => {
+        const ids = removable;
+        setDeletingChosen(false);
+        setSelection(NO_SELECTION);
+        void Promise.all(ids.map((id) => code.history.remove(id))).then((answers) => {
+            if (answers.some((ok) => !ok)) toast.show({ title: t("code.deleteFailed") });
+        });
+    };
+    const press = (id: string, keys: SelectKeys, toggle: boolean) => {
+        const next = pressThread(order, selection, id, keys, toggle);
+        if (next !== "open") {
+            setSelection(next);
+            return;
+        }
+        // A plain press opens the session and lets the selection go; it is
+        // where the next Shift press stretches from.
+        setSelection({ chosen: [], anchor: id });
+        code.onOpen(id);
+    };
+    /** The same keys the chats hear. Kept here, never passed on: the chats'
+     *  handler would read them as keys on a chat. */
+    const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+        const target = event.target as HTMLElement;
+        if (target.closest("input, textarea, [role='menu'], [role='dialog']")) return;
+        event.stopPropagation();
+        const focused = target.closest<HTMLElement>("[data-code-id]")?.dataset.codeId ?? null;
+        const result = threadListKey(order, selection, focused, event.key, event);
+        if (!result) return;
+        event.preventDefault();
+        if (result.kind === "delete") {
+            if (picked.length > 0) setDeletingChosen(true);
+            else {
+                const row = focused ? byId.get(focused) : undefined;
+                if (row && !row.live) setDeleting(row);
+            }
+            return;
+        }
+        if (result.kind === "select") setSelection(result.selection);
+        if (result.focus) {
+            const button = box.current?.querySelector<HTMLElement>(
+                `[data-code-id="${CSS.escape(result.focus)}"] [data-code-open]`
+            );
+            button?.focus();
+            button?.scrollIntoView?.({ block: "nearest" });
+        }
+    };
+    const narrowed = query.trim() !== "";
+    const rename = (row: PolarCodeRow, title: string) =>
+        void code.history.rename(row.id, title).then((ok) => {
+            if (!ok) toast.show({ title: t("history.renameFailed") });
+        });
+    return (
+        <Section
+            id="polar-code"
+            label={t("history.codeSessions")}
+            action={
+                <span className="flex shrink-0 items-center gap-2">
+                    <Link
+                        href="/polar/sessions"
+                        prefetch={false}
+                        title={t("sessionLifecycle.sessions.linkHint")}
+                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
+                    >
+                        <ListFilter className="size-3.5" aria-hidden />
+                        {t("sessionLifecycle.sessions.short")}
+                    </Link>
+                    <Link
+                        href="/polar/scheduled"
+                        prefetch={false}
+                        aria-label={t("sessionLifecycle.scheduled.title")}
+                        title={t("sessionLifecycle.scheduled.title")}
+                        className="flex shrink-0 items-center rounded text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
+                    >
+                        <CalendarClock className="size-3.5" aria-hidden />
+                    </Link>
+                    <Link
+                        href="/polar/board"
+                        prefetch={false}
+                        className="flex shrink-0 items-center gap-1 rounded text-[0.6875rem] text-foreground-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-1 [@media(pointer:coarse)]:before:-inset-y-3.5 [@media(pointer:coarse)]:before:content-['']"
+                    >
+                        <LayoutGrid className="size-3.5" aria-hidden />
+                        {t("history.openBoard")}
+                    </Link>
+                </span>
+            }
+        >
+            <div ref={box} onKeyDown={onKey}>
+                {picked.length > 0 ? (
+                    <div
+                        role="toolbar"
+                        aria-label={t("history.selectionActions")}
+                        className="mx-2 mb-1 flex min-w-0 shrink-0 items-center gap-0.5 rounded-md bg-primary/10 py-0.5 ps-2 pe-0.5"
+                    >
+                        <span
+                            className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-foreground"
+                            aria-live="polite"
                         >
-                            <Code2
-                                className="size-3.5 shrink-0 text-foreground-subtle"
-                                aria-hidden
-                            />
-                            <span className="sr-only">{t("code.session")}</span>
-                            <span className="min-w-0 flex-1 truncate">{row.title}</span>
-                            <StateDot state={row.state} />
-                            <span className="sr-only">{row.stateLabel}</span>
+                            {t("history.selected", { count: picked.length })}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setDeletingChosen(true)}
+                            disabled={removable.length === 0}
+                            aria-label={
+                                removable.length === 0 ? t("code.deleteLive") : t("history.delete")
+                            }
+                            title={
+                                removable.length === 0 ? t("code.deleteLive") : t("history.delete")
+                            }
+                            className={cn(BAR_ACTION, "disabled:opacity-50")}
+                        >
+                            <Trash2 className="size-4" />
                         </button>
-                    );
-                })
-            )}
+                        <button
+                            type="button"
+                            onClick={() => setSelection(NO_SELECTION)}
+                            aria-label={t("history.clearSelection")}
+                            title={t("history.clearSelection")}
+                            className={BAR_ACTION}
+                        >
+                            <X className="size-4" />
+                        </button>
+                    </div>
+                ) : null}
+                {shown.length === 0 ? (
+                    <p className="px-2 py-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
+                        {narrowed ? t("history.searchEmpty") : t("code.empty")}
+                    </p>
+                ) : (
+                    groups.map(({ group, rows: list }) => (
+                        <div key={group} role="group" aria-labelledby={`polar-code-group-${group}`}>
+                            <p
+                                id={`polar-code-group-${group}`}
+                                className="px-2 pb-1 pt-2 text-[0.6875rem] text-foreground-subtle"
+                            >
+                                {t(`history.groups.${group}`)}
+                            </p>
+                            {list.map((row) => (
+                                <CodeItem
+                                    key={row.id}
+                                    row={row}
+                                    active={row.id === code.activeId}
+                                    canRename={code.canRename}
+                                    onOpen={() => code.onOpen(row.id)}
+                                    onRename={(title) => rename(row, title)}
+                                    onDelete={() => setDeleting(row)}
+                                    onShare={() => setSharing(row)}
+                                    chosen={picked.includes(row.id)}
+                                    selecting={picked.length > 0}
+                                    onPress={(keys, toggle) => press(row.id, keys, toggle)}
+                                />
+                            ))}
+                        </div>
+                    ))
+                )}
+            </div>
             {more ? (
                 <button
                     type="button"
                     onClick={loadMore}
                     disabled={loadingMore}
-                    className="mt-1 w-full rounded-md px-2 py-1.5 text-left text-[0.8125rem] leading-5 text-muted-foreground hover:bg-card-hover hover:text-foreground disabled:opacity-50"
+                    className="mt-1 w-full rounded-md px-2 py-1.5 text-start text-[0.8125rem] leading-5 text-muted-foreground hover:bg-card-hover hover:text-foreground disabled:opacity-50"
                 >
                     {t("history.more")}
                 </button>
             ) : null}
-            <a
-                href="/apps/agents/sessions"
-                className="mt-1 flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.8125rem] leading-5 text-muted-foreground hover:bg-card-hover hover:text-foreground"
-            >
-                <ExternalLink className="size-3.5 shrink-0 text-foreground-subtle" />
-                <span className="min-w-0 truncate">{t("code.allSessions")}</span>
-            </a>
+            {deleting ? (
+                <ConfirmDeleteDialog
+                    open
+                    onOpenChange={(open) => (open ? undefined : setDeleting(null))}
+                    name={deleting.title}
+                    requireTyping={false}
+                    kind={t("code.session")}
+                    title={t("code.deleteTitle")}
+                    question={t("code.deleteQuestion", { title: deleting.title })}
+                    confirmLabel={t("history.deleteConfirm")}
+                    onConfirm={() => {
+                        const id = deleting.id;
+                        setDeleting(null);
+                        void code.history.remove(id).then((ok) => {
+                            if (!ok) toast.show({ title: t("code.deleteFailed") });
+                        });
+                    }}
+                />
+            ) : null}
+            {deletingChosen ? (
+                <ConfirmDeleteDialog
+                    open
+                    onOpenChange={(open) => (open ? undefined : setDeletingChosen(false))}
+                    name={t("code.bulkDeleteTitle", { count: removable.length })}
+                    requireTyping={false}
+                    kind={t("code.session")}
+                    title={t("code.bulkDeleteTitle", { count: removable.length })}
+                    question={
+                        removable.length < picked.length
+                            ? `${t("code.bulkDeleteQuestion", { count: removable.length })} ${t("code.bulkDeleteKeepsLive", { count: picked.length - removable.length })}`
+                            : t("code.bulkDeleteQuestion", { count: removable.length })
+                    }
+                    confirmLabel={t("history.deleteConfirm")}
+                    onConfirm={removeChosen}
+                />
+            ) : null}
+            {sharing ? (
+                <ShareDialog
+                    open
+                    onOpenChange={(open) => (open ? undefined : setSharing(null))}
+                    subject="agents.session"
+                    subjectId={sharing.id}
+                    name={sharing.title}
+                />
+            ) : null}
         </Section>
     );
 }
+
+/** One Code session, in a chat's row: the same shape, the same "..." menu and
+ *  right-click menu, the same rename in place. A session still running cannot
+ *  be deleted, and its menu says why. */
+function CodeItem({
+    row,
+    active,
+    canRename,
+    onOpen,
+    onRename,
+    onDelete,
+    onShare,
+    chosen,
+    selecting,
+    onPress
+}: {
+    row: PolarCodeRow;
+    active: boolean;
+    canRename: boolean;
+    onOpen: () => void;
+    onRename: (title: string) => void;
+    onDelete: () => void;
+    onShare: () => void;
+    /** Picked with its box. */
+    chosen: boolean;
+    /** Something is picked, so every box stays on screen. */
+    selecting: boolean;
+    /** A press on the row (`toggle` for its box or the menu's Select). */
+    onPress: (keys: SelectKeys, toggle: boolean) => void;
+}) {
+    const t = useTranslations("polar");
+    const [renaming, setRenaming] = useState(false);
+    const [draft, setDraft] = useState(row.title);
+    const chose = useRef(false);
+    const field = useDeferredFocus<HTMLInputElement>(renaming);
+    const take = (action: () => void) => () => {
+        chose.current = true;
+        action();
+    };
+    const closeFocus = (event: Event) => {
+        if (chose.current) keepFocusOnClose(event);
+        chose.current = false;
+    };
+    const finish = (save: boolean) => {
+        setRenaming(false);
+        if (!save) return;
+        const title = draft.trim().replace(/\s+/g, " ").slice(0, CODE_TITLE_MAX);
+        if (title !== "" && title !== row.title) onRename(title);
+    };
+    const items = ({ Item, Separator }: MenuParts) => (
+        <>
+            <Item onSelect={onOpen}>
+                <MessageSquare />
+                {t("history.open")}
+            </Item>
+            <Item asChild>
+                <a
+                    href={`/polar?session=${encodeURIComponent(row.id)}`}
+                    target="_blank"
+                    rel="noopener"
+                >
+                    <ExternalLink />
+                    {t("history.openNewTab")}
+                </a>
+            </Item>
+            <Item onSelect={() => onPress({ ctrlKey: true }, true)}>
+                <SquareCheck />
+                {chosen ? t("history.clearSelection") : t("code.select")}
+            </Item>
+            <Item onSelect={take(onShare)}>
+                <Share2 />
+                {t("history.share")}
+            </Item>
+            {canRename ? (
+                <>
+                    <Separator />
+                    <Item
+                        onSelect={take(() => {
+                            setDraft(row.title);
+                            setRenaming(true);
+                        })}
+                    >
+                        <Pencil />
+                        {t("history.rename")}
+                    </Item>
+                </>
+            ) : null}
+            <Separator />
+            <Item variant="danger" disabled={row.live} onSelect={take(onDelete)}>
+                <Trash2 />
+                {row.live ? t("code.deleteLive") : t("history.delete")}
+            </Item>
+        </>
+    );
+
+    return (
+        <ContextMenu>
+            <ContextMenuTrigger asChild disabled={renaming}>
+                <div
+                    data-code-id={row.id}
+                    onMouseDown={holdShiftPress}
+                    className={cn(
+                        "group/row flex min-w-0 items-center rounded-md",
+                        chosen
+                            ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
+                            : active
+                              ? "bg-primary/15"
+                              : "hover:bg-card-hover focus-within:bg-card-hover"
+                    )}
+                >
+                    {renaming ? (
+                        <Input
+                            ref={field}
+                            value={draft}
+                            maxLength={CODE_TITLE_MAX}
+                            aria-label={t("history.name")}
+                            onChange={(event) => setDraft(event.target.value)}
+                            onBlur={() => finish(true)}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                    event.preventDefault();
+                                    finish(true);
+                                } else if (event.key === "Escape") {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    finish(false);
+                                }
+                            }}
+                            className="h-8 min-w-0 flex-1"
+                        />
+                    ) : (
+                        <>
+                            {/* The same box a chat's row has, shown on hover
+                                and kept on screen once anything is picked. */}
+                            <span
+                                className={cn(
+                                    "flex w-6 shrink-0 items-center justify-center ps-1 transition-opacity duration-fast [@media(pointer:coarse)]:w-10",
+                                    selecting
+                                        ? "opacity-100"
+                                        : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:hidden"
+                                )}
+                            >
+                                <Checkbox
+                                    checked={chosen}
+                                    tabIndex={-1}
+                                    aria-label={t("history.selectRow", { title: row.title })}
+                                    onChange={() => undefined}
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        onPress(event, true);
+                                    }}
+                                />
+                            </span>
+                            <button
+                                type="button"
+                                data-code-open=""
+                                onClick={(event) => {
+                                    // A Shift press kept the focus where it was
+                                    // (so no text is highlighted); it lands here.
+                                    event.currentTarget.focus();
+                                    onPress(event, false);
+                                }}
+                                aria-current={active ? "page" : undefined}
+                                aria-pressed={selecting ? chosen : undefined}
+                                title={`${row.title} (${row.stateLabel}, ${row.repo || t("code.workspace")})`}
+                                className={cn(
+                                    "min-w-0 flex-1 truncate py-1.5 ps-1 pe-2 text-start text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none [@media(hover:none)]:ps-2",
+                                    active && "font-medium text-foreground"
+                                )}
+                            >
+                                {row.title}
+                            </button>
+                            {/* Only while it is at work, as a chat shows its run: a
+                                dot for every other state was noise on every row,
+                                and the state stays in the row's title. */}
+                            {row.state === "working" || row.state === "starting" ? (
+                                <span
+                                    role="img"
+                                    aria-label={row.stateLabel}
+                                    title={row.stateLabel}
+                                    className="flex shrink-0 items-center px-1"
+                                >
+                                    <Loader2
+                                        aria-hidden
+                                        className="size-3.5 text-primary motion-safe:animate-spin"
+                                    />
+                                </span>
+                            ) : null}
+                            <span className="me-1 flex shrink-0 items-center">
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <button
+                                            type="button"
+                                            aria-label={t("history.options")}
+                                            title={t("history.options")}
+                                            className={cn(ROW_ACTION, active && "opacity-100")}
+                                        >
+                                            <MoreHorizontal className="size-4" />
+                                        </button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" onCloseAutoFocus={closeFocus}>
+                                        {items(DROPDOWN_PARTS)}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </span>
+                        </>
+                    )}
+                </div>
+            </ContextMenuTrigger>
+            <ContextMenuContent onCloseAutoFocus={closeFocus}>
+                {items(CONTEXT_PARTS)}
+            </ContextMenuContent>
+        </ContextMenu>
+    );
+}
+
+/** A session's longest name, as the Agents schema takes it. */
+const CODE_TITLE_MAX = 80;
 
 /** "Show more" under a list the server has another page of. */
 function MoreButton({ sidebar, list }: { sidebar: PolarSidebar; list: string }) {
@@ -723,7 +1188,7 @@ function MoreButton({ sidebar, list }: { sidebar: PolarSidebar; list: string }) 
             type="button"
             onClick={() => sidebar.loadMore(list)}
             disabled={sidebar.isLoading(list)}
-            className="mt-1 w-full rounded-md px-2 py-1.5 text-left text-[0.8125rem] leading-5 text-muted-foreground hover:bg-card-hover hover:text-foreground disabled:opacity-50"
+            className="mt-1 w-full rounded-md px-2 py-1.5 text-start text-[0.8125rem] leading-5 text-muted-foreground hover:bg-card-hover hover:text-foreground disabled:opacity-50"
         >
             {t("history.more")}
         </button>
@@ -801,7 +1266,7 @@ function ProjectItem({
                     aria-expanded={open}
                     onClick={onToggle}
                     title={project.name}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-left text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none"
+                    className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-start text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none"
                 >
                     <Icon className="size-4 shrink-0 text-foreground-subtle" />
                     <span className="min-w-0 truncate">{project.name}</span>
@@ -818,7 +1283,7 @@ function ProjectItem({
                             type="button"
                             aria-label={t("history.projectOptions")}
                             title={t("history.projectOptions")}
-                            className={cn(ROW_ACTION, "mr-1")}
+                            className={cn(ROW_ACTION, "me-1")}
                         >
                             <MoreHorizontal className="size-4" />
                         </button>
@@ -875,7 +1340,7 @@ function ProjectItem({
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
-            {open ? <div className="pl-4">{children}</div> : null}
+            {open ? <div className="ps-4">{children}</div> : null}
         </div>
     );
 }
@@ -1284,6 +1749,7 @@ function ThreadItem({
             <ContextMenuTrigger asChild disabled={renaming}>
                 <div
                     data-thread-id={row.id}
+                    onMouseDown={holdShiftPress}
                     draggable={pick.draggable && !renaming}
                     onDragStart={(event) => {
                         event.dataTransfer.setData(DRAG_TYPE, JSON.stringify(pick.dragged()));
@@ -1301,7 +1767,7 @@ function ThreadItem({
                     {renaming ? null : (
                         <span
                             className={cn(
-                                "flex w-6 shrink-0 items-center justify-center pl-1 transition-opacity duration-fast [@media(pointer:coarse)]:w-10",
+                                "flex w-6 shrink-0 items-center justify-center ps-1 transition-opacity duration-fast [@media(pointer:coarse)]:w-10",
                                 pick.selecting
                                     ? "opacity-100"
                                     : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:hidden"
@@ -1343,12 +1809,17 @@ function ThreadItem({
                         <button
                             type="button"
                             data-thread-open=""
-                            onClick={(event) => pick.press(event, false)}
+                            onClick={(event) => {
+                                // A Shift press kept the focus where it was (so
+                                // no text is highlighted); it lands here.
+                                event.currentTarget.focus();
+                                pick.press(event, false);
+                            }}
                             aria-current={active ? "page" : undefined}
                             aria-pressed={pick.selecting ? pick.chosen : undefined}
                             title={row.title}
                             className={cn(
-                                "min-w-0 flex-1 truncate py-1.5 pl-1 pr-2 text-left text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none [@media(hover:none)]:pl-2",
+                                "min-w-0 flex-1 truncate py-1.5 ps-1 pe-2 text-start text-[0.8125rem] leading-5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none [@media(hover:none)]:ps-2",
                                 active && "font-medium text-foreground"
                             )}
                         >
@@ -1357,7 +1828,7 @@ function ThreadItem({
                     )}
                     {renaming ? null : <RunMark run={run} active={active} />}
                     {renaming ? null : (
-                        <span className="mr-1 flex shrink-0 items-center">
+                        <span className="me-1 flex shrink-0 items-center">
                             <button
                                 type="button"
                                 aria-label={pinLabel}
@@ -1404,7 +1875,7 @@ function SelectionBar({ count, actions }: { count: number; actions: SelectionAct
         <div
             role="toolbar"
             aria-label={t("history.selectionActions")}
-            className="mx-2 mb-1 flex min-w-0 shrink-0 items-center gap-0.5 rounded-md bg-primary/10 py-0.5 pl-2 pr-0.5"
+            className="mx-2 mb-1 flex min-w-0 shrink-0 items-center gap-0.5 rounded-md bg-primary/10 py-0.5 ps-2 pe-0.5"
         >
             <span
                 className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-foreground"
@@ -1505,10 +1976,13 @@ const BAR_ACTION =
  */
 function SearchDialog({
     sidebar,
+    codeSearch,
     onClose,
     onOpen
 }: {
     sidebar: PolarSidebar;
+    /** Whether Code is open to this person, so their sessions are searched too. */
+    codeSearch: boolean;
     onClose: () => void;
     onOpen: (row: PolarThreadRow) => void;
 }) {
@@ -1578,7 +2052,7 @@ function SearchDialog({
                 <DialogHeader>
                     <DialogTitle>{t(archived ? "history.archived" : "history.search")}</DialogTitle>
                     <DialogDescription className={archived ? "sr-only" : undefined}>
-                        {t("history.searchHint")}
+                        {t(codeSearch ? "history.searchHintCode" : "history.searchHint")}
                     </DialogDescription>
                 </DialogHeader>
                 {archived ? null : (
@@ -1614,11 +2088,14 @@ function SearchDialog({
                                         type="button"
                                         title={row.title}
                                         onClick={() => onOpen(row)}
-                                        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm text-foreground"
+                                        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-start text-sm text-foreground"
                                     >
                                         <span className="min-w-0 truncate">{row.title}</span>
                                         {row.archivedAt && !archived ? (
-                                            <span className="shrink-0 rounded bg-muted px-1.5 text-xs text-muted-foreground">
+                                            <span
+                                                className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1.5 text-xs text-muted-foreground"
+                                                title={t("history.archivedBadge")}
+                                            >
                                                 {t("history.archivedBadge")}
                                             </span>
                                         ) : null}
@@ -1635,11 +2112,14 @@ function SearchDialog({
                             ))}
                         </ul>
                     )}
+                    {codeSearch && !archived && words ? (
+                        <CodeSearchResults words={words} onOpen={onClose} />
+                    ) : null}
                     {more ? (
                         <button
                             type="button"
                             onClick={() => setPage(page + 1)}
-                            className="mt-1 w-full rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-card-hover hover:text-foreground"
+                            className="mt-1 w-full rounded-md px-2 py-1.5 text-start text-sm text-muted-foreground hover:bg-card-hover hover:text-foreground"
                         >
                             {t("history.more")}
                         </button>
@@ -1661,6 +2141,70 @@ function SearchDialog({
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** The person's Code sessions matching the search, from the server. */
+function CodeSearchResults({ words, onOpen }: { words: string; onOpen: () => void }) {
+    const t = useTranslations("polar");
+    const [hits, setHits] = useState<SessionSearchHit[] | null>(null);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => {
+            setFailed(false);
+            fetch(`/api/polar/code/search?q=${encodeURIComponent(words)}`, {
+                signal: controller.signal
+            })
+                .then((response) => (response.ok ? response.json() : Promise.reject()))
+                .then((data: { value?: { results?: SessionSearchHit[] } }) =>
+                    setHits(data.value?.results ?? [])
+                )
+                .catch(() => {
+                    if (!controller.signal.aborted) setFailed(true);
+                });
+        }, 250);
+        return () => {
+            controller.abort();
+            window.clearTimeout(timer);
+        };
+    }, [words]);
+
+    if (!failed && (hits === null || hits.length === 0)) return null;
+    return (
+        <section className="mt-2" aria-label={t("history.codeSessions")}>
+            <h3 className="px-2 py-1 text-xs font-medium text-muted-foreground">
+                {t("history.codeSessions")}
+            </h3>
+            {failed ? (
+                <p className="px-2 py-1.5 text-sm text-danger">{t("history.searchFailed")}</p>
+            ) : (
+                <ul>
+                    {(hits ?? []).map((hit) => (
+                        <li key={hit.id} className="rounded-md hover:bg-card-hover">
+                            <Link
+                                href={`/polar?session=${encodeURIComponent(hit.id)}`}
+                                prefetch={false}
+                                onClick={onOpen}
+                                title={hit.title}
+                                className="flex min-w-0 items-center gap-2 px-2 py-1.5 text-sm text-foreground"
+                            >
+                                <span className="min-w-0 truncate">{hit.title}</span>
+                                {hit.repoFullName ? (
+                                    <span
+                                        className="min-w-0 shrink truncate text-xs text-muted-foreground"
+                                        title={hit.repoFullName}
+                                    >
+                                        {hit.repoFullName}
+                                    </span>
+                                ) : null}
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
     );
 }
 

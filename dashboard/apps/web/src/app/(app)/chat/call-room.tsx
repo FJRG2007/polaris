@@ -18,7 +18,7 @@
  * do cannot be read at a glance to find out what is currently on.
  *
  * They are icons without words, which is what every call client settled on and
- * for the same reason: five labelled buttons is a sentence to read every time
+ * for the same reason: five labeled buttons is a sentence to read every time
  * somebody wants to mute, and these five shapes are already known by everybody
  * who has ever been in a call. The words are still there for anybody who needs
  * them - as the title and the accessible name - and what is not reached for
@@ -37,9 +37,11 @@
 import type { CallState } from "./use-call";
 import Link from "next/link";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { StreamPausedCover } from "./stream-paused-cover";
 import * as actions from "./meeting-actions";
 import { useHeldCall } from "./call-session";
 import { Avatar } from "@/components/avatar";
+import { PersonPressable } from "@/components/person-press";
 import { runAction } from "@/lib/run-action";
 import { NOISE_LEVELS } from "./mic-cleanup";
 import {
@@ -54,8 +56,8 @@ import { CameraLookMenu } from "./camera-look-menu";
 import type { CameraLook } from "./camera-look";
 import { cameraProblemText, type CameraProblem } from "./camera-problem";
 import { CallNoticeStrip, useCallNotices } from "./call-notice-strip";
-import { playCallSound } from "@/lib/call-sounds";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { playCue } from "@/lib/call-cues";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FACE_MAX, fillsTile, useFaceSize, useTileFit } from "./call-grid";
 import type { FilteredMic, MicFilter } from "./mic-filter";
 import {
@@ -68,6 +70,7 @@ import {
 import { Cue, SoundboardButton } from "./soundboard-picker";
 import { LiveBadge } from "./call-roster";
 import { useSpeakers } from "./speaker-device";
+import { worthChoosing } from "./device-choice";
 import { HandStrip } from "./call-hands-panel";
 import {
     CallGameOffer,
@@ -78,7 +81,7 @@ import {
 } from "./call-activity-panel";
 import { callSessionId } from "./activity-card-actions";
 import { GameInviteDialog } from "@/components/arcade/game-invite-dialog";
-import { useCallVolume } from "./call-volumes";
+import { MAX_VOLUME, OUTPUT_VOLUME_KEY, useCallVolume } from "./call-volumes";
 import { MicLevelMeter } from "./mic-level-meter";
 import { GAIN_MAX, GAIN_MIN, useMicGain } from "./mic-gain";
 import {
@@ -89,11 +92,12 @@ import {
     type SeatHosting
 } from "./call-menus";
 import { TILE_CONTROLS, useRevealControls } from "./call-tile-controls";
-import { useZoomPan } from "@/components/use-zoom-pan";
+import { useZoomPan } from "@polaris/ui/use-zoom-pan";
 import { rememberStopped, setWatchedStreams, stoppedStreams } from "./call-stream-audio";
 import { useStreamFormat } from "./call-stream-format";
 import { ControlHint, type ControlHintText } from "./control-hint";
 import { useMutedSpeech } from "./muted-speech";
+import type { MuteReason } from "./mute-cause";
 import type { SeatModeration } from "./call-moderation-menu";
 import { callBareFaces, directLayout, type CallPlace } from "./call-band";
 import { CombineRequestDialog, CombineStrip } from "./call-combine-panel";
@@ -110,6 +114,7 @@ import {
     stillShared,
     watched
 } from "./call-media";
+import { useScreenPreview } from "./screen-preview";
 import {
     CAMERA_LADDER,
     LEVELS,
@@ -133,6 +138,8 @@ import {
     ImagePlus,
     Link2,
     Loader2,
+    Lock,
+    LockOpen,
     Maximize2,
     Mic,
     MicOff,
@@ -172,14 +179,26 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
+    ContextMenu,
+    ContextMenuContent,
+    ContextMenuTrigger,
     cn,
-    useShortcutHint
+    useShortcutHint,
+    useResetOnOpen,
+    Slider
 } from "@polaris/ui";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { useShareAsked } from "./call-share-ask";
-import { ShareStreamItems } from "./share-stream-menu";
+import { CONTEXT_KIT, ShareStreamItems } from "./share-stream-menu";
+import { StreamReportDialog } from "./stream-report-dialog";
+import { useStreamPrefs } from "./stream-shape";
+import { useAttending } from "@/components/use-attention";
 import { sharePress } from "./call-share-menu";
+import { useLayerRequest } from "./call-layer";
 import { MeetingLinkLimits } from "./meeting-link-limits";
+import { ownAudioCanBeLeftOut } from "./share-audio";
+import { writeClipboardText } from "@polaris/ui/clipboard";
+import { useAppUrl } from "@/components/app-url";
 
 /**
  * The room.
@@ -287,8 +306,16 @@ export function CallRoom({
     const [asking, setAsking] = useState(false);
     /** Whether this browser can share a screen. Asked after mounting, as the
      *  composer asks about clips: the server has no browser to ask. */
-    const [screenShareable, setScreenShareable] = useState(false);
-    useEffect(() => setScreenShareable(canShareScreen()), []);
+    const [shareableDevice, setScreenShareable] = useState(false);
+    useEffect(() => {
+        setScreenShareable(canShareScreen());
+        // Answered ahead of the press on Share, so the share never waits on it.
+        void ownAudioCanBeLeftOut();
+    }, []);
+    // A stage's audience sends nothing until invited to speak, so neither a
+    // share nor a camera is offered to them.
+    const listening = call.moderation.audience === true;
+    const screenShareable = shareableDevice && !listening;
     const bar = useRef<HTMLDivElement>(null);
     const narrow = useNarrow(bar, NARROW_BAR);
 
@@ -330,7 +357,7 @@ export function CallRoom({
             onCombine: () => call.combineWith(personId),
             onAskCombine: () => call.askToCombine(personId),
             combineAsked: call.combineAsked === personId,
-            // Offered but greyed out with two people: the two devices would be
+            // Offered but grayed out with two people: the two devices would be
             // the whole call. Follows the roster live - see `combineOffered`.
             combineLocked: !call.combineOpen
         };
@@ -349,8 +376,10 @@ export function CallRoom({
                 participantId: seatId,
                 restriction: {
                     serverMuted: person.serverMuted,
-                    serverDeafened: person.serverDeafened
+                    serverDeafened: person.serverDeafened,
+                    audience: person.audience ?? false
                 },
+                stage: call.meeting.stage ?? false,
                 onDone: call.refresh
             }
         };
@@ -389,8 +418,18 @@ export function CallRoom({
 
     /** Every screen being shared into this room, this browser's own included -
      *  see `stagesOf`, which is where the reasoning lives. */
+    const streamPrefs = useStreamPrefs();
+    const attending = useAttending();
+    const [streamReport, setStreamReport] = useState(false);
+    /** The sharer's own preview is held still while Polaris is not in front,
+     *  when they asked for that. */
+    const ownPaused = streamPrefs.pauseUnfocused && !attending;
+    /** Your own screen as its tile draws it: held to a few frames a second,
+     *  while what goes out keeps them all - see `screen-preview`. */
+    const ownPreview = useScreenPreview(call.localScreen);
     const shared = stagesOf({
-        localScreen: call.localScreen,
+        localScreen: ownPreview,
+        ownHidden: !streamPrefs.showOwn,
         participantId: call.participantId,
         screens: call.screens,
         nameOf: (personId) => nameOf(admitted, personId, t("callRoom.somebody")),
@@ -520,6 +559,7 @@ export function CallRoom({
                         guest={person.guest}
                         speaking={call.speaking.has(person.id)}
                         muted={call.states.get(person.id)?.muted}
+                        muteReason={call.states.get(person.id)?.muteReason}
                         deafened={call.states.get(person.id)?.deafened}
                         sharing={call.screens.has(person.id)}
                         hand={call.states.get(person.id)?.hand}
@@ -659,7 +699,7 @@ export function CallRoom({
     // `call-session`), whichever control hung up; the guest page has no
     // provider, so it is sounded here.
     const hangUp = () => {
-        if (!held) playCallSound("hangUp");
+        if (!held) playCue("hangUp");
         onLeave();
     };
     /** Whether this screen may start a recording at all: the host - or, in a
@@ -675,7 +715,7 @@ export function CallRoom({
     const callItems = (canRecord && !call.recording) || mayAdd || Boolean(moreItems);
     const wasEnded = useRef(false);
     useEffect(() => {
-        if (!held && call.ended && !wasEnded.current) playCallSound("hangUp");
+        if (!held && call.ended && !wasEnded.current) playCue("hangUp");
         wasEnded.current = call.ended;
     }, [call.ended, held]);
 
@@ -770,6 +810,26 @@ export function CallRoom({
                             )}
                         </button>
                     )}
+                    {/* Whether the call's media is end-to-end encrypted, always
+                    said: a lock that is missing is read as a lock that is there. */}
+                    <span
+                        role="status"
+                        title={t(`callRoom.lock.${call.lock}Hint`)}
+                        className={cn(
+                            "flex min-w-0 items-center gap-1.5 rounded border px-2 py-1 text-xs font-medium",
+                            call.lock === "off" ? "border-border text-muted-foreground" : "border-border text-foreground"
+                        )}
+                    >
+                        {call.lock === "off" ? (
+                            <LockOpen aria-hidden className="size-3 shrink-0" />
+                        ) : call.lock === "pending" ? (
+                            <Loader2 aria-hidden className="size-3 shrink-0 motion-safe:animate-spin" />
+                        ) : (
+                            <Lock aria-hidden className="size-3 shrink-0" />
+                        )}
+                        <span className="truncate">{t(`callRoom.lock.${call.lock}`)}</span>
+                        <span className="sr-only">{t(`callRoom.lock.${call.lock}Hint`)}</span>
+                    </span>
                     {/* A recording running, said up here and nowhere bigger: the
                     time on the button that stops it for whoever is recording,
                     a red mark for everybody else. What it means is in its
@@ -839,6 +899,11 @@ export function CallRoom({
                         onClose={() => setGameInvite(null)}
                     />
                 )}
+                <StreamReportDialog
+                    call={call}
+                    open={streamReport}
+                    onOpenChange={setStreamReport}
+                />
 
                 {waiting && waiting.length > 0 && (
                     <ul className="flex flex-col gap-1">
@@ -1048,9 +1113,27 @@ export function CallRoom({
                         {showing.map((stage) => (
                             <Tile
                                 key={stage.key}
-                                stream={stage.stream}
+                                stream={
+                                    stage.key === LOCAL_SCREEN_KEY && ownPaused
+                                        ? null
+                                        : stage.stream
+                                }
                                 name={stage.name}
+                                label={
+                                    stage.key === LOCAL_SCREEN_KEY && ownPaused
+                                        ? t("callRoom.shareMenu.previewPaused")
+                                        : undefined
+                                }
                                 personId={null}
+                                paused={
+                                    stage.key === LOCAL_SCREEN_KEY
+                                        ? call.shareStill
+                                            ? "own"
+                                            : undefined
+                                        : call.states.get(stage.key.slice("screen:".length))?.sharePaused
+                                          ? "theirs"
+                                          : undefined
+                                }
                                 focused={letGo || live === stage.key}
                                 onFocus={() => focus(stage.key)}
                                 backLabel={letGo ? t("callRoom.backToThePeople") : undefined}
@@ -1066,6 +1149,16 @@ export function CallRoom({
                                 zoomable
                                 volumeKey={undefined}
                                 streamMenu={streamMenu(stage)}
+                                ownStreamMenu={
+                                    stage.key === LOCAL_SCREEN_KEY ? (
+                                        <ShareStreamItems
+                                            call={call}
+                                            canShare={screenShareable}
+                                            onReport={() => setStreamReport(true)}
+                                            kit={CONTEXT_KIT}
+                                        />
+                                    ) : undefined
+                                }
                             />
                         ))}
                     </div>
@@ -1110,6 +1203,7 @@ export function CallRoom({
                                         onFocus={() => focus(live)}
                                         {...column}
                                         muted={call.states.get(personId)?.muted}
+                                        muteReason={call.states.get(personId)?.muteReason}
                                         deafened={call.states.get(personId)?.deafened}
                                         speaking={call.speaking.has(personId)}
                                         recording={call.states.get(personId)?.recording}
@@ -1171,18 +1265,18 @@ export function CallRoom({
                             // has the room, and an even grid when nothing does.
                             // Scrolling sideways rather than shrinking further: eight
                             // faces on a phone, each a twelfth of a strip, are eight
-                            // grey squares.
+                            // gray squares.
                             //
-                            // As wide as its faces and centred under the screen,
-                            // never wider than the panel. Centred with the box, not
-                            // with justify-content: a centred track list that
+                            // As wide as its faces and centered under the screen,
+                            // never wider than the panel. Centered with the box, not
+                            // with justify-content: a centered track list that
                             // overflows hangs off both ends, and the left one
                             // cannot be scrolled to.
                             staged
                                 ? "h-[6.25rem] w-max max-w-full shrink-0 self-center auto-cols-[9rem] grid-flow-col overflow-x-auto"
                                 : tiles.fit.width > 0
                                   ? // Wide tiles, as big as the panel allows, with a
-                                    // short last row centred under the others - the
+                                    // short last row centered under the others - the
                                     // shape every voice channel has. Until the panel
                                     // has been measured, the even grid stands in.
                                     "flex flex-1 flex-wrap content-center justify-center [&>*]:h-[var(--tile-h)] [&>*]:w-[var(--tile-w)] [&>*]:flex-none"
@@ -1245,6 +1339,7 @@ export function CallRoom({
                                     guest={person.guest}
                                     speaking={call.speaking.has(person.id)}
                                     muted={call.states.get(person.id)?.muted}
+                                    muteReason={call.states.get(person.id)?.muteReason}
                                     deafened={call.states.get(person.id)?.deafened}
                                     sharing={call.screens.has(person.id)}
                                     recording={call.states.get(person.id)?.recording}
@@ -1283,7 +1378,9 @@ export function CallRoom({
                             // Only a moderator lifts their own mute, so the button says
                             // who has it rather than offering to undo it.
                             title={
-                                call.moderation.serverMuted || call.moderation.serverDeafened
+                                listening
+                                    ? t("callRoom.inTheAudience")
+                                    : call.moderation.serverMuted || call.moderation.serverDeafened
                                     ? t("callRoom.aModeratorMutedYou")
                                     : call.deafened
                                       ? withKey(t("callRoom.youCannotHearAnybodyAnd"))
@@ -1317,21 +1414,16 @@ export function CallRoom({
                             // `MicLevelMeter`.
                             meter={call.localStream?.getAudioTracks()[0] ?? null}
                             sent={call.outgoing}
-                            // Deafening and the output it silences live in this menu,
-                            // beside the input, the way voice clients lay it out.
-                            outputs={speakers}
-                            deafen={{
-                                on: call.deafened,
-                                toggle: call.toggleDeafen,
-                                title: deafenTitle
-                            }}
+                            // Input settings only, the way Discord splits them:
+                            // the output and its volume are in the headphones'
+                            // menu beside it.
                             voiceSettings={Boolean(viewerId)}
                         />
 
                         {/* Deafening, beside the microphone where voice clients put
-                        it, rather than only in the microphone's menu and on a
-                        key nobody can find - with its own menu of the outputs,
-                        the way the microphone's lists the inputs. A moderator's
+                        it - with its own menu of the output device and the
+                        output volume, the way the microphone's holds the input
+                        ones. A moderator's
                         deafen is drawn locked, with who did it; the title is on
                         a wrapper because a disabled button gets no hover. */}
                         <span title={deafenTitle} className="inline-flex">
@@ -1355,11 +1447,12 @@ export function CallRoom({
                                 chosenId={speakers.chosenId}
                                 devicesLabel={t("callRoom.outputDevice")}
                                 onChoose={speakers.choose}
-                                listOne
+                                outputVolume
+                                voiceSettings={Boolean(viewerId)}
                             />
                         </span>
 
-                        <Split
+                        {!listening && <Split
                             label={
                                 call.cameraOn ? t("callRoom.stopVideo") : t("callRoom.startVideo")
                             }
@@ -1393,7 +1486,7 @@ export function CallRoom({
                             backgroundProblem={call.backgroundProblem}
                             look={call.look}
                             onLook={call.setLook}
-                        />
+                        />}
                     </div>
 
                     <div role="group" aria-label={t("callRoom.bar.sharing")} className={CLUSTER}>
@@ -1410,7 +1503,7 @@ export function CallRoom({
                                 }
                                 label={
                                     call.sharing
-                                        ? t("callRoom.shareMenu.label")
+                                        ? t("callRoom.shareMenu.stop")
                                         : t("callRoom.shareScreen")
                                 }
                                 icon={
@@ -1422,16 +1515,21 @@ export function CallRoom({
                                 }
                                 variant={call.sharing ? "primary" : "secondary"}
                                 pressed={call.sharing}
+                                // Pressed, it starts a share or stops the one
+                                // going out. The arrow beside it holds the rest
+                                // while a screen is going out: change what is
+                                // shared, quality and sound.
                                 onClick={call.toggleShare}
-                                // While a screen is going out the button opens
-                                // its menu instead: stop, change what is shared,
-                                // quality and sound.
-                                pressMenu={
+                                menu={
                                     sharePress({
                                         sharing: call.sharing,
                                         canShare: screenShareable
-                                    }) === "menu" ? (
-                                        <ShareStreamItems call={call} canShare={screenShareable} />
+                                    }) === "stop" ? (
+                                        <ShareStreamItems
+                                            call={call}
+                                            canShare={screenShareable}
+                                            onReport={() => setStreamReport(true)}
+                                        />
                                     ) : undefined
                                 }
                                 // A screen is not a device to pick between: the browser's own
@@ -1441,7 +1539,7 @@ export function CallRoom({
                                 chosenId={null}
                                 devicesLabel={t("callRoom.devices.screen")}
                                 onChoose={() => undefined}
-                                ladder={SCREEN_LADDER}
+                                ladder={call.screenLadder ?? SCREEN_LADDER}
                                 quality={call.screenQuality}
                                 level={call.screenLevel}
                                 onQuality={call.setScreenQuality}
@@ -1486,6 +1584,7 @@ export function CallRoom({
                                                 <ShareStreamItems
                                                     call={call}
                                                     canShare={screenShareable}
+                                                    onReport={() => setStreamReport(true)}
                                                 />
                                             </DropdownMenuSubContent>
                                         </DropdownMenuSub>
@@ -1659,26 +1758,22 @@ function Split({
     backgroundProblem,
     look,
     onLook,
-    outputs,
-    deafen,
+    outputVolume,
     voiceSettings,
     title,
     hint,
     alert,
     disabled = false,
-    listOne = false,
-    pressMenu
+    menu
 }: {
     label: string;
-    /** Rows the button itself opens instead of acting - the stream menu while a
-     *  screen is going out. */
-    pressMenu?: React.ReactNode;
+    /** Rows the arrow beside the button opens in place of its usual ones - the
+     *  stream's own menu while a screen is going out. The button itself still
+     *  does what it says. */
+    menu?: React.ReactNode;
     /** The control itself can't be pressed - a moderator's deafen. Its menu
      *  still opens: the device is the reader's to choose either way. */
     disabled?: boolean;
-    /** Offer the menu for a single device too: the outputs, where seeing which
-     *  one the call comes out of is the point even when there is only one. */
-    listOne?: boolean;
     /** Something wrong with what this control sends, marked on it as a dot and
      *  said in its name - the microphone not being sent, picking nothing up,
      *  arriving too quiet. The sentence itself is in the call notices. */
@@ -1693,10 +1788,9 @@ function Split({
     /** How the button reads: a red tint for a microphone that is off, a
      *  green one for a camera that is on, primary for a screen being sent. */
     variant: "secondary" | "danger" | "success" | "primary";
-    /** Microphone only: the outputs, and deafening - both in its menu, beside
-     *  the input, rather than a third button of their own. */
-    outputs?: ReturnType<typeof useSpeakers>;
-    deafen?: { on: boolean; toggle: () => void; title: string };
+    /** Headphones only: how loud the call plays here, beside the output device
+     *  it applies to. */
+    outputVolume?: boolean;
     /** Whether the way to the devices screen is offered - only to somebody
      *  signed in, since a guest who follows it leaves the call for a sign-in. */
     voiceSettings?: boolean;
@@ -1749,7 +1843,7 @@ function Split({
      *  arrive is not yet what was asked for. */
     backgroundRunning?: CameraBackground | null;
     backgroundProblem?: CameraProblem | null;
-    /** Camera only: its light, colour and framing. */
+    /** Camera only: its light, color and framing. */
     look?: CameraLook;
     onLook?: (patch: Partial<CameraLook>) => void;
 }) {
@@ -1767,7 +1861,7 @@ function Split({
             setPickProblem(null);
             void onPickBackground(file).catch((caught: unknown) =>
                 setPickProblem(
-                    caught instanceof Error ? caught.message : "Polaris could not use that picture."
+                    caught instanceof Error ? caught.message : "Polaris could not use that image."
                 )
             );
         });
@@ -1778,9 +1872,9 @@ function Split({
     // sits in a room with a fan in it, and a machine with one screen still has a
     // choice to make about how much of it to send.
     const hasMenu =
-        devices.length > 1 ||
-        (listOne && devices.length > 0) ||
-        outputs !== undefined ||
+        menu !== undefined ||
+        worthChoosing(devices) ||
+        outputVolume === true ||
         onCleanMic !== undefined ||
         onQuality !== undefined ||
         onBackground !== undefined ||
@@ -1798,39 +1892,19 @@ function Split({
                 looks and where a screen reader reads from - the shape is what
                 everybody else has already learned from every other call they
                 have been in. */}
-            {pressMenu ? (
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button
-                            size="icon"
-                            variant={variant === "primary" ? "primary" : "secondary"}
-                            disabled={disabled}
-                            aria-label={label}
-                            title={title ?? label}
-                            className={cn(TINTS[variant], hasMenu && "rounded-r-none")}
-                        >
-                            {icon}
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="center" side="top" className="w-64">
-                        {pressMenu}
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            ) : (
-                <Button
-                    size="icon"
-                    variant={variant === "primary" ? "primary" : "secondary"}
-                    onClick={onClick}
-                    disabled={disabled}
-                    aria-pressed={pressed}
-                    aria-label={label}
-                    aria-describedby={alert ? alertId : undefined}
-                    title={alert ? `${title ?? label}\n${alert.reason}` : (title ?? label)}
-                    className={cn(TINTS[variant], hasMenu && "rounded-r-none")}
-                >
-                    {icon}
-                </Button>
-            )}
+            <Button
+                size="icon"
+                variant={variant === "primary" ? "primary" : "secondary"}
+                onClick={onClick}
+                disabled={disabled}
+                aria-pressed={pressed}
+                aria-label={label}
+                aria-describedby={alert ? alertId : undefined}
+                title={alert ? `${title ?? label}\n${alert.reason}` : (title ?? label)}
+                className={cn(TINTS[variant], hasMenu && "rounded-r-none")}
+            >
+                {icon}
+            </Button>
             {alert && (
                 <>
                     <span id={alertId} className="sr-only">
@@ -1845,7 +1919,25 @@ function Split({
                     />
                 </>
             )}
-            {hasMenu && (
+            {menu !== undefined && (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button
+                            size="icon"
+                            variant={variant === "primary" ? "primary" : "secondary"}
+                            aria-label={t("callRoom.shareMenu.label")}
+                            title={t("callRoom.shareMenu.label")}
+                            className={cn("w-6 rounded-l-none", TINTS[variant])}
+                        >
+                            <ChevronUp className="size-3.5" />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="center" side="top" className="w-64">
+                        {menu}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+            {menu === undefined && hasMenu && (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button
@@ -1862,9 +1954,12 @@ function Split({
                         {/* Which device, as a row naming the one in use - the
                             list itself one step in, because it is chosen once
                             and read every time the menu opens. */}
-                        {devices.length > 0 && (
+                        {/* Only where there is a choice: one microphone, one
+                            speaker - a phone's, most of the time - is not a
+                            question (`worthChoosing`). */}
+                        {worthChoosing(devices) && (
                             <ChoiceSub
-                                label={outputs ? t("callRoom.inputDevice") : devicesLabel}
+                                label={meter !== undefined ? t("callRoom.inputDevice") : devicesLabel}
                                 current={nameOfDevice(devices, chosenId, t)}
                             >
                                 {devices.map((device) => (
@@ -1937,27 +2032,24 @@ function Split({
                                             are different, and the one worth
                                             reading is the one being sent. */}
                                         <span>{t(showing.label)}</span>
-                                        <span className="tabular-nums">
-                                            {showing.detailKey
-                                                ? t(showing.detailKey)
-                                                : showing.detail}
-                                        </span>
                                     </span>
-                                    <input
-                                        type="range"
+                                    <Slider
                                         min={0}
                                         max={LEVELS.length - 1}
                                         step={1}
                                         value={LEVELS.indexOf(level)}
                                         aria-label={qualityLabel}
-                                        onChange={(event) => {
-                                            const picked = LEVELS[Number(event.target.value)];
+                                        format={(at) => {
+                                            const rung = ladder.rungs[LEVELS[at] ?? level];
+                                            return rung.detailKey ? t(rung.detailKey) : rung.detail;
+                                        }}
+                                        onValueChange={(at) => {
+                                            const picked = LEVELS[at];
                                             // Moving it by hand is how Automatic
                                             // is turned off - there is nothing
                                             // else the gesture could mean.
                                             if (picked) onQuality(picked);
                                         }}
-                                        className="w-full accent-primary"
                                     />
                                     <span className="flex items-center justify-between text-[0.6875rem] text-foreground-subtle">
                                         <span>{t("callRoom.leastData")}</span>
@@ -2143,33 +2235,6 @@ function Split({
                                 )}
                             </ChoiceSub>
                         )}
-                        {/* Where the call comes out. Only where the browser lets
-                            a page choose - see `speaker-device`. */}
-                        {outputs && outputs.devices.length > 0 && (
-                            <ChoiceSub
-                                label={t("callRoom.outputDevice")}
-                                current={nameOfDevice(outputs.devices, outputs.chosenId, t)}
-                            >
-                                {outputs.devices.map((device) => (
-                                    <DropdownMenuItem
-                                        key={device.id}
-                                        onSelect={() => outputs.choose(device.id)}
-                                    >
-                                        <Check
-                                            className={cn(
-                                                "size-3.5 shrink-0",
-                                                device.id === outputs.chosenId
-                                                    ? "opacity-100"
-                                                    : "opacity-0"
-                                            )}
-                                        />
-                                        <span className="truncate" title={device.label}>
-                                            {device.label}
-                                        </span>
-                                    </DropdownMenuItem>
-                                ))}
-                            </ChoiceSub>
-                        )}
                         {/* How loud you go out, and whether the microphone
                             picked is hearing anything. Only measured while the
                             menu is open - see `MicLevelMeter`. */}
@@ -2193,33 +2258,16 @@ function Split({
                                 )}
                             </>
                         )}
-                        {deafen && (
+                        {outputVolume && (
                             <>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    role="menuitemcheckbox"
-                                    aria-checked={deafen.on}
-                                    title={deafen.title}
-                                    // Kept open, so the box is seen to take.
-                                    onSelect={(event) => {
-                                        event.preventDefault();
-                                        deafen.toggle();
-                                    }}
-                                >
-                                    <span
-                                        aria-hidden
-                                        className={cn(
-                                            "flex size-4 shrink-0 items-center justify-center rounded border",
-                                            deafen.on
-                                                ? "border-primary bg-primary text-primary-foreground"
-                                                : "border-border-strong"
-                                        )}
-                                    >
-                                        {deafen.on && <Check className="size-3 shrink-0" />}
-                                    </span>
-                                    {t("callRoom.deafen")}
-                                </DropdownMenuItem>
-                                {voiceSettings && <VoiceSettingsItem />}
+                                <OutputVolumeItem />
+                            </>
+                        )}
+                        {voiceSettings && (
+                            <>
+                                <DropdownMenuSeparator />
+                                <VoiceSettingsItem />
                             </>
                         )}
                     </DropdownMenuContent>
@@ -2254,7 +2302,7 @@ const NARROW_BAR = 440;
 const TINTS: Record<"secondary" | "danger" | "success" | "primary", string | undefined> = {
     secondary: undefined,
     primary: undefined,
-    // No hover colour of their own: the icon answers the pointer instead - see
+    // No hover color of their own: the icon answers the pointer instead - see
     // `polaris-control-nudge` - so a red control does not read redder.
     danger: "border-danger-edge bg-danger-soft text-danger-ink hover:bg-danger-soft",
     success: "border-success-edge bg-success-soft text-success-ink hover:bg-success-soft"
@@ -2406,6 +2454,7 @@ function Face({
     guest = false,
     speaking = false,
     muted = false,
+    muteReason = null,
     deafened = false,
     sharing = false,
     sameRoom = false,
@@ -2427,6 +2476,8 @@ function Face({
     guest?: boolean;
     speaking?: boolean;
     muted?: boolean;
+    /** What turned their microphone off, shown on hover - see `mute-cause`. */
+    muteReason?: MuteReason | null;
     deafened?: boolean;
     /** Sharing a screen: the LIVE mark beside the name. */
     sharing?: boolean;
@@ -2455,7 +2506,10 @@ function Face({
 
     const face = (
         <li className="flex w-20 shrink-0 flex-col items-center gap-1">
-            <span className="relative">
+            <span
+                className="relative"
+                title={muted && !deafened ? mutedWhy(t, muteReason) : undefined}
+            >
                 <Avatar
                     size={FACE_MAX}
                     person={{ id: personId, name }}
@@ -2490,7 +2544,10 @@ function Face({
                 )}
             </span>
             <span className="flex max-w-full items-center gap-1 text-xs">
-                <span className="truncate">{label ?? name}</span>
+                {/* Their name opens their card, as it does in the conversation. */}
+                <PersonPressable person={{ id: personId, name }} className="flex">
+                    <span className="truncate">{label ?? name}</span>
+                </PersonPressable>
                 {sharing && <LiveBadge />}
                 {/* Muted and deafened are on the face itself, the way a voice
                     channel shows them - see `callBadge`. */}
@@ -2537,6 +2594,16 @@ function Face({
     );
 }
 
+/** The hover line under a mute icon: who or what turned it off, and when. */
+function mutedWhy(
+    t: ReturnType<typeof useTranslations>,
+    reason: MuteReason | null | undefined
+): string | undefined {
+    if (!reason) return undefined;
+    const time = new Date(reason.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return t(`callRoom.mutedBy.${reason.cause}`, { time });
+}
+
 function Tile({
     stream,
     name,
@@ -2551,6 +2618,7 @@ function Tile({
     sharing = false,
     speaking = false,
     muted = false,
+    muteReason = null,
     deafened = false,
     sameRoom = false,
     recording = false,
@@ -2567,10 +2635,12 @@ function Tile({
     combineAsked = false,
     combineLocked = false,
     streamMenu,
+    ownStreamMenu,
     moderation,
     hosting,
     volumeKey,
-    annotate
+    annotate,
+    paused
 }: {
     stream: MediaStream | null;
     name: string;
@@ -2605,6 +2675,8 @@ function Tile({
      *  altogether. Neither can be heard, so both are drawn - on your own tile as
      *  much as on anybody else's. */
     muted?: boolean;
+    /** What turned their microphone off, shown on hover - see `mute-cause`. */
+    muteReason?: MuteReason | null;
     deafened?: boolean;
     /** Whether this person is sitting in the same room as the reader, sharing
      *  one microphone between their devices - see `call-combine`. */
@@ -2644,6 +2716,9 @@ function Tile({
     combineLocked?: boolean;
     /** Set on a stream somebody else is sharing: its right-click menu. */
     streamMenu?: StreamMenuFor;
+    /** Right-clicking the sharer's own stream: the same rows as the share
+     *  button's menu. */
+    ownStreamMenu?: React.ReactNode;
     /** Mute, deafen and disconnect, for a reader who moderates the call. */
     moderation?: SeatModeration;
     /** Make host and remove, for the host of a meeting. */
@@ -2654,16 +2729,32 @@ function Tile({
     /** On a shared screen: whose it is, so strokes can be drawn on it - see
      *  `call-annotate`. */
     annotate?: string;
+    /** On a shared screen whose window is minimized or hidden: whose it is, so
+     *  the tile says "Stream paused" over the last frame instead of freezing on
+     *  it or staying empty - see `call-share-pause`. */
+    paused?: "own" | "theirs";
 }) {
     const t = useTranslations("chat");
     const video = useRef<HTMLVideoElement>(null);
     const frame = useRef<HTMLDivElement | null>(null);
+    /** Which copy of this picture the media server sends - see `call-layer`. */
+    useLayerRequest(stream, frame, { screen, focused });
     /** The face in an empty tile, sized to the tile: a fixed one spilled over
      *  the name of every tile in a phone's grid. */
     const face = useFaceSize(frame);
     /** Pushing into the picture. Held for every tile and used by the ones that
      *  say so - a face in a grid of eight is not a thing anybody zooms. */
-    const look = useZoomPan();
+    const look = useZoomPan({ idleTouchAction: "pan-x pan-y" });
+    const { targetRef } = look;
+    /** The video moves with the zoom, written onto it by the hook rather than
+     *  through a render - a call re-renders often enough on its own. */
+    const videoRef = useCallback(
+        (node: HTMLVideoElement | null) => {
+            video.current = node;
+            return zoomable ? targetRef(node) : undefined;
+        },
+        [targetRef, zoomable]
+    );
     /** Read for the name plate only. Changing it is the menu's, which is shared
      *  with the faces - see `PersonMenu`. */
     const [volume] = useCallVolume(volumeKey ?? "");
@@ -2823,9 +2914,26 @@ function Tile({
     const onPicture = (event: React.SyntheticEvent) =>
         !(event.target as Element | null)?.closest?.(`[${TILE_CONTROLS}]`);
     const zoomProps = zoomable ? look.frameProps : null;
+    // A stream is made bigger and put back by a press on the picture, the way
+    // every voice client does it, so its corner keeps only its sound, its own
+    // window and full screen. A press that dragged (a pan of the zoom) is not
+    // one, and the first press of a double one waits to see it is not.
+    const pressedAt = useRef<{ x: number; y: number } | null>(null);
+    const pressTimer = useRef<number | undefined>(undefined);
+    useEffect(() => () => window.clearTimeout(pressTimer.current), []);
+    const pressFocuses = screen && !blank && !!onFocus;
     const frameProps = {
         onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+            pressedAt.current = onPicture(event) ? { x: event.clientX, y: event.clientY } : null;
             if (onPicture(event)) zoomProps?.onPointerDown(event);
+        },
+        onClick: (event: React.MouseEvent<HTMLElement>) => {
+            const from = pressedAt.current;
+            pressedAt.current = null;
+            if (!pressFocuses || !from || !onPicture(event) || event.detail > 1) return;
+            if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > 6) return;
+            window.clearTimeout(pressTimer.current);
+            pressTimer.current = window.setTimeout(() => onFocus?.(), 250);
         },
         onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
             zoomProps?.onPointerMove(event);
@@ -2839,6 +2947,7 @@ function Tile({
         onPointerLeave: controls.frameProps.onPointerLeave,
         onDoubleClick: (event: React.MouseEvent<HTMLElement>) => {
             if (!onPicture(event)) return;
+            window.clearTimeout(pressTimer.current);
             if (screen && !blank) toggleFull();
             else zoomProps?.onDoubleClick(event);
         }
@@ -2879,19 +2988,15 @@ function Tile({
             )}
         >
             <video
-                ref={video}
+                ref={videoRef}
                 autoPlay
                 playsInline
                 muted
-                // No transition on this. It is dragged and wheeled, and an eased
-                // transform lags a finger by its own duration.
-                style={zoomable ? { transform: look.transform } : undefined}
                 onLoadedMetadata={(event) => onShape(event.currentTarget)}
                 // Fired when the picture changes size mid-stream: a phone turned
                 // upright, a camera swapped, a quality step.
                 onResize={(event) => onShape(event.currentTarget)}
                 className={cn(
-                    zoomable && "origin-center will-change-transform",
                     "size-full",
                     // Letterboxed rather than cropped for anything that might be
                     // a screen - and from here, anybody else's picture might be:
@@ -2920,10 +3025,11 @@ function Tile({
                 <AnnotateLayer
                     owner={annotate}
                     aspect={pictureShape}
-                    transform={zoomable ? look.transform : undefined}
+                    zoomRef={zoomable ? targetRef : undefined}
                 />
             )}
-            {blank && (
+            {paused && <StreamPausedCover whose={paused} name={name} />}
+            {blank && !paused && (
                 // A face rather than a name in the middle of an empty rectangle.
                 // Most of a call is spent with the cameras off, so this is what
                 // a call actually looks like - and a picture is read across a
@@ -2933,12 +3039,10 @@ function Tile({
                         size={face}
                         person={{ id: personId ?? null, name }}
                         // In a call, so no presence dot - but no badge either:
-                        // the name plate below says it.
+                        // the name plate below says it. No speaking ring
+                        // either: the tile's own ring already says it, the way
+                        // Discord marks only the tile.
                         callBadge={null}
-                        className={cn(
-                            "transition-shadow duration-fast",
-                            speaking && "ring-2 ring-success"
-                        )}
                     />
                 </span>
             )}
@@ -2959,11 +3063,11 @@ function Tile({
             {hand && (
                 // A badge on the picture rather than a twelve-pixel icon in the
                 // name plate, which is where this was and where nobody saw it:
-                // beside up to five other icons of the same size and colour, at
+                // beside up to five other icons of the same size and color, at
                 // a ninth of a window, a raised hand read as another status
                 // light. It is the one thing on a tile that is a person asking
                 // for something, so it is the one thing drawn away from the rest
-                // - top left, in the colour nothing else here uses, carrying its
+                // - top left, in the color nothing else here uses, carrying its
                 // place in the queue when there is a queue to be in.
                 //
                 // `pointer-events-none` so it never eats the press that makes a
@@ -2984,9 +3088,11 @@ function Tile({
                 rather than wrapping into a plate that covers the picture. */}
             <span className="absolute bottom-1 left-1 flex min-w-0 max-w-[calc(100%-0.5rem)] items-center gap-1 rounded bg-background/80 px-1.5 py-0.5 text-[0.6875rem]">
                 {screen && <Monitor className="size-3 shrink-0" aria-hidden />}
-                <span className="min-w-0 truncate" title={label ?? name}>
-                    {label ?? name}
-                </span>
+                <PersonPressable person={{ id: personId, name }} className="flex">
+                    <span className="min-w-0 truncate" title={label ?? name}>
+                        {label ?? name}
+                    </span>
+                </PersonPressable>
                 {/* Drawn because this person cannot be heard, yours included,
                     camera on or off. After the name rather than ahead of it:
                     ahead, muting pushed the name sideways every time, the jump
@@ -3003,11 +3109,13 @@ function Tile({
                 ) : muted ? (
                     <MicOff
                         className="size-3 shrink-0 text-danger"
-                        aria-label={t("callRoom.microphoneOff")}
-                    />
+                        aria-label={mutedWhy(t, muteReason) ?? t("callRoom.microphoneOff")}
+                    >
+                        {muteReason ? <title>{mutedWhy(t, muteReason)}</title> : null}
+                    </MicOff>
                 ) : null}
                 {guest && (
-                    <span className="shrink-0 text-muted-foreground">{t("callRoom.guest")}</span>
+                    <span className="min-w-0 max-w-full shrink-0 truncate text-muted-foreground" title={t("callRoom.guest")}>{t("callRoom.guest")}</span>
                 )}
                 {sharing && <LiveBadge />}
                 {volumeKey && volume === 0 && (
@@ -3053,7 +3161,9 @@ function Tile({
                 >
                     {format && (
                         <span className="whitespace-nowrap rounded bg-background/80 px-1 text-[0.625rem] font-bold leading-4 tabular-nums">
-                            {t("callRoom.streamFormat", { height: format.height, fps: format.fps })}
+                            {format.fps === null
+                                ? t("callRoom.streamHeight", { height: format.height })
+                                : t("callRoom.streamFormat", { height: format.height, fps: format.fps })}
                         </span>
                     )}
                     <LiveBadge />
@@ -3077,7 +3187,7 @@ function Tile({
                     {look.zoomed && (
                         <button
                             type="button"
-                            onClick={look.reset}
+                            onClick={() => look.reset()}
                             aria-label={t("callRoom.fitThePictureAgain")}
                             title={t("callRoom.fitThePictureAgain")}
                             className="rounded bg-background/80 px-1.5 py-1 text-[0.625rem] tabular-nums text-muted-foreground transition-colors hover:text-foreground"
@@ -3085,15 +3195,17 @@ function Tile({
                             {look.zoom.scale.toFixed(1)}x
                         </button>
                     )}
-                    <button
-                        type="button"
-                        onClick={look.zoomIn}
-                        aria-label={t("callRoom.zoomIn")}
-                        title={t("callRoom.zoomIn")}
-                        className="rounded bg-background/80 p-1 text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                        <ZoomIn className="size-3.5" />
-                    </button>
+                    {look.zoomed && (
+                        <button
+                            type="button"
+                            onClick={look.zoomIn}
+                            aria-label={t("callRoom.zoomIn")}
+                            title={t("callRoom.zoomIn")}
+                            className="rounded bg-background/80 p-1 text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                            <ZoomIn className="size-3.5" />
+                        </button>
+                    )}
                 </span>
             )}
             {/* The rest come and go with the pointer - see `call-tile-controls`.
@@ -3118,7 +3230,7 @@ function Tile({
                             onWatch={streamMenu.onWatch}
                         />
                     )}
-                    {onFocus && (
+                    {onFocus && !pressFocuses && (
                         <button
                             type="button"
                             onClick={onFocus}
@@ -3141,7 +3253,7 @@ function Tile({
                             )}
                         </button>
                     )}
-                    {onGrow && (
+                    {onGrow && !screen && (
                         <button
                             type="button"
                             onClick={onGrow}
@@ -3184,6 +3296,14 @@ function Tile({
     );
 
     if (streamMenu) return <MaybeStreamMenu menu={streamMenu}>{tile}</MaybeStreamMenu>;
+    if (ownStreamMenu) {
+        return (
+            <ContextMenu>
+                <ContextMenuTrigger asChild>{tile}</ContextMenuTrigger>
+                <ContextMenuContent className="w-64">{ownStreamMenu}</ContextMenuContent>
+            </ContextMenu>
+        );
+    }
     if (!volumeKey) return tile;
 
     return (
@@ -3249,15 +3369,22 @@ function InviteToCallDialog({
     const [picked, setPicked] = useState<readonly PickedPerson[]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    useResetOnOpen(open, () => {
+        setPicked([]);
+        setError("");
+    });
     const [link, setLink] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
     const [opening, setOpening] = useState(false);
+    // The guest is outside this network: the link is built on the instance's
+    // public address, never the name this tab reached Polaris on.
+    const appUrl = useAppUrl();
 
-    // Built after mount rather than in the initial state: the address of the
-    // page is not something a server render knows.
+    // Built after mount rather than in the initial state: outside a provider the
+    // base is the page's own address, which a server render does not know.
     useEffect(() => {
-        setLink(guestToken ? `${window.location.origin}/m/${guestToken}` : null);
-    }, [guestToken]);
+        setLink(guestToken ? `${appUrl}/m/${guestToken}` : null);
+    }, [guestToken, appUrl]);
 
     /** Open a link if there is not one yet, then put it on the clipboard. One
      *  press either way: "create a link" and "copy the link" are the same
@@ -3274,14 +3401,14 @@ function InviteToCallDialog({
                 return;
             }
             if (result.token) {
-                address = `${window.location.origin}/m/${result.token}`;
+                address = `${appUrl}/m/${result.token}`;
                 setLink(address);
                 onShared();
             }
         }
         setOpening(false);
         if (!address) return;
-        await navigator.clipboard.writeText(address).catch(() => undefined);
+        if (!(await writeClipboardText(address).then(() => true, () => false))) return;
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
     };
@@ -3452,6 +3579,34 @@ function ReactionItems({ onReact }: { onReact: (reaction: Reaction) => void }) {
 }
 
 /**
+ * How loud the whole call plays in this browser, in the headphones' menu beside
+ * the output device. A multiple on top of each person's own volume - see
+ * `RemoteAudio` - so turning one person up still means turning them up.
+ */
+function OutputVolumeItem() {
+    const t = useTranslations("chat");
+    const [volume, setVolume] = useCallVolume(OUTPUT_VOLUME_KEY);
+    return (
+        <DropdownMenuItem
+            // The menu would otherwise close on the press that moved the slider.
+            onSelect={(event) => event.preventDefault()}
+            className="flex-col items-stretch gap-1.5"
+        >
+            <span className="text-xs text-muted-foreground">{t("callRoom.outputVolume")}</span>
+            <Slider
+                min={0}
+                max={MAX_VOLUME * 100}
+                step={5}
+                value={Math.round(volume * 100)}
+                aria-label={t("callRoom.outputVolume")}
+                format={(level) => `${level}%`}
+                onValueChange={(level) => setVolume(level / 100)}
+            />
+        </DropdownMenuItem>
+    );
+}
+
+/**
  * The microphone volume, in the menu somebody opens when they are told they are
  * quiet. The same setting as the devices screen's, and it applies to the call
  * while it runs - see `useSfuCall`.
@@ -3465,19 +3620,15 @@ function MicVolumeItem() {
             onSelect={(event) => event.preventDefault()}
             className="flex-col items-stretch gap-1.5"
         >
-            <span className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>{t("micSettings.microphoneVolume")}</span>
-                <span className="tabular-nums">{Math.round(gain * 100)}%</span>
-            </span>
-            <input
-                type="range"
+            <span className="text-xs text-muted-foreground">{t("micSettings.microphoneVolume")}</span>
+            <Slider
                 min={GAIN_MIN * 100}
                 max={GAIN_MAX * 100}
                 step={5}
                 value={Math.round(gain * 100)}
                 aria-label={t("micSettings.microphoneVolume")}
-                onChange={(event) => setGain(Number(event.target.value) / 100)}
-                className="w-full accent-primary"
+                format={(level) => `${level}%`}
+                onValueChange={(level) => setGain(level / 100)}
             />
         </DropdownMenuItem>
     );
@@ -3487,7 +3638,7 @@ function MicVolumeItem() {
  * The record mark every recorder uses - a red dot inside a ring - so the button
  * reads as "record" before anybody hovers it. A bare ring, which is what this
  * was, is the shape of a radio button or an empty status, not of a recorder.
- * The ring takes the button's colour and the dot stays red: red marks what the
+ * The ring takes the button's color and the dot stays red: red marks what the
  * button does, not that it is already doing it.
  */
 function RecordGlyph() {

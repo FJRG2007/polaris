@@ -11,6 +11,7 @@
  * the recording goes - to `/api/polar/transcribe`, never into storage.
  */
 
+import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
 import type { Payer } from "@/lib/polar/shared";
 import { transcribeAudio, type TranscribeError } from "@/lib/polar/transcribe-audio";
 import type { ChatStatus, UIMessage } from "ai";
@@ -37,6 +38,9 @@ import {
 import { affectedBy, Confirmation } from "@/components/polar/elements/confirmation";
 import { measureVoice, speaking, type VoiceLevel } from "@/app/(app)/chat/voice-level";
 import type { TranscriptionOption } from "@/lib/polar/transcription";
+import { useKeyboardDictates } from "@/components/use-phone";
+import Link from "next/link";
+import { worthChoosing } from "@/app/(app)/chat/device-choice";
 import { setMicDevice, useMicrophones } from "@/app/(app)/chat/mic-device";
 import {
     Button,
@@ -105,6 +109,7 @@ export function DictationButton({
 }) {
     const t = useTranslations("polar");
     const [transcribing, setTranscribing] = useState(false);
+    const keyboardDictates = useKeyboardDictates();
     const recorder = useVoiceRecording((file, sound) => {
         setTranscribing(true);
         void transcribeAudio(file, sound.durationMs, payer, undefined, transcriber).then(
@@ -123,6 +128,10 @@ export function DictationButton({
     useEffect(() => {
         if (recorder.error) notice.current("micDenied");
     }, [recorder.error]);
+
+    // The phone's keyboard dictates (`useKeyboardDictates`); a recording already
+    // under way is still shown, so it can be finished.
+    if (keyboardDictates && !recorder.recording && !transcribing) return null;
 
     if (recorder.recording) {
         return (
@@ -162,7 +171,7 @@ export function DictationButton({
             label={refusal ?? (available ? t("voice.dictate") : t("voice.unavailable"))}
             aria-disabled={!usable || undefined}
             disabled={disabled}
-            className={cn((!available || refusal) && "opacity-50", available && "rounded-r-none")}
+            className={cn((!available || refusal) && "opacity-50", available && "rounded-e-none")}
             onClick={() => {
                 if (refusal) return;
                 if (!available) return onNotice("unavailable");
@@ -244,59 +253,66 @@ export function DictationMenu({
                     disabled={disabled}
                     aria-label={t("voice.menu.open")}
                     title={t("voice.menu.open")}
-                    className="w-5 rounded-l-none"
+                    className="w-5 rounded-s-none"
                 >
                     <ChevronDown className="size-3" />
                 </Button>
             </DropdownMenuTrigger>
             {/* Upward: the composer sits at the bottom of the panel. */}
             <DropdownMenuContent align="start" side="top" className="w-64">
-                <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>
-                        <Mic />
-                        <span className="min-w-0 flex-1 truncate">
-                            {t("voice.menu.microphone")}
-                        </span>
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="w-64">
-                        <DropdownMenuItem onSelect={() => setMicDevice(null)}>
-                            <Check
-                                className={cn(
-                                    "size-3.5",
-                                    chosen === null ? "opacity-100" : "opacity-0"
-                                )}
-                            />
-                            <span className="min-w-0 truncate">
-                                {t("voice.menu.systemDefault")}
+                {/* The microphone is a question only with two of them, or
+                    before their names can be read (`worthChoosing`). */}
+                {(unnamed || worthChoosing(devices)) && (
+                    <DropdownMenuSub>
+                        <DropdownMenuSubTrigger>
+                            <Mic />
+                            <span className="min-w-0 flex-1 truncate">
+                                {t("voice.menu.microphone")}
                             </span>
-                        </DropdownMenuItem>
-                        {devices.map((device) => (
-                            <DropdownMenuItem key={device.id} onSelect={() => choose(device.id)}>
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent className="w-64">
+                            <DropdownMenuItem onSelect={() => setMicDevice(null)}>
                                 <Check
                                     className={cn(
                                         "size-3.5",
-                                        device.id === chosen ? "opacity-100" : "opacity-0"
+                                        chosen === null ? "opacity-100" : "opacity-0"
                                     )}
                                 />
-                                <span className="min-w-0 truncate" title={device.label}>
-                                    {device.label}
+                                <span className="min-w-0 truncate">
+                                    {t("voice.menu.systemDefault")}
                                 </span>
                             </DropdownMenuItem>
-                        ))}
-                        {unnamed && (
-                            <DropdownMenuItem
-                                onSelect={(event) => {
-                                    event.preventDefault();
-                                    void allow();
-                                }}
-                            >
-                                <span className="min-w-0 whitespace-normal text-muted-foreground">
-                                    {denied ? t("voice.menu.denied") : t("voice.menu.allow")}
-                                </span>
-                            </DropdownMenuItem>
-                        )}
-                    </DropdownMenuSubContent>
-                </DropdownMenuSub>
+                            {devices.map((device) => (
+                                <DropdownMenuItem
+                                    key={device.id}
+                                    onSelect={() => choose(device.id)}
+                                >
+                                    <Check
+                                        className={cn(
+                                            "size-3.5",
+                                            device.id === chosen ? "opacity-100" : "opacity-0"
+                                        )}
+                                    />
+                                    <span className="min-w-0 truncate" title={device.label}>
+                                        {device.label}
+                                    </span>
+                                </DropdownMenuItem>
+                            ))}
+                            {unnamed && (
+                                <DropdownMenuItem
+                                    onSelect={(event) => {
+                                        event.preventDefault();
+                                        void allow();
+                                    }}
+                                >
+                                    <span className="min-w-0 whitespace-normal text-muted-foreground">
+                                        {denied ? t("voice.menu.denied") : t("voice.menu.allow")}
+                                    </span>
+                                </DropdownMenuItem>
+                            )}
+                        </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                )}
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                         <AudioLines />
@@ -421,8 +437,9 @@ const MIN_OPEN_AT_WHILE_SPEAKING = 30;
 const NO_SOUND_AFTER_MS = 4000;
 /** How long a sound has to last to be speech rather than a cough or a click. */
 const MIN_SPEECH_MS = 250;
-/** How long a pause has to last before what you said is sent. */
-const END_AFTER_MS = 1500;
+/** How long a pause has to last before what you said is sent: about what a
+ *  live model's own turn detection waits, so the reply starts sooner. */
+const END_AFTER_MS = 1000;
 /** How often the microphone is read. */
 const TICK_MS = 50;
 
@@ -430,7 +447,7 @@ const TICK_MS = 50;
 function replyText(message: UIMessage | undefined): string {
     if (!message || message.role !== "assistant") return "";
     return message.parts
-        .map((part) => (part.type === "text" ? part.text : ""))
+        .map((part) => (part.type === "text" ? withoutPseudoToolCalls(part.text) : ""))
         .filter(Boolean)
         .join("\n\n");
 }
@@ -477,6 +494,17 @@ export interface VoiceCallProps {
     onStop: () => void;
     onApprove: (id: string, approved: boolean) => void;
     onEnd: () => void;
+    /** An assistant message, last in `messages`, to read aloud though nobody
+     *  just asked for it - a Code session's reply landing. Read only into a
+     *  quiet call; one that arrives while you talk stays on screen. */
+    announced?: string | null;
+    /** Told whether the call is quiet - listening, not muted, not over - so a
+     *  caller holding things to say hands them over one at a time. */
+    onQuiet?: (quiet: boolean) => void;
+    /** A Polar chat's call: says plainly that it runs by transcription, with
+     *  the way to live voice - switching back when it is on offer, else
+     *  where a provider that has it is connected. */
+    mode?: { live: boolean; onLive: () => void };
 }
 
 /** One sentence ready to be said: audio from a key here, or text for the
@@ -510,6 +538,8 @@ export function VoiceCall(props: VoiceCallProps) {
     /** The answer being read out. One to something typed during the call
      *  stays on screen only: it was not asked out loud. */
     const spokenId = useRef<string | null>(null);
+    /** The last announcement taken, read or let go, so it is never read twice. */
+    const lastAnnounced = useRef<string | null>(null);
     /** Sentences fetched ahead, in the order they are to be said. */
     const queue = useRef<Array<Promise<Spoken>>>([]);
     const playing = useRef(false);
@@ -586,7 +616,7 @@ export function VoiceCall(props: VoiceCallProps) {
         }
     }, []);
 
-    /** Plays one sentence of audio, through an analyser when the page may. */
+    /** Plays one sentence of audio, through an analyzer when the page may. */
     const playAudio = useCallback((blob: Blob) => {
         const url = URL.createObjectURL(blob);
         const player = new Audio(url);
@@ -703,7 +733,19 @@ export function VoiceCall(props: VoiceCallProps) {
 
     // The answer as it streams: approvals, and each finished sentence.
     useEffect(() => {
-        const phase = live.current.phase;
+        let phase = live.current.phase;
+        const announced = props.announced ?? null;
+        if (announced && announced !== lastAnnounced.current) {
+            lastAnnounced.current = announced;
+            const at = props.messages.findIndex((message) => message.id === announced);
+            if (at >= 0 && phase === "listening" && !live.current.muted && !live.current.ended) {
+                baseline.current = at;
+                spokenUpTo.current = 0;
+                spokenId.current = announced;
+                dispatch({ type: "announce" });
+                phase = "thinking";
+            }
+        }
         if (baseline.current === null) return;
         if (phase !== "thinking" && phase !== "speaking" && phase !== "approval") return;
         const last = props.messages.at(-1);
@@ -724,7 +766,7 @@ export function VoiceCall(props: VoiceCallProps) {
             for (const sentence of sentences) say(sentence);
         }
         finishIfDone();
-    }, [props.messages, props.status, say, finishIfDone]);
+    }, [props.messages, props.status, props.announced, say, finishIfDone]);
 
     // Talked over: stop the voice, the fetches and the turn.
     useEffect(() => {
@@ -733,6 +775,9 @@ export function VoiceCall(props: VoiceCallProps) {
         baseline.current = null;
         latest.current.onStop();
     }, [state.interruptions, silence]);
+
+    const quiet = state.phase === "listening" && !state.muted && !state.ended;
+    useEffect(() => latest.current.onQuiet?.(quiet), [quiet]);
 
     const dropRecording = useCallback(() => {
         const current = recorder.current;
@@ -994,6 +1039,7 @@ export function VoiceCall(props: VoiceCallProps) {
                     </p>
                 )}
             </div>
+            {props.mode ? <TranscribedNotice live={props.mode.live} onLive={props.mode.onLive} /> : null}
             {waiting.map(({ part, name }) => (
                 <Confirmation
                     key={part.approval!.id}
@@ -1003,7 +1049,7 @@ export function VoiceCall(props: VoiceCallProps) {
                     affects={affectedBy(part.input)}
                     destructive={props.tools[name]?.destructive ?? !isWebTool(name)}
                     input={part.input}
-                    className="w-full min-w-0 text-left"
+                    className="w-full min-w-0 text-start"
                     onApprove={() => {
                         dispatch({ type: "approved" });
                         props.onApprove(part.approval!.id, true);
@@ -1061,5 +1107,27 @@ export function VoiceCall(props: VoiceCallProps) {
                 </Button>
             </div>
         </section>
+    );
+}
+
+/** Voice mode by transcription, said plainly: slower than live voice, and how
+ *  to get live voice - back to it when it is on offer, else a provider. */
+export function TranscribedNotice({ live, onLive }: { live: boolean; onLive: () => void }) {
+    const t = useTranslations("polar");
+    if (live) {
+        return (
+            <Button type="button" variant="secondary" size="sm" className="min-w-0 max-w-full" onClick={onLive}>
+                <AudioLines />
+                <span className="truncate">{t("voice.transcribed.useLive")}</span>
+            </Button>
+        );
+    }
+    return (
+        <div data-transcribed-notice="" className="flex w-full min-w-0 flex-col items-center gap-1 text-center">
+            <p className="max-w-full break-words text-xs text-muted-foreground">{t("voice.transcribed.label")}</p>
+            <Link href="/polar/settings/providers" className="max-w-full truncate text-xs text-primary hover:underline">
+                {t("voice.transcribed.connect")}
+            </Link>
+        </div>
     );
 }

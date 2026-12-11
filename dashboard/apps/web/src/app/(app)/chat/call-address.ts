@@ -28,7 +28,7 @@ export function callServerUrl(address: string): string {
 
     // Already absolute. Only the scheme is adjusted, and only where it is
     // unambiguous: an operator who wrote http:// meant this host over plain
-    // WebSocket, and LiveKit is dialled as ws rather than http.
+    // WebSocket, and LiveKit is dialed as ws rather than http.
     if (/^wss?:\/\//i.test(given)) return given;
     if (/^https:\/\//i.test(given)) return given.replace(/^https:/i, "wss:");
     if (/^http:\/\//i.test(given)) return given.replace(/^http:/i, "ws:");

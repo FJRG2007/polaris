@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * How the camera's own picture looks: its light, its colour, and where you sit
+ * How the camera's own picture looks: its light, its color, and where you sit
  * in it. The background is `camera-background`'s; this is everything else that
  * is done to the frame before it leaves the browser.
  *
@@ -13,7 +13,7 @@
  *   light - off, auto (lifts a dark picture by measuring it, a few times a
  *           second, and leaves a well-lit one alone), or brighter (a fixed
  *           lift for a room that is always dim).
- *   style - a colour treatment: warm, cool, vivid, soft, or black and white.
+ *   style - a color treatment: warm, cool, vivid, soft, or black and white.
  *   frame - off, or auto: follows the person and crops in on them, so
  *           somebody sitting off to one side, or far from the camera, is in the
  *           middle of their tile.
@@ -121,7 +121,7 @@ export function lookKey(look: CameraLook): string {
     return `${look.light}/${look.style}/${look.frame}`;
 }
 
-/** The colour treatments, as canvas filters. Mild on purpose: a call is not a
+/** The color treatments, as canvas filters. Mild on purpose: a call is not a
  *  photo app, and a treatment that is noticed before the person is too much. */
 const STYLE_FILTERS: Readonly<Record<CameraStyle, string>> = {
     none: "",
@@ -138,8 +138,8 @@ const BRIGHT_FILTER = "brightness(1.22) contrast(1.05)";
 /**
  * The filter a look becomes, given the gain auto light has settled on.
  *
- * Light before colour: the treatments are tuned for a picture that is already
- * exposed, and a grey filter on a dark frame is a darker frame.
+ * Light before color: the treatments are tuned for a picture that is already
+ * exposed, and a gray filter on a dark frame is a darker frame.
  */
 export function lookFilter(look: CameraLook, gain = 1): string {
     const parts: string[] = [];

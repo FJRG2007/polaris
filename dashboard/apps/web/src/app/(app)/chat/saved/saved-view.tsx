@@ -156,7 +156,7 @@ export function SavedView() {
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-3">
-                <Link
+                <Link data-swipe-back
                     href="/chat"
                     aria-label={t("saved.backToConversations")}
                     className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
@@ -165,7 +165,7 @@ export function SavedView() {
                 </Link>
                 <Star className="size-4 shrink-0 text-primary" />
                 <span className="min-w-0 truncate text-sm font-semibold">{t("saved.saved")}</span>
-                <span className="ml-auto flex min-w-0 items-center gap-2">
+                <span className="ms-auto flex min-w-0 items-center gap-2">
                     <Select
                         value={only ?? EVERYWHERE}
                         onValueChange={(value) =>
@@ -206,7 +206,10 @@ export function SavedView() {
                                         key={reminder.id}
                                         className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"
                                     >
-                                        <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                                        <span className="min-w-0 max-w-full shrink-0 truncate whitespace-nowrap text-xs text-muted-foreground" title={t("reminders.due", {
+                                                date: format.date(due),
+                                                time: format.time(due)
+                                            })}>
                                             {t("reminders.due", {
                                                 date: format.date(due),
                                                 time: format.time(due)
@@ -291,7 +294,7 @@ export function SavedView() {
                                             iso={message.createdAt}
                                             className="shrink-0 whitespace-nowrap"
                                         />
-                                        <span className="ml-auto flex items-center gap-1">
+                                        <span className="ms-auto flex items-center gap-1">
                                             {channel && (
                                                 <Link
                                                     href={`/chat/c/${message.channelId}`}

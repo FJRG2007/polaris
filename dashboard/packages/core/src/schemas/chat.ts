@@ -42,13 +42,44 @@ export type ChatSpaceRole = (typeof CHAT_SPACE_ROLES)[number];
  * what differs is that the call is the point rather than something started
  * inside a conversation.
  */
-export const CHAT_CHANNEL_KINDS = ["text", "voice", "dm", "group"] as const;
+export const CHAT_CHANNEL_KINDS = ["text", "voice", "forum", "media", "dm", "group"] as const;
 
-/** The two kinds somebody can actually make. A direct message is opened by
- *  picking people, not by choosing a kind. */
-export const CHAT_SPACE_CHANNEL_KINDS = ["text", "voice"] as const;
+/** The kinds somebody can actually make in a space. A direct message is
+ *  opened by picking people, not by choosing a kind.
+ *
+ *  A `forum` is a channel whose view is a list of posts: each post is a
+ *  thread root with a title and tags (`ChatForumPost`), and nothing is said
+ *  in the channel outside a post. A `media` channel is a forum whose posts
+ *  each open with a picture or a video, drawn as a gallery. */
+export const CHAT_SPACE_CHANNEL_KINDS = ["text", "voice", "forum", "media"] as const;
 
 export type ChatSpaceChannelKind = (typeof CHAT_SPACE_CHANNEL_KINDS)[number];
+
+/**
+ * The types the Create Channel dialog offers, in its order.
+ *
+ * `announcement` is not a stored kind: it is a text channel with
+ * `membersMaySend` off, which is what the "Announcement channel" switch in a
+ * channel's settings has always written. Reading the type off that one column
+ * means every channel made with the switch is already an announcement channel,
+ * and the type and the switch can never disagree.
+ *
+ * `stage` is not a stored kind either: it is a voice channel with `stage` on,
+ * so everything that asks whether a room carries a call keeps asking `voice`.
+ */
+export const CHAT_CHANNEL_CREATE_TYPES = ["text", "voice", "stage", "announcement", "forum", "media"] as const;
+
+export type ChatChannelCreateType = (typeof CHAT_CHANNEL_CREATE_TYPES)[number];
+
+/** Whether a space's channel is an announcement channel: a text room only its
+ *  administrators post in. A group with the same switch off is still a group. */
+export function isAnnouncementChannel(channel: {
+    readonly spaceId: string | null;
+    readonly kind: string;
+    readonly membersMaySend: boolean;
+}): boolean {
+    return channel.spaceId !== null && channel.kind === "text" && !channel.membersMaySend;
+}
 
 export type ChatChannelKind = (typeof CHAT_CHANNEL_KINDS)[number];
 
@@ -121,6 +152,15 @@ export const chatReportSchema = z.object({
 });
 
 export type ChatReportInput = z.infer<typeof chatReportSchema>;
+
+/** A whole conversation reported, with the last messages the reporter can read. */
+export const chatConversationReportSchema = z.object({
+    channelId: z.string().uuid(),
+    reason: z.enum(CHAT_REPORT_REASONS),
+    note: z.string().trim().max(MAX_CHAT_REPORT_NOTE).default("")
+});
+
+export type ChatConversationReportInput = z.infer<typeof chatConversationReportSchema>;
 
 /** Typing when a tab does not say - one running a build from before recordings
  *  were announced still sends the bare call. */
@@ -239,6 +279,17 @@ export const chatSpaceUpdateSchema = z.object({
 
 export type ChatSpaceUpdateInput = z.infer<typeof chatSpaceUpdateSchema>;
 
+/** How many teams and roles a channel can be opened to as it is made. */
+export const MAX_CHANNEL_GROUPS = 20;
+
+/** A team or role a private channel is opened to. */
+export const chatChannelGroupSchema = z.object({
+    type: z.enum(["team", "role"]),
+    id: z.string().uuid()
+});
+
+export type ChatChannelGroupInput = z.infer<typeof chatChannelGroupSchema>;
+
 export const chatChannelCreateSchema = z.object({
     spaceId: z.string().uuid(),
     name: channelName,
@@ -246,11 +297,128 @@ export const chatChannelCreateSchema = z.object({
     /** A channel only the people put in it can see. */
     private: z.boolean().default(false),
     kind: z.enum(CHAT_SPACE_CHANNEL_KINDS).default("text"),
+    /** An announcement channel: a text channel only its administrators post
+     *  in (`membersMaySend` off). Absent is an ordinary channel. */
+    announcement: z.boolean().optional(),
+    /** A stage: a voice channel whose newcomers listen until a moderator
+     *  invites them to speak. Absent is an ordinary voice channel. */
+    stage: z.boolean().optional(),
     /** The heading it sits under, or null for the ones above the first one. */
-    categoryId: z.string().uuid().nullable().default(null)
+    categoryId: z.string().uuid().nullable().default(null),
+    /** The people put in a private channel as it is made. */
+    memberIds: z.array(z.string().uuid()).max(MAX_GROUP_MEMBERS).default([]),
+    /** The teams and roles a private channel is opened to as it is made. */
+    groups: z.array(chatChannelGroupSchema).max(MAX_CHANNEL_GROUPS).default([])
+}).refine((input) => !(input.announcement && input.kind !== "text"), {
+    message: "Only a text channel can be an announcement channel",
+    path: ["announcement"]
+}).refine((input) => !(input.stage && input.kind !== "voice"), {
+    message: "Only a voice channel can be a stage",
+    path: ["stage"]
 });
 
 export type ChatChannelCreateInput = z.infer<typeof chatChannelCreateSchema>;
+
+/** Whether a channel's view is a list of posts rather than a conversation.
+ *  A media channel is one too. */
+export function isForumKind(kind: string): boolean {
+    return kind === "forum" || kind === "media";
+}
+
+/** Whether a forum's posts each open with a picture or a video. */
+export function isMediaKind(kind: string): boolean {
+    return kind === "media";
+}
+
+/** Whether a file can open a post in a media channel. */
+export function isPostMedia(contentType: string): boolean {
+    return contentType.startsWith("image/") || contentType.startsWith("video/");
+}
+
+/**
+ * How many channels may follow one announcement channel. Publishing copies a
+ * message into each of them inside the request, so the number is what bounds
+ * that fan-out.
+ */
+export const MAX_CHANNEL_FOLLOWERS = 200;
+
+/** Follow an announcement channel into a channel the follower administers. */
+export const chatChannelFollowSchema = z.object({
+    sourceChannelId: z.string().uuid(),
+    targetChannelId: z.string().uuid()
+});
+
+export type ChatChannelFollowInput = z.infer<typeof chatChannelFollowSchema>;
+
+/** Copy one of an announcement channel's messages to every follower. */
+export const chatPublishSchema = z.object({
+    messageId: z.string().uuid()
+});
+
+export type ChatPublishInput = z.infer<typeof chatPublishSchema>;
+
+/** The longest a forum post's title may be, and a tag's name. */
+export const MAX_FORUM_TITLE = 100;
+export const MAX_FORUM_TAG = 20;
+/** How many tags one post carries at most, and one forum keeps. */
+export const MAX_FORUM_POST_TAGS = 5;
+export const MAX_FORUM_TAGS = 20;
+export const MAX_FORUM_GUIDELINES = 2000;
+
+const forumTitle = z.string().trim().min(1).max(MAX_FORUM_TITLE);
+const forumTagIds = z.array(z.string().uuid()).max(MAX_FORUM_POST_TAGS);
+
+/** What makes a message a new forum post: the title and the tags. Sent with
+ *  the first message, which is the post's thread root. */
+export const chatForumPostFieldsSchema = z.object({
+    title: forumTitle,
+    tagIds: forumTagIds.default([])
+});
+
+export type ChatForumPostFields = z.infer<typeof chatForumPostFieldsSchema>;
+
+export const CHAT_FORUM_SORTS = ["activity", "created"] as const;
+
+export type ChatForumSort = (typeof CHAT_FORUM_SORTS)[number];
+
+export const chatForumListSchema = z.object({
+    channelId: z.string().uuid(),
+    sort: z.enum(CHAT_FORUM_SORTS).default("activity"),
+    query: z.string().trim().max(MAX_FORUM_TITLE).default(""),
+    tagId: z.string().uuid().nullable().default(null),
+    /** The last post of the page before, to read the next one from. */
+    after: z.string().uuid().nullable().default(null)
+});
+
+export type ChatForumListInput = z.infer<typeof chatForumListSchema>;
+
+export const chatForumPostUpdateSchema = z.object({
+    postId: z.string().uuid(),
+    title: forumTitle.optional(),
+    tagIds: forumTagIds.optional()
+});
+
+export type ChatForumPostUpdateInput = z.infer<typeof chatForumPostUpdateSchema>;
+
+const forumTagName = z.string().trim().min(1).max(MAX_FORUM_TAG);
+
+export const chatForumTagCreateSchema = z.object({
+    channelId: z.string().uuid(),
+    name: forumTagName
+});
+
+export const chatForumTagRenameSchema = z.object({
+    tagId: z.string().uuid(),
+    name: forumTagName
+});
+
+export const chatForumSettingsSchema = z.object({
+    channelId: z.string().uuid(),
+    guidelines: z.string().trim().max(MAX_FORUM_GUIDELINES).optional(),
+    requireTag: z.boolean().optional()
+});
+
+export type ChatForumSettingsInput = z.infer<typeof chatForumSettingsSchema>;
 
 /**
  * How long somebody waits between messages in one channel, in seconds.
@@ -377,6 +545,8 @@ export const chatChannelUpdateSchema = z.object({
     /** Moving it under a different heading, or out from under all of them. */
     categoryId: z.string().uuid().nullable().optional(),
     slowmode: chatSlowmodeSchema.optional(),
+    /** False makes it an announcement channel: only its administrators post. */
+    membersMaySend: z.boolean().optional(),
     /** How many people a voice channel holds at once. Zero is no limit. */
     userLimit: chatVoiceUserLimitSchema.optional()
 });
@@ -485,7 +655,10 @@ export const chatSendSchema = z.object({
      *  alternative for when a side conversation would bury the room. */
     replyToId: z.string().uuid().nullable().optional(),
     /** Set when live translation rewrote what was typed before it was sent. */
-    translation: chatSentTranslationSchema.optional()
+    translation: chatSentTranslationSchema.optional(),
+    /** Made by the sending device: a repeat with the same key is answered with
+     *  the message already stored, so a retried send never posts twice. */
+    clientKey: z.string().uuid().optional()
 });
 
 export type ChatSendInput = z.infer<typeof chatSendSchema>;
@@ -601,7 +774,11 @@ export type ChatEditInput = z.infer<typeof chatEditSchema>;
 
 export const chatReactSchema = z.object({
     messageId: z.string().uuid(),
-    emoji: chatEmoji
+    emoji: chatEmoji,
+    /** Pressed (true) or taken back (false), for a reaction sent again from a
+     *  device's outbox: the same answer however many times it arrives. Absent,
+     *  the press toggles, as it always did. */
+    on: z.boolean().optional()
 });
 
 export type ChatReactInput = z.infer<typeof chatReactSchema>;
@@ -708,6 +885,13 @@ export const chatPollCreateSchema = z.object({
     multiple: z.boolean().default(false),
     /** Whether the tallies stay hidden until it closes. */
     hideResults: z.boolean().default(false),
+    /**
+     * Whether only the counts are ever shown, never who picked what - to the
+     * person who asked it and to the admins as much as anybody. Fixed when it is
+     * asked. On unless somebody turns it off: a client that does not say gets
+     * the choice that publishes nothing.
+     */
+    anonymous: z.boolean().default(true),
     /** How long it stays open, in hours. Zero for one that only a person ends. */
     hours: z
         .number()
@@ -734,6 +918,10 @@ export const chatPollVoteSchema = z.object({
 });
 
 export type ChatPollVoteInput = z.infer<typeof chatPollVoteSchema>;
+
+/** How many voters a public poll lists under one answer. Past this the list says
+ *  how many more there are rather than growing without end. */
+export const MAX_POLL_VOTERS_LISTED = 200;
 
 /** When a poll of this length runs out, or null when it has no clock. */
 export function pollClosesAt(hours: number, now = new Date()): Date | null {
@@ -787,6 +975,20 @@ export const chatMarkChannelsReadSchema = z.object({
 });
 
 export type ChatMarkChannelsReadInput = z.infer<typeof chatMarkChannelsReadSchema>;
+
+/** The most conversations one delivery acknowledgment may name. */
+export const MAX_CHAT_DELIVERED = 100;
+
+/**
+ * A device saying it now holds what arrived in these conversations: the second
+ * tick. Names conversations, never messages - the mark is how far the device has
+ * got, so "everything up to now" is the whole claim.
+ */
+export const chatDeliveredSchema = z.object({
+    channelIds: z.array(z.string().uuid()).min(1).max(MAX_CHAT_DELIVERED)
+});
+
+export type ChatDeliveredInput = z.infer<typeof chatDeliveredSchema>;
 
 /**
  * Putting a conversation back to unread.
@@ -1063,6 +1265,12 @@ export const muteSchema = z.object({
         .nullable()
 });
 
+/** Whether a conversation's mute holds back mentions too. */
+export const muteMentionsSchema = z.object({
+    channelId: z.string().uuid(),
+    on: z.boolean()
+});
+
 export type MuteInput = z.infer<typeof muteSchema>;
 
 /** When a mute of this length ends, or null when it does not. */
@@ -1084,6 +1292,40 @@ export function muteInForce(
     if (!row.muted) return false;
     if (row.mutedUntil === null) return true;
     return new Date(row.mutedUntil).getTime() > now.getTime();
+}
+
+/** The mutes in force for one reader of one conversation: its own and Chat's
+ *  as a whole, each with whether it holds back mentions too. */
+export interface ChatMuteState {
+    readonly conversation: boolean;
+    readonly conversationMentions: boolean;
+    readonly app: boolean;
+    readonly appMentions: boolean;
+}
+
+/** No mute at all. */
+export const CHAT_UNMUTED: ChatMuteState = {
+    conversation: false,
+    conversationMentions: false,
+    app: false,
+    appMentions: false
+};
+
+/**
+ * Whether the reader's mutes keep a message from interrupting them.
+ *
+ * A mute silences the room, not the reader: a message that names them - their
+ * name, a team they are in, the room itself, or a reply to something they
+ * wrote - still gets through, the way it does in Discord, WhatsApp and
+ * Telegram. Only a mute set to hold back mentions too stops that one.
+ *
+ * @param mentioned - The message names the reader, from `mentionsReader` and
+ *   the reply it answers.
+ */
+export function chatMuteHolds(state: ChatMuteState, mentioned: boolean): boolean {
+    if (!state.conversation && !state.app) return false;
+    if (!mentioned) return true;
+    return (state.conversation && state.conversationMentions) || (state.app && state.appMentions);
 }
 
 /**
@@ -1184,7 +1426,7 @@ export const chatCategoryReorderSchema = z.object({
 
 export type ChatCategoryReorderInput = z.infer<typeof chatCategoryReorderSchema>;
 
-/** The gap left between neighbours, so a later insert has somewhere to go
+/** The gap left between neighbors, so a later insert has somewhere to go
  *  without every row being rewritten. */
 export const CHAT_ORDER_STEP = 1024;
 
@@ -1277,14 +1519,18 @@ export const chatWebhookRenameSchema = z.object({
 
 export type ChatWebhookRenameInput = z.infer<typeof chatWebhookRenameSchema>;
 
+/** The longest picture address a webhook request may name. */
+export const MAX_WEBHOOK_AVATAR_URL = 2048;
+
 /**
  * What something outside Polaris posts to a webhook's address.
  *
  * Discord's body, so a tool that already posts to a Discord webhook posts here
- * by changing the address: `content` is the message and `username` the name it
- * goes out under. Discord's other fields (`avatar_url`, `embeds`, `tts`,
- * `allowed_mentions`) are accepted and ignored rather than refused, because a
- * tool sends them whether or not they are used.
+ * by changing the address: `content` is the message, and `username` and
+ * `avatar_url` the name and picture it goes out under instead of the webhook's
+ * own. Discord's other fields (`embeds`, `tts`, `allowed_mentions`) are
+ * accepted and ignored rather than refused, because a tool sends them whether
+ * or not they are used.
  */
 export const chatWebhookExecuteSchema = z
     .object({
@@ -1292,9 +1538,29 @@ export const chatWebhookExecuteSchema = z
             .string()
             .max(MAX_CHAT_MESSAGE, "That is longer than a message can be")
             .refine((value) => value.trim().length > 0, "Cannot send an empty message"),
-        username: z.string().trim().max(MAX_CHAT_WEBHOOK_NAME).optional()
+        username: z
+            .string()
+            .trim()
+            .min(1, "username must be between 1 and 80 in length")
+            .max(MAX_CHAT_WEBHOOK_NAME, "username must be between 1 and 80 in length")
+            .optional(),
+        avatar_url: z
+            .string()
+            .trim()
+            .max(MAX_WEBHOOK_AVATAR_URL, "avatar_url is too long")
+            .refine(isHttpsUrl, "avatar_url must be an https address")
+            .optional()
     })
     .passthrough();
+
+function isHttpsUrl(value: string): boolean {
+    try {
+        const url = new URL(value);
+        return url.protocol === "https:" && url.hostname.length > 0 && !url.username && !url.password;
+    } catch {
+        return false;
+    }
+}
 
 export type ChatWebhookExecuteInput = z.infer<typeof chatWebhookExecuteSchema>;
 
@@ -1406,4 +1672,128 @@ export function inviteCodesIn(body: string, origin: string | null): string[] {
         if (found.length >= MAX_INVITE_CARDS) break;
     }
     return found;
+}
+
+/** The address a group invitation is sent as: the invitations page, naming it. */
+export function groupInvitePath(inviteId: string): string {
+    return `/chat/invites?g=${inviteId}`;
+}
+
+/**
+ * The group invitations a message carries (`groupInvitePath`), in the order
+ * they appear - the same rule as `inviteCodesIn`: only this deployment's own
+ * origin, or a relative address, counts.
+ */
+export function groupInviteIdsIn(body: string, origin: string | null): string[] {
+    if (!body.includes("/chat/invites?g=")) return [];
+    const base = origin ? origin.replace(/\/+$/, "") : null;
+    const found: string[] = [];
+    const pattern =
+        /(https?:\/\/[^\s/()<>\]]+)?\/chat\/invites\?g=([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?![0-9A-Za-z_-])/g;
+    for (const match of body.matchAll(pattern)) {
+        const host = match[1];
+        const start = match.index ?? 0;
+        // A path glued to something else is not an address.
+        if (!host && start > 0 && !/[\s(<[]/.test(body[start - 1]!)) continue;
+        if (host && (!base || host.toLowerCase() !== base.toLowerCase())) continue;
+        const id = match[2]!.toLowerCase();
+        if (!found.includes(id)) found.push(id);
+        if (found.length >= MAX_INVITE_CARDS) break;
+    }
+    return found;
+}
+
+// ---------------------------------------------------------------------------
+// Location
+// ---------------------------------------------------------------------------
+
+/** How long a live share may run, in minutes: the three lengths WhatsApp offers. */
+export const LIVE_LOCATION_MINUTES = [15, 60, 480] as const;
+/** The longest note a live share carries, the same room a caption has. */
+export const MAX_LOCATION_COMMENT = 500;
+/** The longest place name or address kept from a search answer. */
+export const MAX_PLACE_TEXT = 300;
+/** An accuracy radius past this is no fix at all, and is not kept. */
+export const MAX_LOCATION_ACCURACY_M = 100_000;
+
+export const chatLocationModes = ["pin", "place", "live", "request"] as const;
+export type ChatLocationMode = (typeof chatLocationModes)[number];
+
+/** A position as a device reported it. */
+export const geoPointSchema = z.object({
+    latitude: z.number().finite().min(-90).max(90),
+    longitude: z.number().finite().min(-180).max(180),
+    /** Meters. Dropped rather than refused when the device made no sense of it. */
+    accuracy: z
+        .number()
+        .finite()
+        .min(0)
+        .max(MAX_LOCATION_ACCURACY_M)
+        .nullable()
+        .optional()
+        .catch(null)
+});
+
+export type GeoPoint = z.infer<typeof geoPointSchema>;
+
+const placeText = z.string().trim().max(MAX_PLACE_TEXT);
+
+/**
+ * A location going out as a message.
+ *
+ * Each mode carries exactly what it means: a pin and a live share a point, a
+ * place a point and its name, a request nothing at all - it asks for one.
+ */
+export const chatLocationSendSchema = z.discriminatedUnion("mode", [
+    z.object({
+        mode: z.literal("pin"),
+        channelId: z.string().uuid(),
+        point: geoPointSchema,
+        parentId: z.string().uuid().nullable().optional(),
+        replyToId: z.string().uuid().nullable().optional()
+    }),
+    z.object({
+        mode: z.literal("place"),
+        channelId: z.string().uuid(),
+        point: geoPointSchema,
+        name: placeText.min(1),
+        address: placeText.nullable().optional(),
+        parentId: z.string().uuid().nullable().optional(),
+        replyToId: z.string().uuid().nullable().optional()
+    }),
+    z.object({
+        mode: z.literal("live"),
+        channelId: z.string().uuid(),
+        point: geoPointSchema,
+        minutes: z
+            .number()
+            .int()
+            .refine((value) => (LIVE_LOCATION_MINUTES as readonly number[]).includes(value)),
+        comment: z.string().trim().max(MAX_LOCATION_COMMENT).default(""),
+        parentId: z.string().uuid().nullable().optional(),
+        replyToId: z.string().uuid().nullable().optional()
+    }),
+    z.object({
+        mode: z.literal("request"),
+        channelId: z.string().uuid(),
+        parentId: z.string().uuid().nullable().optional(),
+        replyToId: z.string().uuid().nullable().optional()
+    })
+]);
+
+export type ChatLocationSendInput = z.infer<typeof chatLocationSendSchema>;
+
+/** Looking for a place near a point. */
+export const nearbyPlacesSchema = z.object({
+    query: z.string().trim().min(2).max(120),
+    latitude: z.number().finite().min(-90).max(90),
+    longitude: z.number().finite().min(-180).max(180)
+});
+
+/** Whether a live share is still moving at this moment. */
+export function liveLocationRunning(
+    location: { readonly liveUntil: Date | null; readonly endedAt: Date | null },
+    now = new Date()
+): boolean {
+    return location.liveUntil !== null && location.endedAt === null && location.liveUntil > now;
 }

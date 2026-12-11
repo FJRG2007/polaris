@@ -10,7 +10,7 @@
  * Archive, Spam and Trash, each spanning every mailbox that has not been taken
  * out of the merged views.
  *
- * Under that, the mailboxes themselves, each with its own colour and its own
+ * Under that, the mailboxes themselves, each with its own color and its own
  * unread count, and each expanding to the folders that mailbox actually has on
  * its server - which is where somebody goes when they want that mailbox alone,
  * or a folder only it has.
@@ -35,6 +35,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { MailFolderView } from "@/lib/mailbox/views";
 import { refusedMailboxHref } from "@/lib/mailbox/refusals";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useFetchOnIntent } from "@/components/intent-link";
 import { deleteFolderAction, renameFolderAction, setFolderColorAction } from "./actions";
 import {
     cn,
@@ -80,7 +81,7 @@ import {
  *
  * The reading is `core.folderLook`, which takes the server's own answer when it
  * gave one and the folder's name in six languages when it did not - so a mailbox
- * in Spanish gets a bin for Papelera rather than the same grey stack of paper
+ * in Spanish gets a bin for Papelera rather than the same gray stack of paper
  * twenty times. This half is only the picture that goes with each answer.
  */
 const FOLDER_ICONS: Record<core.FolderLook, LucideIcon> = {
@@ -98,7 +99,7 @@ const FOLDER_ICONS: Record<core.FolderLook, LucideIcon> = {
     folder: Layers
 };
 
-/** The colours a folder can be given: the same eight a mailbox can. */
+/** The colors a folder can be given: the same eight a mailbox can. */
 const FOLDER_COLORS = MAIL_PALETTE;
 
 /** The merged views, in the order a mail client is read in. */
@@ -134,8 +135,8 @@ export function MailRail({ onNavigate }: { onNavigate?: () => void }) {
     const accountIds = useMemo(() => accounts.map((account) => account.id), [accounts]);
     const { open: expanded, toggle: toggleAccount } = useMailRailOpen(accountIds);
 
-    /** Give a folder a colour, or take it off. The swatch lands now and the
-     *  write follows it; a refusal puts the old colour back and says why. */
+    /** Give a folder a color, or take it off. The swatch lands now and the
+     *  write follows it; a refusal puts the old color back and says why. */
     const colour = useCallback(
         async (folderId: string, hex: string) => {
             patchFolder(folderId, { color: hex });
@@ -262,7 +263,7 @@ export function MailRail({ onNavigate }: { onNavigate?: () => void }) {
                                 />
                             </div>
                             {open ? (
-                                <ul className="ml-6 space-y-0.5 border-l border-border pl-2">
+                                <ul className="ms-6 space-y-0.5 border-s border-border ps-2">
                                     {own.length === 0 ? (
                                         <li className="px-2 py-1.5 text-[12px] text-foreground-subtle">
                                             {t("rail.nothingSynced")}
@@ -375,7 +376,7 @@ export function MailRail({ onNavigate }: { onNavigate?: () => void }) {
                                                         to rename or throw away
                                                         from a rail, and the
                                                         server would refuse it
-                                                        anyway. The colour above
+                                                        anyway. The color above
                                                         is Polaris' own and
                                                         applies to all of them. */}
                                                     {folder.role === "none" ? (
@@ -581,28 +582,6 @@ function RenameFolderDialog({ folder, onClose }: { folder: MailFolderView; onClo
 
 /** Whether a merged view is the one being looked at. The inbox is the only one
  *  whose href is a prefix of the others, so it is matched exactly. */
-/**
- * Fetch the screen behind a rail entry while the pointer is on its way to it.
- *
- * A list route renders nothing but its frame - the rows are the browser's - yet
- * pressing one still waited on the server for that frame before anything moved.
- * Asked for on a hover or on focus, the press finds it already in the router and
- * the list changes in the same frame, drawn from what this device kept of it
- * while the request behind it runs. Only on intent: every entry in view asking
- * at once would be a render of every folder on each visit to Mail. The router
- * keeps one answer per address, so passing back and forth asks once.
- */
-function useFetchOnIntent(): (href: string) => { onPointerEnter: () => void; onFocus: () => void } {
-    const router = useRouter();
-    return useCallback(
-        (href: string) => ({
-            onPointerEnter: () => router.prefetch(href),
-            onFocus: () => router.prefetch(href)
-        }),
-        [router]
-    );
-}
-
 function isActive(pathname: string, search: URLSearchParams, href: string): boolean {
     void search;
     return href === "/mail"
@@ -623,9 +602,9 @@ function RailLink({
     href: string;
     label: string;
     icon: LucideIcon;
-    /** A folder its owner gave a colour. The icon is tinted rather than replaced
+    /** A folder its owner gave a color. The icon is tinted rather than replaced
      *  by a dot beside it: the row still says what kind of thing it is, and a
-     *  coloured shape is what somebody scans a rail for. */
+     *  colored shape is what somebody scans a rail for. */
     color?: string;
     count: number;
     active: boolean;
@@ -694,7 +673,7 @@ function RailLink({
 /**
  * One mailbox.
  *
- * The dot is the mailbox's colour, and it is the same colour a row in a merged
+ * The dot is the mailbox's color, and it is the same color a row in a merged
  * list carries - that pairing is the whole reason somebody can read a merged
  * inbox without checking every row's account.
  *

@@ -1,7 +1,7 @@
 /**
  * What a call sounds like.
  *
- * Every tone is synthesised in the browser rather than fetched. That is not
+ * Every tone is synthesized in the browser rather than fetched. That is not
  * cleverness for its own sake: a self-hosted Polaris must not need the network
  * to tell somebody their phone is ringing, an audio file is a request that can
  * be blocked, cached wrong or 404 after a deploy, and half a dozen of them is
@@ -100,6 +100,10 @@ export type CallSound =
     | "unmute"
     | "deafen"
     | "undeafen"
+    | "pttOn"
+    | "pttOff"
+    | "viewerJoin"
+    | "viewerLeave"
     | "ring"
     | "ringBack";
 
@@ -222,6 +226,25 @@ export const SOUNDS: Record<CallSound, readonly Note[]> = {
         { from: 392.0, at: 0.07, seconds: 0.12, gain: 0.04, wave: "square" }
     ],
     /**
+     * Push to talk opened the microphone, or let it go.
+     *
+     * One note each, and the quietest thing a call makes: it answers a key that
+     * is pressed every few seconds, so anything longer than a tick is a sound
+     * somebody learns to hate by the end of the first meeting. One note is also
+     * what keeps it apart from every two-note event above.
+     */
+    pttOn: [{ from: 1174.66, at: 0, seconds: 0.035, gain: 0.05 }],
+    pttOff: [{ from: 880.0, at: 0, seconds: 0.035, gain: 0.05 }],
+    /**
+     * Somebody started watching your screen, or stopped. Played only to the
+     * person sharing, as Discord does, and quieter than a screen going up: it
+     * says who is looking, not that anything changed in the call. One note on
+     * the share's own triangle wave, sliding up or down: one note keeps it apart
+     * from the two- and three-note events, and the wave from push to talk.
+     */
+    viewerJoin: [{ from: 783.99, to: 1046.5, at: 0, seconds: 0.12, gain: 0.06, wave: "triangle" }],
+    viewerLeave: [{ from: 1046.5, to: 783.99, at: 0, seconds: 0.12, gain: 0.06, wave: "triangle" }],
+    /**
      * You hung up, or the call ended under you.
      *
      * Three notes falling away rather than two, and the last one held: the same
@@ -269,7 +292,7 @@ export const SOUNDS: Record<CallSound, readonly Note[]> = {
  * by - arriving, leaving, a screen, a hand, the microphone and the headphones.
  *
  * The ring and the message are written for each season. The rest are the
- * ordinary sounds with the season's colour on them (`recast`): the same notes
+ * ordinary sounds with the season's color on them (`recast`): the same notes
  * in the same number, order, timing and wave - which is what tells them apart,
  * see `call-sound-shapes` - moved into the season's key and given its touch.
  *
@@ -277,7 +300,7 @@ export const SOUNDS: Record<CallSound, readonly Note[]> = {
  * the same three again, at the same gain and on the same timings - so what
  * `call-ring` proves about loudness and fit holds for every pack, and
  * `seasonal-sounds` checks that it does. What changes is the notes and the
- * wave: that is what makes a season recognisable in the first half-second.
+ * wave: that is what makes a season recognizable in the first half-second.
  */
 function ringOf(
     notes: readonly [number, number, number],
@@ -306,7 +329,11 @@ export const RECAST: readonly CallSound[] = [
     "mute",
     "unmute",
     "deafen",
-    "undeafen"
+    "undeafen",
+    "pttOn",
+    "pttOff",
+    "viewerJoin",
+    "viewerLeave"
 ];
 
 /** What a season does to an ordinary sound: a pitch it moves to, and a touch. */
@@ -319,7 +346,7 @@ const SEASON_COLOUR: Record<Season, { ratio: number; touch: (note: Note) => Part
     lunarNewYear: { ratio: 1.122, touch: () => ({ bell: true }) }
 };
 
-/** An ordinary sound in a season's colour. Count, order, timing, loudness and
+/** An ordinary sound in a season's color. Count, order, timing, loudness and
  *  wave are kept; only the pitch and the touch change. */
 export function recast(notes: readonly Note[], season: Season): readonly Note[] {
     const { ratio, touch } = SEASON_COLOUR[season];
@@ -407,7 +434,7 @@ export const RING_FOR_MS = 45_000;
  * How many passes cover the span a ring is allowed to ring for.
  *
  * Every one of them is scheduled on the audio clock the moment the ring starts,
- * and that is the whole point rather than an optimisation: a repeat driven by
+ * and that is the whole point rather than an optimization: a repeat driven by
  * `setInterval` is throttled to about once a minute in a tab nobody is looking
  * at, which is every tab a call arrives in. The ring rang once and then stopped
  * for the rest of its forty-five seconds, and the code looked correct - the
@@ -513,10 +540,15 @@ function schedule(
 /** Play one sound, once - the season's version where one is in force, or the
  *  named season's for a preview. Does nothing at all where audio is not
  *  available. */
-export function playCallSound(name: CallSound, season: Season | null = soundSeason()): void {
-    // The account's volume, applied to every tone here. Zero is silence rather
-    // than a scheduled tone: a gain ramp to zero throws.
-    const level = soundGain();
+export function playCallSound(
+    name: CallSound,
+    season: Season | null = soundSeason(),
+    scale: number = 1
+): void {
+    // The account's volume, applied to every tone here, times the call's own
+    // output volume for a sound played in a call (`call-cues`). Zero is
+    // silence rather than a scheduled tone: a gain ramp to zero throws.
+    const level = soundGain() * scale;
     if (level <= 0) return;
     const ctx = audio();
     if (!ctx) return;

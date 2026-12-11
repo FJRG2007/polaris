@@ -14,6 +14,24 @@ import { MessagesWrapper } from "../setup/i18n";
 const push = vi.fn();
 let pathname = "/chat";
 
+vi.mock("@/app/(app)/launcher-item-actions", () => ({
+    listLauncherItemsAction: async () => ({ items: [] }),
+    saveLauncherItemAction: async () => ({ items: [] }),
+    orderLauncherFavoritesAction: async () => ({ items: [] }),
+    resetLauncherRankingAction: async () => ({ ok: true })
+}));
+vi.mock("@/app/(app)/quicklink-actions", () => ({
+    listQuicklinksAction: async () => ({ quicklinks: [], orgs: [] }),
+    saveQuicklinkAction: async () => ({ quicklinks: [] }),
+    deleteQuicklinkAction: async () => ({ quicklinks: [] }),
+    importQuicklinksAction: async () => ({ quicklinks: [], added: 0, skipped: 0, rejected: 0 })
+}));
+vi.mock("@/app/(app)/snippet-actions", () => ({
+    listSnippetsAction: async () => ({ snippets: [], orgs: [] }),
+    saveSnippetAction: async () => ({ snippets: [] }),
+    deleteSnippetAction: async () => ({ snippets: [] }),
+    importSnippetsAction: async () => ({ snippets: [], added: 0, skipped: 0, rejected: 0 })
+}));
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push }),
     usePathname: () => pathname
@@ -26,6 +44,11 @@ vi.mock("@/app/(app)/search-actions", () => ({
     recordSearchAction: vi.fn(async () => ({}))
 }));
 
+// The hidden "Locked chats" lookup is a server action; no reader here hid it.
+vi.mock("@/app/(app)/chat/lock-actions", () => ({
+    searchLockAction: async () => null,
+    openLockedChatsAction: async () => ({ error: "wrong" })
+}));
 vi.mock("@/app/(app)/tour-actions", () => ({
     markOverviewAction: vi.fn(async () => undefined),
     shouldOfferOverviewAction: vi.fn(async () => false)

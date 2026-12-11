@@ -34,6 +34,8 @@ const row = (id: string, spaceId: string | null, kind: string, members: string[]
     membersMayEdit: false,
     membersMayInvite: false,
     membersMayMention: false,
+    membersMaySend: true,
+    advancedPrivacy: false,
     slowmode: 0,
     userLimit: 0,
     members: members.map((userId) => ({ userId, user: { name: userId } }))
@@ -112,7 +114,7 @@ vi.mock("@polaris/db", () => ({
                 return { id: "new" };
             }
         },
-        chatMessage: { groupBy: async () => [] }
+        chatMessage: { findMany: async () => [] }
     }
 }));
 

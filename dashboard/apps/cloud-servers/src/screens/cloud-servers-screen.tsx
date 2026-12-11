@@ -44,7 +44,9 @@ import {
     Input,
     Select,
     Skeleton,
-    Textarea
+    Textarea,
+    useResetOnOpen,
+    withConfirmName
 } from "@polaris/ui";
 
 const CACHE_KEY = "polaris.cloud-servers.overview";
@@ -68,7 +70,8 @@ function writeCache(value: Overview) {
 }
 
 function useMoney() {
-    const locale = hostUi.i18nProvider.useLocale();
+    // The reader's region writes the amount, not the interface language.
+    const locale = hostUi.displayFormat.useDisplayFormat().numberLocale;
     return useCallback(
         (amount: number | null, currency: string | null) =>
             amount === null || !currency
@@ -199,7 +202,7 @@ export function CloudServersScreen() {
                         description={t("accounts.emptyHint")}
                     />
                 ) : (
-                    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {accounts.map((account) => (
                             <AccountCard
                                 key={account.id}
@@ -429,7 +432,7 @@ function ServerTable({
             </ul>
             <div className="hidden overflow-x-auto rounded-lg border border-border sm:block">
                 <table className="w-full min-w-[56rem] text-sm">
-                    <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+                    <thead className="bg-muted/50 text-start text-xs text-muted-foreground">
                         <tr>
                             <th className="px-3 py-2 font-medium">{t("servers.name")}</th>
                             <th className="px-3 py-2 font-medium">{t("servers.provider")}</th>
@@ -474,7 +477,7 @@ function ServerTable({
                                 <td className="px-3 py-2">
                                     {money(server.sinceCreation, server.currency) ?? "-"}
                                 </td>
-                                <td className="px-3 py-2 text-right">{menu(server)}</td>
+                                <td className="px-3 py-2 text-end">{menu(server)}</td>
                             </tr>
                         ))}
                     </tbody>
@@ -604,6 +607,12 @@ export function ConnectDialog({
     const [values, setValues] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setProvider("hetzner");
+        setName("");
+        setValues({});
+        setError(null);
+    });
     const fields = CREDENTIAL_FIELDS[provider];
     const complete =
         name.trim().length > 0 && fields.every((f) => (values[f.key] ?? "").trim().length > 0);
@@ -1065,7 +1074,7 @@ function DestroyDialog({
                     <DialogTitle>{t("destroy.title", { name: server.name })}</DialogTitle>
                     <DialogDescription>{t("destroy.body")}</DialogDescription>
                 </DialogHeader>
-                <Field label={t("destroy.typeName", { name: server.name })}>
+                <Field label={withConfirmName((shown) => t("destroy.typeName", { name: shown }), server.name)}>
                     <Input
                         value={typed}
                         autoComplete="off"

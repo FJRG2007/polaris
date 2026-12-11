@@ -5,7 +5,7 @@
  * STUN server for its public address once, as it starts, and hands that answer
  * to every browser for the life of the container. On a line whose address is not
  * permanent, the day it changes is the day calls from outside go silent - and
- * nothing says so, because signalling still works: the call connects, both faces
+ * nothing says so, because signaling still works: the call connects, both faces
  * appear, both rings light up, and the sound is sent to an address that belongs
  * to somebody else now.
  *

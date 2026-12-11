@@ -25,7 +25,7 @@ import { readMailPreferences } from "./prefs";
 import { rememberContacts } from "./contacts";
 import { MailAuthError } from "./credentials";
 import { recordCredentialRefusal } from "./refused";
-import { readUpload, attachUploads } from "./uploads";
+import { readUpload, attachUploads, releaseDraftUploads } from "./uploads";
 import { addressesFrom, asJson, stringsFrom } from "./json";
 import { withImap, type MailConnectionSource } from "./imap";
 import { ACCOUNT_COLUMNS, MailAccessError, ownedAccount } from "./access";
@@ -155,6 +155,102 @@ export async function queueSend(
     return { draftId, sendAt };
 }
 
+/** How long a device's send key answers a replay: longer than any device is
+ *  likely to keep retrying a send whose answer it lost. */
+const SEND_KEY_DAYS = 30;
+
+/** A replay of a send whose first attempt is still being taken: the device
+ *  tries again a moment later, by which time it has its answer. */
+export class SendInProgressError extends Error {}
+
+/**
+ * `queueSend` for a send a device kept offline and may send more than once:
+ * the first one with its key is queued, every later one is answered with what
+ * the first was queued as, and the message goes once. The key is claimed before
+ * anything is written, so two replays racing each other cannot both queue it.
+ */
+export async function queueSendOnce(
+    userId: string,
+    input: ComposeInput,
+    sendKey: string
+): Promise<{ draftId: string; sendAt: Date }> {
+    const now = new Date();
+    await prisma.mailSendKey.deleteMany({ where: { expiresAt: { lt: now } } });
+    try {
+        await prisma.mailSendKey.create({
+            data: { key: sendKey, userId, expiresAt: new Date(now.getTime() + SEND_KEY_DAYS * 86_400_000) }
+        });
+    } catch (caught) {
+        if ((caught as { code?: string } | null)?.code !== "P2002") throw caught;
+        const taken = await prisma.mailSendKey.findUnique({ where: { key: sendKey } });
+        // Somebody else's key answers as a message that is not there.
+        if (!taken || taken.userId !== userId) throw new MailAccessError();
+        if (!taken.draftId || !taken.sendAt) throw new SendInProgressError();
+        return { draftId: taken.draftId, sendAt: taken.sendAt };
+    }
+    try {
+        const queued = await queueSend(userId, input);
+        await prisma.mailSendKey.update({
+            where: { key: sendKey },
+            data: { draftId: queued.draftId, sendAt: queued.sendAt }
+        });
+        return queued;
+    } catch (caught) {
+        // Not taken: the next attempt starts over.
+        await prisma.mailSendKey.delete({ where: { key: sendKey } }).catch(() => undefined);
+        throw caught;
+    }
+}
+
+/**
+ * `saveDraft` for a composer that may write the same draft more than once
+ * without ever hearing back - a draft kept on a device while Polaris could not
+ * be reached, saved again when it answers.
+ *
+ * The key names the draft before it has an id: the first save claims it and
+ * creates the draft, every later one writes over that same draft. A draft
+ * that has moved on - queued, sending, sent - is left as it is: words kept on
+ * a device are older than a message somebody went on to send.
+ */
+export async function saveDraftOnce(
+    userId: string,
+    input: ComposeInput,
+    draftKey: string
+): Promise<string> {
+    if (input.draftId) {
+        const id = await ownedDraftId(userId, input.draftId);
+        return (await stillADraft(id)) ? saveDraft(userId, { ...input, draftId: id }) : id;
+    }
+    const now = new Date();
+    await prisma.mailSendKey.deleteMany({ where: { expiresAt: { lt: now } } });
+    try {
+        await prisma.mailSendKey.create({
+            data: { key: draftKey, userId, expiresAt: new Date(now.getTime() + SEND_KEY_DAYS * 86_400_000) }
+        });
+    } catch (caught) {
+        if ((caught as { code?: string } | null)?.code !== "P2002") throw caught;
+        const taken = await prisma.mailSendKey.findUnique({ where: { key: draftKey } });
+        if (!taken || taken.userId !== userId) throw new MailAccessError();
+        if (!taken.draftId) throw new SendInProgressError();
+        const id = await ownedDraftId(userId, taken.draftId);
+        return (await stillADraft(id)) ? saveDraft(userId, { ...input, draftId: id }) : id;
+    }
+    try {
+        const draftId = await saveDraft(userId, input);
+        await prisma.mailSendKey.update({ where: { key: draftKey }, data: { draftId } });
+        return draftId;
+    } catch (caught) {
+        await prisma.mailSendKey.delete({ where: { key: draftKey } }).catch(() => undefined);
+        throw caught;
+    }
+}
+
+/** Whether a draft is still being written, rather than queued or gone out. */
+async function stillADraft(draftId: string): Promise<boolean> {
+    const draft = await prisma.mailDraft.findUnique({ where: { id: draftId }, select: { state: true } });
+    return draft?.state === "draft";
+}
+
 /**
  * Take it back out of the queue.
  *
@@ -223,10 +319,15 @@ async function ancestryFor(
     if (!inReplyToId) return { inReplyTo: "", references: [] };
     const parent = await prisma.mailMessage.findFirst({
         where: { id: inReplyToId, account: { userId } },
-        select: { messageId: true, references: true }
+        select: { messageId: true, references: true, inReplyTo: true }
     });
     if (!parent?.messageId) return { inReplyTo: "", references: [] };
-    const held = stringsFrom(parent.references).map(core.bareMessageId).filter(Boolean);
+    const listed = stringsFrom(parent.references).map(core.bareMessageId).filter(Boolean);
+    // A parent with no References but an In-Reply-To answered one message, and
+    // RFC 5322 3.6.4 has that id stand in for the chain - without it the reply
+    // reaches clients that thread by References as the start of a conversation.
+    const answered = core.bareMessageId(parent.inReplyTo);
+    const held = listed.length > 0 ? listed : answered ? [answered] : [];
     return {
         inReplyTo: `<${parent.messageId}>`,
         // The whole chain, oldest first, with this message's own id last. A
@@ -418,6 +519,8 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
         // Gone means gone: the row is the queue entry, not a record of what was
         // sent. What was sent is in the Sent folder, which is where somebody
         // looks for it - and so is its copy in Drafts, which goes with it.
+        // Its files first: the rows cascade with the draft, the bytes do not.
+        await releaseDraftUploads([draft.id]);
         await prisma.mailDraft.delete({ where: { id: draft.id } });
         await removeDraftFromServer(account, draft.id);
         if (draft.inReplyToHeader) await markAnswered(account.id, draft.inReplyToHeader);
@@ -430,6 +533,7 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
             // Sent. Whatever failed after it is logged and the queue entry goes,
             // so the sweep never finds it again.
             console.warn("polaris: a message went, and tidying up after it failed:", caught);
+            await releaseDraftUploads([draft.id]).catch(() => undefined);
             await prisma.mailDraft.deleteMany({ where: { id: draft.id } }).catch(() => undefined);
             publishMail({ accountId: draft.accountId, kind: "sending", actorId: account.userId });
             pickUpSentCopy(account.id, sentCopy);
@@ -440,7 +544,9 @@ export async function deliverQueued(draftId: string): Promise<boolean> {
         // way: the mailbox pauses and its owner is told once. The queue then
         // leaves this message alone until the credential works again.
         if (auth) {
-            await recordCredentialRefusal(account.id, caught.message).catch(() => undefined);
+            await recordCredentialRefusal(account.id, caught.message, {
+                grantRefused: caught.grantRefused
+            }).catch(() => undefined);
         }
 
         /**
@@ -817,7 +923,7 @@ function withSignature(
     if (how.auto === "new" && how.answering) return body;
     if (SIGNATURE_LINE.test(body)) return body;
     const above = how.above;
-    // The two-hyphen line is the convention every client recognises as the start
+    // The two-hyphen line is the convention every client recognizes as the start
     // of a signature, which is what lets them collapse it.
     const block = `-- \n${trimmed}`;
     const lines = body.split("\n");
@@ -945,6 +1051,7 @@ export async function discardDraft(
         select: { id: true, account: { select: ACCOUNT_COLUMNS } }
     });
     if (!draft) return;
+    await releaseDraftUploads([draft.id]);
     await prisma.mailDraft.delete({ where: { id: draft.id } });
     await removeDraftFromServer(draft.account, draft.id);
 }

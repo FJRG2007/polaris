@@ -173,7 +173,7 @@ export function UpsDetailView({
 
     return (
         <UpsStandingContext.Provider value={standing}>
-            <Link
+            <Link data-swipe-back
                 href="/places/ups"
                 className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
             >
@@ -218,7 +218,9 @@ export function UpsDetailView({
                 }
             />
 
-            <div className="mb-4 overflow-x-auto">
+            {/* Eight tabs: on a phone the strip scrolls (SegmentedControl is a
+                ScrollRow) and keeps the open one in view. */}
+            <div className="mb-4">
                 <SegmentedControl<Tab>
                     size="sm"
                     aria-label={t("ups.tabs.label")}
@@ -244,9 +246,17 @@ export function UpsDetailView({
                             )}
                         </div>
                         {result && !result.ok ? (
-                            <p role="status" className="text-sm text-muted-foreground">
-                                {t(`ups.unreachable.${result.reason}`)}
-                            </p>
+                            <div role="status" className="flex flex-col gap-1 text-sm text-muted-foreground">
+                                <p>{t(`ups.unreachable.${result.reason}`)}</p>
+                                {ups.commLostAt ? (
+                                    <p>
+                                        {t("ups.lastHeard")}{" "}
+                                        <time dateTime={ups.commLostAt} className="tabular-nums">
+                                            {new Date(ups.commLostAt).toLocaleString()}
+                                        </time>
+                                    </p>
+                                ) : null}
+                            </div>
                         ) : (
                             <UpsNow reading={reading} overrideW={ups.settings.nominalPowerW} />
                         )}
@@ -527,7 +537,7 @@ function UpsHistory({ answer, hours }: { answer: UpsDetailAnswer | null; hours: 
     const to = Date.now();
     const from = to - hours * 3_600_000;
     return (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <MultiSeriesChart
                 label={t("ups.chart.percent")}
                 series={charts.percent}

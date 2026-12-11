@@ -43,6 +43,8 @@ next-env.d.ts
 coverage/
 # pdf.js runtime assets, staged into public/ at build time from pdfjs-dist
 dashboard/apps/web/public/pdfjs/
+# The native session engine bundle (scripts/build-native-agent.mjs), built before next build.
+dashboard/apps/web/native-agent/
 # Bergamot translation runtime, staged into public/ at build time
 dashboard/apps/web/public/bergamot/
 # pdf.js annotation and editor icons, which its viewer looks for at /images/
@@ -62,6 +64,8 @@ dashboard/apps/web/public/video/
 dashboard/apps/web/public/office-fonts/
 # The diagram editor's fonts - see apps/web/scripts/copy-diagram-assets.mjs
 dashboard/apps/web/public/diagram-assets/
+# The Rust core's WebAssembly binding - see apps/web/scripts/copy-core-rs-assets.mjs
+dashboard/apps/web/public/core-rs/
 # Prisma generated client + local dev database
 dashboard/packages/db/generated/
 dashboard/packages/db/prisma/schema.sqlite.prisma
@@ -104,6 +108,8 @@ secrets.*
 *.key
 # Public test certificates only (no keys): the TV's local CA pin fixtures.
 !tv/launcher/app/src/test/resources/polaris-local-ca/*.pem
+# A throwaway key the remote desktops gateway test serves TLS with (CN test-computer.invalid).
+!dashboard/apps/web/test/remote-desktops/fixtures/test-computer.key
 
 # Browser extension build output
 #
@@ -133,3 +139,11 @@ Thumbs.db
 # one and the global ignore, and nothing else. Only `worktrees/` is listed, so
 # anything else under `.claude/` (agents, commands, settings) can still be shared.
 .claude/worktrees/
+
+# Working plans an agent keeps while it works (`*-PLAN.md` at the root) are
+# notes for the next session, not part of the project.
+/*-PLAN.md
+
+# Run output left at the root or in dashboard/ by local scripts.
+/install.log
+/dashboard/tsc-out.txt

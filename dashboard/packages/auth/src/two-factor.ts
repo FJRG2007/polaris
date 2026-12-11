@@ -145,7 +145,7 @@ export async function countTrustedDevices(userId: string): Promise<number> {
  *
  * The cookie carries `${token}!${identifier}`, where the token is an HMAC over
  * the user and the identifier under this instance's secret - so it is checked
- * rather than read, on the same terms better-auth checks it before honouring the
+ * rather than read, on the same terms better-auth checks it before honoring the
  * pass. A forged cookie only ever mislabels a row in the forger's own browser,
  * but a security screen that can be made to lie about which device you are on is
  * not worth the four lines saved.
@@ -203,7 +203,7 @@ export interface TrustedDeviceView {
      *  the one entry a person can place with certainty. */
     current: boolean;
     /** Raw, for the caller to label; the shapes it can take are a browser's
-     *  business, so the parse lives with the rest of the device labelling. */
+     *  business, so the parse lives with the rest of the device labeling. */
     userAgent: string | null;
     /** The brands it announced, read together with the user-agent above. */
     userAgentBrands: string | null;

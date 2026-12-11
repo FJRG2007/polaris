@@ -13,6 +13,7 @@
  * harder, so it has to be a choice somebody made on purpose.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { useState, type FormEvent } from "react";
 import { PublicShell } from "@/components/public-shell";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -29,6 +30,7 @@ import {
     Textarea,
     Checkbox
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 export function SubmitTextForm({
     token,
@@ -45,6 +47,7 @@ export function SubmitTextForm({
     allowSealed: boolean;
     signedIn: boolean;
 }) {
+    const numberLocale = useDisplayFormat().numberLocale;
     const t = useTranslations("publicPages");
     const [name, setName] = useState("");
     const [body, setBody] = useState("");
@@ -104,7 +107,7 @@ export function SubmitTextForm({
                                         title={t("textDrop.copyKey")}
                                         aria-label={t("textDrop.copyKey")}
                                         onClick={async () => {
-                                            await navigator.clipboard.writeText(sentKey);
+                                            await writeClipboardText(sentKey);
                                             setCopied(true);
                                         }}
                                     >
@@ -174,10 +177,10 @@ export function SubmitTextForm({
                             >
                                 {over
                                     ? t("textDrop.tooLong", {
-                                          count: body.length.toLocaleString(),
-                                          max: maxLength.toLocaleString()
+                                          count: body.length.toLocaleString(numberLocale),
+                                          max: maxLength.toLocaleString(numberLocale)
                                       })
-                                    : `${body.length.toLocaleString()} / ${maxLength.toLocaleString()}`}
+                                    : `${body.length.toLocaleString(numberLocale)} / ${maxLength.toLocaleString(numberLocale)}`}
                             </span>
                         </label>
                         {allowSealed ? (

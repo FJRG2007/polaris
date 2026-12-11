@@ -16,7 +16,7 @@ import {
     reachability,
     resetReachability
 } from "@/lib/reachability";
-import { runAction } from "@/lib/run-action";
+import { OUTAGE_WAIT_MS, runAction } from "@/lib/run-action";
 
 vi.mock("@/lib/new-build", () => ({ checkForNewBuild: async () => false }));
 
@@ -51,7 +51,7 @@ describe("what counts as a request that got no answer", () => {
         expect(isNetworkFailure(new Error("An unexpected response was received from the server."))).toBe(true);
     });
 
-    it("is not a refusal, and not a request this page cancelled", () => {
+    it("is not a refusal, and not a request this page canceled", () => {
         expect(isNetworkFailure(new Error("You do not have access to this."))).toBe(false);
         const aborted = new Error("The operation was aborted.");
         aborted.name = "AbortError";
@@ -98,7 +98,7 @@ describe("asking whether Polaris answers", () => {
         reply = async () => polaris();
         await vi.advanceTimersByTimeAsync(2000);
         expect(fetchMock).toHaveBeenCalledTimes(3);
-        expect(reachability()).toEqual({ reachable: true, recoveries: 1 });
+        expect(reachability()).toEqual({ reachable: true, recoveries: 1, failures: 0, downSince: null });
         // And stops asking once it answers.
         await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
         expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -115,15 +115,51 @@ describe("asking whether Polaris answers", () => {
         reply = async () => Promise.reject(new TypeError("Failed to fetch"));
         const failures: string[] = [];
         vi.spyOn(console, "error").mockImplementation(() => undefined);
-        await runAction(() => Promise.reject(new TypeError("Failed to fetch")), (message) => failures.push(message));
+        const done = runAction(() => Promise.reject(new TypeError("Failed to fetch")), (message) => failures.push(message));
         await settle();
-        expect(failures).toHaveLength(1);
         expect(fetchMock).toHaveBeenCalledWith("/api/version", expect.objectContaining({ cache: "no-store" }));
         expect(reachability().reachable).toBe(false);
+        // Polaris stays silent, so the call waits for it and is reported only
+        // once the outage outlasts the wait.
+        expect(failures).toHaveLength(0);
+        await vi.advanceTimersByTimeAsync(OUTAGE_WAIT_MS);
+        await done;
+        expect(failures).toHaveLength(1);
+    });
+
+    it("counts the unanswered probes in a row and when the silence began, for the move to the local network", async () => {
+        vi.setSystemTime(1_000_000);
+        reply = async () => Promise.reject(new TypeError("Failed to fetch"));
+        noteRequestFailure(new TypeError("Failed to fetch"));
+        await settle();
+        expect(reachability()).toMatchObject({ reachable: false, failures: 1, downSince: 1_000_000 });
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(reachability()).toMatchObject({ reachable: false, failures: 2, downSince: 1_000_000 });
+        reply = async () => polaris();
+        await vi.advanceTimersByTimeAsync(4000);
+        expect(reachability()).toMatchObject({ reachable: true, failures: 0, downSince: null });
+    });
+
+    it("keeps what the server says about an update under way, for the silence that follows", async () => {
+        const kept = new Map<string, string>();
+        vi.stubGlobal("localStorage", {
+            getItem: (key: string) => kept.get(key) ?? null,
+            setItem: (key: string, value: string) => void kept.set(key, value),
+            removeItem: (key: string) => void kept.delete(key)
+        });
+        const { updateInProgress } = await import("@/lib/update-in-progress");
+        reply = async () =>
+            new Response(JSON.stringify({ build: "b1", updating: true }), { headers: { "content-type": "application/json" } });
+        await probeNow();
+        expect(updateInProgress()).toBe(true);
+        reply = async () =>
+            new Response(JSON.stringify({ build: "b2", updating: false }), { headers: { "content-type": "application/json" } });
+        await probeNow();
+        expect(updateInProgress()).toBe(false);
     });
 
     it("answers a direct question at once", async () => {
         expect(await probeNow()).toBe(true);
-        expect(reachability()).toEqual({ reachable: true, recoveries: 0 });
+        expect(reachability()).toEqual({ reachable: true, recoveries: 0, failures: 0, downSince: null });
     });
 });

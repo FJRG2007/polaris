@@ -8,12 +8,14 @@
  * says plainly when it needs the full edition rather than failing silently.
  */
 
+import { RowSkeletons } from "@/components/row-skeletons";
 import type { PrivateAccess } from "@/lib/deploy/private-domain";
 import { FilesPanel } from "./files-panel";
 import { NewTemplateForm, ServerField, useDeployServers } from "./service-form";
 import { dbTone, StatusPill } from "./status-pill";
 import { DeployFailureNote } from "./deploy-failure";
 import * as deployActions from "./actions";
+import { LoginOnCreate, type LoginOnCreateValue } from "./service-login";
 import { IntegrationLogo } from "@/components/logos";
 import { NewFolderForm } from "./upload-source";
 import { TerminalPanel } from "./terminal-panel";
@@ -59,19 +61,22 @@ import {
     Switch,
     Textarea,
     isDirty,
-    type SelectOption
+    type SelectOption,
+    useResetOnOpen
 } from "@polaris/ui";
+import { DomainEnabledSwitch } from "./domain-enabled-switch";
 import {
     databaseCreateSchema,
     dbEngineLabel,
     cloudProvidersFor,
     engineGroup,
     ENGINE_GROUPS,
-    isDataEngine,
+    isCloudEngine,
     dbVersionCaveat,
     MANAGED_ENGINES,
     MANAGED_ENGINE_INFO,
     REDIS_CLUSTER_MASTERS,
+    normalizeDeployHostname,
     type DatabaseCreateInput,
     type ManagedEngine
 } from "@polaris/core";
@@ -98,6 +103,7 @@ import {
     Trash2
 } from "lucide-react";
 import * as polls from "./deploy-polls";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 // Grouped the way the picker reads: relational, key-value, documents, search,
 // analytics, object storage, messaging.
@@ -193,7 +199,7 @@ export interface ProjectSummary {
                  *  absent when it is public. */
                 privateAccess?: PrivateAccess | null;
                 /** Who answers it: "server" - the machine the service runs on - or
-                 *  "polaris" - this instance, dialling that machine. */
+                 *  "polaris" - this instance, dialing that machine. */
                 servedBy?: string;
                 /** Served through Cloudflare's proxy. Absent on a tunnel's name,
                  *  which has no domain row of its own to change. */
@@ -297,7 +303,7 @@ export function EnvironmentServices({
                     </div>
                 </div>
             ) : (
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {environment.applications.map((app) => (
                         <AppCard
                             key={app.id}
@@ -376,7 +382,7 @@ function AppCard({
                     type="button"
                     onClick={onOpen}
                     disabled={!onOpen}
-                    className="group flex min-w-0 items-center gap-2.5 text-left"
+                    className="group flex min-w-0 items-center gap-2.5 text-start"
                 >
                     <span className="grid size-7 shrink-0 place-items-center rounded-md border border-border bg-surface text-foreground transition-colors group-enabled:group-hover:border-primary/40">
                         <ServiceIcon kind={serviceKindOf(app.sourceType)} className="size-3.5" />
@@ -441,7 +447,7 @@ function AppCard({
                             variant="secondary"
                             onClick={onDeploy}
                             disabled={busy}
-                            className="mr-auto"
+                            className="me-auto"
                         >
                             {busy ? (
                                 <Loader2 className="size-4 animate-spin" />
@@ -619,7 +625,7 @@ function DatabaseCard({
                             size="sm"
                             variant="secondary"
                             disabled={pending}
-                            className="mr-auto"
+                            className="me-auto"
                             onClick={() =>
                                 startTransition(async () => {
                                     await deployActions.deployDatabaseAction(database.id);
@@ -756,9 +762,7 @@ function DatabaseConnectionDialog({
                 </DialogHeader>
                 {error && <p className="text-sm text-danger">{error}</p>}
                 {!connection && !error && (
-                    <div className="flex justify-center py-8 text-muted-foreground">
-                        <Loader2 className="size-5 animate-spin" />
-                    </div>
+                    <RowSkeletons count={3} />
                 )}
                 {connection && (
                     <div className="flex flex-col gap-3">
@@ -813,7 +817,7 @@ function DatabaseConnectionDialog({
                                 <CopyRow value={connection.readUri} secret={!revealed} />
                             </Field>
                         )}
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <Field label={t("view.connection.host")}>
                                 <CopyRow value={connection.host} />
                             </Field>
@@ -876,7 +880,7 @@ export function CopyRow({
     const shown = secret ? value.replace(/:\/\/([^:]*):[^@]*@/, "://$1:********@") : value;
 
     function copy() {
-        void navigator.clipboard.writeText(copyValue ?? value).then(() => {
+        void writeClipboardText(copyValue ?? value).then(() => {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
         });
@@ -952,10 +956,10 @@ export function NewServiceDialog({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         {view !== "list" && (
-                            <button
+                            <button data-swipe-back
                                 type="button"
                                 onClick={() => onViewChange("list")}
-                                className="-ml-1 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                className="-ms-1 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 aria-label={t("view.back")}
                             >
                                 <ArrowLeft className="size-4" />
@@ -1030,7 +1034,7 @@ function ServiceTypeList({ onPick }: { onPick: (view: Exclude<ServiceView, "list
                     key={type.id}
                     type="button"
                     onClick={() => onPick(type.id)}
-                    className="group flex items-center gap-4 rounded-lg px-3 py-3 text-left text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="group flex items-center gap-4 rounded-lg px-3 py-3 text-start text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                     <span className="flex size-5 shrink-0 items-center justify-center">
                         {type.icon}
@@ -1063,6 +1067,7 @@ function NewImageForm({ environmentId, onDone }: { environmentId: string; onDone
     const [port, setPort] = useState("");
     const { servers, serverId, setServerId } = useDeployServers(environmentId);
     const [error, setError] = useState<string | null>(null);
+    const [login, setLogin] = useState<LoginOnCreateValue>(null);
     const [pending, startTransition] = useTransition();
 
     function submit() {
@@ -1070,6 +1075,7 @@ function NewImageForm({ environmentId, onDone }: { environmentId: string; onDone
         const parsedPort = Number(port.trim());
         startTransition(async () => {
             const result = await deployActions.createApplicationAction({
+                login: login ?? undefined,
                 environmentId,
                 name,
                 sourceType: "image",
@@ -1110,6 +1116,7 @@ function NewImageForm({ environmentId, onDone }: { environmentId: string; onDone
                 />
             </Field>
             <ServerField servers={servers} value={serverId} onChange={setServerId} />
+            <LoginOnCreate environmentId={environmentId} value={login} onChange={setLogin} />
             {error && <p className="text-sm text-danger">{error}</p>}
             <div className="flex justify-end">
                 <Button onClick={submit} disabled={pending || !name.trim() || !image.trim()}>
@@ -1168,6 +1175,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
     const [inspecting, setInspecting] = useState(false);
     const { servers, serverId, setServerId } = useDeployServers(environmentId);
     const [error, setError] = useState<string | null>(null);
+    const [login, setLogin] = useState<LoginOnCreateValue>(null);
     const [pending, startTransition] = useTransition();
 
     // Whether the account is connected decides one line of copy here and whether
@@ -1231,6 +1239,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
         setError(null);
         startTransition(async () => {
             const result = await deployActions.createApplicationAction({
+                login: login ?? undefined,
                 environmentId,
                 name,
                 sourceType: builder,
@@ -1377,6 +1386,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
                 </>
             )}
 
+            <LoginOnCreate environmentId={environmentId} value={login} onChange={setLogin} />
             {error && <p className="text-sm text-danger">{error}</p>}
             <div className="flex justify-end">
                 <Button onClick={submit} disabled={pending || !canSubmit}>
@@ -1388,7 +1398,7 @@ function NewGithubForm({ environmentId, onDone }: { environmentId: string; onDon
     );
 }
 
-/** One labelled block of repository rows. Both sources render the same row, so a
+/** One labeled block of repository rows. Both sources render the same row, so a
  *  repository looks the same whether it came from the account or from a search. */
 /** Picking this means "start an instance of its own", the default. */
 const DEDICATED = "__dedicated__";
@@ -1545,7 +1555,7 @@ function NewDatabaseFields({
                     options={ENGINE_OPTIONS}
                 />
             </Field>
-            {isDataEngine(engine) && (
+            {isCloudEngine(engine) && (
                 <Field label={t("view.database.cloud.where")}>
                     <Select
                         value={where}
@@ -1564,7 +1574,7 @@ function NewDatabaseFields({
         </>
     );
 
-    if (isDataEngine(engine) && where !== "server") {
+    if (isCloudEngine(engine) && where !== "server") {
         return (
             <div className="flex flex-col gap-3">
                 {header}
@@ -1775,6 +1785,13 @@ function AutoDeployDialog({
     const [filter, setFilter] = useState(app.commitFilter ?? "");
     const [watchPaths, setWatchPaths] = useState(app.watchPaths ?? "");
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setEnabled(app.autoDeploy);
+        setBranch(app.deployBranch ?? "");
+        setFilter(app.commitFilter ?? "");
+        setWatchPaths(app.watchPaths ?? "");
+        setError(null);
+    });
     const [pending, startTransition] = useTransition();
     // Compared with what the service holds now, so a saved edit is the new baseline.
     const unchanged = !isDirty(
@@ -1895,7 +1912,14 @@ function DomainDialog({
     const [hostname, setHostname] = useState("");
     const [port, setPort] = useState("80");
     const [error, setError] = useState<string | null>(null);
+    useResetOnOpen(open, () => {
+        setHostname("");
+        setPort("80");
+        setError(null);
+    });
     const [pending, startTransition] = useTransition();
+    // Blank is a free subdomain; anything typed has to be a name the edge can route.
+    const hostnameBad = hostname.trim() !== "" && normalizeDeployHostname(hostname) === null;
 
     function submit() {
         setError(null);
@@ -1946,19 +1970,12 @@ function DomainDialog({
                                             {t("view.domainDialog.tunnel")}
                                         </Badge>
                                     ) : (
-                                        <Switch
-                                            checked={domain.enabled}
-                                            onChange={(next) =>
-                                                startTransition(async () => {
-                                                    await deployActions.setDomainEnabledAction(
-                                                        domain.id,
-                                                        next
-                                                    );
-                                                    onChanged();
-                                                })
-                                            }
-                                            aria-label={
-                                                domain.enabled
+                                        <DomainEnabledSwitch
+                                            domainId={domain.id}
+                                            enabled={domain.enabled}
+                                            onChanged={onChanged}
+                                            label={(on) =>
+                                                on
                                                     ? t("view.domainDialog.disable")
                                                     : t("view.domainDialog.enable")
                                             }
@@ -1971,12 +1988,14 @@ function DomainDialog({
                     <Field
                         label={t("view.domainDialog.custom")}
                         hint={t("view.domainDialog.customHint")}
+                        error={hostnameBad ? t("view.domainDialog.invalidHostname") : undefined}
                     >
                         <Input
                             value={hostname}
                             onChange={(event) => setHostname(event.target.value)}
                             // i18n-ignore: an example hostname
                             placeholder="app.example.com"
+                            aria-invalid={hostnameBad}
                         />
                     </Field>
                     <Field label={t("view.domainDialog.targetPort")}>
@@ -1989,7 +2008,7 @@ function DomainDialog({
                     </Field>
                     {error && <p className="text-sm text-danger">{error}</p>}
                     <div className="flex justify-end">
-                        <Button onClick={submit} disabled={pending}>
+                        <Button onClick={submit} disabled={pending || hostnameBad}>
                             {pending && <Loader2 className="size-4 animate-spin" />}{" "}
                             {t("view.domainDialog.add")}
                         </Button>
@@ -2061,7 +2080,7 @@ export function ElsewhereLines({ entries }: { entries: readonly ElsewhereSummary
                         ) : (
                             <span className="truncate text-muted-foreground">{entry.name}</span>
                         )}
-                        <span className="shrink-0 text-[0.625rem] text-muted-foreground">
+                        <span className="min-w-0 max-w-full shrink-0 truncate text-[0.625rem] text-muted-foreground" title={t("view.production")}>
                             {t("view.production")}
                         </span>
                         {entry.domains.length > 1 && (

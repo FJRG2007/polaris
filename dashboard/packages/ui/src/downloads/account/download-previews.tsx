@@ -52,7 +52,7 @@ function TitleBar({ children }: { children?: ReactNode }) {
             <span className="size-2 shrink-0 rounded-full bg-rose-400" />
             <span className="size-2 shrink-0 rounded-full bg-amber-400" />
             <span className="size-2 shrink-0 rounded-full bg-emerald-400" />
-            <div className="ml-2 min-w-0 flex-1">{children}</div>
+            <div className="ms-2 min-w-0 flex-1">{children}</div>
         </div>
     );
 }
@@ -99,7 +99,7 @@ export function ExtensionPreview() {
     );
 }
 
-/** What the deck's keys show, one icon and colour each. */
+/** What the deck's keys show, one icon and color each. */
 const DECK_KEYS = [
     { icon: MessageSquare, tone: "text-sky-400" },
     { icon: Bell, tone: "text-amber-400" },
@@ -163,13 +163,48 @@ export function TerminalPreview() {
     );
 }
 
+/** Polaris Terminal: a window of its own with two tabs, a command run and its
+ *  output drawn as blocks. Dark in either theme, as the CLI's drawing is. */
+export function TerminalAppPreview() {
+    const output = ["w-2/3", "w-1/2", "w-3/5"];
+    return (
+        <Frame className="border-neutral-800 bg-neutral-950">
+            <div className="flex items-center gap-1.5 border-b border-neutral-800 px-3 py-2">
+                <span className="size-2 shrink-0 rounded-full bg-rose-400" />
+                <span className="size-2 shrink-0 rounded-full bg-amber-400" />
+                <span className="size-2 shrink-0 rounded-full bg-emerald-400" />
+                <span className="ms-2 h-3 w-16 rounded bg-neutral-800" />
+                <span className="h-3 w-12 rounded bg-neutral-900" />
+            </div>
+            <div className="flex flex-col gap-2 p-3 font-mono text-[11px] text-neutral-300">
+                <div className="flex flex-col gap-1.5 rounded-md border border-neutral-800 px-2.5 py-2">
+                    <span className="flex min-w-0 items-center gap-2">
+                        <span className="text-emerald-400">$</span>
+                        <span className="block h-1.5 w-24 rounded-full bg-neutral-500/60" />
+                    </span>
+                    {output.map((width) => (
+                        <span
+                            key={width}
+                            className={cn("block h-1.5 rounded-full bg-neutral-600/40", width)}
+                        />
+                    ))}
+                </div>
+                <span className="flex min-w-0 items-center gap-2 px-2.5">
+                    <span className="text-emerald-400">$</span>
+                    <span className="h-3 w-1.5 animate-pulse bg-neutral-400" />
+                </span>
+            </div>
+        </Frame>
+    );
+}
+
 /** An assistant asked to do something in Polaris, and doing it. */
 export function AssistantPreview() {
     const t = useTranslations("account");
     return (
         <Frame>
             <div className="flex flex-col gap-2 p-3 text-[11px]">
-                <p className="ml-auto max-w-[80%] rounded-lg rounded-br-sm bg-primary/80 px-2.5 py-1.5 text-primary-foreground">
+                <p className="ms-auto max-w-[80%] rounded-lg rounded-ee-sm bg-primary/80 px-2.5 py-1.5 text-primary-foreground">
                     {t("downloads.preview.ask")}
                 </p>
                 <span className="flex w-fit max-w-full items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-foreground-subtle">
@@ -177,7 +212,7 @@ export function AssistantPreview() {
                     {/* i18n-ignore the product's name */}
                     <span className="truncate">Polaris</span>
                 </span>
-                <p className="max-w-[85%] rounded-lg rounded-bl-sm bg-muted px-2.5 py-1.5 text-foreground">
+                <p className="max-w-[85%] rounded-lg rounded-es-sm bg-muted px-2.5 py-1.5 text-foreground">
                     {t("downloads.preview.answer")}
                 </p>
             </div>

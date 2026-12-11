@@ -10,8 +10,9 @@
  */
 
 import { prisma } from "@polaris/db";
+import { captchaRefusal, noteActionFailure } from "@/lib/captcha/action-guard";
 import { clientIp } from "@/lib/request-context";
-import { liftReputationBanOnSignIn } from "@/lib/waf-intel-service";
+import { liftBanOnSignIn } from "@/lib/waf-intel-service";
 import { passwordIsBreached } from "@/lib/pwned-passwords";
 import { claimInvite, resolveInvite } from "@/lib/invite-service";
 import { getTranslations } from "@/lib/i18n/request";
@@ -24,10 +25,13 @@ import { claimInviteSchema, inviteCodeField, INVITE_REFUSALS } from "@polaris/co
  * whether a one-time password is still owed.
  */
 export async function lookupInviteCodeAction(
-    input: unknown
+    input: unknown,
+    proof?: unknown
 ): Promise<{ invite?: { email: string; needsPassword: boolean }; error?: string }> {
     const t = await getTranslations("auth");
     const tv = await getTranslations("validation");
+    const refused = await captchaRefusal(proof);
+    if (refused) return { error: refused };
     const parsed = inviteCodeField.safeParse(input);
     if (!parsed.success) {
         const issue = parsed.error.issues[0]?.message;
@@ -37,15 +41,22 @@ export async function lookupInviteCodeAction(
         };
     }
     const { invite, refusal } = await resolveInvite({ code: parsed.data }, await clientIp());
-    if (!invite) return { error: validationMessage(tv, INVITE_REFUSALS[refusal ?? "unavailable"]) };
+    if (!invite) {
+        // A code that does not exist is a guess: the next proof is made harder.
+        if ((refusal ?? "unavailable") === "unavailable") await noteActionFailure();
+        return { error: validationMessage(tv, INVITE_REFUSALS[refusal ?? "unavailable"]) };
+    }
     return { invite: { email: invite.email, needsPassword: invite.needsPassword } };
 }
 
 export async function acceptInviteAction(
-    input: unknown
+    input: unknown,
+    proof?: unknown
 ): Promise<{ email?: string; error?: string }> {
     const t = await getTranslations("auth");
     const tv = await getTranslations("validation");
+    const refused = await captchaRefusal(proof);
+    if (refused) return { error: refused };
     const parsed = claimInviteSchema.safeParse(input);
     if (!parsed.success) {
         const issue = parsed.error.issues[0]?.message;
@@ -71,7 +82,10 @@ export async function acceptInviteAction(
         password,
         ip
     });
-    if (result.refusal) return { error: validationMessage(tv, INVITE_REFUSALS[result.refusal]) };
+    if (result.refusal) {
+        if (result.refusal === "unavailable" || result.refusal === "password") await noteActionFailure();
+        return { error: validationMessage(tv, INVITE_REFUSALS[result.refusal]) };
+    }
     if (result.error) return { error: result.error };
     // An accepted invite is a person with an account on this address: a reputation
     // verdict about it, which describes whoever else shares it, stops applying now
@@ -81,7 +95,7 @@ export async function acceptInviteAction(
             where: { email: result.email },
             select: { id: true }
         });
-        if (account) await liftReputationBanOnSignIn(ip, account.id, "invite");
+        if (account) await liftBanOnSignIn(ip, account.id, "invite");
     }
     return { email: result.email };
 }

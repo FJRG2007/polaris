@@ -10,17 +10,16 @@
  *   A right-click somewhere else, with an old selection left on the page, is
  *   not a question about that text.
  * - Inside a field (an input, a textarea, an editor), only when text in that
- *   field is selected. With nothing selected the browser's own menu stays: it is
- *   the one that offers spelling corrections and the keyboard's own input
- *   methods, which no page can reproduce.
- * - Never where a surface has said it keeps the browser's menu
- *   (`data-native-context-menu`), and never inside an open menu.
+ *   field is selected. With nothing selected the field's own menu answers
+ *   (`components/context-menu-fallback.tsx`).
+ * - Never inside an open menu. No surface keeps the browser's menu: every
+ *   right-click gets one of Polaris's (`lib/context-menu/target.ts`).
  */
 
 /** Where an editable field starts: the browser's own and the rich editors'. */
 const EDITABLE = "input, textarea, [contenteditable]:not([contenteditable='false'])";
-/** Surfaces that keep the browser's menu, and menus already on screen. */
-const NATIVE = "[data-native-context-menu], [data-radix-menu-content]";
+/** Menus already on screen. */
+const NATIVE = "[data-radix-menu-content]";
 
 export type EditableField = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
 
@@ -78,6 +77,45 @@ export function selectionAt(target: EventTarget | null, doc: Document): Selectio
     return { text, field };
 }
 
+/** A link a right-click landed on. */
+export interface LinkAt {
+    /** Absolute address. */
+    readonly href: string;
+    /** What "copy" puts on the clipboard: the address, or for a mail link the
+     *  bare address without `mailto:`. */
+    readonly copyText: string;
+    /** On this Polaris, so "open" is a step inside the app. */
+    readonly internal: boolean;
+}
+
+const LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
+
+/**
+ * The link a right-click on `target` is about, or null - for anything that is
+ * not a link, a link inside an editor (its own menu edits it), a surface that
+ * keeps the browser's menu, or an address that is not the web or mail.
+ */
+export function linkAt(target: EventTarget | null, doc: Document): LinkAt | null {
+    const element = elementOf(target);
+    if (!element || element.closest(NATIVE) || element.closest(EDITABLE)) return null;
+    const anchor = element.closest("a[href]");
+    const raw = anchor?.getAttribute("href");
+    if (!raw) return null;
+    let url: URL;
+    try {
+        url = new URL(raw, doc.baseURI);
+    } catch {
+        return null;
+    }
+    if (!LINK_PROTOCOLS.has(url.protocol)) return null;
+    const mail = url.protocol === "mailto:";
+    return {
+        href: url.href,
+        copyText: mail ? decodeURIComponent(url.pathname) : url.href,
+        internal: !mail && url.origin === new URL(doc.baseURI).origin
+    };
+}
+
 /** Where to draw a menu opened from the keyboard: under the selection. */
 export function selectionPoint(
     found: SelectionAt,
@@ -92,8 +130,8 @@ export function selectionPoint(
 
 /**
  * Whether a `contextmenu` event came from the keyboard (Shift+F10 or the
- * ContextMenu key) rather than from a mouse button. A keyboard one is never
- * the Shift escape hatch - Shift is part of Shift+F10.
+ * ContextMenu key) rather than from a mouse button: the menu then opens under
+ * the selection instead of at the pointer.
  */
 export function fromKeyboard(event: Pick<MouseEvent, "button" | "clientX" | "clientY">): boolean {
     return event.button !== 2 || (event.clientX === 0 && event.clientY === 0);
@@ -155,9 +193,105 @@ export function framedSelection(
     return { x: offset.left + x, y: offset.top + y, text };
 }
 
+/** A right-click on a link inside a sandboxed frame, with nothing selected. */
+export const FRAMED_LINK_EVENT = "polaris:framed-link";
+
+export interface FramedLink extends LinkAt {
+    readonly x: number;
+    readonly y: number;
+}
+
+/**
+ * What a frame posted, read as a link at a point on this page, or null. The
+ * address is parsed here, not trusted: only the web and mail leave, and the
+ * frame's own origin is opaque, so `internal` is decided against this page.
+ */
+export function framedLink(
+    claimed: unknown,
+    offset: { readonly left: number; readonly top: number },
+    pageOrigin: string
+): FramedLink | null {
+    if (!claimed || typeof claimed !== "object") return null;
+    const { x, y, href } = claimed as { x?: unknown; y?: unknown; href?: unknown };
+    if (typeof x !== "number" || typeof y !== "number") return null;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (typeof href !== "string" || href.length > FRAMED_SELECTION_MAX) return null;
+    let url: URL;
+    try {
+        url = new URL(href);
+    } catch {
+        return null;
+    }
+    if (!LINK_PROTOCOLS.has(url.protocol)) return null;
+    const mail = url.protocol === "mailto:";
+    let copyText = url.href;
+    if (mail) {
+        try {
+            copyText = decodeURIComponent(url.pathname);
+        } catch {
+            copyText = url.pathname;
+        }
+    }
+    return {
+        x: offset.left + x,
+        y: offset.top + y,
+        href: url.href,
+        copyText,
+        internal: !mail && url.origin === pageOrigin
+    };
+}
+
+/** Open Polaris's link menu for a link inside a frame. */
+export function openFramedLink(found: FramedLink): void {
+    window.dispatchEvent(new CustomEvent<FramedLink>(FRAMED_LINK_EVENT, { detail: found }));
+}
+
 /** Open the selection menu for text selected inside a frame. */
 export function openFramedSelection(found: FramedSelection): void {
     window.dispatchEvent(
         new CustomEvent<FramedSelection>(FRAMED_SELECTION_EVENT, { detail: found })
     );
+}
+
+/** A right-click on a picture inside a sandboxed frame (a received email). */
+export const FRAMED_MEDIA_EVENT = "polaris:framed-media";
+
+export interface FramedMedia {
+    readonly x: number;
+    readonly y: number;
+    /** The picture's address on the web. */
+    readonly src: string;
+    /** The link around it, when there is one. */
+    readonly link: FramedLink | null;
+}
+
+/**
+ * What a frame posted, read as a picture at a point on this page, or null. Only
+ * an address on the web is taken: a frame's inline or blob picture means
+ * nothing outside it.
+ */
+export function framedMedia(
+    claimed: unknown,
+    offset: { readonly left: number; readonly top: number },
+    pageOrigin: string
+): FramedMedia | null {
+    if (!claimed || typeof claimed !== "object") return null;
+    const { x, y, image, href } = claimed as { x?: unknown; y?: unknown; image?: unknown; href?: unknown };
+    if (typeof x !== "number" || typeof y !== "number") return null;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (typeof image !== "string" || image.length > FRAMED_SELECTION_MAX) return null;
+    let url: URL;
+    try {
+        url = new URL(image);
+    } catch {
+        return null;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    const link = href ? framedLink(claimed, offset, pageOrigin) : null;
+    return { x: offset.left + x, y: offset.top + y, src: url.href, link };
+}
+
+/** Open Polaris's picture menu for a picture inside a frame. */
+export function openFramedMedia(found: FramedMedia): void {
+    window.dispatchEvent(new CustomEvent<FramedMedia>(FRAMED_MEDIA_EVENT, { detail: found }));
 }

@@ -9,7 +9,7 @@
  * to express any position, which is all a board needs, and it costs no
  * dependency and no bundle.
  *
- * The drop reports the two neighbours rather than an index. The server turns
+ * The drop reports the two neighbors rather than an index. The server turns
  * those into an order key, so two people dragging at the same moment cannot
  * renumber each other's rows.
  *
@@ -18,6 +18,7 @@
  * how work moves, so the sequence of its columns has to be too.
  */
 
+import { TaskReference } from "../task-write-mark";
 import * as core from "@polaris/core";
 import type { TaskRow } from "@/lib/tasks/facts";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -85,7 +86,7 @@ import {
 } from "@polaris/ui";
 
 /**
- * Where a card was dropped, as neighbours rather than an index.
+ * Where a card was dropped, as neighbors rather than an index.
  *
  * A card says which half of it the pointer was in, so a card dragged downwards
  * lands under the one it was released over rather than above it. The body of a
@@ -138,7 +139,7 @@ export function columnStatusIds(columns: readonly core.StatusColumn[], key: stri
 }
 
 /** What a column is: a name, what it means for the work sitting in it, and the
- *  colour it is read by. */
+ *  color it is read by. */
 interface ColumnDraft {
     readonly name: string;
     readonly type: core.TaskStatusType;
@@ -244,7 +245,7 @@ function ColumnEditor({
 
 /**
  * A control in the card's corner. What is set reads as information and stays
- * visible; what is empty would only be a pair of grey placeholders on every
+ * visible; what is empty would only be a pair of gray placeholders on every
  * card, so it waits for the pointer, and never appears at all to somebody who
  * cannot edit the task.
  */
@@ -379,7 +380,7 @@ export function TaskCard({
                     <span
                         aria-hidden
                         className={cn(
-                            "pointer-events-none absolute left-0 z-10 h-0.5 w-full rounded bg-primary animate-in fade-in-0 duration-fast",
+                            "pointer-events-none absolute start-0 z-10 h-0.5 w-full rounded bg-primary animate-in fade-in-0 duration-fast",
                             over === "before" ? "-top-1" : "-bottom-1"
                         )}
                     />
@@ -400,7 +401,7 @@ export function TaskCard({
                         }
                     }}
                     className={cn(
-                        "group flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 text-left transition-[border-color,background-color,opacity] duration-fast hover:border-border-strong active:bg-card-hover",
+                        "group flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 text-start transition-[border-color,background-color,opacity] duration-fast hover:border-border-strong active:bg-card-hover",
                         landed && "border-border-strong bg-card-hover",
                         lifted && "border-dashed opacity-40",
                         selected && "border-primary ring-1 ring-primary"
@@ -417,7 +418,7 @@ export function TaskCard({
                             <TaskStatusMarker commands={commands} />
                         </span>
                         <span className="font-mono text-[0.625rem] text-muted-foreground">
-                            {task.reference}
+                            <TaskReference taskId={task.id} reference={task.reference} />
                         </span>
                         <span className="flex-1" />
                         <BlockedMarker task={task} format={format.date} />
@@ -593,7 +594,7 @@ function SubtaskCard({
                         }
                     }}
                     className={cn(
-                        "flex min-w-0 cursor-pointer flex-col gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-left transition-colors duration-fast hover:border-border-strong active:bg-card-hover",
+                        "flex min-w-0 cursor-pointer flex-col gap-1 rounded-md border border-border bg-card px-2.5 py-1.5 text-start transition-colors duration-fast hover:border-border-strong active:bg-card-hover",
                         selected && "border-primary ring-1 ring-primary"
                     )}
                 >
@@ -859,7 +860,7 @@ export function BoardView(props: ViewProps) {
 
     /** Move a column one place, for the reader who reached for the right button
      *  rather than for the header. The same reorder the drag writes, aimed at the
-     *  neighbour instead of at wherever the pointer was let go. */
+     *  neighbor instead of at wherever the pointer was let go. */
     const shiftColumn = async (key: string, delta: -1 | 1) => {
         if (!props.onReorderStatuses) return;
         const ids = columns.map((column) => column.id);
@@ -1057,7 +1058,7 @@ export function BoardView(props: ViewProps) {
                                                     setAddingTo(group.key);
                                                     setDraft("");
                                                 }}
-                                                className="rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted"
+                                                className="tap-target rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted"
                                             >
                                                 <Plus className="size-3.5" />
                                             </button>
@@ -1071,7 +1072,7 @@ export function BoardView(props: ViewProps) {
                                                             name: group.label
                                                         })}
                                                         title={t("board.options")}
-                                                        className="rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted data-[state=open]:bg-background data-[state=open]:text-foreground"
+                                                        className="tap-target rounded p-1 text-muted-foreground transition-colors duration-fast hover:bg-background hover:text-foreground active:bg-muted data-[state=open]:bg-background data-[state=open]:text-foreground"
                                                     >
                                                         <MoreHorizontal className="size-3.5" />
                                                     </button>
@@ -1206,7 +1207,7 @@ export function BoardView(props: ViewProps) {
 
                 {canAddColumn &&
                     (creating ? (
-                        <section className="flex w-72 shrink-0 flex-col rounded-lg border border-dashed border-primary/50 bg-muted/20">
+                        <section className="flex w-[85vw] shrink-0 flex-col rounded-lg border border-dashed border-primary/50 bg-muted/20 sm:w-72">
                             <ColumnEditor
                                 initial={{ name: "", type: "open", color: "#64748b" }}
                                 submitLabel={t("board.add")}

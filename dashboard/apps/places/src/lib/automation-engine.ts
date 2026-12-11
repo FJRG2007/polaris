@@ -47,7 +47,7 @@ export const MAX_DEPTH = 4;
 /** How many runs one automation may start in a window, whatever fires it. */
 export const RATE_MAX = 20;
 export const RATE_WINDOW_MS = 10 * 60 * 1000;
-/** How late a time of day or an interval may still be honoured - a tick that ran
+/** How late a time of day or an interval may still be honored - a tick that ran
  *  late, or a restart. Longer than this and it was missed, not late. */
 export const CATCH_UP_MS = 10 * 60 * 1000;
 /** How long a runner holds a run before another may take it over. */

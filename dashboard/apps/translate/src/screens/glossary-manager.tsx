@@ -21,6 +21,7 @@ import {
     ENTRIES_MAX,
     GLOSSARIES_MAX,
     KEEP_MAX,
+    TERM_MAX,
     fromCsv,
     glossaryInput,
     keepInput,
@@ -50,7 +51,7 @@ import {
     SearchableSelect,
     Skeleton,
     Switch,
-    Textarea,
+    ListField,
     isDirty,
     useToast
 } from "@polaris/ui";
@@ -213,10 +214,11 @@ export function GlossaryManager() {
         <div className="flex min-w-0 flex-col gap-6">
             <section aria-labelledby="glossaries-title" className="flex min-w-0 flex-col gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <h2 id="glossaries-title" className="min-w-0 flex-1 text-sm font-semibold">
+                    <h2 id="glossaries-title" className="min-w-0 flex-[1_1_16rem] text-sm font-semibold">
                         {t("glossary.listTitle")}
                     </h2>
                     <Button
+                        className="ms-auto"
                         size="sm"
                         onClick={() => setEditing(blank())}
                         disabled={atLimit || glossaries === null}
@@ -255,7 +257,7 @@ export function GlossaryManager() {
                             >
                                 <button
                                     type="button"
-                                    className="flex min-w-0 flex-1 flex-col items-start text-left"
+                                    className="flex min-w-0 flex-1 flex-col items-start text-start"
                                     onClick={() => void edit(glossary)}
                                     disabled={opening === glossary.id}
                                 >
@@ -309,7 +311,7 @@ export function GlossaryManager() {
                     </ul>
                 )}
                 {failed && glossaries !== null ? (
-                    <p className="text-xs text-destructive" role="status">
+                    <p className="text-xs text-danger" role="status">
                         {t("glossary.errors.loadFailed")}
                     </p>
                 ) : null}
@@ -339,7 +341,8 @@ export function GlossaryManager() {
     );
 }
 
-/** The words never translated, one per line, saved when changed. */
+/** The words never translated, each one added and removed on its own, saved
+ *  when the list differs from what is stored. */
 function KeepList({
     terms,
     onSaved
@@ -349,13 +352,11 @@ function KeepList({
 }) {
     const t = useTranslateT();
     const toast = useToast();
-    const [text, setText] = useState<string | null>(null);
+    const [draft, setDraft] = useState<string[] | null>(null);
     const [pending, setPending] = useState(false);
-    const loaded = (terms ?? []).join("\n");
-    const shown = text ?? loaded;
-    const lines = shown.split("\n").map(normalizeTerm).filter(Boolean);
-    const parsed = keepInput.safeParse(lines);
-    const changed = terms !== null && isDirty((terms ?? []).join("\n"), lines.join("\n"));
+    const shown = draft ?? terms ?? [];
+    const parsed = keepInput.safeParse(shown);
+    const changed = terms !== null && isDirty(terms.join("\n"), shown.join("\n"));
 
     const save = async () => {
         if (!parsed.success || !changed) return;
@@ -366,7 +367,7 @@ function KeepList({
                 t("glossary.errors.saveFailed")
             );
             onSaved(answer.keep);
-            setText(null);
+            setDraft(null);
         } catch (caught) {
             toast.show({ title: (caught as Error).message });
         } finally {
@@ -384,27 +385,40 @@ function KeepList({
                 <Skeleton className="h-28 w-full" />
             ) : (
                 <Card className="flex min-w-0 flex-col gap-2 p-3">
-                    <Textarea
+                    <ListField
                         aria-label={t("glossary.keepTitle")}
-                        aria-invalid={!parsed.success || undefined}
-                        rows={5}
                         value={shown}
+                        max={KEEP_MAX}
+                        maxLength={TERM_MAX}
+                        caseInsensitive
+                        disabled={pending}
                         placeholder={t("glossary.keepPlaceholder")}
-                        onChange={(event) => setText(event.target.value)}
+                        onChange={(next) => setDraft(next.map(normalizeTerm).filter(Boolean))}
                     />
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <span
                             className={
                                 parsed.success
-                                    ? "min-w-0 flex-1 text-xs text-muted-foreground"
-                                    : "min-w-0 flex-1 text-xs text-destructive"
+                                    ? "min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground"
+                                    : "min-w-0 flex-[1_1_16rem] text-xs text-danger"
                             }
                             role="status"
                         >
                             {parsed.success
-                                ? t("glossary.keepCount", { count: lines.length, max: KEEP_MAX })
+                                ? t("glossary.keepCount", { count: shown.length, max: KEEP_MAX })
                                 : t("glossary.errors.keepInvalid", { max: KEEP_MAX })}
                         </span>
+                        {draft !== null && changed ? (
+                            <Button
+                                className="ms-auto"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setDraft(null)}
+                                disabled={pending}
+                            >
+                                {t("glossary.cancel")}
+                            </Button>
+                        ) : null}
                         <Button
                             size="sm"
                             onClick={() => void save()}
@@ -560,7 +574,7 @@ function GlossaryEditor({
                             onChange={(event) => setValue({ ...value, name: event.target.value })}
                         />
                     </label>
-                    <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 min-w-0 gap-2 sm:grid-cols-2">
                         <SearchableSelect
                             className="w-full min-w-0"
                             aria-label={t("lang.from")}
@@ -581,7 +595,7 @@ function GlossaryEditor({
                         />
                     </div>
                     {value.from === value.to ? (
-                        <p className="text-xs text-destructive" role="status">
+                        <p className="text-xs text-danger" role="status">
                             {t("glossary.errors.samePair")}
                         </p>
                     ) : null}
@@ -594,16 +608,16 @@ function GlossaryEditor({
                         <span className="min-w-0">{t("glossary.makeDefault")}</span>
                     </div>
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="min-w-0 flex-1 text-sm font-medium">
+                        <span className="min-w-0 flex-[1_1_16rem] text-sm font-medium">
                             {t("glossary.terms")}
-                            <span className="ml-2 font-normal text-muted-foreground">
+                            <span className="ms-2 font-normal text-muted-foreground">
                                 {t("glossary.termsCount", {
                                     count: filled.length,
                                     max: ENTRIES_MAX
                                 })}
                             </span>
                         </span>
-                        <Button variant="outline" size="sm" onClick={importCsv}>
+                        <Button className="ms-auto" variant="outline" size="sm" onClick={importCsv}>
                             <Upload className="size-4 shrink-0" aria-hidden />
                             {t("glossary.import")}
                         </Button>

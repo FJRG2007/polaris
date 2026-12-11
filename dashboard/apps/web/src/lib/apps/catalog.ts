@@ -11,22 +11,16 @@
  * runtime.
  */
 
-import { ARK_MAPS, DEFAULT_ARK_MAP, MINECRAFT_SOFTWARE, gameOfServer } from "@polaris/core";
+import { ARK_MAPS, DEFAULT_ARK_MAP, MINECRAFT_SOFTWARE, OLLAMA_VERSION, gameOfServer } from "@polaris/core";
 import { DNS_BLOCKER_KEYWORDS, GAME_SERVERS_BASE, INSTALLED_BASE, VPN_KEYWORDS } from "@/lib/apps";
-import { NATIVE_APPS, isNativeApp } from "@/lib/apps/native-apps";
+import { isNativeApp } from "@/lib/apps/native-apps";
+import { BUNDLED_APPS, bundledManifest, type AppStoreMeta, type Localized } from "./bundled-apps";
 import {
     Bot,
-    CalendarDays,
+    Bug,
+    ChartColumn,
     Gamepad2,
-    Handshake,
-    Joystick,
-    Activity,
-    Languages,
-    ShieldCheck,
-    Cloud,
-    House,
     Mails,
-    MessagesSquare,
     ScanFace,
     Video,
     RadioTower,
@@ -42,7 +36,6 @@ export type AppCategory =
 /** What an installed app provides, driving derived nav and which adapted
  *  dashboard is mounted. An app may declare several. */
 export type AppCapability =
-    | "messaging-hub"
     | "messaging-channel"
     | "ai-assistant"
     | "game-manager"
@@ -161,6 +154,9 @@ export interface AppComposeTemplate {
     env?: TemplateEnvVar[];
     volumes?: TemplateVolume[];
     ports?: TemplatePort[];
+    /** Handed the machine's NVIDIA cards when the server it lands on has any,
+     *  and run on the CPU where it has none. */
+    gpu?: boolean;
 }
 
 export interface AppManifest {
@@ -186,7 +182,7 @@ export interface AppManifest {
     dashboard: AppDashboardKind;
     /** Required when installMethod is "compose-template". */
     template?: AppComposeTemplate;
-    /** A licence the operator has to accept before the app may run (Minecraft's
+    /** A license the operator has to accept before the app may run (Minecraft's
      *  EULA). Shown on the install button; installing is the acceptance. */
     consent?: { label: string; url: string };
     /** Only one instance per Polaris (e.g. the messaging hub); the wizard then
@@ -258,31 +254,21 @@ export interface AppManifest {
      * is migrated to its successor the next time its owner opens the app.
      */
     legacy?: boolean;
+    /**
+     * The Polaris release an app from the published catalog needs, when this
+     * dashboard is older: listed, not installable, with "needs Polaris X - Update".
+     */
+    needsPolaris?: string;
+    /** Came from the published catalog (`runtime-catalog-schema.ts`), not this image. */
+    runtime?: { readonly version: string };
+    /** Its words in every language its manifest has (`app-words.ts` draws them), for an app that brings its own. */
+    words?: { readonly name: Localized; readonly summary: Localized; readonly description: Localized };
+    /** What its manifest says about its store page: date, rank, captures, what it replaces. */
+    store?: AppStoreMeta;
 }
 
 // i18n-ignore (marked per line below): manifest words are data; screens draw them through `app-words.ts` and the `catalog` namespace.
 export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
-    {
-        id: "messaging-bridge",
-        name: "Messaging bridge",
-        category: "Messaging",
-        icon: MessagesSquare,
-        summary: "Unified inbox for WhatsApp, Telegram, Discord and Slack.",
-        description:
-            "Runs the Polaris messaging bridge so you can read and reply to WhatsApp, Telegram, Discord and Slack conversations from one inbox, and lets AI assistants answer through the same channels. Self-hosted: the only external dependency is each platform and a phone number for WhatsApp.", // i18n-ignore
-        installMethod: "compose-template",
-        capabilities: ["messaging-hub"],
-        dashboard: "builtin",
-        singleton: true,
-        template: {
-            // Published by CI (.github/workflows/dashboard-publish.yml, `bridge` job)
-            // from dashboard/services/messaging-bridge; the marketplace installs it as
-            // a managed Deploy app rather than building from source on the host.
-            image: "ghcr.io/fjrg2007/polaris-messaging-bridge:latest",
-            volumes: [{ name: "sessions", mountPath: "/app/.sessions", label: "Channel sessions" }], // i18n-ignore
-            ports: [{ container: 8787, protocol: "http", label: "Bridge API" }] // i18n-ignore
-        }
-    },
     {
         // Every small job somebody opens a website for, done here instead. It is
         // one app rather than a dozen because the jobs share their halves: the
@@ -301,123 +287,28 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         opensAt: "/tools",
         summary: "Convert, resize, optimize, trim and translate - without leaving Polaris.",
         description:
-            "The jobs people open a random website for, and hand somebody else's server their files to do: turning a PDF into a Word document, an image into another format, a spreadsheet into a CSV. Resize and optimize pictures, read what a file actually contains, trim and mute a video, shorten a link, translate a passage. The files stay on your own machine, and nothing is uploaded anywhere it was not already.", // i18n-ignore
+            "The jobs people open a random website for, and hand somebody else's server their files to do: turning a PDF into a Word document, an image into another format, a spreadsheet into a CSV. Resize and optimize images, read what a file actually contains, trim and mute a video, shorten a link, translate a passage. The files stay on your own machine, and nothing is uploaded anywhere it was not already.", // i18n-ignore
         installMethod: "builtin",
         capabilities: ["tool"],
         dashboard: "builtin",
         singleton: true,
         instanceWide: true
     },
+    // Every app this image carries, as its own package.json describes it (`bundled-apps.ts`).
+    ...BUNDLED_APPS.map(bundledManifest),
     {
-        // Everybody's calendars, Polaris's own and the ones people link from
-        // Google, Microsoft, iCloud or any CalDAV server. Installing it runs
-        // nothing: it is the app's screens and its sync job, served by the
-        // dashboard, and uninstalling leaves every calendar where it was for the
-        // day it comes back.
-        id: "calendar",
-        name: "Calendar",
-        category: "Productivity",
-        icon: CalendarDays,
-        opensAt: "/calendar",
-        settingsAt: "/calendar/admin",
-        summary: "Your calendars and the ones you link, with invitations and booking pages.",
-        description:
-            "Keep calendars in Polaris and see Google, Outlook, iCloud and any CalDAV calendar beside them, synced both ways. Day, week, month, year and agenda views, repeating events, reminders, invitations people answer from their inbox, finding a time that suits everybody, sharing with people and teams, public links, and booking pages for anybody outside Polaris.", // i18n-ignore
-        installMethod: "builtin",
-        capabilities: ["tool"],
-        dashboard: "builtin",
-        singleton: true,
-        instanceWide: true
-    },
-    {
-        // Companies, people and opportunities, for one person or for an
-        // organization. Installing it runs nothing: it is the app's screens,
-        // served by the dashboard, and uninstalling leaves every record where it
-        // was for the day it comes back.
-        id: "crm",
-        name: "CRM",
-        category: "Productivity",
-        icon: Handshake,
-        opensAt: "/crm",
-        summary: "Companies, people and the deals you are working, in one pipeline.",
-        description:
-            "Keep the companies you work with, the people at them and every opportunity from first call to signed deal, in tables you edit in place, with totals under each column. A personal CRM for yourself, or a shared one for an organization with its own roles. Installing it runs nothing; uninstalling keeps every record for when it comes back.", // i18n-ignore
-        installMethod: "builtin",
-        capabilities: ["tool"],
-        dashboard: "builtin",
-        singleton: true,
-        instanceWide: true
-    },
-    {
-        // Games played in the browser, alone or together in a call. Installing
-        // it runs nothing: a game's page is a bundle asset fetched only when
-        // somebody opens it, and uninstalling leaves nothing behind.
-        id: "arcade",
-        name: "Games",
-        category: "Games",
-        icon: Joystick,
-        opensAt: "/games",
-        summary: "Games to play on your own, or together from a call.",
-        description:
-            "Open a game from the Games page, or start one in a call and everyone there can join and see each other play. Games run in the browser and nothing runs on your servers. Admins choose who may play and who may play in calls.", // i18n-ignore
-        keywords: ["games", "play", "arcade", "activities"],
-        installMethod: "builtin",
-        capabilities: ["tool"],
-        dashboard: "builtin",
-        singleton: true,
-        instanceWide: true
-    },
-    {
-        // Public status pages. Installing it adds two scheduled jobs and the
-        // screens; nothing is checked until somebody adds a check, and
-        // uninstalling stops the checks and keeps every page and its history.
-        id: "status-pages",
-        name: "Status pages",
-        category: "Productivity",
-        icon: Activity,
-        opensAt: "/status-pages",
-        summary: "Public pages that show whether your services are up.",
-        description:
-            "Publish a page that shows whether your services are up, with 90 days of uptime from HTTP, TCP, DNS and latency checks Polaris runs itself. Post incidents as they unfold and schedule maintenance ahead. Point checks at your own deployed apps or any address. Uninstalling stops the checks and keeps every page.", // i18n-ignore
-        installMethod: "builtin",
-        capabilities: ["tool"],
-        dashboard: "builtin",
-        singleton: true,
-        instanceWide: true
-    },
-    {
-        // Text translation. Installing it runs nothing: the browser's own
-        // translator, Polar's model and the owner's DeepL or Google keys do
-        // the work, and uninstalling keeps nothing running.
-        id: "translate",
-        name: "Translate",
-        category: "Productivity",
-        icon: Languages,
-        opensAt: "/translate",
-        settingsAt: "/translate/settings",
-        summary: "Translate text between languages, in the browser or with your own keys.",
-        description:
-            "Type or paste text and read it in another language as you write, with the language detected for you. Translation runs in the browser where it can, on Polar's model, or on DeepL and Google Cloud with your own keys, and the screen always says which one answered. Your recent translations are kept for you alone. Uninstalling keeps nothing running.", // i18n-ignore
-        installMethod: "builtin",
-        capabilities: ["tool"],
-        dashboard: "builtin",
-        singleton: true,
-        instanceWide: true
-    },
-    {
-        // Malware, file changes, host hardening and image vulnerabilities on
-        // the servers Polaris runs. Part of Servers on every Polaris (see
-        // `native-apps`): never offered, installed or uninstalled. Being here
-        // runs nothing and downloads nothing: every scan is a one-off container
-        // pulled the first time it is needed.
-        id: "security-scans",
-        name: "Security scans",
+        // Visitors to the sites deployed here, and to Polaris itself, read from
+        // the edge log and an optional script. Part of every Polaris until it
+        // became something to install; installing runs nothing, and its data
+        // stays when it is uninstalled (see `optional-app-carry`).
+        id: "analytics",
+        name: "Analytics",
         category: "Tools",
-        icon: ShieldCheck,
-        opensAt: NATIVE_APPS["security-scans"],
-        summary: "Malware, file changes, host hardening and image vulnerabilities on your servers.",
+        icon: ChartColumn,
+        opensAt: "/analytics",
+        summary: "Who visits the sites you run here, without a cookie banner.",
         description:
-            "Scan app data for malware and quarantine what is found, record file fingerprints and see what changed since, audit each server's own settings and switch on its automatic security updates, and check every app's image for known vulnerabilities with a downloadable software inventory. Scans run one at a time per server, on demand or on a schedule, and nothing keeps running between them.", // i18n-ignore
+            "Visitors, pages, referrers, countries, devices and events for every site deployed here and for Polaris itself, counted from the traffic that already reaches your edge and, if you want more, a small script. No cookies and nothing sent anywhere else. Compare periods, filter by anything, follow a visit page by page, build funnels and goals, and share a site with the people who need its numbers.", // i18n-ignore
         installMethod: "builtin",
         capabilities: ["tool"],
         dashboard: "builtin",
@@ -425,18 +316,16 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         instanceWide: true
     },
     {
-        // Servers at the operator's cloud accounts. Part of Servers on every
-        // Polaris (see `native-apps`). It runs nothing but an hourly read of
-        // what the servers created here cost, which reads nothing until an
-        // account is connected and a server made at it.
-        id: "cloud-servers",
-        name: "Cloud servers",
+        // Errors from the apps deployed here and from Polaris, sent by any
+        // Sentry SDK. The same story as Analytics: installing runs nothing.
+        id: "telemetry",
+        name: "Telemetry",
         category: "Tools",
-        icon: Cloud,
-        opensAt: NATIVE_APPS["cloud-servers"],
-        summary: "Create servers at your cloud providers, ready in Polaris as they boot.",
+        icon: Bug,
+        opensAt: "/telemetry",
+        summary: "What broke in your apps and in Polaris, with the stack trace.",
         description:
-            "Connect DigitalOcean, Hetzner Cloud, Vultr, Linode, AWS, Azure, Google Cloud or IONOS and create servers from here. Each one joins your Polaris servers on its first boot. Switch them on and off, restart, resize and destroy them, and see what each costs where the provider publishes its prices.", // i18n-ignore
+            "Point any Sentry SDK at Polaris and every exception lands here, grouped into issues with the stack trace, the release, the runtime, the operating system and the browser it happened on. Resolve, ignore and share a project with the people who fix it. The errors stay on your own server.", // i18n-ignore
         installMethod: "builtin",
         capabilities: ["tool"],
         dashboard: "builtin",
@@ -516,10 +405,11 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         }
     },
     {
-        // Your own Tailscale network. Installing it runs nothing: it puts the VPN
-        // screens here, and the control server starts only when an administrator
-        // presses Turn on - it needs a hostname in one of the deploy zones, which
-        // is chosen on that same screen.
+        // Polaris's own VPN: people connect from the Polaris app or extension to
+        // servers run here. Installing it runs nothing. The device network (a
+        // Tailscale-compatible control server, `vpn-engine`) is an optional
+        // integration switched on in its settings, and starts only when an
+        // administrator presses Turn on there.
         id: "vpn",
         name: "VPN",
         category: "Tools",
@@ -571,23 +461,30 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         }
     },
     {
-        // One app for every game rather than one per game. Installing it turns the
-        // Game servers page on and runs nothing; a game's own runtime arrives the
-        // first time somebody creates a server of it, so a Polaris nobody plays ARK
-        // on never downloads thirty gigabytes of it.
-        id: "game-servers",
-        name: "Game servers",
-        category: "Game servers",
-        icon: Gamepad2,
-        opensAt: "/game-servers",
-        summary: "Create and run Minecraft, ARK and FiveM servers on your own machines.",
+        // The model server behind Polar's server models: Ollama, one per server an
+        // administrator turns it on for under Servers > that server. Never offered
+        // on its own. Its port is published on a private address only - the
+        // Docker gateway on this machine, loopback on another server, reached over
+        // SSH - because Ollama answers anybody who can reach it.
+        id: "polar-models-engine",
+        name: "Polar model server",
+        internal: true,
+        category: "AI",
+        icon: Bot,
+        summary: "Runs open models on one of your servers for Polar.",
         description:
-            "Install it once and create as many servers as you want, of any game Polaris knows: Minecraft for PC, phones and consoles, ARK: Survival Evolved, or FiveM for GTA V. Each server gets an address on your domain, a console, player moderation, its own schedule, and the memory it needs for the players you expect. Nothing is downloaded until you create a server, and only for the game that server plays.", // i18n-ignore
-        installMethod: "builtin",
-        capabilities: ["game-manager"],
-        dashboard: "builtin",
-        singleton: true,
-        consent: { label: "Minecraft EULA", url: "https://www.minecraft.net/eula" } // i18n-ignore
+            "Ollama, run on a server of yours so Polar can answer with the models downloaded to it. Nothing leaves that server.", // i18n-ignore
+        docsUrl: "https://github.com/ollama/ollama",
+        installMethod: "compose-template",
+        capabilities: ["ai-assistant"],
+        dashboard: "generic",
+        template: {
+            // The same release the desktop installs (`toolchain/ollama.ts`).
+            image: `ollama/ollama:${OLLAMA_VERSION}`,
+            ports: [{ container: 11434, protocol: "http", label: "Models API" }], // i18n-ignore
+            volumes: [{ name: "models", mountPath: "/root/.ollama", label: "Models" }], // i18n-ignore
+            gpu: true
+        }
     },
     {
         // Superseded by `game-servers`, and kept so the installs people already
@@ -924,7 +821,22 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
                     key: "SPAWN_PROTECTION",
                     label: "Spawn protection", // i18n-ignore
                     help: "Blocks in this radius of spawn can only be changed by operators. 0 disables it.",
-                    default: "16",
+                    // Off: the owner is an operator on every Polaris server, and
+                    // with an operator on the list the game's 16 locks everybody
+                    // else out of building near spawn.
+                    default: "0",
+                    tunable: true,
+                    group: "Security"
+                },
+                {
+                    key: "ALLOW_FLIGHT",
+                    label: "Allow flight", // i18n-ignore
+                    help: "Off kicks anybody the game thinks is floating. Turn it on for modded servers: jetpacks, lag and mod blocks set it off.",
+                    default: "false",
+                    options: [
+                        { value: "false", label: "Off" }, // i18n-ignore
+                        { value: "true", label: "On" } // i18n-ignore
+                    ],
                     tunable: true,
                     group: "Security"
                 }
@@ -1376,25 +1288,6 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         }
     },
     {
-        // The house, installed once for the whole Polaris rather than per person:
-        // there is one of it, and everybody who lives there is looking at the same
-        // cameras. Installing runs nothing - the media relay arrives with the first
-        // camera, and only on the machine that was picked for it.
-        id: "home",
-        name: "Places",
-        category: "Home",
-        icon: House,
-        opensAt: "/places",
-        summary: "Your places, and the cameras watching them, on your own machines.",
-        description:
-            "A house, an office, a workshop - each with its own cameras. Watch them live, keep what matters, and get told when something happens. Polaris pulls each camera once and shows it to everybody watching, so the camera never runs out of connections. Detection is yours to choose per camera - the camera's own alerts, movement, people, or faces - along with where it runs and how often, so a house full of cameras does not have to cost a machine.", // i18n-ignore
-        installMethod: "builtin",
-        capabilities: ["home-hub"],
-        dashboard: "builtin",
-        singleton: true,
-        instanceWide: true
-    },
-    {
         // The relay every camera is watched through. Never offered on its own: it is
         // installed by Home the first time a camera is added, on the machine that
         // camera was told to use, and it is useless without one.
@@ -1540,7 +1433,7 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         icon: ScanFace,
         summary: "Watches for movement, then looks properly at what it was.",
         description:
-            "The part of Places that looks at pixels. It reads the small stream from the relay - never the camera - and while nothing is happening that is all it does. When something moves in a part of the picture you care about, it looks properly: full frames through a detection model, following whatever it found for as long as it is there, so one arrival is one event with one good picture of it. It sits idle the rest of the time, and it runs on the machine you chose rather than on the one Polaris is on.", // i18n-ignore
+            "The part of Places that looks at pixels. It reads the small stream from the relay - never the camera - and while nothing is happening that is all it does. When something moves in a part of the image you care about, it looks properly: full frames through a detection model, following whatever it found for as long as it is there, so one arrival is one event with one good image of it. It sits idle the rest of the time, and it runs on the machine you chose rather than on the one Polaris is on.", // i18n-ignore
         installMethod: "compose-template",
         capabilities: ["tool"],
         dashboard: "generic",
@@ -1562,7 +1455,7 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         icon: Bot,
         summary: "An AI assistant that answers your messaging channels.",
         description:
-            "Deploys an OpenClaw AI assistant that connects to the messaging bridge and can auto-reply on any connected channel, with per-conversation handoff to a human agent.", // i18n-ignore
+            "Deploys an OpenClaw AI assistant that can auto-reply on any connected channel, with per-conversation handoff to a human agent.", // i18n-ignore
         installMethod: "compose-template",
         capabilities: ["ai-assistant"],
         dashboard: "builtin",
@@ -1576,7 +1469,7 @@ export const POLARIS_APP_CATALOG: readonly AppManifest[] = [
         icon: Bot,
         summary: "A Hermes AI agent for your messaging channels.",
         description:
-            "Deploys a Hermes AI agent that reuses the messaging bridge to handle conversations autonomously, escalating to a human when needed.", // i18n-ignore
+            "Deploys a Hermes AI agent that handles conversations on your channels autonomously, escalating to a human when needed.", // i18n-ignore
         installMethod: "compose-template",
         capabilities: ["ai-assistant"],
         dashboard: "builtin",
@@ -1603,14 +1496,54 @@ export function installedAppHref(
     return tab ? `${base}/${install.id}/${tab}` : `${base}/${install.id}`;
 }
 
+/**
+ * Kept on the process (and the window), not in this module: Next evaluates a
+ * module once per bundle layer, and the server action that installs an app must
+ * see the apps the page listing it registered.
+ */
+const runtime = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.apps.runtime")] ??= {
+    apps: [],
+    all: null
+}) as { apps: readonly AppManifest[]; all: readonly AppManifest[] | null };
+
+/**
+ * Apps from the published catalog, beside the ones this image carries. An app
+ * the image carries keeps the image's manifest for how it is drawn and named,
+ * and takes from the listed entry - the published one when it is newer and runs
+ * here, see `listedCatalog` - the version and store page it is on. Called on
+ * the server when the catalog is read and in the browser by
+ * `RuntimeAppsRegistrar`.
+ */
+export function setRuntimeApps(apps: readonly AppManifest[]): void {
+    const listed = new Map(apps.map((app) => [app.id, app]));
+    const baked = POLARIS_APP_CATALOG.map((app) => {
+        const entry = listed.get(app.id);
+        if (!entry?.runtime || entry.needsPolaris) return app;
+        return { ...app, runtime: entry.runtime, ...(entry.store ? { store: { ...app.store, ...entry.store } } : {}) };
+    });
+    const bakedIds = new Set(POLARIS_APP_CATALOG.map((app) => app.id));
+    runtime.apps = apps.filter((app) => !bakedIds.has(app.id));
+    const changed = baked.some((app, index) => app !== POLARIS_APP_CATALOG[index]);
+    runtime.all = runtime.apps.length || changed ? [...baked, ...runtime.apps] : null;
+}
+
+/** The apps registered from the published catalog. */
+export function catalogRuntimeApps(): readonly AppManifest[] {
+    return runtime.apps;
+}
+
+function everyApp(): readonly AppManifest[] {
+    return runtime.all ?? POLARIS_APP_CATALOG;
+}
+
 /** Every app manifest, offered or not. */
 export function catalogApps(): readonly AppManifest[] {
-    return POLARIS_APP_CATALOG;
+    return everyApp();
 }
 
 /** Look up an app manifest by id. */
 export function findApp(id: string): AppManifest | undefined {
-    return POLARIS_APP_CATALOG.find((app) => app.id === id);
+    return everyApp().find((app) => app.id === id);
 }
 
 /** Whether an app is one the marketplace still offers at all. Everything else
@@ -1622,7 +1555,7 @@ export function isOffered(app: AppManifest): boolean {
 
 /** Apps that are installable now (declared, not coming soon). */
 export function installableApps(): readonly AppManifest[] {
-    return POLARIS_APP_CATALOG.filter((app) => !app.comingSoon && isOffered(app));
+    return everyApp().filter((app) => !app.comingSoon && isOffered(app));
 }
 
 /** Whether an app provides a given capability. */
@@ -1634,7 +1567,7 @@ export function appHasCapability(app: AppManifest, capability: AppCapability): b
  *  image (build-only apps need their image published first) and not coming soon.
  *  Pure and client-safe, so the marketplace UI and the install service agree. */
 export function isInstallable(app: AppManifest): boolean {
-    if (app.comingSoon || app.legacy) return false;
+    if (app.comingSoon || app.legacy || app.needsPolaris) return false;
     // Part of every Polaris: there is nothing to install.
     if (isNativeApp(app.id)) return false;
     // A builtin app has nothing to run: installing it records that this Polaris
@@ -1704,19 +1637,19 @@ function isConsentField(app: AppManifest, field: TemplateEnvVar): boolean {
 }
 
 const CATEGORY_ORDER: readonly AppCategory[] = [
-    "Messaging",
     "Productivity",
-    "AI",
-    "Games",
-    "Game servers",
     "Home",
-    "Tools"
+    "Game servers",
+    "Games",
+    "AI",
+    "Tools",
+    "Messaging"
 ];
 
 /** Marketplace grouping, in a stable display order. */
 export function appsByCategory(): ReadonlyArray<{ category: AppCategory; apps: AppManifest[] }> {
     return CATEGORY_ORDER.map((category) => ({
         category,
-        apps: POLARIS_APP_CATALOG.filter((app) => app.category === category && isOffered(app))
+        apps: everyApp().filter((app) => app.category === category && isOffered(app))
     })).filter((group) => group.apps.length > 0);
 }

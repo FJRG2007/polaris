@@ -94,6 +94,7 @@ export function tourScene(
         Object.assign({}, ...[...views].reverse().map(pick)) as Record<string, T>;
     return {
         id: first.id,
+        app: first.app,
         path: first.path,
         params: first.params,
         actions: (ctx) => merge((view) => view.actions?.(ctx)),

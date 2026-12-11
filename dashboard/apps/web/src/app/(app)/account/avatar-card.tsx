@@ -7,7 +7,7 @@
  * edited in two boxes, each with its own little preview, is two decisions about
  * a picture nobody has seen: the only question worth answering is whether the
  * two look right together - whether the face sits over a part of the band that
- * is not already busy, whether the colours fight. So the card shows exactly what
+ * is not already busy, whether the colors fight. So the card shows exactly what
  * everybody else will see.
  *
  * And the controls sit on the pictures rather than under them. A row of buttons
@@ -70,7 +70,8 @@ import {
     Dialog,
     DialogContent,
     DialogTitle,
-    cn
+    cn,
+    settingType
 } from "@polaris/ui";
 
 /**
@@ -339,7 +340,7 @@ function actionsFor(
  *
  * Which is why the handle is two things rather than one. The sheet that dims the
  * picture belongs to hovering it - it is the thing that says the whole picture
- * is pressable, and it costs the picture its colours while it is up. The chip in
+ * is pressable, and it costs the picture its colors while it is up. The chip in
  * the middle is the handle itself, and wherever the sheet would be a permanent
  * tax the chip is simply always there: a phone, and an empty profile, get the
  * button they can press without anything being dimmed for the rest of its life.
@@ -454,16 +455,16 @@ export function PictureEditor({
                                 type="button"
                                 onClick={() => run(action)}
                                 className={cn(
-                                    "flex items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted",
+                                    "flex items-center gap-3 rounded-md px-2 py-2 text-start transition-colors hover:bg-muted",
                                     action.danger && "text-danger hover:bg-danger-soft"
                                 )}
                             >
                                 <action.Icon className="size-4 shrink-0" />
                                 <span className="flex min-w-0 flex-col">
-                                    <span className="text-sm font-medium">{action.label}</span>
+                                    <span className={cn(settingType.body, "font-medium")}>{action.label}</span>
                                     <span
                                         className={cn(
-                                            "text-xs",
+                                            settingType.small,
                                             action.danger
                                                 ? "text-danger/80"
                                                 : "text-muted-foreground"
@@ -510,7 +511,7 @@ export function ProfilePicturesCard({
             <CardBody className="flex flex-col gap-4">
                 <div>
                     <h2 className="text-sm font-medium">{t("pictures.cardTitle")}</h2>
-                    <p className="text-xs text-muted-foreground">{t("pictures.personHint")}</p>
+                    <p className={settingType.hint}>{t("pictures.personHint")}</p>
                 </div>
 
                 <div className="overflow-hidden rounded-lg border border-border">
@@ -549,13 +550,13 @@ export function ProfilePicturesCard({
                                 radius="full"
                             />
                         </div>
-                        <p className="truncate text-sm font-medium" title={name}>
+                        <p className={cn(settingType.body, "truncate font-medium")} title={name}>
                             {name}
                         </p>
                     </div>
                 </div>
 
-                {error && <p className="text-sm text-danger">{error}</p>}
+                {error && <p className={settingType.error}>{error}</p>}
             </CardBody>
         </Card>
     );
@@ -597,7 +598,7 @@ export function OrgPicturesCard({
             <CardBody className="flex flex-col gap-4">
                 <div>
                     <h2 className="text-sm font-medium">{t("pictures.cardTitle")}</h2>
-                    <p className="text-xs text-muted-foreground">{t("pictures.orgHint")}</p>
+                    <p className={settingType.hint}>{t("pictures.orgHint")}</p>
                 </div>
 
                 <div className="overflow-hidden rounded-lg border border-border">
@@ -634,13 +635,13 @@ export function OrgPicturesCard({
                                 radius="md"
                             />
                         </div>
-                        <p className="truncate text-sm font-medium" title={name}>
+                        <p className={cn(settingType.body, "truncate font-medium")} title={name}>
                             {name}
                         </p>
                     </div>
                 </div>
 
-                {error && <p className="text-sm text-danger">{error}</p>}
+                {error && <p className={settingType.error}>{error}</p>}
             </CardBody>
         </Card>
     );

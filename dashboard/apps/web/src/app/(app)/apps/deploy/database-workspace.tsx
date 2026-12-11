@@ -54,6 +54,7 @@ import {
     Switch,
     cn
 } from "@polaris/ui";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type View = "data" | "stats" | "config" | "connect";
 
@@ -344,7 +345,7 @@ function StatsView({ databaseId, engine }: { databaseId: string; engine: string 
                 <Button
                     size="icon"
                     variant="ghost"
-                    className="ml-auto"
+                    className="ms-auto"
                     title={t("workspace.stats.refresh")}
                     aria-label={t("workspace.stats.refresh")}
                     onClick={() => void load(true)}
@@ -359,7 +360,7 @@ function StatsView({ databaseId, engine }: { databaseId: string; engine: string 
             {error ? <p className="text-sm text-danger">{error}</p> : null}
 
             {!report ? (
-                <div className="grid gap-3 sm:grid-cols-3" aria-hidden="true">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-hidden="true">
                     <Skeleton className="h-20" />
                     <Skeleton className="h-20" />
                     <Skeleton className="h-20" />
@@ -367,7 +368,7 @@ function StatsView({ databaseId, engine }: { databaseId: string; engine: string 
                 </div>
             ) : (
                 <>
-                    <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         {report.connections ? (
                             <Tile label={t("workspace.stats.connections")}>
                                 <span className="text-xl font-semibold tabular-nums">
@@ -496,10 +497,10 @@ function StatsView({ databaseId, engine }: { databaseId: string; engine: string 
                               report.queries.available &&
                               !(report.queries.installed && report.queries.preloaded) ? (
                                 <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3">
-                                    <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                                    <p className="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">
                                         {t("workspace.stats.enableHint")}
                                     </p>
-                                    <Button size="sm" onClick={enableStatements}>
+                                    <Button className="ms-auto" size="sm" onClick={enableStatements}>
                                         {t("workspace.stats.enable")}
                                     </Button>
                                 </div>
@@ -751,7 +752,7 @@ function Block({
         <section className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center gap-2">
                 <h3 className="text-sm font-medium">{title}</h3>
-                {action ? <div className="ml-auto">{action}</div> : null}
+                {action ? <div className="ms-auto">{action}</div> : null}
             </div>
             {children}
         </section>
@@ -771,7 +772,7 @@ function Table({
     return (
         <div className="min-w-0 overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-sm">
-                <thead className="bg-surface text-left text-xs text-muted-foreground">
+                <thead className="bg-surface text-start text-xs text-muted-foreground">
                     <tr>
                         {head.map((label, index) => (
                             <th key={index} className="whitespace-nowrap px-3 py-2 font-medium">
@@ -790,7 +791,7 @@ function Table({
                                         "whitespace-nowrap px-3 py-1.5 tabular-nums",
                                         stickyLast &&
                                             column === row.length - 1 &&
-                                            "sticky right-0 bg-background"
+                                            "sticky end-0 bg-background"
                                     )}
                                 >
                                     {cell}
@@ -894,7 +895,7 @@ function ConfigView({
                         <Skeleton className="h-24 w-full" />
                     )
                 ) : (
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Labelled label={t("workspace.config.username")}>
                             <CopyRow value={info.connection.username || "-"} />
                         </Labelled>
@@ -946,7 +947,7 @@ function ConfigView({
                     >
                         {t("workspace.config.regenerate")}
                     </Button>
-                    <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                    <span className="min-w-0 flex-[1_1_16rem] text-xs text-muted-foreground">
                         {t("workspace.config.regenerateHint")}
                     </span>
                 </div>
@@ -1072,9 +1073,9 @@ function ExtensionsBlock({
             ) : null}
             {error ? <p className="text-sm text-danger">{error}</p> : null}
             <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                    className="pl-9"
+                    className="ps-9"
                     value={find}
                     placeholder={t("workspace.config.findExtension")}
                     aria-label={t("workspace.config.findExtension")}
@@ -1249,7 +1250,7 @@ function ConnectView({
                     <p className="text-xs text-muted-foreground">
                         {t("workspace.connect.referenceHint", { name: info.slug })}
                     </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <Labelled label={t("workspace.connect.host")}>
                             <CopyRow value={connection.host} />
                         </Labelled>
@@ -1323,7 +1324,7 @@ function ConnectView({
                                     <Button
                                         size="sm"
                                         variant="ghost"
-                                        className="ml-auto text-danger"
+                                        className="ms-auto text-danger"
                                         onClick={() => publish(null)}
                                     >
                                         {t("workspace.connect.close")}
@@ -1397,7 +1398,7 @@ function ReferenceChip({ value, label }: { value: string; label: string }) {
             type="button"
             title={t("workspace.connect.copyReference", { reference: value })}
             onClick={() =>
-                void navigator.clipboard?.writeText(value).then(() => {
+                void writeClipboardText(value).then(() => {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1200);
                 })

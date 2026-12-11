@@ -4,7 +4,7 @@
  * Every list in Mail moves the moment somebody acts on it - a row archived, a
  * message read, a conversation filed - because every one of those is a round
  * trip to somebody else's IMAP server and waiting reads as the click having done
- * nothing. The dialogs did not: deleting a folder, renaming one, colouring one,
+ * nothing. The dialogs did not: deleting a folder, renaming one, coloring one,
  * throwing a draft away and removing a mailbox all sat there until an answer
  * came back, and then redrew the whole screen for it.
  *
@@ -67,7 +67,7 @@ describe("what each dialog does now", () => {
         expect(rename).not.toContain("Renaming...");
     });
 
-    it("colours one on the press", async () => {
+    it("colors one on the press", async () => {
         const source = await rail;
         const colour = source.slice(source.indexOf("const colour = useCallback"));
         const body = colour.slice(0, colour.indexOf("[patchFolder, toast]"));

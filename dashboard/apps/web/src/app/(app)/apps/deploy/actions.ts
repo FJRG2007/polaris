@@ -21,6 +21,8 @@ import {
     variableTargetType
 } from "@/lib/deploy/variable-groups";
 import { requirePermission } from "@/lib/session";
+import { assertScopeOwner } from "@/lib/waf-service";
+import { principalsWithinReach, setWafLogin } from "@/lib/waf-login";
 import * as activity from "@/lib/activity/activity";
 import * as comments from "@/lib/comments/comments";
 import * as deployService from "@/lib/deploy-service";
@@ -43,7 +45,13 @@ import { pickerRepoList, pickerRepoSearch } from "@/lib/github-repo-picker";
 import { provisionHostnameDns, type HostnameDnsResult } from "@/lib/domain-dns";
 import { applyImportedAfterCreate, importedCreate } from "@/lib/deploy/repo-import";
 import { getOrCreateLocalTarget, getOrCreateHostTarget } from "@/lib/deploy-target-service";
-import { serviceTemplate, serviceTemplateIdSchema, templateNeedsSetup } from "@polaris/core";
+import {
+    serviceTemplate,
+    serviceTemplateIdSchema,
+    templateNeedsSetup,
+    WAF_LIST_MAX,
+    wafPrincipalGrantSchema
+} from "@polaris/core";
 import {
     inspectGithubRepo,
     readGithubRepoSetup,
@@ -97,11 +105,13 @@ import {
 } from "@/lib/database-service";
 import {
     getNamedTunnelStatus,
+    namedTunnelConnectedElsewhere,
     provisionNamedTunnel,
     setNamedTunnelEnabled,
     startNamedTunnel,
     stopNamedTunnel,
-    type NamedTunnelStatus
+    type NamedTunnelStatus,
+    type TunnelConnectedElsewhere
 } from "@/lib/deploy/named-tunnel-service";
 import {
     accessCan,
@@ -119,6 +129,8 @@ import {
     subjectCommentSchema,
     databaseCreateSchema,
     cloudConnectSchema,
+    cloudCreateSchema,
+    type CloudCreateInput,
     cloudAmqpCreateSchema,
     type CloudConnectInput,
     type CloudAmqpCreateInput,
@@ -354,6 +366,12 @@ export async function deleteEnvironmentAction(input: {
     }
 }
 
+/** A new service's firewall login, as the new-service form sends it. */
+const createLoginSchema = z.object({
+    loginAllowPrincipals: z.array(wafPrincipalGrantSchema).max(WAF_LIST_MAX),
+    loginDenyPrincipals: z.array(wafPrincipalGrantSchema).max(WAF_LIST_MAX)
+});
+
 export async function createApplicationAction(input: {
     environmentId: string;
     name: string;
@@ -372,8 +390,13 @@ export async function createApplicationAction(input: {
     /** A one-click service: its image, port, volumes and variables come from the
      *  template, and anything given here beside a name is ignored. */
     templateId?: string;
+    /** Put the service behind a Polaris login from its first deploy: the firewall's
+     *  rule on the new service's own scope, naming who it admits and refuses. */
+    login?: { loginAllowPrincipals: unknown[]; loginDenyPrincipals: unknown[] };
 }): Promise<{ error?: string; deploymentId?: string; applicationId?: string; needs?: string[] }> {
     const user = await requirePermission("deploy.manage");
+    const login = input.login === undefined ? null : createLoginSchema.safeParse(input.login);
+    if (login && !login.success) return { error: await reply("service.loginInvalid") };
     let template: ReturnType<typeof serviceTemplate> = null;
     if (input.templateId !== undefined) {
         const id = serviceTemplateIdSchema.safeParse(input.templateId);
@@ -438,6 +461,18 @@ export async function createApplicationAction(input: {
             await requireEnvironmentAccess(input.environmentId, user.id, "databases.manage");
         }
         const owner = access.ownerId;
+        // Asked before anything is created, so a refusal leaves nothing half-made: the
+        // same checks the firewall makes for a rule on this project.
+        if (login?.success) {
+            try {
+                await assertScopeOwner(user.id, "environment", input.environmentId);
+            } catch {
+                return { error: await reply("service.loginNotOwner") };
+            }
+            const sent = [...login.data.loginAllowPrincipals, ...login.data.loginDenyPrincipals];
+            if (!(await principalsWithinReach(user, sent.map((grant) => grant.ref), new Set())))
+                return { error: await reply("service.loginOutOfReach") };
+        }
         // The clone goes out as the owner's account or the instance's App, so the
         // repository has to be one this person can see on GitHub themselves.
         if (isGit) {
@@ -508,6 +543,28 @@ export async function createApplicationAction(input: {
                 : {})
         });
         const needs = await applyImportedAfterCreate(app.id, owner, setup?.imported ?? null);
+        // Written before the first deploy and before any address, so the service is
+        // never reachable without it; it covers whichever addresses it gets.
+        if (login?.success) {
+            try {
+                await setWafLogin(user, "application", app.id, {
+                    requireLogin: true,
+                    ...login.data
+                });
+            } catch (error) {
+                // Stopped here: no address and no deploy, so the service is not
+                // reachable without the login it was asked to have.
+                console.error(`[deploy] ${app.id}: the new service's login was not saved`, error);
+                revalidatePath(DEPLOY_PATH);
+                return { applicationId: app.id, error: await reply("service.loginNotSaved") };
+            }
+            await recordDeployAudit({
+                actorId: user.id,
+                action: "deploy.waf.set",
+                targetType: "application",
+                targetId: app.id
+            });
+        }
         await recordDeployAudit({
             actorId: user.id,
             action: "deploy.app.create",
@@ -1334,6 +1391,13 @@ export async function autoExposeAction(input: {
 
 /** The configured DuckDNS subdomain, so the domain form can ask for only the label
  *  (the `.<sub>.duckdns.org` base is already known) instead of a full hostname. */
+/** The wildcard LAN domain this box's mDNS responder answers for deployed apps. */
+export async function localAppDomainAction(): Promise<{ appDomain: string }> {
+    await requirePermission("deploy.manage");
+    const { getLocalName } = await import("@/lib/local-name");
+    return { appDomain: (await getLocalName()).appDomain };
+}
+
 export async function duckdnsSubdomainAction(): Promise<{ subdomain: string | null }> {
     await requirePermission("deploy.manage");
     const config = await getDomainConfig();
@@ -1464,7 +1528,7 @@ export async function setDomainCertificateAction(
 }
 
 /** The current probe result for a service's domains, so the panel can settle its own
- *  status dots rather than leaving them grey until the page is reloaded. */
+ *  status dots rather than leaving them gray until the page is reloaded. */
 export async function domainHealthAction(applicationId: string): Promise<
     {
         id: string;
@@ -1859,6 +1923,33 @@ export async function provisionNamedTunnelAction(input: {
 }
 
 /** Save the connector token + hostname and start the named-tunnel sidecar. */
+/** Whether the tunnel a pasted connector token runs is already connected from
+ *  another machine, asked before starting it here. Null when it cannot be told. */
+export async function namedTunnelElsewhereAction(input: {
+    applicationId: string;
+    token: string;
+}): Promise<TunnelConnectedElsewhere | null> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = z
+        .object({ applicationId: z.string().min(1).max(200), token: z.string().trim().min(1).max(4096) })
+        .safeParse(input);
+    if (!parsed.success) return null;
+    try {
+        const access = await requireApplicationAccess(
+            parsed.data.applicationId,
+            user.id,
+            "domains.manage"
+        );
+        return await namedTunnelConnectedElsewhere(
+            parsed.data.applicationId,
+            access.ownerId,
+            parsed.data.token
+        );
+    } catch {
+        return null;
+    }
+}
+
 export async function startNamedTunnelAction(input: {
     applicationId: string;
     token: string;
@@ -1995,6 +2086,35 @@ export async function createCloudAmqpDatabaseAction(
         const target = await getOrCreateLocalTarget(access.ownerId);
         const { createCloudAmqpDatabase } = await import("@/lib/data-cloud/service");
         const database = await createCloudAmqpDatabase(access.ownerId, input, target.id);
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.db.create",
+            targetType: "database",
+            targetId: database.id
+        });
+        revalidatePath(DEPLOY_PATH);
+        return {};
+    } catch (caught) {
+        return { error: await failure(caught, "databases.createFailed") };
+    }
+}
+
+/** Create PostgreSQL at Neon or Supabase, or Redis at Upstash, with the user's key. */
+export async function createCloudDatabaseAction(
+    input: CloudCreateInput
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = cloudCreateSchema.safeParse(input);
+    if (!parsed.success) return { error: await firstIssue(parsed.error, "databases.invalid") };
+    try {
+        const access = await requireEnvironmentAccess(
+            parsed.data.environmentId,
+            user.id,
+            "databases.manage"
+        );
+        const target = await getOrCreateLocalTarget(access.ownerId);
+        const { createCloudDatabase } = await import("@/lib/data-cloud/service");
+        const database = await createCloudDatabase(access.ownerId, input, target.id);
         await recordDeployAudit({
             actorId: user.id,
             action: "deploy.db.create",

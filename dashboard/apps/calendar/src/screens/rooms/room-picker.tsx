@@ -31,7 +31,8 @@ import {
     Select,
     Skeleton,
     Switch,
-    cn
+    cn,
+    useResetOnOpen
 } from "@polaris/ui";
 
 const ANY = "*";
@@ -51,6 +52,13 @@ export function RoomPicker({ open, onOpenChange, start, end, onPick }: RoomPicke
     const [floor, setFloor] = useState(ANY);
     const [features, setFeatures] = useState<string[]>([]);
     const [onlyFree, setOnlyFree] = useState(true);
+    useResetOnOpen(open, () => {
+        setQuery("");
+        setCapacity("");
+        setBuilding(ANY);
+        setFloor(ANY);
+        setOnlyFree(true);
+    });
 
     const read = useCachedRead<RoomAvailability[]>(
         open ? cacheKey("rooms-for", start, end) : null,
@@ -105,14 +113,14 @@ export function RoomPicker({ open, onOpenChange, start, end, onPick }: RoomPicke
                     <div className="relative sm:col-span-2">
                         <Search
                             aria-hidden
-                            className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtle"
+                            className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtle"
                         />
                         <Input
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
                             placeholder={t("rooms.search")}
                             aria-label={t("rooms.search")}
-                            className="pl-8"
+                            className="ps-8"
                         />
                     </div>
                     <Input

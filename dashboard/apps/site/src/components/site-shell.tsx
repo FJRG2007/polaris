@@ -1,34 +1,52 @@
 /**
- * The frame of every page: the document, the bar with the four pages and the
- * other language, and the footer pointing at the repository.
+ * The frame of every page: the document, the bar with the site's pages and the
+ * language picker, and the footer pointing at the repository.
  */
 
 import "../app/globals.css";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { scriptDirection } from "@polaris/core";
 import type { SiteLocale } from "@/data/builders";
+import { sans } from "@/lib/fonts";
 import { href, siteData, words } from "@/lib/site";
+import { localeScript } from "@/lib/locale-detect";
 import { NavLink } from "@/components/nav-link";
+import { LanguagePicker } from "@/components/language-picker";
+import { GitHubMark } from "@polaris/ui/account-downloads/brand-icons";
+import { TitleTooltips } from "@polaris/ui";
 
 const PAGES = [
     { key: "home", page: "" },
     { key: "marketplace", page: "marketplace/" },
     { key: "downloads", page: "downloads/" },
     { key: "docs", page: "docs/" },
-    { key: "api", page: "docs/api/" }
+    { key: "api", page: "docs/api/" },
+    { key: "roadmap", page: "docs/roadmap/" }
 ] as const;
 
-export function SiteShell({ locale, children }: { locale: SiteLocale; children: ReactNode }) {
+export function SiteShell({
+    locale,
+    before,
+    children
+}: {
+    locale: SiteLocale;
+    /** Drawn first in the body, ahead of the bar, in place of the language
+     *  check every page runs (`lib/locale-detect`): the not-found page's own. */
+    before?: ReactNode;
+    children: ReactNode;
+}) {
     const t = words(locale);
     const { repo } = siteData();
-    const other: SiteLocale = locale === "en" ? "es" : "en";
     return (
         // "system": the dashboard's theme class that follows the reader's machine.
-        <html lang={locale} className="system">
+        <html lang={locale} dir={scriptDirection(locale)} className={`system ${sans.variable}`}>
             <body className="min-h-screen bg-background text-foreground antialiased">
+                {before ?? <LocaleCheck locale={locale} />}
+                <TitleTooltips />
                 <a
                     href="#main"
-                    className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
+                    className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4"
                 >
                     {t.nav.skip}
                 </a>
@@ -36,7 +54,7 @@ export function SiteShell({ locale, children }: { locale: SiteLocale; children: 
                     <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-1 px-4 py-3 text-sm">
                         <Link
                             href={href(locale)}
-                            className="mr-3 flex shrink-0 items-center gap-2 font-semibold"
+                            className="me-3 flex shrink-0 items-center gap-2 font-semibold"
                         >
                             Polaris
                         </Link>
@@ -47,7 +65,10 @@ export function SiteShell({ locale, children }: { locale: SiteLocale; children: 
                                     key={entry.key}
                                     href={href(locale, entry.page)}
                                     section={entry.key === "docs"}
-                                    except={href(locale, "docs/api/")}
+                                    except={[
+                                        href(locale, "docs/api/"),
+                                        href(locale, "docs/roadmap/")
+                                    ]}
                                     className="shrink-0 rounded-md px-2.5 py-1.5 text-muted-foreground hover:text-foreground aria-[current=page]:bg-surface aria-[current=page]:text-foreground"
                                 >
                                     {t.nav[entry.key]}
@@ -55,18 +76,19 @@ export function SiteShell({ locale, children }: { locale: SiteLocale; children: 
                             ))}
                         </div>
                         <span className="flex-1" />
-                        <Link
-                            href={href(other)}
-                            hrefLang={other}
-                            className="shrink-0 px-2.5 py-1.5 text-muted-foreground hover:text-foreground"
-                        >
-                            {t.nav.language}
-                        </Link>
+                        <LanguagePicker
+                            locale={locale}
+                            label={t.nav.language}
+                            search={t.nav.languageSearch}
+                            empty={t.nav.languageEmpty}
+                        />
                         <a
                             href={`https://github.com/${repo}`}
-                            className="shrink-0 px-2.5 py-1.5 text-muted-foreground hover:text-foreground"
+                            aria-label={t.nav.github}
+                            title={t.nav.github}
+                            className="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-surface hover:text-foreground"
                         >
-                            {t.nav.github}
+                            <GitHubMark className="size-5" />
                         </a>
                     </nav>
                 </header>
@@ -84,4 +106,10 @@ export function SiteShell({ locale, children }: { locale: SiteLocale; children: 
             </body>
         </html>
     );
+}
+
+/** Moves an English page to the reader's Spanish before it is drawn. */
+function LocaleCheck({ locale }: { locale: SiteLocale }) {
+    const script = localeScript(process.env.NEXT_PUBLIC_BASE_PATH ?? "", locale);
+    return script ? <script dangerouslySetInnerHTML={{ __html: script }} /> : null;
 }

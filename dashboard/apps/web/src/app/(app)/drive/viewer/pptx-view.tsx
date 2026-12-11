@@ -8,7 +8,7 @@
  * Seven hundred lines, and an approximation - no theme, no layout or master
  * inheritance, no gradient or picture fills, no charts, no tables, no text
  * measurement. A deck built from a template, which is every deck anybody is
- * handed, drew in the wrong colours at the wrong sizes, and nothing on screen
+ * handed, drew in the wrong colors at the wrong sizes, and nothing on screen
  * said so.
  *
  * The real engine was already in the repository, unused: `@polaris/pptx` parses

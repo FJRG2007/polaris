@@ -23,7 +23,6 @@ import {
     AlertTriangle,
     ArrowLeft,
     CheckCircle2,
-    ChevronRight,
     Plus,
     Radar,
     XCircle
@@ -49,10 +48,12 @@ import {
     DialogContent,
     DialogTrigger,
     DialogDescription,
-    Checkbox
+    Checkbox,
+    useResetOnOpen
 } from "@polaris/ui";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import * as polls from "./drive-reads";
+import { ProviderPicker } from "./provider-picker";
 
 interface FieldDef {
     name: string;
@@ -117,23 +118,6 @@ const PROVIDER_NAMES: Partial<Record<ConnectionProviderSlug, string>> = {
     dropbox: "Dropbox"
 };
 
-// Display order for the picker: UniFi first (the featured quick connect), then
-// the rest. Every kind must appear so nothing is unreachable.
-const PROVIDER_ORDER: StorageProviderKind[] = [
-    "unifi-unas",
-    "local",
-    "sftp",
-    "smb",
-    "nfs",
-    "webdav",
-    "s3",
-    "gdrive",
-    "onedrive",
-    "dropbox",
-    "synology",
-    "qnap",
-    "truenas"
-];
 
 /**
  * Pick which linked account a consumer drive is reached through.
@@ -603,7 +587,15 @@ export function EditConnectionDialog({
     );
 }
 
-export function ConnectionDialog() {
+/** Offered only to somebody who manages servers. */
+const SERVER_ONLY_KINDS = ["local"] as const;
+
+export function ConnectionDialog({
+    serverFolders = false
+}: {
+    /** Whether "Local folder" is offered (see `holdsServerFolders`). */
+    serverFolders?: boolean;
+} = {}) {
     const router = useRouter();
     const t = useTranslations("drive");
     const [open, setOpen] = useState(false);
@@ -617,6 +609,13 @@ export function ConnectionDialog() {
     const [detectMsg, setDetectMsg] = useState<string | null>(null);
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState<UnasTestResult | null>(null);
+    useResetOnOpen(open, () => {
+        setStep("provider");
+        setError(null);
+        setDetectIp("");
+        setDetectedHost("");
+        setTestResult(null);
+    });
 
     /** Reset the wizard to its first step whenever the dialog is (re)opened. */
     function onOpenChange(next: boolean) {
@@ -757,28 +756,12 @@ export function ConnectionDialog() {
                             ) : null}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
-                            {PROVIDER_ORDER.map((value) => (
-                                <button
-                                    key={value}
-                                    type="button"
-                                    onClick={() => chooseProvider(value)}
-                                    className={`flex flex-col gap-1 rounded-md border p-3 text-left transition-colors hover:border-primary hover:bg-primary/5 ${
-                                        value === "unifi-unas"
-                                            ? "border-primary/60 bg-primary/5"
-                                            : "border-border"
-                                    }`}
-                                >
-                                    <span className="flex items-center justify-between text-sm font-medium">
-                                        {t(LABELS[value])}
-                                        <ChevronRight className="size-4 text-muted-foreground" />
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        {t(DESCRIPTIONS[value])}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
+                        <ProviderPicker
+                            label={(value) => t(LABELS[value])}
+                            description={(value) => t(DESCRIPTIONS[value])}
+                            onChoose={chooseProvider}
+                            hidden={serverFolders ? undefined : SERVER_ONLY_KINDS}
+                        />
                     </div>
                 ) : (
                     <form onSubmit={onSubmit} className="flex flex-col gap-3">

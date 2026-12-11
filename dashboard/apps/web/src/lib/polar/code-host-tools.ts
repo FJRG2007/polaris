@@ -180,7 +180,7 @@ interface Asker {
 
 /**
  * GitHub, as one person. The token is looked up once, on the first call, and
- * dropped if GitHub stops honouring it, so a stale link costs the private
+ * dropped if GitHub stops honoring it, so a stale link costs the private
  * repositories and not the public ones.
  */
 class GithubClient {

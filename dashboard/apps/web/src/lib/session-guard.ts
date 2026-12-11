@@ -21,7 +21,17 @@
 
 import { prisma } from "@polaris/db";
 import { recordAudit } from "@/lib/audit-service";
+import { recordEndedSession, type EndedReason } from "@/lib/ended-sessions";
 import { sessionClient } from "@/lib/session-device";
+import { followClientVersion } from "@/lib/session-client-version";
+import {
+    changedMarks,
+    deviceKeyFor,
+    isDeviceBlocked,
+    requestDeviceClaim,
+    requestDeviceMarks,
+    type DeviceMarks
+} from "@/lib/device-sessions/device-key";
 import { restoreAccount } from "@/lib/account-lifecycle";
 import { notifySessionCompromised } from "@/lib/notifications/session-breach";
 import {
@@ -35,14 +45,23 @@ import { notify } from "@/lib/notifications/dispatch";
 import type { ViewAsRow } from "@/lib/view-as-service";
 import { describeOrigin } from "@/lib/session-directory";
 import { wordsFor } from "@/lib/notifications/notice-words";
-import { evaluateAccountAccess } from "@/lib/network-rules";
-import { getInstanceSecurity } from "@/lib/instance-security";
+import { evaluateAccountRequest, listAccountRules } from "@/lib/account-rules";
+import { onOwnVpn } from "@/lib/vpn/own-exit";
+import { addressStep, type AddressStep } from "@/lib/vpn/own-exit-policy";
+import { approvalDemanded } from "@/lib/login-approval";
+import {
+    getInstanceSecurity,
+    owesPhishingResistantSignIn,
+    owesPhone
+} from "@/lib/instance-security";
+import { beginSignInStepUp, STEP_UP_PATH } from "@/lib/two-factor-policy-service";
 import { notifySessionOpened, notifySessionsClosed } from "@/lib/notifications/session-events";
+import { takeContinuation } from "@/lib/handoff-continuation";
 import {
     consumeSessionRotation,
     rememberAccountDevice,
-    resolveSignInRules,
-    takeSignInRecord
+    takeSignInRecord,
+    type CollectedSignIn
 } from "@polaris/auth";
 import {
     clientHost,
@@ -92,8 +111,18 @@ interface GuardInput {
  * account was told twice that it had been used by somebody else. The loser of
  * that race deletes nothing, and says nothing.
  */
-async function revokeSession(sessionId: string): Promise<boolean> {
+async function revokeSession(sessionId: string, reason: EndedReason): Promise<boolean> {
+    // The token is read before the row goes: it is what the browser keeps
+    // presenting afterwards, and so the only key the reason can be found by on
+    // the sign-in page (lib/ended-sessions). The request ending the session is
+    // often one whose redirect never reaches the address bar.
+    const held = await prisma.session.findUnique({
+        where: { id: sessionId },
+        select: { token: true, userId: true }
+    });
     const { count } = await prisma.session.deleteMany({ where: { id: sessionId } });
+    if (count > 0 && held)
+        await recordEndedSession({ token: held.token, userId: held.userId, sessionId, reason });
     return count > 0;
 }
 
@@ -142,25 +171,94 @@ export async function noteActivity(sessionId: string | undefined | null): Promis
 export async function revokeSessionsRefusedByRules(userId: string): Promise<number> {
     const states = await prisma.sessionState.findMany({
         where: { userId, session: { expiresAt: { gt: new Date() } } },
-        select: { sessionId: true, ip: true }
+        select: {
+            sessionId: true,
+            ip: true,
+            userAgent: true,
+            userAgentBrands: true,
+            userAgentPlatform: true,
+            lockedAt: true,
+            vpnExitIp: true
+        }
     });
     if (states.length === 0) return 0;
 
-    const ownRules = await resolveSignInRules(userId);
-    const verdicts = new Map<string | null, boolean>();
+    // Each session is judged on what it recorded about itself: its address and
+    // the browser it said it was. Sessions that share both share one verdict.
+    const ownRules = await listAccountRules(userId);
+    const verdicts = new Map<string, Awaited<ReturnType<typeof evaluateAccountRequest>>>();
     const refused: string[] = [];
+    const refusedBy = new Map<string, Awaited<ReturnType<typeof evaluateAccountRequest>>>();
+    const challenged: string[] = [];
     for (const state of states) {
-        let allowed = verdicts.get(state.ip);
-        if (allowed === undefined) {
-            allowed = (await evaluateAccountAccess(userId, state.ip ?? undefined, ownRules))
-                .allowed;
-            verdicts.set(state.ip, allowed);
+        // A session opened on the account's own Polaris VPN has only that exit as
+        // its address; it is judged as the guard would judge it there. Any other
+        // session on the VPN keeps the address it had outside, judged as usual.
+        const ownVpn =
+            state.ip !== null && state.vpnExitIp === state.ip && (await onOwnVpn(userId, state.ip));
+        const key = `${state.ip}|${state.userAgent}|${state.userAgentBrands}|${state.userAgentPlatform}|${ownVpn}`;
+        let decision = verdicts.get(key);
+        if (decision === undefined) {
+            decision = await evaluateAccountRequest(
+                userId,
+                state.ip,
+                {
+                    userAgent: state.userAgent,
+                    brands: state.userAgentBrands,
+                    platform: state.userAgentPlatform
+                },
+                ownRules,
+                // This runs in the request that saved the rules, so nothing in
+                // it says what device those other sessions are on. A rule that
+                // allows a VPN only on a trusted device is given the benefit
+                // here and judged for real by the session guard on that
+                // session's next request, which reads its own request.
+                true,
+                ownVpn
+            );
+            verdicts.set(key, decision);
         }
-        if (!allowed) refused.push(state.sessionId);
+        if (decision.action === "block") {
+            refused.push(state.sessionId);
+            refusedBy.set(state.sessionId, decision);
+        } else if (decision.action === "challenge" && !state.lockedAt)
+            challenged.push(state.sessionId);
+    }
+    if (challenged.length > 0) {
+        await prisma.sessionState.updateMany({
+            where: { userId, sessionId: { in: challenged } },
+            data: { lockedAt: new Date() }
+        });
     }
     if (refused.length === 0) return 0;
 
+    // The tokens are read before the rows go, so each browser that held one is
+    // told why on its next visit to the sign-in page (lib/ended-sessions), and
+    // the owner's activity names the rule that ended each one.
+    const held = await prisma.session.findMany({
+        where: { userId, id: { in: refused } },
+        select: { id: true, token: true }
+    });
     const { count } = await prisma.session.deleteMany({ where: { userId, id: { in: refused } } });
+    for (const session of held) {
+        const decision = refusedBy.get(session.id);
+        await recordEndedSession({
+            token: session.token,
+            userId,
+            sessionId: session.id,
+            reason: "blocked"
+        });
+        await recordAudit({
+            actorId: userId,
+            action: "account.signin.blocked",
+            targetType: "session",
+            targetId: session.id,
+            metadata: {
+                reason: decision?.source === "enforced" ? "enforced" : "rule",
+                rule: decision?.ruleName ?? null
+            }
+        });
+    }
     await notifySessionsClosed({
         userId,
         count,
@@ -196,6 +294,43 @@ async function secondFactorVerdict(hasFactor: boolean): Promise<SessionVerdict |
 }
 
 /**
+ * The instance's demand for a confirmed phone, as a verdict. Same step, same
+ * redirect and same retroactivity as the second factor: the enrollment screen
+ * asks for whichever is owed, the factor first. Free for an account that already
+ * has a confirmed number and for every instance that does not ask for one.
+ */
+async function phoneVerdict(
+    userId: string,
+    isAdmin: boolean,
+    phoneVerified: boolean
+): Promise<SessionVerdict | null> {
+    if (isAdmin || phoneVerified) return null;
+    if (!(await getInstanceSecurity()).requirePhone) return null;
+    return (await owesPhone(userId, { isAdmin, phoneVerified }))
+        ? { ok: false, redirect: ENROLL_PATH }
+        : null;
+}
+
+/** Where a session the instance wants opened with a passkey or security key is sent. */
+export const SECURITY_KEY_PATH = "/oauth/security-key";
+
+/**
+ * The instance's demand for a phishing-resistant sign-in, as a verdict. Retroactive
+ * the same way the second-factor demand is: a session opened with a password before
+ * an administrator turned it on meets it at its next request. Read only while the
+ * requirement is on.
+ */
+async function phishingResistantVerdict(
+    userId: string,
+    sessionId: string,
+    isAdmin: boolean
+): Promise<SessionVerdict | null> {
+    return (await owesPhishingResistantSignIn(userId, sessionId, isAdmin))
+        ? { ok: false, redirect: SECURITY_KEY_PATH }
+        : null;
+}
+
+/**
  * Decide whether a session may serve this request, creating its Polaris-side
  * state on first sight. Callers redirect on a refusal; the pages that handle a
  * refusal (the lock, approval and enrollment screens) must not call this, or they
@@ -219,13 +354,21 @@ export async function guardSession({
                 // The other way a sign-in proves itself. The approval gate stands
                 // in for a second factor rather than stacking on top of one.
                 twoFactorEnabled: true,
+                // Who the instance's passkey requirement covers when it is set
+                // to administrators only.
+                isAdmin: true,
                 // A temporary password an administrator handed out, still unreplaced.
                 passwordChangeRequired: true,
+                // Whether any number on the account is confirmed, for the
+                // instance's phone requirement.
+                phones: { where: { verifiedAt: { not: null } }, select: { id: true }, take: 1 },
                 security: {
                     select: {
                         idleLockMinutes: true,
                         sessionMaxMinutes: true,
                         requireLoginApproval: true,
+                        // Only whether one exists: allowing a sign-in asks for it.
+                        pinHash: true,
                         bindSessionsToClient: true,
                         pinSessionsToAddress: true,
                         lockdownAt: true
@@ -238,7 +381,7 @@ export async function guardSession({
 
     if (!record) return { ok: false, redirect: "/oauth/login" };
     if (record.bannedAt) {
-        await revokeSession(sessionId);
+        await revokeSession(sessionId, "banned");
         return { ok: false, redirect: "/oauth/login?banned=1" };
     }
 
@@ -262,7 +405,7 @@ export async function guardSession({
         // already open keep working, which is the point - the owner has to be
         // able to reach the screen that lifts it.
         else if (settings?.lockdownAt) {
-            await revokeSession(sessionId);
+            await revokeSession(sessionId, "lockdown");
             await recordAudit({
                 actorId: userId,
                 action: "account.lockdown.refused-signin",
@@ -278,12 +421,81 @@ export async function guardSession({
     if (settings && settings.sessionMaxMinutes > 0) {
         const expiresAt = sessionCreatedAt.getTime() + settings.sessionMaxMinutes * 60_000;
         if (now >= expiresAt) {
-            await revokeSession(sessionId);
+            await revokeSession(sessionId, "expired");
             return { ok: false, redirect: "/oauth/login?expired=1" };
         }
     }
 
     const ip = await clientIp();
+
+    // 1a. Whether this request comes out of one of this instance's own VPN nodes
+    //     on a tunnel this account holds right now (`lib/vpn/own-exit`) - asked
+    //     only when the address is not the one the session already sits on, so
+    //     an ordinary request pays nothing. Turning on Polaris's own VPN is not
+    //     leaving the account's own network: the pin stays held to the address
+    //     outside the tunnel, and address rules stand aside (`addressStep`).
+    const askExit =
+        Boolean(ip) && (!state || state.ip !== (ip ?? null) || state.vpnExitIp === (ip ?? null));
+    const ownExit = askExit ? await onOwnVpn(userId, ip) : false;
+    const step: AddressStep | null = state
+        ? addressStep({
+              recorded: state.ip ?? null,
+              onExit: state.vpnExitIp ?? null,
+              ip: ip ?? null,
+              ownExit
+          })
+        : null;
+    // What the rules are told: the request is on the account's own VPN exit.
+    const onOwnExit = step ? ip !== undefined && step.next.vpnExitIp === ip : ownExit;
+
+    // 1b. A device its owner blocked. The key is the one this request claims
+    //     (Polaris Desktop sends it on every request), or the one the session
+    //     recorded, so dropping the header does not undo the block for a
+    //     session already known to be on that device. A browser claims none
+    //     and costs no query.
+    const device = await requestDeviceClaim();
+    const claimedKey = deviceKeyFor(userId, device.id);
+    if (await isDeviceBlocked(userId, claimedKey ?? state?.deviceKey ?? null)) {
+        if (await revokeSession(sessionId, "blocked")) {
+            await recordAudit({
+                actorId: userId,
+                action: "account.device.refused",
+                targetType: "session",
+                targetId: sessionId,
+                metadata: { ip: ip ?? null }
+            });
+        }
+        return { ok: false, redirect: "/oauth/login?blocked=1" };
+    }
+    // Recorded once, and again only if the claim changes. Never cleared by a
+    // request that leaves the header out.
+    if (
+        state &&
+        claimedKey &&
+        (claimedKey !== state.deviceKey || (device.name && device.name !== state.deviceName))
+    ) {
+        await prisma.sessionState
+            .update({
+                where: { sessionId },
+                data: { deviceKey: claimedKey, deviceName: device.name ?? state.deviceName }
+            })
+            .catch((error: unknown) =>
+                console.error("polaris: could not record the device:", error)
+            );
+    }
+    // Which browser and computer the session lives in (`device-key`
+    // `requestDeviceMarks`): what lets a device reported lost on another
+    // account reach this session, and only on that device. Follows the last
+    // one presented, never cleared by a request that carries none.
+    const marks = await requestDeviceMarks(device.id);
+    const markChanges = state ? changedMarks(state, marks) : null;
+    if (markChanges) {
+        await prisma.sessionState
+            .update({ where: { sessionId }, data: markChanges })
+            .catch((error: unknown) =>
+                console.error("polaris: could not record the device marks:", error)
+            );
+    }
 
     // 2. Somebody else holding this session.
     //
@@ -295,10 +507,14 @@ export async function guardSession({
     //    as being judged as if it were.
     if (state) {
         const asked = await requestClient();
-        const breach = breachOf(state, settings, asked, ip ?? null);
+        const found = breachOf(state, settings, asked, ip ?? null);
+        // A move to (or, for a session opened there, off) the account's own VPN
+        // is not somebody else's address. The browser and system still have to
+        // be the same ones.
+        const breach = found === "address" && step?.pinExcused ? null : found;
         if (breach) {
             // Only the request that actually ended the session reports it.
-            if (await revokeSession(sessionId)) {
+            if (await revokeSession(sessionId, "compromised")) {
                 await recordAudit({
                     actorId: userId,
                     action: "account.session.compromised",
@@ -334,22 +550,83 @@ export async function guardSession({
             }
             return { ok: false, redirect: "/oauth/login?compromised=1" };
         }
+        await followClientVersion(sessionId, state, asked);
     }
 
-    // 3. First sight of this session, or a move to a new address: re-run the
-    //    account's network rules rather than trusting an old verdict forever.
-    if (!state || state.ip !== (ip ?? null)) {
-        const decision = await evaluateAccountAccess(userId, ip, await resolveSignInRules(userId));
-        if (!decision.allowed) {
-            await revokeSession(sessionId);
+    // 3. First sight of this session, a move to a new address, or the periodic
+    //    re-check: re-run the account's access rules rather than trusting an old
+    //    verdict forever. The periodic pass rides on the activity stamp's own
+    //    interval, so a rule about the time of day or the device reaches a session
+    //    already open without a lookup on every request.
+    const recheck =
+        touch && state !== null && now - state.lastSeenAt.getTime() >= ACTIVITY_WRITE_INTERVAL_MS;
+    const firstSight = !state || step?.judge === true;
+    if (firstSight || recheck) {
+        const decision = await evaluateAccountRequest(
+            userId,
+            ip ?? null,
+            await requestClient(),
+            undefined,
+            { sessionId, recordedDeviceKey: state?.deviceKey ?? null },
+            onOwnExit
+        );
+        if (decision.action === "block") {
+            await revokeSession(sessionId, "blocked");
             await recordAudit({
                 actorId: userId,
                 action: "account.signin.blocked",
                 targetType: "session",
                 targetId: sessionId,
-                metadata: { reason: decision.reason }
+                metadata: {
+                    reason: decision.source === "enforced" ? "enforced" : "rule",
+                    rule: decision.ruleName,
+                    ...(decision.vpnExcused.length > 0 ? { vpnExcused: decision.vpnExcused } : {}),
+                    ...(decision.ownVpnExcused.length > 0
+                        ? { ownVpnExcused: decision.ownVpnExcused }
+                        : {})
+                }
             });
             return { ok: false, redirect: "/oauth/login?blocked=1" };
+        }
+        // A location rule stood aside because this server saw the address as a
+        // VPN exit. Recorded on first sight and on a move, not on the periodic
+        // re-check, so a session sitting on one VPN address is one entry.
+        if (decision.vpnExcused.length > 0 && firstSight) {
+            await recordAudit({
+                actorId: userId,
+                action: "account.signin.vpn-allowed",
+                targetType: "session",
+                targetId: sessionId,
+                metadata: { rules: decision.vpnExcused, ip: ip ?? null, country: decision.country }
+            });
+        }
+        // The same, for the account's own Polaris VPN, once per exit.
+        if (decision.ownVpnExcused.length > 0 && firstSight) {
+            await recordAudit({
+                actorId: userId,
+                action: "account.signin.own-vpn-allowed",
+                targetType: "session",
+                targetId: sessionId,
+                metadata: {
+                    rules: decision.ownVpnExcused,
+                    ip: ip ?? null,
+                    country: decision.country
+                }
+            });
+        }
+        // A rule asking the person to prove it is them again locks the session:
+        // the lock screen asks for the factor, and the session carries on after.
+        //    Only on first sight or a move: the periodic pass would otherwise lock
+        //    the same session again a minute after its owner unlocked it.
+        const challenge = decision.action === "challenge" && firstSight;
+        if (challenge) {
+            await recordAudit({
+                actorId: userId,
+                action: "account.signin.challenged",
+                targetType: "session",
+                targetId: sessionId,
+                metadata: { rule: decision.ruleName }
+            });
         }
         if (!state) {
             const created = await createSessionState({
@@ -357,27 +634,74 @@ export async function guardSession({
                 sessionId,
                 ip,
                 country: decision.country,
-                requireApproval:
-                    settings?.requireLoginApproval === true && record.twoFactorEnabled !== true
+                requireApproval: approvalDemanded({
+                    chosen: settings?.requireLoginApproval === true,
+                    twoFactor: record.twoFactorEnabled === true,
+                    hasPin: Boolean(settings?.pinHash),
+                    demanded: (await getInstanceSecurity()).requireLoginApproval === true
+                }),
+                twoFactorEnabled: record.twoFactorEnabled === true,
+                deviceKey: claimedKey,
+                deviceName: claimedKey ? device.name : null,
+                marks,
+                vpnExitIp: ownExit ? (ip ?? null) : null
             });
             if (created.approval === "pending") return { ok: false, redirect: "/oauth/pending" };
+            // The sign-in owes more factors than the one it answered: held until
+            // it pays them, exactly like a session waiting for approval.
+            if (created.stepUp) return { ok: false, redirect: STEP_UP_PATH };
+            if (challenge) {
+                await prisma.sessionState.update({
+                    where: { sessionId },
+                    data: { lockedAt: new Date() }
+                });
+                return { ok: false, redirect: "/oauth/lock" };
+            }
             // The session is real from here, so it faces the same demand every
             // later request faces. Returning early without asking would let one
             // request through per sign-in, which is one more than none.
-            return (await secondFactorVerdict(record.twoFactorEnabled === true)) ?? ALLOWED;
+            return (
+                (await secondFactorVerdict(record.twoFactorEnabled === true)) ??
+                (await phoneVerdict(userId, record.isAdmin === true, record.phones.length > 0)) ??
+                (await phishingResistantVerdict(userId, sessionId, record.isAdmin === true)) ??
+                ALLOWED
+            );
         }
+        // On the account's own VPN the session keeps the address (and country) it
+        // had outside the tunnel; the exit is recorded beside it.
+        const next = step?.next ?? { ip: ip ?? null, vpnExitIp: null };
         await prisma.sessionState.update({
             where: { sessionId },
-            data: { ip: ip ?? null, country: decision.country }
+            data: {
+                ip: next.ip,
+                vpnExitIp: next.vpnExitIp,
+                ...(next.ip === (ip ?? null) ? { country: decision.country } : {}),
+                ...(challenge ? { lockedAt: new Date() } : {})
+            }
         });
+        if (challenge) return { ok: false, redirect: "/oauth/lock" };
+    } else if (step?.changed) {
+        // Back from the VPN on the address it had outside, or a tunnel that went
+        // quiet: nothing to judge, only the record to put right.
+        await prisma.sessionState
+            .update({
+                where: { sessionId },
+                data: { ip: step.next.ip, vpnExitIp: step.next.vpnExitIp }
+            })
+            .catch((error: unknown) =>
+                console.error("polaris: could not record the session's address:", error)
+            );
     }
 
     // 4. An explicit decision from another session wins over everything below.
     if (state.approval === "denied") {
-        await revokeSession(sessionId);
+        await revokeSession(sessionId, "denied");
         return { ok: false, redirect: "/oauth/login?denied=1" };
     }
     if (state.approval === "pending") return { ok: false, redirect: "/oauth/pending" };
+    // 4b. A sign-in that has answered some of the factors its policy asks for and
+    //     not all of them. Nothing is served until the rest are answered.
+    if (state.stepUp) return { ok: false, redirect: STEP_UP_PATH };
 
     // 5. The idle lock. Already locked, or idle long enough to lock now.
     if (state.lockedAt) return { ok: false, redirect: "/oauth/lock" };
@@ -392,6 +716,16 @@ export async function guardSession({
     //    them to arm a factor through it would be asking the wrong question first.
     const owed = await secondFactorVerdict(record.twoFactorEnabled === true);
     if (owed) return owed;
+
+    // 6. (cont.) The instance's demand for a confirmed phone, on the same step.
+    const phoneOwed = await phoneVerdict(userId, record.isAdmin === true, record.phones.length > 0);
+    if (phoneOwed) return phoneOwed;
+
+    // 6a. The instance's demand that this session was opened with a passkey or a
+    //     security key. After the second factor, so an account that has neither
+    //     arms the factor first and is not asked two things at once.
+    const keyOwed = await phishingResistantVerdict(userId, sessionId, record.isAdmin === true);
+    if (keyOwed) return keyOwed;
 
     // 6b. A temporary password from an administrator. Nothing else is served
     //     until the account replaces it with one only its owner knows.
@@ -438,7 +772,7 @@ async function requestClient(): Promise<{
  * it will say.
  *
  * The comparison itself is `bindingBreach` and lives in core, because every one
- * of its judgement calls is a false positive waiting to happen and each of them
+ * of its judgment calls is a false positive waiting to happen and each of them
  * is worth being able to state and check on its own.
  */
 function breachOf(
@@ -489,6 +823,66 @@ function breachOf(
     );
 }
 
+/** What a new session owes while the request that claimed it is still working
+ *  out what its sign-in proved. Read as owing a step, never as owing nothing. */
+const STEP_UP_DECIDING = "deciding";
+
+/**
+ * The request that lost the race to create a session's row. It takes the
+ * winner's answer - once the winner has one. Waiting is bounded: past it, a row
+ * still deciding is reported as owing a step, which only ever holds a session
+ * back.
+ */
+async function adoptRacedState(sessionId: string): Promise<{ approval: string; stepUp: boolean }> {
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+        const existing = await prisma.sessionState.findUnique({
+            where: { sessionId },
+            select: { approval: true, stepUp: true }
+        });
+        // No row means the insert failed for a reason other than the race (a
+        // session deleted mid-request, say); refuse rather than guess.
+        if (!existing) return { approval: "denied", stepUp: false };
+        if (existing.stepUp !== STEP_UP_DECIDING) {
+            return { approval: existing.approval, stepUp: existing.stepUp !== null };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return { approval: "approved", stepUp: true };
+}
+
+/**
+ * Whether a brand-new session continues one this account already holds, carried
+ * to another address of this Polaris by `/api/instance/handoff/redeem`.
+ *
+ * Three things have to agree, so a real sign-in is never mistaken for one: the
+ * sign-in note says it was a move, the redeem marked this very session (the note
+ * alone is per account, and another browser's sign-in at the same moment could
+ * collect it), and the session it came from is still this account's, live,
+ * approved and owing nothing. The redeem already refused a ticket presented by
+ * another browser than the one that asked for it.
+ */
+async function continuesSession(
+    userId: string,
+    sessionId: string,
+    signIn: CollectedSignIn
+): Promise<boolean> {
+    if (signIn.method !== "address-handoff" || !signIn.authorizedBy) return false;
+    if (!(await takeContinuation(sessionId))) return false;
+    const from = await prisma.sessionState
+        .findFirst({
+            where: {
+                sessionId: signIn.authorizedBy.sessionId,
+                userId,
+                approval: "approved",
+                stepUp: null,
+                session: { expiresAt: { gt: new Date() } }
+            },
+            select: { sessionId: true }
+        })
+        .catch(() => null);
+    return from !== null;
+}
+
 /**
  * Record a newly seen session. It starts pending only when the user asked for
  * approvals AND there is another live, approved session that could grant one -
@@ -520,13 +914,24 @@ async function createSessionState(input: {
     ip: string | undefined;
     country: string | null;
     requireApproval: boolean;
-}): Promise<{ approval: string }> {
+    twoFactorEnabled: boolean;
+    /** The device the session runs on, when its client claimed one. */
+    deviceKey?: string | null;
+    deviceName?: string | null;
+    /** The browser and computer it lives in (`requestDeviceMarks`). */
+    marks?: DeviceMarks;
+    /** The exit of the account's own VPN the session was opened on, if any. */
+    vpnExitIp?: string | null;
+}): Promise<{ approval: string; stepUp: boolean }> {
     let approval = "approved";
     if (input.requireApproval && !(await consumeSessionRotation(input.userId, input.ip ?? null))) {
         const approver = await prisma.sessionState.findFirst({
             where: {
                 userId: input.userId,
                 approval: "approved",
+                // A session still owing factors is not signed in yet, so it
+                // cannot be the device asked to let another one in.
+                stepUp: null,
                 sessionId: { not: input.sessionId },
                 session: { expiresAt: { gt: new Date() } }
             },
@@ -535,13 +940,18 @@ async function createSessionState(input: {
         if (approver) approval = "pending";
     }
 
-    const [userAgent, userAgentBrands, userAgentPlatform, host, signIn] = await Promise.all([
+    const [userAgent, userAgentBrands, userAgentPlatform, host] = await Promise.all([
         clientUserAgent(),
         clientUserAgentBrands(),
         clientUserAgentPlatform(),
-        clientHost(),
-        takeSignInRecord(input.userId)
+        clientHost()
     ]);
+    // The row is claimed before the sign-in's note is collected, and it starts
+    // out owing a step that is still being decided. Two requests racing for the
+    // same new session must not both collect the note: the one that loses the
+    // insert would see no second factor, decide nothing is owed, and let the
+    // session through before the other had worked out it owed more. Claiming
+    // first means only the winner collects, and the loser waits for its answer.
     try {
         await prisma.sessionState.create({
             data: {
@@ -549,30 +959,73 @@ async function createSessionState(input: {
                 userId: input.userId,
                 approval,
                 ip: input.ip ?? null,
+                vpnExitIp: input.vpnExitIp ?? null,
                 country: input.country,
+                stepUp: STEP_UP_DECIDING,
                 userAgent: userAgent ?? null,
                 userAgentBrands: userAgentBrands ?? null,
                 userAgentPlatform: userAgentPlatform ?? null,
                 host: host ?? null,
-                signInMethod: signIn.method,
-                secondFactor: signIn.secondFactor,
-                // Set only for a sign-in somebody else had to answer for - a
-                // scanned code. The other way in that needs an answer, the
-                // approval on Account > Sessions, comes after this row exists
-                // and writes itself onto it there.
-                authorizedBySessionId: signIn.authorizedBy?.sessionId ?? null,
-                authorizedByDevice: signIn.authorizedBy?.device ?? null
+                deviceKey: input.deviceKey ?? null,
+                deviceName: input.deviceName ?? null,
+                browserMark: input.marks?.browserMark ?? null,
+                machineMark: input.marks?.machineMark ?? null
             }
         });
     } catch {
-        const existing = await prisma.sessionState.findUnique({
-            where: { sessionId: input.sessionId },
-            select: { approval: true }
-        });
-        // No row means the insert failed for a reason other than the race (a
-        // session deleted mid-request, say); refuse rather than guess.
-        return { approval: existing?.approval ?? "denied" };
+        return adoptRacedState(input.sessionId);
     }
+
+    const signIn = await takeSignInRecord(input.userId);
+    // A tab carried here from another address of this Polaris is the session it
+    // came from, on the same browser: it is not held for approval, owes no
+    // factor that session already answered, and is not announced as a sign-in.
+    const continued = await continuesSession(input.userId, input.sessionId, signIn);
+    if (continued && approval === "pending") approval = "approved";
+    // What the sign-in still owes under the account's second-factor policy, and
+    // the country it came from when the policy had to look it up.
+    let policy: { stepUp: string | null; country: string | null } = {
+        stepUp: null,
+        country: input.country
+    };
+    if (!continued) {
+        policy = await beginSignInStepUp({
+            userId: input.userId,
+            sessionId: input.sessionId,
+            ip: input.ip,
+            country: input.country,
+            // No note at all for an account with a second factor - it ran out
+            // because the first page came late, or another sign-in took it - says
+            // nothing about which factor answered. It counts as one factor that is
+            // none of the methods, so the policy still asks for what it asks of
+            // every other sign-in; reading it as "no challenge" would let a sign-in
+            // skip the extra step just by waiting before its first page.
+            factor:
+                signIn.secondFactor ??
+                (signIn.method === null && input.twoFactorEnabled ? "code" : null),
+            method: signIn.method,
+            userAgent: userAgent ?? null
+        });
+    }
+    const decided = await prisma.sessionState.updateMany({
+        where: { sessionId: input.sessionId },
+        data: {
+            ...(continued ? { approval } : {}),
+            country: policy.country,
+            stepUp: policy.stepUp,
+            signInMethod: signIn.method,
+            secondFactor: signIn.secondFactor,
+            // Set only for a sign-in somebody else had to answer for - a
+            // scanned code. The other way in that needs an answer, the
+            // approval on Account > Sessions, comes after this row exists
+            // and writes itself onto it there.
+            authorizedBySessionId: signIn.authorizedBy?.sessionId ?? null,
+            authorizedByDevice: signIn.authorizedBy?.device ?? null
+        }
+    });
+    // The row went away under us (the session was ended mid-request). What is
+    // left must not read as a session that owes nothing.
+    if (decided.count === 0) return { approval, stepUp: true };
 
     // The account's register of the browsers it has ever been signed in from,
     // which is what dates a device for the new-device wait. Written here because
@@ -599,7 +1052,10 @@ async function createSessionState(input: {
             // Named in the log as well as on the session: the session ends, this
             // does not, and "which of my devices let that one in" is a question
             // asked long after the answer has been signed out.
-            ...(signIn.authorizedBy ? { authorizedBy: signIn.authorizedBy.device } : {})
+            ...(signIn.authorizedBy ? { authorizedBy: signIn.authorizedBy.device } : {}),
+            // A move to another address of this Polaris rather than a sign-in:
+            // kept in the log as what it was, and not announced.
+            ...(continued ? { continued: true } : {})
         }
     });
 
@@ -624,12 +1080,16 @@ async function createSessionState(input: {
             href: "/account/sessions",
             actionRequired: true
         });
-    } else {
+    } else if (!continued) {
         // Only for a session that can actually be used. One still waiting has its
         // own alert above, and announcing it twice would report a sign-in that
-        // has not happened yet as one that has.
+        // has not happened yet as one that has. Nor for a continuation: the same
+        // person on the same browser, moved to another address of this Polaris by
+        // the page itself - an alert for that is one they learn to dismiss, and
+        // the next one may be real.
         await notifySessionOpened({
             userId: input.userId,
+            sessionId: input.sessionId,
             origin: describeOrigin(
                 input.ip,
                 input.country,
@@ -639,5 +1099,5 @@ async function createSessionState(input: {
             )
         });
     }
-    return { approval };
+    return { approval, stepUp: policy.stepUp !== null };
 }
