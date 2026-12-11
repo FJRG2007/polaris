@@ -312,6 +312,37 @@ export async function startTailnetPath(path: StoredPath & { readonly id: string;
     return true;
 }
 
+/** The most tailnet paths one boot brings back; far past any real install. */
+const REJOIN_MOST = 200;
+
+/**
+ * Start again every tailnet connector that is up, so the desktop gateway can
+ * reach it. An update recreates the gateway's container, which leaves it off
+ * each connector's sealed network, and every connect through that network then
+ * reads as a connector that is down. Starting a connector is idempotent and is
+ * what the host daemon joins the gateway to its network on. One that is off or
+ * stopped is left as it is. Never throws.
+ */
+export async function rejoinTailnetConnectors(): Promise<void> {
+    const tailnet = await tailnetModule();
+    if (tailnet.tailnetSupport() !== "ready") return;
+    const paths = await prisma.remoteNetworkPath.findMany({
+        where: { kind: "tailscale" },
+        select: { id: true, name: true, kind: true, config: true, encryptedSecret: true, secretNonce: true, secretKeyId: true },
+        orderBy: { id: "asc" },
+        take: REJOIN_MOST
+    });
+    for (const path of paths) {
+        try {
+            const { state } = await tailnet.connectorStatus(path.id, null);
+            if (state === "off" || state === "stopped") continue;
+            await startTailnetPath(path);
+        } catch (error) {
+            console.error("polaris: could not bring a network connector back within the gateway's reach:", error);
+        }
+    }
+}
+
 /** Where a tailnet path's connector stands. The login link only when `manager`. */
 export async function tailnetPathStatus(path: { readonly id: string; readonly config: unknown }, manager: boolean): Promise<ConnectorStatus> {
     const tailnet = await tailnetModule();

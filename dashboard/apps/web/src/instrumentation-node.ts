@@ -231,6 +231,15 @@ export async function registerNode(): Promise<void> {
         console.error("polaris: could not prepare the remote desktop gateway key:", error)
     );
 
+    // An update recreates the gateway alongside this container, off the sealed
+    // network of every tailnet connector; starting each running one again puts
+    // it back. Once the gateway has had time to come up, and once more later
+    // for one that came up slow.
+    const { rejoinTailnetConnectors } = await import("./lib/remote-desktops-host");
+    for (const delay of [60_000, 5 * 60_000]) {
+        setTimeout(() => void rejoinTailnetConnectors().catch(() => undefined), delay).unref();
+    }
+
     // Chat's live changes reach the other dashboard replicas, and theirs reach
     // this one, from boot: a replica that has no stream open yet still has
     // writers whose messages the others' readers are waiting for.
