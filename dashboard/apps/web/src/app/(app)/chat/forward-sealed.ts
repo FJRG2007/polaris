@@ -14,6 +14,7 @@
  * forward is held to.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { sealedForwardCheckAction } from "./actions";
 import type { RecordedSound } from "./voice-recorder";
 import { sendSealedWithFiles } from "./send-with-files";
@@ -124,7 +125,7 @@ export async function forwardSealed(input: {
     try {
         await sealedChat.sendSealedMessage({
             channelId,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             body: note,
             ...(input.translation ? { translation: input.translation } : {})
         });

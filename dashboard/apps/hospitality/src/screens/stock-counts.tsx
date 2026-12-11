@@ -9,6 +9,7 @@
  * movements. Items left uncounted keep what they had.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { ArrowLeft, Check } from "lucide-react";
 import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -43,7 +44,7 @@ export function CountsSection({ venueId }: { venueId: string | null }) {
     const start = () => {
         if (!view) return;
         setStarting(true);
-        unwrap(() => startCountAction({ id: crypto.randomUUID(), venueId: view.venue.id, category }), t("errors.saveFailed"))
+        unwrap(() => startCountAction({ id: randomUuid(), venueId: view.venue.id, category }), t("errors.saveFailed"))
             .then((answer) => setOpen(answer.id))
             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
             .finally(() => setStarting(false));

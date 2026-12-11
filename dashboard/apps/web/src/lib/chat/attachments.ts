@@ -17,6 +17,7 @@
  * written somewhere else.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { isInlineImage, isWatchableVideo, mimeForName, typeOfFile } from "@/lib/mime";
@@ -282,7 +283,7 @@ export async function storeAttachment(
     if (file.bytes.length > MAX_ATTACHMENT_BYTES) throw new Error("That file is too big");
 
     const folder = `${ATTACHMENT_ROOT}/${safe(channelId)}`;
-    const path = `${folder}/${crypto.randomUUID()}`;
+    const path = `${folder}/${randomUuid()}`;
 
     // Written, proved readable, and moved to this server if the storage this
     // instance points at will not keep it - all of which is `placeFile`, and all
@@ -344,7 +345,7 @@ export async function storeStreamedAttachment(
     spoiler = false
 ): Promise<StoredAttachment> {
     const folder = `${ATTACHMENT_ROOT}/${safe(channelId)}`;
-    const path = `${folder}/${crypto.randomUUID()}`;
+    const path = `${folder}/${randomUuid()}`;
     const contentType = typeOfFile(file.type, file.name);
 
     let placed: { targetId: string; size: number };

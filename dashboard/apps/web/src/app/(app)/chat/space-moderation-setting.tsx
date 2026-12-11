@@ -11,6 +11,7 @@
  * the editor, so a rule against slurs does not print them for everybody.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useEffect, useState } from "react";
 import {
     Button,
@@ -75,7 +76,7 @@ export function fromDraft(draft: DraftRule): { rule: rules.ModerationRule } | { 
     return parsed.success ? { rule: parsed.data } : { problem: "invalidRule" };
 }
 
-const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+const newId = () => randomUuid().replace(/-/g, "").slice(0, 16);
 
 export function SpaceModerationSetting({ channel }: { channel: ChatChannelView }) {
     const t = useTranslations("chat");

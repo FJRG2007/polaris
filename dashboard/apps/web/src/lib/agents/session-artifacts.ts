@@ -18,6 +18,7 @@
  * (`linkReach`). Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { createHash } from "node:crypto";
@@ -172,7 +173,7 @@ async function storeVersion(
     const name = file.path.split("/").at(-1) ?? "file";
     const extension = name.includes(".") ? `.${name.split(".").at(-1)?.replace(/[^A-Za-z0-9]/g, "")}` : "";
     const folder = `${ROOT}/${sessionId}`;
-    const storagePath = `${folder}/${crypto.randomUUID()}${extension}`;
+    const storagePath = `${folder}/${randomUuid()}${extension}`;
     const placed = await streamFile({
         target: await chatTarget(),
         localFolder: LOCAL_FOLDER,

@@ -7,6 +7,7 @@
  * - the time left, a new round within its limits, and leftovers.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH } from "./touch";
 import { useHospitalityT, unwrap } from "./i18n";
 import { useEffect, useMemo, useState } from "react";
@@ -98,7 +99,7 @@ function RoundDialog(props: { orderId: string; product: ProductView & { readonly
     const step = (id: string, delta: number) => setCounts((c) => ({ ...c, [id]: Math.max(0, Math.min(99, (c[id] ?? 0) + delta)) }));
     const lineId = (productId: string) => {
         // One id per dish for this round: a retry after a lost answer adds the round once.
-        if (!ids.has(productId)) ids.set(productId, crypto.randomUUID());
+        if (!ids.has(productId)) ids.set(productId, randomUuid());
         return ids.get(productId)!;
     };
     const send = () => {
@@ -171,7 +172,7 @@ function WasteDialog(props: { orderId: string; product: ProductView & { readonly
     const t = useHospitalityT();
     const toast = useToast();
     const [pieces, setPieces] = useState(1);
-    const [id] = useState(() => crypto.randomUUID());
+    const [id] = useState(() => randomUuid());
     const [busy, setBusy] = useState(false);
     const charge = () => {
         setBusy(true);

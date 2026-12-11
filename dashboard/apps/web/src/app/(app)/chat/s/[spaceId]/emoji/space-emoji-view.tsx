@@ -19,6 +19,7 @@
  * than shown controls that would be refused.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import Link from "next/link";
 import * as core from "@polaris/core";
 import { Avatar } from "@/components/avatar";
@@ -196,7 +197,7 @@ export function SpaceEmojiView({ spaceId }: { spaceId: string }) {
                       ? t("errors.emojiNameTaken")
                       : null);
             names.add(key);
-            return { key: crypto.randomUUID(), file, preview, name, error, sending: false };
+            return { key: randomUuid(), file, preview, name, error, sending: false };
         });
         setStaged((current) => [...current, ...items]);
         void (async () => {

@@ -29,6 +29,7 @@
  * stays awake while it is shown.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH } from "./touch";
 import { TicketsSkeleton } from "./skeleton-shapes";
 import { Bell, BellOff, Check, Clock, StickyNote, Timer, Undo2 } from "lucide-react";
@@ -136,7 +137,7 @@ export function KitchenScreen({ manager = false }: { manager?: boolean }) {
         setUndo(ready ? lineIds : null);
         // Through the device's queue: with the server away the mark waits here and goes out once it is back.
         queue
-            .submit([{ id: `mark:${ready ? "ready" : "back"}:${crypto.randomUUID()}`, kind: "mark", payload: { lineIds, ready } }])
+            .submit([{ id: `mark:${ready ? "ready" : "back"}:${randomUuid()}`, kind: "mark", payload: { lineIds, ready } }])
             .then((result) => {
                 if (result.refused.length > 0) {
                     setTickets(before);

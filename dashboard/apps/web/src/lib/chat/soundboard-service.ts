@@ -24,6 +24,7 @@
  * Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { loadEnv } from "@polaris/config";
 import { sendToRoom } from "./call-server";
 import type { MeetingSeat } from "./meetings";
@@ -436,7 +437,7 @@ export async function playSound(seat: MeetingSeat, ref: string): Promise<rules.S
 
     const message: rules.SoundPlayed = {
         ...played,
-        id: crypto.randomUUID(),
+        id: randomUuid(),
         from: seat.participantId,
         userId
     };

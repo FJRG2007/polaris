@@ -11,6 +11,7 @@
  * second answer to "may I" here that could drift from the first.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
 import { prisma, type Prisma } from "@polaris/db";
 import { applyTaskTool, storedTodos } from "@/lib/agents/session-asks";
@@ -546,7 +547,7 @@ export async function createSession(
     input: SessionCreateInput
 ): Promise<{ session: SessionView; token: string }> {
     const token = generateToken();
-    const id = input.id ?? crypto.randomUUID();
+    const id = input.id ?? randomUuid();
     const record = await prisma.agentSession.create({
         data: {
             id,

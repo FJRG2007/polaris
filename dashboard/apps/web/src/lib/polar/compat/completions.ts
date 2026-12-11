@@ -11,6 +11,7 @@
  * rather than answered with something that only looks like them.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import type { ModelMessage } from "ai";
 import { compatCaller } from "@/lib/polar/compat/auth";
 import { SSE_HEADERS } from "@/lib/polar/compat/anthropic-stream";
@@ -46,7 +47,7 @@ export function completionFrame(frame: CompletionFrame): string {
 
 /** The text completion's chunks for one answer. */
 export class CompletionWriter {
-    readonly id = `cmpl-${crypto.randomUUID().replaceAll("-", "")}`;
+    readonly id = `cmpl-${randomUuid().replaceAll("-", "")}`;
     private readonly created = Math.floor(Date.now() / 1000);
     private done = false;
 

@@ -7,6 +7,7 @@
  * made once per booking, so a retry after a dropped connection books once.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { Minus, Plus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { normalizeGuest } from "../model/reservations";
@@ -59,7 +60,7 @@ export function BookingForm(props: { slug: string; page: BookingPage; locale: st
     const [sending, setSending] = useState(false);
     const [refused, setRefused] = useState<string | null>(null);
     const [booked, setBooked] = useState<{ at: string; name: string; party: number } | null>(null);
-    const id = useRef<string>(crypto.randomUUID());
+    const id = useRef<string>(randomUuid());
 
     const values = useMemo(() => normalizeGuest({ name, phone, note, partySize: party, day, time }), [name, phone, note, party, day, time]);
     const issues = useMemo(() => {
@@ -88,7 +89,7 @@ export function BookingForm(props: { slug: string; page: BookingPage; locale: st
                 const body = (await answer.json().catch(() => null)) as BookingAnswer | null;
                 if (body?.ok) {
                     setBooked({ at: body.at, name: values.name, party: values.partySize });
-                    id.current = crypto.randomUUID();
+                    id.current = randomUuid();
                     return;
                 }
                 setRefused(words.errors[body && !body.ok ? body.error : "invalid"]);

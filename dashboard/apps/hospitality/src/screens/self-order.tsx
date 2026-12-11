@@ -12,6 +12,7 @@
  * again after a lost answer stores it once.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BellRing, Minus, Plus, Receipt, ShoppingBasket, Trash2, X } from "lucide-react";
 import { Button, clearWindowControls, cn } from "@polaris/ui";
@@ -61,7 +62,7 @@ function store(key: string, value: unknown): void {
 }
 
 function newId(): string {
-    return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+    return typeof crypto !== "undefined" && "randomUUID" in crypto ? randomUuid() : `${Date.now()}-${Math.random()}`;
 }
 
 /** The choices sheet for one dish: each group's options, required ones marked, a note, and Add. */

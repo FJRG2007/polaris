@@ -12,6 +12,7 @@
  * dispatch it once.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as queue from "@/lib/agents/session-queue";
@@ -299,7 +300,7 @@ export async function fanOut(
     return addTasks(
         runId,
         distinct.map((cli) => ({ ...input, title: `${input.title} (${cli})`, cli })),
-        crypto.randomUUID()
+        randomUuid()
     );
 }
 

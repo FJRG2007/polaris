@@ -10,6 +10,7 @@
  * and the same actions in both.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { DIRECT_ROUTE, defaultRoute, type StationChoice } from "../model/stations";
 import { ProductCardsSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -765,9 +766,9 @@ function ProductDialog(props: {
         p?.setMenu
             ? toSetDrafts(p.setMenu, format.typed)
             : [
-                  { id: crypto.randomUUID(), name: t("setMenu.defaults.first"), course: 1, picks: 1, required: true, options: [] },
-                  { id: crypto.randomUUID(), name: t("setMenu.defaults.second"), course: 2, picks: 1, required: true, options: [] },
-                  { id: crypto.randomUUID(), name: t("setMenu.defaults.dessert"), course: 3, picks: 1, required: true, options: [] }
+                  { id: randomUuid(), name: t("setMenu.defaults.first"), course: 1, picks: 1, required: true, options: [] },
+                  { id: randomUuid(), name: t("setMenu.defaults.second"), course: 2, picks: 1, required: true, options: [] },
+                  { id: randomUuid(), name: t("setMenu.defaults.dessert"), course: 3, picks: 1, required: true, options: [] }
               ]
     );
     const setCheck = useMemo(() => checkSetDrafts(courses), [courses]);

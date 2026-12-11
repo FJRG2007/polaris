@@ -19,6 +19,8 @@
  * pressing the button in a second tab meant to happen.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
+
 const KEY = "polaris.call.device";
 
 let held: string | null = null;
@@ -31,7 +33,7 @@ export function callDeviceId(): string {
     // outlived the tab would let a browser reopened tomorrow claim to be the
     // one that was on a call today.
     const stored = window.sessionStorage?.getItem(KEY);
-    held = stored ?? crypto.randomUUID();
+    held = stored ?? randomUuid();
     try {
         window.sessionStorage?.setItem(KEY, held);
     } catch {

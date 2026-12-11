@@ -19,6 +19,7 @@
  * password; the server throttles wrong guesses (lib/staff.ts).
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH } from "./touch";
 import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { SWATCH } from "./swatch";
@@ -137,7 +138,7 @@ export function ClockTerminal() {
     }, []);
 
     const clockPerson = async (person: ClockPerson, kind: ClockKind, pin: string | undefined) => {
-        const id = crypto.randomUUID();
+        const id = randomUuid();
         const at = Date.now();
         const result = await sendOrQueue(queue, { id, kind: "clock", payload: { id, venueId: board?.venueId ?? null, staffId: person.id, kind, deviceAt: at } }, pin, (payload) => clockAction(payload));
         applyLocal(person.id, kind, at);
@@ -150,7 +151,7 @@ export function ClockTerminal() {
         setScanning(controller);
         readTagSerial(controller.signal)
             .then(async (serial) => {
-                const id = crypto.randomUUID();
+                const id = randomUuid();
                 const at = Date.now();
                 const payload = { id, venueId: board?.venueId ?? null, serial, deviceAt: at };
                 let answer: Awaited<ReturnType<typeof clockTagAction>>;

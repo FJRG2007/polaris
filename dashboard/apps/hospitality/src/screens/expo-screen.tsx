@@ -12,6 +12,7 @@
  * the stations bump, the pass sends the table's food out together.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH } from "./touch";
 import { TicketsSkeleton } from "./skeleton-shapes";
 import { LoadFailed, StepNote } from "./states";
@@ -98,7 +99,7 @@ export function ExpoScreen({ manager = false }: { manager?: boolean }) {
         setUndo(served ? lineIds : null);
         // Through the device's queue, like the kitchen's bumps: with the server away it waits here.
         queue
-            .submit([{ id: `serve:${served ? "out" : "back"}:${crypto.randomUUID()}`, kind: "serve", payload: { lineIds, served } }])
+            .submit([{ id: `serve:${served ? "out" : "back"}:${randomUuid()}`, kind: "serve", payload: { lineIds, served } }])
             .then((result) => {
                 if (result.refused.length > 0) {
                     setTickets(before);

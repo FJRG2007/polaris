@@ -13,6 +13,7 @@
  * Pure.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import type { FinishReason, LanguageModelUsage, TextStreamPart, ToolSet } from "ai";
 import type { CompatError, CompatErrorType } from "@/lib/polar/compat/errors";
 
@@ -73,7 +74,7 @@ export function geminiUsage(usage: Partial<LanguageModelUsage> | undefined, esti
 }
 
 export class GeminiStreamWriter {
-    readonly responseId = crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+    readonly responseId = randomUuid().replaceAll("-", "").slice(0, 24);
     private done = false;
 
     constructor(private readonly options: { model: string; inputTokens: number; includeThoughts: boolean }) {}

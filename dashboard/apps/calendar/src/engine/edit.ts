@@ -16,6 +16,7 @@
  * not given, which is only right for events that are not floating).
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { withRule } from "./rule";
 import * as expand from "./expand";
 import { formatWall, parseWall, wallDifferenceSeconds, addToWall } from "./tz";
@@ -57,7 +58,7 @@ function bumped(before: CalendarEvent, after: CalendarEvent): CalendarEvent {
 }
 
 function newUid(): string {
-    return globalThis.crypto.randomUUID();
+    return randomUuid();
 }
 
 /** The part of a start that decides where every occurrence of a series sits

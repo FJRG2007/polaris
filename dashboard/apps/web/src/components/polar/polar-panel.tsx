@@ -13,6 +13,7 @@
  * one by one when the turn ends - stopping a turn keeps them.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { CHAT_MODEL_PARAM, modelFromAddress } from "@/lib/polar/chat-link";
 import * as serverCommand from "@/lib/polar/server-command";
 import * as codeSteps from "@/lib/polar/code-steps";
@@ -416,7 +417,7 @@ const EFFORT_KEY = "polar.effort.models";
 const TOGGLE_LEVELS: readonly Intelligence[] = ["fast", "deep"];
 
 function newId(): string {
-    return crypto.randomUUID();
+    return randomUuid();
 }
 
 /** A message's words alone, without the views it drew: what is read aloud. */

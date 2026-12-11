@@ -10,6 +10,7 @@
  * send and whether they can be saved.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useHospitalityT } from "./i18n";
 import { SetDialog } from "./extras-panel";
 import { TOUCH, TOUCH_ROW } from "./touch";
@@ -115,7 +116,7 @@ export function useProductExtras(props: {
     const [making, setMaking] = useState(false);
     const offered = useMemo(() => [...props.sets, ...created.filter((c) => !props.sets.some((s) => s.id === c.id))], [props.sets, created]);
     const [rules, setRules] = useState<DayDraft[]>(() =>
-        (p?.dayPrices ?? []).map((r) => ({ key: crypto.randomUUID(), days: r.days, from: clockText(r.from), to: clockText(r.to), price: props.typed(r.price) }))
+        (p?.dayPrices ?? []).map((r) => ({ key: randomUuid(), days: r.days, from: clockText(r.from), to: clockText(r.to), price: props.typed(r.price) }))
     );
     const [upsellId, setUpsellId] = useState<string | null>(p?.upsellId ?? null);
     const [kind, setKind] = useState<SetKind>(p?.setMenu?.kind ?? "daily");
@@ -222,7 +223,7 @@ export function useProductExtras(props: {
                     variant="outline"
                     className={cn("self-start", TOUCH)}
                     disabled={rules.length >= 8}
-                    onClick={() => setRules([...rules, { key: crypto.randomUUID(), days: [...WEEKEND], from: "", to: "", price: "" }])}
+                    onClick={() => setRules([...rules, { key: randomUuid(), days: [...WEEKEND], from: "", to: "", price: "" }])}
                 >
                     <Plus aria-hidden /> {t("dayPrices.add")}
                 </Button>
@@ -302,7 +303,7 @@ export function useProductExtras(props: {
                                 variant="ghost"
                                 className={cn("self-start", TOUCH)}
                                 disabled={tiers.length >= MAX_BUFFET_TIERS}
-                                onClick={() => setTiers([...tiers, { id: crypto.randomUUID().slice(0, 36), name: tiers.length === 0 ? t("buffet.kids") : tiers.length === 1 ? t("buffet.senior") : "", price: "" }])}
+                                onClick={() => setTiers([...tiers, { id: randomUuid().slice(0, 36), name: tiers.length === 0 ? t("buffet.kids") : tiers.length === 1 ? t("buffet.senior") : "", price: "" }])}
                             >
                                 <Plus aria-hidden /> {t("buffet.addTier")}
                             </Button>

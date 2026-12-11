@@ -7,6 +7,7 @@
  * before saving simply goes. Also how the shift's tips are shared at close.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH, TOUCH_TALL } from "./touch";
 import { useState } from "react";
 import { Field } from "./menu-screen";
@@ -25,7 +26,7 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
     const full = all.length >= MAX_TENDERS;
     const canAdd = draft.trim() !== "" && !full && !nameTaken(all, draft);
     const add = (tender: Omit<Tender, "id" | "archived">) => {
-        props.onChange([...all, { id: crypto.randomUUID(), archived: false, ...tender, name: tender.name.trim() }]);
+        props.onChange([...all, { id: randomUuid(), archived: false, ...tender, name: tender.name.trim() }]);
     };
     const addTyped = () => {
         if (!canAdd) return;

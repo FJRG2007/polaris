@@ -9,6 +9,7 @@
  * goes back if the server refuses it.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH, TOUCH_ROW } from "./touch";
 import { ListSkeleton } from "./skeleton-shapes";
 import { useEffect, useState } from "react";
@@ -154,7 +155,7 @@ export function PaidChecks(props: { venueId: string; money: (c: number) => strin
                     manager={props.manager}
                     onClose={() => setReopening(null)}
                     run={(reason, pin) =>
-                        sendOrQueue(props.queue, { id: reopening.id, kind: "reopen", payload: { orderId: reopening.id, newOrderId: crypto.randomUUID(), reason } }, pin, reopenOrderAction).then((how) => {
+                        sendOrQueue(props.queue, { id: reopening.id, kind: "reopen", payload: { orderId: reopening.id, newOrderId: randomUuid(), reason } }, pin, reopenOrderAction).then((how) => {
                             if (how === "queued") return awaiting(reopening.id);
                             toast.show({ title: t("refund.reopened") });
                             changed();
@@ -282,7 +283,7 @@ function RefundDialog(props: {
                 if (!w || amount === null) return Promise.reject(new Error(t("refund.tooMuch")));
                 const lineIds = byItem ? [...chosen] : [];
                 const rollback = props.onOptimistic(w, amount, lineIds, tip);
-                const id = crypto.randomUUID();
+                const id = randomUuid();
                 const payload = { id, orderId: props.check.id, method: w.method, accountId: w.accountId, amount, tip, lineIds, reason };
                 const slip: { printed: PrintOutcome | null } = { printed: null };
                 const send = (p: Record<string, unknown>) => refundAction(p).then((answer) => ((slip.printed = answer.ok ? answer.printed : null), answer));

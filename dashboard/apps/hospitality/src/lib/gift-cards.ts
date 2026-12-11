@@ -27,6 +27,7 @@
  * Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { createHash } from "node:crypto";
 import { repriceOrder } from "./pricing";
 import { readModifiers } from "./orders";
@@ -318,7 +319,7 @@ export async function spendVoucher(tx: Tx, order: { readonly id: string; readonl
     // somehow spent twice is put on the record for a manager rather than refusing the payment.
     const counted = await tx.hospitalityGiftCard.updateMany({ where: { id: card.id, OR: [{ maxUses: 0 }, { uses: { lt: card.maxUses } }] }, data: { uses: { increment: 1 } } });
     await tx.hospitalityGiftCardMove.create({
-        data: { id: crypto.randomUUID(), cardId: card.id, venueId: order.venueId, kind: "use", amount: 0, balanceAfter: card.balance, orderId: order.id, reason: String(amount), byName: actor.name }
+        data: { id: randomUuid(), cardId: card.id, venueId: order.venueId, kind: "use", amount: 0, balanceAfter: card.balance, orderId: order.id, reason: String(amount), byName: actor.name }
     });
     await audit(tx, actor, { venueId: order.venueId, orderId: order.id, subjectId: card.id, kind: counted.count ? "voucher.use" : "voucher.overused", payload: { last4: card.last4, off: amount } });
 }
@@ -369,7 +370,7 @@ export async function creditGiftCards(tx: Tx, orderId: string, amount: number, r
         const card = await lockCard(tx, cardId);
         const after = card.balance + back;
         await tx.hospitalityGiftCard.update({ where: { id: cardId }, data: { balance: after }, select: { id: true } });
-        await tx.hospitalityGiftCardMove.create({ data: { id: crypto.randomUUID(), cardId, venueId: card.venueId, kind: "refund", amount: back, balanceAfter: after, orderId, paymentId: refundId, byName: actor.name } });
+        await tx.hospitalityGiftCardMove.create({ data: { id: randomUuid(), cardId, venueId: card.venueId, kind: "refund", amount: back, balanceAfter: after, orderId, paymentId: refundId, byName: actor.name } });
         left -= back;
         if (left <= 0) break;
     }
@@ -384,7 +385,7 @@ export async function voidCard(venueId: string, id: string, reason: string, acto
         const { balance } = card;
         await tx.hospitalityGiftCard.update({ where: { id }, data: { status: "void", voidReason: reason, balance: 0 }, select: { id: true } });
         await tx.hospitalityGiftCardHold.deleteMany({ where: { cardId: id } });
-        await tx.hospitalityGiftCardMove.create({ data: { id: crypto.randomUUID(), cardId: id, venueId, kind: "void", amount: -balance, balanceAfter: 0, reason, byName: actor.name } });
+        await tx.hospitalityGiftCardMove.create({ data: { id: randomUuid(), cardId: id, venueId, kind: "void", amount: -balance, balanceAfter: 0, reason, byName: actor.name } });
         await audit(tx, actor, { venueId, subjectId: id, kind: `${card.kind}.void`, payload: { reason, balance, last4: card.last4 } });
     });
     publishHospitalityChange({ venueId, actorId: actor.id, topic: "cash" });
@@ -413,8 +414,8 @@ export async function reissue(venueId: string, id: string, reason: string, typed
         });
         await tx.hospitalityGiftCard.update({ where: { id }, data: { status: "void", voidReason: reason, balance: 0, replacedBy: made.id }, select: { id: true } });
         await tx.hospitalityGiftCardHold.deleteMany({ where: { cardId: id } });
-        await tx.hospitalityGiftCardMove.create({ data: { id: crypto.randomUUID(), cardId: id, venueId, kind: "reissue", amount: -balance, balanceAfter: 0, reason, byName: actor.name } });
-        await tx.hospitalityGiftCardMove.create({ data: { id: crypto.randomUUID(), cardId: made.id, venueId, kind: "reissue", amount: balance, balanceAfter: balance, reason, byName: actor.name } });
+        await tx.hospitalityGiftCardMove.create({ data: { id: randomUuid(), cardId: id, venueId, kind: "reissue", amount: -balance, balanceAfter: 0, reason, byName: actor.name } });
+        await tx.hospitalityGiftCardMove.create({ data: { id: randomUuid(), cardId: made.id, venueId, kind: "reissue", amount: balance, balanceAfter: balance, reason, byName: actor.name } });
         await audit(tx, actor, { venueId, subjectId: id, kind: `${card.kind}.reissue`, payload: { reason, to: made.id, balance, last4: card.last4, newLast4: gift.last4(code) } });
         return made.id;
     });

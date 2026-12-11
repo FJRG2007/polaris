@@ -9,6 +9,7 @@
  * once and put back if the server refuses it.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as acts from "../actions/venue-moves";
 import { useHospitalityFormat } from "./format";
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
@@ -496,7 +497,7 @@ function MoveDialog(props: {
     onMoved: (venue: string, toVenueId: string, merge: boolean) => void;
 }) {
     const t = useHospitalityT();
-    const [id] = useState(() => crypto.randomUUID());
+    const [id] = useState(() => randomUuid());
     const [roomIds, setRoomIds] = useState<string[]>(props.initial);
     const [target, setTarget] = useState<string>("new");
     const [draft, setDraft] = useState<Draft>(() => ({

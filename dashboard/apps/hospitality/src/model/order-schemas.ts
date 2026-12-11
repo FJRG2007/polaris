@@ -1,9 +1,10 @@
 /**
  * Inputs of the floor and the order screens. Ids of orders and lines are made
- * by the device (`crypto.randomUUID()`), which is what lets a retried or
+ * by the device (`randomUuid()`), which is what lets a retried or
  * replayed request change nothing the second time.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { z } from "zod";
 import { ALLERGEN_KEYS, allergenList } from "./allergens";
 import { PIN_ROLES } from "./discount-limits";

@@ -23,6 +23,7 @@
  * generated schema. Server-free, like the rest of the bundle.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { z } from "zod";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -468,7 +469,7 @@ export function assistantText(line: string): string {
 export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
     const sessions = new Map<string, LiveSession>();
     let capabilities: acp.ClientCapabilities | undefined;
-    const newId = deps.newId ?? (() => crypto.randomUUID());
+    const newId = deps.newId ?? (() => randomUuid());
     const rules = deps.rules ?? ((cwd: string) => discoverRules({ cwd }).map(({ file, text }) => ({ file, text })));
     let fileStore: AcpStore | null = null;
     const store = () => deps.store ?? (fileStore ??= fileAcpStore());

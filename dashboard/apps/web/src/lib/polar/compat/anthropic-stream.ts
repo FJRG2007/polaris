@@ -31,6 +31,7 @@
  * Pure.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { anthropicErrorBody, type CompatError } from "@/lib/polar/compat/errors";
 import type { FinishReason, LanguageModelUsage, TextStreamPart, ToolSet } from "ai";
 
@@ -54,7 +55,7 @@ export const SSE_HEADERS: Readonly<Record<string, string>> = {
 
 /** A message id in Anthropic's shape. */
 export function messageId(): string {
-    return `msg_${crypto.randomUUID().replaceAll("-", "")}`;
+    return `msg_${randomUuid().replaceAll("-", "")}`;
 }
 
 /**

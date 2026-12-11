@@ -13,6 +13,7 @@
  * picture or a video, and its first one is the tile.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { previewUrl, wantsPreview } from "@/lib/chat/picture-preview";
 import * as core from "@polaris/core";
 import { ImagePlus, Loader2, MessageSquare, Pencil, Play, Plus, Search, X } from "lucide-react";
@@ -122,7 +123,7 @@ async function sendSealedPost(input: Parameters<typeof sendForumPost>[0]): Promi
         const id = await sealedChat.sendSealedMessage({
             channelId: input.channelId,
             body: input.body,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             title: input.title,
             forumTags: input.tagIds
         });

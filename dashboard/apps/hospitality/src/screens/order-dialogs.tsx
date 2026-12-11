@@ -6,6 +6,7 @@
  * the table it goes to, or only some items (splitting the table).
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH, TOUCH_TALL } from "./touch";
 import { useRef, useState } from "react";
 import { useHospitalityT, unwrap } from "./i18n";
@@ -229,11 +230,11 @@ export function MoveDialog(props: {
     const [take, setTake] = useState<Record<string, number>>({});
     const [pending, setPending] = useState(false);
     // Ids made once per dialog: a retried split finds its lines stored and moves nothing twice.
-    const ids = useRef({ order: crypto.randomUUID(), lines: new Map<string, string>() });
+    const ids = useRef({ order: randomUuid(), lines: new Map<string, string>() });
     const lineId = (id: string) => {
         const known = ids.current.lines.get(id);
         if (known) return known;
-        const made = crypto.randomUUID();
+        const made = randomUuid();
         ids.current.lines.set(id, made);
         return made;
     };

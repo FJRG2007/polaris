@@ -17,6 +17,7 @@
  * stays on screen with a way to try again.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { Button } from "@polaris/ui";
 import type { ChatStatus, UIMessage } from "ai";
 import { readySentences } from "@/lib/polar/voice-call";
@@ -86,7 +87,7 @@ function waitingApproval(message: UIMessage | undefined): string | null {
     return null;
 }
 
-const newId = () => crypto.randomUUID();
+const newId = () => randomUuid();
 
 /** Longest wait for Polar's answer to an `ask_polar` request. */
 const ASK_TIMEOUT_MS = 180_000;

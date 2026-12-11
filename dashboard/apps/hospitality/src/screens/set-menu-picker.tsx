@@ -10,6 +10,7 @@
  * server will check it.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH } from "./touch";
 import { useState } from "react";
 import { useHospitalityT } from "./i18n";
@@ -60,7 +61,7 @@ export function SetMenuDialog(props: {
     });
     const chosenHere = picks.filter((p) => p.courseId === course.id);
     const tap = (productId: string) => {
-        const next = togglePick(menu, picks, course.id, productId, () => crypto.randomUUID());
+        const next = togglePick(menu, picks, course.id, productId, () => randomUuid());
         setPicks(next);
         // One dish to choose and nothing more to ask about it: on to the next course.
         const dish = byId.get(productId);

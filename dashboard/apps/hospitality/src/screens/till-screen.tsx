@@ -9,6 +9,7 @@
  * Also the payment and discount dialogs the order panel opens.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { HINT, TOUCH, TOUCH_ROW, TOUCH_TALL } from "./touch";
 import { LinesSkeleton } from "./skeleton-shapes";
 import { useMoney } from "./menu-screen";
@@ -79,7 +80,7 @@ export function TillScreen({ manager, device = false }: { manager: boolean; devi
     const money = useMoney(venue?.currency ?? "EUR");
     const fail = (caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message });
     // One id per cash movement being typed, so a retry is the same movement.
-    const moveId = useRef(crypto.randomUUID());
+    const moveId = useRef(randomUuid());
 
     const load = useCallback(() => {
         unwrap(() => readTillScreenAction({ venueId: chosenVenue() }), t("errors.loadFailed"))
@@ -250,7 +251,7 @@ export function TillScreen({ manager, device = false }: { manager: boolean; devi
                                 .submit([{ id: `cash:${moveId.current}`, kind: "cash", payload: { id: moveId.current, venueId: venue.id, kind: move.kind, amount: moveCents, reason: move.reason, madeAt: Date.now() } }])
                                 .then((result) => {
                                     if (result.refused.length > 0) return fail(new Error(result.refused[0]));
-                                    moveId.current = crypto.randomUUID();
+                                    moveId.current = randomUuid();
                                     setMove({ kind: "out", amount: "", reason: "" });
                                     if (result.left > 0) toast.show({ title: t("offline.queued") });
                                     else load();
@@ -625,7 +626,7 @@ export function PayDialog(props: {
     const paymentId = (key: string) => {
         const known = paymentIds.current.get(key);
         if (known) return known;
-        const made = crypto.randomUUID();
+        const made = randomUuid();
         paymentIds.current.set(key, made);
         return made;
     };

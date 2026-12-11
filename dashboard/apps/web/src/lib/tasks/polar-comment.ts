@@ -16,6 +16,7 @@
  * answer appears live. Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as access from "./access";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -124,7 +125,7 @@ export async function answerTaskPolarMention(
         const room = Math.max(0, core.COMMENT_BODY_MAX - [...offer].length - 2);
         const said = [...answer.text].slice(0, room).join("");
         const body = [said, offer].filter(Boolean).join("\n\n");
-        const callId = crypto.randomUUID();
+        const callId = randomUuid();
         const offered = calls.callComponents(callId, mention.authorId, words);
         const commentId = await writePolarComment(mention, replace, body, offered);
         try {

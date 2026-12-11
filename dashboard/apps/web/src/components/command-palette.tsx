@@ -19,6 +19,7 @@
  * to another machine without the panel ever waiting for it.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as core from "@polaris/core";
 import { useAppUrl } from "@/components/app-url";
 import { ArrowLeft, Compass, CornerDownRight, Loader2, Search, Star, Tag, X } from "lucide-react";
@@ -1780,7 +1781,7 @@ export function CommandPalette({
             clipboard,
             now: new Date(),
             locale: document.documentElement.lang || undefined,
-            uuid: () => crypto.randomUUID()
+            uuid: () => randomUuid()
         });
         setAsking(null);
         openedRef.current = true;
@@ -1805,7 +1806,7 @@ export function CommandPalette({
             clipboard,
             now: new Date(),
             locale: document.documentElement.lang || undefined,
-            uuid: () => crypto.randomUUID()
+            uuid: () => randomUuid()
         });
         setAsking(null);
         if (!url) {

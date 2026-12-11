@@ -10,6 +10,7 @@
  * the viewer is drawn on the page instead of in a dialog.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useEffect, useRef, useState } from "react";
 import {
     Button,
@@ -38,7 +39,7 @@ type State = "connecting" | "ready" | "failed";
 function envelope(kind: string, params: unknown, pane?: string) {
     return {
         protocol_version: PROTOCOL_VERSION,
-        request_id: crypto.randomUUID(),
+        request_id: randomUuid(),
         target: pane ? { pane: { type: "id", id: pane } } : {},
         action: { kind, params: params ?? null }
     };

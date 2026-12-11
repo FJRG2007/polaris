@@ -9,6 +9,7 @@
  * seen and by whom, so nobody walks to the kitchen to ask.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH } from "./touch";
 import { chime, MESSAGE_NOTES } from "./chime";
 import { useHospitalityFormat } from "./format";
@@ -144,7 +145,7 @@ function MessageDialog(props: { venueId: string | null; from: MessagePlace; sent
         const clean = normalizeMessage(words);
         if (!clean || clean.length > MESSAGE_MAX || pending) return;
         setPending(true);
-        unwrap(() => sendMessageAction({ id: crypto.randomUUID(), venueId: props.venueId, to, from: props.from, body: clean }), t("errors.saveFailed"))
+        unwrap(() => sendMessageAction({ id: randomUuid(), venueId: props.venueId, to, from: props.from, body: clean }), t("errors.saveFailed"))
             .then(() => {
                 toast.show({ title: t("messages.sent", { place: t(`messages.places.${to}`) }) });
                 props.onSent();

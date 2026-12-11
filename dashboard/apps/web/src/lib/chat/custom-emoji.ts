@@ -20,6 +20,7 @@
  * Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as core from "@polaris/core";
 import { loadEnv } from "@polaris/config";
 import { publishChatChange } from "./live";
@@ -227,7 +228,7 @@ export async function uploadSpaceEmoji(
     if (!inspected.ok) throw new ChatRuleError(FILE_REFUSAL[inspected.problem]);
 
     const folder = `${EMOJI_ROOT}/${spaceId}`;
-    const path = `${folder}/${crypto.randomUUID()}${EXTENSION[inspected.mime]}`;
+    const path = `${folder}/${randomUuid()}${EXTENSION[inspected.mime]}`;
     let connectionId: string | null;
     try {
         const placed = await placeFile({

@@ -7,6 +7,7 @@
  * Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { withPairedToolCalls } from "@/lib/polar/tool-pairing";
 import {
     generateText,
@@ -162,7 +163,7 @@ export async function runSubagent(
     const cap = host.budget?.cap ?? null;
     if (cap !== null && host.started.count >= cap) return "size_cap";
     const limit = host.maxAgents ?? shared.SUBAGENTS_MAX;
-    const runId = crypto.randomUUID();
+    const runId = randomUuid();
     const controller = admitSubagent(
         runId,
         host.userId,

@@ -14,6 +14,7 @@
  * replay or a second screen never moves a delivery twice.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardSkeleton } from "./skeleton-shapes";
 import { ArrowLeft, Ban, Bike, Check, ChefHat, Clock, MapPin, PackageCheck, Phone, Printer, TriangleAlert } from "lucide-react";
@@ -90,7 +91,7 @@ export function DeliveryScreen({ manager }: { manager: boolean }) {
     const step = (card: DeliveryCard, to: DeliveryStatus) => {
         patch(card.orderId, { status: to });
         // The payment at the door gets its id here, so a replay of "delivered" pays once.
-        const payload = { orderId: card.orderId, from: card.status, to, ...(to === "delivered" ? { paymentId: crypto.randomUUID() } : {}) };
+        const payload = { orderId: card.orderId, from: card.status, to, ...(to === "delivered" ? { paymentId: randomUuid() } : {}) };
         void queue
             .submit([{ id: `delivery:${card.orderId}:${card.status}:${to}`, kind: "delivery", payload }])
             .then((result) => {

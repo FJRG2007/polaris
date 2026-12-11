@@ -10,6 +10,7 @@
  * or a pin shows at once and is put back if it is refused.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { ChevronDown, Pin, PinOff, Plus, X } from "lucide-react";
 import { useCallback, useMemo, useState, useTransition } from "react";
 import {
@@ -931,7 +932,7 @@ function QueueDialog({
     const t = useTranslations("agentRollouts");
     const tc = useTranslations("common");
     // Minted once per dialog, so a submit that is sent twice is still one command.
-    const [id] = useState(() => crypto.randomUUID());
+    const [id] = useState(() => randomUuid());
     const kinds = queue.COMMAND_KINDS.filter(
         (kind) =>
             (kind !== "agent.update" || server.version !== null) &&

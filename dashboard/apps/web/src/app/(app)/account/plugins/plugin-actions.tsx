@@ -11,6 +11,7 @@
  * confirmed in the desktop before it first runs.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { PluginsBridge } from "@/lib/device-plugins-client";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
@@ -164,7 +165,7 @@ export function argsFromText(text: string): string[] {
 }
 
 function newId(): string {
-    return globalThis.crypto.randomUUID().toLowerCase();
+    return randomUuid().toLowerCase();
 }
 
 /**

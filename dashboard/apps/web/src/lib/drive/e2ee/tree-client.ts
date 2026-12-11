@@ -10,6 +10,7 @@
  * Keys live in this tab's memory only, for as long as the session object does.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import type { NodeView } from "./handler";
 import type { DriveE2eeBody } from "./schemas";
 import { sendFile } from "@/components/transfers/move-file";
@@ -234,7 +235,7 @@ export async function createFolder(
 ): Promise<{ id: string } | { error: WriteError }> {
     const parentKey = session.folderKeys.get(parentId);
     if (!parentKey) return { error: "locked" };
-    const id = crypto.randomUUID();
+    const id = randomUuid();
     const folderKey = driveKeys.generateFolderKey();
     const node = { id, parentId, keyVersion: FIRST_KEY_VERSION };
     const wrapped = await driveKeys.wrapFolderKey(parentKey, folderKey, {
@@ -331,9 +332,9 @@ export async function uploadFile(
     const name = options.name ?? file.name;
     const parentKey = session.folderKeys.get(parentId);
     if (!parentKey) return { error: "locked" };
-    const id = crypto.randomUUID();
-    const versionId = crypto.randomUUID();
-    const blobId = crypto.randomUUID();
+    const id = randomUuid();
+    const versionId = randomUuid();
+    const blobId = randomUuid();
     const sealedSize = content.sealedContentSize(content.paddedSize(file.size, session.padding));
     const stop = new AbortController();
     const signal = stop.signal;

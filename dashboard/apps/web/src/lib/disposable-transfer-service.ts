@@ -14,6 +14,7 @@
  * download of a file cannot both win it.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import { typeOfFile } from "@/lib/mime";
 import { generateToken } from "@polaris/core/tokens";
@@ -192,7 +193,7 @@ export async function addFile(input: {
         throw new TransferRefused("disposable.errors.tooManyFiles");
     }
     const folder = `${ROOT}/${draft.id}`;
-    const path = `${folder}/${crypto.randomUUID()}`;
+    const path = `${folder}/${randomUuid()}`;
     const contentType = typeOfFile(input.contentType, input.name);
     const placed = await streamFile({
         target: { id: draft.targetId, name: draft.targetId, automatic: false },

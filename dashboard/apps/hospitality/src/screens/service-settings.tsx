@@ -9,6 +9,7 @@
  * server refuses it.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { Pencil, Plus } from "lucide-react";
 import { FieldsSkeleton, ListSkeleton } from "./skeleton-shapes";
 import { unwrap, useHospitalityT } from "./i18n";
@@ -157,7 +158,7 @@ function StationDialog(props: {
     const t = useHospitalityT();
     const toast = useToast();
     const s = props.station;
-    const [id] = useState(() => s?.id ?? crypto.randomUUID());
+    const [id] = useState(() => s?.id ?? randomUuid());
     const [name, setName] = useState(s?.name ?? "");
     const [kind, setKind] = useState<StationKind>(s?.kind ?? "kitchen");
     const [roomIds, setRoomIds] = useState<string[]>(() => [...(s?.roomIds ?? [])]);

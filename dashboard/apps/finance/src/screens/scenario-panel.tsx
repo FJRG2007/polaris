@@ -6,6 +6,7 @@
  * never sent anywhere. Turning it off keeps the entries; Clear forgets them.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { Field } from "./parts";
 import { Trash2 } from "lucide-react";
 import { parseCents } from "../model/money";
@@ -121,7 +122,7 @@ export function ScenarioPanel(props: { entries: ScenarioEntry[]; enabled: boolea
                 aria-disabled={!draft.success || full}
                 onClick={() => {
                     if (!draft.success || full) return;
-                    props.save([...props.entries, { ...draft.data, id: crypto.randomUUID(), end: frequency === "once" ? null : draft.data.end }], true);
+                    props.save([...props.entries, { ...draft.data, id: randomUuid(), end: frequency === "once" ? null : draft.data.end }], true);
                     setLabel("");
                     setAmount("");
                 }}

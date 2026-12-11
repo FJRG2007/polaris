@@ -1,3 +1,4 @@
+import { randomUuid } from "@polaris/core/random-uuid";
 import type * as core from "@polaris/core";
 import { posterFor } from "./video-poster";
 import { measureMedia } from "./media-measure";
@@ -333,7 +334,7 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
             await sealedChat.scheduleSealedMessage({
                 channelId,
                 body,
-                clientKey: crypto.randomUUID(),
+                clientKey: randomUuid(),
                 parentId: fields.parentId ?? null,
                 replyToId: fields.replyToId ?? null,
                 files: refs,
@@ -344,7 +345,7 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
         const id = await sealedChat.sendSealedMessage({
             channelId,
             body,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             parentId: fields.parentId ?? null,
             replyToId: fields.replyToId ?? null,
             ...(message.translation ? { translation: message.translation } : {}),

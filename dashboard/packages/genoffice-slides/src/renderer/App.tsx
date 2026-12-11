@@ -4,6 +4,7 @@
  */
 /// <reference path="./env.d.ts" />
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
     GroupRenderNode,
@@ -1295,7 +1296,7 @@ export function App() {
                 }
                 if (prev.length >= EDIT_QUEUE_MAX || askTargets.length === 0) return prev;
                 const item: EditQueueItem = {
-                    key: globalThis.crypto.randomUUID(),
+                    key: randomUuid(),
                     slideIndex: current,
                     targets: askTargets.map((tg) => ({
                         id: tg.id,

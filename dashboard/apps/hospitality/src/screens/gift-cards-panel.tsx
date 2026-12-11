@@ -8,6 +8,7 @@
  * the fresh one loads; a void shows at once and is put back if refused.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useMoney } from "./menu-screen";
 import { TOUCH, TOUCH_ROW } from "./touch";
 import { parsePrice } from "../model/catalog-csv";
@@ -199,7 +200,7 @@ function CardDialog(props: {
     const [code, setCode] = useState("");
     const [method, setMethod] = useState<gift.SaleMethod>("cash");
     const [pending, setPending] = useState(false);
-    const moveId = useRef(crypto.randomUUID());
+    const moveId = useRef(randomUuid());
     const newCode = useRef(gift.newCode());
 
     useEffect(() => {
@@ -241,7 +242,7 @@ function CardDialog(props: {
         // A top-up needs the code, which is never stored: it is read from the card in hand.
         unwrap(() => topUpGiftCardAction({ moveId: moveId.current, venueId: props.venueId, cardId: card.id, code, amount: typed, method }), t("errors.saveFailed"))
             .then((answer) => {
-                moveId.current = crypto.randomUUID();
+                moveId.current = randomUuid();
                 setCard((c) => ({ ...c, balance: answer.balance }));
                 props.patch(card.id, { balance: answer.balance, status: "live" });
                 done(t("gift.toppedUp", { amount: props.money(answer.balance) }));

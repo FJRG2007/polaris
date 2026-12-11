@@ -7,6 +7,7 @@
  * from the menu with a searched list, each with an optional supplement.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { DayChips } from "./product-extras";
 import { TOUCH, TOUCH_ROW } from "./touch";
 import { useHospitalityT } from "./i18n";
@@ -53,7 +54,7 @@ export function SetMenuEditor(props: {
                 variant="outline"
                 className={cn("self-start", TOUCH)}
                 disabled={courses.length >= MAX_SET_COURSES}
-                onClick={() => props.onChange([...courses, { id: crypto.randomUUID(), name: "", course: Math.min(courses.length + 1, 3), picks: 1, required: true, options: [] }])}
+                onClick={() => props.onChange([...courses, { id: randomUuid(), name: "", course: Math.min(courses.length + 1, 3), picks: 1, required: true, options: [] }])}
             >
                 <Plus aria-hidden /> {t("setMenu.addCourse")}
             </Button>

@@ -15,6 +15,7 @@
  * the same way, so the call goes ahead instead of failing the step.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import type { LanguageModelMiddleware } from "ai";
 import { CALL_MARKERS, RESCUE_SCAN_MOST, rescueToolCalls, toolIndex, type OfferedTool, type RescuedCall } from "@/lib/polar/quality/tool-rescue";
 
@@ -47,7 +48,7 @@ export function offeredTools(params: Pick<CallParams, "tools" | "toolChoice">): 
 }
 
 function callId(): string {
-    return `call_${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    return `call_${randomUuid().replace(/-/g, "").slice(0, 24)}`;
 }
 
 function toolCallPart(call: RescuedCall): Extract<Content, { type: "tool-call" }> {

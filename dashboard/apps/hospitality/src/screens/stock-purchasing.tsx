@@ -8,6 +8,7 @@
  * or more deliveries, each adding the stock and moving the cost.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { CopyValue } from "./copy-value";
 import { ListSkeleton, TableSkeleton } from "./skeleton-shapes";
 import { Download, Mail, Pencil, Plus, Printer, Sparkles, Trash2 } from "lucide-react";
@@ -157,7 +158,7 @@ export function PurchasesSection({ venueId }: { venueId: string | null }) {
     const suggest = () => {
         if (!view) return;
         setBusy(true);
-        unwrap(() => suggestPurchasesAction({ venueId: view.venue.id, ids: Array.from({ length: 50 }, () => crypto.randomUUID()) }), t("errors.saveFailed"))
+        unwrap(() => suggestPurchasesAction({ venueId: view.venue.id, ids: Array.from({ length: 50 }, () => randomUuid()) }), t("errors.saveFailed"))
             .then((answer) => {
                 toast.show({
                     title: answer.created.length > 0 ? t("stock.purchase.suggested", { count: answer.created.length }) : t("stock.purchase.nothingLow"),
@@ -261,8 +262,8 @@ function PurchaseDialog(props: { id: string | null; venue: StockVenue; onClose: 
     const [note, setNote] = useState("");
     const [lines, setLines] = useState<DraftLine[]>([]);
     const [busy, setBusy] = useState(false);
-    const id = useRef(props.id ?? crypto.randomUUID());
-    const delivery = useRef(crypto.randomUUID());
+    const id = useRef(props.id ?? randomUuid());
+    const delivery = useRef(randomUuid());
     const typedCost = (cents: number) => format.typed(cents);
     const shown = (base: number, unit: StockUnit) => format.number(fromBase(base, unit), { maximumFractionDigits: 3, useGrouping: false });
 
@@ -286,7 +287,7 @@ function PurchaseDialog(props: { id: string | null; venue: StockVenue; onClose: 
             const left = Math.max(0, l.quantity - l.received);
             return { key: l.id, lineId: l.id, itemId: l.itemId, name: l.name, unit: l.unit, amount: shown(order.status === "draft" ? l.quantity : left, l.unit), cost: typedCost(l.unitCost), left };
         }));
-        delivery.current = crypto.randomUUID();
+        delivery.current = randomUuid();
     }, [order]);
 
     const editable = props.id === null || order?.status === "draft";

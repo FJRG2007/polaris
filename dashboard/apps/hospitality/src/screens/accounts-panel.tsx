@@ -6,6 +6,7 @@
  * an account from the same list to charge a check to.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH } from "./touch";
 import { ListSkeleton } from "./skeleton-shapes";
 import { useHospitalityFormat } from "./format";
@@ -125,7 +126,7 @@ function AccountDialog(props: { venueId: string; account: AccountView | null; mo
     const toast = useToast();
     const format = useHospitalityFormat();
     const a = props.account;
-    const id = useRef(a?.id ?? crypto.randomUUID());
+    const id = useRef(a?.id ?? randomUuid());
     const [name, setName] = useState(a?.name ?? "");
     const [phone, setPhone] = useState(a?.phone ?? "");
     const [note, setNote] = useState(a?.note ?? "");
@@ -195,7 +196,7 @@ function SettleDialog(props: { account: AccountView; money: (c: number) => strin
     const settle = (method: "cash" | "card" | "bizum") => {
         if (!ok || pending || cents === null) return;
         const key = `${method}:${cents}`;
-        const id = ids.current.get(key) ?? crypto.randomUUID();
+        const id = ids.current.get(key) ?? randomUuid();
         ids.current.set(key, id);
         setPending(true);
         unwrap(() => settleAccountAction({ id, accountId: props.account.id, method, amount: cents }), t("errors.saveFailed"))

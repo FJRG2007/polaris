@@ -12,6 +12,7 @@
  * its own order changes, and one timer per plan moves the clocks.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH, WIDE, WIDE_ICON } from "./touch";
 import { useMoney } from "./menu-screen";
 import { useHospitalityT } from "./i18n";
@@ -541,7 +542,7 @@ export function FloorEditor(props: { room: RoomView; onSave: (name: string, tabl
     const blocked = clashing.size > 0 ? t("floor.overlap") : trimmed ? null : t("floor.roomNameRequired");
 
     const addTable = () => {
-        const key = crypto.randomUUID();
+        const key = randomUuid();
         setTables((all) => {
             const fresh: Draft = { id: null, key, name: String(all.length + 1), x: 1, y: 1, width: 2, height: 2, shape: "square", seats: 4 };
             return [...all, { ...fresh, ...freeSpot(fresh, all) }];

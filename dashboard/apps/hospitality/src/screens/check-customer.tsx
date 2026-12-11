@@ -8,6 +8,7 @@
  * waiter reads is the one the server charges.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { HINT, TOUCH, TOUCH_TALL } from "./touch";
 import { ListSkeleton } from "./skeleton-shapes";
 import { useMoney } from "./menu-screen";
@@ -246,7 +247,7 @@ export function CustomerForm(props: { venueId: string; customer: CustomerCard | 
     const t = useHospitalityT();
     const toast = useToast();
     const c = props.customer;
-    const id = useRef(c?.id ?? crypto.randomUUID());
+    const id = useRef(c?.id ?? randomUuid());
     const [name, setName] = useState(c?.name ?? "");
     const [phone, setPhone] = useState(c?.phone ?? "");
     const [email, setEmail] = useState(c?.email ?? "");

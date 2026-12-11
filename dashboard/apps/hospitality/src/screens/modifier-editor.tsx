@@ -14,6 +14,7 @@
  * is edited like any other; "Custom group" starts an empty one.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH, TOUCH_ROW } from "./touch";
 import { useHospitalityT } from "./i18n";
 import { ChevronDown, ChevronUp, Minus, Plus, Trash2 } from "lucide-react";
@@ -23,7 +24,7 @@ import { Button, Checkbox, Input, Select, cn } from "@polaris/ui";
 import { MAX_GROUPS, MAX_OPTIONS, MAX_PICKS, type DraftCheck, type GroupDraft, type OptionDraft } from "../model/modifier-draft";
 import { useState } from "react";
 
-const newId = () => crypto.randomUUID();
+const newId = () => randomUuid();
 
 /** Where an option can be made, and the places it can have a price of its own. */
 export interface EditorPlaces {

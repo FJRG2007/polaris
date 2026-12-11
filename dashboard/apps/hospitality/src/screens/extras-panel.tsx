@@ -7,6 +7,7 @@
  * by item, like Stations: no Save at the bottom.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH, TOUCH_ROW } from "./touch";
 import { FormDialog } from "./menu-screen";
 import { useHospitalityFormat } from "./format";
@@ -126,7 +127,7 @@ export function SetDialog(props: { set: ModifierSetView | null; routes: Array<{ 
     const format = useHospitalityFormat();
     const [name, setName] = useState(props.set?.name ?? "");
     const [groups, setGroups] = useState<GroupDraft[]>(() =>
-        props.set ? toDrafts(props.set.groups, format.typed) : [{ id: crypto.randomUUID(), name: t("modifiers.extras.name"), required: false, max: 3, options: [{ id: crypto.randomUUID(), name: "", price: "" }] }]
+        props.set ? toDrafts(props.set.groups, format.typed) : [{ id: randomUuid(), name: t("modifiers.extras.name"), required: false, max: 3, options: [{ id: randomUuid(), name: "", price: "" }] }]
     );
     const check = useMemo(() => checkDrafts(groups), [groups]);
     const ready = name.trim() !== "" && groups.length > 0 && check.ok;

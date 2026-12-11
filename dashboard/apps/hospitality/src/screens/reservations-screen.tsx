@@ -8,6 +8,7 @@
  * shows at once and is put back if the server refuses it.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { HINT, TOUCH, TOUCH_ROW } from "./touch";
 import { ListSkeleton } from "./skeleton-shapes";
 import { LoadFailed } from "./states";
@@ -408,7 +409,7 @@ export function ReservationsScreen() {
                                 stand.seatReservationAction({
                                     id: party.id,
                                     tableId,
-                                    orderId: crypto.randomUUID()
+                                    orderId: randomUuid()
                                 }),
                             t("errors.saveFailed")
                         )
@@ -446,7 +447,7 @@ function PartyDialog(props: {
 }) {
     const t = useHospitalityT();
     const p = props.party;
-    const [id] = useState(() => p?.id ?? crypto.randomUUID());
+    const [id] = useState(() => p?.id ?? randomUuid());
     const [name, setName] = useState(p?.name ?? "");
     const [phone, setPhone] = useState(p?.phone ?? "");
     const [size, setSize] = useState(p ? String(p.partySize) : "");

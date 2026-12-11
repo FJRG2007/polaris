@@ -9,6 +9,7 @@
  * so this sheet is the one chance to print it.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { TOUCH } from "./touch";
 import { CardQr } from "./card-qr";
 import { Field } from "./menu-screen";
@@ -60,7 +61,7 @@ export function SellGiftCardDialog(props: { venueId: string; money: (cents: numb
     const t = useHospitalityT();
     const toast = useToast();
     // One id, sale and code per open dialog: a retry after a lost answer sells the same card once.
-    const ids = useRef({ id: crypto.randomUUID(), moveId: crypto.randomUUID(), code: gift.newCode() });
+    const ids = useRef({ id: randomUuid(), moveId: randomUuid(), code: gift.newCode() });
     const [preset, setPreset] = useState<number | null>(AMOUNTS[1]);
     const [typed, setTyped] = useState("");
     const [method, setMethod] = useState<gift.SaleMethod>("cash");
@@ -138,7 +139,7 @@ export function IssueVouchersDialog(props: { venueId: string; money: (cents: num
     const t = useHospitalityT();
     const toast = useToast();
     const categories = useMemo(() => readCache<MenuView>("menu")?.categories ?? [], []);
-    const batchId = useRef(crypto.randomUUID());
+    const batchId = useRef(randomUuid());
     const [label, setLabel] = useState("");
     const [discount, setDiscount] = useState<gift.VoucherDiscount>("percent");
     const [value, setValue] = useState("10");

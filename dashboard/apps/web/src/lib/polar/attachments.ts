@@ -17,6 +17,7 @@
  * Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { extname } from "node:path";
 import type { UIMessage } from "ai";
 import { prisma, Prisma } from "@polaris/db";
@@ -64,7 +65,7 @@ export async function storePolarAttachment(input: {
 }): Promise<PolarAttachmentView> {
     const name = safeName(input.name) || "file";
     const folder = `${ROOT}/${input.userId}`;
-    const path = `${folder}/${crypto.randomUUID()}${extname(name)}`;
+    const path = `${folder}/${randomUuid()}${extname(name)}`;
     const placed = await streamFile({
         target: await chatTarget(),
         localFolder: LOCAL_FOLDER,

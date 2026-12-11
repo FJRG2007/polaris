@@ -13,6 +13,7 @@
  * trip.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as Y from "yjs";
 import * as deck from "@/lib/office/deck";
 import * as tables from "@/lib/office/slide-table";
@@ -97,7 +98,7 @@ function change(doc: Y.Doc, edit: () => void): void {
 /** A new slide at `at`, laid out as `layout` - or, with none given, with the
  *  one title every slide had before there were layouts. */
 export function addSlide(doc: Y.Doc, at: number, layout?: deck.Layout): string {
-    const id = crypto.randomUUID();
+    const id = randomUuid();
     change(doc, () => {
         slidesOf(doc).insert(at, [{ id, notes: "" }]);
         // Never a blank rectangle, unless one was asked for: a slide with
@@ -111,7 +112,7 @@ export function addSlide(doc: Y.Doc, at: number, layout?: deck.Layout): string {
 /** A layout put on a slide that already has boxes - see `deck.applyLayout`. */
 export function applyLayout(doc: Y.Doc, slideId: string, layout: deck.Layout): void {
     const { set, remove } = deck.applyLayout(onSlide(doc, slideId), layout, () =>
-        crypto.randomUUID()
+        randomUuid()
     );
     if (set.length === 0 && remove.length === 0) return;
     change(doc, () => {
@@ -122,7 +123,7 @@ export function applyLayout(doc: Y.Doc, slideId: string, layout: deck.Layout): v
 }
 
 export function duplicateSlide(doc: Y.Doc, slideId: string, index: number): string {
-    const id = crypto.randomUUID();
+    const id = randomUuid();
     change(doc, () => {
         const boxes = boxesOf(doc);
         const slides = slidesOf(doc);
@@ -130,7 +131,7 @@ export function duplicateSlide(doc: Y.Doc, slideId: string, index: number): stri
         slides.insert(index + 1, [{ id, notes: "" }]);
         const copies = new Map<string, string>();
         for (const box of deck.boxesOn(slideId, new Map(boxes.entries()))) {
-            const copy = crypto.randomUUID();
+            const copy = randomUuid();
             copies.set(box.id, copy);
             boxes.set(deck.boxKey(id, copy), { ...box, id: copy, version: 1 });
         }
@@ -147,7 +148,7 @@ export function duplicateSlide(doc: Y.Doc, slideId: string, index: number): stri
         if (animations.length > 0) {
             animationsOf(doc).set(
                 id,
-                motion.remapAnimations(animations, copies, () => crypto.randomUUID())
+                motion.remapAnimations(animations, copies, () => randomUuid())
             );
         }
     });
@@ -202,7 +203,7 @@ export function addBox(
     kind: deck.BoxKind,
     shape?: deck.ShapeKind
 ): string {
-    const made = deck.newBox(kind, crypto.randomUUID(), shape);
+    const made = deck.newBox(kind, randomUuid(), shape);
     // In the theme's colors, as Google Slides fills a new shape with the
     // theme's accent: violet on a white deck, the theme's own on any other.
     const theme = deck.readTheme(new Map(themeOf(doc).entries()));
@@ -223,14 +224,14 @@ export function addBox(
  *  its id. */
 export function addTable(doc: Y.Doc, slideId: string, rows: number, cols: number): string {
     const theme = deck.readTheme(new Map(themeOf(doc).entries()));
-    const box = deck.newTableBox(crypto.randomUUID(), rows, cols, theme.accent);
+    const box = deck.newTableBox(randomUuid(), rows, cols, theme.accent);
     placeBoxes(doc, slideId, [box]);
     return box.id;
 }
 
 /** A new chart on a slide; its id. */
 export function addChart(doc: Y.Doc, slideId: string, chart: SlideChart): string {
-    const box = deck.newChartBox(crypto.randomUUID(), chart);
+    const box = deck.newChartBox(randomUuid(), chart);
     placeBoxes(doc, slideId, [box]);
     return box.id;
 }
@@ -297,9 +298,9 @@ export function placeBoxes(doc: Y.Doc, slideId: string, boxes: readonly deck.Box
  * again on every drag.
  */
 export function addImage(doc: Y.Doc, slideId: string, data: string, frame: deck.BoxFrame): string {
-    const key = crypto.randomUUID();
+    const key = randomUuid();
     const box: deck.Box = {
-        ...deck.newBox("image", crypto.randomUUID()),
+        ...deck.newBox("image", randomUuid()),
         ...frame,
         src: `${deck.IMAGE_PREFIX}${key}`
     };
@@ -317,7 +318,7 @@ export function pasteBoxes(doc: Y.Doc, slideId: string, boxes: readonly deck.Box
     change(doc, () => {
         const kept = boxes.map((box) => {
             if (box.kind !== "image" || !box.src.startsWith("data:image/")) return box;
-            const key = keptImage(doc, box.src) ?? crypto.randomUUID();
+            const key = keptImage(doc, box.src) ?? randomUuid();
             if (!imagesOf(doc).has(key)) imagesOf(doc).set(key, box.src);
             return { ...box, src: `${deck.IMAGE_PREFIX}${key}` };
         });
@@ -388,7 +389,7 @@ export function updateBoxes(
  *  and the group's id. A box already in a group joins the new one, so groups
  *  grouped again are one group. */
 export function groupBoxes(doc: Y.Doc, slideId: string, boxIds: readonly string[]): string {
-    const group = crypto.randomUUID();
+    const group = randomUuid();
     updateBoxes(doc, slideId, boxIds, { group });
     return group;
 }
@@ -408,7 +409,7 @@ export function ungroupBoxes(doc: Y.Doc, slideId: string, boxIds: readonly strin
         for (const group of groups) {
             const members = boxes.filter((box) => box.group === group).map((box) => box.id);
             animations = motion.ungroupAnimations(animations, group, members, () =>
-                crypto.randomUUID()
+                randomUuid()
             );
         }
         animationsOf(doc).set(slideId, animations);

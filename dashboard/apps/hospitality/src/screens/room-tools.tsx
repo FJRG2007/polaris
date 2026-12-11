@@ -10,6 +10,7 @@
  * before anyone presses the button, and the server refuses it anyway.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useState } from "react";
 import { TOUCH, WIDE } from "./touch";
 import { unwrap, useHospitalityT } from "./i18n";
@@ -83,8 +84,8 @@ export function RoomTools(props: {
                     from={props.room}
                     onClose={() => setAdding(false)}
                     onAdd={(name, copy) => {
-                        const id = crypto.randomUUID();
-                        const tables = copy ? props.room.tables.map((x) => ({ ...x, id: crypto.randomUUID(), roomId: id, dirtySince: null, lastPaid: null, booking: null })) : [];
+                        const id = randomUuid();
+                        const tables = copy ? props.room.tables.map((x) => ({ ...x, id: randomUuid(), roomId: id, dirtySince: null, lastPaid: null, booking: null })) : [];
                         setAdding(false);
                         props.onRooms([...props.rooms, { ...props.room, id, name, areaId: null, tables }]);
                         props.onPick(id);
@@ -205,7 +206,7 @@ export function NoRooms(props: { venueId: string; manager: boolean; onAdded: (ro
                     onClose={() => setAdding(false)}
                     onAdd={(name) => {
                         setAdding(false);
-                        unwrap(() => addRoomAction({ venueId: props.venueId, id: crypto.randomUUID(), name, copyFrom: null }), t("errors.saveFailed"))
+                        unwrap(() => addRoomAction({ venueId: props.venueId, id: randomUuid(), name, copyFrom: null }), t("errors.saveFailed"))
                             .then((done) => props.onAdded(done.id))
                             .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
                     }}

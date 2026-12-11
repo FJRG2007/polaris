@@ -19,6 +19,7 @@
  * different rows is two independent changes - see `use-office-document`.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as Y from "yjs";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import * as core from "@polaris/core";
@@ -646,7 +647,7 @@ function AddSubject({ doc }: { doc: Y.Doc }) {
         if (!parsed.success) return;
         doc.getArray<core.Subject>(SUBJECTS).push([
             {
-                id: crypto.randomUUID(),
+                id: randomUuid(),
                 name: parsed.data.name,
                 url: parsed.data.url,
                 does: parsed.data.does,
@@ -682,7 +683,7 @@ function AddCriterion({ doc }: { doc: Y.Doc }) {
         if (!parsed.success) return;
         doc.getArray<core.Criterion>(CRITERIA).push([
             {
-                id: crypto.randomUUID(),
+                id: randomUuid(),
                 name: parsed.data.name,
                 kind: parsed.data.kind,
                 note: parsed.data.note,
@@ -742,8 +743,8 @@ function Empty({ editable, onStart }: { editable: boolean; onStart: () => void }
 function seed(doc: Y.Doc): void {
     doc.transact(() => {
         doc.getArray<core.Subject>(SUBJECTS).push([
-            { id: crypto.randomUUID(), name: "Us", url: "", does: "", us: true },
-            { id: crypto.randomUUID(), name: "Competitor", url: "", does: "", us: false }
+            { id: randomUuid(), name: "Us", url: "", does: "", us: true },
+            { id: randomUuid(), name: "Competitor", url: "", does: "", us: false }
         ]);
         doc.getArray<core.Criterion>(CRITERIA).push(
             [
@@ -752,7 +753,7 @@ function seed(doc: Y.Doc): void {
                 { name: "Ease of setup", kind: "rating" as const, weight: 4 },
                 { name: "Support", kind: "rating" as const, weight: 3 },
                 { name: "Runs on your own machine", kind: "yesNo" as const, weight: 3 }
-            ].map((one) => ({ id: crypto.randomUUID(), note: "", ...one }))
+            ].map((one) => ({ id: randomUuid(), note: "", ...one }))
         );
     });
 }

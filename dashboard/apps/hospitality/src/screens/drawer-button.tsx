@@ -8,6 +8,7 @@
  * printer still gets the record, and is told the drawer opens with its key.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { useRef, useState } from "react";
 import { Vault } from "lucide-react";
 import { HINT, TOUCH } from "./touch";
@@ -45,7 +46,7 @@ function NoSaleDialog(props: { venueId: string; onClose: () => void }) {
     const [reason, setReason] = useState("");
     const [pending, setPending] = useState(false);
     // One id for this opening, so a retry after a lost answer records and opens once.
-    const id = useRef(crypto.randomUUID());
+    const id = useRef(randomUuid());
     const why = reason.trim();
     const confirm = () => {
         if (!why || pending) return;

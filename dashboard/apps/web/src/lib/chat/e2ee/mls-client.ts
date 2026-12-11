@@ -41,6 +41,7 @@
  * 404 and no screen constructs a device.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { MAX_STUCK_ROWS, MAX_TREE_PARTS, TREE_PART_BYTES, type MlsBody } from "./schemas";
 import type { ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { LEGACY_EPOCH, type MlsHistoryKeyStore } from "./mls-history-keys";
@@ -841,7 +842,7 @@ export class MlsDevice {
             forum?: { tagIds: readonly string[] };
         } = {}
     ): Promise<string> {
-        const clientKey = options.clientKey ?? crypto.randomUUID();
+        const clientKey = options.clientKey ?? randomUuid();
         const store = (seal: Seal, current?: CurrentRoster) => this.send({
             op: "send-sealed",
             channelId,
@@ -895,7 +896,7 @@ export class MlsDevice {
         plaintext: Uint8Array | PromiseLike<Uint8Array>,
         options: { clientKey?: string; parentId?: string | null; replyToId?: string | null; uploads?: readonly string[]; sendAt: string }
     ): Promise<string> {
-        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? crypto.randomUUID());
+        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? randomUuid());
         const answer = await this.send({
             op: "schedule-sealed",
             channelId,
@@ -988,7 +989,7 @@ export class MlsDevice {
         await this.reconcile(channelId);
         // Never voted in the clear instead: without a key the caller shows the vote as not counted.
         const { epoch, key } = await this.writingKey(channelId);
-        const ballotId = crypto.randomUUID();
+        const ballotId = randomUuid();
         const binding = { conversationId: channelId, epoch, pollId, ballotId, voter };
         const sealed = await content.sealBallot(key, binding, content.encodeBallot(picks));
         return { ballotId, epoch: epoch.toString(), sealed: toText(sealed) };
@@ -1005,7 +1006,7 @@ export class MlsDevice {
         await this.reconcile(channelId);
         // Never reacted in the clear instead: without a key the caller shows the reaction as not taken.
         const { epoch, key } = await this.writingKey(channelId);
-        const setId = crypto.randomUUID();
+        const setId = randomUuid();
         const binding = { conversationId: channelId, epoch, messageId, setId, reactor };
         const sealed = await content.sealReactions(key, binding, content.encodeReactions(emoji));
         return { setId, epoch: epoch.toString(), sealed: toText(sealed) };

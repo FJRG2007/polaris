@@ -28,6 +28,7 @@
  *   taking a file back off in the composer deletes it there and then.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import { typeOfFile } from "@/lib/mime";
 import { chatTarget, type StoredAttachment } from "./attachments";
@@ -115,7 +116,7 @@ export async function stageUpload(input: {
     readonly declared?: number;
 }): Promise<StagedUpload> {
     const folder = `${ATTACHMENT_ROOT}/${safeSegment(input.channelId)}`;
-    const path = `${folder}/${crypto.randomUUID()}`;
+    const path = `${folder}/${randomUuid()}`;
     // What the browser said, or the name when it said nothing: a phone gallery
     // pick often has no type, and the upload then carries none either.
     const contentType = input.sealed ? SEALED_TYPE : typeOfFile(input.contentType, input.name);

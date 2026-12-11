@@ -11,6 +11,7 @@
  * the slide, reordered, taken out, and played through on the canvas.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as deck from "@/lib/office/deck";
 import * as motion from "@/lib/office/slide-motion";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -93,9 +94,9 @@ export function MotionPanel({
             ...animations,
             ...targets.slice(0, room).map((target, at) =>
                 at === 0
-                    ? motion.newAnimation(crypto.randomUUID(), target)
+                    ? motion.newAnimation(randomUuid(), target)
                     : {
-                          ...motion.newAnimation(crypto.randomUUID(), target),
+                          ...motion.newAnimation(randomUuid(), target),
                           trigger: "withPrev" as const
                       }
             )

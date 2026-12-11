@@ -12,6 +12,7 @@
  * empty composer. One that never reaches a draft is swept.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import { MAIL_MAX_ARCHIVE_BYTES, MAIL_MAX_ATTACHMENT_BYTES } from "@polaris/core";
 import {
@@ -93,7 +94,7 @@ export async function storeUpload(
         );
     }
     const folder = `${UPLOAD_ROOT}/${userId}`;
-    const path = `${folder}/${crypto.randomUUID()}`;
+    const path = `${folder}/${randomUuid()}`;
     const placed = await placeFile({
         target: await resolveStorageTarget(MAIL_TARGET_KEY),
         localFolder: LOCAL_FOLDER,
@@ -118,7 +119,7 @@ export async function storeUpload(
             // A picture the body refers to needs an id the markup can name. Made
             // here rather than by the composer, so the id in the message and the
             // id on the part are the same by construction.
-            contentId: inline ? `${crypto.randomUUID()}@polaris` : ""
+            contentId: inline ? `${randomUuid()}@polaris` : ""
         },
         select: {
             id: true,

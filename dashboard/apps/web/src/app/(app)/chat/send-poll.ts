@@ -5,6 +5,7 @@
  * instead. Off, it is the plain server action.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as core from "@polaris/core";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
 import * as actions from "./actions";
@@ -18,7 +19,7 @@ export async function sendPoll(input: core.ChatPollCreateInput, notSent: string)
         const id = await sealedChat.sendSealedMessage({
             channelId,
             body: question,
-            clientKey: crypto.randomUUID(),
+            clientKey: randomUuid(),
             parentId: parsed.data.parentId ?? null,
             replyToId: parsed.data.replyToId ?? null,
             poll: { options },

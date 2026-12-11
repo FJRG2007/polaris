@@ -20,6 +20,7 @@
  * the same instant can meet, as before this.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import type { MlsDevice, MlsDeviceStore } from "./mls-client";
 
 const LOCK = "polaris-mls/device/";
@@ -72,7 +73,7 @@ export async function deviceAcrossTabs(
     prepare?: (device: MlsDevice) => Promise<void>
 ): Promise<MlsDevice> {
     const key = GENERATION + device;
-    const token = environment.token ?? (() => crypto.randomUUID());
+    const token = environment.token ?? (() => randomUuid());
     let wrote = false;
     const tracked = noting(store, () => {
         wrote = true;

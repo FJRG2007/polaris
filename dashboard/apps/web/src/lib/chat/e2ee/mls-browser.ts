@@ -6,6 +6,7 @@
  * screen calls it while `chatE2eeEnabled()` is off.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { IndexedDbMlsStore } from "@polaris/core-rs/mls-store";
 import { fetchTransport, MlsDevice, type MlsDeviceOptions, type MlsMemberClass } from "./mls-client";
 import { IndexedDbHistoryKeyStore } from "./mls-history-keys";
@@ -50,7 +51,7 @@ export function browserDeviceId(userId: string): string {
     const key = DEVICE_NOTE + userId;
     const known = localStorage.getItem(key);
     if (known) return known;
-    const made = crypto.randomUUID().replaceAll("-", "");
+    const made = randomUuid().replaceAll("-", "");
     localStorage.setItem(key, made);
     return made;
 }

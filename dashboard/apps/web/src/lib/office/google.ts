@@ -31,6 +31,7 @@
  * Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -512,7 +513,7 @@ export async function saveToGoogle(
         }
     }
     if (!copyId) {
-        const boundary = `polaris${crypto.randomUUID().replace(/-/g, "")}`;
+        const boundary = `polaris${randomUuid().replace(/-/g, "")}`;
         const url = new URL(`${DRIVE_UPLOAD}/files`);
         url.searchParams.set("uploadType", "multipart");
         url.searchParams.set("fields", "id");

@@ -26,6 +26,7 @@
  * covered by that one's tests; the container lifecycle below is not.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { shellQuote } from "./session-hooks";
@@ -1234,7 +1235,7 @@ export function statusScript(checks: readonly { env: string; command: string }[]
 /** Start a short-lived container on this person's home, run one script in it
  *  as root, and take it away. */
 async function runOnHome(userId: string, prefix: string, script: string): Promise<string> {
-    const name = `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
+    const name = `${prefix}-${randomUuid().slice(0, 12)}`;
     const hostd = new HostdPorts();
     try {
         await upWithFreshImage((pullPolicy) =>

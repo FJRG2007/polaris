@@ -7,6 +7,7 @@
  * as the menu does, and the venue's sold-out-by-stock switch lives here.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { ArrowLeftRight, Pencil, Plus, Upload } from "lucide-react";
 import { ListSkeleton } from "./skeleton-shapes";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -287,7 +288,7 @@ export function MovementDialog(props: { item: StockItemView | PickedItem; venueI
     const [reason, setReason] = useState<string>("expired");
     const [other, setOther] = useState("");
     const [cost, setCost] = useState(format.typed(props.item.cost));
-    const id = useRef(crypto.randomUUID());
+    const id = useRef(randomUuid());
     const base = typedBase(amount, unit, kind === "adjust");
     const cents = cost.trim() === "" ? null : parsePrice(cost);
     const why = kind === "waste" ? (reason === "other" ? other.trim() : t(`stock.waste.${reason as (typeof WASTE_REASONS)[number]}`)) : other.trim();

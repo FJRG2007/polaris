@@ -22,6 +22,7 @@
  * and never as a person. Server-only.
  */
 
+import { randomUuid } from "@polaris/core/random-uuid";
 import { prisma } from "@polaris/db";
 import { chatWordsFor } from "./text";
 import { appCommandIn } from "./chat-command";
@@ -176,7 +177,7 @@ export async function answerPolarMention(
     if (pending) {
         const field = await fieldLabels(pending, mention, here, words);
         const body = offerBody(answer.text, pending, words, rules.maxMessageLength, field);
-        const callId = crypto.randomUUID();
+        const callId = randomUuid();
         const offered = callComponents(callId, mention.authorId, words);
         const messageId = replace
             ? await rewritePolarMessage(mention.channelId, replace, body, offered)
