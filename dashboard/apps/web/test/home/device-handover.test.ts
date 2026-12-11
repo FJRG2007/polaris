@@ -373,6 +373,20 @@ describe("a connection its maker refuses, with its devices still answering here"
         );
     });
 
+    it("does not pull a device that came back off another connection", async () => {
+        account("app", "tuya-app", 1);
+        account("cloud", "tuya-cloud", 2);
+        device("lamp", "app", "bf03", { goneAt: new Date(1) });
+        refusing = "lapsed";
+        reading = ["bf03"];
+
+        await devices.syncDevices(MINE, { only: ["cloud"] });
+
+        expect(rowsOf("bf03")).toEqual([
+            expect.objectContaining({ id: "lamp", accountId: "app", returnedAt: null })
+        ]);
+    });
+
     it("hands everything to the app sign-in that replaces it, ids and rooms kept", async () => {
         account("cloud", "tuya-cloud", 1, MINE, "lapsed");
         device("lamp", "cloud", "bf01", { name: "Hall", roomId: "room-1" });
