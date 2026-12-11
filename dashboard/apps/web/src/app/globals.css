@@ -1336,16 +1336,16 @@ dialog.pdfSlick-dialog .dialogButton {
  */
 @supports (-webkit-touch-callout: none) {
     :is(input, textarea, select):is(
-            [class*="text-xs"],
-            [class*="text-sm"],
-            [class*="text-[0."],
-            [class*="text-[10px]"],
-            [class*="text-[11px]"],
-            [class*="text-[12px]"],
-            [class*="text-[13px]"],
-            [class*="text-[14px]"],
-            [class*="text-[15px]"]
-        ) {
+        [class*="text-xs"],
+        [class*="text-sm"],
+        [class*="text-[0."],
+        [class*="text-[10px]"],
+        [class*="text-[11px]"],
+        [class*="text-[12px]"],
+        [class*="text-[13px]"],
+        [class*="text-[14px]"],
+        [class*="text-[15px]"]
+    ) {
         font-size: max(1rem, 16px);
     }
 }
@@ -1459,5 +1459,45 @@ html[data-phone-app] .backdrop-blur-\[2px\] {
 
     .profile-sheen {
         display: none;
+    }
+}
+
+/*
+ * A small control a finger can still hit.
+ *
+ * Dense screens draw icon buttons at 24-28px, which a mouse hits and a thumb
+ * misses. On a touch screen `tap-target` stretches the area that answers a tap to
+ * at least 44px, centered on the control, without moving anything: the control
+ * keeps its drawn size, so a row of them keeps its layout.
+ */
+@media (pointer: coarse) {
+    .tap-target:not(.absolute):not(.fixed):not(.sticky) {
+        position: relative;
+    }
+
+    .tap-target::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 2.75rem);
+        height: max(100%, 2.75rem);
+        transform: translate(-50%, -50%);
+    }
+
+    .tap-target ~ .tap-target::after,
+    .tap-target ~ * > .tap-target::after {
+        left: auto;
+        inset-inline-start: 0;
+        width: max(100%, calc(50% + 1.375rem));
+        transform: translateY(-50%);
+    }
+
+    .overflow-y-auto:has(.tap-target):not(.overflow-x-auto):not(.overflow-auto) {
+        overflow-x: hidden;
+    }
+
+    .overflow-x-auto:has(.tap-target):not(.overflow-y-auto):not(.overflow-auto) {
+        overflow-y: hidden;
     }
 }

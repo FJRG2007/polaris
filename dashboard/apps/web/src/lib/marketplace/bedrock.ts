@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import * as cloud from "@/lib/polar/cloud-models";
+import { paramsOf } from "@/lib/polar/local-models/hf";
 import * as credentials from "@/lib/agents/cloud-credentials";
 import { wrapList, kindOf, looksUncensored, type MarketRow } from "@/lib/marketplace/normalize";
 
@@ -51,7 +52,10 @@ export interface BedrockCatalog {
 
 /** Why a list could not be read: `permission` is a 401/403, anything else `failed`. */
 export class BedrockListError extends Error {
-    constructor(readonly reason: "permission" | "failed", readonly status: number | null) {
+    constructor(
+        readonly reason: "permission" | "failed",
+        readonly status: number | null
+    ) {
         super(`Bedrock answered ${status ?? "nothing"}`);
         this.name = "BedrockListError";
     }
@@ -60,16 +64,21 @@ export class BedrockListError extends Error {
 export function normalizeBedrock(models: unknown, profiles: unknown = null): BedrockCatalog {
     const list = z.object({ modelSummaries: z.array(z.unknown()) }).safeParse(models);
     const profileMap: Record<string, string[]> = {};
-    const profileList = z.object({ inferenceProfileSummaries: z.array(z.unknown()) }).safeParse(profiles);
+    const profileList = z
+        .object({ inferenceProfileSummaries: z.array(z.unknown()) })
+        .safeParse(profiles);
     if (profileList.success) {
         for (const raw of profileList.data.inferenceProfileSummaries) {
-            const parsed = z.object({
-                inferenceProfileId: z.string(),
-                status: z.string().optional(),
-                models: z.array(z.object({ modelArn: z.string() })).optional()
-            }).safeParse(raw);
+            const parsed = z
+                .object({
+                    inferenceProfileId: z.string(),
+                    status: z.string().optional(),
+                    models: z.array(z.object({ modelArn: z.string() })).optional()
+                })
+                .safeParse(raw);
             if (!parsed.success) continue;
-            if (parsed.data.status !== undefined && parsed.data.status.toUpperCase() !== "ACTIVE") continue;
+            if (parsed.data.status !== undefined && parsed.data.status.toUpperCase() !== "ACTIVE")
+                continue;
             for (const entry of parsed.data.models ?? []) {
                 const id = entry.modelArn.split("/").pop();
                 if (id) (profileMap[id] ??= []).push(parsed.data.inferenceProfileId);
@@ -84,12 +93,16 @@ export function normalizeBedrock(models: unknown, profiles: unknown = null): Bed
         const model = summary.safeParse(raw);
         if (!model.success) continue;
         if ((model.data.modelLifecycle?.status ?? "ACTIVE").toUpperCase() === "LEGACY") continue;
-        const inputs = (model.data.inputModalities ?? []).map(item => item.toLowerCase());
-        const outputs = (model.data.outputModalities ?? []).map(item => item.toLowerCase());
+        const inputs = (model.data.inputModalities ?? []).map((item) => item.toLowerCase());
+        const outputs = (model.data.outputModalities ?? []).map((item) => item.toLowerCase());
         const ergo = model.data.modelId === ERGO_MODEL_ID;
         const name = (model.data.modelName ?? model.data.modelId).slice(0, 120);
         if (outputs.length === 0 || outputs.includes("text")) {
-            entries.push({ modelId: model.data.modelId, name, types: model.data.inferenceTypesSupported ?? null });
+            entries.push({
+                modelId: model.data.modelId,
+                name,
+                types: model.data.inferenceTypesSupported ?? null
+            });
         }
         rows.push({
             id: `bedrock:${model.data.modelId}`.slice(0, 300),
@@ -108,6 +121,7 @@ export function normalizeBedrock(models: unknown, profiles: unknown = null): Bed
             speedSource: ergo ? "AWS model card" : "",
             openWeights: ergo,
             uncensored: looksUncensored(name, model.data.modelId),
+            paramsB: paramsOf(null, model.data.modelId),
             license: "",
             tags: "",
             score: null,
@@ -173,12 +187,26 @@ export function chatModelId(
 async function get(credential: Bedrock, path: string): Promise<unknown> {
     const region = credential.region;
     const url = `https://bedrock.${region}.amazonaws.com${path}`;
-    const signed = credential.method === "keys"
-        ? cloud.bedrockSigningFetch(credential)
-        : (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, headers: { authorization: `Bearer ${credentials.cloudBearer(credential) ?? ""}` } });
-    const response = await signed(url, { method: "GET", signal: AbortSignal.timeout(15_000), cache: "no-store" });
+    const signed =
+        credential.method === "keys"
+            ? cloud.bedrockSigningFetch(credential)
+            : (input: RequestInfo | URL, init?: RequestInit) =>
+                  fetch(input, {
+                      ...init,
+                      headers: {
+                          authorization: `Bearer ${credentials.cloudBearer(credential) ?? ""}`
+                      }
+                  });
+    const response = await signed(url, {
+        method: "GET",
+        signal: AbortSignal.timeout(15_000),
+        cache: "no-store"
+    });
     if (!response.ok) {
-        throw new BedrockListError(response.status === 401 || response.status === 403 ? "permission" : "failed", response.status);
+        throw new BedrockListError(
+            response.status === 401 || response.status === 403 ? "permission" : "failed",
+            response.status
+        );
     }
     return response.json();
 }

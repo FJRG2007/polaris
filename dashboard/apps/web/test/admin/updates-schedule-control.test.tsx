@@ -9,9 +9,16 @@ import { describe, expect, it, vi } from "vitest";
 import type { AutoUpdatePolicy } from "@polaris/core";
 import { renderToStaticMarkup } from "react-dom/server";
 
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: async () => ({}) }));
 vi.mock("@/app/(app)/admin/updates/actions", () => ({
     securityUpdatePolicyAction: async () => ({
-        policy: { critical: "immediate", high: "immediate", medium: "quiet", low: "quiet", riskAccepted: null },
+        policy: {
+            critical: "immediate",
+            high: "immediate",
+            medium: "quiet",
+            low: "quiet",
+            riskAccepted: null
+        },
         quietHour: 2
     }),
     saveSecurityUpdateAction: async () => ({}),
@@ -52,11 +59,15 @@ describe("the install schedule", () => {
         const markup = card({ mode: "quiet", at: "05:00" }, false);
         expect(markup).toContain("Only tell me");
         expect(markup).not.toContain("At the quietest hour (02:00)");
-        expect(markup).toContain("This host cannot install updates on its own, so Polaris only tells you.");
+        expect(markup).toContain(
+            "This host cannot install updates on its own, so Polaris only tells you."
+        );
     });
 
     it("says the same in Spanish", () => {
-        expect(card({ mode: "quiet", at: "05:00" }, true, "es-ES")).toContain("En la hora más tranquila (02:00)");
+        expect(card({ mode: "quiet", at: "05:00" }, true, "es-ES")).toContain(
+            "En la hora más tranquila (02:00)"
+        );
         expect(card({ mode: "quiet", at: "05:00" }, false, "es-ES")).toContain("Solo avisarme");
     });
 });

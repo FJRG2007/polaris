@@ -88,7 +88,9 @@ function PolarButtons({
     onError: (message: string) => void;
 }) {
     const [pressing, setPressing] = useState<string | null>(null);
-    const shown = comment.components.filter((item) => item.type === "link" || !item.for || item.for === currentUserId);
+    const shown = comment.components.filter(
+        (item) => item.type === "link" || !item.for || item.for === currentUserId
+    );
     if (shown.length === 0) return null;
     return (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -103,7 +105,9 @@ function PolarButtons({
                     <Button
                         key={index}
                         size="sm"
-                        variant={BUTTON_VARIANT[item.style as keyof typeof BUTTON_VARIANT] ?? "secondary"}
+                        variant={
+                            BUTTON_VARIANT[item.style as keyof typeof BUTTON_VARIANT] ?? "secondary"
+                        }
                         disabled={pressing !== null}
                         aria-busy={pressing === `${item.action}:${item.value}`}
                         onClick={async () => {
@@ -311,7 +315,7 @@ export function ActivityStream({
                         <button
                             type="button"
                             onClick={() => setReplyTo(comment.id)}
-                            className="hover:text-foreground"
+                            className="tap-target hover:text-foreground"
                         >
                             {t("conversation.reply")}
                         </button>
@@ -330,7 +334,7 @@ export function ActivityStream({
                             );
                             onChanged();
                         }}
-                        className="hover:text-foreground"
+                        className="tap-target hover:text-foreground"
                     >
                         {comment.resolvedAt ? t("conversation.reopen") : t("conversation.resolve")}
                     </button>
@@ -344,7 +348,7 @@ export function ActivityStream({
                                 );
                                 onChanged();
                             }}
-                            className="hover:text-danger"
+                            className="tap-target hover:text-danger"
                         >
                             {t("conversation.delete")}
                         </button>
@@ -366,7 +370,7 @@ export function ActivityStream({
                         <button
                             type="button"
                             onClick={() => setReplyTo(null)}
-                            className="self-start text-[0.6875rem] text-muted-foreground hover:text-foreground"
+                            className="tap-target self-start text-[0.6875rem] text-muted-foreground hover:text-foreground"
                         >
                             {tc("actions.cancel")}
                         </button>
@@ -612,7 +616,7 @@ export function TimeSection({
                                         );
                                         onChanged();
                                     }}
-                                    className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
+                                    className="tap-target rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-danger"
                                 >
                                     <Trash2 className="size-3.5" />
                                 </button>

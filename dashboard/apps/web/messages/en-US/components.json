@@ -1823,6 +1823,10 @@
             "ownershipTransfer": {
                 "title": "Confirm it is you",
                 "description": "Once it moves, you no longer control it, so a transfer needs a fresh proof. It holds for two minutes."
+            },
+            "lowerSecurity": {
+                "title": "Confirm it is you",
+                "description": "This lowers a security default for the whole instance, so it needs a fresh proof. It holds for two minutes."
             }
         }
     },

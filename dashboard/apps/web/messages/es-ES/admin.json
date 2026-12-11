@@ -3642,6 +3642,15 @@
             },
             "next": "Después, revisa en el registro de auditoría lo que pasó antes y rota los secretos de webhooks, hooks de despliegue y conexiones que guardaba el servidor.",
             "close": "Cerrar"
+        },
+        "lower": {
+            "risk": {
+                "title": "¿Rebajar la seguridad de la instancia?",
+                "description": "Esto desactiva o debilita una protección de la que dependen todas las cuentas. Sigues siendo responsable de la seguridad de la instancia mientras esté rebajada.",
+                "accept": "Acepto el riesgo",
+                "keep": "Mantenerla",
+                "confirm": "Rebajarla"
+            }
         }
     },
     "uploads": {
@@ -4436,6 +4445,16 @@
             "previewFailed": "La vista previa no pudo empezar. Inténtalo de nuevo en un momento.",
             "dayOutOfMonth": "Ese mes no tiene tantos días.",
             "overlaps": "Estas fechas comparten días con {season}. Mueve una para que no se solapen."
+        },
+        "autoUpdate": {
+            "risk": {
+                "title": "¿Desactivar las actualizaciones automáticas?",
+                "description": "Las correcciones, también las de seguridad, esperarán a que alguien pulse Actualizar. Pasas a ser responsable de mantener esta instancia al día.",
+                "accept": "Acepto el riesgo",
+                "keep": "Mantenerlas",
+                "confirm": "Desactivarlas"
+            },
+            "riskNotAccepted": "Acepta el riesgo antes de desactivar las actualizaciones automáticas."
         }
     },
     "storage": {
@@ -4768,5 +4787,10 @@
         "errors": {
             "notSaved": "No se pudo guardar el ajuste. Inténtalo de nuevo."
         }
+    },
+    "responsibility": {
+        "title": "Eres responsable de esta instancia",
+        "body": "Polaris viene con actualizaciones automáticas y protecciones fuertes, como el inicio de sesión en dos pasos para todos, y no necesita nada de ti si las dejas como están. Polaris sigue corrigiendo vulnerabilidades en cuanto se encuentran.",
+        "lowering": "Rebajar una protección - desactivar el inicio en dos pasos o las actualizaciones, o quedarte en una versión antigua - aumenta el riesgo. Ese riesgo es tuyo como administrador, según los términos de esta instancia."
     }
 }

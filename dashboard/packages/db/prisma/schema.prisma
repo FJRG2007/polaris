@@ -9736,11 +9736,14 @@ model ModelMarketEntry {
     // Where Polaris can run it: ",bedrock,huggingface,vps,"
     hosts        String    @default("")
     downloads    Int       @default(0)
+    // Size in billions of parameters, read off the name; null when it names none.
+    paramsB      Float?
     releasedAt   DateTime?
     seenAt       DateTime  @default(now())
     updatedAt    DateTime  @updatedAt
 
     @@index([kind, releasedAt(sort: Desc), id])
+    @@index([paramsB])
     @@index([source, seenAt])
     @@index([openWeights, kind])
     @@index([maker])
