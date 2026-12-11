@@ -129,7 +129,7 @@ describe("the service worker", () => {
                 return this;
             },
             text: async () =>
-                `<link rel="preload" as="script" href="/_next/static/chunks/hint-${file}.js"/><link rel="stylesheet" href="/_next/static/css/${file}.css" data-precedence="next"/><script src="/_next/static/chunks/${file}.js" async=""></script>`
+                `<link rel="preload" as="script" href="/_next/static/chunks/hint-${file}.js"/><link rel="stylesheet" href="/_next/static/css/${file}.css" data-precedence="next"/><script src="/_next/static/chunks/polyfills-${file}.js" noModule=""></script><script src="/_next/static/chunks/${file}.js" async=""></script>`
         });
         const worker = boot(async () => {
             throw new TypeError("offline");

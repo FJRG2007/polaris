@@ -63,6 +63,7 @@ const CACHE_LIMIT = 512;
 /** A name the dashboard already reaches, asked by the timer while offline. */
 export const PROBE_NAME = "api.github.com";
 const PROBE_EVERY_MS = 15_000;
+const PROBE_WINDOW_MS = PROBE_EVERY_MS / 3;
 /** Connect timeouts to outside addresses, in a row, that mean the line is down. */
 const CONNECT_FAILURES_TO_OPEN = 3;
 
@@ -281,7 +282,8 @@ export function installOutboundLookup(): void {
         // The probe is one lookup of one name, so it is asked at the same pace
         // however long the line has been down: the notice goes within seconds of
         // the line coming back, never minutes.
-        maxRetryMs: PROBE_EVERY_MS,
+        firstRetryMs: PROBE_WINDOW_MS,
+        maxRetryMs: PROBE_WINDOW_MS,
         onChange: (open) =>
             console.warn(
                 open
