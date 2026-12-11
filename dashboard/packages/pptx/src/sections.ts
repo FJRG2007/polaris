@@ -24,7 +24,7 @@
  * unsectioned — an intuitive rule that naturally self-heals stale
  * references.
  */
-import { randomUUID } from 'node:crypto'
+import { randomUuid } from '@polaris/core/random-uuid'
 import { resolveTarget } from './zip'
 import { escapeXmlAttr } from './xml-utils'
 import { unescapeXml } from './notes'
@@ -45,7 +45,7 @@ const P14_NS = 'http://schemas.microsoft.com/office/powerpoint/2010/main'
 
 /** New section GUID: uppercase with braces (the format found in pptx files). */
 function newSectionId(): string {
-  return `{${randomUUID().toUpperCase()}}`
+  return `{${randomUuid().toUpperCase()}}`
 }
 
 /** Index array for [start, end). */

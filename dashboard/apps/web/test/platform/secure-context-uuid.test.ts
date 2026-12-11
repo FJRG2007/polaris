@@ -23,7 +23,8 @@ const DASHBOARD = fileURLToPath(new URL("../../../../", import.meta.url));
 const HELPER = "packages/core/src/random-uuid.ts";
 
 const SKIPPED_APPS = new Set(["extension"]);
-const PACKAGES = ["core", "ui", "pptx", "genoffice-slides"];
+/** Packages that only ever run in Node or Electron's main process. */
+const SERVER_PACKAGES = new Set(["agent-core", "ai-provider", "auth", "cli", "deploy", "sdk"]);
 
 const DIRECT_CALL = /\bcrypto\s*\.\s*randomUUID\s*(\(|\?\.\s*\()/;
 const SOURCE = /\.(ts|tsx|mts|js|mjs|jsx)$/;
@@ -33,7 +34,10 @@ function roots(): string[] {
     const apps = readdirSync(join(DASHBOARD, "apps"), { withFileTypes: true })
         .filter((entry) => entry.isDirectory() && !SKIPPED_APPS.has(entry.name))
         .map((entry) => join("apps", entry.name, "src"));
-    return [...apps, ...PACKAGES.map((name) => join("packages", name, "src"))];
+    const packages = readdirSync(join(DASHBOARD, "packages"), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && !SERVER_PACKAGES.has(entry.name))
+        .map((entry) => join("packages", entry.name, "src"));
+    return [...apps, ...packages];
 }
 
 function sourceFiles(root: string): string[] {
