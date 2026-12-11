@@ -267,7 +267,7 @@ export function ShareDialog({
                 </DialogHeader>
 
                 {loading ? (
-                    <div aria-hidden className="flex flex-col gap-6">
+                    <div aria-busy="true" className="flex flex-col gap-6">
                         {[0, 1].map((index) => (
                             <div key={index} className="flex flex-col gap-2">
                                 <Skeleton className="h-4 w-32" />

@@ -472,9 +472,9 @@ export function FilePickerDialog({
                                         )}
                                     >
                                         {loading ? (
-                                            <li aria-hidden>
-<RowSkeletons count={4} />
-</li>
+                                            <li>
+                                                <RowSkeletons count={4} />
+                                            </li>
                                         ) : shown.length === 0 ? (
                                             <li className="p-6">
                                                 <EmptyState

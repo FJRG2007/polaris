@@ -7,7 +7,7 @@ import { Skeleton, cn } from "@polaris/ui";
 
 export function RowSkeletons({ count = 3, className }: { count?: number; className?: string }) {
     return (
-        <div aria-hidden className={cn("flex flex-col", className)}>
+        <div aria-busy="true" className={cn("flex flex-col", className)}>
             {Array.from({ length: count }, (_, index) => (
                 <div
                     key={index}

@@ -70,7 +70,7 @@ export function UsageSection({ projectId }: { projectId: string }) {
                 description={t("usage.totalsHint")}
             >
                 {loading ? (
-                    <div aria-hidden className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div aria-busy="true" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         {Array.from({ length: 4 }, (_, index) => (
                             <Skeleton key={index} className="h-20" />
                         ))}
