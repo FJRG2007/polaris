@@ -1,6 +1,6 @@
 /**
  * Every surface an app's manifest (`polaris.catalog` in its package.json) has
- * to declare, checked when its bundle is built and when the catalogue is
+ * to declare, checked when its bundle is built and when the catalog is
  * published (docs/building-apps.md).
  *
  * An app brings everything it adds to Polaris through its manifest, so the core
@@ -15,7 +15,7 @@
  * shape of each field is checked against that schema by
  * `apps/web/test/apps/bundled-apps.test.ts`.
  *
- * No dependencies: the catalogue job runs this with Node alone on a sparse
+ * No dependencies: the catalog job runs this with Node alone on a sparse
  * checkout (`.github/workflows/dashboard-publish.yml`).
  */
 

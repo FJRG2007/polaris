@@ -112,7 +112,7 @@ test("apiRoutes is held to the folders under src/routes/api", () => {
     assert.deepEqual(manifestProblems(pkg, dir), []);
 });
 
-test("the build and the catalogue refuse an incomplete manifest", () => {
+test("the build and the catalog refuse an incomplete manifest", () => {
     const pkg = complete();
     delete pkg.polaris.catalog.mcpTools;
     assert.throws(() => assertManifest(pkg), /polaris\.catalog\.mcpTools is missing/);
