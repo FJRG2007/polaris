@@ -52,12 +52,20 @@ import {
     cn
 } from "@polaris/ui";
 import * as polls from "./tasks-polls";
-import { ShareTargets } from "./task-share-sheet";
 
 /** The person picker, loaded when somebody asks for it (`task.task`). */
 const PeopleShareDialog = dynamic(
     () => import("@/components/access/share-dialog").then((module) => module.ShareDialog),
     { ssr: false }
+);
+
+/** The share sheet, loaded with the dialog: it reaches Chat's server actions,
+ *  which nothing that only draws a task should pull in. */
+const ShareTargets = dynamic(
+    () => import("./task-share-sheet").then((module) => module.ShareTargets),
+    {
+        ssr: false
+    }
 );
 
 /** A link in a box with the copy control, the same shape in both blocks. */
