@@ -33,6 +33,9 @@ import {
 } from "../chat/actions";
 import { sendTaskToConnectorAction, taskShareConnectorsAction } from "./actions";
 
+/** The kinds of conversation a plain message with a link can be posted in. */
+const SENDABLE = new Set<ChatChannelView["kind"]>(["text", "dm", "group"]);
+
 /** How many recent conversations the first row holds. */
 const RECENT = 8;
 
@@ -49,27 +52,36 @@ interface ChatTarget {
 
 /** A pick: a conversation, or a person who may not have one yet. */
 type Pick = { readonly key: string; readonly name: string } & (
-    | { readonly channelId: string }
-    | { readonly userId: string }
+    { readonly channelId: string } | { readonly userId: string }
 );
 
 function targetsOf(channels: readonly ChatChannelView[]): ChatTarget[] {
-    return channels
-        .filter((channel) => channel.maySend && !channel.archived && !channel.locked && !channel.blocked)
-        .filter((channel) => channel.kind !== "voice")
-        .map((channel) => ({
-            id: channel.id,
-            name: channel.name,
-            kind: channel.kind,
-            person: channel.kind === "dm" && channel.others.length === 1 ? channel.others[0]! : null,
-            lastMessageAt: channel.lastMessageAt,
-            pinned: channel.pinned
-        }))
-        .sort(
-            (a, b) =>
-                Number(b.pinned) - Number(a.pinned) ||
-                (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? "")
-        );
+    return (
+        channels
+            .filter(
+                (channel) =>
+                    channel.maySend && !channel.archived && !channel.locked && !channel.blocked
+            )
+            // A forum takes posts with a title and a media channel takes files: a
+            // link is a message in a room, a group or a conversation.
+            .filter((channel) => SENDABLE.has(channel.kind))
+            .map((channel) => ({
+                id: channel.id,
+                name: channel.name,
+                kind: channel.kind,
+                person:
+                    channel.kind === "dm" && channel.others.length === 1
+                        ? channel.others[0]!
+                        : null,
+                lastMessageAt: channel.lastMessageAt,
+                pinned: channel.pinned
+            }))
+            .sort(
+                (a, b) =>
+                    Number(b.pinned) - Number(a.pinned) ||
+                    (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? "")
+            )
+    );
 }
 
 /** One round target: a face or an icon, the name under it, a check when picked. */
@@ -101,7 +113,9 @@ function Tile({
                     </span>
                 )}
             </span>
-            <span className="w-full truncate text-[11px] leading-tight" title={label}>{label}</span>
+            <span className="w-full truncate text-[11px] leading-tight" title={label}>
+                {label}
+            </span>
         </button>
     );
 }
@@ -156,12 +170,17 @@ export function ShareTargets({
     /** The messaging app being sent through, and who to. */
     const [connector, setConnector] = useState<ShareConnector | null>(null);
     const [peer, setPeer] = useState("");
-    const [connectorState, setConnectorState] = useState<{ sending: boolean; error: string; done: boolean }>({
+    const [connectorState, setConnectorState] = useState<{
+        sending: boolean;
+        error: string;
+        done: boolean;
+    }>({
         sending: false,
         error: "",
         done: false
     });
-    const canSystemShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+    const canSystemShare =
+        typeof navigator !== "undefined" && typeof navigator.share === "function";
 
     useEffect(() => {
         const controller = new AbortController();
@@ -191,7 +210,10 @@ export function ShareTargets({
         const timer = setTimeout(() => {
             void searchDirectPeopleAction(term)
                 .then((answer) => {
-                    if (!stale) setFound((answer.results ?? []).filter((person) => person.id !== currentUserId));
+                    if (!stale)
+                        setFound(
+                            (answer.results ?? []).filter((person) => person.id !== currentUserId)
+                        );
                 })
                 .catch(() => undefined);
         }, 250);
@@ -210,7 +232,9 @@ export function ShareTargets({
     const recent = (chats ?? []).slice(0, RECENT);
     const people = assignees.filter((person) => person.id !== currentUserId);
     const term = query.trim().toLowerCase();
-    const matchedChats = term ? (chats ?? []).filter((chat) => chat.name.toLowerCase().includes(term)).slice(0, 6) : [];
+    const matchedChats = term
+        ? (chats ?? []).filter((chat) => chat.name.toLowerCase().includes(term)).slice(0, 6)
+        : [];
     const matchedPeople = found.filter((person) => !directWith.has(person.id)).slice(0, 8);
 
     /** A person is one pick whether reached through their conversation or by name. */
@@ -220,7 +244,11 @@ export function ShareTargets({
             ? { key: `c:${channelId}`, name: person.name, channelId }
             : { key: `u:${person.id}`, name: person.name, userId: person.id };
     };
-    const pickOfChat = (chat: ChatTarget): Pick => ({ key: `c:${chat.id}`, name: chat.name, channelId: chat.id });
+    const pickOfChat = (chat: ChatTarget): Pick => ({
+        key: `c:${chat.id}`,
+        name: chat.name,
+        channelId: chat.id
+    });
     const isPicked = (pick: Pick) => picks.some((entry) => entry.key === pick.key);
     const toggle = (pick: Pick) => {
         setSent([]);
@@ -242,15 +270,20 @@ export function ShareTargets({
             picks.map(async (pick) => {
                 let channelId = "channelId" in pick ? pick.channelId : "";
                 if (!channelId && "userId" in pick) {
-                    const opened = await runAction(() => openDirectAction({ userIds: [pick.userId] }), () => undefined);
-                    if (!opened?.id) return { pick, error: opened?.error ?? t("share.sheet.notSent") };
+                    const opened = await runAction(
+                        () => openDirectAction({ userIds: [pick.userId] }),
+                        () => undefined
+                    );
+                    if (!opened?.id)
+                        return { pick, error: opened?.error ?? t("share.sheet.notSent") };
                     channelId = opened.id;
                 }
                 const answer = await runAction(
                     () => sendAction({ channelId, body, clientKey: crypto.randomUUID() }),
                     () => undefined
                 );
-                if (!answer || answer.error) return { pick, error: answer?.error ?? t("share.sheet.notSent") };
+                if (!answer || answer.error)
+                    return { pick, error: answer?.error ?? t("share.sheet.notSent") };
                 return { pick, error: "" };
             })
         );
@@ -260,10 +293,14 @@ export function ShareTargets({
         setFailures(
             results
                 .filter((result) => result.error)
-                .map((result) => t("share.sheet.failed", { name: result.pick.name, reason: result.error }))
+                .map((result) =>
+                    t("share.sheet.failed", { name: result.pick.name, reason: result.error })
+                )
         );
         // What went is unpicked; what did not stays picked to try again.
-        setPicks((current) => current.filter((pick) => !done.some((entry) => entry.key === pick.key)));
+        setPicks((current) =>
+            current.filter((pick) => !done.some((entry) => entry.key === pick.key))
+        );
         if (done.length > 0 && done.length === results.length) setNote("");
     };
 
@@ -271,7 +308,8 @@ export function ShareTargets({
         if (!connector) return;
         setConnectorState({ sending: true, error: "", done: false });
         const answer = await runAction(
-            () => sendTaskToConnectorAction({ taskId, channelId: connector.id, peerId: peer, note }),
+            () =>
+                sendTaskToConnectorAction({ taskId, channelId: connector.id, peerId: peer, note }),
             (message) => setConnectorState({ sending: false, error: message, done: false })
         );
         if (!answer) return;
@@ -285,7 +323,11 @@ export function ShareTargets({
 
     const systemShare = async () => {
         try {
-            await navigator.share({ title: taskName, text: note.trim() || taskName, url: privateUrl });
+            await navigator.share({
+                title: taskName,
+                text: note.trim() || taskName,
+                url: privateUrl
+            });
         } catch {
             // Closing the system sheet is not a failure worth a word.
         }
@@ -397,7 +439,11 @@ export function ShareTargets({
                         </Tile>
                     ))}
                     {canSystemShare && (
-                        <Tile label={t("share.sheet.more")} picked={false} onClick={() => void systemShare()}>
+                        <Tile
+                            label={t("share.sheet.more")}
+                            picked={false}
+                            onClick={() => void systemShare()}
+                        >
                             <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
                                 <Share2 className="size-4" />
                             </span>
@@ -426,7 +472,9 @@ export function ShareTargets({
                             disabled={connectorState.sending || !peer.trim()}
                             onClick={() => void sendThroughApp()}
                         >
-                            {connectorState.sending && <Loader2 className="size-3.5 animate-spin" />}
+                            {connectorState.sending && (
+                                <Loader2 className="size-3.5 animate-spin" />
+                            )}
                             {t("share.sheet.sendWith", { name: connector.name })}
                         </Button>
                     </div>
@@ -454,13 +502,19 @@ export function ShareTargets({
                         className="h-9 min-w-40 flex-1 text-sm"
                     />
                     <Button size="sm" disabled={sending || !privateUrl} onClick={() => void send()}>
-                        {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+                        {sending ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                            <Send className="size-3.5" />
+                        )}
                         {t("share.sheet.send", { count: picks.length })}
                     </Button>
                 </div>
             )}
             {sent.length > 0 && (
-                <p className="text-xs text-muted-foreground">{t("share.sentTo", { names: sent.join(", ") })}</p>
+                <p className="text-xs text-muted-foreground">
+                    {t("share.sentTo", { names: sent.join(", ") })}
+                </p>
             )}
             {failures.map((failure) => (
                 <p key={failure} role="alert" className="text-xs text-danger">
@@ -494,7 +548,9 @@ function SearchRow({
                 )}
             >
                 {children}
-                <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+                <span className="min-w-0 flex-1 truncate" title={label}>
+                    {label}
+                </span>
                 {picked && <Check className="size-4 shrink-0 text-primary" />}
             </button>
         </li>

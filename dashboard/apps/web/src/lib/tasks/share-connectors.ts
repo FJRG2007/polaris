@@ -52,7 +52,11 @@ export async function shareConnectors(userId: string): Promise<ShareConnector[]>
         select: { id: true, platform: true, name: true },
         take: 20
     });
-    return rows.map((row) => ({ id: row.id, platform: row.platform as SharePlatform, name: row.name }));
+    return rows.map((row) => ({
+        id: row.id,
+        platform: row.platform as SharePlatform,
+        name: row.name
+    }));
 }
 
 /** The message as the recipient reads it: the note, then the task. */
@@ -86,10 +90,17 @@ export async function sendTaskThroughConnector(
     if (!channel) return "noChannel";
     const peerId = normalizePeerId(channel.platform, input.peerId);
     if (!peerId) return "badRecipient";
-    const limited = await rateLimit(`tasks.share.connector:${sender.id}`, SEND_LIMIT, SEND_WINDOW_MS);
+    const limited = await rateLimit(
+        `tasks.share.connector:${sender.id}`,
+        SEND_LIMIT,
+        SEND_WINDOW_MS
+    );
     if (!limited.ok) return "tooMany";
     try {
-        await sendThroughChannel(channel.id, { peerId, text: connectorText(input.note, task.name, task.url) });
+        await sendThroughChannel(channel.id, {
+            peerId,
+            text: connectorText(input.note, task.name, task.url)
+        });
         return "sent";
     } catch (caught) {
         console.error("polaris: a task was not sent through a messaging app:", caught);

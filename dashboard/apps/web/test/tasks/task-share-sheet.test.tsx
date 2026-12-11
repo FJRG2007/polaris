@@ -22,14 +22,32 @@ const tasks = vi.hoisted(() => ({
 vi.mock("@/app/(app)/chat/actions", () => chat);
 vi.mock("@/app/(app)/tasks/actions", () => tasks);
 vi.mock("@/lib/tasks/share-connectors", async () => {
-    const text = (note: string, name: string, url: string) => (note ? `${note}\n\n${name}\n${url}` : `${name}\n${url}`);
+    const text = (note: string, name: string, url: string) =>
+        note ? `${note}\n\n${name}\n${url}` : `${name}\n${url}`;
     return { connectorText: text };
 });
 
 const URL = "https://polaris.example/tasks/t/t1";
 
-function channel(id: string, name: string, kind: string, lastMessageAt: string, others: { id: string; name: string }[] = []) {
-    return { id, name, kind, lastMessageAt, others, pinned: false, maySend: true, archived: false, locked: false, blocked: false };
+function channel(
+    id: string,
+    name: string,
+    kind: string,
+    lastMessageAt: string,
+    others: { id: string; name: string }[] = []
+) {
+    return {
+        id,
+        name,
+        kind,
+        lastMessageAt,
+        others,
+        pinned: false,
+        maySend: true,
+        archived: false,
+        locked: false,
+        blocked: false
+    };
 }
 
 function renderSheet() {
@@ -59,7 +77,10 @@ describe("the task share sheet", () => {
             channels: [
                 channel("c-old", "old-room", "text", "2026-01-01T00:00:00.000Z"),
                 channel("c-new", "new-room", "text", "2026-03-01T00:00:00.000Z"),
-                { ...channel("c-gone", "archived-room", "text", "2026-04-01T00:00:00.000Z"), archived: true }
+                {
+                    ...channel("c-gone", "archived-room", "text", "2026-04-01T00:00:00.000Z"),
+                    archived: true
+                }
             ]
         });
         tasks.taskShareConnectorsAction.mockResolvedValue({ connectors: [] });
@@ -75,7 +96,9 @@ describe("the task share sheet", () => {
 
         fireEvent.click(recent);
         fireEvent.click(screen.getByRole("button", { name: "Example Assignee" }));
-        fireEvent.change(screen.getByPlaceholderText("Add a message (optional)"), { target: { value: "Look" } });
+        fireEvent.change(screen.getByPlaceholderText("Add a message (optional)"), {
+            target: { value: "Look" }
+        });
         fireEvent.click(screen.getByRole("button", { name: "Send (2)" }));
 
         await waitFor(() => expect(chat.sendAction).toHaveBeenCalledTimes(2));
@@ -87,7 +110,9 @@ describe("the task share sheet", () => {
     });
 
     it("keeps a refused pick selected and says why", async () => {
-        chat.listChannelsAction.mockResolvedValue({ channels: [channel("c1", "room", "text", "2026-01-01T00:00:00.000Z")] });
+        chat.listChannelsAction.mockResolvedValue({
+            channels: [channel("c1", "room", "text", "2026-01-01T00:00:00.000Z")]
+        });
         tasks.taskShareConnectorsAction.mockResolvedValue({ connectors: [] });
         chat.sendAction.mockResolvedValue({ error: "You cannot post here" });
 
@@ -95,7 +120,9 @@ describe("the task share sheet", () => {
         fireEvent.click(await screen.findByRole("button", { name: "room" }));
         fireEvent.click(screen.getByRole("button", { name: "Send (1)" }));
         expect(await screen.findByText("room: You cannot post here")).toBeTruthy();
-        expect(screen.getByRole("button", { name: "room" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByRole("button", { name: "room" }).getAttribute("aria-pressed")).toBe(
+            "true"
+        );
     });
 
     it("still offers the sender's messaging apps when Chat is not theirs", async () => {
@@ -108,10 +135,17 @@ describe("the task share sheet", () => {
         renderSheet();
         fireEvent.click(await screen.findByRole("button", { name: "My bot" }));
         expect(screen.queryByPlaceholderText("Search people or chats")).toBeNull();
-        fireEvent.change(screen.getByPlaceholderText("Phone number, username or chat ID"), { target: { value: "12345" } });
+        fireEvent.change(screen.getByPlaceholderText("Phone number, username or chat ID"), {
+            target: { value: "12345" }
+        });
         fireEvent.click(screen.getByRole("button", { name: "Send with My bot" }));
         await waitFor(() =>
-            expect(tasks.sendTaskToConnectorAction).toHaveBeenCalledWith({ taskId: "t1", channelId: "a1", peerId: "12345", note: "" })
+            expect(tasks.sendTaskToConnectorAction).toHaveBeenCalledWith({
+                taskId: "t1",
+                channelId: "a1",
+                peerId: "12345",
+                note: ""
+            })
         );
         expect(await screen.findByText("Sent with My bot")).toBeTruthy();
     });
@@ -119,7 +153,11 @@ describe("the task share sheet", () => {
 
 describe("the text a messaging app carries", () => {
     it("is the note, then the task name and its link", async () => {
-        const actual = await vi.importActual<typeof import("@/lib/tasks/share-connectors")>("@/lib/tasks/share-connectors").catch(() => null);
+        const actual = await vi
+            .importActual<typeof import("@/lib/tasks/share-connectors")>(
+                "@/lib/tasks/share-connectors"
+            )
+            .catch(() => null);
         const text = actual?.connectorText ?? connectorText;
         expect(text("", "Task", URL)).toBe(`Task\n${URL}`);
         expect(text("FYI", "Task", URL)).toBe(`FYI\n\nTask\n${URL}`);
