@@ -60,4 +60,10 @@ describe("friends search", () => {
         expect(friendMatches(friend, "nobody")).toBe(false);
         expect(friendMatches(friend, "  ")).toBe(true);
     });
+
+    it("never matches an address shown as the contact line, as the server does not", () => {
+        const friend = { name: "Sample Person", contact: "fixture@example.test" };
+        expect(friendMatches(friend, "example")).toBe(false);
+        expect(friendMatches(friend, "sample")).toBe(true);
+    });
 });
