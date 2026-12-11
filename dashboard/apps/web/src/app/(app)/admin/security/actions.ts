@@ -14,7 +14,8 @@ import { prisma } from "@polaris/db";
 import { requireAdmin } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
 import { recordAudit } from "@/lib/audit-service";
-import { instanceSecuritySchema } from "@polaris/core";
+import { stepUpRefusal } from "@/lib/step-up-gate";
+import { instanceSecurityLowers, instanceSecuritySchema } from "@polaris/core";
 import { phoneSenderReady } from "@/lib/messaging/code-senders";
 import { getInstanceSecurity, setInstanceSecurity } from "@/lib/instance-security";
 
@@ -29,7 +30,7 @@ const saveInstanceSecurityInput = instanceSecuritySchema
 
 export async function saveInstanceSecurityAction(
     input: unknown
-): Promise<{ error?: string; ok?: string }> {
+): Promise<{ error?: string; ok?: string; stepUp?: boolean }> {
     const admin = await requireAdmin();
     const t = await getTranslations("admin");
     const parsed = saveInstanceSecurityInput.safeParse(input);
@@ -41,7 +42,15 @@ export async function saveInstanceSecurityAction(
     // taken, so it is refused unless the administrator accepted that in words.
     // Saving anything else while it is already off keeps the acceptance on record.
     const turningOff = previous.requireSecondFactor && !chosen.requireSecondFactor;
-    if (turningOff && !acceptRisk) return { error: t("security.errors.riskNotAccepted") };
+    // The same holds for every other protection turned off or weakened here, and
+    // each of them also asks the administrator's own second factor first, so a
+    // session left open somewhere cannot quietly lower the instance's guard.
+    const lowering = instanceSecurityLowers(previous, chosen);
+    if (lowering && !acceptRisk) return { error: t("security.errors.riskNotAccepted") };
+    if (lowering) {
+        const unproved = await stepUpRefusal(admin, "lower-security");
+        if (unproved) return unproved;
+    }
 
     // Requiring a phone nobody can confirm would hold nobody and say it holds
     // everybody. Already on, it may stay on while the sender is fixed - the
@@ -76,7 +85,8 @@ export async function saveInstanceSecurityAction(
             requirePhishingResistant: chosen.requirePhishingResistant,
             requirePhone: chosen.requirePhone,
             // Who accepted it is the actor; when is this entry's own time.
-            ...(turningOff ? { secondFactorRiskAccepted: true } : {})
+            ...(turningOff ? { secondFactorRiskAccepted: true } : {}),
+            ...(lowering ? { lowered: true, riskAccepted: true } : {})
         }
     });
     revalidatePath("/admin/security");

@@ -139,6 +139,13 @@ export function termsDocument(contact: string | null): LegalDocument {
                     "Keep your own copy of anything you cannot afford to lose."
                 ]
             },
+            {
+                heading: "Who looks after this deployment",
+                body: [
+                    "The administrator of this deployment is responsible for its security, privacy and maintenance. Polaris ships with automatic updates and secure defaults, such as two-step sign-in for every account, and needs no action from the administrator while they are left in place. The Polaris project keeps fixing vulnerabilities as they are found.",
+                    "An administrator who lowers a default - turns off two-step sign-in or automatic updates, or keeps running an outdated version - takes on the added risk, accepted under these terms."
+                ]
+            },
             ...contactSection(contact)
         ]
     };

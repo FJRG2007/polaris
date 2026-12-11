@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AutoUpdatePolicy } from "@polaris/core";
 import { renderToStaticMarkup } from "react-dom/server";
 
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: async () => ({}) }));
 vi.mock("@/app/(app)/admin/updates/actions", () => ({
     securityUpdatePolicyAction: async () => ({
         policy: { critical: "immediate", high: "immediate", medium: "quiet", low: "quiet", riskAccepted: null },

@@ -62,6 +62,31 @@ export const PHISHING_RESISTANT_SCOPES = ["off", "admins", "everyone"] as const;
 
 export type PhishingResistantScope = (typeof PHISHING_RESISTANT_SCOPES)[number];
 
+type LowerableSecurity = {
+    requireSecondFactor: boolean;
+    challengeConnectionSignIn: boolean;
+    requireLoginApproval: boolean;
+    requirePhishingResistant: PhishingResistantScope;
+    requirePhone: boolean;
+};
+
+/**
+ * Whether going from `previous` to `next` turns a protection off or weakens one:
+ * the second step, the sign-in challenge for connected accounts, login approval,
+ * phishing-resistant keys, or the phone requirement. Raising any of them, or
+ * changing nothing, is not lowering.
+ */
+export function instanceSecurityLowers(
+    previous: LowerableSecurity,
+    next: LowerableSecurity
+): boolean {
+    const turnedOff = (["requireSecondFactor", "challengeConnectionSignIn", "requireLoginApproval", "requirePhone"] as const).some(
+        (key) => previous[key] && !next[key]
+    );
+    const rank = (scope: PhishingResistantScope) => PHISHING_RESISTANT_SCOPES.indexOf(scope);
+    return turnedOff || rank(next.requirePhishingResistant) < rank(previous.requirePhishingResistant);
+}
+
 export const instanceSecuritySchema = z.object({
     /** Every account carries a second factor before it can use Polaris. */
     requireSecondFactor: z.boolean(),

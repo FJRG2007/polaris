@@ -8,7 +8,8 @@
 import * as core from "@polaris/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const stored = vi.hoisted(() => ({ policy: null as unknown }));
+const stored = vi.hoisted(() => ({ policy: null as unknown, auto: { mode: "quiet", at: "04:00" } as unknown, proven: true }));
+const saveAutoUpdatePolicy = vi.hoisted(() => vi.fn(async (_policy: unknown) => undefined));
 const recordAudit = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/lib/session", () => ({ requireAdmin: async () => ({ id: "admin-1", isAdmin: true }) }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
@@ -22,9 +23,13 @@ vi.mock("@/lib/update-changelog", () => ({
     quietHour: async () => 3,
     updateChangelog: vi.fn()
 }));
+vi.mock("@/lib/step-up-gate", () => ({
+    stepUpRefusal: async (_user: unknown, purpose: string) =>
+        stored.proven ? null : { error: `confirm:${purpose}`, stepUp: true }
+}));
 vi.mock("@/lib/update-watcher", () => ({
-    getAutoUpdatePolicy: vi.fn(),
-    saveAutoUpdatePolicy: vi.fn(),
+    getAutoUpdatePolicy: async () => stored.auto,
+    saveAutoUpdatePolicy,
     startUpdate: vi.fn()
 }));
 vi.mock("@/lib/update-service", () => ({ getUpdateStatus: vi.fn(), resetUpdateStatus: vi.fn() }));
@@ -33,7 +38,7 @@ vi.mock("@/lib/update-report", () => ({ collectUpdateReport: vi.fn(), issueUrl: 
 vi.mock("@/lib/security/own-images", () => ({ ownVulnerabilities: vi.fn() }));
 vi.mock("@/lib/legal/service", () => ({ setLegalContact: vi.fn() }));
 
-const { saveSecurityUpdateAction, securityUpdatePolicyAction } = await import(
+const { saveAutoUpdateAction, saveSecurityUpdateAction, securityUpdatePolicyAction } = await import(
     "@/app/(app)/admin/updates/actions"
 );
 
@@ -41,6 +46,9 @@ const SAFE = { critical: "immediate", high: "immediate", medium: "off", low: "of
 
 beforeEach(() => {
     stored.policy = null;
+    stored.auto = { mode: "quiet", at: "04:00" };
+    stored.proven = true;
+    saveAutoUpdatePolicy.mockClear();
     recordAudit.mockClear();
 });
 
@@ -123,5 +131,47 @@ describe("saving how security fixes install", () => {
             policy: core.DEFAULT_SECURITY_UPDATE,
             quietHour: 3
         });
+    });
+});
+
+describe("lowering how updates install asks for a second factor", () => {
+    it("refuses to leave a critical fix waiting until the administrator proves it is them", async () => {
+        stored.proven = false;
+        const result = await saveSecurityUpdateAction({ ...SAFE, critical: "off", acceptRisk: true });
+        expect(result).toEqual({ error: "confirm:lower-security", stepUp: true });
+        expect(stored.policy).toBeNull();
+    });
+});
+
+describe("turning automatic updates off", () => {
+    it("is refused without the risk accepted", async () => {
+        const result = await saveAutoUpdateAction({ mode: "off", at: "04:00" });
+        expect(result.error).toBe("settings.security.errors.riskNotAccepted");
+        expect(saveAutoUpdatePolicy).not.toHaveBeenCalled();
+    });
+
+    it("then asks for the administrator's second factor", async () => {
+        stored.proven = false;
+        const result = await saveAutoUpdateAction({ mode: "off", at: "04:00", acceptRisk: true });
+        expect(result).toEqual({ error: "confirm:lower-security", stepUp: true });
+        expect(saveAutoUpdatePolicy).not.toHaveBeenCalled();
+    });
+
+    it("saves with both and records it", async () => {
+        const result = await saveAutoUpdateAction({ mode: "off", at: "04:00", acceptRisk: true });
+        expect(result.policy).toEqual({ mode: "off", at: "04:00" });
+        expect(saveAutoUpdatePolicy).toHaveBeenCalledWith({ mode: "off", at: "04:00" });
+        expect(recordAudit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: "system.auto-updates",
+                metadata: { from: "quiet", to: "off", riskAccepted: true }
+            })
+        );
+    });
+
+    it("changes the schedule freely while updates stay on", async () => {
+        stored.proven = false;
+        const result = await saveAutoUpdateAction({ mode: "daily", at: "03:00" });
+        expect(result.policy).toEqual({ mode: "daily", at: "03:00" });
     });
 });

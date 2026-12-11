@@ -25,12 +25,13 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import { proveStepUpAction } from "@/app/(app)/account/step-up-actions";
 
-type GatePurpose = "device-security" | "breach-response" | "ownership-transfer";
+type GatePurpose = "device-security" | "breach-response" | "ownership-transfer" | "lower-security";
 
-const COPY_KEY: Record<GatePurpose, "deviceSecurity" | "breachResponse" | "ownershipTransfer"> = {
+const COPY_KEY: Record<GatePurpose, "deviceSecurity" | "breachResponse" | "ownershipTransfer" | "lowerSecurity"> = {
     "device-security": "deviceSecurity",
     "breach-response": "breachResponse",
-    "ownership-transfer": "ownershipTransfer"
+    "ownership-transfer": "ownershipTransfer",
+    "lower-security": "lowerSecurity"
 };
 
 interface Waiting {

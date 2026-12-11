@@ -21,7 +21,9 @@ import { Button, Card, CardBody, cn, Select, settingType, Switch } from "@polari
 import { Feedback } from "@/app/(app)/account/security/setting-card";
 import { RiskAcceptanceDialog } from "@/components/risk-acceptance-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useStepUpGate } from "@/components/use-step-up-gate";
 import {
+    instanceSecurityLowers,
     PHISHING_RESISTANT_SCOPES,
     SECOND_FACTOR_ENROLLMENTS,
     type PhishingResistantScope,
@@ -53,6 +55,10 @@ export function SecurityAdmin({
     const [phone, setPhone] = useState(policy.requirePhone);
     // Turning the second step off waits on the administrator accepting the risk.
     const [askingRisk, setAskingRisk] = useState(false);
+    // So does weakening any other protection here, in one dialog for all of them.
+    const [askingLower, setAskingLower] = useState(false);
+    // Then, server-side, the administrator's own second factor.
+    const lowering = useStepUpGate("lower-security");
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<{ error?: string; ok?: string } | null>(null);
 
@@ -81,11 +87,11 @@ export function SecurityAdmin({
      * which also passes the second step as off, since the state it set has not
      * landed yet when the save starts.
      */
-    async function save(acceptRisk = false) {
-        const requireSecondFactor = acceptRisk ? false : required;
+    async function save(acceptRisk = false, keepSecondFactor = false) {
+        const requireSecondFactor = acceptRisk ? keepSecondFactor : required;
         setBusy(true);
         setResult(null);
-        const response: { error?: string; ok?: string } = await saveInstanceSecurityAction({
+        const response: { error?: string; ok?: string } | null = await lowering.run(() => saveInstanceSecurityAction({
             requireSecondFactor,
             acceptedFactors: accepted,
             challengeConnectionSignIn: connectionChallenge,
@@ -93,10 +99,11 @@ export function SecurityAdmin({
             requirePhishingResistant: phishing,
             requirePhone: phone,
             acceptRisk
-        }).catch(() => ({ error: t("security.errors.saveFailed") }));
+        }).catch((): { error?: string; ok?: string } => ({ error: t("security.errors.saveFailed") })));
         setBusy(false);
         setResult(response);
-        if (response.error) {
+        // Null: the administrator backed out of their second factor.
+        if (!response || response.error) {
             // Back to what is stored: a refused save turned nothing off.
             if (acceptRisk) setRequired(policy.requireSecondFactor);
             return;
@@ -272,12 +279,41 @@ export function SecurityAdmin({
             </Card>
 
             <div className="flex items-center gap-3">
-                <Button onClick={() => void save()} disabled={!dirty || busy}>
+                <Button
+                    onClick={() => {
+                        const lowers = instanceSecurityLowers(policy, {
+                            requireSecondFactor: required,
+                            challengeConnectionSignIn: connectionChallenge,
+                            requireLoginApproval: approval,
+                            requirePhishingResistant: phishing,
+                            requirePhone: phone
+                        });
+                        if (lowers) setAskingLower(true);
+                        else void save();
+                    }}
+                    disabled={!dirty || busy}
+                >
                     {busy ? tc("actions.saving") : tc("actions.save")}
                 </Button>
                 <Feedback error={result?.error} ok={result?.ok} />
             </div>
 
+            {lowering.dialog}
+            <RiskAcceptanceDialog
+                open={askingLower}
+                copy={{
+                    title: t("security.lower.risk.title"),
+                    description: t("security.lower.risk.description"),
+                    accept: t("security.lower.risk.accept"),
+                    keep: t("security.lower.risk.keep"),
+                    confirm: t("security.lower.risk.confirm")
+                }}
+                onKeep={() => setAskingLower(false)}
+                onAccept={() => {
+                    setAskingLower(false);
+                    void save(true, required);
+                }}
+            />
             <RiskAcceptanceDialog
                 open={askingRisk}
                 copy={{

@@ -15,6 +15,7 @@ import { collectUpdateReport, issueUrl } from "@/lib/update-report";
 import { getUpdateStatus, resetUpdateStatus, type UpdateStatus } from "@/lib/update-service";
 import { getAutoUpdatePolicy, saveAutoUpdatePolicy, startUpdate } from "@/lib/update-watcher";
 import { recordAudit } from "@/lib/audit-service";
+import { stepUpRefusal } from "@/lib/step-up-gate";
 import { installedUpdate, type InstalledUpdate } from "@/lib/update-installed";
 import {
     DEFAULT_QUIET_HOUR,
@@ -82,23 +83,48 @@ export async function autoUpdatePolicyAction(): Promise<AutoUpdatePolicy> {
     return getAutoUpdatePolicy();
 }
 
+const autoUpdateInput = autoUpdatePolicySchema.extend({
+    /** The administrator said, in so many words, that they accept running without
+     *  automatic updates. Required for exactly that. */
+    acceptRisk: z.boolean().default(false)
+});
+
 /**
  * Change when updates install themselves. Validated here rather than trusted
  * from the form, because this decides when the deployment restarts itself.
+ *
+ * Turning automatic updates off leaves every fix waiting on somebody to press
+ * Update, so it is refused without the administrator's acceptance of the risk
+ * and a fresh proof of their second factor, and it is audited.
  */
 export async function saveAutoUpdateAction(
     input: unknown
-): Promise<{ policy?: AutoUpdatePolicy; error?: string }> {
-    await requireAdmin();
-    const parsed = autoUpdatePolicySchema.safeParse(input);
+): Promise<{ policy?: AutoUpdatePolicy; error?: string; stepUp?: boolean }> {
+    const user = await requireAdmin();
+    const parsed = autoUpdateInput.safeParse(input);
     if (!parsed.success)
         return {
             error:
                 parsed.error.issues[0]?.message ??
                 (await getTranslations("admin"))("settings.errors.invalidSchedule")
         };
-    await saveAutoUpdatePolicy(parsed.data);
-    return { policy: parsed.data };
+    const { acceptRisk, ...policy } = parsed.data;
+    const previous = await getAutoUpdatePolicy();
+    const turningOff = previous.mode !== "off" && policy.mode === "off";
+    if (turningOff) {
+        if (!acceptRisk) return { error: (await getTranslations("admin"))("settings.security.errors.riskNotAccepted") };
+        const unproved = await stepUpRefusal(user, "lower-security");
+        if (unproved) return unproved;
+    }
+    await saveAutoUpdatePolicy(policy);
+    if (previous.mode !== policy.mode) {
+        await recordAudit({
+            actorId: user.id,
+            action: "system.auto-updates",
+            metadata: { from: previous.mode, to: policy.mode, ...(turningOff ? { riskAccepted: true } : {}) }
+        });
+    }
+    return { policy };
 }
 
 /**
@@ -160,7 +186,7 @@ const securityUpdateInput = z.object({
  */
 export async function saveSecurityUpdateAction(
     input: unknown
-): Promise<{ policy?: SecurityUpdatePolicy; error?: string }> {
+): Promise<{ policy?: SecurityUpdatePolicy; error?: string; stepUp?: boolean }> {
     const user = await requireAdmin();
     const parsed = securityUpdateInput.safeParse(input);
     const t = await getTranslations("admin");
@@ -173,6 +199,10 @@ export async function saveSecurityUpdateAction(
     // already accepted keeps that acceptance as it was.
     const lowered = securityPolicyLowers(previous, timings);
     if (lowered && !acceptRisk) return { error: t("settings.security.errors.riskNotAccepted") };
+    if (lowered) {
+        const unproved = await stepUpRefusal(user, "lower-security");
+        if (unproved) return unproved;
+    }
     const policy: SecurityUpdatePolicy = {
         ...timings,
         // A time picked for a severity is kept when it is switched away from

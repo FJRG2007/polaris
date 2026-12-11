@@ -23,6 +23,7 @@ const ALL_QUIET = {
 
 const loaded = vi.hoisted(() => ({ policy: null as unknown }));
 const saveSecurityUpdateAction = vi.fn(async (_input: unknown) => ({ policy: loaded.policy }));
+vi.mock("@/app/(app)/account/step-up-actions", () => ({ proveStepUpAction: async () => ({}) }));
 vi.mock("@/app/(app)/admin/updates/actions", () => ({
     securityUpdatePolicyAction: async () => ({ policy: loaded.policy, quietHour: 2 }),
     saveSecurityUpdateAction: (input: unknown) => saveSecurityUpdateAction(input)

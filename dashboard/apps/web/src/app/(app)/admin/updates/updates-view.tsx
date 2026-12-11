@@ -20,6 +20,8 @@
  */
 
 import { SecurityUpdates } from "./security-updates";
+import { useStepUpGate } from "@/components/use-step-up-gate";
+import { RiskAcceptanceDialog } from "@/components/risk-acceptance-dialog";
 import { UpdateChangelog } from "./update-changelog";
 import { FactRow as Row } from "../settings/fact-row";
 import { useSettingsOverview } from "../settings/use-overview";
@@ -250,6 +252,8 @@ export function UpdatesView({
 }) {
     const format = useDisplayFormat();
     const t = useTranslations("admin");
+    const lowering = useStepUpGate("lower-security");
+    const [pendingOff, setPendingOff] = useState<AutoUpdatePolicy | null>(null);
     // Read when the update finishes, which is a callback long after this render.
     const held = useHeldCall();
     const inCall = useRef(false);
@@ -339,16 +343,23 @@ export function UpdatesView({
      * put back if the server refuses it, so the schedule never reads as saved
      * when it is not - this one decides when the deployment restarts.
      */
-    async function onSchedule(next: AutoUpdatePolicy) {
+    async function onSchedule(next: AutoUpdatePolicy, acceptRisk = false) {
         if (next.mode === policy.mode && next.at === policy.at) return;
+        // Turning them off is the one change that asks first: the risk in words,
+        // then the administrator's second factor (server-side, through the gate).
+        if (next.mode === "off" && policy.mode !== "off" && !acceptRisk) {
+            setPendingOff(next);
+            return;
+        }
         const previous = policy;
         setPolicy(next);
         setPolicyError(null);
-        const { error } = await saveAutoUpdateAction(next);
-        if (error) {
+        // Null when the administrator backed out of the second factor.
+        const answer = await lowering.run(() => saveAutoUpdateAction({ ...next, acceptRisk }));
+        if (!answer || answer.error) {
             setPolicy(previous);
             setTimeDraft(previous.at);
-            setPolicyError(error);
+            setPolicyError(answer?.error ?? null);
         }
     }
 
@@ -771,6 +782,23 @@ export function UpdatesView({
 
     return (
         <div className="flex w-full flex-col gap-4">
+            {lowering.dialog}
+            <RiskAcceptanceDialog
+                open={pendingOff !== null}
+                copy={{
+                    title: t("settings.autoUpdate.risk.title"),
+                    description: t("settings.autoUpdate.risk.description"),
+                    accept: t("settings.autoUpdate.risk.accept"),
+                    keep: t("settings.autoUpdate.risk.keep"),
+                    confirm: t("settings.autoUpdate.risk.confirm")
+                }}
+                onKeep={() => setPendingOff(null)}
+                onAccept={() => {
+                    const next = pendingOff;
+                    setPendingOff(null);
+                    if (next) void onSchedule(next, true);
+                }}
+            />
             <Card>
                 <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-2">
