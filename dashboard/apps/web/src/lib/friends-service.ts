@@ -711,7 +711,9 @@ export async function clearFriendNoticesAbout(
             select: { id: true, metadata: true }
         });
         const mine = unread
-            .filter((row) => personIds.some((personId) => notificationIsAbout(row.metadata, personId)))
+            .filter((row) =>
+                personIds.some((personId) => notificationIsAbout(row.metadata, personId))
+            )
             .map((row) => row.id);
         if (mine.length === 0) return;
         await prisma.notification.updateMany({

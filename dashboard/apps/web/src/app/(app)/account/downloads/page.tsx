@@ -68,7 +68,15 @@ async function connectedDecks(userId: string): Promise<ConnectedDeck[]> {
 }
 
 /** The Stream Deck card, once the decks on the account are known. */
-async function Decks({ userId, repo, serverUrl }: { userId: string; repo: string; serverUrl: Promise<string | null> }) {
+async function Decks({
+    userId,
+    repo,
+    serverUrl
+}: {
+    userId: string;
+    repo: string;
+    serverUrl: Promise<string | null>;
+}) {
     const [decks, address] = await Promise.all([connectedDecks(userId), serverUrl]);
     return (
         <StreamDeckSection
@@ -101,9 +109,7 @@ export default async function DownloadsPage() {
                     // Not awaited: the card draws now and learns whether there is
                     // anything to install when GitHub answers.
                     released={tvDownload(repo).then(tvInstallable)}
-                    download={
-                        <DesktopFiles repo={repo} />
-                    }
+                    download={<DesktopFiles repo={repo} />}
                 />
             }
             // Not awaited either: the button learns whether Firefox has a signed
@@ -113,20 +119,14 @@ export default async function DownloadsPage() {
                     found && signedFirefoxFile(found.files) ? FIREFOX_PACKAGE_ROUTE : null
                 )
                 .catch(() => null)}
-            extensionFiles={
-                <ExtensionFiles repo={repo} />
-            }
+            extensionFiles={<ExtensionFiles repo={repo} />}
             deck={
                 <Suspense fallback={<Skeleton className="h-64 w-full" aria-busy="true" />}>
                     <Decks userId={user.id} repo={repo} serverUrl={serverUrl} />
                 </Suspense>
             }
-            mobileFiles={
-                <AndroidFiles repo={repo} />
-            }
-            terminalFiles={
-                <TerminalFiles repo={repo} />
-            }
+            mobileFiles={<AndroidFiles repo={repo} />}
+            terminalFiles={<TerminalFiles repo={repo} />}
             desktopFiles={
                 <NativeAppOffer>
                     <DesktopFiles repo={repo} />

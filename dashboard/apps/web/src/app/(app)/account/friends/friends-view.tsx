@@ -166,7 +166,11 @@ function FriendsCard({
      * yet - replaces it a moment later, and pages on with its own cursor.
      */
     const [filter, setFilter] = useState("");
-    const [found, setFound] = useState<{ query: string; items: readonly FriendView[]; cursor: FriendCursor | null } | null>(null);
+    const [found, setFound] = useState<{
+        query: string;
+        items: readonly FriendView[];
+        cursor: FriendCursor | null;
+    } | null>(null);
     const query = filter.trim();
     useEffect(() => {
         if (!query) {
@@ -187,7 +191,11 @@ function FriendsCard({
         // `people` is in the list so a reload while searching asks again.
     }, [query, people]);
     const answered = found && found.query === query ? found : null;
-    const shown = !query ? people : answered ? answered.items : people.filter((friend) => friendMatches(friend, query));
+    const shown = !query
+        ? people
+        : answered
+          ? answered.items
+          : people.filter((friend) => friendMatches(friend, query));
     const next = !query ? cursor : (answered?.cursor ?? null);
 
     /** The next page, asked for when the end of the list comes into view. */
@@ -195,13 +203,22 @@ function FriendsCard({
         if (query) {
             if (loading || !answered?.cursor) return;
             setLoading(true);
-            const page = await polls.friendsPage(answered.cursor, undefined, query).catch(() => null);
+            const page = await polls
+                .friendsPage(answered.cursor, undefined, query)
+                .catch(() => null);
             setLoading(false);
             if (!page) return;
             setFound((current) => {
                 if (!current || current.query !== query) return current;
                 const held = new Set(current.items.map((friend) => friend.id));
-                return { query, items: [...current.items, ...page.items.filter((friend) => !held.has(friend.id))], cursor: page.cursor };
+                return {
+                    query,
+                    items: [
+                        ...current.items,
+                        ...page.items.filter((friend) => !held.has(friend.id))
+                    ],
+                    cursor: page.cursor
+                };
             });
             return;
         }
@@ -258,7 +275,10 @@ function FriendsCard({
                                     </span>
                                     {request.note ? (
                                         <span
-                                            className={cn(settingType.small, "mt-1 block whitespace-pre-wrap break-words rounded bg-muted px-2 py-1")}
+                                            className={cn(
+                                                settingType.small,
+                                                "mt-1 block whitespace-pre-wrap break-words rounded bg-muted px-2 py-1"
+                                            )}
                                             aria-label={t("friends.noteLabel")}
                                         >
                                             {request.note}
@@ -351,11 +371,7 @@ function FriendsCard({
                                 </PersonRow>
                             ))}
                         </ul>
-                        <MoreWhenSeen
-                            enabled={next !== null}
-                            loading={loading}
-                            onReach={loadMore}
-                        >
+                        <MoreWhenSeen enabled={next !== null} loading={loading} onReach={loadMore}>
                             <Button
                                 size="sm"
                                 variant="ghost"
@@ -575,12 +591,19 @@ function AddFriend({
                                     placeholder={t("friends.notePlaceholder")}
                                 />
                                 <span
-                                    className={cn(settingType.small, "self-end tabular-nums", noteTooLong ? "text-danger" : "text-muted-foreground")}
+                                    className={cn(
+                                        settingType.small,
+                                        "self-end tabular-nums",
+                                        noteTooLong ? "text-danger" : "text-muted-foreground"
+                                    )}
                                     aria-live="polite"
                                 >
                                     {noteTooLong
                                         ? t("friends.noteTooLong", { max: FRIEND_NOTE_MAX })
-                                        : t("friends.noteCount", { count: noteLength, max: FRIEND_NOTE_MAX })}
+                                        : t("friends.noteCount", {
+                                              count: noteLength,
+                                              max: FRIEND_NOTE_MAX
+                                          })}
                                 </span>
                             </div>
                         )}
@@ -598,10 +621,17 @@ function AddFriend({
                                                 const words = note;
                                                 setQuery("");
                                                 setSaid("");
-                                                if (await onAsk(() => requestFriendAction(person.id, words)))
+                                                if (
+                                                    await onAsk(() =>
+                                                        requestFriendAction(person.id, words)
+                                                    )
+                                                )
                                                     sent();
                                             }}
-                                            className={cn(settingType.body, "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start transition-colors hover:bg-muted")}
+                                            className={cn(
+                                                settingType.body,
+                                                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start transition-colors hover:bg-muted"
+                                            )}
                                         >
                                             <Avatar person={person} size={20} />
                                             <span className="min-w-0 flex-1 truncate">

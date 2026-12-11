@@ -7,5 +7,7 @@
 export function friendMatches(friend: { name: string; contact: string }, query: string): boolean {
     const needle = query.trim().toLocaleLowerCase();
     const handle = friend.contact.startsWith("@") ? friend.contact.slice(1) : "";
-    return !needle || [friend.name, handle].some((text) => text.toLocaleLowerCase().includes(needle));
+    return (
+        !needle || [friend.name, handle].some((text) => text.toLocaleLowerCase().includes(needle))
+    );
 }

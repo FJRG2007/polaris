@@ -38,8 +38,12 @@ export default async function AccountStandingPage() {
     return (
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
             <div>
-                <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("standing.page.title")}</h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("standing.page.intro")}</p>
+                <h1 className="text-[1.0625rem] font-semibold tracking-tight">
+                    {t("standing.page.title")}
+                </h1>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("standing.page.intro")}
+                </p>
             </div>
             {/* A record about this account, so it is drawn as one: the face here
                 wears no ring and the name no gradient. What the page is telling

@@ -19,7 +19,9 @@ export default async function ShortcutsPage() {
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
                 <div>
                     <h1 className="text-[17px] font-semibold tracking-tight">{t("title")}</h1>
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("description")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("description")}
+                    </p>
                 </div>
                 <ShortcutSettings showAppFilter />
             </div>

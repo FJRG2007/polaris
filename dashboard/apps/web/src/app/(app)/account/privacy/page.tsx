@@ -60,7 +60,9 @@ export default async function PrivacyPage() {
                 <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
                     <Gamepad2 className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-[14rem] flex-1">
-                        <span className={cn("block", settingType.title)}>{t("activity.page.title")}</span>
+                        <span className={cn("block", settingType.title)}>
+                            {t("activity.page.title")}
+                        </span>
                         <span className={cn("block", settingType.hint)}>
                             {t("activity.page.summary")}
                         </span>
@@ -79,7 +81,9 @@ export default async function PrivacyPage() {
                 <CardBody className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
                     <CalendarClock className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-[14rem] flex-1">
-                        <span className={cn("block", settingType.title)}>{t("schedule.page.title")}</span>
+                        <span className={cn("block", settingType.title)}>
+                            {t("schedule.page.title")}
+                        </span>
                         <span className={cn("block", settingType.hint)}>
                             {t("schedule.summary")}
                         </span>

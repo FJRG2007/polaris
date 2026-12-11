@@ -17,7 +17,9 @@ export default async function BadgesPage() {
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
             <div>
                 <h1 className="text-[1.0625rem] font-semibold tracking-tight">{t("title")}</h1>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("settings.intro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("settings.intro")}
+                </p>
             </div>
             <MyNameTag />
             <BadgesSettings userId={user.id} />
