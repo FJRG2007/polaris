@@ -9,7 +9,7 @@ import { csvCell } from "@/lib/access/grant-use-csv";
 import type { Counted, ImageFindingRow, ImageScanView } from "@/lib/security/image-findings";
 import { arrangeFindings, SEVERITY_ORDER, splitPackage, type FindingFilters } from "@polaris/ui";
 
-const COUNTED = ["critical", "high", "medium", "low"] as const satisfies readonly Counted[];
+export const COUNTED = ["critical", "high", "medium", "low"] as const satisfies readonly Counted[];
 
 export interface ExportedImage {
     readonly ref: string;
