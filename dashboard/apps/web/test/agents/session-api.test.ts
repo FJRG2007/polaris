@@ -118,7 +118,8 @@ describe("titleOf", () => {
     it("takes the title, else the prompt's first line, cut to a title's length", () => {
         expect(api.titleOf({ title: "Fix it", prompt: "x" })).toBe("Fix it");
         expect(api.titleOf({ title: "", prompt: "First line\nsecond" })).toBe("First line");
-        expect(api.titleOf({ title: "", prompt: "a".repeat(100) })).toHaveLength(82);
+        expect(api.titleOf({ title: "", prompt: "a".repeat(100) })).toHaveLength(80);
+        expect(api.titleOf({ title: "", prompt: "┌──┬──┐\n│ a │ b │\n└──┴──┘\nFix the form" })).toBe("Fix the form");
         expect(api.titleOf({ title: "", prompt: "\n" })).toBe("Session");
     });
 });

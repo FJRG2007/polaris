@@ -14,6 +14,7 @@
 
 import { PageHeader } from "@polaris/ui";
 import { requireAdmin } from "@/lib/session";
+import { ResponsibilityNote } from "../responsibility-note";
 import { SecurityAdminLoader } from "./loader";
 import { CodeIntegrityCard } from "./code-integrity-card";
 import { BreachResponseCard } from "./breach-response-card";
@@ -30,6 +31,7 @@ export default async function AdminSecurityPage() {
         // header included, rather than left against the rail.
         <div className="mx-auto flex w-full max-w-2xl flex-col">
             <PageHeader title={t("security.title")} description={t("security.description")} />
+            <ResponsibilityNote className="mb-4" />
             <div className="flex flex-col gap-4">
                 <SecurityAdminLoader revision={Date.now()} />
                 <CodeIntegrityCard />
