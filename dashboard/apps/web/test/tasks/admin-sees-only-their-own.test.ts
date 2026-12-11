@@ -40,6 +40,7 @@ vi.mock("@polaris/auth", () => ({
     grantedResourceIds: vi.fn(async () => ({ ids: [], all: false }))
 }));
 vi.mock("@/lib/orgs/org-service", () => ({
+    orgIdsWhere: vi.fn(async () => []),
     administeredOrgIds: vi.fn(async () => []),
     memberOrgIds: vi.fn(async () => []),
     // Read by the grant resolver, which is a sixth way in and answers nothing

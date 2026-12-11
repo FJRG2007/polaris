@@ -94,7 +94,16 @@ const PERMISSION_LABELS: Readonly<Record<core.CoreOrgPermission, NamespaceKey<"a
     "vault.manage": "roles.permissions.vaultManage",
     "drive.manage": "roles.permissions.driveManage",
     "mail.manage": "roles.permissions.mailManage",
-    "agents.manage": "roles.permissions.agentsManage"
+    "agents.manage": "roles.permissions.agentsManage",
+    "notes.view": "roles.permissions.notesView",
+    "notes.edit": "roles.permissions.notesEdit",
+    "notes.manage": "roles.permissions.notesManage",
+    "tasks.view": "roles.permissions.tasksView",
+    "tasks.edit": "roles.permissions.tasksEdit",
+    "tasks.manage": "roles.permissions.tasksManage",
+    "office.view": "roles.permissions.officeView",
+    "office.edit": "roles.permissions.officeEdit",
+    "office.manage": "roles.permissions.officeManage"
 };
 
 /** The areas the grid is grouped by, by the name core gives them. An area core
@@ -102,7 +111,10 @@ const PERMISSION_LABELS: Readonly<Record<core.CoreOrgPermission, NamespaceKey<"a
 const AREA_LABELS: Readonly<Record<string, NamespaceKey<"accountOrgs">>> = {
     General: "roles.areas.general",
     People: "roles.areas.people",
-    Work: "roles.areas.work"
+    Work: "roles.areas.work",
+    Notes: "roles.areas.notes",
+    Tasks: "roles.areas.tasks",
+    Office: "roles.areas.office"
 };
 
 function sameSet(held: Set<string>, saved: readonly string[]): boolean {

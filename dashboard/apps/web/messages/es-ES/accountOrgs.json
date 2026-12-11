@@ -171,6 +171,18 @@
             "revoked": "Acceso quitado.",
             "revokeFailed": "No se ha podido quitar el acceso. Inténtalo de nuevo.",
             "unnamed": "Sin nombre"
+        },
+        "access": {
+            "open": "Accesos",
+            "title": "A qué llega {name}",
+            "hint": "Lo de la organización compartido con esta persona, uno de sus equipos o su rol. Su rol además llega a lo que permite en todo lo de un mismo tipo.",
+            "role": "Rol: {role}",
+            "empty": "Aún no se le ha compartido nada. Llega a lo que su rol permite.",
+            "viaPerson": "Compartido con ella",
+            "viaTeam": "A través del equipo {name}",
+            "viaRole": "A través del rol {name}",
+            "loading": "Cargando accesos",
+            "unnamed": "Sin nombre"
         }
     },
     "teams": {
@@ -246,7 +258,10 @@
         "areas": {
             "general": "General",
             "people": "Personas",
-            "work": "Trabajo"
+            "work": "Trabajo",
+            "notes": "Notas",
+            "tasks": "Tareas",
+            "office": "Office"
         },
         "permissions": {
             "orgRead": "Ver la organización, sus personas y sus equipos",
@@ -261,7 +276,16 @@
             "vaultManage": "Gestionar las colecciones y los miembros de la bóveda compartida",
             "driveManage": "Añadir y cambiar los archivos de la organización",
             "mailManage": "Repartir los buzones de la organización",
-            "agentsManage": "Iniciar las sesiones de agentes de la organización y gestionar sus entornos"
+            "agentsManage": "Iniciar las sesiones de agentes de la organización y gestionar sus entornos",
+            "notesView": "Leer los cuadernos internos (ya incluido salvo en el rol Invitado)",
+            "notesEdit": "Escribir en los cuadernos internos de la organización",
+            "notesManage": "Administrar todos los cuadernos de la organización",
+            "tasksView": "Leer los espacios de tareas internos (ya incluido salvo en el rol Invitado)",
+            "tasksEdit": "Trabajar en los espacios de tareas internos de la organización",
+            "tasksManage": "Administrar todos los espacios de tareas de la organización",
+            "officeView": "Leer los documentos de la organización",
+            "officeEdit": "Editar los documentos de la organización",
+            "officeManage": "Crear documentos para la organización y gestionarlos todos"
         }
     },
     "settings": {
@@ -399,7 +423,8 @@
         "handOut": "No se ha podido repartir ese buzón.",
         "takeBack": "No se ha podido retirar ese buzón.",
         "sealedChatOff": "El chat cifrado no está activado en este Polaris.",
-        "sealedDevicesNotShorter": "Elige menos días de los que ya permite este Polaris."
+        "sealedDevicesNotShorter": "Elige menos días de los que ya permite este Polaris.",
+        "accessFailed": "No se pudo leer la lista de accesos. Inténtalo de nuevo."
     },
     "quotas": {
         "title": "Límites",

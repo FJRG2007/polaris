@@ -31,7 +31,7 @@ import { scopeOrgIdFor } from "@/lib/workspace-scope";
 import { TaskRefusal, type TaskRefusalKey } from "./refusal";
 import { canOn, grantedResourceIds } from "@polaris/auth";
 import { grantedCapability, grantedSubjects } from "@/lib/access/grants";
-import { administeredOrgIds, memberOrgIds } from "@/lib/orgs/org-service";
+import { administeredOrgIds, memberOrgIds, orgIdsWhere } from "@/lib/orgs/org-service";
 
 /** The caller, as the action layer resolved them. */
 export interface TaskActor {
@@ -102,7 +102,7 @@ export async function resolveSpaceRole(
     // when they opened it. Below that, being on the roster is not itself a way in.
     if (space.org) {
         if (space.org.ownerId === actor.id) return "owner";
-        if (orgRoleGrants(space.org, "spaces.manage")) return "admin";
+        if (orgRoleGrants(space.org, "spaces.manage") || orgRoleGrants(space.org, "tasks.manage")) return "admin";
     }
 
     let role: core.SpaceRole | null = null;
@@ -120,6 +120,17 @@ export async function resolveSpaceRole(
     // their access away instead of leaving a stale row that still opens it.
     const shared = await grantedCapability(actor.id, "task.space", spaceId);
     if (core.isSpaceRole(shared)) role = role ? core.strongerRole(role, shared) : shared;
+    // What the organization's role reaches in Tasks across its internal
+    // spaces: changing them makes a member, seeing them a guest. Every role but
+    // the restricted one sees, so this only widens what a role was given.
+    if (space.org && space.visibility === "internal") {
+        const reached: core.SpaceRole | null = orgRoleGrants(space.org, "tasks.edit")
+            ? "member"
+            : orgRoleGrants(space.org, "tasks.view")
+              ? "guest"
+              : null;
+        if (reached) role = role ? core.strongerRole(role, reached) : reached;
+    }
     if (role) return role;
 
     // An internal space is readable by anyone already trusted with the app -
@@ -434,9 +445,12 @@ export async function visibleScope(actor: TaskActor): Promise<TaskScope> {
     // Which organizations this account runs, and which it merely belongs to.
     // The first opens every space they own; the second only opens the ones the
     // organization marked internal.
-    const [administered, onRoster, written, shared, sharedFolders] = await Promise.all([
+    const [spacesRun, tasksRun, roster, tasksSeen, written, shared, sharedFolders] = await Promise.all([
         administeredOrgIds(actor),
+        orgIdsWhere(actor, "tasks.manage"),
         memberOrgIds(actor.id),
+        // A role that sees Tasks, the restricted one included when it was given that.
+        orgIdsWhere(actor, "tasks.view"),
         grantedResourceIds(actor.id, "space", "tasks.read"),
         // Handed to a team, a role, or this person by name - see
         // `lib/access/grants.ts`. Two reads rather than one because a space and a
@@ -446,6 +460,8 @@ export async function visibleScope(actor: TaskActor): Promise<TaskScope> {
         grantedSubjects(actor.id, "task.folder")
     ]);
     const sharedSpaceIds = [...shared.keys()];
+    const administered = [...new Set([...spacesRun, ...tasksRun])];
+    const onRoster = [...new Set([...roster, ...tasksSeen])];
 
     const full = await prisma.taskSpace.findMany({
         where: {

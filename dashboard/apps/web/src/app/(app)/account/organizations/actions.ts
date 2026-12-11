@@ -708,3 +708,40 @@ export async function teamDetailAction(teamId: string): Promise<{
         return failure(caught, "errors.readTeam");
     }
 }
+
+/** One share of the organization's things a member holds, worded for the panel. */
+export interface MemberAccessRow {
+    readonly grantId: string;
+    readonly subject: string;
+    readonly subjectId: string;
+    readonly name: string | null;
+    readonly kind: string;
+    readonly href: string | null;
+    readonly capability: string;
+    readonly via: "person" | "team" | "role";
+    readonly viaName: string | null;
+}
+
+/**
+ * What one member reaches among the organization's things and why, for the
+ * People page's access panel. Whoever runs the roster reads it; anybody else
+ * reads only their own.
+ */
+export async function orgMemberAccessAction(
+    orgId: string,
+    userId: string
+): Promise<{ rows?: MemberAccessRow[]; error?: string }> {
+    const caller = await actor();
+    const ids = z.object({ orgId: z.string().uuid(), userId: z.string().uuid() }).safeParse({ orgId, userId });
+    if (!ids.success) return { error: (await getTranslations("accountOrgs"))("errors.accessFailed") };
+    try {
+        // Their own needs only being on the roster, the guest role included.
+        if (ids.data.userId !== caller.id) await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        else if (!(await orgs.resolveOrgAccess(caller, ids.data.orgId))) throw new orgs.OrgError("Organization not found");
+        const { memberGrants } = await import("@/lib/access/org-member-access");
+        const { wordGrants } = await import("@/lib/access/grant-words");
+        return { rows: await wordGrants(await memberGrants(ids.data.orgId, ids.data.userId)) };
+    } catch (caught) {
+        return failure(caught, "errors.accessFailed");
+    }
+}

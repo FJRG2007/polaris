@@ -8,13 +8,10 @@
  */
 
 import { prisma } from "@polaris/db";
-import * as core from "@polaris/core";
 import { PeopleView } from "./people-view";
 import { hasOrgPermission } from "@polaris/core";
-import { getLocale, getTranslations } from "@/lib/i18n/request";
-import { shareHref } from "@/lib/access/sharing-service";
-import { WORDED_CAPABILITIES } from "@/lib/access/capability-words";
 import { outsideCollaborators } from "@/lib/access/org-resources";
+import { wordGrants } from "@/lib/access/grant-words";
 import type { OutsideCollaboratorRow } from "@/components/access/outside-collaborators";
 import { listOrgRoles } from "@/lib/orgs/role-service";
 import { organizationPolicy } from "@/lib/orgs/policy";
@@ -75,36 +72,19 @@ export default async function OrganizationPeoplePage({
  *  kind and capability in their language, and where it opens. */
 async function outsideRows(orgId: string): Promise<OutsideCollaboratorRow[]> {
     const people = await outsideCollaborators(orgId);
-    if (people.length === 0) return [];
-    const [common, components, locale] = await Promise.all([
-        getTranslations("common"),
-        getTranslations("components"),
-        getLocale()
-    ]);
-    const kind = (subject: string) => {
-        if (core.isCoreGrantSubject(subject)) return common(`share.subjects.${subject}` as Parameters<typeof common>[0]);
-        const declared = core.appShareSubject(subject);
-        return declared?.label[locale] ?? declared?.label["en-US"] ?? subject;
-    };
-    const capability = (one: string) =>
-        WORDED_CAPABILITIES.has(one)
-            ? components(`share.capabilities.${one}.label` as Parameters<typeof components>[0])
-            : one;
     return Promise.all(
         people.map(async (person) => ({
             userId: person.userId,
             name: person.name,
-            grants: await Promise.all(
-                person.grants.map(async (grant) => ({
-                    grantId: grant.grantId,
-                    subject: grant.subject,
-                    subjectId: grant.subjectId,
-                    name: grant.name,
-                    kind: kind(grant.subject),
-                    href: core.isGrantSubject(grant.subject) ? await shareHref(grant.subject, grant.subjectId) : null,
-                    capability: capability(grant.capability)
-                }))
-            )
+            grants: (await wordGrants(person.grants)).map((grant) => ({
+                grantId: grant.grantId,
+                subject: grant.subject,
+                subjectId: grant.subjectId,
+                name: grant.name,
+                kind: grant.kind,
+                href: grant.href,
+                capability: grant.capability
+            }))
         }))
     );
 }
