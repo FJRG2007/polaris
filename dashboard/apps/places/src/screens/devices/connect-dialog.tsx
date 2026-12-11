@@ -53,6 +53,7 @@ import {
     CatalogPicked,
     ChoiceCard,
     cn,
+    CountryFlag,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -278,7 +279,8 @@ function Field({
                     onValueChange={onChange}
                     options={(words.choices ?? []).map((choice) => ({
                         value: choice.value,
-                        label: choice.label
+                        label: choice.label,
+                        icon: field.countries ? <CountryFlag code={choice.value} /> : undefined
                     }))}
                     aria-label={words.label}
                 />

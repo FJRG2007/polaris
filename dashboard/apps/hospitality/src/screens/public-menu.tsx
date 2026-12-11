@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Languages, ListFilter, X } from "lucide-react";
-import { Button, Select } from "@polaris/ui";
+import { Button, LanguageFlag, Select } from "@polaris/ui";
 import { ALLERGEN_KEYS, type Allergen } from "../model/allergens";
 import { localized, type MenuLanguage } from "../model/menu-translations";
 import { withoutAllergens, type PublicMenu as Menu, type PublicMenuProduct } from "../model/public-menu";
@@ -151,8 +151,8 @@ export function PublicMenu(props: {
         .map((c) => ({ category: c, products: shown.filter((p) => p.categoryId === c.id) }))
         .filter((s) => s.products.length > 0);
     const options = [
-        ...(menu.venue.baseLanguage ? [] : [{ value: "", label: words.original }]),
-        ...menu.venue.languages.map((l) => ({ value: l, label: endonym(l) }))
+        ...(menu.venue.baseLanguage ? [] : [{ value: "", label: words.original, icon: <LanguageFlag tag="" /> }]),
+        ...menu.venue.languages.map((l) => ({ value: l, label: endonym(l), icon: <LanguageFlag tag={l} /> }))
     ];
     // A language the menu no longer has (its translations were removed) reads as typed.
     const current = language && menu.venue.languages.includes(language) ? language : menu.venue.baseLanguage;

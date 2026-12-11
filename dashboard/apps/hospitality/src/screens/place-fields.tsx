@@ -12,7 +12,7 @@
  */
 
 import { CURRENCIES } from "@polaris/core";
-import { Select } from "@polaris/ui";
+import { CountryFlag, Select } from "@polaris/ui";
 import { useHospitalityLocale, useHospitalityT } from "./i18n";
 import { Field } from "./menu-screen";
 import { PICKER_COUNTRIES, codeForCountry, countryOf, regionsOf } from "../model/tax-regions";
@@ -56,10 +56,10 @@ export function TaxPlaceFields(props: { value: string; onChange: (code: string) 
     const country = countryOf(props.value);
     const known = (PICKER_COUNTRIES as readonly string[]).includes(country);
     const countries = [
-        ...PICKER_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`) })),
+        ...PICKER_COUNTRIES.map((code) => ({ value: code, label: t(`venue.countries.${code}`), icon: <CountryFlag code={code} /> })),
         // A code saved by hand or by an older screen is kept as it is.
-        ...(country && !known ? [{ value: country, label: country }] : []),
-        { value: "", label: t("venue.otherCountry") }
+        ...(country && !known ? [{ value: country, label: country, icon: <CountryFlag code={country} /> }] : []),
+        { value: "", label: t("venue.otherCountry"), icon: <CountryFlag code={null} /> }
     ];
     const regions = regionsOf(country);
     return (

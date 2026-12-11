@@ -26,6 +26,7 @@ import {
     ContextMenuContent,
     ContextMenuItem,
     ContextMenuTrigger,
+    CountryFlag,
     SegmentedControl,
     Skeleton,
     TimeSeriesChart,
@@ -51,6 +52,17 @@ type Realtime = Extract<AnalyticsReportAnswer, { kind: "realtime" }>;
 export function rowLabel(dimension: core.VisitDimension, key: string): string {
     if (dimension === "country") return `${core.countryFlag(key)} ${core.countryName(key)}`;
     return key || "-";
+}
+
+/** A row's key as the screen shows it: a country with its flag, drawn rather than an emoji. */
+function RowLabel({ dimension, value }: { dimension: core.VisitDimension; value: string }) {
+    if (dimension !== "country") return <>{rowLabel(dimension, value)}</>;
+    return (
+        <>
+            <CountryFlag code={value} className="me-1.5 align-middle" />
+            {core.countryName(value)}
+        </>
+    );
 }
 
 // --- the ranked list ---------------------------------------------------------------
@@ -210,7 +222,7 @@ export function RankList({
                 <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
                     {items.map((item) => {
                         const row = rows[item.index]!;
-                        const label = rowLabel(dimension, row.key);
+                        const label = <RowLabel dimension={dimension} value={row.key} />;
                         return (
                             <ContextMenu key={row.key}>
                                 <ContextMenuTrigger asChild>
@@ -598,7 +610,7 @@ export function RealtimeSection(props: PanelProps) {
                                             {format.time(new Date(entry.at).getTime())}
                                         </span>
                                         <span className="shrink-0" aria-hidden>
-                                            {entry.country ? core.countryFlag(entry.country) : ""}
+                                            {entry.country ? <CountryFlag code={entry.country} /> : null}
                                         </span>
                                         <button
                                             type="button"
@@ -677,7 +689,7 @@ function TopCard({
                                     title={row.key}
                                     onClick={() => (pick && narrow ? pick(narrow, row.key) : undefined)}
                                 >
-                                    {rowLabel(dimension, row.key)}
+                                    <RowLabel dimension={dimension} value={row.key} />
                                 </button>
                                 <span className="relative shrink-0 pe-2 tabular-nums">{grouped(row.visitors)}</span>
                             </li>

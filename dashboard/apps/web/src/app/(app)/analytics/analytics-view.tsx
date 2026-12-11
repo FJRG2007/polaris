@@ -29,7 +29,6 @@ import {
     type SiteOption
 } from "./site-catalog";
 import {
-    countryFlag,
     countryName,
     type VisitDimension,
     type VisitRange,
@@ -54,6 +53,7 @@ import {
     CardHeader,
     CardTitle,
     cn,
+    CountryFlag,
     Input,
     ScrollRow,
     Select,
@@ -843,7 +843,12 @@ function Breakdowns({ data }: { data: AnalyticsOverview | null }) {
                         rows: rows?.country ?? null,
                         dimension: "country",
                         empty: t("breakdowns.noCountries"),
-                        render: (code) => `${countryFlag(code)} ${countryName(code)}`
+                        render: (code) => (
+                            <>
+                                <CountryFlag code={code} className="me-1.5 align-middle" />
+                                {countryName(code)}
+                            </>
+                        )
                     },
                     {
                         label: t("breakdowns.languages"),
@@ -937,7 +942,7 @@ function Recent({ data }: { data: AnalyticsOverview | null }) {
                                 </span>
                                 <span className="flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
                                     <span className="min-w-0 flex-1 truncate">
-                                        {visit.country ? `${countryFlag(visit.country)} ` : ""}
+                                        {visit.country ? <CountryFlag code={visit.country} className="me-1.5 align-middle" /> : null}
                                         {visit.referrerSource ?? t("recent.direct")}
                                         {" - "}
                                         {t("recent.clientOn", { browser: visit.browser, os: visit.os })}
@@ -992,7 +997,7 @@ function Recent({ data }: { data: AnalyticsOverview | null }) {
                                             {visit.ip ?? "-"}
                                         </td>
                                         <td className="whitespace-nowrap px-2 py-1.5">
-                                            {visit.country ? `${countryFlag(visit.country)} ` : ""}
+                                            {visit.country ? <CountryFlag code={visit.country} className="me-1.5 align-middle" /> : null}
                                             {visit.referrerSource ?? t("recent.direct")}
                                         </td>
                                         <td

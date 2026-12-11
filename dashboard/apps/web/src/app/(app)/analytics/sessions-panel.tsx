@@ -31,6 +31,7 @@ import {
     CardTitle,
     cn,
     CopyButton,
+    CountryFlag,
     Dialog,
     DialogContent,
     DialogHeader,
@@ -171,11 +172,8 @@ function Labelled({ icon, children, title }: { icon: ReactNode; children: ReactN
 }
 
 function Flag({ code }: { code: string | null }) {
-    const flag = core.countryFlag(code);
-    return flag ? (
-        <span aria-hidden className="w-4 shrink-0 text-center">
-            {flag}
-        </span>
+    return code ? (
+        <CountryFlag code={code} />
     ) : (
         <Globe className="size-4 text-muted-foreground" aria-hidden />
     );

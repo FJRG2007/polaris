@@ -8,7 +8,7 @@
 import { COUNTRY_CODES } from "@polaris/core";
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { Input, SearchableSelect, type SearchableSelectOption } from "@polaris/ui";
+import { CountryFlag, Input, SearchableSelect, type SearchableSelectOption } from "@polaris/ui";
 import { countryCodeOf, countryLabel, regionsOf, type Region } from "./identity-places";
 
 /** Every country, named in the reader's language and found by its English name
@@ -30,9 +30,10 @@ export function CountryField({
         const list: SearchableSelectOption[] = COUNTRY_CODES.map((one) => ({
             value: one,
             label: countryLabel(one, locale),
+            icon: <CountryFlag code={one} />,
             keywords: `${one} ${countryLabel(one, "en")}`
         })).sort((a, b) => String(a.label).localeCompare(String(b.label), locale));
-        if (value.trim() !== "" && !code) list.unshift({ value, label: value });
+        if (value.trim() !== "" && !code) list.unshift({ value, label: value, icon: <CountryFlag code={null} /> });
         return list;
     }, [locale, value, code]);
     return (

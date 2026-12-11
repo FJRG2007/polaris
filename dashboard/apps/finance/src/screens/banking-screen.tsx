@@ -25,7 +25,7 @@ import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import type { BankChoiceView, BankConnectionView, BankProviderAppView } from "../model/views";
 import { connectBankInput, enableBankingStartInput, paypalConnectInput, paypalPartnerStartInput } from "../model/schemas";
 import { BANK_PROVIDERS, ENABLE_BANKING_COUNTRIES, FINANCE_ADMIN_SETTINGS_HREF, claimUrlFromToken, needsApp, paypalConnectKind, type BankProvider, type ProviderWithApp } from "../model/banking";
-import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Input, Select, Textarea, useToast } from "@polaris/ui";
+import { Badge, Button, CountryFlag, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Input, Select, Textarea, useToast } from "@polaris/ui";
 
 type Data = { connections: BankConnectionView[]; apps: BankProviderAppView[]; admin: boolean; paypalPartner: boolean };
 
@@ -292,7 +292,7 @@ function EnableBankingDialog(props: { connectionId: string | null; onClose: () =
                         setCountry(value);
                         setBankName("");
                     }}
-                    options={ENABLE_BANKING_COUNTRIES.map((code) => ({ value: code, label: names.of(code) ?? code })).sort((a, b) => a.label.localeCompare(b.label, locale))}
+                    options={ENABLE_BANKING_COUNTRIES.map((code) => ({ value: code, label: names.of(code) ?? code, icon: <CountryFlag code={code} /> })).sort((a, b) => a.label.localeCompare(b.label, locale))}
                 />
             </Field>
             <Field label={t("banking.enableBanking.bank")} required>

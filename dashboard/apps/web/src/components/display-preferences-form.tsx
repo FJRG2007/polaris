@@ -17,9 +17,9 @@
  * namespace, which both pages hand down with `<Messages>`.
  */
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
-import { Button, Card, CardBody, LanguageSelect, Select, type SelectOption } from "@polaris/ui";
+import { Button, Card, CardBody, CountryFlag, LanguageFlag, LanguageSelect, Select, type SelectOption } from "@polaris/ui";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { localeChoices } from "@/lib/i18n/language-choices";
 import { useDetectedRegion } from "@/components/display-format";
@@ -72,10 +72,20 @@ function regionOptions(t: Translate, locale: Locale, currency: string, detected:
         new Intl.NumberFormat(numberLocaleFor(locale, code), { style: "currency", currency }).format(SAMPLE_AMOUNT);
     const automatic = t("display.region.automatic", { region: name(detected) });
     return [
-        { value: AUTOMATIC_REGION, label: t("display.withSample", { label: automatic, sample: sample(detected) }), short: automatic },
+        {
+            value: AUTOMATIC_REGION,
+            label: t("display.withSample", { label: automatic, sample: sample(detected) }),
+            short: automatic,
+            icon: <CountryFlag code={detected} />
+        },
         ...REGION_CODES.map((code) => ({ code, label: name(code) }))
             .sort((left, right) => left.label.localeCompare(right.label, locale))
-            .map(({ code, label }) => ({ value: code, label: t("display.withSample", { label, sample: sample(code) }), short: label }))
+            .map(({ code, label }) => ({
+                value: code,
+                label: t("display.withSample", { label, sample: sample(code) }),
+                short: label,
+                icon: <CountryFlag code={code} />
+            }))
     ];
 }
 
@@ -114,6 +124,8 @@ interface FieldOption {
     value: string;
     label: string;
     short: string;
+    /** A flag, on the fields that pick a country or a language. */
+    icon?: ReactNode;
 }
 
 interface FieldSpec {
@@ -231,7 +243,8 @@ function buildFields(
             options: localeChoices(partial).map((choice) => ({
                 value: choice.value,
                 label: choice.note ? `${choice.label} (${choice.note})` : choice.label!,
-                short: choice.label!
+                short: choice.label!,
+                icon: <LanguageFlag tag={choice.tag} />
             }))
         },
         {
@@ -256,7 +269,7 @@ function buildFields(
 }
 
 function toSelectOptions(options: FieldOption[]): SelectOption[] {
-    return options.map((option) => ({ value: option.value, label: option.label }));
+    return options.map((option) => ({ value: option.value, label: option.label, icon: option.icon }));
 }
 
 /** Same keys, same values - a save is only offered when something differs. */
@@ -378,7 +391,11 @@ export function DisplayPreferencesForm({
                                           value: INHERIT,
                                           label: t("display.platformDefault", {
                                               value: shortFor(field, fallback[field.key])
-                                          })
+                                          }),
+                                          // A blank flag on a list of flags, so every name starts at one place.
+                                          icon: field.options.some((option) => option.icon) ? (
+                                              <CountryFlag code={null} />
+                                          ) : undefined
                                       },
                                       ...toSelectOptions(field.options)
                                   ]
