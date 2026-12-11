@@ -230,8 +230,13 @@ from `tailscale status --json`, shown on the path's row to whoever manages it.
 Saving starts the connector; moving it to another control server signs it out
 and drops the saved key; removing the path runs `tailscale logout` and takes the
 container down (its state volume stays, listed under Volumes, with no sign-in in
-it). A session or a check through a connector that is not connected is answered
-`connectorDown` before anything is dialed.
+it). A session or a check through a connector in a state that plainly means
+down (off, stopped, needs-login, needs-approval, limited, update) is answered
+`connectorDown` before anything is dialed; a status that only reads as still
+starting is read again before that conclusion is drawn, since the same reading
+is also what a status cut at the host daemon's 16 KiB output cap looks like on
+a tailnet with many machines (`connectorStatus` asks without the peer list to
+stay under that cap in the first place).
 
 An auth key, like the Admin > Domains Tailscale component's, reaches the
 container as `TS_AUTHKEY`, so it is in the compose file hostd writes under its
