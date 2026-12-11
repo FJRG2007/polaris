@@ -93,6 +93,7 @@ import {
     Video,
     Wallet,
     Watch,
+    Wifi,
     Workflow,
     type LucideIcon
 } from "lucide-react";
@@ -261,6 +262,7 @@ export const APP_ICONS: Readonly<Record<string, LucideIcon>> = {
     Video,
     Wallet,
     Watch,
+    Wifi,
     Workflow
 };
 

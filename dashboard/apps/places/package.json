@@ -707,6 +707,39 @@
                 },
                 {
                     "label": {
+                        "en-US": "Home network",
+                        "es-ES": "Red de casa"
+                    },
+                    "path": "/places/network",
+                    "icon": "Wifi",
+                    "group": "Devices",
+                    "permission": "system.manage",
+                    "keywords": [
+                        {
+                            "en-US": "wifi"
+                        },
+                        {
+                            "en-US": "vlan"
+                        },
+                        {
+                            "en-US": "iot"
+                        },
+                        {
+                            "en-US": "router"
+                        },
+                        {
+                            "en-US": "mikrotik"
+                        },
+                        {
+                            "en-US": "unifi"
+                        },
+                        {
+                            "en-US": "ssid"
+                        }
+                    ]
+                },
+                {
+                    "label": {
                         "en-US": "NAS",
                         "es-ES": "NAS"
                     },
