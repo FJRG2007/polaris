@@ -63,7 +63,8 @@
         },
         "keptOffline": "Guardado en este dispositivo. Se envía al volver Polaris.",
         "draftKeptOffline": "Borrador guardado en este dispositivo. Pasa a Borradores al volver Polaris.",
-        "draftNotKept": "No se pudo contactar con Polaris y este dispositivo no pudo guardar el borrador."
+        "draftNotKept": "No se pudo contactar con Polaris y este dispositivo no pudo guardar el borrador.",
+        "dropToAttach": "Suelta para adjuntar"
     },
     "offline": {
         "title": "En este dispositivo",
