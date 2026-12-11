@@ -50,14 +50,18 @@ function quick(code: QuickAskError): QuickAi {
 describe("QuickAiView", () => {
     it("offers to open provider settings after a content refusal", async () => {
         const onSettings = vi.fn();
-        render(<QuickAiView quick={quick("provider_content")} onSettings={onSettings} />, { wrapper: MessagesWrapper });
+        render(<QuickAiView quick={quick("provider_content")} onSettings={onSettings} />, {
+            wrapper: MessagesWrapper
+        });
         expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
         await userEvent.setup().click(screen.getByRole("button", { name: "Open Polar settings" }));
         expect(onSettings).toHaveBeenCalledWith("/polar/settings/providers");
     });
 
     it("still offers only a retry for a failure nobody can fix from settings", () => {
-        render(<QuickAiView quick={quick("failed")} onSettings={vi.fn()} />, { wrapper: MessagesWrapper });
+        render(<QuickAiView quick={quick("failed")} onSettings={vi.fn()} />, {
+            wrapper: MessagesWrapper
+        });
         expect(screen.queryByRole("button", { name: "Open Polar settings" })).toBeNull();
         expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
     });
