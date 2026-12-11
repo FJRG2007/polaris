@@ -10,6 +10,8 @@
  * it.
  */
 
+import { ListFilter, ListFilterEmpty, useListFilter } from "@/components/list-filter";
+import type { SearchField } from "@polaris/core/search-text";
 import Link from "next/link";
 import { useState } from "react";
 import * as core from "@polaris/core";
@@ -51,6 +53,13 @@ import {
  * Accepting takes you to the organization. Turning one down says nothing to
  * anybody: it simply stops being there.
  */
+/** What an organization is found by: its name first, then its address and what it says it is. */
+const ORG_FIELDS: readonly SearchField<OrgSummary>[] = [
+    { text: (org) => org.name, weight: 3 },
+    { text: (org) => org.slug, weight: 2 },
+    { text: (org) => [org.description, org.roleName] }
+];
+
 function Invitations({ invitations }: { invitations: readonly OrgInvitationView[] }) {
     const t = useTranslations("accountOrgs");
     const router = useRouter();
@@ -207,6 +216,7 @@ export function OrganizationsView({
     const t = useTranslations("accountOrgs");
     const tv = useTranslations("validation");
     const router = useRouter();
+    const orgsFilter = useListFilter(orgs, ORG_FIELDS);
     const [creating, setCreating] = useState(false);
     const [name, setName] = useState("");
     const [slug, setSlug] = useState("");
@@ -267,6 +277,9 @@ export function OrganizationsView({
                 )}
             </div>
 
+            {orgsFilter.offered && (
+                <ListFilter value={orgsFilter.query} onChange={orgsFilter.setQuery} />
+            )}
             {orgs.length === 0 ? (
                 <Card>
                     <CardBody className="flex flex-col items-center gap-2 py-10 text-center">
@@ -276,8 +289,11 @@ export function OrganizationsView({
                     </CardBody>
                 </Card>
             ) : (
+                orgsFilter.shown.length === 0 ? (
+                <ListFilterEmpty query={orgsFilter.term} className={settingType.hint} />
+                ) : (
                 <ul className="flex flex-col gap-2">
-                    {orgs.map((org) => (
+                    {orgsFilter.shown.map((org) => (
                         <li key={org.id}>
                             {org.restricted ? (
                                 <RestrictedOrgRow org={org} />
@@ -321,6 +337,7 @@ export function OrganizationsView({
                         </li>
                     ))}
                 </ul>
+                )
             )}
 
             <Dialog
