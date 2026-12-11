@@ -190,6 +190,17 @@ export class UnifiController {
         return this.call("DELETE", this.site(`/rest/${collection}/${id}`));
     }
 
+    /** Every settings section of the site, each with its `key` and `_id`. */
+    settings(): Promise<unknown[]> {
+        return this.call("GET", this.site("/get/setting"));
+    }
+
+    /** Writes one settings section back, whole. */
+    saveSetting(key: "super_mgmt" | "super_identity", id: string, body: object): Promise<unknown[]> {
+        if (!/^[0-9a-f]{24}$/.test(id)) throw new Error("bad id");
+        return this.call("POST", this.site(`/set/setting/${key}/${id}`), body);
+    }
+
     /** Asks the controller to adopt a device it can see waiting. */
     adopt(mac: string): Promise<unknown[]> {
         if (!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac)) throw new Error("bad mac");

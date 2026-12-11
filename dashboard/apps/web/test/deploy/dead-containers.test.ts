@@ -99,6 +99,15 @@ describe("deadSidecars", () => {
         ]);
     });
 
+    it("removes the UniFi controller only once it is off the equipment list", () => {
+        const db = container("polaris-unifi", "mongo:7.0.50");
+        expect(deadSidecars([db], owners, NOW)).toEqual([]);
+        expect(deadSidecars([db], { ...owners, unifiController: true }, NOW)).toEqual([]);
+        expect(deadSidecars([db], { ...owners, unifiController: false }, NOW)).toMatchObject([
+            { feature: "unifi-controller", reason: "feature-off" }
+        ]);
+    });
+
     it("keeps everything whose owner could not be read", () => {
         const listed = [container("polaris-tunnel"), container("polaris-qtunnel-deadbeef")];
         expect(deadSidecars(listed, { appProjects: null, accountTunnel: null }, NOW)).toEqual([]);

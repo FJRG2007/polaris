@@ -16,6 +16,7 @@ import { z } from "zod";
 import type { Transport } from "./transport";
 import type { UnifiController } from "./unifi";
 import { getHostLanIp } from "@/lib/host-address";
+import { controllerAddress } from "./controller-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import { RouterOs, RouterOsError, type RosRecord } from "./routeros";
@@ -118,7 +119,8 @@ export async function applyToRouter(
     plan: NetworkPlan,
     polarisAddress: string | null,
     reconnect: () => RouterOs = () => router,
-    wan: WanPlan = EMPTY_WAN_PLAN
+    wan: WanPlan = EMPTY_WAN_PLAN,
+    controllerAddress: string | null = null
 ): Promise<RouterApplyOutcome> {
     const [lists, clients] = await Promise.all([
         router.list("/interface/list"),
@@ -133,7 +135,7 @@ export async function applyToRouter(
         if (line.addressing === "dhcp" && !gateways.has(line.interface))
             throw new EquipmentRefusal("wanNoGateway", line.name);
     const desired = mergeDesired(
-        desiredState(plan, { polarisAddress, hasLanList }),
+        desiredState(plan, { polarisAddress, hasLanList, controllerAddress }),
         wanDesiredState(wan, gateways)
     );
     const ops = diff(desired, await readCurrent(router, menusOf(desired)));
@@ -261,7 +263,8 @@ export async function applyNetworkPlan(input: unknown, transport?: Transport): P
                 plan,
                 await getHostLanIp(),
                 () => routerOf(stored, transport, true),
-                await storedWan(stored.id)
+                await storedWan(stored.id),
+                await controllerAddress()
             );
         } catch (error) {
             throw refusalFrom(error);
@@ -307,7 +310,8 @@ export async function applyWanPlan(input: unknown, transport?: Transport): Promi
             await storedPlan(stored.id),
             await getHostLanIp(),
             () => routerOf(stored, transport, true),
-            wan
+            wan,
+            await controllerAddress()
         ).catch((error: unknown) => {
             throw refusalFrom(error);
         });

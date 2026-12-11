@@ -313,7 +313,11 @@
             "locked": "Another change to this device is still running. Try again in a moment.",
             "unconfirmed": "Polaris could not reach the router after the change. The router undoes it by itself within two minutes.",
             "wifiPassword": "Set a Wi-Fi password for every network broadcast as Wi-Fi.",
-            "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again."
+            "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again.",
+            "noDaemon": "This edition of Polaris cannot start containers, so it cannot run a controller. Add a controller you already have instead.",
+            "noAvx": "This server's processor lacks AVX, which the controller's database needs. Add a controller that runs on another machine instead.",
+            "portTaken": "Another program on this server already uses port 8443, 8080, 3478 or 10001, which the controller needs. Stop it, then try again.",
+            "controllerRunning": "Polaris already runs a UniFi controller."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every UniFi controller.",
         "networkTitle": "Network",
@@ -334,7 +338,7 @@
         "accessPorts": "Dedicated ports",
         "accessPortsHint": "A device plugged into one of these joins this network without VLAN settings of its own.",
         "trunkPorts": "Ports to access points and switches",
-        "trunkPortsHint": "These carry every network tagged. Tick the port your UniFi access point is plugged into.",
+        "trunkPortsHint": "These carry every network tagged. Check the port your UniFi access point is plugged into.",
         "wifiOn": "Broadcast as Wi-Fi",
         "security": "Security",
         "securityHints": {
@@ -380,6 +384,36 @@
             "badWeight": "1 to 10.",
             "probeTaken": "Each line needs its own probe address.",
             "portTaken": "Another line uses this port."
+        },
+        "controller": {
+            "run": "Run UniFi controller here",
+            "title": "UniFi controller on Polaris",
+            "startTitle": "Run a UniFi controller on this server?",
+            "startBody": "Polaris downloads it (about 600 MB) and keeps it running while it is on this list. It uses up to 2.5 GB of memory. Remove it to stop it.",
+            "start": "Run controller",
+            "phases": {
+                "starting": "Starting",
+                "setup": "Waiting for setup",
+                "failed": "Could not start"
+            },
+            "startingBody": "Downloading and starting. The first start can take several minutes; this card moves on by itself.",
+            "setupIntro": "The controller is up. Finish its first-run setup once, on its own page:",
+            "stepOpen": "Open",
+            "stepCertificate": "Your browser warns about the certificate: the controller signs its own. Continue to the page.",
+            "stepName": "Give the controller any name, choose your country and accept the terms.",
+            "stepLocal": "When it asks you to sign in with a UI account, choose Advanced setup and set up a local account instead.",
+            "stepAccount": "Use exactly this username and password for the local account:",
+            "stepDevices": "Skip adding devices there. Your access points show up here once adopted.",
+            "watching": "Polaris checks every few seconds and adds the controller here as soon as this account signs in.",
+            "cancel": "Stop controller",
+            "cancelTitle": "Stop the UniFi controller?",
+            "cancelBody": "Its containers are removed. Its data is kept, so running it again picks up where it left off.",
+            "retry": "Try again",
+            "dismiss": "Dismiss",
+            "managed": "Runs on Polaris",
+            "open": "Open controller",
+            "signIn": "Show controller sign-in",
+            "removeBody": "The controller Polaris runs stops and its containers are removed. Its data is kept, so running it again picks up where it left off. Access points stay as they are but stop being managed."
         }
     }
 }
