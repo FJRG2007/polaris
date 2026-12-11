@@ -3289,7 +3289,7 @@
                 "too-large-body": "Es demasiado para guardarlo de una vez."
             },
             "notAnsweringTitle": "El servidor de modelos no responde",
-            "restart": "Reiniciar servidor de modelos",
+            "restart": "Reiniciar servidor",
             "restarting": "Reiniciando el servidor de modelos. Tus modelos se conservan."
         },
         "errors": {
