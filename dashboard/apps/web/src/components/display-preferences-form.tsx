@@ -18,11 +18,10 @@
  */
 
 import type { NamespaceTranslator } from "@/lib/i18n/types";
-import { localeChoices } from "@/lib/i18n/language-choices";
 import { useDetectedRegion } from "@/components/display-format";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Card, CardBody, CountryFlag, LanguageFlag, LanguageSelect, Select, type SelectOption } from "@polaris/ui";
+import { Button, Card, CardBody, CountryFlag, LanguageFlag, LocaleSelect, localeChoices, Select, type SelectOption } from "@polaris/ui";
 import {
     CURRENCIES,
     THEMES,
@@ -315,7 +314,6 @@ export function DisplayPreferencesForm({
             (field) => (allowTheme || field.key !== "theme") && (allowLanguage || field.key !== "language")
         );
     }, [t, tc, locale, allowTheme, allowLanguage, effective.currency, detected]);
-    const languages = useMemo(() => localeChoices(tc("languagePicker.partial")), [tc]);
     // Automatic previews as what it means for whoever is looking at the form.
     const format = useMemo(
         () => createDisplayFormat(effective.region === AUTOMATIC_REGION ? { ...effective, region: detected } : effective),
@@ -370,10 +368,10 @@ export function DisplayPreferencesForm({
                                 return (
                                     <label key={field.key} className="flex flex-col gap-1 text-sm">
                                         {field.label}
-                                        <LanguageSelect
+                                        <LocaleSelect
                                             value={String(values[field.key])}
                                             onValueChange={(value) => pick(field.key, value)}
-                                            languages={languages}
+                                            partialText={tc("languagePicker.partial")}
                                             readerLocale={locale}
                                             searchPlaceholder={tc("languagePicker.search")}
                                             emptyText={tc("languagePicker.empty")}
