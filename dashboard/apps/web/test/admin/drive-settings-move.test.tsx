@@ -13,9 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const { requireAdmin, setPersonalDriveTargetAction, setOrganizationDriveTargetAction } = vi.hoisted(() => ({
+const { refresh, requireAdmin, setPersonalDriveTargetAction, setOrganizationDriveTargetAction } = vi.hoisted(() => ({
+    refresh: vi.fn(),
     requireAdmin: vi.fn(async () => ({ id: "admin", isAdmin: true })),
-    setPersonalDriveTargetAction: vi.fn(async (_input: unknown) => ({})),
+    setPersonalDriveTargetAction: vi.fn(async (_input: unknown): Promise<{ error?: string }> => ({})),
     setOrganizationDriveTargetAction: vi.fn(async (_input: unknown) => ({}))
 }));
 
@@ -26,7 +27,7 @@ vi.mock("next/navigation", () => ({
     notFound: (): never => {
         throw new Error("not-found");
     },
-    useRouter: () => ({ push: vi.fn(), refresh: vi.fn() })
+    useRouter: () => ({ push: vi.fn(), refresh })
 }));
 vi.mock("@/lib/session", () => ({ requireAdmin }));
 vi.mock("@/lib/app-bundles/serve-page", () => ({ renderAppSettings: async () => null }));
@@ -110,6 +111,7 @@ async function drawDriveSettings() {
 }
 
 beforeEach(() => {
+    refresh.mockClear();
     requireAdmin.mockClear();
     setPersonalDriveTargetAction.mockClear();
     setOrganizationDriveTargetAction.mockClear();
@@ -154,6 +156,28 @@ describe("Drive settings under Polaris apps", () => {
         fireEvent.change(pickers[1], { target: { value: "nas-1" } });
         fireEvent.click(saves[1]);
         await waitFor(() => expect(setOrganizationDriveTargetAction).toHaveBeenCalledWith({ target: "nas-1" }));
+    });
+
+    it("says it saved and has nothing left to save once the choice is kept", async () => {
+        await drawDriveSettings();
+        const save = screen.getAllByRole("button", { name: "Save" })[0] as HTMLButtonElement;
+        fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "nas-1" } });
+        expect(save.disabled).toBe(false);
+        fireEvent.click(save);
+        await waitFor(() => expect(screen.getByText("Saved.")).toBeTruthy());
+        expect(save.disabled).toBe(true);
+        expect(refresh).toHaveBeenCalled();
+    });
+
+    it("keeps the choice to save again when the save is refused", async () => {
+        setPersonalDriveTargetAction.mockResolvedValueOnce({ error: "Refused for the test." });
+        await drawDriveSettings();
+        const save = screen.getAllByRole("button", { name: "Save" })[0] as HTMLButtonElement;
+        fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "nas-1" } });
+        fireEvent.click(save);
+        await waitFor(() => expect(screen.getByText("Refused for the test.")).toBeTruthy());
+        expect(screen.queryByText("Saved.")).toBeNull();
+        expect(save.disabled).toBe(false);
     });
 });
 

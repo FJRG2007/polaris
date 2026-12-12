@@ -6,6 +6,7 @@
  */
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { Card, CardBody, settingType } from "@polaris/ui";
 import type { PersonalDriveSettings } from "@/lib/personal-drive";
@@ -25,82 +26,7 @@ import { setOrganizationDriveTargetAction, setPersonalDriveTargetAction } from "
  * theirs where it is.
  */
 export function DrivesCard({ settings }: { settings: PersonalDriveSettings }) {
-    const t = useTranslations("admin");
-    const initial = settings.choice;
-    const [target, setTarget] = useState(initial);
-    const [saving, setSaving] = useState(false);
-    const [saved, setSaved] = useState(false);
-    const [error, setError] = useState("");
-
-    const dirty = target !== initial;
-    const made = settings.existing.reduce((total, row) => total + row.count, 0);
-    // Only worth saying when it would surprise: drives already sitting somewhere
-    // other than where this setting now points.
-    const elsewhere = settings.existing.filter((row) => row.targetId !== settings.resolved.id);
-
-    const save = async () => {
-        if (saving) return;
-        setSaving(true);
-        setError("");
-        const result = await runAction(() => setPersonalDriveTargetAction({ target }), setError);
-        setSaving(false);
-        if (result?.error) {
-            setError(result.error);
-            return;
-        }
-        setSaved(true);
-    };
-
-    return (
-        <Card>
-            <CardBody className="flex flex-col gap-4 p-4">
-                <div>
-                    <h2 className="text-sm font-medium">{t("uploads.drives.title")}</h2>
-                    <p className={settingType.hint}>{t("uploads.drives.intro")}</p>
-                </div>
-
-                <ResolvedTarget
-                    resolved={settings.resolved}
-                    automatic={t("uploads.automatic.drives")}
-                />
-
-                <TargetPicker
-                    label={t("uploads.whereThem")}
-                    hint={t("uploads.drives.hint")}
-                    value={target}
-                    options={settings.options}
-                    resolvedName={settings.resolved.name}
-                    onChange={(value) => {
-                        setTarget(value);
-                        setSaved(false);
-                    }}
-                />
-
-                {made > 0 && (
-                    <p className={settingType.hint}>
-                        {elsewhere.length > 0
-                            ? t("uploads.drives.madeElsewhere", {
-                                  count: made,
-                                  elsewhere: elsewhere.reduce((total, row) => total + row.count, 0)
-                              })
-                            : t("uploads.drives.made", { count: made })}
-                    </p>
-                )}
-
-                <div>
-                    <CheckButton which="drive" />
-                </div>
-                <SaveRow
-                    dirty={dirty}
-                    valid
-                    saving={saving}
-                    saved={saved}
-                    error={error}
-                    onSave={() => void save()}
-                />
-            </CardBody>
-        </Card>
-    );
+    return <DriveStorageCard settings={settings} kind="drives" />;
 }
 
 /**
@@ -112,48 +38,90 @@ export function DrivesCard({ settings }: { settings: PersonalDriveSettings }) {
  * company's documents on the NAS and everybody's own on the box.
  */
 export function OrganizationDrivesCard({ settings }: { settings: OrganizationDriveSettings }) {
+    return <DriveStorageCard settings={settings} kind="shelves" />;
+}
+
+const KINDS = {
+    drives: { check: "drive", save: setPersonalDriveTargetAction },
+    shelves: { check: "orgDrive", save: setOrganizationDriveTargetAction }
+} as const;
+
+function DriveStorageCard({
+    settings,
+    kind
+}: {
+    settings: PersonalDriveSettings | OrganizationDriveSettings;
+    kind: keyof typeof KINDS;
+}) {
     const t = useTranslations("admin");
-    const initial = settings.choice;
-    const [target, setTarget] = useState(initial);
+    const router = useRouter();
+    const [baseline, setBaseline] = useState(settings.choice);
+    const [target, setTarget] = useState(settings.choice);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState("");
 
+    const dirty = target !== baseline;
     const made = settings.existing.reduce((total, row) => total + row.count, 0);
-    const elsewhere = settings.existing.filter((row) => row.targetId !== settings.resolved.id);
+    // Only worth saying when it would surprise: drives already sitting somewhere
+    // other than where this setting now points.
+    const elsewhere = settings.existing
+        .filter((row) => row.targetId !== settings.resolved.id)
+        .reduce((total, row) => total + row.count, 0);
 
     const save = async () => {
         if (saving) return;
+        const chosen = target;
         setSaving(true);
         setError("");
-        const result = await runAction(
-            () => setOrganizationDriveTargetAction({ target }),
-            setError
-        );
+        const result = await runAction(() => KINDS[kind].save({ target: chosen }), setError);
         setSaving(false);
-        if (result?.error) {
+        if (!result) return;
+        if (result.error) {
             setError(result.error);
             return;
         }
+        setBaseline(chosen);
         setSaved(true);
+        router.refresh();
     };
+
+    const words =
+        kind === "drives"
+            ? {
+                  title: t("uploads.drives.title"),
+                  intro: t("uploads.drives.intro"),
+                  automatic: t("uploads.automatic.drives"),
+                  hint: t("uploads.drives.hint"),
+                  made:
+                      elsewhere > 0
+                          ? t("uploads.drives.madeElsewhere", { count: made, elsewhere })
+                          : t("uploads.drives.made", { count: made })
+              }
+            : {
+                  title: t("uploads.shelves.title"),
+                  intro: t("uploads.shelves.intro"),
+                  automatic: t("uploads.automatic.shelves"),
+                  hint: t("uploads.shelves.hint"),
+                  made:
+                      elsewhere > 0
+                          ? t("uploads.shelves.madeElsewhere", { count: made, elsewhere })
+                          : t("uploads.shelves.made", { count: made })
+              };
 
     return (
         <Card>
             <CardBody className="flex flex-col gap-4 p-4">
                 <div>
-                    <h2 className="text-sm font-medium">{t("uploads.shelves.title")}</h2>
-                    <p className={settingType.hint}>{t("uploads.shelves.intro")}</p>
+                    <h2 className="text-sm font-medium">{words.title}</h2>
+                    <p className={settingType.hint}>{words.intro}</p>
                 </div>
 
-                <ResolvedTarget
-                    resolved={settings.resolved}
-                    automatic={t("uploads.automatic.shelves")}
-                />
+                <ResolvedTarget resolved={settings.resolved} automatic={words.automatic} />
 
                 <TargetPicker
                     label={t("uploads.whereThem")}
-                    hint={t("uploads.shelves.hint")}
+                    hint={words.hint}
                     value={target}
                     options={settings.options}
                     resolvedName={settings.resolved.name}
@@ -163,22 +131,13 @@ export function OrganizationDrivesCard({ settings }: { settings: OrganizationDri
                     }}
                 />
 
-                {made > 0 && (
-                    <p className={settingType.hint}>
-                        {elsewhere.length > 0
-                            ? t("uploads.shelves.madeElsewhere", {
-                                  count: made,
-                                  elsewhere: elsewhere.reduce((total, row) => total + row.count, 0)
-                              })
-                            : t("uploads.shelves.made", { count: made })}
-                    </p>
-                )}
+                {made > 0 && <p className={settingType.hint}>{words.made}</p>}
 
                 <div>
-                    <CheckButton which="orgDrive" />
+                    <CheckButton which={KINDS[kind].check} />
                 </div>
                 <SaveRow
-                    dirty={target !== initial}
+                    dirty={dirty}
                     valid
                     saving={saving}
                     saved={saved}
