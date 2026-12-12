@@ -332,6 +332,31 @@ describe("DnsBlockerView device names", () => {
         expect(screen.getByText("ana-laptop")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(false);
     });
+
+    it("refuses an address already named as it is typed, and Show it closes on its row", async () => {
+        standing("off");
+        await shown(DnsDevicesSection);
+        const name = (value: string, address: string) => {
+            fireEvent.click(screen.getByRole("button", { name: "Name a device" }));
+            fireEvent.change(screen.getByRole("textbox", { name: "Device name" }), {
+                target: { value }
+            });
+            fireEvent.change(screen.getByRole("textbox", { name: "Device address" }), {
+                target: { value: address }
+            });
+        };
+        name("office-printer", "fd00::30");
+        fireEvent.click(screen.getByRole("button", { name: "Name it" }));
+        name("printer-again", " FD00::30 ");
+        expect(screen.getByText("Already on your list as office-printer.")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Name it" })).toHaveProperty("disabled", true);
+        fireEvent.click(screen.getByRole("button", { name: "Show it" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await waitFor(() =>
+            expect(document.activeElement?.textContent).toContain("office-printer")
+        );
+        expect(screen.getAllByText("office-printer")).toHaveLength(1);
+    });
 });
 
 describe("DnsBlockerView schedules", () => {

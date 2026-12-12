@@ -41,6 +41,7 @@ import { decryptSecret, encryptSecret } from "@polaris/storage";
 import { execCommand, openSshClient } from "@polaris/ssh";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { getHostConnectionUnscoped, type HostConnection } from "@/lib/host-service";
+import { listEntryKey } from "@/lib/list-entry";
 
 export type WireGuardRefusalCode =
     | "noRoot"
@@ -54,6 +55,7 @@ export type WireGuardRefusalCode =
     | "noSuchPerson"
     | "noVpnPermission"
     | "tooManyNodes"
+    | "endpointTaken"
     | "invalid";
 
 /** A reason a screen can say in the reader's words. */
@@ -481,9 +483,30 @@ export async function ownsNode(nodeId: string, userId: string): Promise<boolean>
     return node !== null;
 }
 
+/**
+ * Refuses an endpoint and port another node is already reached at: devices would
+ * be sent to one machine for both. Nodes are capped (`MAX_NODES`), so reading the
+ * ones on that port is bounded; endpoints compare as the dialog compares them.
+ */
+async function refuseTakenEndpoint(
+    endpoint: string,
+    port: number,
+    except: string | null
+): Promise<void> {
+    const wanted = listEntryKey(endpoint);
+    const rows = await prisma.vpnNode.findMany({
+        where: { port, ...(except ? { id: { not: except } } : {}) },
+        select: { endpoint: true },
+        take: wg.MAX_NODES
+    });
+    if (rows.some((row) => listEntryKey(row.endpoint) === wanted))
+        throw new WireGuardRefusal("endpointTaken");
+}
+
 export async function addNode(input: wg.NodeInput): Promise<void> {
     const taken = await prisma.vpnNode.findMany({ select: { subnetIndex: true } });
     if (taken.length >= wg.MAX_NODES) throw new WireGuardRefusal("tooManyNodes");
+    await refuseTakenEndpoint(input.endpoint, input.port, null);
     const node = await prisma.vpnNode.create({
         data: { ...input, subnetIndex: freeIndex(taken.map((row) => row.subnetIndex)) }
     });
@@ -499,6 +522,7 @@ export async function updateNode(
     id: string,
     change: Pick<wg.NodeInput, "name" | "endpoint" | "port" | "exit">
 ): Promise<void> {
+    await refuseTakenEndpoint(change.endpoint, change.port, id);
     const node = await prisma.vpnNode.update({ where: { id }, data: change });
     await deployNode(node);
 }

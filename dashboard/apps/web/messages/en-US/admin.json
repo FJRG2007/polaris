@@ -4494,6 +4494,7 @@
             "manageLink": "Open Drive"
         },
         "form": {
+            "taken": "Already on your list as {name}.",
             "title": "Add a NAS share",
             "description": "Polaris mounts it on the server that runs each service. The password is stored encrypted.",
             "protocol": "Protocol",

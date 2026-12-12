@@ -24,6 +24,7 @@ import {
     type WebhookFormat
 } from "@polaris/core";
 import { forgetDestination } from "./preferences";
+import { listEntryKey } from "@/lib/list-entry";
 import { wordsFor } from "./notice-words";
 import { deliveryText } from "./delivery-words";
 
@@ -167,6 +168,41 @@ export async function resolveDestination(
         targetHint: row.targetHint,
         target
     };
+}
+
+/**
+ * The name of the user's destination that already points where `input` does, or
+ * null. Targets are stored encrypted, so the page never holds them and this is the
+ * only place a repeat can be caught; a user's destinations are few, and only the
+ * ones of the same kind are read and decrypted. One that cannot decrypt is skipped.
+ */
+export async function destinationWithTarget(
+    userId: string,
+    input: DestinationInput
+): Promise<string | null> {
+    const wanted = listEntryKey(describeTarget(input).target);
+    const rows = await prisma.notificationDestination.findMany({
+        where: { userId, kind: input.kind },
+        select: { name: true, encryptedTarget: true, targetNonce: true, targetKeyId: true }
+    });
+    const key = loadEnv().POLARIS_MASTER_KEY;
+    for (const row of rows) {
+        if (!row.encryptedTarget || !row.targetNonce) continue;
+        try {
+            const target = decryptSecret(
+                {
+                    ciphertext: Buffer.from(row.encryptedTarget),
+                    nonce: Buffer.from(row.targetNonce),
+                    keyId: row.targetKeyId ?? ""
+                },
+                key
+            );
+            if (listEntryKey(target) === wanted) return row.name;
+        } catch {
+            continue;
+        }
+    }
+    return null;
 }
 
 /** The target a destination points at, and how it should be displayed. */

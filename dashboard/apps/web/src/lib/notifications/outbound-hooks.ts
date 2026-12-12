@@ -37,6 +37,7 @@ import {
 import * as request from "./outbound-request";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { configuredRequest, reachable, RefusedAddressError, safeUrl } from "@/lib/safe-fetch";
+import { listEntryKey } from "@/lib/list-entry";
 
 const MINUTE = 60_000;
 
@@ -66,13 +67,7 @@ const PASS_LIMIT = 200;
 
 /** Why a delivery failed, as a code the page puts into words. */
 export type DeliveryErrorCode =
-    | "refused"
-    | "redirect"
-    | "http"
-    | "timeout"
-    | "network"
-    | "unreadable"
-    | "disabled";
+    "refused" | "redirect" | "http" | "timeout" | "network" | "unreadable" | "disabled";
 
 /** What a webhook body carries. Stored as sent, so a redelivery is the same bytes. */
 export interface OutboundPayload {
@@ -117,7 +112,8 @@ export interface DeliveryPage {
 }
 
 /** The reasons a request here is refused, as codes the page puts into words. */
-export type HookRefusal = "limit" | "rateLimited" | "unreachable" | "notFound" | "missingSecret";
+export type HookRefusal =
+    "limit" | "rateLimited" | "unreachable" | "notFound" | "missingSecret" | "taken";
 
 const HOOK_FIELDS = {
     id: true,
@@ -260,6 +256,27 @@ export async function listOutboundHooks(userId: string): Promise<OutboundHookVie
 }
 
 /** Add an endpoint. The secret is returned here and never again. */
+/**
+ * Whether the user already has an endpoint posting to this URL. The URL is stored
+ * encrypted, so the page cannot tell and this is where the repeat is caught; the
+ * user's endpoints are capped (`MAX_OUTBOUND_WEBHOOKS`), so reading them is bounded.
+ */
+async function hasHookTo(userId: string, url: string): Promise<boolean> {
+    const wanted = listEntryKey(url);
+    const rows = await prisma.outboundWebhook.findMany({
+        where: { userId },
+        select: { encryptedUrl: true, urlNonce: true, urlKeyId: true },
+        take: MAX_OUTBOUND_WEBHOOKS
+    });
+    return rows.some((row) => {
+        try {
+            return listEntryKey(open(row.encryptedUrl, row.urlNonce, row.urlKeyId)) === wanted;
+        } catch {
+            return false;
+        }
+    });
+}
+
 export async function createOutboundHook(
     userId: string,
     input: OutboundWebhookInput
@@ -267,6 +284,7 @@ export async function createOutboundHook(
     if (!(await allowed(userId, "create"))) return { error: "rateLimited" };
     const count = await prisma.outboundWebhook.count({ where: { userId } });
     if (count >= MAX_OUTBOUND_WEBHOOKS) return { error: "limit" };
+    if (await hasHookTo(userId, input.url)) return { error: "taken" };
     if (!(await addressAllowed(input.url))) return { error: "unreachable" };
 
     const secret = newSigningSecret();

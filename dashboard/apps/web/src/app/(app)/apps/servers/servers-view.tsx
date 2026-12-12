@@ -19,6 +19,7 @@
 import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
 import { HostDialog } from "./host-dialog";
+import { listedRowId } from "@/components/already-listed";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { machineHref } from "@/lib/machines/machine-links";
@@ -214,7 +215,7 @@ export function ServersView({
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-medium text-muted-foreground">{t("list.heading")}</h2>
-                <HostDialog />
+                <HostDialog servers={servers} />
             </div>
 
             {/* What the removal could not finish on the machine itself. The row is
@@ -280,6 +281,7 @@ export function ServersView({
                                 >
                                     <ContextMenuTrigger asChild>
                                         <tr
+                                            id={listedRowId("server", server.id)}
                                             aria-selected={selected === server.id}
                                             tabIndex={0}
                                             onPointerEnter={() => {

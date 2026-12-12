@@ -41,7 +41,6 @@ import * as rejections from "@/lib/analytics-rejections";
 import { externalSiteSchema } from "./site-input";
 import {
     createExternalSite,
-    externalSiteWithHost,
     deleteExternalSite,
     externalSiteOwner,
     firstRecorded,
@@ -365,10 +364,15 @@ export async function createExternalSiteAction(
     if (lent) return { error: await say("errors.notYoursToChange") };
     const parsed = externalSiteSchema.safeParse(input);
     if (!parsed.success) return { error: await say("errors.siteInput") };
-    const taken = await externalSiteWithHost(user.id, parsed.data.hostname);
-    if (taken !== null) return { error: await say("errors.siteTaken", { name: taken }) };
-    const site = await createExternalSite(user.id, parsed.data.name, parsed.data.hostname);
-    if (!site) return { error: await say("errors.tooManySites") };
+    const result = await createExternalSite(user.id, parsed.data.name, parsed.data.hostname);
+    if ("refused" in result)
+        return {
+            error:
+                result.refused === "taken"
+                    ? await say("errors.siteTaken", { name: result.name })
+                    : await say("errors.tooManySites")
+        };
+    const { site } = result;
     await recordAudit({
         actorId: user.id,
         action: "analytics.site.create",
@@ -396,11 +400,13 @@ export async function updateExternalSiteAction(input: {
         return { error: await say("errors.notYoursToChange") };
     const parsed = externalSiteSchema.safeParse(input.site);
     if (!parsed.success) return { error: await say("errors.siteInput") };
-    const { scopeId } = reached.access.site;
-    const owner = scopeId.slice(0, scopeId.lastIndexOf(":"));
-    const taken = owner ? await externalSiteWithHost(owner, parsed.data.hostname, scopeId) : null;
+    const taken = await updateExternalSite(
+        reached.access.site.id,
+        parsed.data.name,
+        parsed.data.hostname,
+        reached.access.site.scopeId
+    );
     if (taken !== null) return { error: await say("errors.siteTaken", { name: taken }) };
-    await updateExternalSite(reached.access.site.id, parsed.data.name, parsed.data.hostname);
     await recordAudit({
         actorId: reached.userId,
         action: "analytics.site.update",
