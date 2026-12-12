@@ -95,6 +95,10 @@ export interface DirectoryAnswer<T> {
 
 type Search<T> = (query: string) => Promise<DirectoryAnswer<T>>;
 
+/** One empty answer, so clearing an empty list is not a change React redraws
+ *  for - a caller's inline `search` would otherwise ask again on every draw. */
+const NONE: readonly never[] = [];
+
 /** Stands for "the search threw", worded at render time. */
 const FAILED = "\u0000failed";
 
@@ -197,7 +201,7 @@ function toChoice(hit: DirectoryHit): DirectoryChoice {
  * can come back out of order; only the newest may win.
  */
 function useDirectorySearch<T>(query: string | null, search: Search<T>, after: number) {
-    const [results, setResults] = useState<readonly T[]>([]);
+    const [results, setResults] = useState<readonly T[]>(NONE);
     const [withheld, setWithheld] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [searching, setSearching] = useState(false);
@@ -207,7 +211,7 @@ function useDirectorySearch<T>(query: string | null, search: Search<T>, after: n
         const mine = ++asked.current;
         setError(null);
         if (query === null) {
-            setResults([]);
+            setResults(NONE);
             setWithheld(0);
             setSearching(false);
             return;
@@ -216,7 +220,7 @@ function useDirectorySearch<T>(query: string | null, search: Search<T>, after: n
         const timer = setTimeout(async () => {
             const answer = await search(query).catch((): DirectoryAnswer<T> => ({ error: FAILED }));
             if (mine !== asked.current) return;
-            setResults(answer.results ?? []);
+            setResults(answer.results ?? NONE);
             setWithheld(answer.withheld ?? 0);
             setError(answer.error ?? null);
             setSearching(false);
@@ -227,7 +231,7 @@ function useDirectorySearch<T>(query: string | null, search: Search<T>, after: n
     /** Drop what is on screen and anything still on its way. */
     function reset(): void {
         asked.current += 1;
-        setResults([]);
+        setResults(NONE);
         setSearching(false);
     }
 

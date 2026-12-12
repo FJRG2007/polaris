@@ -159,7 +159,6 @@
             "open": "Invite",
             "cancel": "Cancel",
             "dialogHint": "By email, username or name.",
-            "searchLimited": "Too many searches. Wait a minute and type again.",
             "searchFailed": "People could not be looked up. You can still type a username or an email.",
             "suggestions": "Suggested people",
             "alreadyMember": "Already a member",

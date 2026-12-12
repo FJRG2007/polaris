@@ -847,7 +847,7 @@
         "throttled": "Demasiadas búsquedas, inténtalo de nuevo en {minutes} min.",
         "clear": "Cambiar {name}",
         "org": "Organización",
-        "noIdentity": "Sin nombre de usuario al que enviarlo"
+        "noIdentity": "Sin usuario al que enviarlo"
     },
     "picker": {
         "remove": "Quitar a {name}",
@@ -856,7 +856,6 @@
         "label": "Añadir gente",
         "withheld": "{count, plural, one {Una cuenta coincide pero no tiene Chat.} other {# cuentas coinciden pero no tienen Chat.}}",
         "withheldHint": "Un administrador puede activárselo en Personas.",
-        "typeSomething": "Escribe el nombre de un amigo o el usuario completo de alguien.",
         "looking": "Buscando",
         "nobody": "No se ha encontrado a nadie."
     },
