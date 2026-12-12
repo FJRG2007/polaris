@@ -318,12 +318,46 @@ unstyled in Electron and does not match the theme anywhere.
   standalone surface - another desktop window
   (`clients/desktop/src/renderer/*.html`), a kiosk, a future mobile web view -
   does not, and needs its own call to `listenForTitles` (or `<TitleTooltips
-  />` where Tailwind is loaded) before a `title` on it shows anything on
+/>` where Tailwind is loaded) before a `title` on it shows anything on
   hover.
 - No test greps for a missing one, the way `shell-scrolls-its-content.test.ts`
   does for the window-scroll rule: a surface that forgets this still works,
   it just falls back to the browser's (or, in Electron, the system's) own
   unstyled box.
+
+## A popup never opens under the title bar
+
+The desktop app draws the window's minimize/maximize/close buttons over a band
+at the top of the page (`windowControlsHeight()`,
+`packages/ui/src/lib/title-bar.ts` - 0 in a browser and while the overlay is
+off). Two different placements read it, because Radix and a hand-rolled one
+measure differently:
+
+- **A Radix popper** (`DropdownMenuContent`, `PopoverContent`,
+  `SelectContent`, `ContextMenuContent`) passes its `collisionPadding` through
+  `clearOfWindowControls` (`packages/ui/src/shell/window-controls.ts`), which
+  adds the band to `top` so Radix flips or shifts below it on its own.
+  `test/window-controls-poppers.test.tsx` greps every `.tsx` under
+  `src/components` and the diagrams editor for one of these primitives and
+  fails on a `Content` that opens without it.
+- **Anything that computes its own top in pixels** - a tooltip
+  (`placeTooltip`), a card beside its anchor (`placeCard`), a control hint
+  (`placeHint`), the emoji and soundboard panels, mail's contact suggestions,
+  the share dialog's suggestion list, the diagrams editor's tooltip, and the
+  genoffice `AiAskPopover`s - takes a `topInset` (read at the call site with
+  `windowControlsHeight()`, 0 by default) and runs its own ceiling through
+  `popupCeiling(margin, topInset)` instead of a bare `margin`, so "no room
+  above" accounts for the band too.
+- **`popupCeiling`/`windowControlsHeight`** are exported from `@polaris/ui`,
+  and from the import-free `@polaris/ui/title-bar` entry point for a vendored
+  editor that does not pull in the design system: the genoffice renderers
+  (`genoffice-docs`, `genoffice-markdown`, `genoffice-slides`) import it
+  directly, and the diagrams editor keeps its own ambient `@polaris/ui` module
+  (`polaris-ui.d.ts`) listing both.
+- A new hand-placed popup follows the same shape: take `topInset` as an
+  argument (default 0, so it is a no-op in a browser or in a test with no
+  window to read), and pass `windowControlsHeight()` for it at the one call
+  site that renders.
 
 ## A loading region draws its shape, not a spinner
 

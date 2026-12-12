@@ -12,6 +12,7 @@
  * coordinates and refreshed while the canvas scrolls or zooms.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { popupCeiling } from '@polaris/ui/title-bar'
 import { useI18n, type StringKey } from '../i18n/locale'
 import {
   EDIT_INSTRUCTION_MAX,
@@ -213,7 +214,7 @@ export function AiAskPopover({
   if (!rect) return null
 
   const height = boxRef.current?.offsetHeight ?? EST_HEIGHT
-  const bandTop = Math.max(rect.viewTop, EDGE)
+  const bandTop = Math.max(rect.viewTop, popupCeiling(EDGE))
   const bandBottom = Math.min(rect.viewBottom, window.innerHeight - EDGE)
   const below = rect.bottom + GAP
   const above = rect.top - GAP - height

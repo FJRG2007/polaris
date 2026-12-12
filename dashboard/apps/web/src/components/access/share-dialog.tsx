@@ -93,6 +93,7 @@ import {
     Skeleton,
     Textarea,
     cn,
+    popupCeiling,
     useResetOnOpen,
     useToast
 } from "@polaris/ui";
@@ -325,7 +326,7 @@ export function ShareDialog({
             const box = addBox.current?.getBoundingClientRect();
             if (!box) return;
             const below = window.innerHeight - box.bottom - 12;
-            const above = box.top - 12;
+            const above = box.top - popupCeiling(12);
             const up = below < LIST_HEIGHT && above > below;
             setListAt({
                 left: box.left,
@@ -770,7 +771,10 @@ export function ShareDialog({
                                                             </span>
                                                         ) : null}
                                                     </span>
-                                                    <span className="min-w-0 max-w-full shrink-0 truncate text-[11px] text-foreground-subtle" title={t(`share.kinds.${one.type}`)}>
+                                                    <span
+                                                        className="min-w-0 max-w-full shrink-0 truncate text-[11px] text-foreground-subtle"
+                                                        title={t(`share.kinds.${one.type}`)}
+                                                    >
                                                         {t(`share.kinds.${one.type}`)}
                                                     </span>
                                                 </li>
@@ -901,7 +905,10 @@ export function ShareDialog({
                                             {t("share.peopleWithAccess")}
                                         </h3>
                                         {rows !== null ? (
-                                            <span className="min-w-0 max-w-full shrink-0 truncate text-[12px] text-muted-foreground" title={t("share.peopleCount", { count: total })}>
+                                            <span
+                                                className="min-w-0 max-w-full shrink-0 truncate text-[12px] text-muted-foreground"
+                                                title={t("share.peopleCount", { count: total })}
+                                            >
                                                 {t("share.peopleCount", { count: total })}
                                             </span>
                                         ) : null}

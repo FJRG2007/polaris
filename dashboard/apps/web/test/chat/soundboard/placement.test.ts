@@ -42,6 +42,14 @@ describe("soundboard placement", () => {
         expect(at.maxHeight).toBe(420);
     });
 
+    it("counts the desktop app's title bar out of the room above", () => {
+        const short = { width: 1280, height: 400 };
+        expect(placeSoundboard(button(330), short).bottom).toBe(400 - 330 + 8);
+        const at = placeSoundboard(button(330), short, 340);
+        expect(at.bottom).toBeUndefined();
+        expect(at.top).toBe(374);
+    });
+
     it("slides sideways to stay inside the window", () => {
         expect(placeSoundboard(button(300, 20), VIEWPORT).left).toBe(8);
         const right = placeSoundboard(button(300, 1270), VIEWPORT);

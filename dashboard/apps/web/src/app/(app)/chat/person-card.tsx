@@ -41,7 +41,14 @@ import {
     type MutualTab,
     type ProfilePerson
 } from "./profile-details";
-import { Button, Dialog, DialogContent, DialogFloating, DialogTitle } from "@polaris/ui";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogFloating,
+    DialogTitle,
+    windowControlsHeight
+} from "@polaris/ui";
 import { ArrowUpRight, MessageSquare, MoreHorizontal, Pencil } from "lucide-react";
 
 /** Somebody pressed, and what they were pressed on. */
@@ -288,7 +295,8 @@ function PersonCard({
                 placeCard(
                     anchor.getBoundingClientRect(),
                     { width: surface.offsetWidth, height: surface.offsetHeight },
-                    { width: window.innerWidth, height: window.innerHeight }
+                    { width: window.innerWidth, height: window.innerHeight },
+                    windowControlsHeight()
                 )
             );
         measure();

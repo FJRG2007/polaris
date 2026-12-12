@@ -41,6 +41,14 @@ describe("placing a card", () => {
         expect(placeCard(at(40, 700, 200), CARD, phone).top).toBe(700 - 8 - 360);
     });
 
+    it("stays below the desktop app's title bar", () => {
+        expect(placeCard(at(100, 10), CARD, VIEW, 40)).toEqual({ left: 188, top: 48 });
+        const phone = { width: 390, height: 760 };
+        expect(placeCard(at(40, 380, 200), CARD, phone).top).toBe(12);
+        expect(placeCard(at(40, 380, 200), CARD, phone, 40).top).toBe(760 - 8 - 360);
+        expect(placeCard(at(100, 300), { width: 288, height: 900 }, VIEW, 40).top).toBe(48);
+    });
+
     it("starts at the top when it is taller than the window, where the name is", () => {
         expect(placeCard(at(100, 300), { width: 288, height: 900 }, VIEW).top).toBe(8);
     });

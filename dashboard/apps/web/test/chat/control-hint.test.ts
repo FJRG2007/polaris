@@ -34,6 +34,13 @@ describe("placing a control hint", () => {
         expect(at?.top).toBe(4 + 36 + 6);
     });
 
+    it("treats the desktop app's title bar as no room above", () => {
+        expect(placeHint(button(100, 60), { width: 60, height: 24 }, phone)?.top).toBe(30);
+        expect(placeHint(button(100, 60), { width: 60, height: 24 }, phone, 48)?.top).toBe(
+            60 + 36 + 6
+        );
+    });
+
     it("draws nothing for a button that is hidden or off screen", () => {
         const hidden = { left: 0, top: 0, bottom: 0, width: 0, height: 0 };
         expect(placeHint(hidden, { width: 60, height: 24 }, phone)).toBeNull();

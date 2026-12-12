@@ -22,6 +22,8 @@
  * scroll, Escape, or the element leaving the page.
  */
 
+import { popupCeiling, windowControlsHeight } from "./title-bar";
+
 /** Where a moved title is kept. */
 export const TITLE_ATTRIBUTE = "data-polaris-title";
 /** Which accessible attribute (`aria-label` or `aria-description`) was made from a moved title. */
@@ -148,18 +150,25 @@ export function titledFrom(start: EventTarget | null): Element | null {
     return null;
 }
 
-/** Where the tooltip goes: centered above the anchor, below when above has no room, inside the window. */
+/**
+ * Where the tooltip goes: centered above the anchor, below when above has no
+ * room, inside the window. `topInset` is the band at the top of the window the
+ * tooltip cannot use - the desktop app's title bar, 0 in a browser - so one
+ * over a toolbar right under it opens below instead of under the title bar.
+ */
 export function placeTooltip(
     anchor: DOMRect,
     tip: { width: number; height: number },
-    view: { width: number; height: number }
+    view: { width: number; height: number },
+    topInset = 0
 ): { left: number; top: number; side: "top" | "bottom" } {
+    const ceiling = popupCeiling(EDGE, topInset);
     const above = anchor.top - GAP - tip.height;
-    const side = above >= EDGE ? "top" : "bottom";
+    const side = above >= ceiling ? "top" : "bottom";
     const top =
         side === "top"
             ? above
-            : Math.min(anchor.bottom + GAP, Math.max(EDGE, view.height - EDGE - tip.height));
+            : Math.min(anchor.bottom + GAP, Math.max(ceiling, view.height - EDGE - tip.height));
     const centered = anchor.left + anchor.width / 2 - tip.width / 2;
     const left = Math.min(Math.max(EDGE, centered), Math.max(EDGE, view.width - EDGE - tip.width));
     return { left: Math.round(left), top: Math.round(top), side };
@@ -212,7 +221,8 @@ export function listenForTitles(
         const place = placeTooltip(
             element.getBoundingClientRect(),
             { width: size.width, height: size.height },
-            { width: view.innerWidth, height: view.innerHeight }
+            { width: view.innerWidth, height: view.innerHeight },
+            windowControlsHeight()
         );
         tip.style.left = `${place.left}px`;
         tip.style.top = `${place.top}px`;

@@ -68,6 +68,19 @@ describe("title tooltips", () => {
             side: "bottom"
         });
         expect(placeTooltip(new DOMRect(0, 300, 20, 30), tip, view).left).toBe(8);
+        // A toolbar right under the desktop app's 48px title bar: above would
+        // be under the title bar, so it opens below; a browser has no inset.
+        expect(placeTooltip(new DOMRect(350, 60, 100, 30), tip, view)).toMatchObject({
+            top: 30,
+            side: "top"
+        });
+        expect(placeTooltip(new DOMRect(350, 60, 100, 30), tip, view, 48)).toEqual({
+            left: 350,
+            top: 96,
+            side: "bottom"
+        });
+        // Further down, above still has room below the title bar.
+        expect(placeTooltip(new DOMRect(350, 300, 100, 30), tip, view, 48).side).toBe("top");
         expect(placeTooltip(new DOMRect(790, 300, 20, 30), tip, view).left).toBe(692);
     });
 

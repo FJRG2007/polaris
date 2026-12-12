@@ -991,6 +991,7 @@
         "web/src/app/(app)/chat/edit-history-dialog.tsx",
         "web/src/app/(app)/chat/elsewhere.tsx",
         "web/src/app/(app)/chat/emoji-picker.tsx",
+        "web/src/app/(app)/chat/emoji-placement.ts",
         "web/src/app/(app)/chat/forward-dialog.tsx",
         "web/src/app/(app)/chat/message-translation.ts",
         "web/src/app/(app)/chat/outgoing-translation.tsx",

@@ -31,7 +31,7 @@
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { keepOwnScroll } from "@/lib/keep-own-scroll";
-import { Slider, Button, cn, Skeleton } from "@polaris/ui";
+import { Slider, Button, cn, Skeleton, popupCeiling, windowControlsHeight } from "@polaris/ui";
 import { runAction } from "@/lib/run-action";
 import type { CallState } from "./call-state";
 import * as rules from "@/lib/chat/soundboard";
@@ -182,14 +182,15 @@ const MIN_BELOW = 240;
  */
 export function placeSoundboard(
     button: Pick<DOMRect, "left" | "width" | "top" | "bottom">,
-    viewport: { width: number; height: number }
+    viewport: { width: number; height: number },
+    topInset = 0
 ): { left: number; width: number; top?: number; bottom?: number; maxHeight: number } {
     const width = Math.min(PANEL_WIDTH, viewport.width - EDGE_GAP * 2);
     const left = Math.max(
         EDGE_GAP,
         Math.min(button.left + button.width / 2 - width / 2, viewport.width - width - EDGE_GAP)
     );
-    const above = button.top - EDGE_GAP * 2;
+    const above = button.top - popupCeiling(EDGE_GAP * 2, topInset);
     const below = viewport.height - button.bottom - EDGE_GAP * 2;
     if (below < Math.min(MIN_BELOW, PANEL_HEIGHT) && above > below) {
         return {
@@ -199,7 +200,12 @@ export function placeSoundboard(
             maxHeight: Math.min(above, PANEL_HEIGHT)
         };
     }
-    return { left, width, top: button.bottom + EDGE_GAP, maxHeight: Math.max(0, Math.min(below, PANEL_HEIGHT)) };
+    return {
+        left,
+        width,
+        top: button.bottom + EDGE_GAP,
+        maxHeight: Math.max(0, Math.min(below, PANEL_HEIGHT))
+    };
 }
 
 /** Why this seat may not play, from this browser's own controls first. */
@@ -219,7 +225,11 @@ function localRefusal(call: CallState): rules.SoundboardRefusal | null {
  * picker that would have asked again (BUG-0262). The server still refuses a
  * play from a seat that really is muted.
  */
-const VOICE_REFUSALS: ReadonlySet<rules.SoundboardRefusal> = new Set(["muted", "deafened", "moderated"]);
+const VOICE_REFUSALS: ReadonlySet<rules.SoundboardRefusal> = new Set([
+    "muted",
+    "deafened",
+    "moderated"
+]);
 
 /** What the server decided that this browser cannot know by itself. */
 function boardRefusal(board: CallSoundboard | null): rules.SoundboardRefusal | null {
@@ -290,7 +300,14 @@ export function SoundboardButton({ meetingId, call }: { meetingId: string; call:
 
     const reposition = useCallback(() => {
         const button = trigger.current?.getBoundingClientRect();
-        if (button) setAt(placeSoundboard(button, { width: window.innerWidth, height: window.innerHeight }));
+        if (button)
+            setAt(
+                placeSoundboard(
+                    button,
+                    { width: window.innerWidth, height: window.innerHeight },
+                    windowControlsHeight()
+                )
+            );
     }, []);
     useLayoutEffect(() => {
         if (open) reposition();
@@ -524,9 +541,15 @@ export function SoundboardPanel({
                 if (tile) return [tile];
                 const parsed = rules.parseSoundRef(ref);
                 if (parsed?.kind !== "myinstants") return [];
-                return [libraryTile(meetingId, parsed.slug, prefs.names[ref] ?? nameFromSlug(parsed.slug))];
+                return [
+                    libraryTile(
+                        meetingId,
+                        parsed.slug,
+                        prefs.names[ref] ?? nameFromSlug(parsed.slug)
+                    )
+                ];
             });
-        const list: { id: string; title: string; icon: React.ReactNode; tiles: Tile[]; }[] = [];
+        const list: { id: string; title: string; icon: React.ReactNode; tiles: Tile[] }[] = [];
         const starred = pick([...favorites]);
         if (starred.length > 0) {
             list.push({
@@ -559,7 +582,11 @@ export function SoundboardPanel({
                 // face it has in the server rail.
                 icon: (
                     <SpaceFace
-                        space={{ id: group.spaceId, name: group.spaceName, color: group.spaceColor }}
+                        space={{
+                            id: group.spaceId,
+                            name: group.spaceName,
+                            color: group.spaceColor
+                        }}
                         className="size-7"
                     />
                 ),
@@ -686,7 +713,13 @@ export function SoundboardPanel({
                     {[
                         ...sections,
                         ...(withLibrary
-                            ? [{ id: LIBRARY, title: t("soundboard.library"), icon: <Globe className="size-4" /> }]
+                            ? [
+                                  {
+                                      id: LIBRARY,
+                                      title: t("soundboard.library"),
+                                      icon: <Globe className="size-4" />
+                                  }
+                              ]
                             : [])
                     ].map((section) => (
                         <button
@@ -747,8 +780,13 @@ export function SoundboardPanel({
                                 </p>
                             )}
                             {library.failure && (
-                                <div role="alert" className="flex min-w-0 flex-wrap items-center gap-2 px-1 pt-2">
-                                    <p className="min-w-0 flex-1 basis-40 text-xs text-danger">{libraryFailure}</p>
+                                <div
+                                    role="alert"
+                                    className="flex min-w-0 flex-wrap items-center gap-2 px-1 pt-2"
+                                >
+                                    <p className="min-w-0 flex-1 basis-40 text-xs text-danger">
+                                        {libraryFailure}
+                                    </p>
                                     <Button size="xs" variant="ghost" onClick={library.retry}>
                                         <RotateCw className="size-3.5 shrink-0" />
                                         {t("soundboard.libraryRetry")}
@@ -756,7 +794,11 @@ export function SoundboardPanel({
                                 </div>
                             )}
                             {!link && library.hasMore && !library.failure && (
-                                <ScrollMore root={scroller} loading={library.loading} onMore={library.more} />
+                                <ScrollMore
+                                    root={scroller}
+                                    loading={library.loading}
+                                    onMore={library.more}
+                                />
                             )}
                         </section>
                     )}
@@ -854,7 +896,9 @@ function SoundTile({
     onStar: () => void;
 }) {
     const t = useTranslations("chat");
-    const starLabel = starred ? t("soundboard.unfavorite", { name }) : t("soundboard.favorite", { name });
+    const starLabel = starred
+        ? t("soundboard.unfavorite", { name })
+        : t("soundboard.favorite", { name });
     return (
         <div className="group relative min-w-0">
             <button
