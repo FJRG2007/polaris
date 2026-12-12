@@ -7,12 +7,14 @@
  * to answer and is thrown on unchanged.
  */
 
-import { getTranslations } from "@/lib/i18n/request";
 import { LookupThrottled, throttledMinutes } from "@/lib/people/lookup-guard";
 
 /** The sentence for a throttled lookup, or null when `caught` is anything else. */
 export async function throttledMessage(caught: unknown): Promise<string | null> {
     if (!(caught instanceof LookupThrottled)) return null;
+    // Loaded on use: the request's translator reaches the session, and the
+    // services that rethrow through here are imported far from any request.
+    const { getTranslations } = await import("@/lib/i18n/request");
     return (await getTranslations("components"))("directory.throttled", { minutes: throttledMinutes(caught) });
 }
 

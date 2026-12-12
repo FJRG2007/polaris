@@ -47,6 +47,7 @@ vi.mock("@/lib/people/lookup-guard", () => {
     }
     return {
         LookupThrottled,
+        throttledMinutes: (error: LookupThrottled) => Math.ceil(error.retryAfterMs / 60_000),
         guardedLookup: async (_caller: unknown, _request: unknown, run: () => Promise<unknown>) => {
             if (state.limited) throw new LookupThrottled(60_000);
             return run();
@@ -99,9 +100,9 @@ describe("searchOrgInviteesAction", () => {
         expect(result.error).toBeTruthy();
     });
 
-    it("stops a burst of lookups", async () => {
+    it("stops a burst of lookups with the shared throttled sentence", async () => {
         state.limited = true;
-        expect(await searchOrgInviteesAction("org-1", "pe")).toEqual({ error: "people.invite.searchLimited" });
+        expect(await searchOrgInviteesAction("org-1", "pe")).toEqual({ error: "directory.throttled" });
     });
 
     it("refuses a malformed query without looking anybody up", async () => {
