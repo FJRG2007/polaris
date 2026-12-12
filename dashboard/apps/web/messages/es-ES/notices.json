@@ -304,6 +304,10 @@
         "noSecretsBody": "Los secretos no se copian en las vistas previas de pull requests, así que arranca sin {keys}. Define en la vista previa los que necesite.",
         "keysMore": "{shown} y {count} más"
     },
+    "lookupSweep": {
+        "title": "Alguien está sondeando cuentas",
+        "body": "Una cuenta buscó a muchas personas que no están aquí, como haría un script que recorre el directorio. Sus búsquedas quedan bloqueadas {minutes} minutos."
+    },
     "disk": {
         "fullTitle": "El disco de este servidor está al {percent}%",
         "freedBody": "Polaris liberó todo lo que nada usaba. Lo que queda son volúmenes y los archivos que alguien puso en ellos, y solo una persona puede decidir qué sobra.",

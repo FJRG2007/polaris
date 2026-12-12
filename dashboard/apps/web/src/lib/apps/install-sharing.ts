@@ -21,6 +21,7 @@
  *     still holds. An invite must not be a way to hand out reach you have lost.
  */
 
+import { guardedLookup } from "@/lib/people/lookup-guard";
 import { resolveNamedAccount } from "@/lib/people-search";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -326,7 +327,12 @@ export async function invitePlayer(input: InvitePlayerInput): Promise<InvitePlay
     const email = input.email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: (await readerWords("api"))("refusals.sharing.enterEmail") };
 
-    const existing = await prisma.user.findFirst({ where: { email }, select: { id: true } });
+    const existing = await guardedLookup(
+        user,
+        { scope: "games", term: email, exact: true },
+        () => prisma.user.findFirst({ where: { email }, select: { id: true } }),
+        (found) => found !== null
+    );
     if (existing) return { userId: existing.id };
 
     const [rights, policy] = await Promise.all([

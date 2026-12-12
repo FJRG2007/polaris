@@ -408,7 +408,8 @@ export async function inviteVaultMemberAction(
     const invited = await vaultOrgs.inviteMember(
         gate.vaultId,
         parsed.data,
-        roles.includes(type) ? type : core.ORG_ROLE_USER
+        roles.includes(type) ? type : core.ORG_ROLE_USER,
+        { id: gate.userId }
     );
     if (!invited.ok) return { error: await vaultRefusal("errors.isOwner") };
     revalidatePath("/vault/vaults");

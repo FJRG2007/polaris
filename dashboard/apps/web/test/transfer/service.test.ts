@@ -16,7 +16,8 @@ const mocks = vi.hoisted(() => ({
     },
     notify: vi.fn(async () => undefined),
     audit: vi.fn(async () => undefined),
-    person: vi.fn()
+    person: vi.fn(),
+    personById: vi.fn()
 }));
 
 vi.mock("@polaris/db", () => ({
@@ -26,7 +27,7 @@ vi.mock("@/lib/transfer/registry", () => ({ adapterFor: () => mocks.adapter }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: mocks.notify }));
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: async () => (key: string) => key }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: mocks.audit }));
-vi.mock("@/lib/people-search", () => ({ resolveNamedAccount: mocks.person }));
+vi.mock("@/lib/people-search", () => ({ resolveNamedAccount: mocks.person, resolveAccountById: mocks.personById }));
 vi.mock("@polaris/auth", () => ({ userHasPermission: vi.fn() }));
 vi.mock("@/lib/orgs/org-service", () => ({ orgIdsWhere: vi.fn(async () => []) }));
 
@@ -51,6 +52,7 @@ beforeEach(() => {
     mocks.notify.mockClear();
     mocks.audit.mockClear();
     mocks.person.mockReset();
+    mocks.personById.mockReset();
     const a = mocks.adapter;
     a.load.mockResolvedValue(subject);
     a.authorizeSource.mockResolvedValue(true);
@@ -153,6 +155,17 @@ describe("offers to another person", () => {
         mocks.adapter.authorizeDestination.mockResolvedValue(false);
         expect(await code(requestTransfer(actor(ME), { kind: "project", id: ID, target }))).toBe("notAllowedDestination");
         expect(db.transferRequest.upsert).not.toHaveBeenCalled();
+    });
+
+    it("offers to a person picked off the directory list by id, held to the same lookup", async () => {
+        const picked = { type: "user" as const, userId: FRIEND };
+        mocks.personById.mockResolvedValue(null);
+        expect(await code(requestTransfer(actor(ME), { kind: "project", id: ID, target: picked }))).toBe("personNotFound");
+        mocks.personById.mockResolvedValue({ id: FRIEND, name: "Friend", username: null });
+        const done = await requestTransfer(actor(ME), { kind: "project", id: ID, target: picked });
+        expect(done.status).toBe("offered");
+        expect(mocks.personById).toHaveBeenCalledWith(expect.objectContaining({ id: ME }), FRIEND, { excludeViewer: true });
+        expect(mocks.person).not.toHaveBeenCalled();
     });
 
     it("lists live offers and clears the lapsed ones", async () => {

@@ -5,6 +5,7 @@
     "description": "Hand it to your account, an organization or another person.",
     "destination": "New owner",
     "destinationPlaceholder": "Choose where it goes",
+    "destinationPlaceholderAll": "Your account, an organization or a person",
     "destinationSearch": "Search organizations",
     "destinationEmpty": "No organization found",
     "self": "My account",
@@ -69,6 +70,7 @@
         "notYours": "This offer is not for you.",
         "busy": "It changed while you were deciding. Open it again.",
         "unsupported": "This cannot go to that owner. Move it to one of your organizations instead.",
-        "tooMany": "Too many at once. Move some of them first."
+        "tooMany": "Too many at once. Move some of them first.",
+        "throttled": "Too many lookups. Try again in {minutes, plural, one {a minute} other {# minutes}}."
     }
 }

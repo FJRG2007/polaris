@@ -15,6 +15,7 @@
 import * as core from "@polaris/core";
 import type { Prisma } from "@polaris/db";
 import { findableBy } from "@/lib/people-search";
+import { guardedLookup } from "@/lib/people/lookup-guard";
 import { prisma, VISIBLE_USER } from "@polaris/db";
 import { like } from "@/lib/rich-text/mention-service";
 import { DEFAULT_DISCOVERY_POLICY, type DiscoveryPolicy } from "@/lib/discovery-policy";
@@ -61,6 +62,20 @@ export async function findInviteCandidates(
 ): Promise<InviteCandidate[]> {
     const term = query.trim();
     if (term.length < core.ORG_INVITE_SEARCH_MIN) return [];
+    return guardedLookup(
+        viewer,
+        { scope: "invite", term: core.normalizeLookupTerm(term).value },
+        () => candidatesFor(orgId, viewer, term, limit),
+        (found) => found.length > 0
+    );
+}
+
+async function candidatesFor(
+    orgId: string,
+    viewer: { id: string; },
+    term: string,
+    limit: number
+): Promise<InviteCandidate[]> {
     const found = await prisma.user.findMany({
         where: { id: { not: viewer.id }, ...VISIBLE_USER, OR: inviteMatches(term) },
         select: { id: true, name: true, username: true, image: true },
