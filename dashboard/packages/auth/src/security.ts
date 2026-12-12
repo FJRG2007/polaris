@@ -362,6 +362,34 @@ export async function sessionOpenedWithPasskey(sessionId: string): Promise<boole
     return state?.signInMethod === "passkey";
 }
 
+/**
+ * Whether this session meets an instance's requirement for a passkey or a
+ * security key: it was opened with one, or it was let in by scanning or typing
+ * the sign-in code on a device that itself had (`keyVouched`). Advanced
+ * protection does not read this - it asks for the key on every device.
+ */
+export async function sessionMeetsKeyRequirement(sessionId: string): Promise<boolean> {
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { signInMethod: true, keyVouched: true }
+    });
+    return state?.signInMethod === "passkey" || state?.keyVouched === true;
+}
+
+/** How long a spent backup code keeps the way open to register a new key. */
+export const KEY_RECOVERY_WINDOW_MS = 15 * 60 * 1000;
+
+/** Whether a backup code spent on this session still lets it register a key. */
+export async function keyRecoveryOpen(sessionId: string): Promise<boolean> {
+    const state = await prisma.sessionState.findUnique({
+        where: { sessionId },
+        select: { keyRecoveryAt: true }
+    });
+    return Boolean(
+        state?.keyRecoveryAt && Date.now() - state.keyRecoveryAt.getTime() < KEY_RECOVERY_WINDOW_MS
+    );
+}
+
 /** The passkeys an account enrolled in advanced protection must always keep. */
 export const ADVANCED_PROTECTION_MIN_PASSKEYS = 2;
 

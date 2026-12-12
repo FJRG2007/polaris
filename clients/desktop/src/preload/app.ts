@@ -115,6 +115,7 @@ const bridge: PolarisDesktop = {
     notify: (input) => ipcRenderer.invoke(CHANNELS.notify, input),
     closeNotice: (tag) => ipcRenderer.invoke(CHANNELS.closeNotice, tag),
     protectFromCapture: (on) => ipcRenderer.invoke(CHANNELS.protectFromCapture, on),
+    signInInBrowser: () => ipcRenderer.invoke(CHANNELS.signInInBrowser),
     keyboardCapture: {
         set: (on) => ipcRenderer.invoke(CHANNELS.keyboardCaptureSet, on),
         onKey: (listener) => {

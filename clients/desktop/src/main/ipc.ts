@@ -107,6 +107,8 @@ import { APP_SETTING_FEATURES, appKeyPressSchema, appOverlayGameChangeSchema, re
 import { bindingFromPress } from "@/shared/launcher-hotkey";
 
 export interface IpcHost extends PushHost {
+    /** Start signing the main window in through the system browser. */
+    readonly signInInBrowser: () => Promise<boolean>;
     /** The game running now, as the watcher last saw it. */
     readonly runningGame: () => GameActivity | null;
     /** The song the Spotify app plays now, as the music watcher last read it. */
@@ -372,6 +374,12 @@ export function registerIpc(host: IpcHost): void {
         if (!fromPolaris(event) || typeof on !== "boolean") return;
         const window = BrowserWindow.fromWebContents(event.sender);
         if (window) protectFromCapture(window, on);
+    });
+
+    // The main window's page only: it is the one a sign-in comes back to.
+    ipcMain.handle(CHANNELS.signInInBrowser, async (event): Promise<boolean> => {
+        if (!fromPolaris(event) || !host.isReporter(event.sender)) return false;
+        return host.signInInBrowser();
     });
 
     ipcMain.handle(CHANNELS.pickFolder, async (event): Promise<PickedFolder> => {

@@ -25,6 +25,10 @@ interface TwoFactorEndpoints {
     /** Server-only in better-auth: it has no route and no client method, so the
      *  decrypted codes can only ever be reached from trusted server code. */
     viewBackupCodes(input: { body: { userId: string } }): Promise<{ backupCodes?: string[] }>;
+    verifyBackupCode(input: {
+        body: { code: string; disableSession: boolean };
+        headers: Headers;
+    }): Promise<unknown>;
 }
 
 /**
@@ -33,7 +37,11 @@ interface TwoFactorEndpoints {
  * password after forgetting the old one). A wrong code throws inside better-auth;
  * that is a failed check, not an error worth surfacing.
  */
-export async function verifyTotpForSession(auth: Auth, headers: Headers, code: string): Promise<boolean> {
+export async function verifyTotpForSession(
+    auth: Auth,
+    headers: Headers,
+    code: string
+): Promise<boolean> {
     const api = auth.api as unknown as TwoFactorEndpoints;
     try {
         await api.verifyTOTP({ body: { code }, headers });
@@ -45,7 +53,10 @@ export async function verifyTotpForSession(auth: Auth, headers: Headers, code: s
 
 /** Whether the user has a verified authenticator armed. */
 export async function twoFactorEnabled(userId: string): Promise<boolean> {
-    const row = await prisma.user.findUnique({ where: { id: userId }, select: { twoFactorEnabled: true } });
+    const row = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { twoFactorEnabled: true }
+    });
     return row?.twoFactorEnabled === true;
 }
 
@@ -76,6 +87,26 @@ export async function backupCodesRemaining(auth: Auth, userId: string): Promise<
         // Thrown for an account with no two-factor row, which is not a failure -
         // it is what "no codes" looks like from here.
         return null;
+    }
+}
+
+/**
+ * Spend one of the signed-in account's backup codes. better-auth strikes it off
+ * the stored set in one compare-and-set write, so a code is good once however
+ * many requests race for it; no new session is issued (`disableSession`). A
+ * session-bound check has no lockout of its own, so callers rate-limit it.
+ */
+export async function spendBackupCodeForSession(
+    auth: Auth,
+    headers: Headers,
+    code: string
+): Promise<boolean> {
+    const api = auth.api as unknown as TwoFactorEndpoints;
+    try {
+        await api.verifyBackupCode({ body: { code, disableSession: true }, headers });
+        return true;
+    } catch {
+        return false;
     }
 }
 
@@ -134,7 +165,9 @@ function trustFilter(userId: string) {
 }
 
 export async function countTrustedDevices(userId: string): Promise<number> {
-    return prisma.verification.count({ where: { ...trustFilter(userId), expiresAt: { gt: new Date() } } });
+    return prisma.verification.count({
+        where: { ...trustFilter(userId), expiresAt: { gt: new Date() } }
+    });
 }
 
 /**
@@ -271,7 +304,9 @@ export async function listTrustedDevices(
  */
 export async function revokeTrustedDevice(userId: string, identifier: string): Promise<boolean> {
     if (!identifier.startsWith(TRUST_PREFIX)) return false;
-    const { count } = await prisma.verification.deleteMany({ where: { ...trustFilter(userId), identifier } });
+    const { count } = await prisma.verification.deleteMany({
+        where: { ...trustFilter(userId), identifier }
+    });
     await prisma.trustedDevice.deleteMany({ where: { userId, identifier } });
     return count > 0;
 }
@@ -393,10 +428,14 @@ export async function followTrustedDevice(
         if (!pass) {
             // The pass was refused and expired rather than rotated; the
             // description now names nothing.
-            await prisma.trustedDevice.deleteMany({ where: { userId, identifier: previousIdentifier } });
+            await prisma.trustedDevice.deleteMany({
+                where: { userId, identifier: previousIdentifier }
+            });
             return;
         }
-        const existing = await prisma.trustedDevice.findUnique({ where: { identifier: previousIdentifier } });
+        const existing = await prisma.trustedDevice.findUnique({
+            where: { identifier: previousIdentifier }
+        });
         if (existing && existing.userId === userId) {
             await prisma.trustedDevice.update({
                 where: { identifier: previousIdentifier },

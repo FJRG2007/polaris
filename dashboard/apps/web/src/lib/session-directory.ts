@@ -304,12 +304,12 @@ export async function userSessionAddresses(userId: string): Promise<string[]> {
 export async function sessionSignInRecord(
     userId: string,
     sessionId: string
-): Promise<SignInRecord> {
+): Promise<SignInRecord & { keyVouched: boolean }> {
     const state = await prisma.sessionState.findFirst({
         where: { sessionId, userId },
-        select: { signInMethod: true, secondFactor: true }
+        select: { signInMethod: true, secondFactor: true, keyVouched: true }
     });
-    return sessionSignIn(state);
+    return { ...sessionSignIn(state), keyVouched: state?.keyVouched === true };
 }
 
 /**
@@ -497,7 +497,9 @@ export async function revokeDeviceSessions(
 
 /** Ended sessions take their sealed-chat devices and key requests with them (`device-handover.ts`). */
 async function retireEndedDevices(userId: string): Promise<void> {
-    await import("@/lib/chat/e2ee/device-handover").then((handover) => handover.sessionsEnded(userId)).catch(() => undefined);
+    await import("@/lib/chat/e2ee/device-handover")
+        .then((handover) => handover.sessionsEnded(userId))
+        .catch(() => undefined);
 }
 
 /** End one of the caller's own sessions. */

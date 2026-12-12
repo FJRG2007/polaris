@@ -534,6 +534,54 @@ a couple of those doors, and review had to close them after.
   `/passkey/delete-passkey` (`refuseProtectedEndpoint` in `auth.ts`) - call it,
   so neither can be used to go around the other's floor.
 
+## A passkey or key sign-in only proves itself once
+
+"Signed in with a passkey" is noted on the account (`UserSecurity`), not the
+session, because the note is written before the session exists. Anything that
+reads it has to make sure it is read by the one session it was meant for, or an
+unrelated sign-in racing at the same moment could inherit somebody else's proof.
+
+- **`takeSignInRecord`** (`packages/auth/src/sign-in-record.ts`) only honors a
+  noted `"passkey"` for the session whose request proved it
+  (`pendingSignInSessionId`), or a replacement session collecting it during
+  session rotation, and only when that replacement asks from the same address
+  the record was carried to (`carrySignInRecord`'s `pendingCarriedIp`). Every
+  other session reading the note gets `null`, never the passkey it did not earn.
+- **The instance-wide "requires a passkey" policy accepts more than a literal
+  passkey sign-in.** `sessionMeetsKeyRequirement` (`packages/auth/src/security.ts`)
+  also passes a session that a key-signed session vouched for - approving a new
+  device from the short sign-in code is a `"qr-code"` sign-in, and
+  `keyVouchedBy` (`apps/web/src/lib/session-guard.ts`) looks up whether the
+  approving session itself opened with a key, read once right after approval
+  and then kept on the new session's own row so it survives the approving
+  device signing out later. **Advanced protection never calls this** - it keeps
+  calling the stricter `sessionOpenedWithPasskey` through
+  `advancedProtectionOwesKey`, because it asks for the key again on every
+  device, vouched or not.
+- **A spent backup code does not sign anything in.** `spendBackupCodeForKeyAction`
+  (`apps/web/src/app/oauth/security-key/actions.ts`) only opens a
+  `KEY_RECOVERY_WINDOW_MS` (15-minute) window on the session's own row
+  (`keyRecoveryAt`), during which `refuseProtectedEndpoint` lets that session
+  register a new passkey despite still owing one. Registering one closes the
+  window for every session of the account (`closeKeyRecovery` in `auth.ts`),
+  not only the one that opened it. Rate-limited per account and per address, and
+  refused outright for an account enrolled in advanced protection, which treats
+  a backup code the same as a phished password: not proof of the key.
+- **Polaris Desktop finishes a sign-in in the system browser**, not its own
+  window, because a passkey the browser's password manager holds and the
+  address a passkey was registered for are both out of the app's reach. It
+  follows RFC 8252 (native-app OAuth) with PKCE (RFC 7636):
+  `clients/desktop/src/main/browser-sign-in.ts` keeps a verifier and sends only
+  its SHA-256 challenge and a random state to `/oauth/desktop`; the browser
+  mints a one-time code bound to the approving session
+  (`apps/web/src/lib/desktop-sign-in.ts`, a `DesktopSignInGrant` row, 2-minute
+  TTL, spent on the first attempt whether or not the verifier matches); the
+  app's own window trades it at `/api/desktop/sign-in`. That route only answers
+  a request carrying the app's own header with no browser `Origin` - a page
+  cannot add either - so it cannot be used to sign a visitor's browser into
+  somebody else's account. The new session is given the approving session's own
+  sign-in method, so a passkey proved in the browser still counts as one here.
+
 ## This machine
 
 Docker is not available on the development machine and must never be started

@@ -26,7 +26,11 @@ import { recordAudit } from "@/lib/audit-service";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { newDeviceRefusal } from "@/lib/device-grace";
 import { opaqueFinish, passwordOrProof } from "@/lib/chat/e2ee/schemas";
-import { provesPassword, setPasswordOverOpaque, withPasswordOrProof } from "@/lib/chat/e2ee/opaque-password";
+import {
+    provesPassword,
+    setPasswordOverOpaque,
+    withPasswordOrProof
+} from "@/lib/chat/e2ee/opaque-password";
 import { setConnectionSignIn } from "@/lib/connections/store";
 import { stepUpGranted } from "@/lib/step-up-grant";
 import { proveStepUp, sendStepUpCode } from "@/lib/step-up";
@@ -80,7 +84,9 @@ async function needsProof(): Promise<ActionResult> {
     return { error: (await getTranslations("accountSecurity"))("errors.needsProof") };
 }
 
-async function refuse(key: "errors.noLongerConnected" | "errors.pickOfferedWait"): Promise<ActionResult> {
+async function refuse(
+    key: "errors.noLongerConnected" | "errors.pickOfferedWait"
+): Promise<ActionResult> {
     return { error: (await getTranslations("accountSecurity"))(key) };
 }
 
@@ -92,7 +98,10 @@ async function refuse(key: "errors.noLongerConnected" | "errors.pickOfferedWait"
  * the account was connected for goes on working - and turning it on is worth
  * nothing on its own unless the operator allows that service too.
  */
-export async function setConnectionSignInAction(connectionId: string, enabled: boolean): Promise<ActionResult> {
+export async function setConnectionSignInAction(
+    connectionId: string,
+    enabled: boolean
+): Promise<ActionResult> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -120,7 +129,9 @@ export async function setConnectionSignInAction(connectionId: string, enabled: b
  * instance's own demand is read separately and is not touched here, so an
  * operator who asks for it everywhere goes on getting it whatever this says.
  */
-export async function setConnectionSignInChallengeAction(challenge: boolean): Promise<ActionResult> {
+export async function setConnectionSignInChallengeAction(
+    challenge: boolean
+): Promise<ActionResult> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -210,11 +221,19 @@ export async function setEmailLinkSignInAction(enabled: boolean): Promise<Action
 const RECOVERY_LIMIT = 5;
 const RECOVERY_WINDOW_MS = 15 * 60 * 1000;
 
-export async function changePasswordAction(currentPassword: string, newPassword: string): Promise<ActionResult> {
+export async function changePasswordAction(
+    currentPassword: string,
+    newPassword: string
+): Promise<ActionResult> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
-    const result = await changeUserPassword(auth, user.id, String(currentPassword), String(newPassword));
+    const result = await changeUserPassword(
+        auth,
+        user.id,
+        String(currentPassword),
+        String(newPassword)
+    );
     if (!result.error) {
         await revokeOtherSessions(user.id, user.sessionId);
         await recordAudit({ actorId: user.id, action: "account.password.changed" });
@@ -238,12 +257,17 @@ export async function changePasswordOpaqueAction(input: unknown): Promise<Action
     const parsed = z.object({ proof: opaqueFinish, set: opaqueFinish.optional() }).safeParse(input);
     const t = await getTranslations("accountSecurity");
     if (!parsed.success) return { error: t("errors.unreadable") };
-    if (!(await provesPassword(user.id, parsed.data.proof))) return { error: t("known.wrongPassword") };
+    if (!(await provesPassword(user.id, parsed.data.proof)))
+        return { error: t("known.wrongPassword") };
     if (!parsed.data.set || !(await setPasswordOverOpaque(user.id, parsed.data.set)))
         return { error: t("password.notChanged") };
     await repairCredentialAccounts(user.id);
     await revokeOtherSessions(user.id, user.sessionId);
-    await recordAudit({ actorId: user.id, action: "account.password.changed", metadata: { method: "opaque" } });
+    await recordAudit({
+        actorId: user.id,
+        action: "account.password.changed",
+        metadata: { method: "opaque" }
+    });
     return {};
 }
 
@@ -258,8 +282,11 @@ const RECOVERY_CODE_PURPOSE = "password-recovery";
 export async function sendRecoveryCodeAction(method: unknown): Promise<ActionResult> {
     const user = await requireUser();
     const parsed = z.enum(TWO_FACTOR_DELIVERY_METHODS).safeParse(method);
-    if (!parsed.success) return { error: (await getTranslations("accountSecurity"))("errors.codeNotSent") };
-    return localized(await sendStepUpCode(user.id, RECOVERY_CODE_PURPOSE, parsed.data, { anyReachable: true }));
+    if (!parsed.success)
+        return { error: (await getTranslations("accountSecurity"))("errors.codeNotSent") };
+    return localized(
+        await sendStepUpCode(user.id, RECOVERY_CODE_PURPOSE, parsed.data, { anyReachable: true })
+    );
 }
 
 /** The answers and the sent code, both checked whatever the other says, so the
@@ -271,7 +298,12 @@ async function answersWithCode(
 ): Promise<boolean> {
     const [answered, sent] = await Promise.all([
         verifySecurityAnswers(auth, userId, answers),
-        proveStepUp(userId, RECOVERY_CODE_PURPOSE, { proof: code.method, code: code.code }, { anyReachable: true })
+        proveStepUp(
+            userId,
+            RECOVERY_CODE_PURPOSE,
+            { proof: code.method, code: code.code },
+            { anyReachable: true }
+        )
     ]);
     return answered && !sent.error;
 }
@@ -291,15 +323,24 @@ export async function recoverPasswordAction(input: unknown): Promise<ActionResul
     const parsed = recoverPasswordSchema.safeParse(input);
     if (!parsed.success) return firstIssue(parsed.error.issues, "errors.checkForm");
 
-    const throttle = await rateLimit(`account-recovery:${user.id}`, RECOVERY_LIMIT, RECOVERY_WINDOW_MS);
+    const throttle = await rateLimit(
+        `account-recovery:${user.id}`,
+        RECOVERY_LIMIT,
+        RECOVERY_WINDOW_MS
+    );
     if (!throttle.ok) {
         const t = await getTranslations("accountSecurity");
-        return { error: t("errors.tooManyAttempts", { minutes: Math.ceil(throttle.retryAfterMs / 60000) }) };
+        return {
+            error: t("errors.tooManyAttempts", {
+                minutes: Math.ceil(throttle.retryAfterMs / 60000)
+            })
+        };
     }
 
     const { totpCode, code, answers } = parsed.data;
     const proven = totpCode
-        ? (await twoFactorEnabled(user.id)) && (await verifyTotpForSession(auth, await headers(), totpCode))
+        ? (await twoFactorEnabled(user.id)) &&
+          (await verifyTotpForSession(auth, await headers(), totpCode))
         : code !== undefined && (await answersWithCode(user.id, answers, code));
     if (!proven) {
         await recordAudit({ actorId: user.id, action: "account.password.recovery-failed" });
@@ -330,8 +371,9 @@ export async function recoverPasswordAction(input: unknown): Promise<ActionResul
  */
 export async function beginSessionRotationAction(): Promise<void> {
     const user = await requireUser();
-    await beginSessionRotation(user.id, (await clientIp()) ?? null);
-    await carrySignInRecord(user.id, await sessionSignInRecord(user.id, user.sessionId));
+    const ip = (await clientIp()) ?? null;
+    await beginSessionRotation(user.id, ip);
+    await carrySignInRecord(user.id, await sessionSignInRecord(user.id, user.sessionId), ip);
 }
 
 /** What a check refused over a proof reads as: the sentence a wrong typed
@@ -374,8 +416,9 @@ export async function clearPinAction(password: unknown): Promise<ActionResult> {
         return { error: (await getTranslations("accountSecurity"))("errors.approvalNeedsPin") };
     }
     const result =
-        (await withPasswordOrProof(user.id, password, (typed) => clearQuickPin(auth, user.id, typed))) ??
-        (await wrongPassword());
+        (await withPasswordOrProof(user.id, password, (typed) =>
+            clearQuickPin(auth, user.id, typed)
+        )) ?? (await wrongPassword());
     if (!result.error) {
         await recordAudit({ actorId: user.id, action: "account.pin.cleared" });
         revalidatePath("/account/security", "layout");
@@ -440,7 +483,11 @@ export async function updateSessionLimitsAction(input: unknown): Promise<ActionR
     const parsed = sessionLimitsSchema.safeParse(input);
     if (!parsed.success) return firstIssue(parsed.error.issues, "errors.checkForm");
     await updateSessionLimits(user.id, parsed.data);
-    await recordAudit({ actorId: user.id, action: "account.session-limits.updated", metadata: parsed.data });
+    await recordAudit({
+        actorId: user.id,
+        action: "account.session-limits.updated",
+        metadata: parsed.data
+    });
     revalidatePath("/account/security", "layout");
     return {};
 }
@@ -458,11 +505,18 @@ export async function updateSessionLimitsAction(input: unknown): Promise<ActionR
  * Taking the gate down widens the ways in, so it is verified the same way the
  * other second-factor settings are - a stolen session cannot quietly disarm it.
  */
-export async function setLoginApprovalAction(required: boolean, password: unknown): Promise<ActionResult> {
+export async function setLoginApprovalAction(
+    required: boolean,
+    password: unknown
+): Promise<ActionResult> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
-    if (!(await withPasswordOrProof(user.id, password, (typed) => verifyAccountPassword(auth, user.id, typed)))) {
+    if (
+        !(await withPasswordOrProof(user.id, password, (typed) =>
+            verifyAccountPassword(auth, user.id, typed)
+        ))
+    ) {
         return { error: (await getTranslations("accountSecurity"))("known.wrongPassword") };
     }
     if (required === true && (await twoFactorEnabled(user.id))) {
@@ -480,7 +534,10 @@ export async function setLoginApprovalAction(required: boolean, password: unknow
     return {};
 }
 
-export async function setSecurityQuestionsAction(password: unknown, input: unknown): Promise<ActionResult> {
+export async function setSecurityQuestionsAction(
+    password: unknown,
+    input: unknown
+): Promise<ActionResult> {
     const user = await requireUser();
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
@@ -503,8 +560,9 @@ export async function clearSecurityQuestionsAction(password: unknown): Promise<A
     const blocked = await newDeviceRefusal(user);
     if (blocked) return localized({ error: blocked });
     const result =
-        (await withPasswordOrProof(user.id, password, (typed) => clearSecurityQuestions(auth, user.id, typed))) ??
-        (await wrongPassword());
+        (await withPasswordOrProof(user.id, password, (typed) =>
+            clearSecurityQuestions(auth, user.id, typed)
+        )) ?? (await wrongPassword());
     if (!result.error) {
         await recordAudit({ actorId: user.id, action: "account.security-questions.cleared" });
         revalidatePath("/account/security", "layout");

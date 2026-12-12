@@ -51,6 +51,12 @@ provider's pages in the window, since that is where the sign-in it started
 lives. File > Back returns to Polaris from a provider's page. Any other address
 opens in the system browser.
 
+The sign-in screen also offers "Continue in your browser", which hands the
+sign-in to the system browser instead - the passkeys a browser's own password
+manager holds, and the address a passkey was registered for, are not always
+ones the app's window can reach. Signing in there hands the app back a
+one-time code on a `polaris://` link, which it trades for its own session.
+
 Sharing your screen in a call opens a picker with a picture of every screen and
 window (on Windows, with a switch for the computer's sound); macOS shows its own.
 When you let somebody in the call draw on a shared screen, their strokes also

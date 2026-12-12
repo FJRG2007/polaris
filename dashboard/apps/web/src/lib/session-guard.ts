@@ -311,6 +311,27 @@ async function phoneVerdict(
         : null;
 }
 
+/**
+ * Whether a sign-in was let in by a session of the same account that itself
+ * signed in with a passkey or a security key, or was let in by one that had.
+ * Read once, while the approving session is a few seconds old news, and kept on
+ * the new session: an approval must not stop counting the moment the device
+ * that gave it signs out.
+ */
+async function keyVouchedBy(userId: string, signIn: CollectedSignIn): Promise<boolean> {
+    if (signIn.method !== "qr-code" || !signIn.authorizedBy) return false;
+    const authorizer = await prisma.sessionState.findFirst({
+        where: {
+            sessionId: signIn.authorizedBy.sessionId,
+            userId,
+            approval: "approved",
+            session: { expiresAt: { gt: new Date() } }
+        },
+        select: { signInMethod: true, keyVouched: true }
+    });
+    return authorizer?.signInMethod === "passkey" || authorizer?.keyVouched === true;
+}
+
 /** Where a session the instance wants opened with a passkey or security key is sent. */
 export const SECURITY_KEY_PATH = "/oauth/security-key";
 
@@ -976,7 +997,7 @@ async function createSessionState(input: {
         return adoptRacedState(input.sessionId);
     }
 
-    const signIn = await takeSignInRecord(input.userId);
+    const signIn = await takeSignInRecord(input.userId, input.sessionId, input.ip ?? null);
     // A tab carried here from another address of this Polaris is the session it
     // came from, on the same browser: it is not held for approval, owes no
     // factor that session already answered, and is not announced as a sign-in.
@@ -1020,7 +1041,8 @@ async function createSessionState(input: {
             // approval on Account > Sessions, comes after this row exists
             // and writes itself onto it there.
             authorizedBySessionId: signIn.authorizedBy?.sessionId ?? null,
-            authorizedByDevice: signIn.authorizedBy?.device ?? null
+            authorizedByDevice: signIn.authorizedBy?.device ?? null,
+            keyVouched: signIn.keyVouched === true || (await keyVouchedBy(input.userId, signIn))
         }
     });
     // The row went away under us (the session was ended mid-request). What is

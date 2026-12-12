@@ -44,7 +44,8 @@ let selects: Record<string, unknown>[] = [];
 let updates: Record<string, unknown>[] = [];
 
 vi.mock("next/headers", () => ({
-    headers: async () => new Headers({ "x-forwarded-for": "203.0.113.9", "user-agent": "Mozilla/5.0 Chrome/140" }),
+    headers: async () =>
+        new Headers({ "x-forwarded-for": "203.0.113.9", "user-agent": "Mozilla/5.0 Chrome/140" }),
     cookies: async () => ({ set: () => undefined })
 }));
 
@@ -59,13 +60,27 @@ function find(where: { userCode?: string; deviceCode?: string }): DeviceRow | un
 vi.mock("@polaris/db", () => ({
     prisma: {
         deviceCode: {
-            findUnique: async ({ where, select }: { where: { userCode?: string; deviceCode?: string }; select: Record<string, unknown> }) => {
+            findUnique: async ({
+                where,
+                select
+            }: {
+                where: { userCode?: string; deviceCode?: string };
+                select: Record<string, unknown>;
+            }) => {
                 selects.push(select);
                 const row = find(where);
                 if (!row) return null;
-                return Object.fromEntries(Object.keys(select).map((key) => [key, row[key as keyof DeviceRow] ?? null]));
+                return Object.fromEntries(
+                    Object.keys(select).map((key) => [key, row[key as keyof DeviceRow] ?? null])
+                );
             },
-            update: async ({ where, data }: { where: { userCode?: string; deviceCode?: string }; data: Record<string, unknown> }) => {
+            update: async ({
+                where,
+                data
+            }: {
+                where: { userCode?: string; deviceCode?: string };
+                data: Record<string, unknown>;
+            }) => {
                 updates.push(data);
                 const row = find(where);
                 if (row) Object.assign(row, data);
@@ -96,7 +111,8 @@ vi.mock("@polaris/auth", () => ({
     // Spends the row, as the real flow does.
     exchangeDeviceCode: async (_auth: unknown, deviceCode: string) => {
         const row = find({ deviceCode });
-        if (!row || row.status !== "approved") return { status: row ? "pending" : "expired", cookies: [] };
+        if (!row || row.status !== "approved")
+            return { status: row ? "pending" : "expired", cookies: [] };
         rows = rows.filter((entry) => entry !== row);
         return { status: "approved" as const, cookies: [] };
     },
@@ -111,7 +127,10 @@ vi.mock("@/lib/session-device", () => ({ sessionDeviceLabels: async () => new Ma
 vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
 vi.mock("@/lib/geo-service", () => ({ resolveGeo: async () => ({ countryCode: "ES" }) }));
 vi.mock("@/lib/domain-service", () => ({ appBaseUrl: async () => "https://polaris.example.com" }));
-vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: true, retryAfterMs: 0 }) }));
+vi.mock("@/lib/rate-limit-service", () => ({
+    rateLimit: async () => ({ ok: true, retryAfterMs: 0 })
+}));
+vi.mock("@/lib/instance-security", () => ({ owesPhishingResistantSignIn: async () => false }));
 vi.mock("@/lib/chat/spam-restriction", () => ({
     spamRestrictionFor: async () => null,
     restrictionHoursLeft: () => 0
@@ -140,7 +159,10 @@ function text(bytes: Uint8Array): string {
 /** The account's real published keys, as the verifier on the new browser sees them. */
 async function verifier(): Promise<account.AccountKeyVerifier> {
     const published = await account.accountPublicKeys(AK);
-    return { verify: async (userId, akVersion, keys) => userId === OWNER && akVersion === 1 && account.samePublicKeys(published, keys) };
+    return {
+        verify: async (userId, akVersion, keys) =>
+            userId === OWNER && akVersion === 1 && account.samePublicKeys(published, keys)
+    };
 }
 
 /** The new browser: open a code with an offer, as the sign-in screen does. */
@@ -168,11 +190,19 @@ async function approve(userCode: string, fragment: string, bySession = PHONE, se
         });
         keyTransfer = qr.encodeQrApproval(approval);
     }
-    const decision = qrSignInDecisionSchema.parse({ userCode, approve: true, pin: "1234", keyTransfer });
+    const decision = qrSignInDecisionSchema.parse({
+        userCode,
+        approve: true,
+        pin: "1234",
+        keyTransfer
+    });
     return service.decideSignInCode(OWNER, bySession, decision);
 }
 
-async function opensTo(offer: qr.QrOffer, delivery: service.QrKeyDelivery | null): Promise<Uint8Array | null> {
+async function opensTo(
+    offer: qr.QrOffer,
+    delivery: service.QrKeyDelivery | null
+): Promise<Uint8Array | null> {
     if (!delivery) return null;
     try {
         const { accountKey } = await qr.openQrApproval({
@@ -203,7 +233,13 @@ describe("flag off: the QR sign-in is exactly what it was", () => {
         expect(updates).toHaveLength(1);
         expect(updates[0]).not.toHaveProperty("e2eeOffer");
         expect(Object.keys(updates[0]!).sort()).toEqual(
-            ["requestHost", "requestIp", "requestUserAgent", "requestUserAgentBrands", "requestUserAgentPlatform"].sort()
+            [
+                "requestHost",
+                "requestIp",
+                "requestUserAgent",
+                "requestUserAgentBrands",
+                "requestUserAgentPlatform"
+            ].sort()
         );
         expect(code.url).not.toContain("#");
 
@@ -237,13 +273,23 @@ describe("flag off: the QR sign-in is exactly what it was", () => {
         expect(rows[0]!.e2eeApproval ?? null).toBeNull();
 
         selects = [];
-        expect(await service.redeemSignInCodeWithKeys("device-a")).toEqual({ status: "approved", keys: null });
+        expect(await service.redeemSignInCodeWithKeys("device-a")).toEqual({
+            status: "approved",
+            keys: null
+        });
         expect(selects).toEqual([{ userId: true, status: true }]);
     });
 
     it("keeps the plain poll's answer and query whatever the flag says", async () => {
         process.env.POLARIS_INTERNAL_CHAT_E2EE = "1";
-        rows = [{ ...waitingRow({ deviceCode: "device-a", userCode: "ABCD2345" }), status: "approved", userId: OWNER, e2eeApproval: "{}" }];
+        rows = [
+            {
+                ...waitingRow({ deviceCode: "device-a", userCode: "ABCD2345" }),
+                status: "approved",
+                userId: OWNER,
+                e2eeApproval: "{}"
+            }
+        ];
         expect(await service.redeemSignInCode("device-a")).toBe("approved");
         expect(selects).toEqual([{ userId: true, status: true }]);
     });
@@ -263,7 +309,10 @@ describe("flag on: the key rides the approval", () => {
         expect(first.keys?.flowId).toBe("ABCD2345");
         expect(Array.from((await opensTo(offer, first.keys))!)).toEqual(Array.from(AK));
         // Spent with the code: a second poll gets nothing to replay.
-        expect(await service.redeemSignInCodeWithKeys("device-a")).toEqual({ status: "expired", keys: null });
+        expect(await service.redeemSignInCodeWithKeys("device-a")).toEqual({
+            status: "expired",
+            keys: null
+        });
     });
 
     it("ignores a malformed offer rather than refusing to open the code", async () => {
@@ -280,7 +329,9 @@ describe("flag on: the key rides the approval", () => {
         expect(rows[0]!.e2eeApproval ?? null).toBeNull();
         pinAccepted = true;
         expect(await approve("ABCD2345", fragment)).toEqual({});
-        expect(await opensTo(offer, (await service.redeemSignInCodeWithKeys("device-a")).keys)).not.toBeNull();
+        expect(
+            await opensTo(offer, (await service.redeemSignInCodeWithKeys("device-a")).keys)
+        ).not.toBeNull();
     });
 
     it("refuses to relay a transfer sealed in another session's name", async () => {
@@ -307,7 +358,10 @@ describe("flag on: the key rides the approval", () => {
         const stored = JSON.parse(rows[0]!.e2eeApproval!);
         const envelope = Buffer.from(stored.envelope, "base64url");
         envelope[envelope.length - 1]! ^= 1;
-        rows[0]!.e2eeApproval = JSON.stringify({ ...stored, envelope: envelope.toString("base64url") });
+        rows[0]!.e2eeApproval = JSON.stringify({
+            ...stored,
+            envelope: envelope.toString("base64url")
+        });
         const { keys } = await service.redeemSignInCodeWithKeys("device-a");
         expect(keys).not.toBeNull();
         expect(await opensTo(offer, keys)).toBeNull();

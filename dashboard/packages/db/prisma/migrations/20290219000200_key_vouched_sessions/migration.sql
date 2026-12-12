@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "SessionState" ADD COLUMN IF NOT EXISTS "keyVouched" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "SessionState" ADD COLUMN IF NOT EXISTS "keyRecoveryAt" TIMESTAMP(3);

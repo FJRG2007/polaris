@@ -1652,6 +1652,18 @@ model UserSecurity {
     pendingSignInMethod  String?
     pendingSignInFactor  String?
     pendingSignInAt      DateTime?
+    // The session the sign-in issued, when the request that proved it knew it.
+    // A passkey note is only collected by that session: an instance that
+    // requires a passkey lets a session in on this label, so it must never pass
+    // to another sign-in that happened to collect the note first.
+    pendingSignInSessionId String?
+    // Set when the note was carried from a session being replaced (arming or
+    // dropping an authenticator) rather than written by a sign-in: the address
+    // that replacement was asked for from. A carried passkey, and whether the
+    // session being replaced was let in by a key-signed one, are only collected
+    // by a session on that same address.
+    pendingCarriedIp       String?
+    pendingKeyVouched      Boolean  @default(false)
     // The device that let that sign-in through, when one did: the session that
     // scanned its code. Travels with the note above and is collected by the same
     // session, because the scan happens on one device and the session it opens is
@@ -2251,6 +2263,15 @@ model SessionState {
     // become "nothing let this in" the moment that laptop goes.
     authorizedBySessionId String?  @db.Uuid
     authorizedByDevice    String?
+    // Whether the session that let this one in had itself signed in with a
+    // passkey or a security key (or was let in by one that had). Settled when
+    // this row is written, so an instance that requires a key accepts a device
+    // approved from a key-signed session even after that session signs out.
+    keyVouched            Boolean   @default(false)
+    // When a backup code was spent here because the account's key was not to
+    // hand. Opens one thing for a short while: registering a new key from this
+    // session. Cleared once that key is added.
+    keyRecoveryAt         DateTime?
     // When the account was told that this session's browser holds its end-to-end
     // key: by an alert on the bell, or by "It's mine" on the notice. Read when the
     // same session asks for the key again (its storage cleared, a rotation it
@@ -23093,5 +23114,25 @@ model TransferRequest {
     @@unique([kind, resourceId])
     @@index([toUserId, expiresAt])
     @@index([fromUserId])
+    @@index([expiresAt])
+}
+
+// One sign-in Polaris Desktop finished in the system browser, waiting for the
+// app to collect it (`lib/desktop-sign-in`).
+//
+// Short-lived and single-use: only the code's hash is kept, it is bound to the
+// SHA-256 of a secret the app holds (PKCE), and the first attempt to use it
+// deletes the row, right secret or not. Expired rows are cleared whenever a new
+// one is written.
+model DesktopSignInGrant {
+    id                  String   @id @default(uuid(7)) @db.Uuid
+    codeHash            String   @unique
+    challenge           String
+    userId              String   @db.Uuid
+    // The browser session that approved it, which must still be signed in.
+    approvedBySessionId String   @db.Uuid
+    expiresAt           DateTime
+    createdAt           DateTime @default(now())
+
     @@index([expiresAt])
 }

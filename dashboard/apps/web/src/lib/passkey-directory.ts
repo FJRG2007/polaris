@@ -37,6 +37,30 @@ export interface PasskeyView {
     addedAt: string;
     /** When it last proved a sign-in, or null if it never has. */
     lastUsedAt: string | null;
+    /** A physical security key, or a passkey kept by a device or synced by an account. */
+    kind: PasskeyKind;
+}
+
+export type PasskeyKind = "security-key" | "passkey";
+
+/**
+ * Which of the two a credential is, from what the authenticator reported when
+ * it was registered: a security key is reached over USB, NFC or Bluetooth and
+ * keeps its credential on the key alone (single-device, never backed up). A
+ * passkey kept by the device or synced by an account says otherwise on at least
+ * one of those, and so does a credential that reported nothing.
+ */
+export function passkeyKind(
+    transports: string | null,
+    deviceType: string,
+    backedUp: boolean
+): PasskeyKind {
+    const reached = (transports ?? "").split(",").map((entry) => entry.trim());
+    const roaming = reached.some((entry) => entry === "usb" || entry === "nfc" || entry === "ble");
+    const onDevice = reached.includes("internal") || reached.includes("hybrid");
+    return roaming && !onDevice && deviceType === "singleDevice" && !backedUp
+        ? "security-key"
+        : "passkey";
 }
 
 /**
@@ -62,7 +86,10 @@ export async function listUserPasskeys(userId: string, userAgent?: string): Prom
             userAgentPlatform: true,
             originSeenAt: true,
             createdAt: true,
-            lastUsedAt: true
+            lastUsedAt: true,
+            transports: true,
+            deviceType: true,
+            backedUp: true
         }
     });
     const hostOf = passkeyHostReader();
@@ -77,7 +104,8 @@ export async function listUserPasskeys(userId: string, userAgent?: string): Prom
             ip: row.ip,
             originSeenAt: row.originSeenAt?.toISOString() ?? null,
             addedAt: row.createdAt.toISOString(),
-            lastUsedAt: row.lastUsedAt?.toISOString() ?? null
+            lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
+            kind: passkeyKind(row.transports, row.deviceType, row.backedUp)
         };
     });
 }

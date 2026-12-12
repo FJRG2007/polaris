@@ -18,17 +18,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const userSecurity = { findUnique: vi.fn(), upsert: vi.fn() };
 const accountDevice = { findFirst: vi.fn(), findMany: vi.fn() };
 const session = { findFirst: vi.fn() };
-const sessionState = { findUnique: vi.fn(), findFirst: vi.fn() };
+const sessionState = { findUnique: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() };
 const setting = { findUnique: vi.fn() };
 const user = { findUnique: vi.fn() };
-const passkey = { update: vi.fn(), findMany: vi.fn(), count: vi.fn() };
+const passkey = { update: vi.fn(), findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn() };
 const stepUpGrant = { findUnique: vi.fn() };
 
 vi.mock("@polaris/db", () => ({
-    prisma: { userSecurity, accountDevice, session, sessionState, setting, user, passkey, stepUpGrant }
+    prisma: {
+        userSecurity,
+        accountDevice,
+        session,
+        sessionState,
+        setting,
+        user,
+        passkey,
+        stepUpGrant
+    }
 }));
 
-const { refuseProtectedEndpoint } = await import("../../src/auth.js");
+const { closeKeyRecovery, refuseProtectedEndpoint } = await import("../../src/auth.js");
 
 const SIGNED_IN = { user: { id: "user-1" }, session: { id: "session-1" } };
 
@@ -56,7 +65,11 @@ beforeEach(() => {
     session.findFirst.mockResolvedValue({ userAgent: "Chrome", state: null });
     // A session the dashboard has already cleared, which is every case below
     // that is not about the approval gate.
-    sessionState.findUnique.mockResolvedValue({ approval: "approved", lockedAt: null, stepUp: null });
+    sessionState.findUnique.mockResolvedValue({
+        approval: "approved",
+        lockedAt: null,
+        stepUp: null
+    });
     sessionState.findFirst.mockResolvedValue(null);
     // No instance policy stored: nobody is required to sign in with a key.
     setting.findUnique.mockResolvedValue(null);
@@ -64,15 +77,27 @@ beforeEach(() => {
     passkey.count.mockResolvedValue(0);
     // This session confirmed it is its owner a moment ago, which every case
     // below that is not about that confirmation assumes.
-    stepUpGrant.findUnique.mockResolvedValue({ userId: "user-1", expiresAt: new Date(Date.now() + 60_000) });
+    stepUpGrant.findUnique.mockResolvedValue({
+        userId: "user-1",
+        expiresAt: new Date(Date.now() + 60_000)
+    });
 });
 
 describe("the device moves a stolen signed-in session would use", () => {
-    const DEVICE_MOVES = ["/revoke-session", "/revoke-sessions", "/revoke-other-sessions", "/passkey/delete-passkey"];
+    const DEVICE_MOVES = [
+        "/revoke-session",
+        "/revoke-sessions",
+        "/revoke-other-sessions",
+        "/passkey/delete-passkey"
+    ];
 
     it("are refused without a fresh confirmation, as the account page refuses them", async () => {
         userSecurity.findUnique.mockResolvedValue({ newDeviceGraceDays: 0 });
-        for (const grant of [null, { userId: "user-1", expiresAt: new Date(Date.now() - 1_000) }, { userId: "user-2", expiresAt: new Date(Date.now() + 60_000) }]) {
+        for (const grant of [
+            null,
+            { userId: "user-1", expiresAt: new Date(Date.now() - 1_000) },
+            { userId: "user-2", expiresAt: new Date(Date.now() + 60_000) }
+        ]) {
             stepUpGrant.findUnique.mockResolvedValue(grant);
             for (const path of DEVICE_MOVES) {
                 const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path));
@@ -81,13 +106,16 @@ describe("the device moves a stolen signed-in session would use", () => {
             }
         }
         expect(stepUpGrant.findUnique).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { sessionId_purpose: { sessionId: "session-1", purpose: "device-security" } } })
+            expect.objectContaining({
+                where: { sessionId_purpose: { sessionId: "session-1", purpose: "device-security" } }
+            })
         );
     });
 
     it("go through with one", async () => {
         userSecurity.findUnique.mockResolvedValue({ newDeviceGraceDays: 0 });
-        for (const path of DEVICE_MOVES) expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path)), path).toBeNull();
+        for (const path of DEVICE_MOVES)
+            expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path)), path).toBeNull();
     });
 
     it("ask nothing more of the other endpoints", async () => {
@@ -102,15 +130,30 @@ describe("the device moves a stolen signed-in session would use", () => {
 describe("an instance that requires passkeys or security keys", () => {
     function requireKeys(scope: "admins" | "everyone") {
         setting.findUnique.mockResolvedValue({
-            value: JSON.stringify({ requireSecondFactor: true, acceptedFactors: ["totp"], requirePhishingResistant: scope })
+            value: JSON.stringify({
+                requireSecondFactor: true,
+                acceptedFactors: ["totp"],
+                requirePhishingResistant: scope
+            })
         });
     }
 
     it("refuses every protected door to a session opened with a password", async () => {
         requireKeys("everyone");
-        sessionState.findUnique.mockResolvedValue({ approval: "approved", lockedAt: null, stepUp: null, signInMethod: "password" });
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "password"
+        });
         passkey.count.mockResolvedValue(2);
-        for (const path of ["/passkey/delete-passkey", "/two-factor/disable", "/revoke-sessions", "/change-password", "/passkey/generate-register-options"]) {
+        for (const path of [
+            "/passkey/delete-passkey",
+            "/two-factor/disable",
+            "/revoke-sessions",
+            "/change-password",
+            "/passkey/generate-register-options"
+        ]) {
             const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path));
             expect(refusal?.status, path).toBe(403);
             expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
@@ -120,25 +163,127 @@ describe("an instance that requires passkeys or security keys", () => {
     it("lets that session register the account's first key, and nothing else", async () => {
         requireKeys("everyone");
         readyToRegister();
-        sessionState.findUnique.mockResolvedValue({ approval: "approved", lockedAt: null, stepUp: null, signInMethod: "password" });
-        expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/generate-register-options"))).toBeNull();
-        const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/two-factor/disable"));
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "password"
+        });
+        expect(
+            await refuseProtectedEndpoint(
+                authFor(SIGNED_IN),
+                post("/passkey/generate-register-options")
+            )
+        ).toBeNull();
+        const refusal = await refuseProtectedEndpoint(
+            authFor(SIGNED_IN),
+            post("/two-factor/disable")
+        );
         expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
     });
 
     it("leaves a session opened with a key alone", async () => {
         requireKeys("everyone");
         readyToRegister();
-        sessionState.findUnique.mockResolvedValue({ approval: "approved", lockedAt: null, stepUp: null, signInMethod: "passkey" });
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "passkey"
+        });
         passkey.count.mockResolvedValue(1);
-        expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/passkey/generate-register-options"))).toBeNull();
+        expect(
+            await refuseProtectedEndpoint(
+                authFor(SIGNED_IN),
+                post("/passkey/generate-register-options")
+            )
+        ).toBeNull();
+    });
+
+    it("lets a session that spent a backup code register a new key while the others are lost", async () => {
+        requireKeys("everyone");
+        readyToRegister();
+        passkey.count.mockResolvedValue(2);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "password",
+            keyRecoveryAt: new Date(Date.now() - 60_000)
+        });
+        expect(
+            await refuseProtectedEndpoint(
+                authFor(SIGNED_IN),
+                post("/passkey/generate-register-options")
+            )
+        ).toBeNull();
+        const refusal = await refuseProtectedEndpoint(
+            authFor(SIGNED_IN),
+            post("/two-factor/disable")
+        );
+        expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
+    });
+
+    it("closes that way again once the backup code's window has passed", async () => {
+        requireKeys("everyone");
+        readyToRegister();
+        passkey.count.mockResolvedValue(2);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "password",
+            keyRecoveryAt: new Date(Date.now() - 20 * 60_000)
+        });
+        const refusal = await refuseProtectedEndpoint(
+            authFor(SIGNED_IN),
+            post("/passkey/generate-register-options")
+        );
+        expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
+    });
+
+    it("leaves a session approved by a key-signed device alone", async () => {
+        requireKeys("everyone");
+        readyToRegister();
+        passkey.count.mockResolvedValue(1);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "qr-code",
+            keyVouched: true
+        });
+        expect(
+            await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/revoke-sessions"))
+        ).toBeNull();
+    });
+
+    it("still holds a scanned-code session nobody with a key vouched for", async () => {
+        requireKeys("everyone");
+        passkey.count.mockResolvedValue(1);
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "qr-code",
+            keyVouched: false
+        });
+        const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/revoke-sessions"));
+        expect(await refusal?.json()).toMatchObject({ code: "KEY_SIGN_IN_REQUIRED" });
     });
 
     it("covers only administrators when it is set to administrators", async () => {
         requireKeys("admins");
-        sessionState.findUnique.mockResolvedValue({ approval: "approved", lockedAt: null, stepUp: null, signInMethod: "password" });
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: null,
+            stepUp: null,
+            signInMethod: "password"
+        });
         passkey.count.mockResolvedValue(1);
-        expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/revoke-sessions"))).toBeNull();
+        expect(
+            await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/revoke-sessions"))
+        ).toBeNull();
         user.findUnique.mockResolvedValue({ isAdmin: true });
         const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post("/revoke-sessions"));
         expect(refusal?.status).toBe(403);
@@ -268,7 +413,11 @@ describe("a session the dashboard has not let in", () => {
     ];
 
     it("is refused while it waits for another device's approval", async () => {
-        sessionState.findUnique.mockResolvedValue({ approval: "pending", lockedAt: null, stepUp: null });
+        sessionState.findUnique.mockResolvedValue({
+            approval: "pending",
+            lockedAt: null,
+            stepUp: null
+        });
         for (const path of GATED) {
             const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path));
             expect(refusal?.status, path).toBe(403);
@@ -277,7 +426,11 @@ describe("a session the dashboard has not let in", () => {
     });
 
     it("is refused while its screen is locked", async () => {
-        sessionState.findUnique.mockResolvedValue({ approval: "approved", lockedAt: new Date(), stepUp: null });
+        sessionState.findUnique.mockResolvedValue({
+            approval: "approved",
+            lockedAt: new Date(),
+            stepUp: null
+        });
         const refusal = await refuseProtectedEndpoint(
             authFor(SIGNED_IN),
             post("/revoke-other-sessions")
@@ -325,7 +478,11 @@ describe("a session the dashboard has not let in", () => {
         // The shortcut this closes: the password and one factor, then disarm the
         // other factors before the extra step is answered, so it is never owed.
         for (const stepUp of ["deciding", JSON.stringify({ need: 2, done: ["email"] })]) {
-            sessionState.findUnique.mockResolvedValue({ approval: "approved", lockedAt: null, stepUp });
+            sessionState.findUnique.mockResolvedValue({
+                approval: "approved",
+                lockedAt: null,
+                stepUp
+            });
             for (const path of GATED) {
                 const refusal = await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path));
                 expect(refusal?.status, path).toBe(403);
@@ -338,16 +495,27 @@ describe("a session the dashboard has not let in", () => {
         // Whether that sign-in owes more is decided on its first page; until
         // then nothing it could owe may be taken away.
         sessionState.findUnique.mockResolvedValue(null);
-        userSecurity.findUnique.mockResolvedValue({ requireLoginApproval: false, newDeviceGraceDays: 0 });
+        userSecurity.findUnique.mockResolvedValue({
+            requireLoginApproval: false,
+            newDeviceGraceDays: 0
+        });
         const challenged = { ...SIGNED_IN, user: { id: "user-1", twoFactorEnabled: true } };
-        for (const path of ["/two-factor/disable", "/passkey/generate-register-options", "/change-email"]) {
+        for (const path of [
+            "/two-factor/disable",
+            "/passkey/generate-register-options",
+            "/change-email"
+        ]) {
             const refusal = await refuseProtectedEndpoint(authFor(challenged), post(path));
             expect(refusal?.status, path).toBe(403);
         }
     });
 
     it("never stands in front of the challenge that finishes a sign-in", async () => {
-        sessionState.findUnique.mockResolvedValue({ approval: "pending", lockedAt: null, stepUp: null });
+        sessionState.findUnique.mockResolvedValue({
+            approval: "pending",
+            lockedAt: null,
+            stepUp: null
+        });
         for (const path of [
             "/two-factor/verify-totp",
             "/two-factor/verify-otp",
@@ -356,5 +524,41 @@ describe("a session the dashboard has not let in", () => {
         ]) {
             expect(await refuseProtectedEndpoint(authFor(SIGNED_IN), post(path)), path).toBeNull();
         }
+    });
+});
+
+describe("the way a backup code opened to register a key", () => {
+    const registered = (status: number, body: unknown) =>
+        new Response(JSON.stringify(body), {
+            status,
+            headers: { "content-type": "application/json" }
+        });
+
+    it("is closed by the server once a key is registered, for every session of the account", async () => {
+        passkey.findUnique.mockResolvedValue({ userId: "user-1" });
+        await closeKeyRecovery(
+            post("/passkey/verify-registration"),
+            registered(200, { id: "key-1" })
+        );
+        expect(passkey.findUnique).toHaveBeenCalledWith({
+            where: { id: "key-1" },
+            select: { userId: true }
+        });
+        expect(sessionState.updateMany).toHaveBeenCalledWith({
+            where: { userId: "user-1", keyRecoveryAt: { not: null } },
+            data: { keyRecoveryAt: null }
+        });
+    });
+
+    it("stays as it was when nothing was registered", async () => {
+        await closeKeyRecovery(
+            post("/passkey/verify-registration"),
+            registered(400, { code: "FAILED" })
+        );
+        await closeKeyRecovery(
+            post("/passkey/generate-register-options"),
+            registered(200, { id: "key-1" })
+        );
+        expect(sessionState.updateMany).not.toHaveBeenCalled();
     });
 });

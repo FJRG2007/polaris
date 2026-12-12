@@ -10,7 +10,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
     user: { findUnique: vi.fn() },
-    sessionState: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findFirst: vi.fn() },
+    sessionState: {
+        findUnique: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
+        updateMany: vi.fn(),
+        findFirst: vi.fn()
+    },
     session: { deleteMany: vi.fn() },
     rateLimitCounter: { create: vi.fn(), deleteMany: vi.fn() }
 }));
@@ -22,7 +28,11 @@ const authPackage = vi.hoisted(() => ({
     consumeSessionRotation: vi.fn(async () => false),
     rememberAccountDevice: vi.fn(),
     resolveSignInRules: vi.fn(async () => ({})),
-    resolveEnforcedRules: vi.fn(async () => ({ allowedCidrs: [], allowedCountries: [], allowedContinents: [] })),
+    resolveEnforcedRules: vi.fn(async () => ({
+        allowedCidrs: [],
+        allowedCountries: [],
+        allowedContinents: []
+    })),
     takeSignInRecord: vi.fn()
 }));
 
@@ -33,15 +43,29 @@ vi.mock("@/lib/session-client-version", () => ({ followClientVersion: vi.fn() })
 vi.mock("@/lib/account-lifecycle", () => ({ restoreAccount: vi.fn() }));
 vi.mock("@/lib/notifications/session-breach", () => ({ notifySessionCompromised: vi.fn() }));
 vi.mock("@/lib/notifications/dispatch", () => dispatch);
-vi.mock("@/lib/session-directory", () => ({ describeOrigin: vi.fn(() => "Brave on Windows - 192.168.1.20") }));
-vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: vi.fn(async () => (key: string) => key) }));
+vi.mock("@/lib/session-directory", () => ({
+    describeOrigin: vi.fn(() => "Brave on Windows - 192.168.1.20")
+}));
+vi.mock("@/lib/notifications/notice-words", () => ({
+    wordsFor: vi.fn(async () => (key: string) => key)
+}));
 vi.mock("@/lib/vpn/own-exit", () => ({ onOwnVpn: vi.fn(async () => false) }));
 vi.mock("@/lib/account-rules", () => ({
     listAccountRules: vi.fn(async () => []),
-    evaluateAccountRequest: vi.fn(async () => ({ action: "allow", source: null, ruleName: null, country: null, vpnExcused: [], ownVpnExcused: [] }))
+    evaluateAccountRequest: vi.fn(async () => ({
+        action: "allow",
+        source: null,
+        ruleName: null,
+        country: null,
+        vpnExcused: [],
+        ownVpnExcused: []
+    }))
 }));
 vi.mock("@/lib/instance-security", () => ({
-    getInstanceSecurity: vi.fn(async () => ({ requireSecondFactor: false, requireLoginApproval: false })),
+    getInstanceSecurity: vi.fn(async () => ({
+        requireSecondFactor: false,
+        requireLoginApproval: false
+    })),
     owesPhishingResistantSignIn: vi.fn(async () => false),
     owesPhone: vi.fn(async () => false)
 }));
@@ -110,13 +134,17 @@ describe("a session carried to another address of the same Polaris", () => {
             signInMethod: "address-handoff",
             authorizedBySessionId: "domain-1"
         });
-        const signIn = audit.recordAudit.mock.calls.find(([entry]) => entry.action === "account.signin")?.[0];
+        const signIn = audit.recordAudit.mock.calls.find(
+            ([entry]) => entry.action === "account.signin"
+        )?.[0];
         expect(signIn?.metadata).toMatchObject({ method: "address-handoff", continued: true });
     });
 
     it("spends the mark the redeem left on this very session", async () => {
         await guardSession(input);
-        expect(db.rateLimitCounter.deleteMany.mock.calls[0]![0].where.key).toBe("handoff-session:moved-1");
+        expect(db.rateLimitCounter.deleteMany.mock.calls[0]![0].where.key).toBe(
+            "handoff-session:moved-1"
+        );
     });
 
     it("owes no factor the session it came from already answered", async () => {
@@ -134,7 +162,11 @@ describe("a session carried to another address of the same Polaris", () => {
 
 describe("a session that is not provably a continuation", () => {
     it("announces a password sign-in, as always", async () => {
-        authPackage.takeSignInRecord.mockResolvedValue({ method: "password", secondFactor: null, authorizedBy: null });
+        authPackage.takeSignInRecord.mockResolvedValue({
+            method: "password",
+            secondFactor: null,
+            authorizedBy: null
+        });
         await guardSession(input);
         expect(notices.notifySessionOpened).toHaveBeenCalledWith({
             userId: "user-1",
@@ -148,7 +180,11 @@ describe("a session that is not provably a continuation", () => {
     it("announces a passkey or scanned-code sign-in", async () => {
         for (const method of ["passkey", "qr-code"]) {
             notices.notifySessionOpened.mockClear();
-            authPackage.takeSignInRecord.mockResolvedValue({ method, secondFactor: null, authorizedBy: null });
+            authPackage.takeSignInRecord.mockResolvedValue({
+                method,
+                secondFactor: null,
+                authorizedBy: null
+            });
             await guardSession(input);
             expect(notices.notifySessionOpened).toHaveBeenCalledTimes(1);
         }
@@ -180,7 +216,84 @@ describe("a session that is not provably a continuation", () => {
         await guardSession(input);
         const asked = db.sessionState.findFirst.mock.calls.map(([query]) => query.where);
         expect(asked).toContainEqual(
-            expect.objectContaining({ sessionId: "domain-1", userId: "user-1", approval: "approved", stepUp: null })
+            expect.objectContaining({
+                sessionId: "domain-1",
+                userId: "user-1",
+                approval: "approved",
+                stepUp: null
+            })
         );
+    });
+});
+
+describe("a session let in by scanning or typing the sign-in code", () => {
+    const SCANNED = {
+        method: "qr-code",
+        secondFactor: null,
+        authorizedBy: { sessionId: "phone-1", device: "Safari on iOS" }
+    };
+
+    function written() {
+        return db.sessionState.updateMany.mock.calls[0]![0].data;
+    }
+
+    it("counts as a key sign-in when the approving session signed in with one", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue(SCANNED);
+        db.sessionState.findFirst.mockResolvedValue({ signInMethod: "passkey", keyVouched: false });
+        await guardSession(input);
+        expect(written()).toMatchObject({ signInMethod: "qr-code", keyVouched: true });
+    });
+
+    it("carries the vouch along a chain of approvals rooted in a key", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue(SCANNED);
+        db.sessionState.findFirst.mockResolvedValue({ signInMethod: "qr-code", keyVouched: true });
+        await guardSession(input);
+        expect(written().keyVouched).toBe(true);
+    });
+
+    it("does not count when the approving session signed in some other way", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue(SCANNED);
+        db.sessionState.findFirst.mockResolvedValue({
+            signInMethod: "password",
+            keyVouched: false
+        });
+        await guardSession(input);
+        expect(written().keyVouched).toBe(false);
+    });
+
+    it("does not count when the approving session is gone or another account's", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue(SCANNED);
+        db.sessionState.findFirst.mockResolvedValue(null);
+        await guardSession(input);
+        expect(written().keyVouched).toBe(false);
+        const asked = db.sessionState.findFirst.mock.calls.map(([query]) => query.where);
+        expect(asked).toContainEqual(
+            expect.objectContaining({
+                sessionId: "phone-1",
+                userId: "user-1",
+                approval: "approved"
+            })
+        );
+    });
+
+    it("keeps the vouch a replaced session carried to it", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue({
+            method: "qr-code",
+            secondFactor: null,
+            authorizedBy: null,
+            keyVouched: true
+        });
+        await guardSession(input);
+        expect(written().keyVouched).toBe(true);
+    });
+
+    it("never vouches for a sign-in nobody approved", async () => {
+        authPackage.takeSignInRecord.mockResolvedValue({
+            method: "password",
+            secondFactor: null,
+            authorizedBy: null
+        });
+        await guardSession(input);
+        expect(written().keyVouched).toBe(false);
     });
 });

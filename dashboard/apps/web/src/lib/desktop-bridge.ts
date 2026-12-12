@@ -253,6 +253,10 @@ export interface PolarisDesktop {
     /** Keep this window out of screenshots and recordings while `on`, where the
      *  system allows it. Absent from an app older than the feature. */
     protectFromCapture?(on: boolean): Promise<void>;
+    /** Finish signing this app in in the system browser, where a passkey this
+     *  window cannot reach answers. False when the browser could not be opened.
+     *  Absent from an app older than the feature. */
+    signInInBrowser?(): Promise<boolean>;
     pickFolder(): Promise<DesktopFolder>;
     pushLocal(input: {
         readonly serviceId: string;
