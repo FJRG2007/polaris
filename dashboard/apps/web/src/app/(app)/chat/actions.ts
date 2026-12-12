@@ -47,7 +47,7 @@ import { rereadSchema } from "@/lib/chat/reread-limit";
 import { allChatRules } from "@/lib/chat/rules";
 import { directThreadsAllowed } from "@/lib/chat/dm-threads";
 import { requirePermission } from "@/lib/session";
-import { transferProofRefusal } from "@/lib/transfer/second-factor";
+import { withTransferProof } from "@/lib/transfer/second-factor";
 import { pressComponent } from "@/lib/chat/component-actions";
 import { dismissEphemeral } from "@/lib/chat/ephemeral";
 import { publishChatChange } from "@/lib/chat/live";
@@ -1319,10 +1319,13 @@ export async function transferGroupAction(
     const me = await actor();
     const parsed = z.string().uuid().safeParse(toUserId);
     if (!parsed.success) return { error: (await getTranslations("chat"))("errors.pickInGroup") };
-    const unproved = await transferProofRefusal(await requirePermission("chat.use"));
-    if (unproved) return unproved;
-    const result = await guard(() => chat.transferGroup(me, channelId, parsed.data));
-    return result.error ? { error: result.error } : {};
+    const proven = await withTransferProof(
+        await requirePermission("chat.use"),
+        () => guard(() => chat.transferGroup(me, channelId, parsed.data)),
+        (result) => Boolean(result.error)
+    );
+    if ("refused" in proven) return proven.refused;
+    return proven.done.error ? { error: proven.done.error } : {};
 }
 
 /**

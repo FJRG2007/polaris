@@ -13,13 +13,17 @@ const state = vi.hoisted(() => ({
 }));
 const requestTransfer = vi.fn(async () => ({ status: "moved" as const, impact: { moves: [], drops: [] } }));
 const requestBulk = vi.fn(async () => ({ status: "moved" as const, impact: { moves: [], drops: [] }, moved: 2 }));
-const transferProofRefusal = vi.fn(async () => state.refusal);
+const transferProofRefusal = vi.fn(async (_user: unknown) => state.refusal);
+const withTransferProof = vi.fn(async (user: unknown, move: () => Promise<unknown>) => {
+    const refused = await transferProofRefusal(user);
+    return refused ? { refused } : { done: await move() };
+});
 const transferNeedsProof = vi.fn(async () => state.needs);
 
 vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: "user-me", isAdmin: false, sessionId: "s1" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
-vi.mock("@/lib/transfer/second-factor", () => ({ transferProofRefusal, transferNeedsProof }));
+vi.mock("@/lib/transfer/second-factor", () => ({ transferProofRefusal, transferNeedsProof, withTransferProof }));
 vi.mock("@/lib/transfer/service", () => ({ requestTransfer }));
 vi.mock("@/lib/transfer/bulk", () => ({ requestBulk }));
 vi.mock("@/lib/people/directory-search", () => ({ searchDirectory: vi.fn() }));

@@ -53,8 +53,8 @@ export type LookupScope =
 
 export interface LookupCaller {
     readonly id: string;
-    /** Administrators read the whole directory already: they are still counted,
-     *  never blocked or reported. */
+    /** Administrators read the whole directory already: they are still counted
+     *  and held to the limits, never blocked or reported. */
     readonly isAdmin?: boolean;
 }
 
@@ -97,6 +97,11 @@ const STRIKE_WINDOW_MS = 24 * 60 * 60_000;
  *  hit costs, so the two cannot be told apart by the clock. */
 export const EXACT_FLOOR_MS = 300;
 
+/** How many accounts behind one address have to look suspect on their own
+ *  before the address's sweep blocks it: many people typing behind one office
+ *  or VPN address add up to a sweep without any of them being one. */
+export const ADDRESS_SUSPECT_CALLERS = 2;
+
 /** Bounds on the in-memory history. */
 const HISTORY_PER_KEY = 200;
 const HISTORY_KEYS = 5000;
@@ -135,40 +140,109 @@ function recall(key: string): LookupRecord[] {
     return history.get(key) ?? [];
 }
 
+/** How many of the callers in a shared history look suspect or worse on their own. */
+function suspectCallers(records: readonly LookupRecord[], now: number): number {
+    const byCaller = new Map<string, LookupRecord[]>();
+    for (const record of records) {
+        const key = record.by ?? "";
+        const own = byCaller.get(key);
+        if (own) own.push(record);
+        else byCaller.set(key, [record]);
+    }
+    let suspects = 0;
+    for (const own of byCaller.values()) {
+        if (assessLookups(own, now).level !== "normal") suspects += 1;
+    }
+    return suspects;
+}
+
+interface SlidingRule {
+    readonly key: string;
+    readonly limit: number;
+    readonly windowMs: number;
+}
+
+const bucketKey = (rule: SlidingRule, bucket: number) => `${rule.key}:${rule.windowMs}:${bucket}`;
+
 /**
- * Count one request against a sliding window. True while under the limit.
- * Fails open on a storage error, like the rest of the rate limiting: a database
- * hiccup must not lock everybody out of every people field. The in-memory sweep
- * detection still applies when it does.
+ * How long until `cost` more requests fit under a sliding window: 0 when they
+ * fit now. The previous bucket's weight falls linearly across the current one,
+ * so the wait is when it has fallen far enough - in this bucket, or once the
+ * current one has become the previous.
  */
-async function underSlidingLimit(
-    key: string,
-    limit: number,
-    windowMs: number,
-    cost = 1
-): Promise<boolean> {
+export function slidingWaitMs(
+    previous: number,
+    current: number,
+    rule: Pick<SlidingRule, "limit" | "windowMs">,
+    cost: number,
+    now: number
+): number {
+    const { limit, windowMs } = rule;
+    if (cost > limit) return 2 * windowMs;
+    const start = Math.floor(now / windowMs) * windowMs;
+    const elapsed = now - start;
+    const room = limit - current - cost;
+    if (previous * (1 - elapsed / windowMs) <= room) return 0;
+    if (room >= 0) return Math.ceil((windowMs * (previous - room)) / previous - elapsed);
+    const spare = limit - cost;
+    const later = current <= spare ? 0 : (windowMs * (current - spare)) / current;
+    return Math.ceil(windowMs - elapsed + later);
+}
+
+/**
+ * How long the caller has to wait before `cost` more lookups fit under every
+ * rule: 0 when they fit now. Reads only, so a refused lookup is charged to no
+ * window. Fails open on a storage error, like the rest of the rate limiting: a
+ * database hiccup must not lock everybody out of every people field. The
+ * in-memory sweep detection still applies when it does.
+ */
+async function slidingWait(rules: readonly SlidingRule[], cost: number): Promise<number> {
     const now = lookupClock.now();
-    const bucket = Math.floor(now / windowMs);
-    const current = `${key}:${windowMs}:${bucket}`;
-    const previous = `${key}:${windowMs}:${bucket - 1}`;
+    const keys = rules.flatMap((rule) => {
+        const bucket = Math.floor(now / rule.windowMs);
+        return [bucketKey(rule, bucket), bucketKey(rule, bucket - 1)];
+    });
     try {
         const rows = await prisma.rateLimitCounter.findMany({
-            where: { key: { in: [current, previous] } },
+            where: { key: { in: keys } },
             select: { key: true, count: true }
         });
         const count = (name: string) => rows.find((row) => row.key === name)?.count ?? 0;
-        const overlap = 1 - (now - bucket * windowMs) / windowMs;
-        if (count(previous) * overlap + count(current) + cost > limit) return false;
-        const expiresAt = new Date((bucket + 2) * windowMs);
-        await prisma.rateLimitCounter.upsert({
-            where: { key: current },
-            create: { key: current, count: cost, windowStart: new Date(bucket * windowMs), expiresAt },
-            update: { count: { increment: cost } }
-        });
-        return true;
+        return rules.reduce((longest, rule) => {
+            const bucket = Math.floor(now / rule.windowMs);
+            const wait = slidingWaitMs(
+                count(bucketKey(rule, bucket - 1)),
+                count(bucketKey(rule, bucket)),
+                rule,
+                cost,
+                now
+            );
+            return Math.max(longest, wait);
+        }, 0);
     } catch {
-        return true;
+        return 0;
     }
+}
+
+/** Charge `cost` lookups to every rule's current bucket. */
+async function charge(rules: readonly SlidingRule[], cost: number): Promise<void> {
+    const now = lookupClock.now();
+    await Promise.all(
+        rules.map(async (rule) => {
+            const bucket = Math.floor(now / rule.windowMs);
+            const key = bucketKey(rule, bucket);
+            const expiresAt = new Date((bucket + 2) * rule.windowMs);
+            try {
+                await prisma.rateLimitCounter.upsert({
+                    where: { key },
+                    create: { key, count: cost, windowStart: new Date(bucket * rule.windowMs), expiresAt },
+                    update: { count: { increment: cost } }
+                });
+            } catch {
+                // Fails open, like the read.
+            }
+        })
+    );
 }
 
 const blockKey = (subject: string) => `lookup:block:${subject}`;
@@ -333,11 +407,9 @@ export async function guardedBatch<T>(
         ...LOOKUP_LIMITS.account.map((rule) => ({ key: `lookup:rate:acct:${caller.id}`, ...rule })),
         ...(ip ? LOOKUP_LIMITS.ip.map((rule) => ({ key: `lookup:rate:ip:${ip}`, ...rule })) : [])
     ];
-    for (const rule of limits) {
-        if (!(await underSlidingLimit(rule.key, rule.limit, rule.windowMs, terms.length))) {
-            throw new LookupThrottled(rule.windowMs);
-        }
-    }
+    const retryAfter = await slidingWait(limits, terms.length);
+    if (retryAfter > 0) throw new LookupThrottled(retryAfter);
+    await charge(limits, terms.length);
 
     // How suspicious the caller already is decides how long it waits now.
     const before = assessLookups(recall(account), started);
@@ -350,7 +422,11 @@ export async function guardedBatch<T>(
         for (const subject of caller.isAdmin ? [account] : subjects) remember(subject, record);
     }
     const assessments = new Map(subjects.map((subject) => [subject, assessLookups(recall(subject), started)]));
-    const sweeping = subjects.filter((subject) => assessments.get(subject)!.level === "sweep");
+    const sweeping = subjects.filter(
+        (subject) =>
+            assessments.get(subject)!.level === "sweep" &&
+            (subject === account || suspectCallers(recall(subject), started) >= ADDRESS_SUSPECT_CALLERS)
+    );
 
     const floor = request.exact ? EXACT_FLOOR_MS : 0;
     await lookupClock.sleep(Math.max(wait, floor - (lookupClock.now() - started)));

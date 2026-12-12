@@ -58,11 +58,15 @@ async function findPeople(query: string) {
     const response = await fetch(`/api/polar/people?q=${encodeURIComponent(query)}`).catch(
         () => null
     );
-    if (!response?.ok) return { results: [] };
-    return (await response.json()) as {
+    if (!response) return { results: [] };
+    const answer = (await response.json().catch(() => ({}))) as {
         results?: { id: string; name: string }[];
         withheld?: number;
+        error?: string;
     };
+    if (response.status === 429 && answer.error) return { results: [], error: answer.error };
+    if (!response.ok) return { results: [] };
+    return answer;
 }
 
 function IconAction({

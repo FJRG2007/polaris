@@ -13,7 +13,7 @@ import { requireUser } from "@/lib/session";
 import * as bulk from "@/lib/transfer/bulk";
 import * as transfers from "@/lib/transfer/service";
 import { getTranslations } from "@/lib/i18n/request";
-import { transferNeedsProof, transferProofRefusal } from "@/lib/transfer/second-factor";
+import { transferNeedsProof, withTransferProof } from "@/lib/transfer/second-factor";
 import { TransferError } from "@/lib/transfer/errors";
 import { searchDirectory } from "@/lib/people/directory-search";
 import { throttledMessage } from "@/lib/people/lookup-refusal";
@@ -82,6 +82,12 @@ async function failure(caught: unknown): Promise<Failure> {
     if (throttled !== null) return { error: throttled, code: "throttled" };
     console.error(caught);
     return { error: t("errors.generic") };
+}
+
+/** Run `move`, behind this session's second-factor proof when it needs one. */
+async function proved<T>(needsProof: boolean, move: () => Promise<T>) {
+    if (!needsProof) return { done: await move() };
+    return withTransferProof(await requireUser(), move);
 }
 
 async function invalid(): Promise<Failure> {
@@ -153,11 +159,10 @@ export async function transferAction(
     if (!parsed.success) return invalid();
     try {
         const who = await actor();
-        if (await transferNeedsProof(who, parsed.data.kind, [parsed.data.id], parsed.data.target)) {
-            const unproved = await transferProofRefusal(await requireUser());
-            if (unproved) return unproved;
-        }
-        const done = await transfers.requestTransfer(who, parsed.data);
+        const needsProof = await transferNeedsProof(who, parsed.data.kind, [parsed.data.id], parsed.data.target);
+        const proven = await proved(needsProof, () => transfers.requestTransfer(who, parsed.data));
+        if ("refused" in proven) return proven.refused;
+        const done = proven.done;
         refresh();
         return {
             status: done.status,
@@ -188,11 +193,10 @@ export async function bulkTransferAction(
     if (!parsed.success) return invalid();
     try {
         const who = await actor();
-        if (await transferNeedsProof(who, parsed.data.kind, parsed.data.ids, parsed.data.target)) {
-            const unproved = await transferProofRefusal(await requireUser());
-            if (unproved) return unproved;
-        }
-        const done = await bulk.requestBulk(who, parsed.data);
+        const needsProof = await transferNeedsProof(who, parsed.data.kind, parsed.data.ids, parsed.data.target);
+        const proven = await proved(needsProof, () => bulk.requestBulk(who, parsed.data));
+        if ("refused" in proven) return proven.refused;
+        const done = proven.done;
         refresh();
         return { status: done.status, to: null, impact: done.impact };
     } catch (caught) {

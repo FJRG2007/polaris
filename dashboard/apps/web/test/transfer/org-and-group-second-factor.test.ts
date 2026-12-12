@@ -9,13 +9,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
     refusal: { error: "errors.noSecondFactor", code: "no-second-factor" } as null | Record<string, unknown>
 }));
-const transferProofRefusal = vi.fn(async () => state.refusal);
+const transferProofRefusal = vi.fn(async (_user: unknown) => state.refusal);
+const restored = vi.fn();
+const withTransferProof = vi.fn(
+    async (user: unknown, move: () => Promise<unknown>, failed: (done: unknown) => boolean = () => false) => {
+        const refused = await transferProofRefusal(user);
+        if (refused) return { refused };
+        try {
+            const done = await move();
+            if (failed(done)) restored();
+            return { done };
+        } catch (caught) {
+            restored();
+            throw caught;
+        }
+    }
+);
 const transferOrg = vi.fn(async () => {});
 const transferGroup = vi.fn(async () => {});
 const sendTransfer = vi.fn(async () => [{ id: "t1" }]);
 const user = { id: "user-me", name: "Fixture", isAdmin: false, sessionId: "s1" };
 
-vi.mock("@/lib/transfer/second-factor", () => ({ transferProofRefusal }));
+vi.mock("@/lib/transfer/second-factor", () => ({ transferProofRefusal, withTransferProof }));
 vi.mock("@/lib/session", () => ({
     requireUser: async () => user,
     requirePermission: async () => user,
@@ -54,6 +69,14 @@ describe("transferOrgAction", () => {
         expect(transferProofRefusal).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "s1" }));
         expect(transferOrg).not.toHaveBeenCalled();
     });
+
+    it("gives the proof back when the hand-over is refused", async () => {
+        state.refusal = null;
+        transferOrg.mockRejectedValueOnce(new Error("refused"));
+        const { transferOrgAction } = await import("@/app/(app)/account/organizations/actions");
+        expect(await transferOrgAction("org-fixture", "user-next")).toEqual({ error: expect.any(String) });
+        expect(restored).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe("transferGroupAction", () => {
@@ -63,6 +86,14 @@ describe("transferGroupAction", () => {
         expect(answer).toEqual(state.refusal);
         expect(transferProofRefusal).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "s1" }));
         expect(transferGroup).not.toHaveBeenCalled();
+    });
+
+    it("gives the proof back when the group cannot change hands", async () => {
+        state.refusal = null;
+        transferGroup.mockRejectedValueOnce(new Error("refused"));
+        const { transferGroupAction } = await import("@/app/(app)/chat/actions");
+        await transferGroupAction("channel-fixture", "018f2b7a-0000-7000-8000-0000000000f1").catch(() => null);
+        expect(restored).toHaveBeenCalledTimes(1);
     });
 });
 

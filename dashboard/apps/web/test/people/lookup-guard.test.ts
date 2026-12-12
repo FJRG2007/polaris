@@ -148,6 +148,20 @@ describe("limits", () => {
         await expect(look("frienda", hit, { id: "fresh-account" })).resolves.toBeTruthy();
     });
 
+    it("says when the window frees room, not the whole window", async () => {
+        for (let index = 0; index < 60; index++) await look("frienda", hit);
+        const caught = await look("frienda", hit).catch((error) => error);
+        expect(caught).toBeInstanceOf(guard.LookupThrottled);
+        expect(caught.retryAfterMs).toBe(31_000);
+    });
+
+    it("charges no window for a refused lookup", async () => {
+        for (let index = 0; index < 60; index++) await look("frienda", hit);
+        await look("frienda", hit).catch(() => null);
+        const charged = [...state.counters].filter(([key]) => key.startsWith("lookup:rate:acct:"));
+        expect(charged.map(([, row]) => row.count)).toEqual([60, 60]);
+    });
+
     it("charges every term of a batch", async () => {
         const terms = Array.from({ length: 61 }, (_, index) => `person${index}@example.test`);
         await expect(
@@ -182,21 +196,32 @@ describe("escalation", () => {
         const run = vi.fn(hit);
         await expect(look("frienda", run)).rejects.toBeInstanceOf(guard.LookupThrottled);
         expect(run).not.toHaveBeenCalled();
-        // From another account on the same address too.
-        await expect(look("frienda", hit, { id: "second-fixture" })).rejects.toBeInstanceOf(guard.LookupThrottled);
+        // Somebody else on the same address is not blocked for it.
+        await expect(look("frienda", hit, { id: "second-fixture" })).resolves.toBeTruthy();
         // The block ends.
         now += guard.BLOCK_MS + 1000;
         await expect(look("frienda", hit)).resolves.toBeTruthy();
     });
 
-    it("blocks a shared address without naming or blocking the accounts behind it", async () => {
+    it("does not block an address where many people each miss a little", async () => {
+        const words = ["alpha", "bravo", "delta", "omega", "sigma", "kappa", "theta", "gamma"];
+        for (let person = 0; person < 30; person++) {
+            for (let index = 0; index < 2; index++) {
+                await look(`${words[(person + index) % 8]}-${person * 13 + index}q`, miss, { id: `office-${person}` });
+            }
+        }
+        expect(state.audits).toHaveLength(0);
+        expect([...state.counters.keys()].filter((key) => key.startsWith("lookup:block:"))).toEqual([]);
+    });
+
+    it("blocks a shared address swept from several accounts without naming or blocking them", async () => {
         const words = ["alpha", "bravo", "delta", "omega", "sigma", "kappa", "theta", "gamma"];
         let caught: unknown = null;
         let last = "";
-        for (let person = 0; person < 30 && !caught; person++) {
-            last = `office-${person}`;
-            for (let index = 0; index < 2 && !caught; index++) {
-                await look(`${words[(person + index) % 8]}-${person * 13 + index}q`, miss, { id: last }).catch(
+        for (let person = 0; person < 4 && !caught; person++) {
+            last = `sweeper-${person}`;
+            for (let index = 0; index < 16 && !caught; index++) {
+                await look(`${words[(person + index) % 8]}-${person * 97 + index * 7}q`, miss, { id: last }).catch(
                     (error) => (caught = error)
                 );
             }
@@ -226,6 +251,22 @@ describe("escalation", () => {
         const admin = { id: "admin-fixture", isAdmin: true };
         for (let index = 0; index < 20; index++) await look(`member${index}`, miss, admin);
         expect(state.audits).toHaveLength(0);
+    });
+});
+
+describe("slidingWaitMs", () => {
+    const rule = { limit: 10, windowMs: 60_000 };
+
+    it("is zero while there is room", () => {
+        expect(guard.slidingWaitMs(0, 9, rule, 1, 0)).toBe(0);
+    });
+
+    it("waits for the previous window's weight to fall far enough", () => {
+        expect(guard.slidingWaitMs(10, 0, rule, 1, 0)).toBe(6_000);
+    });
+
+    it("waits into the next window when this one is full", () => {
+        expect(guard.slidingWaitMs(0, 10, rule, 1, 30_000)).toBe(36_000);
     });
 });
 

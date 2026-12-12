@@ -16,7 +16,8 @@
  * nobody else is on); moving it out of an organization other people are in
  * takes it from them, and asks like any other transfer.
  *
- * Every transfer action goes through `transferProofRefusal`; none keeps its
+ * Every transfer action goes through `withTransferProof` (or
+ * `transferProofRefusal`, when there is nothing to hand back); none keeps its
  * own check.
  */
 
@@ -43,6 +44,59 @@ export async function hasSecondFactor(userId: string): Promise<boolean> {
     return methods.some((method) => method.enabled && method.available);
 }
 
+type ProofHolder = { readonly id: string; readonly sessionId: string };
+
+const PURPOSE = "ownership-transfer";
+
+/**
+ * Spend this session's proof, answering when it would have run out, or null
+ * when there was none to spend. The delete is conditional, so two transfers
+ * sent at once cannot both ride on one proof.
+ */
+async function spendProof(user: ProofHolder): Promise<Date | null> {
+    const now = new Date();
+    const grant = await prisma.stepUpGrant.findUnique({
+        where: { sessionId_purpose: { sessionId: user.sessionId, purpose: PURPOSE } },
+        select: { id: true, userId: true, expiresAt: true }
+    });
+    if (!grant || grant.userId !== user.id || grant.expiresAt <= now) return null;
+    const spent = await prisma.stepUpGrant.deleteMany({
+        where: {
+            id: grant.id,
+            userId: user.id,
+            sessionId: user.sessionId,
+            purpose: PURPOSE,
+            expiresAt: { gt: now }
+        }
+    });
+    return spent.count > 0 ? grant.expiresAt : null;
+}
+
+/** Give back a proof spent on a transfer that did not happen, for what was
+ *  left of its window. A proof given since is kept as it is. */
+async function returnProof(user: ProofHolder, expiresAt: Date): Promise<void> {
+    if (expiresAt.getTime() <= Date.now()) return;
+    try {
+        await prisma.stepUpGrant.upsert({
+            where: { sessionId_purpose: { sessionId: user.sessionId, purpose: PURPOSE } },
+            create: { userId: user.id, sessionId: user.sessionId, purpose: PURPOSE, expiresAt },
+            update: {}
+        });
+    } catch (error) {
+        console.error("polaris: could not return a transfer proof:", error);
+    }
+}
+
+async function refusalFor(user: ProofHolder): Promise<{ refusal: TransferProofRefusal } | { expiresAt: Date }> {
+    const t = await getTranslations("ownership");
+    if (!(await hasSecondFactor(user.id))) {
+        return { refusal: { error: t("errors.noSecondFactor"), code: "no-second-factor" } };
+    }
+    const expiresAt = await spendProof(user);
+    if (expiresAt) return { expiresAt };
+    return { refusal: { error: t("errors.confirmFirst"), code: "confirm-first", stepUp: true } };
+}
+
 /**
  * Null when the transfer may go ahead, having spent this session's proof;
  * otherwise the refusal the action returns as is.
@@ -50,24 +104,32 @@ export async function hasSecondFactor(userId: string): Promise<boolean> {
  * The proof is spent before the move rather than after, so two transfers sent
  * at once cannot both ride on one proof.
  */
-export async function transferProofRefusal(user: {
-    readonly id: string;
-    readonly sessionId: string;
-}): Promise<TransferProofRefusal | null> {
-    const t = await getTranslations("ownership");
-    if (!(await hasSecondFactor(user.id))) {
-        return { error: t("errors.noSecondFactor"), code: "no-second-factor" };
+export async function transferProofRefusal(user: ProofHolder): Promise<TransferProofRefusal | null> {
+    const answer = await refusalFor(user);
+    return "refusal" in answer ? answer.refusal : null;
+}
+
+/**
+ * Spend this session's proof and run the move. A move that throws, or whose
+ * answer `failed` calls a refusal, gives the proof back, so somebody whose
+ * transfer was refused for another reason can try again without a new code.
+ */
+export async function withTransferProof<T>(
+    user: ProofHolder,
+    move: () => Promise<T>,
+    failed: (done: T) => boolean = () => false
+): Promise<{ refused: TransferProofRefusal } | { done: T }> {
+    const answer = await refusalFor(user);
+    if ("refusal" in answer) return { refused: answer.refusal };
+    let done: T;
+    try {
+        done = await move();
+    } catch (caught) {
+        await returnProof(user, answer.expiresAt);
+        throw caught;
     }
-    const spent = await prisma.stepUpGrant.deleteMany({
-        where: {
-            userId: user.id,
-            sessionId: user.sessionId,
-            purpose: "ownership-transfer",
-            expiresAt: { gt: new Date() }
-        }
-    });
-    if (spent.count > 0) return null;
-    return { error: t("errors.confirmFirst"), code: "confirm-first", stepUp: true };
+    if (failed(done)) await returnProof(user, answer.expiresAt);
+    return { done };
 }
 
 /**
