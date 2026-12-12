@@ -217,7 +217,7 @@ export const ORG_THINGS_PER_KIND = 8;
 /** Each kind of an organization's things that can be found by name, filtered by
  *  owner and name in the database. */
 const SEARCHABLE: Partial<
-    Record<string, (orgId: string, term: string, take: number) => Promise<{ id: string; name: string }[]>>
+    Record<string, (orgId: string | null, term: string, take: number) => Promise<{ id: string; name: string }[]>>
 > = {
     "task.space": (orgId, term, take) =>
         prisma.taskSpace.findMany({
@@ -257,9 +257,11 @@ export interface OrgThing {
 }
 
 /** The organization's things whose name contains `term`, a bounded handful per
- *  kind, for handing one to a member from their page. Who may share each is the
- *  caller's to check (`requireMayShare`), as every share dialog does. */
-export async function findOrgThings(orgId: string, term: string): Promise<OrgThing[]> {
+ *  kind, for handing one to a member from their page or an invitation. A null
+ *  organization is the things no organization owns, for an instance invite.
+ *  Who may share each is the caller's to check (`requireMayShare`), as every
+ *  share dialog does. */
+export async function findOrgThings(orgId: string | null, term: string): Promise<OrgThing[]> {
     const found = await Promise.all(
         Object.entries(SEARCHABLE).map(async ([subject, search]) =>
             (await search!(orgId, term, ORG_THINGS_PER_KIND)).map((row) => ({

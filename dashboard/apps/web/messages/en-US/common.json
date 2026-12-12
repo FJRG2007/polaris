@@ -345,5 +345,34 @@
     "alreadyListed": {
         "named": "Already on your list as {name}.",
         "show": "Show it"
+    },
+    "invitePreset": {
+        "lock": "Lock {field} so they cannot change it",
+        "unlock": "Let them change {field}",
+        "fields": {
+            "name": "Name",
+            "username": "Username",
+            "emailOpen": "Address can change"
+        },
+        "grantsTitle": "Shared with them on arrival",
+        "grantsEmpty": "Nothing yet.",
+        "grantsFull": "That is as many as one invitation can share.",
+        "unnamed": "Untitled",
+        "remove": "Remove {what}",
+        "addThing": "Add",
+        "lockedField": "{field} locked",
+        "permissions": "{count, plural, one {# permission change} other {# permission changes}}",
+        "things": "{count, plural, one {# shared item} other {# shared items}}",
+        "picker": {
+            "searchLabel": "Find it by name",
+            "searchPlaceholder": "Spaces, notes, conversations...",
+            "searchHint": "Type at least two letters.",
+            "noMatch": "Nothing you can share matches that.",
+            "add": "Add",
+            "back": "Back",
+            "cancel": "Cancel",
+            "failed": "Could not search right now. Try again.",
+            "capabilityFor": "What they can do in {what}"
+        }
     }
 }

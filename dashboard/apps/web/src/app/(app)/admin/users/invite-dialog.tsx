@@ -12,14 +12,17 @@
  */
 
 import { useRouter } from "next/navigation";
-import { createInviteAction } from "./actions";
+import { createInviteAction, editInviteAction } from "./actions";
+import type { InviteListItem } from "@/lib/invite-service";
+import { InvitePresetEditor, presetDraftValid } from "./invite-preset-editor";
+import { PresetSummary, draftPreset, presetDraft, type PresetDraft } from "@/components/invite-preset";
 import { useZodForm } from "@/lib/use-zod-form";
 import { useState, type FormEvent } from "react";
 import type { RoleOption } from "@/lib/role-service";
 import { CopyButton } from "@/components/copy-button";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ChevronDown, Mail, Wand2 } from "lucide-react";
-import { createInviteSchema, formatInviteCode, type InviteMethod } from "@polaris/core";
+import { createInviteSchema, formatInviteCode, invitePresetSchema, type InviteMethod } from "@polaris/core";
 import {
     Button,
     Dialog,
@@ -55,6 +58,7 @@ export function InviteDialog({
     groups,
     roles,
     canSendMail,
+    editing = null,
     onOpenChange
 }: {
     groups: AccessGroupOption[];
@@ -62,13 +66,20 @@ export function InviteDialog({
     roles: RoleOption[];
     /** Whether this deployment can send mail at all, which gates the magic link. */
     canSendMail: boolean;
+    /** A pending invite to change instead of creating one: its role and what it
+     *  sets up. The address, the way it travels and the link stay as they are. */
+    editing?: InviteListItem | null;
     onOpenChange: (open: boolean) => void;
 }) {
     const t = useTranslations("admin");
     const tc = useTranslations("common");
     const router = useRouter();
     const form = useZodForm(createInviteSchema);
-    const [values, setValues] = useState({ email: "", role: "member" });
+    const [values, setValues] = useState({ email: editing?.email ?? "", role: editing?.role ?? "member" });
+    const [preset, setPreset] = useState<PresetDraft>(() => presetDraft(editing?.preset));
+    const [presetOpen, setPresetOpen] = useState(false);
+    const presetValue = draftPreset(preset);
+    const presetReady = presetDraftValid(preset) && invitePresetSchema.safeParse(presetValue).success;
     const [method, setMethod] = useState<InviteMethod>("link");
     const [advanced, setAdvanced] = useState(false);
     const [usePassword, setUsePassword] = useState(false);
@@ -86,6 +97,26 @@ export function InviteDialog({
 
     async function onSubmit(event: FormEvent) {
         event.preventDefault();
+        if (editing) {
+            if (!presetReady) return;
+            setPending(true);
+            setError(null);
+            const edited = await editInviteAction(editing.id, { role: values.role, preset: presetValue }).catch(() => ({
+                error: t("usersInvite.preset.saveFailed")
+            }));
+            setPending(false);
+            if (edited.error) {
+                setError(edited.error);
+                return;
+            }
+            router.refresh();
+            onOpenChange(false);
+            return;
+        }
+        if (!presetReady) {
+            setPresetOpen(true);
+            return;
+        }
         const parsed = form.submit({
             ...values,
             ...rules,
@@ -95,7 +126,7 @@ export function InviteDialog({
         if (!parsed) return;
         setPending(true);
         setError(null);
-        const result = await createInviteAction(parsed);
+        const result = await createInviteAction({ ...parsed, preset: presetValue });
         setPending(false);
         if (result.error) {
             setError(result.error);
@@ -113,8 +144,10 @@ export function InviteDialog({
         <Dialog open onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto overscroll-contain">
                 <DialogHeader>
-                    <DialogTitle>{t("usersInvite.title")}</DialogTitle>
-                    <DialogDescription>{t("usersInvite.description")}</DialogDescription>
+                    <DialogTitle>{editing ? t("usersInvite.editTitle") : t("usersInvite.title")}</DialogTitle>
+                    <DialogDescription>
+                        {editing ? t("usersInvite.editDescription") : t("usersInvite.description")}
+                    </DialogDescription>
                 </DialogHeader>
 
                 {issued ? (
@@ -126,6 +159,8 @@ export function InviteDialog({
                                 <label className={settingType.body}>{t("usersInvite.email")}</label>
                                 <Input
                                     type="email"
+                                    readOnly={Boolean(editing)}
+                                    aria-readonly={Boolean(editing)}
                                     placeholder={t("usersInvite.emailPlaceholder")}
                                     value={values.email}
                                     onChange={(event) => update("email", event.target.value)}
@@ -155,6 +190,27 @@ export function InviteDialog({
                             </div>
                         </div>
 
+                        <div className="flex flex-col gap-3 border-t border-border pt-3">
+                            <button
+                                type="button"
+                                onClick={() => setPresetOpen((open) => !open)}
+                                aria-expanded={presetOpen}
+                                className={cn(settingType.body, "flex items-center gap-1 text-start text-muted-foreground hover:text-foreground")}
+                            >
+                                <ChevronDown className={cn("size-4 transition-transform", presetOpen && "rotate-180")} />
+                                {t("usersInvite.preset.title")}
+                            </button>
+                            {presetOpen ? (
+                                <InvitePresetEditor role={values.role} value={preset} onChange={setPreset} />
+                            ) : (
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                    <PresetSummary preset={invitePresetSchema.safeParse(presetValue).data ?? null} />
+                                    <span className={settingType.hint}>{t("usersInvite.preset.summaryHint")}</span>
+                                </div>
+                            )}
+                        </div>
+
+                        {editing ? null : (
                         <fieldset className="flex flex-col gap-2">
                             <legend className={cn(settingType.body, "pb-1")}>
                                 {t("usersInvite.method")}
@@ -195,7 +251,9 @@ export function InviteDialog({
                                 );
                             })}
                         </fieldset>
+                        )}
 
+                        {editing ? null : (
                         <div className="flex flex-col gap-3 border-t border-border pt-3">
                             <button
                                 type="button"
@@ -270,6 +328,7 @@ export function InviteDialog({
                                 </p>
                             )}
                         </div>
+                        )}
 
                         {error ? <p className={settingType.error}>{error}</p> : null}
                         <div className="flex flex-wrap justify-end gap-2">
@@ -283,10 +342,16 @@ export function InviteDialog({
                             <Button
                                 type="submit"
                                 disabled={
-                                    pending || (usePassword && oneTimePassword.trim().length < 6)
+                                    pending || !presetReady || (usePassword && oneTimePassword.trim().length < 6)
                                 }
                             >
-                                {pending ? t("usersInvite.creating") : t("usersInvite.create")}
+                                {editing
+                                    ? pending
+                                        ? t("usersInvite.saving")
+                                        : t("usersInvite.save")
+                                    : pending
+                                      ? t("usersInvite.creating")
+                                      : t("usersInvite.create")}
                             </Button>
                         </div>
                     </form>

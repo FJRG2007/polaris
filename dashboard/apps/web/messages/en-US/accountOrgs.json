@@ -166,7 +166,20 @@
             "alreadyInvited": "Already invited",
             "noUsername": "No username to invite by",
             "searching": "Searching...",
-            "noMatch": "Nobody here matches. Type their whole email to invite them."
+            "noMatch": "Nobody here matches. Type their whole email to invite them.",
+            "preset": {
+                "title": "Permissions and access",
+                "summaryHint": "Adjust permissions on top of the role, or share the organization's things with them when they join.",
+                "permissionsTitle": "Permissions",
+                "permissionsHint": "On top of the role, applied when they accept.",
+                "grantsHint": "Shared with them when they accept.",
+                "edit": "Edit invitation",
+                "editLabel": "Edit the invitation for {name}",
+                "editTitle": "Edit the invitation for {name}",
+                "editHint": "Applies when they accept. They are not notified of the change.",
+                "save": "Save changes",
+                "saved": "Invitation for {name} updated"
+            }
         },
         "outside": {
             "title": "Outside collaborators",

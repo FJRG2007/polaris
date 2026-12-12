@@ -17,7 +17,7 @@ import Link from "next/link";
 import * as core from "@polaris/core";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
-import { ExternalLink, Search, X } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { Section } from "@/lib/permission-sections";
 import { ActivityTable } from "@/components/activity-table";
@@ -28,6 +28,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { revokeShareAction, shareManyAction } from "@/app/(app)/access-actions";
 import { useOrgPermissionSections, type AppOrgPermissionView } from "../org-permission-catalog";
 import { OverridePermissionSections, type OverrideItem } from "@/components/permission-sections";
+import { ThingGrantPicker, type PickableThing, type ThingGrantPickerWords } from "@/components/thing-grant-picker";
 import * as orgActions from "@/app/(app)/account/organizations/actions";
 import {
     Badge,
@@ -35,7 +36,6 @@ import {
     Dialog,
     DialogDescription,
     DialogTitle,
-    Input,
     Select,
     SheetContent,
     Skeleton,
@@ -640,133 +640,48 @@ function ShareWithMember({
 }) {
     const t = useTranslations("accountOrgs");
     const toast = useToast();
-    const [query, setQuery] = useState("");
-    const [things, setThings] = useState<orgActions.OrgThingRow[] | null>(null);
-    const [error, setError] = useState<string | null>(null);
-    const [picked, setPicked] = useState<orgActions.OrgThingRow | null>(null);
-    const [capability, setCapability] = useState("");
-    const [saving, setSaving] = useState(false);
+    const search = useCallback((term: string) => orgActions.findOrgThingsAction(orgId, term), [orgId]);
 
-    useEffect(() => {
-        const term = query.trim();
-        if (term.length < 2) {
-            setThings(null);
-            return;
-        }
-        let live = true;
-        const timer = setTimeout(() => {
-            void orgActions.findOrgThingsAction(orgId, term)
-                .catch(() => ({ error: t("errors.thingsFailed"), things: undefined }))
-                .then((result) => {
-                    if (!live) return;
-                    if (result.error) setError(result.error);
-                    else {
-                        setError(null);
-                        setThings(result.things ?? []);
-                    }
-                });
-        }, 250);
-        return () => {
-            live = false;
-            clearTimeout(timer);
-        };
-    }, [orgId, query, t]);
-
-    const pick = (thing: orgActions.OrgThingRow) => {
-        setPicked(thing);
-        setCapability(thing.capabilities[0]?.value ?? "");
-    };
-
-    const give = async () => {
-        if (!picked || !capability) return;
-        setSaving(true);
-        const result = await shareManyAction(picked.subject, picked.subjectId, {
+    const give = async (thing: PickableThing, capability: string) => {
+        const result = await shareManyAction(thing.subject, thing.subjectId, {
             targets: [{ principalType: "user", principalId: member.userId }],
             grant: { capability }
         }).catch(() => ({ error: t("people.member.access.giveFailed") }));
-        setSaving(false);
         if (result.error) {
             toast.show({ title: result.error });
-            return;
+            return false;
         }
-        toast.show({ title: t("people.member.access.given", { what: picked.name, name: member.name }) });
+        toast.show({ title: t("people.member.access.given", { what: thing.name, name: member.name }) });
         onDone(true);
+        return true;
     };
 
     return (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-            {picked ? (
-                <div className="flex flex-wrap items-center gap-2">
-                    <span className="flex min-w-0 flex-[1_1_12rem] flex-col">
-                        <span className={cn(settingType.body, "truncate")} title={picked.name}>
-                            {picked.name}
-                        </span>
-                        <span className={cn(settingType.hint, "truncate")}>{picked.kind}</span>
-                    </span>
-                    <Select
-                        value={capability}
-                        options={picked.capabilities.map((one) => ({ value: one.value, label: one.label }))}
-                        aria-label={t("people.member.access.capabilityFor", { what: picked.name })}
-                        className={cn(settingType.body, "h-8 w-40")}
-                        onValueChange={setCapability}
-                    />
-                    <Button size="sm" disabled={saving || !capability} onClick={() => void give()}>
-                        {t("people.member.access.give")}
-                    </Button>
-                    <Button size="sm" variant="ghost" disabled={saving} onClick={() => setPicked(null)}>
-                        {t("people.member.access.back")}
-                    </Button>
-                </div>
-            ) : (
-                <>
-                    <label className="flex flex-col gap-1">
-                        <span className={settingType.hint}>{t("people.member.access.searchLabel")}</span>
-                        <span className="relative flex items-center">
-                            <Search aria-hidden className="pointer-events-none absolute start-2 size-4 text-muted-foreground" />
-                            <Input
-                                autoFocus
-                                value={query}
-                                maxLength={100}
-                                placeholder={t("people.member.access.searchPlaceholder")}
-                                className="ps-8"
-                                onChange={(event) => setQuery(event.target.value)}
-                            />
-                        </span>
-                    </label>
-                    {error ? (
-                        <p role="alert" className={settingType.error}>
-                            {error}
-                        </p>
-                    ) : things === null ? (
-                        <p className={settingType.hint}>{t("people.member.access.searchHint")}</p>
-                    ) : things.length === 0 ? (
-                        <p className={settingType.hint}>{t("people.member.access.noMatch")}</p>
-                    ) : (
-                        <ul className="flex max-h-60 flex-col overflow-y-auto overscroll-contain">
-                            {things.map((thing) => (
-                                <li key={`${thing.subject}:${thing.subjectId}`}>
-                                    <button
-                                        type="button"
-                                        className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-start hover:bg-muted"
-                                        onClick={() => pick(thing)}
-                                    >
-                                        <span className={cn(settingType.body, "min-w-0 flex-1 truncate")} title={thing.name}>
-                                            {thing.name}
-                                        </span>
-                                        <span className={cn(settingType.hint, "shrink-0")}>{thing.kind}</span>
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    <div>
-                        <Button size="sm" variant="ghost" onClick={() => onDone(false)}>
-                            {t("form.cancel")}
-                        </Button>
-                    </div>
-                </>
-            )}
-        </div>
+        <ThingGrantPicker
+            search={search}
+            onGive={give}
+            onCancel={() => onDone(false)}
+            words={useThingPickerWords()}
+        />
+    );
+}
+
+/** The picker's words, as a member's sheet and an invitation word them. */
+export function useThingPickerWords(): ThingGrantPickerWords {
+    const t = useTranslations("accountOrgs");
+    return useMemo(
+        () => ({
+            searchLabel: t("people.member.access.searchLabel"),
+            searchPlaceholder: t("people.member.access.searchPlaceholder"),
+            searchHint: t("people.member.access.searchHint"),
+            noMatch: t("people.member.access.noMatch"),
+            give: t("people.member.access.give"),
+            back: t("people.member.access.back"),
+            cancel: t("form.cancel"),
+            failed: t("errors.thingsFailed"),
+            capabilityFor: (what: string) => t("people.member.access.capabilityFor", { what })
+        }),
+        [t]
     );
 }
 

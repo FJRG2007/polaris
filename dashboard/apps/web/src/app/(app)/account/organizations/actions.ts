@@ -34,6 +34,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { orgValidationMessage } from "./org-validation";
 import { NameTagError, saveOrganizationTag } from "@/lib/name-tags/name-tag-service";
+import { findShareableThings, type ShareableThing } from "@/lib/access/thing-search";
 
 const ORGS_PATH = "/account/organizations";
 
@@ -311,19 +312,23 @@ export async function deleteOrgAction(orgId: string, proof: unknown): Promise<{ 
 export async function inviteOrgMemberAction(
     orgId: string,
     identifier: unknown,
-    role: unknown
+    role: unknown,
+    preset?: unknown
 ): Promise<{ emailed?: boolean; url?: string; sendError?: string; error?: string }> {
     const caller = await actor();
-    const parsed = core.orgInviteSchema.safeParse({ identifier, role });
+    const parsed = core.orgPresetInviteSchema.safeParse({ identifier, role, preset });
     if (!parsed.success) return invalid(parsed.error.issues[0]?.message, "errors.checkDetails");
     try {
         const access = await orgs.requireOrgPermission(caller, orgId, "people.manage");
         await orgs.requireRoleWithinOwn(access, orgId, parsed.data.role);
+        const chosen = parsed.data.preset ?? null;
+        if (chosen) await requirePresetWithinOwn(access, orgId, chosen);
         const sent = await invitations.inviteToOrg(
             orgId,
             parsed.data.identifier,
             parsed.data.role,
-            caller
+            caller,
+            chosen
         );
         // Named by the account it resolved to, or by the invite row for somebody
         // with no account - never by the address, which the organization's
@@ -339,6 +344,67 @@ export async function inviteOrgMemberAction(
         refresh();
         if (sent.kind === "account") return {};
         return { emailed: !sent.sendError, url: sent.url, sendError: sent.sendError };
+    } catch (caught) {
+        return failure(caught, "errors.invite");
+    }
+}
+
+/**
+ * Refuse a preset that hands out more than the person sending it may: an
+ * organization permission switched on has to be within their own reach, as a
+ * role they hand out does, and every thing has to be this organization's and
+ * theirs to share. Switching a permission off only narrows and is always
+ * theirs to do.
+ */
+async function requirePresetWithinOwn(
+    access: orgs.OrgMembership,
+    orgId: string,
+    preset: core.OrgInvitePreset
+): Promise<void> {
+    orgs.requireWithinOwn(
+        access,
+        preset.orgPermissions.filter((one) => one.effect === "allow").map((one) => one.permission)
+    );
+    if (preset.grants.length === 0) return;
+    const { presetRefusal } = await import("@/lib/invites/preset-service");
+    const refused = await presetRefusal(await requireUser(), preset, { orgId });
+    if (refused) throw new orgs.OrgError(refused);
+}
+
+/**
+ * Change what an invitation nobody has answered yet offers - the role and what
+ * accepting sets up - checked exactly as sending it is. `kind` says which
+ * invitation: one to an account, or one emailed to somebody with no account.
+ */
+export async function editOrgInviteAction(
+    orgId: string,
+    kind: "account" | "email",
+    inviteId: string,
+    input: unknown
+): Promise<{ error?: string }> {
+    const caller = await actor();
+    const ids = z.object({ orgId: z.string().uuid(), inviteId: z.string().uuid() }).safeParse({ orgId, inviteId });
+    const parsed = core.editOrgInviteSchema.safeParse(input);
+    if (!ids.success || !parsed.success || (kind !== "account" && kind !== "email")) {
+        return invalid(parsed.error?.issues[0]?.message, "errors.checkDetails");
+    }
+    try {
+        const access = await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        await orgs.requireRoleWithinOwn(access, ids.data.orgId, parsed.data.role);
+        await requirePresetWithinOwn(access, ids.data.orgId, parsed.data.preset);
+        if (kind === "account") {
+            await invitations.editOrgInvitation(ids.data.orgId, ids.data.inviteId, parsed.data.role, parsed.data.preset);
+        } else {
+            await invitations.editOrgEmailInvite(ids.data.orgId, ids.data.inviteId, parsed.data.role, parsed.data.preset);
+        }
+        await record(caller.id, ids.data.orgId, "org.member.invite.edit", {
+            [kind === "account" ? "invitationId" : "inviteId"]: ids.data.inviteId,
+            role: parsed.data.role,
+            presetPermissions: parsed.data.preset.orgPermissions.length,
+            presetGrants: parsed.data.preset.grants.length
+        });
+        refresh();
+        return {};
     } catch (caught) {
         return failure(caught, "errors.invite");
     }
@@ -897,20 +963,13 @@ export async function orgMemberAccessAction(
     }
 }
 
-/** One of the organization's things a member can be given from their sheet. */
-export interface OrgThingRow {
-    readonly subject: string;
-    readonly subjectId: string;
-    readonly name: string;
-    readonly kind: string;
-    /** The capabilities it can be shared with, weakest first, worded. */
-    readonly capabilities: readonly { value: string; label: string; }[];
-}
+/** One of the organization's things a member, or an invitation, can be given. */
+export type OrgThingRow = ShareableThing;
 
 /**
  * The organization's things whose name matches, that the reader may share - the
- * same check each thing's own share dialog makes - for handing one to a member.
- * Bounded per kind and filtered in the database.
+ * same check each thing's own share dialog makes - for handing one to a member
+ * or putting it on an invitation. Bounded per kind and filtered in the database.
  */
 export async function findOrgThingsAction(
     orgId: string,
@@ -922,38 +981,7 @@ export async function findOrgThingsAction(
     try {
         await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
         if (ids.data.query.length < 2) return { things: [] };
-        const session = await requireUser();
-        const { findOrgThings } = await import("@/lib/access/org-resources");
-        const { requireMayShare } = await import("@/lib/access/sharing-service");
-        const { wordGrants, capabilityWords } = await import("@/lib/access/grant-words");
-        const found = await findOrgThings(ids.data.orgId, ids.data.query);
-        const shareable = (
-            await Promise.all(
-                found.map(async (thing) =>
-                    core.isGrantSubject(thing.subject) &&
-                    core.subjectPrincipals(thing.subject).includes("user") &&
-                    (await requireMayShare(session, thing.subject, thing.subjectId).then(
-                        () => true,
-                        () => false
-                    ))
-                        ? [thing]
-                        : []
-                )
-            )
-        ).flat();
-        const worded = await wordGrants(shareable.map((thing) => ({ ...thing, capability: "" })));
-        const words = await capabilityWords();
-        return {
-            things: worded.map((thing) => ({
-                subject: thing.subject,
-                subjectId: thing.subjectId,
-                name: thing.name,
-                kind: thing.kind,
-                capabilities: core
-                    .grantCapabilities(thing.subject as core.GrantSubject)
-                    .map((value) => ({ value, label: words(value) }))
-            }))
-        };
+        return { things: await findShareableThings(await requireUser(), ids.data.orgId, ids.data.query) };
     } catch (caught) {
         return failure(caught, "errors.thingsFailed");
     }

@@ -21,7 +21,14 @@
 
 import { resolveNamedAccount } from "@/lib/people-search";
 import { OrgError } from "./errors";
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
+import {
+    PRESET_TRANSACTION,
+    resolvePreset,
+    writePresetGrants,
+    writePresetOrgPermissions,
+    type ResolvedPreset
+} from "@/lib/invites/preset-service";
 import * as core from "@polaris/core";
 import { organizationPolicy } from "./policy";
 import { roomForOne } from "./quotas";
@@ -58,6 +65,8 @@ export interface OrgInvitationView {
     readonly invitedBy: string;
     readonly invitedAt: string;
     readonly expiresAt: string;
+    /** What accepting sets up beyond the role, for whoever runs the roster. */
+    readonly preset: core.InvitePreset | null;
 }
 
 function expiry(): Date {
@@ -138,7 +147,8 @@ export async function inviteToOrg(
     orgId: string,
     identifier: string,
     role: string,
-    invitedBy: { id: string; isAdmin: boolean }
+    invitedBy: { id: string; isAdmin: boolean },
+    preset: core.OrgInvitePreset | null = null
 ): Promise<SentInvitation> {
     await ensureSystemRoles(orgId);
     await assertRoleExists(orgId, role);
@@ -163,7 +173,7 @@ export async function inviteToOrg(
         : null;
     if (!user) {
         if (!core.isEmailIdentifier(needle)) throw new OrgError("No account matches that username");
-        return inviteByEmail(orgId, needle, role, invitedBy);
+        return inviteByEmail(orgId, needle, role, invitedBy, preset);
     }
     if (user.bannedAt) throw new OrgError("That account is suspended");
 
@@ -184,8 +194,8 @@ export async function inviteToOrg(
 
     await prisma.organizationInvitation.upsert({
         where: { orgId_userId: { orgId, userId: user.id } },
-        create: { orgId, userId: user.id, role, invitedById, expiresAt: expiry() },
-        update: { role, invitedById, expiresAt: expiry() }
+        create: { orgId, userId: user.id, role, invitedById, expiresAt: expiry(), preset: core.storedPreset(preset) },
+        update: { role, invitedById, expiresAt: expiry(), preset: core.storedPreset(preset) }
     });
 
     const inviter = await prisma.user.findUnique({
@@ -233,7 +243,8 @@ async function inviteByEmail(
     orgId: string,
     email: string,
     role: string,
-    invitedBy: { id: string; isAdmin: boolean }
+    invitedBy: { id: string; isAdmin: boolean },
+    preset: core.OrgInvitePreset | null
 ): Promise<SentInvitation> {
     const policy = await organizationPolicy();
     if (policy.newPeople === "off") {
@@ -268,7 +279,8 @@ async function inviteByEmail(
             allowedCountries: [],
             allowedContinents: [],
             groupIds: [],
-            delegated: !invitedBy.isAdmin
+            delegated: !invitedBy.isAdmin,
+            ...(preset ? { preset } : {})
         },
         { org: { id: orgId, name: org.name, role, inviter: await inviterName(invitedBy.id) } }
     );
@@ -290,6 +302,8 @@ export interface OrgEmailInviteView {
     readonly invitedBy: string;
     readonly sentAt: string | null;
     readonly expiresAt: string;
+    /** What accepting sets up beyond the role, for whoever runs the roster. */
+    readonly preset: core.InvitePreset | null;
 }
 
 /** "ana@example.com" as "a***@example.com": enough to recognize, not to copy. */
@@ -314,6 +328,7 @@ export async function listOrgEmailInvites(
                 orgRole: true,
                 sentAt: true,
                 expiresAt: true,
+                preset: true,
                 invitedBy: { select: { name: true, username: true } }
             }
         }),
@@ -333,7 +348,8 @@ export async function listOrgEmailInvites(
                 row.invitedBy.name ||
                 (row.invitedBy.username ? `@${row.invitedBy.username}` : "Somebody"),
             sentAt: row.sentAt?.toISOString() ?? null,
-            expiresAt: row.expiresAt.toISOString()
+            expiresAt: row.expiresAt.toISOString(),
+            preset: options.canManage ? core.parseInvitePreset(row.preset) : null
         };
     });
 }
@@ -380,30 +396,41 @@ export async function revokeOrgEmailInvite(orgId: string, inviteId: string): Pro
     if (gone.count === 0) throw new OrgError("That invitation is no longer waiting");
 }
 
+/** Where an account an emailed invitation is making will land: settled before
+ *  the account exists, so the writes that follow cannot fail on a decision. */
+export interface OrgJoinPlan {
+    readonly inviteId: string;
+    readonly orgId: string;
+    readonly orgName: string;
+    readonly orgSlug: string;
+    readonly role: string;
+    readonly restricted: boolean;
+    readonly invitedById: string;
+}
+
 /**
- * Put the account an emailed invitation just made on the organization's roster.
+ * Decide whether, and at what role, the account an emailed invitation is about
+ * to make joins the organization.
  *
- * Called from inside the claim, after the account exists. Everything is checked
- * again - the role, the room - and a failure leaves the account made and the
- * roster as it was, with the inviter told: somebody who followed a link and set
- * a password is not turned away at the last step because the organization
- * changed its mind in between.
- *
- * Never throws.
+ * Everything is checked again - the organization, the role, the room - before
+ * the account is made, and an organization that can no longer take them leaves
+ * the account to be made anyway, with the inviter told: somebody who followed a
+ * link and set a password is not turned away at the last step because the
+ * organization changed its mind in between. Answers null for "make the account,
+ * join nothing". Never throws.
  */
-export async function joinOrgFromInvite(input: {
+export async function planOrgJoin(input: {
     inviteId: string;
     orgId: string;
     role: string | null;
-    userId: string;
     invitedById: string;
-}): Promise<boolean> {
+}): Promise<OrgJoinPlan | null> {
     try {
         const org = await prisma.organization.findUnique({
             where: { id: input.orgId },
             select: { id: true, name: true, slug: true, defaultInviteRole: true }
         });
-        if (!org) return false;
+        if (!org) return null;
         await ensureSystemRoles(org.id);
 
         // The role they were offered, if the organization still has it; its own
@@ -416,45 +443,18 @@ export async function joinOrgFromInvite(input: {
               ? org.defaultInviteRole
               : core.RESTRICTED_ORG_ROLE;
 
-        await assertRoom(org.id, input.userId, input.inviteId);
-        await prisma.organizationMember.upsert({
-            where: { orgId_userId: { orgId: org.id, userId: input.userId } },
-            create: {
-                orgId: org.id,
-                userId: input.userId,
-                role,
-                restricted: await roleIsRestricted(org.id, role)
-            },
-            update: {}
-        });
-
-        const { recordAudit } = await import("@/lib/audit-service");
-        await recordAudit({
-            actorId: input.userId,
+        await assertRoom(org.id, null, input.inviteId);
+        return {
+            inviteId: input.inviteId,
             orgId: org.id,
-            action: "org.member.invite.accept",
-            targetType: "org",
-            targetId: org.id,
-            metadata: { via: "email", inviteId: input.inviteId, role }
-        });
-        const joined = await prisma.user.findUnique({
-            where: { id: input.userId },
-            select: { name: true, username: true }
-        });
-        const t = await wordsFor(input.invitedById, "notices");
-        await notify({
-            userId: input.invitedById,
-            event: "account.orgInvite",
-            title: t("orgs.joined", {
-                who:
-                    joined?.name || (joined?.username ? `@${joined.username}` : t("orgs.somebody")),
-                org: org.name
-            }),
-            href: `/account/organizations/${org.slug}/people`
-        }).catch(() => undefined);
-        return true;
+            orgName: org.name,
+            orgSlug: org.slug,
+            role,
+            restricted: await roleIsRestricted(org.id, role),
+            invitedById: input.invitedById
+        };
     } catch (caught) {
-        console.error("polaris: an invited account could not join its organization:", caught);
+        console.error("polaris: an invited account cannot join its organization:", caught);
         const org = await prisma.organization
             .findUnique({ where: { id: input.orgId }, select: { name: true, slug: true } })
             .catch(() => null);
@@ -468,10 +468,113 @@ export async function joinOrgFromInvite(input: {
                 href: `/account/organizations/${org.slug}/people`
             }).catch(() => undefined);
         }
-        return false;
+        return null;
     }
 }
 
+/**
+ * Put a person on the roster with what their invitation set up, inside the
+ * caller's transaction: the membership, the permissions on top of its role and
+ * the things handed over land together or not at all.
+ */
+export async function writeOrgMembership(
+    tx: Prisma.TransactionClient,
+    input: {
+        orgId: string;
+        userId: string;
+        role: string;
+        restricted: boolean;
+        invitedById: string;
+        preset: ResolvedPreset;
+    }
+): Promise<void> {
+    const member = await tx.organizationMember.upsert({
+        where: { orgId_userId: { orgId: input.orgId, userId: input.userId } },
+        create: { orgId: input.orgId, userId: input.userId, role: input.role, restricted: input.restricted },
+        update: { role: input.role, restricted: input.restricted },
+        select: { id: true }
+    });
+    await writePresetOrgPermissions(tx, member.id, input.preset.orgPermissions, input.invitedById);
+    await writePresetGrants(tx, input.userId, input.preset.grants, input.invitedById);
+}
+
+/** What follows an emailed invitation's account joining, once it has: the
+ *  record and the inviter's notice. Never throws. */
+export async function settleOrgJoin(plan: OrgJoinPlan, userId: string, preset: ResolvedPreset): Promise<void> {
+    try {
+        const { recordAudit } = await import("@/lib/audit-service");
+        await recordAudit({
+            actorId: userId,
+            orgId: plan.orgId,
+            action: "org.member.invite.accept",
+            targetType: "org",
+            targetId: plan.orgId,
+            metadata: { via: "email", inviteId: plan.inviteId, role: plan.role, ...presetAudit(preset) }
+        });
+        await tellInviterJoined(plan.invitedById, userId, plan.orgName, plan.orgSlug);
+    } catch (caught) {
+        console.error("polaris: an invited account joined, but the record of it failed:", caught);
+    }
+}
+
+/** What an accepted preset set up, as the history records it: counts, never
+ *  names - the history is read by everybody holding `activity.read`. */
+function presetAudit(preset: ResolvedPreset): Record<string, number> {
+    return preset.orgPermissions.length + preset.grants.length === 0
+        ? {}
+        : { presetPermissions: preset.orgPermissions.length, presetGrants: preset.grants.length };
+}
+
+async function tellInviterJoined(invitedById: string, userId: string, orgName: string, orgSlug: string): Promise<void> {
+    const joined = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, username: true }
+    });
+    const t = await wordsFor(invitedById, "notices");
+    await notify({
+        userId: invitedById,
+        event: "account.orgInvite",
+        title: t("orgs.joined", {
+            who: joined?.name || (joined?.username ? `@${joined.username}` : t("orgs.somebody")),
+            org: orgName
+        }),
+        href: `/account/organizations/${orgSlug}/people`
+    }).catch(() => undefined);
+}
+
+/**
+ * Change what an invitation nobody has answered yet offers: the role and what
+ * accepting sets up. The organization's own act, so it names the organization
+ * as well as the invitation. Refused once it has been answered or has run out.
+ */
+export async function editOrgInvitation(
+    orgId: string,
+    invitationId: string,
+    role: string,
+    preset: core.OrgInvitePreset
+): Promise<void> {
+    await assertRoleExists(orgId, role);
+    const changed = await prisma.organizationInvitation.updateMany({
+        where: { id: invitationId, orgId, ...live() },
+        data: { role, preset: core.storedPreset(preset) }
+    });
+    if (changed.count === 0) throw new OrgError("That invitation is no longer waiting");
+}
+
+/** The same, for an invitation emailed to somebody with no account yet. */
+export async function editOrgEmailInvite(
+    orgId: string,
+    inviteId: string,
+    role: string,
+    preset: core.OrgInvitePreset
+): Promise<void> {
+    await assertRoleExists(orgId, role);
+    const changed = await prisma.invite.updateMany({
+        where: { id: inviteId, orgId, acceptedAt: null, expiresAt: { gt: new Date() } },
+        data: { orgRole: role, preset: core.storedPreset(preset) }
+    });
+    if (changed.count === 0) throw new OrgError("That invitation is no longer waiting");
+}
 async function roleExists(orgId: string, slug: string): Promise<boolean> {
     return (
         (await prisma.orgRole.findUnique({
@@ -532,7 +635,8 @@ async function assertRoleExists(orgId: string, slug: string): Promise<void> {
 /** Everybody this organization is waiting on. */
 export async function listOrgInvitations(
     orgId: string,
-    viewer: { id: string; isAdmin: boolean }
+    viewer: { id: string; isAdmin: boolean },
+    options: { canManage?: boolean } = {}
 ): Promise<OrgInvitationView[]> {
     const rows = await prisma.organizationInvitation.findMany({
         where: { orgId, ...live() },
@@ -542,6 +646,7 @@ export async function listOrgInvitations(
             role: true,
             createdAt: true,
             expiresAt: true,
+            preset: true,
             org: {
                 select: {
                     id: true,
@@ -558,7 +663,8 @@ export async function listOrgInvitations(
         viewer,
         rows.map((row) => row.user)
     );
-    return rows.map((row) => drawn(row, contacts.get(row.user.id) ?? ""));
+    const canManage = options.canManage === true;
+    return rows.map((row) => drawn(row, contacts.get(row.user.id) ?? "", canManage));
 }
 
 /** Every organization waiting on this account's answer. */
@@ -571,6 +677,7 @@ export async function listMyInvitations(userId: string): Promise<OrgInvitationVi
             role: true,
             createdAt: true,
             expiresAt: true,
+            preset: true,
             org: {
                 select: {
                     id: true,
@@ -584,7 +691,7 @@ export async function listMyInvitations(userId: string): Promise<OrgInvitationVi
         }
     });
     // Their own row, so there is nothing to withhold from them about themselves.
-    return rows.map((row) => drawn(row, ""));
+    return rows.map((row) => drawn(row, "", false));
 }
 
 type InvitationRow = {
@@ -592,12 +699,13 @@ type InvitationRow = {
     role: string;
     createdAt: Date;
     expiresAt: Date;
+    preset: string | null;
     org: { id: string; name: string; slug: string; roles: { slug: string; name: string }[] };
     user: { id: string; name: string; email: string; username: string | null };
     invitedBy: { name: string; username: string | null };
 };
 
-function drawn(row: InvitationRow, contact: string): OrgInvitationView {
+function drawn(row: InvitationRow, contact: string, canManage: boolean): OrgInvitationView {
     return {
         id: row.id,
         orgId: row.org.id,
@@ -615,7 +723,8 @@ function drawn(row: InvitationRow, contact: string): OrgInvitationView {
             row.invitedBy.name ||
             (row.invitedBy.username ? `@${row.invitedBy.username}` : "Somebody"),
         invitedAt: row.createdAt.toISOString(),
-        expiresAt: row.expiresAt.toISOString()
+        expiresAt: row.expiresAt.toISOString(),
+        preset: canManage ? core.parseInvitePreset(row.preset) : null
     };
 }
 
@@ -657,6 +766,7 @@ export async function respondToInvitation(
             userId: true,
             expiresAt: true,
             invitedById: true,
+            preset: true,
             org: { select: { id: true, name: true, slug: true } }
         }
     });
@@ -681,29 +791,25 @@ export async function respondToInvitation(
     await assertRoom(org.id, userId);
 
     const restricted = await roleIsRestricted(org.id, invitation.role);
-    await prisma.$transaction([
-        prisma.organizationMember.upsert({
-            where: { orgId_userId: { orgId: org.id, userId } },
-            create: { orgId: org.id, userId, role: invitation.role, restricted },
-            update: { role: invitation.role, restricted }
-        }),
-        prisma.organizationInvitation.deleteMany({ where: { id: invitation.id } })
-    ]);
+    // Narrowed to what the person who asked still holds, before anything is
+    // written: the membership and everything the invitation set up land in one
+    // transaction, so a failure leaves the invitation waiting and nothing else.
+    const preset = await resolvePreset(core.parseInvitePreset(invitation.preset), invitation.invitedById, org.id);
+    await prisma.$transaction(async (tx) => {
+        const gone = await tx.organizationInvitation.deleteMany({ where: { id: invitation.id } });
+        // Answered twice at once: the other answer already took it.
+        if (gone.count === 0) throw new OrgError("That invitation is no longer waiting");
+        await writeOrgMembership(tx, {
+            orgId: org.id,
+            userId,
+            role: invitation.role,
+            restricted,
+            invitedById: invitation.invitedById,
+            preset
+        });
+    }, PRESET_TRANSACTION);
 
-    const joined = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { name: true, username: true }
-    });
-    const t = await wordsFor(invitation.invitedById, "notices");
-    await notify({
-        userId: invitation.invitedById,
-        event: "account.orgInvite",
-        title: t("orgs.joined", {
-            who: joined?.name || (joined?.username ? `@${joined.username}` : t("orgs.somebody")),
-            org: org.name
-        }),
-        href: `/account/organizations/${org.slug}/people`
-    }).catch(() => undefined);
+    await tellInviterJoined(invitation.invitedById, userId, org.name, org.slug);
 
     return { orgId: org.id, orgSlug: org.slug, orgName: org.name, restricted };
 }

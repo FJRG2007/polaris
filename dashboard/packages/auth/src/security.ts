@@ -10,7 +10,7 @@
  * a hijacked session cannot quietly install its own way back in.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import { hashPassword, verifyPassword as verifyHash } from "better-auth/crypto";
 import type { Auth } from "./auth.js";
 import { repairCredentialAccounts } from "./provision.js";
@@ -906,29 +906,35 @@ export async function updateSignInRules(userId: string, rules: AccessRulesInput)
 export async function updateEnforcedRules(
     userId: string,
     imposedBy: string,
-    rules: AccessRulesInput
+    rules: AccessRulesInput,
+    // A transaction to write inside, for a caller whose other writes must land
+    // with these or not at all (an invite being claimed). Its own otherwise.
+    db?: Prisma.TransactionClient
 ): Promise<void> {
-    await upsertSecurity(userId, {
-        adminCidrs: stringifyList(rules.allowedCidrs),
-        adminCountries: stringifyList(rules.allowedCountries),
-        adminContinents: stringifyList(rules.allowedContinents)
-    });
-    const owned = await prisma.accessGroup.findMany({
-        where: { ownerId: imposedBy, id: { in: rules.groupIds } },
-        select: { id: true }
-    });
-    const groupIds = owned.map((group) => group.id);
-    await prisma.$transaction([
+    const write = async (client: Prisma.TransactionClient) => {
+        const data = {
+            adminCidrs: stringifyList(rules.allowedCidrs),
+            adminCountries: stringifyList(rules.allowedCountries),
+            adminContinents: stringifyList(rules.allowedContinents)
+        };
+        await client.userSecurity.upsert({ where: { userId }, create: { userId, ...data }, update: data });
+        const owned = await client.accessGroup.findMany({
+            where: { ownerId: imposedBy, id: { in: rules.groupIds } },
+            select: { id: true }
+        });
+        const groupIds = owned.map((group) => group.id);
         // A binding is one row per pair, so a group the user had attached
         // themselves is taken over rather than duplicated - an enforced rule has
         // to outrank whatever the account chose for itself.
-        prisma.userAccessGroup.deleteMany({
+        await client.userAccessGroup.deleteMany({
             where: { userId, OR: [{ enforced: true }, { groupId: { in: groupIds } }] }
-        }),
-        prisma.userAccessGroup.createMany({
+        });
+        await client.userAccessGroup.createMany({
             data: groupIds.map((groupId) => ({ userId, groupId, enforced: true }))
-        })
-    ]);
+        });
+    };
+    if (db) await write(db);
+    else await prisma.$transaction(write);
 }
 
 /** The restrictions an administrator has imposed, as their editor shows them. */

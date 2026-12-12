@@ -16,7 +16,7 @@
  * session back for a token that says exactly what the old one did.
  */
 
-import { prisma } from "@polaris/db";
+import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { perRequest } from "./request-cache.js";
 import { principalsOfUser, type PrincipalType } from "./policies.js";
@@ -188,7 +188,12 @@ export async function grantsForPrincipal(
  * role's are: a moderator who cannot read the server they moderate is a grant
  * that only looks narrower than it is.
  */
-export async function setResourceGrant(input: SetResourceGrantInput): Promise<void> {
+export async function setResourceGrant(
+    input: SetResourceGrantInput,
+    // A transaction to write inside, for a caller whose other writes must land
+    // with this one or not at all (an invite being claimed).
+    db: Pick<Prisma.TransactionClient, "resourceGrant"> = prisma
+): Promise<void> {
     const actions = core.expandPermissions(core.grantableActions(input.ref.kind, input.actions));
     if (actions.length === 0) throw new Error("Choose at least one thing they may do");
     const data = {
@@ -203,7 +208,7 @@ export async function setResourceGrant(input: SetResourceGrantInput): Promise<vo
         expiresAt: input.expiresAt ?? null,
         grantedById: input.grantedById
     };
-    await prisma.resourceGrant.upsert({
+    await db.resourceGrant.upsert({
         where: {
             principalType_principalId_resourceKind_resourceId: {
                 principalType: input.principalType,

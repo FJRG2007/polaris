@@ -29,14 +29,21 @@ import { suggestConnectionLink } from "@/lib/connections/suggest-link";
 import { generateShortCode, generateToken, hashToken } from "@polaris/core/tokens";
 import { hashLinkPassword, verifyLinkPassword } from "@polaris/core/link-password";
 import {
-    assignRole,
     canOn,
     emailOwner,
     provisionUser,
     seedDefaultRoles,
     setResourceGrant,
-    updateEnforcedRules
+    updateEnforcedRules,
+    type SetResourceGrantInput
 } from "@polaris/auth";
+import {
+    PRESET_TRANSACTION,
+    presetRefusal,
+    resolvePreset,
+    writePresetGrants,
+    writePresetPermissions
+} from "@/lib/invites/preset-service";
 import {
     INVITE_CODE_LENGTH,
     normalizeInviteCode,
@@ -44,12 +51,14 @@ import {
     stringifyList,
     unionRules,
     type AccessRulesInput,
-    type CreateInviteInput,
+    type CreatePresetInviteInput,
     type EffectiveAccessRules,
     type InviteMethod,
     type InviteRefusal
 } from "@polaris/core";
 import { readerWords } from "@/lib/i18n/reader-words";
+import type { SessionUser } from "@/lib/session";
+import type { EditInviteInput } from "@polaris/core";
 
 /** Seven days, the invite lifetime. */
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -69,6 +78,8 @@ export interface InviteView {
     needsPassword: boolean;
     /** The organization accepting this also joins, named so the page can say so. */
     orgName: string | null;
+    /** What the sign-up form starts from, and which of it may not be changed. */
+    profile: core.InviteProfilePreset;
 }
 
 interface InviteRow {
@@ -87,6 +98,7 @@ interface InviteRow {
     pendingGrant: string | null;
     orgId: string | null;
     orgRole: string | null;
+    preset: string | null;
 }
 
 const INVITE_FIELDS = {
@@ -104,7 +116,8 @@ const INVITE_FIELDS = {
     accessGroupIds: true,
     pendingGrant: true,
     orgId: true,
-    orgRole: true
+    orgRole: true,
+    preset: true
 } as const;
 
 /** The URL a link or magic invite is claimed at. Built on the address Polaris is
@@ -206,8 +219,8 @@ async function inviteRefusal(email: string): Promise<string | null> {
 
 export async function createInvite(
     invitedById: string,
-    input: CreateInviteInput,
-    options: { org?: InviteOrg } = {}
+    input: CreatePresetInviteInput,
+    options: { org?: InviteOrg; inviter?: SessionUser } = {}
 ): Promise<CreatedInvite> {
     await seedDefaultRoles();
     const email = input.email.trim().toLowerCase();
@@ -218,6 +231,11 @@ export async function createInvite(
     // report rather than an invite that quietly hands out nothing.
     const role = await prisma.role.findUnique({ where: { name: input.role }, select: { id: true } });
     if (!role) return { id: "", error: (await readerWords("api"))("refusals.invites.roleGone") };
+    if (input.preset && !core.isEmptyPreset(input.preset)) {
+        const inviter = options.inviter ?? (await inviterSession(invitedById));
+        const refused = inviter ? await presetRefusal(inviter, input.preset, { orgId: options.org?.id ?? null }) : null;
+        if (refused) return { id: "", error: refused };
+    }
     const token = generateToken();
     // Only the groups the inviting administrator owns; a foreign id is dropped
     // rather than rejected, the same way every other rule editor treats one.
@@ -246,7 +264,8 @@ export async function createInvite(
             // which resolves it again against what the inviter still holds.
             pendingGrant: input.pendingGrant ? JSON.stringify(input.pendingGrant) : null,
             orgId: options.org?.id ?? null,
-            orgRole: options.org?.role ?? null
+            orgRole: options.org?.role ?? null,
+            preset: core.storedPreset(input.preset)
         },
         select: { id: true }
     });
@@ -332,7 +351,8 @@ export async function resolveInvite(
             email: invite.email,
             method: (invite.method as InviteMethod) ?? "link",
             needsPassword: invite.passwordHash !== null,
-            orgName: org?.name ?? null
+            orgName: org?.name ?? null,
+            profile: core.parseInvitePreset(invite.preset)?.profile ?? {}
         }
     };
 }
@@ -347,36 +367,42 @@ function enforcedFromInvite(invite: InviteRow): AccessRulesInput {
     };
 }
 
+/** The access an invite promised on one thing, narrowed and ready to write. */
+interface ResolvedPendingGrant {
+    readonly promised: core.PendingGrant;
+    readonly inviter: { id: string; isAdmin: boolean; };
+    readonly reach: { ownerId: string | null; };
+    /** The grant to write, for the account once it exists; null when the
+     *  narrowing left no action, which still leaves any app link to make. */
+    readonly grant: Omit<SetResourceGrantInput, "principalId"> & { principalId: ""; } | null;
+}
+
 /**
- * Give the new account the access its invite promised, narrowed to what the
- * person who sent it still holds.
+ * Narrow the access an invite promised to what the person who sent it still
+ * holds.
  *
  * An invite is written now and claimed later, and in between the sender can have
  * lost the very reach they were passing on - their own grant revoked, or expired.
  * Re-resolving here is what stops an invite becoming a way to hand out access
  * somebody no longer has. Nothing left after the narrowing means no grant at all,
- * and the account simply arrives with whatever its role gives it.
- *
- * Never fatal. Somebody standing on the join page has typed a password and is
- * waiting; an access rule that could not be written is worth an audit entry and a
- * conversation, not a refusal to create the account they were invited to.
+ * and the account simply arrives with whatever its role gives it. Resolved
+ * before the account exists, so the write that follows cannot fail on it.
  */
-async function applyPendingGrant(invite: InviteRow, userId: string): Promise<void> {
+async function resolvePendingGrant(invite: InviteRow): Promise<ResolvedPendingGrant | null> {
     const promised = core.parsePendingGrant(invite.pendingGrant);
-    if (!promised) return;
+    if (!promised) return null;
     const ref = core.resourceRef(promised.resourceKind, promised.resourceId);
     try {
         const inviter = await prisma.user.findUnique({
             where: { id: promised.grantedById },
             select: { id: true, isAdmin: true }
         });
-        if (!inviter) return;
+        if (!inviter) return null;
         // An owner's reach over their own thing comes from owning it, not from a
         // grant on it: without the owner here, everything a non-administrator
         // promised on what is theirs was narrowed away to nothing.
         const { ownerOf } = await import("@/lib/resource-access");
         const reach = { ownerId: await ownerOf(promised.resourceKind, promised.resourceId) };
-        await applyPendingLink(promised, inviter, userId, reach);
         const still = inviter.isAdmin
             ? [...promised.actions]
             : (
@@ -386,26 +412,42 @@ async function applyPendingGrant(invite: InviteRow, userId: string): Promise<voi
                       )
                   )
               ).filter((action): action is core.Permission => action !== null);
-        if (still.length === 0) return;
-        await setResourceGrant({
-            principalType: "user",
-            principalId: userId,
-            ref,
-            actions: still,
-            effect: "allow",
-            canShare: promised.canShare,
-            expiresAt: promised.expiresAt ? new Date(promised.expiresAt) : null,
-            grantedById: promised.grantedById
-        });
+        const grant =
+            still.length === 0
+                ? null
+                : {
+                      principalType: "user" as const,
+                      principalId: "" as const,
+                      ref,
+                      actions: still,
+                      effect: "allow" as const,
+                      canShare: promised.canShare,
+                      expiresAt: promised.expiresAt ? new Date(promised.expiresAt) : null,
+                      grantedById: promised.grantedById
+                  };
+        return { promised, inviter, reach, grant };
+    } catch {
+        // The account is made and its role assigned either way.
+        return null;
+    }
+}
+
+/** What follows the promised access once the account has it: the record, and
+ *  the app link it carried. Never fatal - the account exists either way. */
+async function settlePendingGrant(resolved: ResolvedPendingGrant, userId: string): Promise<void> {
+    const { promised, inviter, reach, grant } = resolved;
+    try {
+        await applyPendingLink(promised, inviter, userId, reach);
+        if (!grant) return;
         await recordAudit({
             actorId: promised.grantedById,
             action: "app.access.grant",
-            targetType: ref.kind === "install" ? "installedApp" : ref.kind,
-            targetId: ref.id,
-            metadata: { to: userId, actions: still, via: "invite" }
+            targetType: grant.ref.kind === "install" ? "installedApp" : grant.ref.kind,
+            targetId: grant.ref.id,
+            metadata: { to: userId, actions: grant.actions, via: "invite" }
         });
     } catch {
-        // The account is made and its role assigned either way.
+        // The account is made and its access written either way.
     }
 }
 
@@ -447,20 +489,34 @@ export interface ClaimInput {
     oneTimePassword?: string;
     name: string;
     username: string;
+    /** Another address than the one invited, when the inviter left it open.
+     *  Empty or absent keeps the invited one. */
+    email?: string;
     password: string;
     ip: string | undefined;
 }
 
 /**
- * Claim an invite: create the credentialed user, give them the invited role, and
- * carry the invite's restrictions onto the account as limits it cannot remove.
+ * Claim an invite: create the credentialed user and give them everything the
+ * invite set up - the role, the restrictions it carries onto the account as
+ * limits it cannot remove, the permissions and things its preset names, and the
+ * organization it joins.
  *
  * Every condition is re-checked here rather than trusted from the page that
  * rendered the form: the form is the client's, and between rendering it and
  * submitting it the invite may have been revoked, expired, claimed by somebody
- * else, or carried to another network.
+ * else, edited, or carried to another network. A field the inviter locked is
+ * refused when it changed, whatever the form allowed.
+ *
+ * Atomic. Every decision is made before the account exists (what the preset
+ * still grants, which organization role, whether there is room), then
+ * everything the invite sets up is written in one transaction, which also marks
+ * the invite accepted. If that transaction fails the account just made is
+ * removed again, so a failure leaves the invite open and nothing half applied.
+ * The account itself is made first, outside it, because the credential store
+ * writes it through its own adapter.
  */
-export async function claimInvite(input: ClaimInput): Promise<{ email?: string; refusal?: InviteRefusal; error?: string }> {
+export async function claimInvite(input: ClaimInput): Promise<{ email?: string; refusal?: InviteRefusal; error?: string; }> {
     if (!(await claimAttemptAllowed(input.ip))) return { refusal: "throttled" };
 
     const invite = await findInvite({ token: input.token, code: input.code });
@@ -476,31 +532,36 @@ export async function claimInvite(input: ClaimInput): Promise<{ email?: string; 
         }
     }
 
-    let user: { id: string };
+    const preset = core.parseInvitePreset(invite.preset);
+    const locked = core.lockedFieldChanged(preset, invite.email, input);
+    if (locked) return { error: (await readerWords("auth"))("invite.errors.locked") };
+    const email = input.email && !core.emailLocked(preset) ? input.email : invite.email;
+
+    // Decided before the account exists, so nothing below can fail on a choice.
+    const role = invite.roleId
+        ? await prisma.role.findUnique({ where: { id: invite.roleId }, select: { id: true } })
+        : null;
+    const promised = await resolvePendingGrant(invite);
+    const granted = await resolvePreset(preset, invite.invitedById, invite.orgId);
+    const { planOrgJoin, writeOrgMembership, settleOrgJoin } = await import("@/lib/orgs/invitation-service");
+    // Sent from an organization, so accepting it is also accepting that. The
+    // organization's own checks run again - the role may be gone, the roster may
+    // be full - and none of them may refuse the account itself.
+    const join = invite.orgId
+        ? await planOrgJoin({
+              inviteId: invite.id,
+              orgId: invite.orgId,
+              role: invite.orgRole,
+              invitedById: invite.invitedById
+          })
+        : null;
+
+    let user: { id: string; };
     try {
-        user = await provisionUser(auth, {
-            email: invite.email,
-            name: input.name,
-            username: input.username,
-            password: input.password
-        });
+        user = await provisionUser(auth, { email, name: input.name, username: input.username, password: input.password });
     } catch (caught) {
         return { error: caught instanceof Error ? caught.message : (await readerWords("auth"))("invite.errors.failed") };
     }
-
-    if (invite.roleId) {
-        const role = await prisma.role.findUnique({ where: { id: invite.roleId }, select: { name: true } });
-        if (role) await assignRole(user.id, role.name);
-    }
-
-    // The language the invite page was read in, or the one this browser asks
-    // for - so the first screen after accepting is already in it.
-    const { adoptRequestLocale } = await import("@/lib/i18n/request");
-    await adoptRequestLocale(user.id);
-
-    // An address that belongs to a service Polaris can sign them in with is
-    // worth one sentence, once, on the account it has just made.
-    await suggestConnectionLink(user.id, invite.email);
 
     const rules = enforcedFromInvite(invite);
     const restricted =
@@ -508,36 +569,75 @@ export async function claimInvite(input: ClaimInput): Promise<{ email?: string; 
         rules.allowedCidrs.length > 0 ||
         rules.allowedCountries.length > 0 ||
         rules.allowedContinents.length > 0;
-    if (restricted) await updateEnforcedRules(user.id, invite.invitedById, rules);
-
-    await applyPendingGrant(invite, user.id);
-
-    // Sent from an organization, so accepting it is also accepting that. The
-    // organization's own checks run again here - the role may be gone, the
-    // roster may be full - and none of them may undo the account that was just
-    // made for somebody standing on the page waiting for it.
-    if (invite.orgId) {
-        const { joinOrgFromInvite } = await import("@/lib/orgs/invitation-service");
-        await joinOrgFromInvite({
-            inviteId: invite.id,
-            orgId: invite.orgId,
-            role: invite.orgRole,
-            userId: user.id,
-            invitedById: invite.invitedById
+    try {
+        await prisma.$transaction(async (tx) => {
+            // Claimed twice at once: only one of the two may take it.
+            const taken = await tx.invite.updateMany({
+                where: { id: invite.id, acceptedAt: null },
+                data: { acceptedAt: new Date() }
+            });
+            if (taken.count === 0) throw new Error("invite already claimed");
+            if (role) {
+                await tx.userRole.upsert({
+                    where: { userId_roleId: { userId: user.id, roleId: role.id } },
+                    update: {},
+                    create: { userId: user.id, roleId: role.id }
+                });
+            }
+            if (restricted) await updateEnforcedRules(user.id, invite.invitedById, rules, tx);
+            if (promised?.grant) await setResourceGrant({ ...promised.grant, principalId: user.id }, tx);
+            await writePresetPermissions(tx, user.id, granted.permissions, invite.invitedById);
+            if (join) {
+                await writeOrgMembership(tx, {
+                    orgId: join.orgId,
+                    userId: user.id,
+                    role: join.role,
+                    restricted: join.restricted,
+                    invitedById: invite.invitedById,
+                    preset: granted
+                });
+            } else if (!invite.orgId) {
+                // An organization's things are handed over with its membership;
+                // an organization that could not take them hands over nothing.
+                await writePresetGrants(tx, user.id, granted.grants, invite.invitedById);
+            }
+            // A magic invite was read out of the mailbox it was sent to, which is
+            // the same proof the verification link asks for - for that address
+            // only. Nothing else is: a link or a code can reach the recipient any
+            // way at all, and an address the invitee typed has proved nothing.
+            if (invite.method === "magic" && email === invite.email) {
+                await tx.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+            }
+        }, PRESET_TRANSACTION);
+    } catch (caught) {
+        console.error("polaris: an invite could not be applied; removing the account it made:", caught);
+        await prisma.user.delete({ where: { id: user.id } }).catch((failed: unknown) => {
+            console.error("polaris: the account a failed invite made could not be removed:", failed);
         });
+        return { error: (await readerWords("auth"))("invite.errors.failed") };
     }
 
-    await prisma.$transaction([
-        prisma.invite.update({ where: { id: invite.id }, data: { acceptedAt: new Date() } }),
-        // A magic invite was read out of the mailbox it was sent to, which is the
-        // same proof the verification link asks for. Nothing else is: a link or a
-        // code can reach the recipient any way at all.
-        ...(invite.method === "magic"
-            ? [prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } })]
-            : [])
-    ]);
+    // Everything below is about the account that now exists and may not undo it.
+    // The language the invite page was read in, or the one this browser asks
+    // for - so the first screen after accepting is already in it.
+    const { adoptRequestLocale } = await import("@/lib/i18n/request");
+    await adoptRequestLocale(user.id);
+    // An address that belongs to a service Polaris can sign them in with is
+    // worth one sentence, once, on the account it has just made.
+    await suggestConnectionLink(user.id, email);
+    if (promised) await settlePendingGrant(promised, user.id);
+    if (granted.permissions.length + granted.grants.length > 0) {
+        await recordAudit({
+            actorId: invite.invitedById,
+            action: "invite.preset.apply",
+            targetType: "user",
+            targetId: user.id,
+            metadata: { inviteId: invite.id, permissions: granted.permissions.length, grants: granted.grants.length }
+        }).catch(() => undefined);
+    }
+    if (join) await settleOrgJoin(join, user.id, granted);
 
-    return { email: invite.email };
+    return { email };
 }
 
 /** One pending invite, as the administrator's list shows it. */
@@ -551,6 +651,8 @@ export interface InviteListItem {
     sentAt: string | null;
     expiresAt: string;
     createdAt: string;
+    /** What accepting sets up beyond the role, as the edit dialog starts from. */
+    preset: core.InvitePreset | null;
 }
 
 /** The most pending invitations the people screen lists - the newest. One
@@ -573,7 +675,8 @@ export async function listInvites(): Promise<InviteListItem[]> {
             allowedCidrs: true,
             allowedCountries: true,
             allowedContinents: true,
-            accessGroupIds: true
+            accessGroupIds: true,
+            preset: true
         },
         orderBy: { createdAt: "desc" }
     });
@@ -598,8 +701,45 @@ export async function listInvites(): Promise<InviteListItem[]> {
             parseStringList(row.accessGroupIds).length > 0,
         sentAt: row.sentAt?.toISOString() ?? null,
         expiresAt: row.expiresAt.toISOString(),
-        createdAt: row.createdAt.toISOString()
+        createdAt: row.createdAt.toISOString(),
+        preset: core.parseInvitePreset(row.preset)
     }));
+}
+
+/** The inviter as the share checks take them, read from their account. */
+async function inviterSession(id: string): Promise<SessionUser | null> {
+    const found = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, name: true, isAdmin: true } });
+    return found ? { ...found, sessionId: "" } : null;
+}
+
+/**
+ * Change an invite nobody has accepted yet: the role it hands out and what it
+ * sets up. The address, the way it travels and the link stay as they are - a
+ * changed address would be a different invite. Refused once it has been
+ * claimed or has run out; checked exactly as creating it is.
+ */
+export async function editInvite(
+    editor: SessionUser,
+    id: string,
+    input: EditInviteInput
+): Promise<{ error?: string }> {
+    const role = await prisma.role.findUnique({ where: { name: input.role }, select: { id: true } });
+    if (!role) return { error: (await readerWords("api"))("refusals.invites.roleGone") };
+    const invite = await prisma.invite.findFirst({
+        where: { id, acceptedAt: null, expiresAt: { gt: new Date() } },
+        select: { id: true, orgId: true }
+    });
+    if (!invite) return { error: (await readerWords("api"))("refusals.invites.notWaiting") };
+    if (!core.isEmptyPreset(input.preset)) {
+        const refused = await presetRefusal(editor, input.preset, { orgId: invite.orgId });
+        if (refused) return { error: refused };
+    }
+    const changed = await prisma.invite.updateMany({
+        where: { id: invite.id, acceptedAt: null },
+        data: { roleId: role.id, preset: core.storedPreset(input.preset) }
+    });
+    if (changed.count === 0) return { error: (await readerWords("api"))("refusals.invites.notWaiting") };
+    return {};
 }
 
 export async function revokeInvite(id: string): Promise<void> {

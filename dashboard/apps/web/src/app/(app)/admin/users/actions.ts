@@ -20,7 +20,15 @@ import { getTranslations } from "@/lib/i18n/request";
 import { setSharingPolicy } from "@/lib/sharing-policy";
 import {
     accessRulesSchema,
-    createInviteSchema,
+    createPresetInviteSchema,
+    editInviteSchema,
+    isEmptyPreset,
+    listedPermissions,
+    permissionMeta,
+    PRESET_PROFILE_FIELDS,
+    roleNameField,
+    type InvitePreset,
+    type Permission,
     sharingPolicySchema,
     USERNAME_COOLDOWN_KEY,
     USERNAME_COOLDOWN_MAX_DAYS
@@ -28,7 +36,11 @@ import {
 import { decideRecoveryRequest } from "@/lib/account-recovery-service";
 import { listDeviceSessions, type DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { listUserSessions, type SessionView } from "@/lib/session-directory";
-import { createInvite, revokeInvite, type CreatedInvite } from "@/lib/invite-service";
+import { createInvite, editInvite, revokeInvite, type CreatedInvite } from "@/lib/invite-service";
+import { prisma } from "@polaris/db";
+import { roleGrants } from "@/lib/role-service";
+import { installedPermissionApps } from "@/lib/permission-presence";
+import { findShareableThings, type ShareableThing } from "@/lib/access/thing-search";
 import type { Page } from "@/lib/pagination/cursor";
 import {
     directoryQuerySchema,
@@ -57,13 +69,13 @@ export async function createInviteAction(
     input: unknown
 ): Promise<CreatedInvite & { error?: string }> {
     const admin = await requireAdmin();
-    const parsed = createInviteSchema.safeParse(input);
+    const parsed = createPresetInviteSchema.safeParse(input);
     if (!parsed.success) {
         const t = await getTranslations("admin");
         return { id: "", error: parsed.error.issues[0]?.message ?? t("users.errors.invalidInput") };
     }
 
-    const created = await createInvite(admin.id, parsed.data);
+    const created = await createInvite(admin.id, parsed.data, { inviter: admin });
     // A refused invite created nothing, so there is nothing to record and nothing
     // to refresh - only a reason to hand back.
     if (created.error) return created;
@@ -80,11 +92,94 @@ export async function createInviteAction(
                 parsed.data.groupIds.length > 0 ||
                 parsed.data.allowedCidrs.length > 0 ||
                 parsed.data.allowedCountries.length > 0 ||
-                parsed.data.allowedContinents.length > 0
+                parsed.data.allowedContinents.length > 0,
+            ...presetAudit(parsed.data.preset)
         }
     });
     revalidatePath("/admin/users");
     return created;
+}
+
+/** What a preset sets up, as the record keeps it: what kind and how much. */
+function presetAudit(preset: InvitePreset | undefined): Record<string, unknown> {
+    if (!preset || isEmptyPreset(preset)) return {};
+    return {
+        prefilled: PRESET_PROFILE_FIELDS.filter((field) =>
+            field === "email" ? preset.profile.email?.locked === false : preset.profile[field] !== undefined
+        ),
+        presetPermissions: preset.permissions.length,
+        presetGrants: preset.grants.length
+    };
+}
+
+/**
+ * Change an invite nobody has accepted yet: the role and what it sets up. The
+ * link stays the same, so whoever already has it accepts the new version.
+ */
+export async function editInviteAction(id: string, input: unknown): Promise<{ error?: string }> {
+    const admin = await requireAdmin();
+    const t = await getTranslations("admin");
+    const ids = idSchema.safeParse(id);
+    const parsed = editInviteSchema.safeParse(input);
+    if (!ids.success || !parsed.success) {
+        return { error: parsed.error?.issues[0]?.message ?? t("users.errors.invalidInput") };
+    }
+    const edited = await editInvite(admin, ids.data, parsed.data);
+    if (edited.error) return edited;
+    await recordAudit({
+        actorId: admin.id,
+        action: "invite.edit",
+        targetType: "invite",
+        targetId: ids.data,
+        metadata: { role: parsed.data.role, ...presetAudit(parsed.data.preset) }
+    });
+    revalidatePath("/admin/users");
+    return {};
+}
+
+/** One capability as the invite dialog lists it: what the chosen role says. */
+export interface InviteCapability {
+    readonly permission: Permission;
+    readonly area: string;
+    readonly inherited: boolean;
+}
+
+/** Every capability this Polaris lists and whether a role carries it, so the
+ *  invite dialog can say what switching one on or off changes. */
+export async function inviteCapabilitiesAction(
+    role: string
+): Promise<{ capabilities?: InviteCapability[]; error?: string }> {
+    await requireAdmin();
+    const t = await getTranslations("admin");
+    const parsed = roleNameField.safeParse(role);
+    if (!parsed.success) return { error: t("users.errors.invalidInput") };
+    const [row, installed] = await Promise.all([
+        prisma.role.findUnique({ where: { name: parsed.data }, select: { permissions: true } }),
+        installedPermissionApps()
+    ]);
+    const held = roleGrants(row?.permissions ?? "[]");
+    return {
+        capabilities: listedPermissions(installed).map((permission) => ({
+            permission,
+            area: permissionMeta(permission).area,
+            inherited: held.wildcard || held.permissions.includes(permission)
+        }))
+    };
+}
+
+/** Things no organization owns that this administrator may hand to the person
+ *  an invite is for, found by name. */
+export async function findInviteThingsAction(query: string): Promise<{ things?: ShareableThing[]; error?: string }> {
+    const admin = await requireAdmin();
+    const parsed = z.string().trim().max(100).safeParse(query);
+    if (!parsed.success) return { things: [] };
+    if (parsed.data.length < 2) return { things: [] };
+    try {
+        return { things: await findShareableThings(admin, null, parsed.data) };
+    } catch (caught) {
+        console.error(caught);
+        return { error: (await getTranslations("admin"))("usersInvite.preset.thingsFailed") };
+    }
 }
 
 /**
