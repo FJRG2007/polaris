@@ -15,7 +15,7 @@ import { webcrypto } from "node:crypto";
 import { dirname, join } from "node:path";
 import { existsSync, renameSync } from "node:fs";
 import { writeWhole, type Fetcher } from "./catalog";
-import { unzipOffThread } from "../unzip";
+import { unzipInTurns } from "../unzip";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import {
     PLUGIN_PERMISSIONS,
@@ -178,7 +178,7 @@ function samePlugin(packaged: PluginManifest, entry: PluginEntry): boolean {
  * A package is up to 400 MB unpacked. Hashed and inflated on the main process
  * in one go, it could hold the window for seconds on a plugin update, which
  * runs in the background several times a day; the digest runs on libuv's
- * thread pool and the archive is inflated off the main process (`../unzip`).
+ * thread pool and the archive is inflated a slice per turn (`../unzip`).
  */
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
     return Buffer.from(await webcrypto.subtle.digest("SHA-256", bytes)).toString("hex");
@@ -199,7 +199,7 @@ export async function installPlugin(options: InstallOptions): Promise<InstallRes
     if ((await sha256Hex(bytes)) !== fit.package.sha256) return { ok: false, reason: "hash" };
     let files: Record<string, Uint8Array>;
     try {
-        files = await unzipOffThread(bytes);
+        files = await unzipInTurns(bytes);
     } catch {
         return { ok: false, reason: "archive" };
     }

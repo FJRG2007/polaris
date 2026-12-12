@@ -23,7 +23,7 @@
  */
 
 import { join } from "node:path";
-import { unzipOffThread } from "./unzip";
+import { unzipInTurns } from "./unzip";
 import { existsSync } from "node:fs";
 import * as pins from "@toolchain/index";
 import { spawn } from "node:child_process";
@@ -122,7 +122,7 @@ async function download(item: pins.ToolchainDownload, file: string, deps: Toolch
 
 /** Unzip into `dest`, refusing any entry that would land outside it. */
 export async function extractZip(file: string, dest: string): Promise<void> {
-    const entries = await unzipOffThread(new Uint8Array(await readFile(file)));
+    const entries = await unzipInTurns(new Uint8Array(await readFile(file)));
     for (const [name, data] of Object.entries(entries)) {
         const parts = name.split(/[\\/]+/).filter(Boolean);
         if (parts.length === 0 || parts.includes("..") || /^[a-zA-Z]:/.test(name) || name.startsWith("/")) throw new ToolchainError("install", `unsafe entry ${name}`);

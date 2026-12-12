@@ -48,7 +48,9 @@ ones whose cost grows with something unbounded.
    plugin updates (several a day) hashed the whole package with `createHash`
    and inflated it with `unzipSync` - up to 400 MB unpacked - in one turn.
    The digest now runs through WebCrypto (libuv's thread pool) and the archive
-   is inflated on fflate's worker threads (`unzip.ts`). Toolchain archives
+   is inflated 16 KB of compressed data per turn of the event loop
+   (`unzip.ts`) - not fflate's async `unzip`, which still inflates every entry
+   under 512 KB inline and starts one worker per larger entry. Toolchain archives
    (`toolchain.ts` `extractZip`) go through the same.
 3. **The clipboard history written after every copy.** Up to 1,000 clips of
    20,000 characters each were serialized, encrypted and written with
@@ -87,7 +89,9 @@ this says which handler held it.
   the function it was added with.
 - The plugin package and toolchain tests (`test/main/plugins/packages.test.ts`,
   `updates.test.ts`, `test/main/toolchain.test.ts`) now run real archives
-  through the off-thread unzip.
+  through the sliced unzip; `test/main/unzip.test.ts` checks it matches
+  `unzipSync`, inflates no more than a slice per turn, and still refuses
+  garbage and truncated archives.
 
 ## If it happens again
 
