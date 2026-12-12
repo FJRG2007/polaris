@@ -186,6 +186,37 @@ thousands. Never lay such a list out as buttons, chips or tabs: use `Select` fro
 rows. Query it with a `take`. A set with no sane upper bound needs a search on the
 server, because a picker only searches what it was sent.
 
+## An add dialog refuses a repeat, not just its own save
+
+Every "add" screen that keeps a list - hosts, servers, router equipment, VPN
+servers, email senders, mail-server domains, NAS shares, network-filter
+devices, external analytics sites, notification destinations, and project and
+signed webhooks - shares one comparison instead of each writing its own:
+`listEntryKey`/`emailEntryKey`/`findListed` in `apps/web/src/lib/list-entry.ts`.
+An address compares with its scheme, host case, a trailing dot or slash and the
+scheme's default port ignored (`https://x/`, `x` and `http://x:80` are one
+entry); its path and query keep their case, since a webhook's token lives
+there. An email compares trimmed and lowercased.
+
+- **The dialog checks the list it already holds, as the value is typed**, and
+  keeps Add disabled on a match; `AlreadyListed`
+  (`apps/web/src/components/already-listed.tsx`) names the existing entry with
+  a "Show it" link that closes the dialog with focus on that entry's own row
+  (`listedRowId` plus `useRevealListed`), never back on the Add button.
+- **The server checks again on save**, because the dialog's list can be stale,
+  and for notification destinations and both kinds of webhooks it is the only
+  place a repeat can be caught at all - their URL is stored encrypted, so the
+  page never holds it. A check the database cannot do itself (the value is
+  encrypted, or the comparison is loose) reads the newest `LISTED_SCAN_LIMIT`
+  (500) rows instead of every one.
+- **Adding or renaming an external analytics site runs inside a transaction
+  under a per-owner `pg_advisory_xact_lock`** (`analytics-service.ts`), with
+  the hostname check inside that lock, so two requests racing at once cannot
+  both pass.
+- A new add dialog with a list of its own reuses this pair instead of writing
+  another comparison; `findListed` takes the entry's own `keyOf`, so a list of
+  objects - not bare strings - still compares through the same key.
+
 ## Agent session environment
 
 The host daemon refuses to start a container if any environment value contains
