@@ -12,6 +12,7 @@ vi.mock("@polaris/db", () => ({ prisma: { storageConnection } }));
 
 const { locationKeyOf, locationWithKey } = await import("@/lib/storage-moves/service");
 const { locationKey } = await import("@/lib/storage-moves/location-input");
+const { LISTED_SCAN_LIMIT } = await import("@/lib/list-entry");
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -42,5 +43,8 @@ describe("NAS locations", () => {
         ]);
         expect(await locationWithKey(locationKey("smb", "NAS.LOCAL", "Media"))).toBe("Media");
         expect(await locationWithKey(locationKey("smb", "nas.local", "photos"))).toBeNull();
+        expect(storageConnection.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({ orderBy: { createdAt: "desc" }, take: LISTED_SCAN_LIMIT })
+        );
     });
 });

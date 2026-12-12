@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { AlreadyListed, listedRowId } from "@/components/already-listed";
+import { AlreadyListed, LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
 import { Cpu, Laptop, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { LocalModelServer } from "@polaris/core";
@@ -299,11 +299,15 @@ function LocalModelsDialog({
                     {hosts.length > 0 ? (
                         <div className="flex min-w-0 flex-wrap gap-1">
                             {hosts.map((host) => (
-                                <Badge key={host} className="max-w-full gap-1">
+                                <Badge
+                                    key={host}
+                                    id={listedRowId("lan-host", host)}
+                                    tabIndex={-1}
+                                    className={cn("max-w-full gap-1", LISTED_ROW_FOCUS)}
+                                >
                                     <span className="min-w-0 truncate">{host}</span>
                                     <button
                                         type="button"
-                                        id={listedRowId("lan-host", host)}
                                         aria-label={t("computers.local.remove", { host })}
                                         onClick={() =>
                                             setHosts(hosts.filter((one) => one !== host))

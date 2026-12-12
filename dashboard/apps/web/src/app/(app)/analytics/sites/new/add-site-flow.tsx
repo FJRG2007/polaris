@@ -66,10 +66,21 @@ export interface OwnedSite {
     hostnames: string[];
 }
 
-export function AddSiteFlow({ owned }: { owned: readonly OwnedSite[] }) {
+export function AddSiteFlow({ owned: ownedLoad }: { owned: Promise<readonly OwnedSite[]> }) {
     const t = useTranslations("analytics");
     const [road, setRoad] = useState<Road | null>(null);
     const [site, setSite] = useState<Created | null>(null);
+    const [owned, setOwned] = useState<readonly OwnedSite[]>([]);
+    useEffect(() => {
+        let live = true;
+        ownedLoad.then(
+            (rows) => live && setOwned(rows),
+            () => undefined
+        );
+        return () => {
+            live = false;
+        };
+    }, [ownedLoad]);
     const step = road === null ? 0 : site === null ? 1 : 2;
     const labels = [
         t("add.stepKind"),

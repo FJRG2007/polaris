@@ -34,6 +34,7 @@ import {
     type StorageConfig
 } from "@polaris/core";
 import { locationKey } from "./location-input";
+import { LISTED_SCAN_LIMIT } from "@/lib/list-entry";
 
 /** How often a running copy is looked at. */
 const POLL_MS = 3_000;
@@ -145,7 +146,8 @@ export async function locationWithKey(key: string): Promise<string | null> {
     const rows = await prisma.storageConnection.findMany({
         where: { kind: { in: [...HOST_MOUNTABLE_KINDS] } },
         select: { name: true, config: true },
-        take: 200
+        orderBy: { createdAt: "desc" },
+        take: LISTED_SCAN_LIMIT
     });
     return rows.find((row) => locationKeyOf(row.config) === key)?.name ?? null;
 }

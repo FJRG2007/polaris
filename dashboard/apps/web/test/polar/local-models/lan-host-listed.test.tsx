@@ -48,7 +48,8 @@ describe("the LAN addresses field", () => {
             "true"
         );
         fireEvent.click(dialog.getByRole("button", { name: "Show it" }));
-        expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove 192.168.1.20");
+        expect(document.activeElement?.tagName).not.toBe("BUTTON");
+        expect(document.activeElement?.textContent).toContain("192.168.1.20");
         fireEvent.change(field, { target: { value: "192.168.1.21" } });
         expect(dialog.queryByText(/Already on your list/)).toBeNull();
         expect(dialog.getByRole("button", { name: "Add" }).getAttribute("aria-disabled")).toBe(

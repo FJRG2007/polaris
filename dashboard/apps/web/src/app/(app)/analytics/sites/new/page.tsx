@@ -16,5 +16,5 @@ export default async function AnalyticsAddSitePage() {
     await requireInstalledApp("analytics", user);
     // Somebody who reads only what was shared with them has nothing to add.
     if (lent) redirect("/analytics/sites");
-    return <AddSiteFlow owned={await ownedExternalHosts(user.id)} />;
+    return <AddSiteFlow owned={ownedExternalHosts(user.id)} />;
 }
