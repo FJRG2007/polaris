@@ -26,7 +26,6 @@
     "admin/security/scans/own-images-view.tsx": 1,
     "admin/updates/update-changelog.tsx": 1,
     "admin/uploads/network-card.tsx": 1,
-    "admin/users/[id]/capabilities-card.tsx": 1,
     "admin/users/[id]/credentials-section.tsx": 1,
     "admin/users/invite-dialog.tsx": 2,
     "apps/deploy/settings/automations-section.tsx": 2,

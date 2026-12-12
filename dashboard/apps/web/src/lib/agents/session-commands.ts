@@ -2306,6 +2306,11 @@ export const SESSION_BOOT_FOR_HOST = [
  * Enter key - the difference between sending a paragraph and sending its first
  * line three times.
  *
+ * `-r` keeps each newline a line feed. Without it tmux rewrites every LF to a
+ * carriage return on the way out, and a carriage return is the Enter key's own
+ * byte: Claude Code 2.1.346 started turning those into spaces inside a paste, so
+ * a multi-line prompt reached the model as one long line.
+ *
  * The prompt is sanitized before it gets here and quoted on the way out. Both are
  * needed and neither is enough alone: quoting stops the shell interpreting it,
  * and sanitizing stops the TERMINAL interpreting it, which is the one that
@@ -2321,7 +2326,7 @@ export function pastePromptCommand(text: string, session = TMUX_SESSION): string
     const encoded = Buffer.from(safe, "utf8").toString("base64");
     return [
         `printf %s ${encoded} | base64 -d | tmux load-buffer -b ${buffer} -`,
-        `tmux paste-buffer -p -d -b ${buffer} -t ${shellQuote(session)}`
+        `tmux paste-buffer -p -r -d -b ${buffer} -t ${shellQuote(session)}`
     ].join(" && ");
 }
 

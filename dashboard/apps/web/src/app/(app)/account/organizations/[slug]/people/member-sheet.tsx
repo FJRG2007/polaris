@@ -322,7 +322,7 @@ function MemberBody({
             <header className="flex min-w-0 items-center gap-3 border-b border-border px-4 py-3 pe-12">
                 <Avatar person={{ id: member.userId, name: member.name }} size={40} />
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <DialogTitle className="truncate text-base font-semibold" title={member.name}>
+                    <DialogTitle className="truncate" title={member.name}>
                         {member.name}
                     </DialogTitle>
                     <DialogDescription className={cn(settingType.hint, "truncate")} title={member.contact}>
@@ -332,7 +332,7 @@ function MemberBody({
                 {suspended ? <Badge variant="warning">{t("people.member.suspendedBadge")}</Badge> : null}
             </header>
 
-            <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-4 py-4">
                 {error ? (
                     <p role="alert" className={settingType.error}>
                         {error}
@@ -742,7 +742,7 @@ function ShareWithMember({
                     ) : things.length === 0 ? (
                         <p className={settingType.hint}>{t("people.member.access.noMatch")}</p>
                     ) : (
-                        <ul className="flex max-h-60 flex-col overflow-y-auto">
+                        <ul className="flex max-h-60 flex-col overflow-y-auto overscroll-contain">
                             {things.map((thing) => (
                                 <li key={`${thing.subject}:${thing.subjectId}`}>
                                     <button

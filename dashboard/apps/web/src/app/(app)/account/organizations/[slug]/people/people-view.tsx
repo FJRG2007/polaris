@@ -38,6 +38,7 @@ import {
     Input,
     Select,
     settingType,
+    TagList,
     useToast,
     useResetOnOpen
 } from "@polaris/ui";
@@ -264,7 +265,7 @@ export function PeopleView({
                                                             : ""}
                                                     </td>
                                                     <td className="px-3 py-2">
-                                                        <span className="flex flex-wrap items-center gap-1.5">
+                                                        <TagList>
                                                         {owner || !canManage ? (
                                                             <Badge
                                                                 variant={owner ? "primary" : "neutral"}
@@ -291,7 +292,7 @@ export function PeopleView({
                                                         {member.suspended ? (
                                                             <Badge variant="warning">{t("people.member.suspendedBadge")}</Badge>
                                                         ) : null}
-                                                        </span>
+                                                        </TagList>
                                                     </td>
                                                     <td className="px-3 py-2 text-end">
                                                         <span className="inline-flex items-center gap-1">
