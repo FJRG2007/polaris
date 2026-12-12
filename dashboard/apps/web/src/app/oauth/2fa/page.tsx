@@ -47,10 +47,11 @@ export default async function TwoFactorPage() {
               // How long "remember this device" would skip the second step for
               // this account, or 0 when it always asks - the same answer the
               // sign-in hooks enforce, so the box is not offered when it would
-              // be turned off anyway.
-              Promise.all([securityProfileFor(userId), alwaysAskSecondStepFor(userId)]).then(
-                  ([profile, alwaysAsk]) => rememberedDeviceMs(profile, alwaysAsk)
-              )
+              // be turned off anyway. Unreadable, the box is not offered: the
+              // challenge itself must still be answerable.
+              Promise.all([securityProfileFor(userId), alwaysAskSecondStepFor(userId)])
+                  .then(([profile, alwaysAsk]) => rememberedDeviceMs(profile, alwaysAsk))
+                  .catch(() => 0)
           ])
         : [AUTHENTICATOR_ONLY, false, 1, DEFAULT_TRUSTED_DEVICE_MS];
     return (
