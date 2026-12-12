@@ -104,7 +104,8 @@ developer API's own hostname (`api-host-edge.ts`: above the host-less prefixes s
 they do not answer on it, which its one-host rule keeps from reaching any other
 name), 102 the desktop-gateway service's `/api/deploy/ws/desktop` (present only
 while that container is healthy, so desktop sessions fall back to the 100 below
-when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`), 60 the tailnet app paths
+when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`,
+the router app's `/inform` for an access point or switch it manages natively), 60 the tailnet app paths
 (`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
 installed app's own custom-domain routes, 10 the compose-label catch-all.
 
@@ -142,6 +143,18 @@ the edge and the relay's house end join it (`docker-compose.yml` and
 trust a shared bridge's range: a public IPv6 visitor reaches a published port
 from that bridge's gateway and could forge any address, and so could every
 deployed app on `polaris-proxy`.
+
+**The `/inform` router's own IP allowlist is not enough**, for the same reason:
+a sibling container on `polaris-proxy` can also source from a private address.
+The dashboard is not on that network and cannot list its subnet, so "private
+minus my own bridges" is not enough either. `informSource()`
+(`lib/router/equipment/inform/source.ts`) takes the one hop the edge wrote
+(X-Forwarded-For equal to X-Real-Ip) and accepts it only inside the /24 of a host
+LAN address the mDNS responder published: Docker never allocates a network that
+overlaps a route the host has, so no container address can be in it. The
+dashboard's own subnets and the relay network are refused on top. Adopting a
+waiting device also needs the operator to confirm its MAC and address, and the
+server refuses if the entry's address changed since.
 
 ## The browser bundle never carries this machine's paths
 

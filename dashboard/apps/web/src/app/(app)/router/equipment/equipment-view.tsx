@@ -1,11 +1,13 @@
 "use client";
 
 /**
- * The router and the access points' controller, each with its live state: the
- * router's ports (SFP cages marked), its internet lines and which one carries
- * traffic now; the controller's devices with their state and clients, and
- * its Wi-Fi networks. The list paints from the last answer at once; each
- * device's state fills in on its own, and is read again while the tab is open.
+ * The router, the access points and switches it manages natively, and the
+ * UniFi controller when the operator still runs one - each with its live
+ * state: the router's ports (SFP cages marked), its internet lines and which
+ * one carries traffic now; the natively managed devices' adoption and clients;
+ * the controller's devices with their state and clients, and its Wi-Fi
+ * networks. The list paints from the last answer at once; each device's state
+ * fills in on its own, and is read again while the tab is open.
  */
 
 import * as ui from "@polaris/ui";
@@ -18,6 +20,7 @@ import { WanPanel } from "./wan-panel";
 import { ReadFailure } from "../read-failure";
 import { NetworksPanel } from "./networks-panel";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
+import { AccessPointsPanel } from "./access-points-panel";
 import { ControllerPanel, controllerLink } from "./controller-panel";
 import type { ControllerView } from "@/lib/router/equipment/controller-service";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
@@ -126,6 +129,13 @@ export function EquipmentSection() {
                     </ui.Button>
                 ) : null}
             </div>
+            <AccessPointsPanel
+                controller={view}
+                onControllerStopped={() => {
+                    controller.reload();
+                    reloadList();
+                }}
+            />
             {view ? <ControllerPanel view={view} onView={onView} /> : null}
             <ReadFailure error={list.error} onRetry={list.reload} />
             {items === null ? (
