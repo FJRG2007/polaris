@@ -5,9 +5,8 @@
  * anything Polaris does not manage is answered 404, as a device expects.
  */
 
-import { isIP } from "node:net";
 import { NextResponse } from "next/server";
-import { isPrivateIp } from "@polaris/core";
+import { lanSource } from "@/lib/router/equipment/inform/source";
 import { MAX_PACKET_BYTES } from "@/lib/router/equipment/inform/packet";
 import { handleInform, INFORM_MARKER } from "@/lib/router/equipment/inform/service";
 
@@ -18,12 +17,13 @@ const HEADERS = { [INFORM_MARKER]: "1", "cache-control": "no-store" };
 
 /**
  * The address the edge saw: Traefik sets X-Real-Ip from the connection itself.
- * Null unless it is a private address - this path is also reachable through the
- * dashboard's public hostnames, and a device informs from the LAN only.
+ * Null unless it is a device on the LAN - this path is also reachable through
+ * the dashboard's public hostnames, and a device informs from the LAN only.
+ * The refusal still carries the marker, so this server's own check, which
+ * arrives from a container network, can tell the route reaches here.
  */
 function lanSourceOf(request: Request): string | null {
-    const source = request.headers.get("x-real-ip")?.trim() ?? "";
-    return isIP(source) !== 0 && isPrivateIp(source) ? source : null;
+    return lanSource(request.headers.get("x-real-ip"));
 }
 
 async function readCapped(request: Request): Promise<Buffer | null> {
@@ -48,7 +48,7 @@ async function readCapped(request: Request): Promise<Buffer | null> {
 
 export async function POST(request: Request): Promise<Response> {
     const source = lanSourceOf(request);
-    if (!source) return new NextResponse(null, { status: 404 });
+    if (!source) return new NextResponse(null, { status: 404, headers: HEADERS });
     const packet = await readCapped(request).catch(() => null);
     if (!packet) return new NextResponse(null, { status: 413, headers: HEADERS });
     try {

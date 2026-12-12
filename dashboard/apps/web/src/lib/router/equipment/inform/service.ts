@@ -48,7 +48,9 @@ const deviceSchema = z.object({
     cfgVersion: z.string().regex(/^[0-9a-f]{16}$/),
     /** True once the device has echoed `cfgVersion` under its own key. */
     adopted: z.boolean(),
-    adoptedAt: z.string()
+    adoptedAt: z.string(),
+    /** Where it informed from when adopted: its key goes out under the factory key only to there. */
+    source: z.string().regex(IPV4).optional()
 });
 type NativeDevice = z.infer<typeof deviceSchema>;
 
@@ -98,6 +100,7 @@ interface Waiting {
     readonly reading: DeviceReading;
     /** A device adopted here before that came back on the factory key. */
     readonly reset: boolean;
+    readonly source: string;
 }
 
 interface Memory {
@@ -215,9 +218,10 @@ export async function handleInform(packet: Buffer, source: string, now = Date.no
 
     if (found.via === "default") {
         if (!device || device.adopted) {
-            bounded(memory.waiting, header.mac, { reading, reset: Boolean(device) }, MAX_WAITING);
+            bounded(memory.waiting, header.mac, { reading, reset: Boolean(device), source }, MAX_WAITING);
             return { status: 404 };
         }
+        if (device.source && device.source !== source) return { status: 404 };
         // Adopting: its own key goes out under the factory key, the one it can read.
         bounded(memory.readings, header.mac, reading, MAX_DEVICES);
         const config = await managementFor(device);
@@ -300,8 +304,10 @@ export const macSchema = z.object({ mac: z.string().trim().toLowerCase().regex(M
 /** Adopts a device that is informing here on the factory key. */
 export async function adoptWaiting(input: unknown): Promise<void> {
     const { mac } = macSchema.parse(input);
-    if (!memory.waiting.has(mac)) throw new EquipmentRefusal("missing");
+    const waiting = memory.waiting.get(mac);
+    if (!waiting) throw new EquipmentRefusal("missing");
     if (!(await getHostLanIp())) throw new EquipmentRefusal("noLanAddress");
+    const source = IPV4.test(waiting.source) ? waiting.source : undefined;
     await changeState((latest) => {
         const others = latest.devices.filter((one) => one.mac !== mac);
         if (others.length >= MAX_DEVICES) throw new EquipmentRefusal("limit");
@@ -310,7 +316,8 @@ export async function adoptWaiting(input: unknown): Promise<void> {
             sealedKey: sealText(newAuthKey()),
             cfgVersion: newCfgVersion(),
             adopted: false,
-            adoptedAt: new Date().toISOString()
+            adoptedAt: new Date().toISOString(),
+            source
         };
         return { next: { ...latest, devices: [...others, made] }, result: undefined };
     });
@@ -461,11 +468,6 @@ export async function nativeView(now = Date.now()): Promise<NativeView> {
         ),
         claims: state.claims.filter((one) => one.until > now).map((one) => one.address)
     };
-}
-
-/** Whether there is anything managed here: the reaper and the screen ask. */
-export async function hasNativeDevices(): Promise<boolean> {
-    return (await readState()).devices.length > 0;
 }
 
 export type InformCheck = "ok" | "unreachable" | "noAddress";
