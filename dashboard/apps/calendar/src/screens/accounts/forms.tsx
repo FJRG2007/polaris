@@ -18,7 +18,7 @@ import { StatusNote, useIssueText } from "../public/kit";
 import { HOLIDAY_CALENDARS } from "../../lib/sync/holidays";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { Check, ExternalLink, Loader2, Plus, Search } from "lucide-react";
-import { Button, cn, Input, Select, type SelectOption } from "@polaris/ui";
+import { Button, cn, CountryFlag, Input, Select, type SelectOption } from "@polaris/ui";
 import { CALDAV_PRESETS, presetUrl, type CalDavPresetId } from "../../lib/sync/presets";
 import { caldavSourceSchema, CALENDAR_COLORS, icsSourceSchema } from "../../lib/schemas";
 
@@ -483,6 +483,7 @@ export function HolidayPicker({
                                     key={feed.url}
                                     className="flex items-center gap-2 px-2.5 py-1.5 text-[13px]"
                                 >
+                                    <CountryFlag code={group.region} />
                                     <span className="min-w-0 flex-1 truncate" title={label}>
                                         {label}
                                     </span>
