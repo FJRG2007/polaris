@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { AddSiteFlow } from "./add-site-flow";
 import { requireAnalyticsReader } from "@/app/(app)/analytics/reader";
 import { requireInstalledApp } from "@/lib/apps/require-installed";
+import { ownedExternalHosts } from "@/lib/analytics-service";
 
 export const dynamic = "force-dynamic";
 
@@ -15,5 +16,5 @@ export default async function AnalyticsAddSitePage() {
     await requireInstalledApp("analytics", user);
     // Somebody who reads only what was shared with them has nothing to add.
     if (lent) redirect("/analytics/sites");
-    return <AddSiteFlow />;
+    return <AddSiteFlow owned={await ownedExternalHosts(user.id)} />;
 }
