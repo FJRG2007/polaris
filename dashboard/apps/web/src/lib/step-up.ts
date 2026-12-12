@@ -33,6 +33,7 @@ import { TWO_FACTOR_RESEND_SECONDS } from "@/lib/two-factor-resend";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { opaqueFinish } from "@/lib/chat/e2ee/schemas";
 import { provesPassword } from "@/lib/chat/e2ee/opaque-password";
+import { passkeyStepUpAvailable, provePasskeyStepUp } from "@/lib/passkey-step-up";
 
 /**
  * The password proof made over OPAQUE (docs/chat-e2ee-phase1.md, "Password flows
@@ -56,7 +57,8 @@ export interface StepUpChoice {
     proof: StepUpProof;
     label: string;
     /** Masked address or number for the methods that send a code, so the reader
-     *  knows which inbox to open. Null for the authenticator and the password. */
+     *  knows which inbox to open. Null for a passkey, the authenticator and the
+     *  password. */
     target: string | null;
     /** Whether the reader has to ask for a code before they can type one. */
     sends: boolean;
@@ -72,22 +74,31 @@ export interface StepUpOptions {
 /**
  * The ways this account can confirm right now.
  *
- * Ordered by what each one proves rather than by preference. The authenticator
- * is first because it is the only factor that needs nothing from the deployment;
- * the delivered codes follow; the password is last and is only offered when
+ * Ordered by what each one proves rather than by preference. A passkey that
+ * works on this address is first: it is bound to the address and cannot be
+ * phished. The authenticator follows because it needs nothing from the
+ * deployment; the delivered codes follow; the password is last and is only offered when
  * there is no factor at all, because offering it alongside one would let anybody
  * holding the session pick the weakest door.
  */
 export async function stepUpOptions(userId: string): Promise<StepUpOptions> {
-    const statuses = await describeTwoFactorMethods(userId);
+    const [statuses, passkey] = await Promise.all([
+        describeTwoFactorMethods(userId),
+        passkeyStepUpAvailable(userId)
+    ]);
     const usable = statuses.filter((status) => status.enabled && status.available);
 
-    const choices: StepUpChoice[] = usable.map((status) => ({
-        proof: status.method,
-        label: STEP_UP_PROOF_LABELS[status.method],
-        target: status.target,
-        sends: status.method !== "totp"
-    }));
+    const choices: StepUpChoice[] = [
+        ...(passkey
+            ? [{ proof: "passkey" as const, label: STEP_UP_PROOF_LABELS.passkey, target: null, sends: false }]
+            : []),
+        ...usable.map((status) => ({
+            proof: status.method,
+            label: STEP_UP_PROOF_LABELS[status.method],
+            target: status.target,
+            sends: status.method !== "totp"
+        }))
+    ];
     if (choices.length === 0) {
         choices.push({ proof: "password", label: STEP_UP_PROOF_LABELS.password, target: null, sends: false });
     }
@@ -168,9 +179,19 @@ export async function proveStepUp(
 
     // A password proven over OPAQUE is the same "password" choice.
     const asked = proof.proof === "opaque-password" ? "password" : proof.proof;
-    const offered = options.anyReachable
-        ? (await describeTwoFactorMethods(userId)).some((status) => status.method === asked && status.available)
-        : (await stepUpOptions(userId)).choices.some((choice) => choice.proof === asked);
+    // A passkey answers a challenge, and a challenge is only issued where the
+    // passkey was offered (`passkeyStepUpChallengeAction`) or for turning that
+    // very passkey on or off: the issuing is the offer, and an assertion with no
+    // challenge behind it fails the check. The sign-in risk check never asks
+    // for one.
+    const offered =
+        asked === "passkey"
+            ? !options.anyReachable
+            : options.anyReachable
+              ? (await describeTwoFactorMethods(userId)).some(
+                    (status) => status.method === asked && status.available
+                )
+              : (await stepUpOptions(userId)).choices.some((choice) => choice.proof === asked);
     if (!offered) {
         return { error: (await readerWords("accountSecurity"))("known.notAWayToConfirm") };
     }
@@ -185,6 +206,10 @@ export async function proveStepUp(
 }
 
 async function check(userId: string, purpose: string, proof: AnyStepUpProof): Promise<{ error?: string }> {
+    if (proof.proof === "passkey") {
+        const result = await provePasskeyStepUp(userId, purpose, proof.response);
+        return result.error ? { error: result.error } : {};
+    }
     if (proof.proof === "opaque-password") {
         return (await provesPassword(userId, proof))
             ? {}

@@ -104,3 +104,7 @@ export const auth = requestAuth.auth;
  * of the names this deployment answers on rather than only the published one.
  */
 export const handleAuthRequest = requestAuth.handle;
+
+/** The relying party and origins a passkey step-up on this request's address is
+ *  checked against, or null where no passkey can work (`lib/passkey-step-up`). */
+export const passkeyCeremony = requestAuth.passkeyCeremony;

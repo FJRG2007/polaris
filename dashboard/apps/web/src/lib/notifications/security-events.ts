@@ -76,6 +76,8 @@ const SECURITY_CHANGES: Readonly<Record<string, SecurityChange>> = {
     "account.chat-device.removed": { key: "security.chat_device_removed", href: SESSIONS },
     "account.passkey.removed": { key: "security.account_passkey_removed", href: PASSKEYS },
     "account.passkey.added": { key: "security.account_passkey_added", href: PASSKEYS },
+    "account.passkey.disabled": { key: "security.account_passkey_disabled", href: PASSKEYS },
+    "account.passkey.enabled": { key: "security.account_passkey_enabled", href: PASSKEYS },
     "vault.passkey.added": { key: "security.vault_passkey_added", href: VAULT_SETTINGS },
     "vault.passkey.removed": { key: "security.vault_passkey_removed", href: VAULT_SETTINGS },
     "vault.passkeys.reset": { key: "security.vault_passkeys_reset", href: VAULT_SETTINGS },

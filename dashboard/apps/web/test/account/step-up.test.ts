@@ -17,12 +17,15 @@ const verifyStepUpCode = vi.fn(async () => ({}) as { error?: string });
 const issueStepUpCode = vi.fn(async () => "123456");
 const rateLimit = vi.fn(async () => ({ ok: true, retryAfterMs: 0 }));
 const recordAudit = vi.fn(async () => undefined);
+const passkeyStepUpAvailable = vi.fn(async () => false);
+const provePasskeyStepUp = vi.fn(async () => ({}) as { error?: string });
 
 vi.mock("@/lib/auth", () => ({ auth: {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/rate-limit-service", () => ({ rateLimit }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit }));
 vi.mock("@/lib/two-factor-delivery", () => ({ describeTwoFactorMethods: describeMethods, deliverCode }));
+vi.mock("@/lib/passkey-step-up", () => ({ passkeyStepUpAvailable, provePasskeyStepUp }));
 vi.mock("@polaris/auth", () => ({
     issueStepUpCode,
     verifyStepUpCode,
@@ -49,6 +52,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     describeMethods.mockResolvedValue([]);
     rateLimit.mockResolvedValue({ ok: true, retryAfterMs: 0 });
+    passkeyStepUpAvailable.mockResolvedValue(false);
 });
 
 describe("stepUpOptions", () => {
@@ -127,5 +131,49 @@ describe("sendStepUpCode", () => {
         expect(await sendStepUpCode("u1", "org-delete:o1", "email")).toEqual({});
         expect(issueStepUpCode).toHaveBeenCalledWith({}, "u1", "org-delete:o1");
         expect(deliverCode).toHaveBeenCalledWith("u1", "email", expect.objectContaining({ subject: expect.any(String) }));
+    });
+});
+
+describe("a passkey as the step-up", () => {
+    const assertion = {
+        id: "cred-a",
+        rawId: "cred-a",
+        type: "public-key" as const,
+        response: { clientDataJSON: "e30", authenticatorData: "AA", signature: "AA" }
+    };
+
+    it("is offered first where one works, and the password is not", async () => {
+        passkeyStepUpAvailable.mockResolvedValue(true);
+        methods({ method: "totp" });
+        const { choices, preferred } = await stepUpOptions("u1");
+        expect(choices.map((choice) => choice.proof)).toEqual(["passkey", "totp"]);
+        expect(preferred).toBe("passkey");
+
+        describeMethods.mockResolvedValue([]);
+        expect((await stepUpOptions("u1")).choices.map((choice) => choice.proof)).toEqual(["passkey"]);
+    });
+
+    it("is checked against the challenge for this purpose", async () => {
+        expect(await proveStepUp("u1", "org-delete:o1", { proof: "passkey", response: assertion })).toEqual({});
+        expect(provePasskeyStepUp).toHaveBeenCalledWith("u1", "org-delete:o1", assertion);
+        expect(recordAudit).toHaveBeenCalledWith(
+            expect.objectContaining({ action: "account.step-up.passed", metadata: { purpose: "org-delete:o1", proof: "passkey" } })
+        );
+    });
+
+    it("passes on the refusal of a disabled, replayed or wrong-purpose assertion", async () => {
+        provePasskeyStepUp.mockResolvedValue({ error: "That passkey is disabled." });
+        expect(await proveStepUp("u1", "device-security", { proof: "passkey", response: assertion })).toEqual({
+            error: "That passkey is disabled."
+        });
+        expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "account.step-up.failed" }));
+    });
+
+    it("is never an answer to the sign-in risk check", async () => {
+        const result = await proveStepUp("u1", "sign-in-step-up:totp", { proof: "passkey", response: assertion }, {
+            anyReachable: true
+        });
+        expect(result.error).toBeTruthy();
+        expect(provePasskeyStepUp).not.toHaveBeenCalled();
     });
 });

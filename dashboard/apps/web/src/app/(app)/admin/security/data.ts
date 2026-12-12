@@ -47,7 +47,7 @@ export async function loadSecurityAdminAction() {
         })),
         getInstanceSecurityProfile(),
         // Maximum asks the administrator for a key too, so the screen knows whether they hold one.
-        prisma.passkey.count({ where: { userId: admin.id } }),
+        prisma.passkey.count({ where: { userId: admin.id, disabledAt: null } }),
         getInstanceAlwaysAsk()
     ]);
     return {

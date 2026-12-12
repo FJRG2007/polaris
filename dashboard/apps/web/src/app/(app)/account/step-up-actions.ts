@@ -20,6 +20,8 @@ import { localized } from "./security/action-messages";
 import { anyStepUpProofSchema, proveStepUp, sendStepUpCode, stepUpOptions, type StepUpChoice } from "@/lib/step-up";
 import { canNameSuccessor, NAME_SUCCESSOR_PURPOSE } from "@/lib/successor-service";
 import { grantStepUp, stepUpRemainingMs, STEP_UP_PURPOSES } from "@/lib/step-up-grant";
+import { passkeyStepUpChallenge } from "@/lib/passkey-step-up";
+import type { PasskeyRequestOptions } from "@polaris/auth";
 import {
     TWO_FACTOR_DELIVERY_METHODS,
     type TwoFactorDeliveryMethod
@@ -66,6 +68,25 @@ export async function sendStepUpCodeAction(purpose: unknown, method: unknown): P
         }
     }
     return localized(await sendStepUpCode(user.id, parsedPurpose.data, parsedMethod.data as TwoFactorDeliveryMethod));
+}
+
+/**
+ * A passkey challenge for one confirmation, bound to this session and to
+ * `purpose`, answered once and within two minutes. Only issued when a passkey
+ * is one of the ways this account can confirm here, so issuing it is the offer
+ * `proveStepUp` relies on.
+ */
+export async function passkeyStepUpChallengeAction(
+    purpose: unknown
+): Promise<{ options?: PasskeyRequestOptions; error?: string }> {
+    const user = await requireUser();
+    const parsed = purposeField.safeParse(purpose);
+    if (!parsed.success) return { error: (await getTranslations("accountSecurity"))("errors.unreadable") };
+    const { choices } = await stepUpOptions(user.id);
+    if (!choices.some((choice) => choice.proof === "passkey")) {
+        return { error: (await getTranslations("accountSecurity"))("known.passkeyNoneHere") };
+    }
+    return passkeyStepUpChallenge(user.id, parsed.data);
 }
 
 /**

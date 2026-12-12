@@ -103,6 +103,7 @@ export function SecurityView({
     backupCodesRemaining,
     questions,
     passkeys,
+    passkeyFloor = 0,
     twoFactorMethods,
     twoFactorPreferred,
     twoFactorPolicy,
@@ -153,6 +154,8 @@ export function SecurityView({
     backupCodesRemaining: number | null;
     questions: string[];
     passkeys: PasskeyView[];
+    /** How many passkeys must stay able to sign in (`lib/passkey-floor`). */
+    passkeyFloor?: number;
     twoFactorMethods: TwoFactorMethodStatus[];
     twoFactorPreferred: TwoFactorMethod;
     twoFactorPolicy: TwoFactorPolicy;
@@ -541,7 +544,7 @@ export function SecurityView({
 
             {part === "passkeys" ? (
                 <>
-                    <PasskeysCard passkeys={passkeys} lock={lock} />
+                    <PasskeysCard passkeys={passkeys} lock={lock} floor={passkeyFloor} />
                     <AutoPasskeyCard enabled={autoPasskey} lock={lock} />
                 </>
             ) : null}
@@ -556,7 +559,7 @@ export function SecurityView({
                 <div id="advanced" className="scroll-mt-20">
                     <AdvancedCard
                         enrolled={advanced.enrolled}
-                        passkeys={passkeys.length}
+                        passkeys={passkeys.filter((key) => !key.disabledAt).length}
                         minPasskeys={advanced.minPasskeys}
                         polarLockdown={advanced.polarLockdown}
                         passkeySession={advanced.passkeySession}

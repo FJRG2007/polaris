@@ -33,7 +33,8 @@ import { useStepUpGate } from "@/components/use-step-up-gate";
 import { RelativeTime } from "@/components/relative-time";
 import type { PasskeyView } from "@/lib/passkey-directory";
 import { Feedback, type SettingLock } from "./setting-card";
-import { KeyRound, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Plus, Power, PowerOff, Trash2 } from "lucide-react";
+import { PasskeyToggleDialog } from "./passkey-toggle-dialog";
 import { BrowserMark, SystemMark } from "@/components/client-marks";
 import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
 import { PASSKEY_NAME_MAX, passkeyNameKey, passkeyRelyingPartyId } from "@polaris/core";
@@ -45,6 +46,7 @@ import {
 import { passwordToSend } from "@/lib/password-proof-client";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import {
+    Badge,
     Button,
     Card,
     CardBody,
@@ -85,7 +87,17 @@ function nameProblem(
         : null;
 }
 
-export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock?: SettingLock }) {
+export function PasskeysCard({
+    passkeys,
+    lock,
+    floor = 0
+}: {
+    passkeys: PasskeyView[];
+    lock?: SettingLock;
+    /** How many passkeys must stay on (`lib/passkey-floor`); turning off the
+     *  last of them is offered disabled, with the reason. */
+    floor?: number;
+}) {
     const router = useRouter();
     const t = useTranslations("accountSecurity");
     const tv = useTranslations("validation");
@@ -102,6 +114,9 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
     const [protecting, setProtecting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [removing, startRemove] = useTransition();
+    const [toggling, setToggling] = useState<PasskeyView | null>(null);
+    const enabledCount = passkeys.filter((key) => !key.disabledAt).length;
+    const keepReason = floor > 0 && enabledCount <= floor ? t("passkeys.toggle.keepOn", { count: floor }) : null;
 
     useEffect(() => {
         setHere({
@@ -257,22 +272,31 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                                 </tr>
                             ) : (
                                 passkeys.map((passkey) => (
-                                    <tr key={passkey.id} className="border-t border-border">
+                                    <tr
+                                        key={passkey.id}
+                                        className={cn("border-t border-border", passkey.disabledAt && "bg-surface/40 text-muted-foreground")}
+                                    >
                                         <td className="w-full max-w-0 px-3 py-2">
                                             <div className="flex items-center gap-3">
                                                 <KeyRound className="size-4 shrink-0 text-muted-foreground" />
                                                 <div className="min-w-0">
-                                                    <p className="truncate">{passkey.name}</p>
-                                                    <p
-                                                        className={cn(
-                                                            settingType.hint,
-                                                            "truncate lg:hidden"
-                                                        )}
-                                                    >
-                                                        {t("passkeys.browserOn", {
-                                                            browser: passkey.browser,
-                                                            os: passkey.os
-                                                        })}
+                                                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                        <p className="min-w-0 truncate" title={passkey.name}>
+                                                            {passkey.name}
+                                                        </p>
+                                                        {passkey.disabledAt ? (
+                                                            <Badge variant="neutral" className="shrink-0">
+                                                                {t("passkeys.toggle.status")}
+                                                            </Badge>
+                                                        ) : null}
+                                                    </div>
+                                                    {passkey.disabledAt ? (
+                                                        <p className={cn(settingType.hint, "truncate")}>
+                                                            {t("passkeys.toggle.since")} <RelativeTime iso={passkey.disabledAt} />
+                                                        </p>
+                                                    ) : null}
+                                                    <p className={cn(settingType.hint, "truncate lg:hidden")}>
+                                                        {t("passkeys.browserOn", { browser: passkey.browser, os: passkey.os })}
                                                     </p>
                                                 </div>
                                             </div>
@@ -328,7 +352,29 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                                             )}
                                         </td>
                                         <td className="px-3 py-2">
-                                            <div className="flex justify-end">
+                                            <div className="flex justify-end gap-1">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    aria-label={
+                                                        passkey.disabledAt
+                                                            ? t("passkeys.toggle.enableNamed", { name: passkey.name })
+                                                            : t("passkeys.toggle.disableNamed", { name: passkey.name })
+                                                    }
+                                                    title={
+                                                        lock?.reason ??
+                                                        (passkey.disabledAt
+                                                            ? t("passkeys.toggle.enable")
+                                                            : (keepReason ?? t("passkeys.toggle.disable")))
+                                                    }
+                                                    disabled={Boolean(lock) || (!passkey.disabledAt && keepReason !== null)}
+                                                    onClick={() => {
+                                                        setError(null);
+                                                        setToggling(passkey);
+                                                    }}
+                                                >
+                                                    {passkey.disabledAt ? <Power className="size-4" /> : <PowerOff className="size-4" />}
+                                                </Button>
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
@@ -367,8 +413,18 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                 )}
 
                 <Feedback error={lock?.reason ?? (asking ? null : error)} />
+                {keepReason && passkeys.length > 0 ? <p className={settingType.hint}>{keepReason}</p> : null}
                 {confirmElement}
                 {gate.dialog}
+                <PasskeyToggleDialog
+                    passkey={toggling}
+                    here={here?.host ?? null}
+                    onClose={() => setToggling(null)}
+                    onDone={() => {
+                        setToggling(null);
+                        router.refresh();
+                    }}
+                />
             </CardBody>
 
             <Dialog

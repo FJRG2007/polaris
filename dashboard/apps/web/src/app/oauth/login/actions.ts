@@ -128,7 +128,7 @@ export async function accountHasPasskey(identifier: string): Promise<boolean> {
     const email = await resolveIdentifier(value);
     if (!email) return false;
     const count = await prisma.passkey.count({
-        where: { user: { email }, OR: boundHere(rpId) }
+        where: { user: { email }, disabledAt: null, OR: boundHere(rpId) }
     });
     return count > 0;
 }
@@ -155,7 +155,7 @@ export async function passkeysFor(
     const email = await resolveIdentifier(value);
     if (!email) return [];
     const passkeys = await prisma.passkey.findMany({
-        where: { user: { email }, OR: boundHere(rpId) },
+        where: { user: { email }, disabledAt: null, OR: boundHere(rpId) },
         select: { credentialID: true, transports: true },
         take: 20
     });
@@ -207,6 +207,7 @@ export async function automaticPasskeys(
     const passkeys = await prisma.passkey.findMany({
         where: {
             credentialID: { in: ids },
+            disabledAt: null,
             OR: boundHere(rpId),
             user: {
                 bannedAt: null,
