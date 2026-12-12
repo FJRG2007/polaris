@@ -33,7 +33,8 @@ export const hospitalityExtension: AppExtension = {
     // A venue in service holds a scheduled update back, and its hours count
     // towards the quietest one an update waits for.
     busyNow: async (now) => (await import("./update-activity")).busyNow(now),
-    activitySamples: async (since, limit) => (await import("./update-activity")).activitySamples(since, limit),
+    activitySamples: async (since, limit) =>
+        (await import("./update-activity")).activitySamples(since, limit),
     // Its Overview card, read only once somebody has it on screen.
     overviewWidgets: () => [
         {

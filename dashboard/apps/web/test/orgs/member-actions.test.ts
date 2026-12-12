@@ -19,11 +19,17 @@ const state = vi.hoisted(() => ({
     audits: [] as { action: string; metadata?: Record<string, unknown> }[]
 }));
 
-vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: state.caller, isAdmin: false }) }));
+vi.mock("@/lib/session", () => ({
+    requireUser: async () => ({ id: state.caller, isAdmin: false })
+}));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/step-up", () => ({ anyStepUpProofSchema: {}, proveStepUp: async () => undefined }));
 vi.mock("@/lib/step-up-gate", () => ({ stepUpRefusal: async () => null }));
-vi.mock("@polaris/auth", () => ({ createRequestAuth: () => ({}), canOn: async () => false, grantedResourceIds: async () => [] }));
+vi.mock("@polaris/auth", () => ({
+    createRequestAuth: () => ({}),
+    canOn: async () => false,
+    grantedResourceIds: async () => []
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("@polaris/db", () => ({ prisma: {} }));
 vi.mock("@/lib/audit-service", () => ({
@@ -45,9 +51,15 @@ vi.mock("@/lib/orgs/org-service", () => {
             if (!state.withinOwn) throw new OrgAccessError("beyond");
         },
         requireWithinOwn: (_access: unknown, permissions: string[]) => {
-            if (permissions.some((one) => one !== "people.manage")) throw new OrgAccessError("beyond own");
+            if (permissions.some((one) => one !== "people.manage"))
+                throw new OrgAccessError("beyond own");
         },
-        setOrgMemberOverride: async (_o: string, _u: string, permission: string, effect: string) => {
+        setOrgMemberOverride: async (
+            _o: string,
+            _u: string,
+            permission: string,
+            effect: string
+        ) => {
             state.calls.push(`override ${permission} ${effect}`);
         },
         suspendOrgMember: async () => {
@@ -70,7 +82,10 @@ beforeEach(() => {
 
 describe("a member's permissions", () => {
     it("denies one and records it against the member", async () => {
-        const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, { permission: "deploy.manage", effect: "deny" });
+        const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, {
+            permission: "deploy.manage",
+            effect: "deny"
+        });
         expect(result.error).toBeUndefined();
         expect(state.calls).toEqual(["override deploy.manage deny"]);
         expect(state.audits[0]).toMatchObject({
@@ -80,33 +95,51 @@ describe("a member's permissions", () => {
     });
 
     it("refuses switching on something beyond the actor's own reach", async () => {
-        const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, { permission: "roles.manage", effect: "allow" });
+        const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, {
+            permission: "roles.manage",
+            effect: "allow"
+        });
         expect(result.error).toBeTruthy();
         expect(state.calls).toEqual([]);
     });
 
     it("refuses handing back to the role something beyond the actor's own reach", async () => {
-        const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, { permission: "roles.manage", effect: "inherit" });
+        const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, {
+            permission: "roles.manage",
+            effect: "inherit"
+        });
         expect(result.error).toBeTruthy();
         expect(state.calls).toEqual([]);
     });
 
     it("refuses changing the actor's own permissions", async () => {
-        const result = await actions.setOrgMemberOverrideAction(ORG, state.caller, { permission: "deploy.manage", effect: "deny" });
+        const result = await actions.setOrgMemberOverrideAction(ORG, state.caller, {
+            permission: "deploy.manage",
+            effect: "deny"
+        });
         expect(result.error).toBeTruthy();
         expect(state.calls).toEqual([]);
     });
 
     it("refuses anybody who does not run the roster", async () => {
         state.mayManage = false;
-        const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, { permission: "deploy.manage", effect: "deny" });
+        const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, {
+            permission: "deploy.manage",
+            effect: "deny"
+        });
         expect(result.error).toBeTruthy();
         expect(state.calls).toEqual([]);
     });
 
     it("refuses org.read and a malformed input before anything is asked", async () => {
-        for (const input of [{ permission: "org.read", effect: "deny" }, { permission: "deploy.manage" }, null]) {
-            expect((await actions.setOrgMemberOverrideAction(ORG, MEMBER, input)).error).toBeTruthy();
+        for (const input of [
+            { permission: "org.read", effect: "deny" },
+            { permission: "deploy.manage" },
+            null
+        ]) {
+            expect(
+                (await actions.setOrgMemberOverrideAction(ORG, MEMBER, input)).error
+            ).toBeTruthy();
         }
         expect(state.calls).toEqual([]);
     });
@@ -114,10 +147,17 @@ describe("a member's permissions", () => {
 
 describe("suspending a member", () => {
     it("suspends and restores, recording each", async () => {
-        expect((await actions.setOrgMemberSuspendedAction(ORG, MEMBER, true)).error).toBeUndefined();
-        expect((await actions.setOrgMemberSuspendedAction(ORG, MEMBER, false)).error).toBeUndefined();
+        expect(
+            (await actions.setOrgMemberSuspendedAction(ORG, MEMBER, true)).error
+        ).toBeUndefined();
+        expect(
+            (await actions.setOrgMemberSuspendedAction(ORG, MEMBER, false)).error
+        ).toBeUndefined();
         expect(state.calls).toEqual(["suspend", "restore"]);
-        expect(state.audits.map((one) => one.action)).toEqual(["org.member.suspend", "org.member.restore"]);
+        expect(state.audits.map((one) => one.action)).toEqual([
+            "org.member.suspend",
+            "org.member.restore"
+        ]);
     });
 
     it("refuses suspending yourself", async () => {

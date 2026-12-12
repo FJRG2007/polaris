@@ -99,7 +99,10 @@ describe("applyOrgOverrides", () => {
     const known = core.knownOrgPermissions();
 
     it("leaves the role's grants alone with no override", () => {
-        expect(core.applyOrgOverrides(["org.read", "teams.manage"], [], known)).toEqual(["org.read", "teams.manage"]);
+        expect(core.applyOrgOverrides(["org.read", "teams.manage"], [], known)).toEqual([
+            "org.read",
+            "teams.manage"
+        ]);
         expect(core.applyOrgOverrides(["*"], [], known)).toEqual(["*"]);
     });
 
@@ -118,32 +121,57 @@ describe("applyOrgOverrides", () => {
     });
 
     it("lets a deny win over the admin wildcard, keeping everything else", () => {
-        const held = core.applyOrgOverrides(["*"], [{ permission: "roles.manage", effect: "deny" }], known);
+        const held = core.applyOrgOverrides(
+            ["*"],
+            [{ permission: "roles.manage", effect: "deny" }],
+            known
+        );
         expect(core.hasOrgPermission(held, "roles.manage")).toBe(false);
         expect(core.hasOrgPermission(held, "people.manage")).toBe(true);
         expect(held).not.toContain("*");
     });
 
     it("never adds or removes org.read", () => {
-        expect(core.applyOrgOverrides([], [{ permission: "org.read", effect: "allow" }], known)).toEqual([]);
-        expect(core.applyOrgOverrides(["org.read"], [{ permission: "org.read", effect: "deny" }], known)).toEqual([
-            "org.read"
-        ]);
+        expect(
+            core.applyOrgOverrides([], [{ permission: "org.read", effect: "allow" }], known)
+        ).toEqual([]);
+        expect(
+            core.applyOrgOverrides(
+                ["org.read"],
+                [{ permission: "org.read", effect: "deny" }],
+                known
+            )
+        ).toEqual(["org.read"]);
     });
 });
 
 describe("orgOverrideSchema", () => {
     it("takes a core key or an app-shaped key, with allow, deny or inherit", () => {
-        expect(core.orgOverrideSchema.safeParse({ permission: "deploy.manage", effect: "allow" }).success).toBe(true);
-        expect(core.orgOverrideSchema.safeParse({ permission: "crm.companies.edit", effect: "deny" }).success).toBe(true);
-        expect(core.orgOverrideSchema.safeParse({ permission: "vault.manage", effect: "inherit" }).success).toBe(true);
+        expect(
+            core.orgOverrideSchema.safeParse({ permission: "deploy.manage", effect: "allow" })
+                .success
+        ).toBe(true);
+        expect(
+            core.orgOverrideSchema.safeParse({ permission: "crm.companies.edit", effect: "deny" })
+                .success
+        ).toBe(true);
+        expect(
+            core.orgOverrideSchema.safeParse({ permission: "vault.manage", effect: "inherit" })
+                .success
+        ).toBe(true);
     });
 
     it("refuses org.read, the wildcard, a malformed key and an unknown effect", () => {
         for (const permission of ["org.read", "*", "not a key", ""]) {
-            expect(core.orgOverrideSchema.safeParse({ permission, effect: "allow" }).success, permission).toBe(false);
+            expect(
+                core.orgOverrideSchema.safeParse({ permission, effect: "allow" }).success,
+                permission
+            ).toBe(false);
         }
-        expect(core.orgOverrideSchema.safeParse({ permission: "deploy.manage", effect: "maybe" }).success).toBe(false);
+        expect(
+            core.orgOverrideSchema.safeParse({ permission: "deploy.manage", effect: "maybe" })
+                .success
+        ).toBe(false);
     });
 });
 
@@ -189,18 +217,34 @@ describe("resolving a member with overrides", () => {
             suspendedAt: null,
             permissions: [{ permission: "roles.manage", effect: "allow" }]
         };
-        const actor = { orgId: "org-1", role: "hr", roleName: "HR", isOwner: false, permissions: ["org.read", "people.manage"] };
+        const actor = {
+            orgId: "org-1",
+            role: "hr",
+            roleName: "HR",
+            isOwner: false,
+            permissions: ["org.read", "people.manage"]
+        };
         await expect(orgs.requireMemberWithinOwn(actor, "org-1", "someone")).rejects.toThrow();
     });
 
     it("refuses an actor moving a member whose role reaches past their own, denies or not", async () => {
-        state.roles.lead = { name: "Lead", permissions: '["people.manage","roles.manage"]', restricted: false };
+        state.roles.lead = {
+            name: "Lead",
+            permissions: '["people.manage","roles.manage"]',
+            restricted: false
+        };
         state.member = {
             role: "lead",
             suspendedAt: null,
             permissions: [{ permission: "roles.manage", effect: "deny" }]
         };
-        const actor = { orgId: "org-1", role: "hr", roleName: "HR", isOwner: false, permissions: ["org.read", "people.manage"] };
+        const actor = {
+            orgId: "org-1",
+            role: "hr",
+            roleName: "HR",
+            isOwner: false,
+            permissions: ["org.read", "people.manage"]
+        };
         await expect(orgs.requireMemberWithinOwn(actor, "org-1", "someone")).rejects.toThrow();
     });
 
@@ -211,14 +255,32 @@ describe("resolving a member with overrides", () => {
             suspendedRole: "member",
             permissions: [{ permission: "roles.manage", effect: "allow" }]
         };
-        const actor = { orgId: "org-1", role: "hr", roleName: "HR", isOwner: false, permissions: ["org.read", "people.manage"] };
+        const actor = {
+            orgId: "org-1",
+            role: "hr",
+            roleName: "HR",
+            isOwner: false,
+            permissions: ["org.read", "people.manage"]
+        };
         await expect(orgs.requireMemberWithinOwn(actor, "org-1", "someone")).rejects.toThrow();
     });
 
     it("lets an actor manage a member within their reach", async () => {
-        state.member = { role: "member", suspendedAt: null, permissions: [{ permission: "people.manage", effect: "allow" }] };
-        const actor = { orgId: "org-1", role: "hr", roleName: "HR", isOwner: false, permissions: ["org.read", "people.manage"] };
-        await expect(orgs.requireMemberWithinOwn(actor, "org-1", "someone")).resolves.toBeUndefined();
+        state.member = {
+            role: "member",
+            suspendedAt: null,
+            permissions: [{ permission: "people.manage", effect: "allow" }]
+        };
+        const actor = {
+            orgId: "org-1",
+            role: "hr",
+            roleName: "HR",
+            isOwner: false,
+            permissions: ["org.read", "people.manage"]
+        };
+        await expect(
+            orgs.requireMemberWithinOwn(actor, "org-1", "someone")
+        ).resolves.toBeUndefined();
     });
 });
 
@@ -231,7 +293,9 @@ describe("suspending and restoring", () => {
         expect(write.data.role).toBe("restricted");
         expect(write.data.restricted).toBe(true);
         expect(write.data.suspendedRole).toBe("admin");
-        expect(JSON.parse(String(write.data.suspendedTeams))).toEqual([{ teamId: "t1", role: "maintainer" }]);
+        expect(JSON.parse(String(write.data.suspendedTeams))).toEqual([
+            { teamId: "t1", role: "maintainer" }
+        ]);
         expect(write.data.suspendedById).toBe("boss");
         expect(state.deletedTeams).toBe(1);
     });
@@ -255,16 +319,28 @@ describe("suspending and restoring", () => {
         state.liveTeams = ["t1"];
         await orgs.restoreOrgMember("org-1", "someone");
         const write = state.updates[0] as { data: Record<string, unknown> };
-        expect(write.data).toMatchObject({ role: "admin", restricted: false, suspendedAt: null, suspendedRole: null });
+        expect(write.data).toMatchObject({
+            role: "admin",
+            restricted: false,
+            suspendedAt: null,
+            suspendedRole: null
+        });
         expect(state.createdTeams[0]).toMatchObject({
             data: [{ teamId: "t1", userId: "someone", role: "maintainer" }]
         });
     });
 
     it("falls back to the default role when theirs was deleted meanwhile", async () => {
-        state.member = { role: "restricted", suspendedAt: new Date(), suspendedRole: "contractor", suspendedTeams: null };
+        state.member = {
+            role: "restricted",
+            suspendedAt: new Date(),
+            suspendedRole: "contractor",
+            suspendedTeams: null
+        };
         await orgs.restoreOrgMember("org-1", "someone");
-        expect((state.updates[0] as { data: { role: string } }).data.role).toBe(core.DEFAULT_ORG_ROLE);
+        expect((state.updates[0] as { data: { role: string } }).data.role).toBe(
+            core.DEFAULT_ORG_ROLE
+        );
     });
 
     it("changes the role a suspended member goes back to, not the one they hold", async () => {

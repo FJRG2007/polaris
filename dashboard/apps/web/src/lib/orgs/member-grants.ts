@@ -31,7 +31,9 @@ export function overridesOf(row: {
     permissions?: readonly { permission: string; effect: string }[];
 }): core.OrgPermissionOverride[] {
     return (row.permissions ?? []).flatMap((one) =>
-        one.effect === "allow" || one.effect === "deny" ? [{ permission: one.permission, effect: one.effect }] : []
+        one.effect === "allow" || one.effect === "deny"
+            ? [{ permission: one.permission, effect: one.effect }]
+            : []
     );
 }
 
@@ -39,7 +41,10 @@ export function overridesOf(row: {
  *  their own overrides on top (see `core.applyOrgOverrides`). */
 export function memberHolds(
     rolePermissions: readonly string[],
-    row: { suspendedAt?: Date | null; permissions?: readonly { permission: string; effect: string }[] }
+    row: {
+        suspendedAt?: Date | null;
+        permissions?: readonly { permission: string; effect: string }[];
+    }
 ): readonly string[] {
     if (row.suspendedAt) return [];
     return core.applyOrgOverrides(rolePermissions, overridesOf(row), core.knownOrgPermissions());

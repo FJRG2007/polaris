@@ -27,7 +27,11 @@ const KEYS: Readonly<Record<ComputerSort, readonly SortKey[]>> = {
     name: [{ field: "name" }, { field: "id" }],
     protocol: [{ field: "protocol" }, { field: "name" }, { field: "id" }],
     address: [{ field: "host" }, { field: "name" }, { field: "id" }],
-    lastUsed: [{ field: "lastUsedAt", nullable: true, date: true }, { field: "name" }, { field: "id" }]
+    lastUsed: [
+        { field: "lastUsedAt", nullable: true, date: true },
+        { field: "name" },
+        { field: "id" }
+    ]
 };
 
 /** A cursor's values: one per sort key, in order. Strings, ISO dates or null. */
@@ -78,23 +82,31 @@ export function computerWhere(query: ComputerQuery, scope: ListScope): Where {
     // The same rule as the card's `storedSignIn`: SSH opens a Polaris server's own
     // terminal, and a sign-in this person saved for themselves counts as saved.
     const ownSaved = { savedLogins: { some: { userId: scope.userId } } };
-    if (query.signIn === "saved") and.push({ OR: [{ protocol: "ssh" }, { encryptedSecret: { not: null } }, ownSaved] });
+    if (query.signIn === "saved")
+        and.push({ OR: [{ protocol: "ssh" }, { encryptedSecret: { not: null } }, ownSaved] });
     if (query.signIn === "own") {
-        and.push({ protocol: { not: "ssh" } }, { encryptedSecret: null }, { savedLogins: { none: { userId: scope.userId } } });
+        and.push(
+            { protocol: { not: "ssh" } },
+            { encryptedSecret: null },
+            { savedLogins: { none: { userId: scope.userId } } }
+        );
     }
     if (query.group === NO_GROUP) and.push({ groupId: null });
     else if (scope.groupIds) and.push({ groupId: { in: [...scope.groupIds] } });
     if (scope.manager && query.access === "mine") and.push({ createdById: scope.userId });
     const where: Where = {};
     // Someone who is not an administrator sees only what is shared with them.
-    if (!(scope.seesAll ?? scope.manager) || query.access === "shared") where.id = { in: [...scope.sharedIds] };
+    if (!(scope.seesAll ?? scope.manager) || query.access === "shared")
+        where.id = { in: [...scope.sharedIds] };
     if (and.length > 0) where.AND = and;
     return where;
 }
 
 /** The `orderBy` of one page. */
 export function computerOrder(sort: ComputerSort, direction: Direction): Where[] {
-    return KEYS[sort].map((key) => ({ [key.field]: key.nullable ? { sort: direction, nulls: "last" } : direction }));
+    return KEYS[sort].map((key) => ({
+        [key.field]: key.nullable ? { sort: direction, nulls: "last" } : direction
+    }));
 }
 
 /**
@@ -108,7 +120,9 @@ export function keysetAfter(sort: ComputerSort, direction: Direction, values: Cu
     const branches: Where[] = [];
     keys.forEach((key, index) => {
         const value = values[index] ?? null;
-        const tied = keys.slice(0, index).map((earlier, at) => ({ [earlier.field]: typed(earlier, values[at] ?? null) }));
+        const tied = keys
+            .slice(0, index)
+            .map((earlier, at) => ({ [earlier.field]: typed(earlier, values[at] ?? null) }));
         if (value === null) return;
         const beyond: Where = { [key.field]: { [past]: typed(key, value) } };
         const step = key.nullable ? { OR: [beyond, { [key.field]: null }] } : beyond;
@@ -132,17 +146,31 @@ export function cursorValues(sort: ComputerSort, row: Record<string, unknown>): 
 }
 
 /** An opaque cursor: the sort it belongs to and its values. */
-export function encodeCursor(sort: ComputerSort, direction: Direction, values: CursorValues): string {
-    return Buffer.from(JSON.stringify({ s: sort, d: direction, v: values }), "utf8").toString("base64url");
+export function encodeCursor(
+    sort: ComputerSort,
+    direction: Direction,
+    values: CursorValues
+): string {
+    return Buffer.from(JSON.stringify({ s: sort, d: direction, v: values }), "utf8").toString(
+        "base64url"
+    );
 }
 
 /**
  * A cursor's values, or null when it is not one, or belongs to another order
  * (the list starts over rather than continuing somewhere wrong).
  */
-export function decodeCursor(cursor: string, sort: ComputerSort, direction: Direction): CursorValues | null {
+export function decodeCursor(
+    cursor: string,
+    sort: ComputerSort,
+    direction: Direction
+): CursorValues | null {
     try {
-        const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as { s?: unknown; d?: unknown; v?: unknown };
+        const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as {
+            s?: unknown;
+            d?: unknown;
+            v?: unknown;
+        };
         if (parsed.s !== sort || parsed.d !== direction || !Array.isArray(parsed.v)) return null;
         const keys = KEYS[sort];
         if (parsed.v.length !== keys.length) return null;

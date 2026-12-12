@@ -25,9 +25,16 @@ export function isSameOwner(
 }
 
 /** A role's grants in one organization; the owner and an instance administrator hold everything. */
-export async function holdsInOrg(actor: OrgActor, orgId: string, permission: string): Promise<boolean> {
+export async function holdsInOrg(
+    actor: OrgActor,
+    orgId: string,
+    permission: string
+): Promise<boolean> {
     const access = await resolveOrgAccess(actor, orgId);
-    return access !== null && core.hasOrgPermission(access.permissions, permission as core.OrgPermission);
+    return (
+        access !== null &&
+        core.hasOrgPermission(access.permissions, permission as core.OrgPermission)
+    );
 }
 
 /** Whether the actor owns the organization (or administers the instance). */
@@ -48,11 +55,17 @@ const ORG_ONLY_PRINCIPALS = ["team", "role"];
 
 /** How many of a thing's shares name an organization's teams or roles. */
 export function countOrgShares(db: Tx, subjectType: string, subjectId: string): Promise<number> {
-    return db.accessGrant.count({ where: { subjectType, subjectId, principalType: { in: ORG_ONLY_PRINCIPALS } } });
+    return db.accessGrant.count({
+        where: { subjectType, subjectId, principalType: { in: ORG_ONLY_PRINCIPALS } }
+    });
 }
 
 /** Remove them, when the owning organization is changing. Returns how many went. */
-export async function dropOrgShares(db: Tx, subjectType: string, subjectId: string): Promise<number> {
+export async function dropOrgShares(
+    db: Tx,
+    subjectType: string,
+    subjectId: string
+): Promise<number> {
     const done = await db.accessGrant.deleteMany({
         where: { subjectType, subjectId, principalType: { in: ORG_ONLY_PRINCIPALS } }
     });
@@ -60,7 +73,12 @@ export async function dropOrgShares(db: Tx, subjectType: string, subjectId: stri
 }
 
 /** Point the shares that stay at the thing's new owning organization (null for a person). */
-export async function restampShares(db: Tx, subjectType: string, subjectId: string, orgId: string | null): Promise<void> {
+export async function restampShares(
+    db: Tx,
+    subjectType: string,
+    subjectId: string,
+    orgId: string | null
+): Promise<void> {
     await db.accessGrant.updateMany({ where: { subjectType, subjectId }, data: { orgId } });
 }
 
@@ -68,7 +86,9 @@ export async function restampShares(db: Tx, subjectType: string, subjectId: stri
 export function sumImpacts(parts: readonly TransferImpact[]): TransferImpact {
     const add = (pick: (impact: TransferImpact) => TransferImpact["moves"]) => {
         const totals = new Map<string, number>();
-        for (const part of parts) for (const line of pick(part)) totals.set(line.key, (totals.get(line.key) ?? 0) + line.count);
+        for (const part of parts)
+            for (const line of pick(part))
+                totals.set(line.key, (totals.get(line.key) ?? 0) + line.count);
         return [...totals].map(([key, count]) => ({ key, count }));
     };
     return { moves: add((impact) => impact.moves), drops: add((impact) => impact.drops) };

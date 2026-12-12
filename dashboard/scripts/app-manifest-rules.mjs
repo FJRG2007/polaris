@@ -288,12 +288,16 @@ export function manifestProblems(pkg, dir) {
     if (app.orgPermissionDefs !== undefined) {
         const defs = isList(app.orgPermissionDefs) ? app.orgPermissionDefs : [];
         if (!isList(app.orgPermissionDefs)) {
-            problems.push(`${who}: polaris.orgPermissionDefs must be a list. See ${GUIDE}#permissions`);
+            problems.push(
+                `${who}: polaris.orgPermissionDefs must be a list. See ${GUIDE}#permissions`
+            );
         }
         defs.forEach((def, index) => {
             const where = `polaris.orgPermissionDefs[${index}]${isObject(def) && typeof def.key === "string" ? ` (${def.key})` : ""}`;
             if (!isObject(def) || !isText(def.label)) {
-                problems.push(`${who}: ${where}.label needs en-US and es-ES. See ${GUIDE}#permissions`);
+                problems.push(
+                    `${who}: ${where}.label needs en-US and es-ES. See ${GUIDE}#permissions`
+                );
             }
             if (!isObject(def) || !isText(def.area)) {
                 problems.push(
@@ -301,7 +305,9 @@ export function manifestProblems(pkg, dir) {
                 );
             }
         });
-        const groups = new Set(defs.filter((def) => isObject(def) && isText(def.area)).map((def) => def.area["en-US"]));
+        const groups = new Set(
+            defs.filter((def) => isObject(def) && isText(def.area)).map((def) => def.area["en-US"])
+        );
         if (groups.size > 1) {
             problems.push(
                 `${who}: polaris.orgPermissionDefs files its permissions under ${[...groups].map((group) => JSON.stringify(group)).join(", ")} - one app is one group in the role editor. See ${GUIDE}#permissions`
