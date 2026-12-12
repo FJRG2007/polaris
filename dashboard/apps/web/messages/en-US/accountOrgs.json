@@ -181,6 +181,81 @@
             "unnamed": "Unnamed",
             "otherKind": "Shared item",
             "otherCapability": "Access"
+        },
+        "member": {
+            "open": "Manage {name}",
+            "openShort": "Manage",
+            "loading": "Loading this person",
+            "joined": "Joined {date}",
+            "suspendedBadge": "Suspended",
+            "suspendedNote": "Suspended on {date}. They hold nothing here until restored, and their role, teams and permissions come back with them.",
+            "manageOnly": "Only people who can manage people here can change this.",
+            "role": {
+                "title": "Role",
+                "hint": "What they can do here. Permissions below apply on top.",
+                "suspendedHint": "The role they go back to when restored."
+            },
+            "permissions": {
+                "title": "Permissions",
+                "hint": "Allow or deny one thing for this person without changing their role.",
+                "onlyOverridden": "Only overridden",
+                "overriddenCount": "{count} overridden",
+                "reset": "Reset to role",
+                "resetTitle": "Reset {area} to role?",
+                "resetBody": "{count, plural, one {# override goes} other {# overrides go}} back to following their role.",
+                "roleAllows": "role allows",
+                "roleDoesNot": "role does not",
+                "inherit": "Role",
+                "inheritTitle": "Follow their role",
+                "allow": "On",
+                "allowTitle": "Always on for this person",
+                "deny": "Off",
+                "denyTitle": "Always off, whatever their role says",
+                "label": "{label} for this person"
+            },
+            "access": {
+                "title": "Shared with them",
+                "hint": "The organization's things they reach, and how.",
+                "empty": "Nothing of the organization's is shared with them.",
+                "loading": "Loading what they reach",
+                "viaPerson": "Shared with them",
+                "viaTeam": "Through the team {name}",
+                "viaRole": "Through the role {name}",
+                "add": "Share something",
+                "searchLabel": "Find a space or computer of the organization",
+                "searchPlaceholder": "Name",
+                "searchHint": "Type at least 2 letters.",
+                "noMatch": "Nothing you can share matches.",
+                "capabilityFor": "Access to {what}",
+                "give": "Give access",
+                "back": "Back",
+                "given": "{what} shared with {name}.",
+                "giveFailed": "It could not be shared. Try again."
+            },
+            "teams": {
+                "title": "Teams",
+                "empty": "Not on any team.",
+                "manage": "Manage teams",
+                "maintainer": "Maintainer",
+                "removeTitle": "Remove from {team}",
+                "removeBody": "{name} stops reaching what the team reaches.",
+                "removed": "Removed from {team}.",
+                "suspended": "Their teams are put aside while suspended."
+            },
+            "history": {
+                "title": "History",
+                "empty": "No changes about them yet.",
+                "all": "Open in Activity"
+            },
+            "danger": {
+                "title": "Membership",
+                "suspend": "Suspend",
+                "suspendTitle": "Suspend {name}?",
+                "suspendBody": "They stay on the roster but lose their role, teams and permissions here until restored. Things shared with them by name stay until you remove them.",
+                "restore": "Restore",
+                "suspended": "{name} is suspended.",
+                "restored": "{name} is restored."
+            }
         }
     },
     "teams": {
@@ -254,24 +329,29 @@
             "descriptionPlaceholder": "What somebody with this role is here to do"
         },
         "areas": {
-            "general": "General",
-            "people": "People",
-            "work": "Work"
+            "organization": "Organization",
+            "deploy": "Deploy",
+            "domains": "Domains",
+            "vault": "Vault",
+            "mail": "Mail",
+            "drive": "Drive",
+            "code": "Code",
+            "tasks": "Tasks"
         },
         "permissions": {
             "orgRead": "See the organization, its people and its teams",
-            "settingsManage": "Change the name, handle, description and photo",
-            "activityRead": "Read what has been done here",
-            "peopleManage": "Add and remove people, and set their role",
+            "settingsManage": "Change the organization's name, handle, description and photo",
+            "activityRead": "Read the organization's activity log",
+            "peopleManage": "Invite and remove people, and set their role and access",
             "teamsManage": "Create teams and run their rosters",
             "rolesManage": "Define what the organization's roles may do",
-            "spacesManage": "Create and administer the organization's spaces",
+            "spacesManage": "Create and run the organization's spaces",
             "deployManage": "Deploy and configure the organization's services",
             "domainsManage": "Add and verify the organization's domains",
             "vaultManage": "Run the shared vault's collections and members",
             "driveManage": "Add to and change the organization's files",
-            "mailManage": "Hand out the organization's mailboxes",
-            "agentsManage": "Start the organization's agent sessions and run its environments"
+            "mailManage": "Hand out the organization's mailboxes and take them back",
+            "agentsManage": "Start agent sessions and run the organization's environments"
         }
     },
     "settings": {
@@ -409,7 +489,16 @@
         "handOut": "That mailbox could not be handed out.",
         "takeBack": "That mailbox could not be taken back.",
         "sealedChatOff": "Encrypted chat is not on in this Polaris.",
-        "sealedDevicesNotShorter": "Pick fewer days than this Polaris already allows."
+        "sealedDevicesNotShorter": "Pick fewer days than this Polaris already allows.",
+        "memberFailed": "This person could not be loaded. Try again.",
+        "notMember": "That person is not in this organization",
+        "overrideFailed": "The permission could not be changed. Try again.",
+        "suspendSelf": "You cannot suspend yourself.",
+        "suspendFailed": "They could not be suspended. Try again.",
+        "restoreFailed": "They could not be restored. Try again.",
+        "accessFailed": "What they reach could not be loaded. Try again.",
+        "thingsFailed": "The search did not work. Try again.",
+        "historyFailed": "The history could not be loaded. Try again."
     },
     "quotas": {
         "title": "Limits",

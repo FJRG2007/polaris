@@ -282,6 +282,32 @@ export function manifestProblems(pkg, dir) {
             `${who}: polaris.catalog.${path} is missing - every word the manifest shows needs en-US and es-ES. See ${GUIDE}#words-and-i18n`
         );
     }
+    // An organization role editor groups permissions by the app they act in, so
+    // every organization permission an app declares names that group (its own
+    // name) in every locale, and one app is one group.
+    if (app.orgPermissionDefs !== undefined) {
+        const defs = isList(app.orgPermissionDefs) ? app.orgPermissionDefs : [];
+        if (!isList(app.orgPermissionDefs)) {
+            problems.push(`${who}: polaris.orgPermissionDefs must be a list. See ${GUIDE}#permissions`);
+        }
+        defs.forEach((def, index) => {
+            const where = `polaris.orgPermissionDefs[${index}]${isObject(def) && typeof def.key === "string" ? ` (${def.key})` : ""}`;
+            if (!isObject(def) || !isText(def.label)) {
+                problems.push(`${who}: ${where}.label needs en-US and es-ES. See ${GUIDE}#permissions`);
+            }
+            if (!isObject(def) || !isText(def.area)) {
+                problems.push(
+                    `${who}: ${where}.area is missing - name the group the role editor files it under (the app's name) in en-US and es-ES. See ${GUIDE}#permissions`
+                );
+            }
+        });
+        const groups = new Set(defs.filter((def) => isObject(def) && isText(def.area)).map((def) => def.area["en-US"]));
+        if (groups.size > 1) {
+            problems.push(
+                `${who}: polaris.orgPermissionDefs files its permissions under ${[...groups].map((group) => JSON.stringify(group)).join(", ")} - one app is one group in the role editor. See ${GUIDE}#permissions`
+            );
+        }
+    }
     if (dir && isList(about.apiRoutes)) {
         const served = apiRoutesOf(dir);
         const declared = [...about.apiRoutes].sort();

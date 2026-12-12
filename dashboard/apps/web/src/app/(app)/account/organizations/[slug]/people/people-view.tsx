@@ -21,7 +21,7 @@ import type { OrgMemberView } from "@/lib/orgs/org-service";
 import { useDisplayFormat } from "@/components/display-format";
 import { PersonName, PersonRow, PlainNames } from "@/components/person-name";
 import type { OrgEmailInviteView, OrgInvitationView } from "@/lib/orgs/invitation-service";
-import { Copy, Mail, MailQuestion, RotateCw, Search, UserPlus, Users, X } from "lucide-react";
+import { Copy, Mail, MailQuestion, RotateCw, Search, SlidersHorizontal, UserPlus, Users, X } from "lucide-react";
 import {
     Badge,
     Button,
@@ -51,6 +51,8 @@ import {
     setOrgMemberRoleAction
 } from "@/app/(app)/account/organizations/actions";
 import { writeClipboardText } from "@polaris/ui/clipboard";
+import { MemberSheet } from "./member-sheet";
+import type { AppOrgPermissionView } from "../org-permission-catalog";
 import { InviteeField } from "./invitee-field";
 import { OutsideCollaborators, type OutsideCollaboratorRow } from "@/components/access/outside-collaborators";
 
@@ -76,7 +78,9 @@ export function PeopleView({
     canManage,
     canInviteNewPeople,
     memberLimit,
-    outside = []
+    outside = [],
+    listed = [],
+    appPermissions = []
 }: {
     orgId: string;
     orgSlug: string;
@@ -96,6 +100,9 @@ export function PeopleView({
     /** People off the roster holding one of the organization's things; only
      *  for whoever runs the roster. */
     outside?: readonly OutsideCollaboratorRow[];
+    /** The permissions a member's own overrides list, as the role editor does. */
+    listed?: readonly string[];
+    appPermissions?: readonly AppOrgPermissionView[];
 }) {
     const t = useTranslations("accountOrgs");
     const router = useRouter();
@@ -105,6 +112,9 @@ export function PeopleView({
     const [error, setError] = useState("");
     const [query, setQuery] = useState("");
     const [lastLink, setLastLink] = useState<string | null>(null);
+    // The member whose page is open, by id so a refreshed roster keeps it current.
+    const [openId, setOpenId] = useState<string | null>(null);
+    const opened = openId ? (members.find((member) => member.userId === openId) ?? null) : null;
 
     // Invitations count against the cap: they are people who have been promised
     // a place, and the moment to say the room is full is before asking.
@@ -254,6 +264,7 @@ export function PeopleView({
                                                             : ""}
                                                     </td>
                                                     <td className="px-3 py-2">
+                                                        <span className="flex flex-wrap items-center gap-1.5">
                                                         {owner || !canManage ? (
                                                             <Badge
                                                                 variant={owner ? "primary" : "neutral"}
@@ -277,8 +288,24 @@ export function PeopleView({
                                                                 }
                                                             />
                                                         )}
+                                                        {member.suspended ? (
+                                                            <Badge variant="warning">{t("people.member.suspendedBadge")}</Badge>
+                                                        ) : null}
+                                                        </span>
                                                     </td>
                                                     <td className="px-3 py-2 text-end">
+                                                        <span className="inline-flex items-center gap-1">
+                                                        {!owner && (canManage || self) && (
+                                                            <button
+                                                                type="button"
+                                                                aria-label={t("people.member.open", { name: member.name })}
+                                                                title={t("people.member.openShort")}
+                                                                className="text-muted-foreground hover:bg-muted hover:text-foreground rounded p-1 transition-colors"
+                                                                onClick={() => setOpenId(member.userId)}
+                                                            >
+                                                                <SlidersHorizontal className="size-4 shrink-0" />
+                                                            </button>
+                                                        )}
                                                         {!owner && (canManage || self) && (
                                                             <button
                                                                 type="button"
@@ -319,6 +346,7 @@ export function PeopleView({
                                                                 <X className="size-4 shrink-0" />
                                                             </button>
                                                         )}
+                                                        </span>
                                                     </td>
                                                 </PersonRow>
                                             );
@@ -484,6 +512,17 @@ export function PeopleView({
                     />
                 )}
                 {canManage && <OutsideCollaborators people={outside} />}
+                <MemberSheet
+                    orgId={orgId}
+                    orgSlug={orgSlug}
+                    member={opened}
+                    roles={roles}
+                    canManage={canManage}
+                    currentUserId={currentUserId}
+                    listed={listed}
+                    appPermissions={appPermissions}
+                    onClose={() => setOpenId(null)}
+                />
                 {confirmElement}
             </div>
         </PlainNames>

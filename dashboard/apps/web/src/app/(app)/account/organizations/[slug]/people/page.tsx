@@ -11,12 +11,12 @@ import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { PeopleView } from "./people-view";
 import { hasOrgPermission } from "@polaris/core";
-import { getLocale, getTranslations } from "@/lib/i18n/request";
-import { requireMayShare, shareHref } from "@/lib/access/sharing-service";
-import { WORDED_CAPABILITIES } from "@/lib/access/capability-words";
+import { requireMayShare } from "@/lib/access/sharing-service";
+import { wordGrants } from "@/lib/access/grant-words";
 import { outsideCollaborators } from "@/lib/access/org-resources";
 import type { OutsideCollaboratorRow } from "@/components/access/outside-collaborators";
 import { listOrgRoles } from "@/lib/orgs/role-service";
+import { orgPermissionCatalog } from "@/lib/orgs/permission-catalog";
 import { organizationPolicy } from "@/lib/orgs/policy";
 import { listOrgMembers } from "@/lib/orgs/org-service";
 import { requireOrgPage, type OrgPageContext } from "@/lib/orgs/page-access";
@@ -34,7 +34,7 @@ export default async function OrganizationPeoplePage({
 
     const viewer = { id: user.id, isAdmin: user.isAdmin };
     const canManage = hasOrgPermission(access.permissions, "people.manage");
-    const [members, invitations, emailed, roles, policy, settings, outside] = await Promise.all([
+    const [members, invitations, emailed, roles, policy, settings, outside, catalog] = await Promise.all([
         listOrgMembers(org.id, viewer),
         listOrgInvitations(org.id, viewer),
         listOrgEmailInvites(org.id, { canManage }),
@@ -42,7 +42,9 @@ export default async function OrganizationPeoplePage({
         organizationPolicy(),
         prisma.organization.findUnique({ where: { id: org.id }, select: { defaultInviteRole: true } }),
         // Who holds one of its things from off the roster: for whoever runs it.
-        canManage ? outsideRows(org.id, user) : Promise.resolve([])
+        canManage ? outsideRows(org.id, user) : Promise.resolve([]),
+        // What a member's own permissions list, exactly as the role editor does.
+        orgPermissionCatalog()
     ]);
 
     return (
@@ -67,6 +69,8 @@ export default async function OrganizationPeoplePage({
             }
             memberLimit={policy.maxMembers}
             outside={outside}
+            listed={catalog.listed}
+            appPermissions={catalog.appPermissions}
         />
     );
 }
@@ -97,36 +101,11 @@ async function outsideRows(orgId: string, viewer: OrgPageContext["user"]): Promi
         .map((person) => ({ ...person, grants: person.grants.filter((grant) => shareable.has(`${grant.subject}:${grant.subjectId}`)) }))
         .filter((person) => person.grants.length > 0);
     if (people.length === 0) return [];
-    const [common, components, accountOrgs, locale] = await Promise.all([
-        getTranslations("common"),
-        getTranslations("components"),
-        getTranslations("accountOrgs"),
-        getLocale()
-    ]);
-    const kind = (subject: string) => {
-        if (core.isCoreGrantSubject(subject)) return common(`share.subjects.${subject}` as Parameters<typeof common>[0]);
-        const declared = core.appShareSubject(subject);
-        return declared?.label[locale] ?? declared?.label["en-US"] ?? accountOrgs("people.outside.otherKind");
-    };
-    const capability = (one: string) =>
-        WORDED_CAPABILITIES.has(one)
-            ? components(`share.capabilities.${one}.label` as Parameters<typeof components>[0])
-            : accountOrgs("people.outside.otherCapability");
     return Promise.all(
         people.map(async (person) => ({
             userId: person.userId,
             name: person.name,
-            grants: await Promise.all(
-                person.grants.map(async (grant) => ({
-                    grantId: grant.grantId,
-                    subject: grant.subject,
-                    subjectId: grant.subjectId,
-                    name: grant.name,
-                    kind: kind(grant.subject),
-                    href: core.isGrantSubject(grant.subject) ? await shareHref(grant.subject, grant.subjectId) : null,
-                    capability: capability(grant.capability)
-                }))
-            )
+            grants: await wordGrants(person.grants)
         }))
     );
 }

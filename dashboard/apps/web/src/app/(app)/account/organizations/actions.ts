@@ -736,3 +736,265 @@ export async function teamDetailAction(teamId: string): Promise<{
         return failure(caught, "errors.readTeam");
     }
 }
+// ---------------------------------------------------------------------------
+// One member: their page in the organization
+// ---------------------------------------------------------------------------
+
+const memberIds = z.object({ orgId: z.string().uuid(), userId: z.string().uuid() });
+
+/** One team a member is on, for their detail sheet. */
+export interface OrgMemberTeamRow {
+    readonly id: string;
+    readonly name: string;
+    readonly role: string;
+}
+
+/** Everything a member's detail sheet draws besides their shares and history. */
+export interface OrgMemberDetail {
+    /** The role they hold, or go back to when restored. */
+    readonly role: string;
+    readonly suspendedAt: string | null;
+    /** What their role alone gives them. */
+    readonly rolePermissions: readonly string[];
+    readonly overrides: readonly core.OrgPermissionOverride[];
+    readonly teams: readonly OrgMemberTeamRow[];
+    /** Whether the reader may read the organization's history of them. */
+    readonly canReadHistory: boolean;
+}
+
+/**
+ * One member's role, overrides, suspension and teams, for their detail sheet.
+ * Whoever runs the roster reads anybody's; a member reads only their own.
+ */
+export async function orgMemberDetailAction(
+    orgId: string,
+    userId: string
+): Promise<{ detail?: OrgMemberDetail; error?: string; }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    if (!ids.success) return { error: (await getTranslations("accountOrgs"))("errors.memberFailed") };
+    try {
+        const access =
+            ids.data.userId === caller.id
+                ? await orgs.resolveOrgAccess(caller, ids.data.orgId)
+                : await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        if (!access) throw new orgs.OrgAccessError();
+        const [state, teams] = await Promise.all([
+            orgs.orgMemberState(ids.data.orgId, ids.data.userId),
+            orgs.listMemberTeams(ids.data.orgId, ids.data.userId)
+        ]);
+        if (!state) throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.notMember"));
+        return {
+            detail: { ...state, teams, canReadHistory: orgs.orgCan(access, "activity.read") }
+        };
+    } catch (caught) {
+        return failure(caught, "errors.memberFailed");
+    }
+}
+
+/**
+ * Switch one organization permission on or off for one member, on top of their
+ * role, or hand it back to the role. Running the roster is what this takes, and
+ * what is switched on has to be within the actor's own reach, as a role they
+ * hand out does.
+ */
+export async function setOrgMemberOverrideAction(
+    orgId: string,
+    userId: string,
+    input: unknown
+): Promise<{ error?: string; }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    const parsed = core.orgOverrideSchema.safeParse(input);
+    if (!ids.success || !parsed.success) return invalid(parsed.error?.issues[0]?.message, "errors.checkDetails");
+    try {
+        const access = await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        await orgs.requireMemberWithinOwn(access, ids.data.orgId, ids.data.userId);
+        if (parsed.data.effect === "allow") orgs.requireWithinOwn(access, [parsed.data.permission]);
+        await orgs.setOrgMemberOverride(
+            ids.data.orgId,
+            ids.data.userId,
+            parsed.data.permission,
+            parsed.data.effect,
+            caller.id
+        );
+        await record(caller.id, ids.data.orgId, "org.member.permission", {
+            userId: ids.data.userId,
+            permission: parsed.data.permission,
+            effect: parsed.data.effect
+        });
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, "errors.overrideFailed");
+    }
+}
+
+/** Suspend a member, or restore one: on the roster either way. Nobody suspends
+ *  themselves, and a member whose reach is beyond the actor's is not theirs. */
+export async function setOrgMemberSuspendedAction(
+    orgId: string,
+    userId: string,
+    suspended: boolean
+): Promise<{ error?: string; }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    if (!ids.success || typeof suspended !== "boolean") return invalid(undefined, "errors.checkDetails");
+    try {
+        if (ids.data.userId === caller.id) {
+            throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.suspendSelf"));
+        }
+        const access = await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        await orgs.requireMemberWithinOwn(access, ids.data.orgId, ids.data.userId);
+        if (suspended) await orgs.suspendOrgMember(ids.data.orgId, ids.data.userId, caller.id);
+        else await orgs.restoreOrgMember(ids.data.orgId, ids.data.userId);
+        await record(caller.id, ids.data.orgId, suspended ? "org.member.suspend" : "org.member.restore", {
+            userId: ids.data.userId
+        });
+        refresh();
+        return {};
+    } catch (caught) {
+        return failure(caught, suspended ? "errors.suspendFailed" : "errors.restoreFailed");
+    }
+}
+
+/** One share of the organization's things a member holds, worded for the sheet. */
+export interface MemberAccessRow {
+    readonly grantId: string;
+    readonly subject: string;
+    readonly subjectId: string;
+    readonly name: string | null;
+    readonly kind: string;
+    readonly href: string | null;
+    readonly capability: string;
+    readonly via: "person" | "team" | "role";
+    readonly viaName: string | null;
+}
+
+/**
+ * What one member reaches among the organization's things and why. Whoever runs
+ * the roster reads it; anybody else reads only their own.
+ */
+export async function orgMemberAccessAction(
+    orgId: string,
+    userId: string
+): Promise<{ rows?: MemberAccessRow[]; error?: string; }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    if (!ids.success) return { error: (await getTranslations("accountOrgs"))("errors.accessFailed") };
+    try {
+        if (ids.data.userId !== caller.id) {
+            await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        } else if (!(await orgs.resolveOrgAccess(caller, ids.data.orgId))) throw new orgs.OrgAccessError();
+        const { memberGrants } = await import("@/lib/access/org-member-access");
+        const { wordGrants } = await import("@/lib/access/grant-words");
+        return { rows: await wordGrants(await memberGrants(ids.data.orgId, ids.data.userId)) };
+    } catch (caught) {
+        return failure(caught, "errors.accessFailed");
+    }
+}
+
+/** One of the organization's things a member can be given from their sheet. */
+export interface OrgThingRow {
+    readonly subject: string;
+    readonly subjectId: string;
+    readonly name: string;
+    readonly kind: string;
+    /** The capabilities it can be shared with, weakest first, worded. */
+    readonly capabilities: readonly { value: string; label: string; }[];
+}
+
+/**
+ * The organization's things whose name matches, that the reader may share - the
+ * same check each thing's own share dialog makes - for handing one to a member.
+ * Bounded per kind and filtered in the database.
+ */
+export async function findOrgThingsAction(
+    orgId: string,
+    query: string
+): Promise<{ things?: OrgThingRow[]; error?: string; }> {
+    const caller = await actor();
+    const ids = z.object({ orgId: z.string().uuid(), query: z.string().trim().max(100) }).safeParse({ orgId, query });
+    if (!ids.success) return { error: (await getTranslations("accountOrgs"))("errors.thingsFailed") };
+    try {
+        await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
+        if (ids.data.query.length < 2) return { things: [] };
+        const session = await requireUser();
+        const { findOrgThings } = await import("@/lib/access/org-resources");
+        const { requireMayShare } = await import("@/lib/access/sharing-service");
+        const { wordGrants, capabilityWords } = await import("@/lib/access/grant-words");
+        const found = await findOrgThings(ids.data.orgId, ids.data.query);
+        const shareable = (
+            await Promise.all(
+                found.map(async (thing) =>
+                    core.isGrantSubject(thing.subject) &&
+                    core.subjectPrincipals(thing.subject).includes("user") &&
+                    (await requireMayShare(session, thing.subject, thing.subjectId).then(
+                        () => true,
+                        () => false
+                    ))
+                        ? [thing]
+                        : []
+                )
+            )
+        ).flat();
+        const worded = await wordGrants(shareable.map((thing) => ({ ...thing, capability: "" })));
+        const words = await capabilityWords();
+        return {
+            things: worded.map((thing) => ({
+                subject: thing.subject,
+                subjectId: thing.subjectId,
+                name: thing.name,
+                kind: thing.kind,
+                capabilities: core
+                    .grantCapabilities(thing.subject as core.GrantSubject)
+                    .map((value) => ({ value, label: words(value) }))
+            }))
+        };
+    } catch (caught) {
+        return failure(caught, "errors.thingsFailed");
+    }
+}
+
+/** One entry of the organization's history about a member. */
+export interface OrgMemberHistoryRow {
+    readonly id: string;
+    readonly at: string;
+    readonly actorName: string;
+    readonly action: string;
+    readonly metadata: string;
+}
+
+/** The newest entries of the organization's history that name this member: role
+ *  and permission changes, suspension, teams. Reading the history is what it
+ *  takes, as on the Activity screen. */
+export async function orgMemberHistoryAction(
+    orgId: string,
+    userId: string
+): Promise<{ rows?: OrgMemberHistoryRow[]; error?: string; }> {
+    const caller = await actor();
+    const ids = memberIds.safeParse({ orgId, userId });
+    if (!ids.success) return { error: (await getTranslations("accountOrgs"))("errors.historyFailed") };
+    try {
+        await orgs.requireOrgPermission(caller, ids.data.orgId, "activity.read");
+        const { queryAudit } = await import("@/lib/audit-query");
+        const page = await queryAudit(
+            { kind: "org", orgId: ids.data.orgId },
+            core.auditFilterSchema.parse({ q: `"userId":"${ids.data.userId}"`, limit: MEMBER_HISTORY_MAX })
+        );
+        return {
+            rows: page.items.map((entry) => ({
+                id: entry.id,
+                at: entry.at,
+                actorName: entry.actorName,
+                action: entry.action,
+                metadata: entry.metadata
+            }))
+        };
+    } catch (caught) {
+        return failure(caught, "errors.historyFailed");
+    }
+}
+
+/** The most history entries a member's sheet draws; the rest is on Activity. */
+const MEMBER_HISTORY_MAX = 30;

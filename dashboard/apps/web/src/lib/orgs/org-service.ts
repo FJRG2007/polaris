@@ -53,6 +53,37 @@ export interface OrgMembership {
     readonly roleName: string;
     readonly isOwner: boolean;
     readonly permissions: readonly string[];
+    /** Suspended by whoever runs the roster: on it, holding nothing. */
+    readonly suspended?: boolean;
+}
+
+/** One membership row as the access checks read it: the role, the member's own
+ *  overrides, and whether they are suspended. */
+const MEMBER_ACCESS = {
+    role: true,
+    suspendedAt: true,
+    suspendedRole: true,
+    permissions: { select: { permission: true, effect: true } }
+} as const;
+
+/** The overrides of a membership row, the malformed ones dropped. Missing (an
+ *  older caller's select) reads as none. */
+function overridesOf(row: {
+    permissions?: readonly { permission: string; effect: string }[];
+}): core.OrgPermissionOverride[] {
+    return (row.permissions ?? []).flatMap((one) =>
+        one.effect === "allow" || one.effect === "deny" ? [{ permission: one.permission, effect: one.effect }] : []
+    );
+}
+
+/** What a member holds: nothing while suspended, else their role's grants with
+ *  their own overrides on top (see `core.applyOrgOverrides`). */
+function memberHolds(
+    rolePermissions: readonly string[],
+    row: { suspendedAt?: Date | null; permissions?: readonly { permission: string; effect: string }[] }
+): readonly string[] {
+    if (row.suspendedAt) return [];
+    return core.applyOrgOverrides(rolePermissions, overridesOf(row), core.knownOrgPermissions());
 }
 
 /** What this actor may do across a whole organization, or null when it is not
@@ -63,7 +94,7 @@ export async function resolveOrgAccess(
 ): Promise<OrgMembership | null> {
     const org = await prisma.organization.findUnique({
         where: { id: orgId },
-        select: { ownerId: true, members: { where: { userId: actor.id }, select: { role: true } } }
+        select: { ownerId: true, members: { where: { userId: actor.id }, select: MEMBER_ACCESS } }
     });
     if (!org) return null;
     if (org.ownerId === actor.id || actor.isAdmin) {
@@ -75,8 +106,9 @@ export async function resolveOrgAccess(
             permissions: [core.ALL_ORG_PERMISSIONS]
         };
     }
-    const slug = org.members[0]?.role;
-    if (!slug) {
+    const member = org.members[0];
+    const slug = member?.role;
+    if (!member || !slug) {
         // The successor the owner named is answered rather than turned away, so
         // the one act they may perform has a screen to be performed on - and is
         // answered with nothing at all, `org.read` included. That absence is
@@ -97,7 +129,8 @@ export async function resolveOrgAccess(
         role: slug,
         roleName: role.name,
         isOwner: false,
-        permissions: role.permissions
+        permissions: memberHolds(role.permissions, member),
+        ...(member.suspendedAt ? { suspended: true } : {})
     };
 }
 
@@ -221,9 +254,13 @@ export async function requireMemberWithinOwn(
     if (access.isOwner) return;
     const member = await prisma.organizationMember.findUnique({
         where: { orgId_userId: { orgId, userId } },
-        select: { role: true }
+        select: MEMBER_ACCESS
     });
-    if (member) await requireRoleWithinOwn(access, orgId, member.role);
+    if (!member) return;
+    // What they hold with their own overrides, and the role they go back to
+    // when restored: a member whose reach is beyond the actor's is not theirs.
+    requireWithinOwn(access, memberHolds((await roleFor(orgId, member.role)).permissions, member));
+    if (member.suspendedRole) await requireRoleWithinOwn(access, orgId, member.suspendedRole);
 }
 
 /** Handing the organization on. Never a permission, so no role anybody writes
@@ -325,7 +362,7 @@ export async function orgIdsWhere(
             where: { userId: actor.id },
             select: {
                 orgId: true,
-                role: true,
+                ...MEMBER_ACCESS,
                 org: { select: { roles: { select: { slug: true, permissions: true } } } }
             }
         })
@@ -337,7 +374,7 @@ export async function orgIdsWhere(
             const permissions = row
                 ? parsePermissions(row.permissions)
                 : (core.ORG_SYSTEM_ROLES[membership.role]?.permissions ?? []);
-            return core.hasOrgPermission(permissions, permission);
+            return core.hasOrgPermission(memberHolds(permissions, membership), permission);
         })
         .map((membership) => membership.orgId);
 
@@ -359,17 +396,16 @@ export async function orgPeopleHolding(
 ): Promise<string[]> {
     const org = await prisma.organization.findUnique({
         where: { id: orgId },
-        select: { ownerId: true, members: { select: { userId: true, role: true } } }
+        select: { ownerId: true, members: { select: { userId: true, ...MEMBER_ACCESS } } }
     });
     if (!org) return [];
-    const allowed = new Map<string, boolean>();
+    const roles = new Map<string, readonly string[]>();
     const people = [org.ownerId];
     for (const member of org.members) {
-        if (!allowed.has(member.role)) {
-            const role = await roleFor(orgId, member.role);
-            allowed.set(member.role, core.hasOrgPermission(role.permissions, permission));
+        if (!roles.has(member.role)) roles.set(member.role, (await roleFor(orgId, member.role)).permissions);
+        if (core.hasOrgPermission(memberHolds(roles.get(member.role) ?? [], member), permission)) {
+            people.push(member.userId);
         }
-        if (allowed.get(member.role)) people.push(member.userId);
     }
     return [...new Set(people)];
 }
@@ -652,6 +688,9 @@ export interface OrgMemberView {
     /** Team names this person is on, so the roster answers "what do they reach"
      *  without a second screen. */
     readonly teams: string[];
+    /** Suspended: on the roster, holding nothing until restored. `role` and
+     *  `roleName` are then the role they go back to. */
+    readonly suspended?: boolean;
 }
 
 export async function listOrgMembers(orgId: string, viewer: OrgActor): Promise<OrgMemberView[]> {
@@ -665,6 +704,8 @@ export async function listOrgMembers(orgId: string, viewer: OrgActor): Promise<O
                 select: {
                     role: true,
                     createdAt: true,
+                    suspendedAt: true,
+                    suspendedRole: true,
                     user: {
                         select: { id: true, name: true, email: true, username: true }
                     }
@@ -693,22 +734,32 @@ export async function listOrgMembers(orgId: string, viewer: OrgActor): Promise<O
     const row = (
         user: { id: string; name: string },
         role: string,
-        joinedAt: Date
+        joinedAt: Date,
+        suspendedRole?: string | null
     ): OrgMemberView => ({
         userId: user.id,
         name: user.name,
         contact: contacts.get(user.id) ?? "",
         role,
-        roleName: role === "owner" ? "Owner" : roleDisplayName(org.roles, role),
+        roleName: role === "owner" ? "Owner" : roleDisplayName(org.roles, suspendedRole ?? role),
         joinedAt: joinedAt.toISOString(),
-        teams: teamsByUser.get(user.id) ?? []
+        teams: teamsByUser.get(user.id) ?? [],
+        ...(suspendedRole ? { suspended: true } : {})
     });
 
     // The owner leads the roster and is not in the members table, so their own
     // joining date is the organization's.
     return [
         row(org.owner, "owner", org.createdAt),
-        ...org.members.map((member) => row(member.user, member.role, member.createdAt))
+        ...org.members.map((member) =>
+            row(
+                member.user,
+                // A suspended member is shown with the role they go back to.
+                member.suspendedAt ? (member.suspendedRole ?? member.role) : member.role,
+                member.createdAt,
+                member.suspendedAt ? (member.suspendedRole ?? member.role) : null
+            )
+        )
     ];
 }
 
@@ -1134,10 +1185,180 @@ export async function setOrgDefaultInviteRole(orgId: string, role: string): Prom
 export async function setOrgMemberRole(orgId: string, userId: string, role: string): Promise<void> {
     await ensureSystemRoles(orgId);
     await assertRoleExists(orgId, role);
+    const member = await prisma.organizationMember.findUnique({
+        where: { orgId_userId: { orgId, userId } },
+        select: { suspendedAt: true }
+    });
+    // A suspended member keeps holding nothing: the new role is the one they go
+    // back to when restored.
     await prisma.organizationMember.update({
         where: { orgId_userId: { orgId, userId } },
-        data: { role, restricted: await roleIsRestricted(orgId, role) }
+        data: member?.suspendedAt
+            ? { suspendedRole: role }
+            : { role, restricted: await roleIsRestricted(orgId, role) }
     });
+}
+
+// ---------------------------------------------------------------------------
+// One member: overrides and suspension
+// ---------------------------------------------------------------------------
+
+/** One member as their detail sheet reads it, or null when not on the roster. */
+export interface OrgMemberState {
+    /** The role they hold, or go back to when restored. */
+    readonly role: string;
+    readonly suspendedAt: string | null;
+    /** What their role alone gives them: what "follow the role" leaves them with. */
+    readonly rolePermissions: readonly string[];
+    readonly overrides: readonly core.OrgPermissionOverride[];
+}
+
+export async function orgMemberState(orgId: string, userId: string): Promise<OrgMemberState | null> {
+    const member = await prisma.organizationMember.findUnique({
+        where: { orgId_userId: { orgId, userId } },
+        select: {
+            role: true,
+            suspendedAt: true,
+            suspendedRole: true,
+            permissions: { orderBy: { createdAt: "asc" }, select: { permission: true, effect: true } }
+        }
+    });
+    if (!member) return null;
+    const role = member.suspendedAt ? (member.suspendedRole ?? member.role) : member.role;
+    return {
+        role,
+        suspendedAt: member.suspendedAt?.toISOString() ?? null,
+        rolePermissions: (await roleFor(orgId, role)).permissions,
+        overrides: overridesOf(member)
+    };
+}
+
+/** Switch one permission on or off for one member, or hand it back to their role
+ *  (`inherit`). Idempotent: writing what is already there changes nothing. */
+export async function setOrgMemberOverride(
+    orgId: string,
+    userId: string,
+    permission: string,
+    effect: core.OrgOverrideEffect | "inherit",
+    setById: string
+): Promise<void> {
+    const member = await prisma.organizationMember.findUnique({
+        where: { orgId_userId: { orgId, userId } },
+        select: { id: true }
+    });
+    if (!member) throw new OrgError("That person is not in this organization");
+    if (effect === "inherit") {
+        await prisma.orgMemberPermission.deleteMany({ where: { memberId: member.id, permission } });
+        return;
+    }
+    await prisma.orgMemberPermission.upsert({
+        where: { memberId_permission: { memberId: member.id, permission } },
+        update: { effect, setById },
+        create: { memberId: member.id, permission, effect, setById }
+    });
+}
+
+/** Rows of `suspendedTeams`, the malformed ones dropped. */
+function suspendedTeamsOf(raw: string | null): { teamId: string; role: string; }[] {
+    try {
+        const parsed: unknown = JSON.parse(raw ?? "[]");
+        if (!Array.isArray(parsed)) return [];
+        return parsed.flatMap((one: unknown) => {
+            const row = one as { teamId?: unknown; role?: unknown; } | null;
+            return row && typeof row.teamId === "string" && typeof row.role === "string"
+                ? [{ teamId: row.teamId, role: row.role }]
+                : [];
+        });
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * Suspend somebody without taking them off the roster: they hold nothing here
+ * until restored. Their role and their teams are put aside on the row and they
+ * carry the guest role meanwhile, so everything that already leaves a guest out
+ * (the roster, the shelf, internal work, role and team shares) leaves them out
+ * too. Their overrides stay and come back with them. Shares addressed to them by
+ * name are not touched: those are listed with them and removed one by one.
+ * Suspending somebody already suspended changes nothing.
+ */
+export async function suspendOrgMember(orgId: string, userId: string, byId: string): Promise<void> {
+    await ensureSystemRoles(orgId);
+    const member = await prisma.organizationMember.findUnique({
+        where: { orgId_userId: { orgId, userId } },
+        select: { role: true, suspendedAt: true }
+    });
+    if (!member) throw new OrgError("That person is not in this organization");
+    if (member.suspendedAt) return;
+    const teams = await prisma.teamMember.findMany({
+        where: { userId, team: { orgId } },
+        select: { teamId: true, role: true }
+    });
+    await prisma.$transaction([
+        prisma.organizationMember.update({
+            where: { orgId_userId: { orgId, userId } },
+            data: {
+                suspendedAt: new Date(),
+                suspendedById: byId,
+                suspendedRole: member.role,
+                suspendedTeams: JSON.stringify(teams),
+                role: core.RESTRICTED_ORG_ROLE,
+                restricted: true
+            }
+        }),
+        prisma.teamMember.deleteMany({ where: { userId, team: { orgId } } })
+    ]);
+}
+
+/** Give a suspended member back what they held: the role they had (the default
+ *  one when it has since been deleted) and every team that still exists.
+ *  Restoring somebody who is not suspended changes nothing. */
+export async function restoreOrgMember(orgId: string, userId: string): Promise<void> {
+    await ensureSystemRoles(orgId);
+    const member = await prisma.organizationMember.findUnique({
+        where: { orgId_userId: { orgId, userId } },
+        select: { suspendedAt: true, suspendedRole: true, suspendedTeams: true }
+    });
+    if (!member) throw new OrgError("That person is not in this organization");
+    if (!member.suspendedAt) return;
+    const wanted = member.suspendedRole ?? core.DEFAULT_ORG_ROLE;
+    const exists = await prisma.orgRole.findUnique({
+        where: { orgId_slug: { orgId, slug: wanted } },
+        select: { id: true }
+    });
+    const role = exists ? wanted : core.DEFAULT_ORG_ROLE;
+    const held = suspendedTeamsOf(member.suspendedTeams);
+    const live = new Set(
+        held.length === 0
+            ? []
+            : (
+                  await prisma.team.findMany({
+                      where: { orgId, id: { in: held.map((one) => one.teamId) } },
+                      select: { id: true }
+                  })
+              ).map((team) => team.id)
+    );
+    const restricted = await roleIsRestricted(orgId, role);
+    await prisma.$transaction([
+        prisma.organizationMember.update({
+            where: { orgId_userId: { orgId, userId } },
+            data: {
+                suspendedAt: null,
+                suspendedById: null,
+                suspendedRole: null,
+                suspendedTeams: null,
+                role,
+                restricted
+            }
+        }),
+        prisma.teamMember.createMany({
+            data: held
+                .filter((one) => live.has(one.teamId))
+                .map((one) => ({ teamId: one.teamId, userId, role: one.role })),
+            skipDuplicates: true
+        })
+    ]);
 }
 
 /** Take somebody off the roster, and off every team with it - a team membership
@@ -1217,7 +1438,7 @@ export async function addTeamMember(
                 {
                     OR: [
                         { ownedOrgs: { some: { id: team.orgId } } },
-                        { orgMemberships: { some: { orgId: team.orgId } } }
+                        { orgMemberships: { some: { orgId: team.orgId, suspendedAt: null } } }
                     ]
                 }
             ]
@@ -1254,3 +1475,16 @@ export async function removeTeamMember(teamId: string, userId: string): Promise<
     await prisma.teamMember.deleteMany({ where: { teamId, userId } });
 }
 
+
+/** The teams one member is on in one organization, by name. */
+export async function listMemberTeams(
+    orgId: string,
+    userId: string
+): Promise<{ id: string; name: string; role: string }[]> {
+    const rows = await prisma.teamMember.findMany({
+        where: { userId, team: { orgId } },
+        orderBy: { team: { name: "asc" } },
+        select: { role: true, team: { select: { id: true, name: true } } }
+    });
+    return rows.map((row) => ({ id: row.team.id, name: row.team.name, role: row.role }));
+}
