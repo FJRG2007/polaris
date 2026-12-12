@@ -13,7 +13,7 @@ import * as assert from "node:assert/strict";
 const here = path.dirname(fileURLToPath(import.meta.url));
 // The dashboard's own TypeScript, as CI installs it.
 process.env.AFFECTED_TESTS_TYPESCRIPT ??= path.resolve(here, "../../dashboard");
-const { buildIndex, select, plan, scopes } = await import("./affected-tests.mjs");
+const { buildIndex, select, plan, scopes, standaloneDirs, reachesStandalone } = await import("./affected-tests.mjs");
 
 const WEB = "dashboard/apps/web";
 const FILES = {
@@ -206,4 +206,49 @@ test("only CI files skip the dashboard's own jobs, unless they are what those jo
     }
     assert.equal(scopes([".github/workflows/terminal-release.yml", "dashboard/package.json"]).ci_only, false);
     assert.equal(scopes([]).ci_only, false);
+});
+
+test("the standalone apps run only for changes that reach them (BUG-0384)", () => {
+    const workspaces = new Map([
+        ["@polaris/extension", { dir: "dashboard/apps/extension", deps: ["@polaris/core", "@polaris/ui"] }],
+        ["@polaris/site", { dir: "dashboard/apps/site", deps: ["@polaris/ui"] }],
+        ["@polaris/companion", { dir: "dashboard/apps/companion", deps: [] }],
+        ["@polaris/streamdeck", { dir: "dashboard/apps/streamdeck", deps: [] }],
+        ["@polaris/ui", { dir: "dashboard/packages/ui", deps: ["@polaris/config", "@polaris/core"] }],
+        ["@polaris/core", { dir: "dashboard/packages/core", deps: [] }],
+        ["@polaris/config", { dir: "dashboard/packages/config", deps: [] }],
+        ["@polaris/auth", { dir: "dashboard/packages/auth", deps: ["@polaris/core"] }],
+        ["@polaris/web", { dir: "dashboard/apps/web", deps: ["@polaris/auth", "@polaris/ui"] }]
+    ]);
+    const dirs = standaloneDirs(workspaces);
+    assert.deepEqual(dirs, [
+        "dashboard/apps/companion",
+        "dashboard/apps/extension",
+        "dashboard/apps/site",
+        "dashboard/apps/streamdeck",
+        "dashboard/packages/config",
+        "dashboard/packages/core",
+        "dashboard/packages/ui"
+    ]);
+    const never = () => assert.fail("the lockfile was not changed");
+    // The web app and a package only it uses: nothing for the standalone apps.
+    assert.equal(reachesStandalone(["dashboard/apps/web/src/app/page.tsx", "dashboard/packages/auth/src/auth.ts"], dirs, never), false);
+    assert.equal(reachesStandalone(["docs/bugs/BUG-0001-x.md"], dirs, never), false);
+    // Their own code, what they depend on, the root config and this job's own files.
+    for (const file of [
+        "dashboard/apps/extension/src/background.ts",
+        "dashboard/packages/ui/src/button.tsx",
+        "dashboard/packages/config/eslint.js",
+        "dashboard/package.json",
+        "dashboard/tsconfig.base.json",
+        ".github/workflows/dashboard-ci.yml",
+        ".github/scripts/affected-tests.mjs"
+    ]) {
+        assert.equal(reachesStandalone([file], dirs, never), true, file);
+    }
+    // The lockfile counts only when it changes what they install.
+    assert.equal(reachesStandalone(["dashboard/package-lock.json"], dirs, () => false), false);
+    assert.equal(reachesStandalone(["dashboard/package-lock.json"], dirs, () => true), true);
+    // A diff that cannot be read runs them.
+    assert.equal(reachesStandalone(null, dirs, never), true);
 });

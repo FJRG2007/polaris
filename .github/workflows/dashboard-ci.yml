@@ -243,7 +243,13 @@ jobs:
           all=false; [ -z "$SCOPE" ] && [ "$EVENT" != push ] && all=true
           checks=$all; [ "$SCOPE" = checks ] && checks=true
           web=$all; [ "$SCOPE" = web ] && web=true
-          apps=false; { [ "$SCOPE" = apps ] || [ -z "$SCOPE" ]; } && apps=true
+          # The standalone apps only when the change reaches them: their own
+          # folders, the workspaces they depend on, the dashboard's root config,
+          # what this job runs, or a lockfile change to what they install
+          # (BUG-0384). A caller that asks for them by scope always gets them.
+          standalone=$(sed -n 's/^standalone=//p' "$RUNNER_TEMP/scopes.txt")
+          apps=false; [ "$SCOPE" = apps ] && apps=true
+          [ -z "$SCOPE" ] && [ "$standalone" != false ] && apps=true
           build=$web; [ "$SKIP_APP" = true ] && build=false
           if [ -z "$SCOPE" ] && [ "$ci_only" = true ]; then checks=false; apps=false; build=false; fi
           printf 'checks=%s\nweb=%s\napps=%s\nbuild=%s\n' "$checks" "$web" "$apps" "$build" | tee -a "$GITHUB_OUTPUT"
