@@ -46,6 +46,7 @@
         "volume": "Elige un volumen entre 0 y 100.",
         "checkChoice": "Revisa la opción.",
         "destinationGone": "Uno de esos destinos ya no existe.",
+        "destinationTaken": "Ya está en tu lista como {name}.",
         "checkForm": "Revisa el formulario.",
         "tooManyTests": "Demasiadas pruebas. Espera un momento antes de enviar otra."
     },
@@ -788,6 +789,7 @@
             "notFound": "Ese destino ya no existe.",
             "invalid": "Revisa el formulario: un nombre, una URL completa y al menos un evento.",
             "notSaved": "No se guardó. Vuelve a probar.",
+            "taken": "Esa URL ya está en tu lista.",
             "missingSecret": "Escribe el secreto: aún no hay uno guardado."
         },
         "request": {

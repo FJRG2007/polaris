@@ -11,7 +11,7 @@ import { Plus } from "lucide-react";
 import { Button, Card, CardBody, cn, settingType } from "@polaris/ui";
 import { ChannelCard } from "./channel-card";
 import { EMAIL_CHANNEL_MARK } from "./email-mark";
-import { EmailChannelDialog } from "./email-channel-dialog";
+import { EmailChannelDialog, senderRowId } from "./email-channel-dialog";
 import { loadEmailAdminAction } from "./data";
 import type { EmailChannelView } from "@/lib/mail-service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -36,9 +36,7 @@ export function EmailSendersView({
                 <div className="min-w-0">
                     <h2 className="text-sm font-medium">{t("email.senders.title")}</h2>
                     <p className={settingType.hint}>{t("email.senders.hint")}</p>
-                    {canManage ? null : (
-                        <p className={settingType.hint}>{t("email.readOnly")}</p>
-                    )}
+                    {canManage ? null : <p className={settingType.hint}>{t("email.readOnly")}</p>}
                 </div>
                 {canManage ? (
                     <Button size="sm" onClick={() => setEditing("new")}>
@@ -57,6 +55,7 @@ export function EmailSendersView({
                     {senders.map((sender) => (
                         <ChannelCard
                             key={sender.id}
+                            id={senderRowId(sender.id)}
                             Logo={EMAIL_CHANNEL_MARK.Logo}
                             color={EMAIL_CHANNEL_MARK.color}
                             name={sender.name}
@@ -81,6 +80,7 @@ export function EmailSendersView({
             {canManage && editing && (
                 <EmailChannelDialog
                     channel={editing === "new" ? null : editing}
+                    senders={senders}
                     onClose={() => setEditing(null)}
                     onSaved={(saved) => {
                         setSenders((prev) =>

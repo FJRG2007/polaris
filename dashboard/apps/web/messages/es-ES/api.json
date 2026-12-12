@@ -240,6 +240,7 @@
             "unavailable": "VirusTotal no está disponible ({status})"
         },
         "mailChannels": {
+            "taken": "Ya está en tu lista como {name}.",
             "enterSecret": "Escribe la clave o la contraseña de este proveedor.",
             "nameIt": "Ponle un nombre al canal.",
             "storeFailed": "No se pudo guardar el canal.",

@@ -40,6 +40,7 @@ import {
 } from "@/lib/notifications/preferences";
 import {
     createDestination,
+    destinationWithTarget,
     deleteDestination,
     ownsDestinations,
     setDestinationEnabled,
@@ -221,6 +222,13 @@ export async function createDestinationAction(
                 (await getTranslations("accountNotifications"))("errors.checkForm")
         };
     }
+    const taken = await destinationWithTarget(user.id, parsed.data);
+    if (taken !== null)
+        return {
+            error: (await getTranslations("accountNotifications"))("errors.destinationTaken", {
+                name: taken
+            })
+        };
     const result = await createDestination(user.id, parsed.data);
     if (!result.error) revalidatePath("/account/notifications");
     return result;

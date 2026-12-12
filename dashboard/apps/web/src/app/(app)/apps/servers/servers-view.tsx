@@ -19,6 +19,7 @@
 import { MAXIMIZED_DIALOG, useTerminalLayout } from "@/lib/use-terminal-layout";
 import Link from "next/link";
 import { HostDialog } from "./host-dialog";
+import { listedRowId } from "@/components/already-listed";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
 import { machineHref } from "@/lib/machines/machine-links";
@@ -214,7 +215,7 @@ export function ServersView({
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-medium text-muted-foreground">{t("list.heading")}</h2>
-                <HostDialog />
+                <HostDialog servers={servers} />
             </div>
 
             {/* What the removal could not finish on the machine itself. The row is
@@ -280,6 +281,7 @@ export function ServersView({
                                 >
                                     <ContextMenuTrigger asChild>
                                         <tr
+                                            id={listedRowId("server", server.id)}
                                             aria-selected={selected === server.id}
                                             tabIndex={0}
                                             onPointerEnter={() => {
@@ -595,9 +597,7 @@ export function ServersView({
                                             <ShortcutHint id="general.rename" />
                                         </ContextMenuItem>
                                         <ContextMenuItem
-                                            onSelect={() =>
-                                                void writeClipboardText(address)
-                                            }
+                                            onSelect={() => void writeClipboardText(address)}
                                         >
                                             <Copy className="size-4" /> {t("list.copyAddress")}
                                         </ContextMenuItem>
@@ -814,7 +814,9 @@ function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: (
 
     return (
         <Dialog open={server !== null} onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}>
+            <DialogContent
+                className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}
+            >
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         {server?.name}
@@ -851,7 +853,10 @@ function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: (
                         login={server.detail}
                         address={server.address}
                         machine={server.name}
-                        maximize={{ on: terminalLayout.layout.maximized, set: (on) => terminalLayout.change({ maximized: on }) }}
+                        maximize={{
+                            on: terminalLayout.layout.maximized,
+                            set: (on) => terminalLayout.change({ maximized: on })
+                        }}
                         findServer={() => findServer(server.hostId ?? server.id)}
                     />
                 ) : null}

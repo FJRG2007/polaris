@@ -47,6 +47,7 @@ import {
     type WebhookFormat
 } from "@polaris/core";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { listEntryKey } from "@/lib/list-entry";
 
 // ---------------------------------------------------------------------------
 // General
@@ -665,6 +666,39 @@ export async function listProjectWebhooks(projectId: string): Promise<ProjectWeb
         select: WEBHOOK_FIELDS
     });
     return rows.map(toWebhookView);
+}
+
+/**
+ * The name of the project's webhook that already posts to this URL, or null. The
+ * URL is the credential and is stored encrypted, so the page never holds it and the
+ * repeat is caught here; only this project's webhooks are read and decrypted.
+ */
+export async function projectWebhookWithUrl(
+    projectId: string,
+    url: string
+): Promise<string | null> {
+    const wanted = listEntryKey(url);
+    const rows = await prisma.projectWebhook.findMany({
+        where: { projectId },
+        select: { name: true, encryptedUrl: true, urlNonce: true, urlKeyId: true }
+    });
+    const key = loadEnv().POLARIS_MASTER_KEY;
+    for (const row of rows) {
+        try {
+            const stored = decryptSecret(
+                {
+                    ciphertext: Buffer.from(row.encryptedUrl),
+                    nonce: Buffer.from(row.urlNonce),
+                    keyId: row.urlKeyId ?? ""
+                },
+                key
+            );
+            if (listEntryKey(stored) === wanted) return row.name;
+        } catch {
+            continue;
+        }
+    }
+    return null;
 }
 
 export async function createProjectWebhook(

@@ -124,3 +124,13 @@ describe("readDnsSettings", () => {
         ).toBe("custom");
     });
 });
+
+describe("addsRepeatedDevice", () => {
+    it("refuses a device address added a second time, and keeps a repeat saved before the check", () => {
+        const one = [{ address: "192.168.1.20" }];
+        expect(dns.addsRepeatedDevice([...one, { address: "192.168.1.20" }], one)).toBe(true);
+        expect(dns.addsRepeatedDevice([...one, { address: "192.168.1.21" }], one)).toBe(false);
+        const legacy = [...one, { address: "192.168.1.20" }];
+        expect(dns.addsRepeatedDevice(legacy, legacy)).toBe(false);
+    });
+});

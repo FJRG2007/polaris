@@ -7,6 +7,7 @@ import { CheckCircle2, Settings2 } from "lucide-react";
 import { Badge, Button, Card, CardBody, cn, settingType } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { CHANNEL_STATUS_TONE } from "./email-mark";
+import { LISTED_ROW_FOCUS } from "@/components/already-listed";
 
 /** One sender: its mark, its name, where it sends from and whether it works. */
 export function ChannelCard({
@@ -18,7 +19,8 @@ export function ChannelCard({
     detail,
     error,
     ready,
-    onManage
+    onManage,
+    id
 }: {
     Logo: ComponentType<{ className?: string }>;
     color?: string;
@@ -32,10 +34,12 @@ export function ChannelCard({
     ready: string | null;
     /** Opens the channel's settings; left out for a viewer who cannot change it. */
     onManage?: () => void;
+    /** Set when an add dialog may point at this card ("Already on your list"). */
+    id?: string;
 }) {
     const t = useTranslations("admin");
     return (
-        <Card>
+        <Card id={id} tabIndex={id ? -1 : undefined} className={id ? LISTED_ROW_FOCUS : undefined}>
             <CardBody className="flex flex-col gap-3">
                 <div className="flex items-start gap-3">
                     <div
@@ -55,7 +59,12 @@ export function ChannelCard({
                 {error ? <p className={settingType.error}>{error}</p> : null}
                 <div className="flex items-center justify-end gap-2">
                     {ready ? (
-                        <span className={cn(settingType.small, "me-auto inline-flex items-center gap-1 text-success")}>
+                        <span
+                            className={cn(
+                                settingType.small,
+                                "me-auto inline-flex items-center gap-1 text-success"
+                            )}
+                        >
                             <CheckCircle2 className="size-3.5" /> {ready}
                         </span>
                     ) : null}

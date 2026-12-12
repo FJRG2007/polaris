@@ -33,6 +33,7 @@ import {
     withTimeout,
     type StorageConfig
 } from "@polaris/core";
+import { locationKey } from "./location-input";
 
 /** How often a running copy is looked at. */
 const POLL_MS = 3_000;
@@ -98,6 +99,8 @@ export interface NasLocationView {
     readonly kind: string;
     /** host and share or export, never a secret. */
     readonly address: string;
+    /** What the Add dialog compares a typed share against (`locationKey`); null for one it cannot read. */
+    readonly key: string | null;
     readonly ownerName: string | null;
     readonly volumes: number;
 }
@@ -118,6 +121,33 @@ function addressOf(kind: string, configJson: string): string {
         // A config that does not parse still has a name to show.
     }
     return kind;
+}
+
+/** The `locationKey` of a stored share, or null when its config does not say one. */
+export function locationKeyOf(configJson: string): string | null {
+    try {
+        const config = JSON.parse(configJson) as StorageConfig;
+        if (config.kind === "smb") return locationKey("smb", config.host, config.share);
+        if (config.kind === "nfs") return locationKey("nfs", config.host, config.exportPath);
+        if (config.kind === "unifi-unas" && config.smbShare)
+            return locationKey("smb", config.host, config.smbShare);
+    } catch {
+        // Not a share this can compare.
+    }
+    return null;
+}
+
+/**
+ * The name of a share already listed as a location at this address, or null. Read
+ * from the same rows the list shows, so the server refuses what the dialog did.
+ */
+export async function locationWithKey(key: string): Promise<string | null> {
+    const rows = await prisma.storageConnection.findMany({
+        where: { kind: { in: [...HOST_MOUNTABLE_KINDS] } },
+        select: { name: true, config: true },
+        take: 200
+    });
+    return rows.find((row) => locationKeyOf(row.config) === key)?.name ?? null;
 }
 
 export async function listLocations(): Promise<LocationsView> {
@@ -166,6 +196,7 @@ export async function listLocations(): Promise<LocationsView> {
             name: row.name,
             kind: row.kind,
             address: addressOf(row.kind, row.config),
+            key: locationKeyOf(row.config),
             ownerName: row.ownerId ? (ownerName.get(row.ownerId) ?? null) : null,
             volumes: used.get(row.id) ?? 0
         }))
@@ -567,12 +598,7 @@ export async function volumeApplication(volumeId: string): Promise<string | null
 }
 
 export type StartRefusal =
-    | "missing"
-    | "notDeployed"
-    | "busy"
-    | "sameLocation"
-    | "notOffered"
-    | "swarm";
+    "missing" | "notDeployed" | "busy" | "sameLocation" | "notOffered" | "swarm";
 
 /**
  * Queue a move of one volume to `destination` (`server` or a connection id) and

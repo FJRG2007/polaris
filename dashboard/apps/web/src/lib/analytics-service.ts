@@ -254,22 +254,44 @@ export async function createExternalSite(
     ownerId: string,
     name: string,
     hostname: string
-): Promise<AnalyticsSiteView | null> {
-    const held = await prisma.analyticsSite.count({
-        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } }
+): Promise<
+    { site: AnalyticsSiteView } | { refused: "tooMany" } | { refused: "taken"; name: string }
+> {
+    return prisma.$transaction(async (tx) => {
+        await lockOwnerSites(tx, ownerId);
+        const held = await tx.analyticsSite.count({
+            where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } }
+        });
+        if (held >= EXTERNAL_SITE_CAP) return { refused: "tooMany" as const };
+        const taken = await externalSiteWithHost(ownerId, hostname, undefined, tx);
+        if (taken !== null) return { refused: "taken" as const, name: taken };
+        const created = await tx.analyticsSite.create({
+            data: {
+                scopeType: "external",
+                scopeId: `${ownerId}:${randomBytes(6).toString("hex")}`,
+                name,
+                hostnames: JSON.stringify(hostname ? [hostname] : []),
+                publicKey: randomBytes(16).toString("hex"),
+                trackerEnabled: true
+            }
+        });
+        return { site: toSiteView(created) };
     });
-    if (held >= EXTERNAL_SITE_CAP) return null;
-    const created = await prisma.analyticsSite.create({
-        data: {
-            scopeType: "external",
-            scopeId: `${ownerId}:${randomBytes(6).toString("hex")}`,
-            name,
-            hostnames: JSON.stringify(hostname ? [hostname] : []),
-            publicKey: randomBytes(16).toString("hex"),
-            trackerEnabled: true
-        }
-    });
-    return toSiteView(created);
+}
+
+/** What reads and writes an owner's external sites: the client, or a transaction on it. */
+type SitesDb = Pick<typeof prisma, "analyticsSite">;
+
+/**
+ * Makes one owner's adds and address changes take turns, for the rest of the
+ * transaction: hostnames sit in a JSON list no unique index can guard, so two
+ * sent at once would otherwise both pass the check and both be written.
+ */
+async function lockOwnerSites(
+    tx: Pick<typeof prisma, "$executeRaw">,
+    ownerId: string
+): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.analytics.external-site:${ownerId}`}))`;
 }
 
 /** The hostnames an external site measures, from its stored JSON list. */
@@ -293,9 +315,10 @@ function storedHosts(raw: string): string[] {
  * (`EXTERNAL_SITE_CAP`), so reading them all is bounded.
  */
 export async function ownedExternalHosts(
-    ownerId: string
+    ownerId: string,
+    db: SitesDb = prisma
 ): Promise<{ scopeId: string; name: string; hostnames: string[] }[]> {
-    const sites = await prisma.analyticsSite.findMany({
+    const sites = await db.analyticsSite.findMany({
         where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } },
         orderBy: { createdAt: "desc" },
         select: { scopeId: true, name: true, hostnames: true },
@@ -315,11 +338,12 @@ export async function ownedExternalHosts(
 export async function externalSiteWithHost(
     ownerId: string,
     hostname: string,
-    exceptScopeId?: string
+    exceptScopeId?: string,
+    db: SitesDb = prisma
 ): Promise<string | null> {
     const wanted = hostname.trim().toLowerCase();
     if (!wanted) return null;
-    const sites = await ownedExternalHosts(ownerId);
+    const sites = await ownedExternalHosts(ownerId, db);
     const taken = sites.find(
         (site) => site.scopeId !== exceptScopeId && site.hostnames.includes(wanted)
     );
@@ -360,15 +384,30 @@ export async function findExternalSite(scopeId: string): Promise<AnalyticsSiteVi
     return row ? toSiteView(row) : null;
 }
 
-/** Rename an external site or change its address. Services follow their own. */
+/**
+ * Rename an external site or change its address. Services follow their own. With
+ * its scope id, the owner's lock is taken and the address checked in the same
+ * transaction, and the name of the site that already measures it comes back
+ * instead of a change; null when it was saved.
+ */
 export async function updateExternalSite(
     siteId: string,
     name: string,
-    hostname: string
-): Promise<void> {
-    await prisma.analyticsSite.update({
-        where: { id: siteId },
-        data: { name, hostnames: JSON.stringify(hostname ? [hostname] : []) }
+    hostname: string,
+    scopeId?: string
+): Promise<string | null> {
+    const owner = scopeId ? externalSiteOwner(scopeId) : null;
+    return prisma.$transaction(async (tx) => {
+        if (owner) {
+            await lockOwnerSites(tx, owner);
+            const taken = await externalSiteWithHost(owner, hostname, scopeId, tx);
+            if (taken !== null) return taken;
+        }
+        await tx.analyticsSite.update({
+            where: { id: siteId },
+            data: { name, hostnames: JSON.stringify(hostname ? [hostname] : []) }
+        });
+        return null;
     });
 }
 
