@@ -48,6 +48,7 @@ import {
     HardDrive,
     Pause,
     Play,
+    RotateCw,
     Search,
     Settings2,
     Square,
@@ -390,7 +391,25 @@ function ModelsTab({
     const view = screen.view;
     if (!view) return <Skeleton className="h-24 w-full" />;
     if (!view.running)
-        return <p className={settingType.hint}>{t("localModels.studio.notAnswering")}</p>;
+        return (
+            <EmptyState
+                icon={<RotateCw className="size-5" />}
+                title={t("localModels.studio.notAnsweringTitle")}
+                description={t("localModels.studio.notAnswering")}
+                action={
+                    screen.admin ? (
+                        <Button
+                            size="sm"
+                            onClick={() =>
+                                void act({ kind: "restart" }, t("localModels.studio.restarting"))
+                            }
+                        >
+                            {t("localModels.studio.restart")}
+                        </Button>
+                    ) : undefined
+                }
+            />
+        );
     const loaded = view.models.filter((model) => model.loaded);
     const loadedBytes = loaded.reduce((sum, model) => sum + (model.loaded?.sizeBytes ?? 0), 0);
     const vramBytes = loaded.reduce((sum, model) => sum + (model.loaded?.vramBytes ?? 0), 0);
