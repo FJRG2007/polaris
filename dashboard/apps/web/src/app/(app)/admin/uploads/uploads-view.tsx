@@ -12,6 +12,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
 import type { FootageSettings } from "@/lib/footage-storage";
@@ -128,6 +129,8 @@ function TidyButton() {
 
 function AttachmentsCard({ settings }: { settings: UploadSettings }) {
     const t = useTranslations("admin");
+    const router = useRouter();
+    const [baseline, setBaseline] = useState({ target: settings.choice, megabytes: toMegabytes(settings.maxBytes) });
     const [target, setTarget] = useState(settings.choice);
     const [megabytes, setMegabytes] = useState(String(toMegabytes(settings.maxBytes)));
     const [saving, setSaving] = useState(false);
@@ -136,22 +139,26 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
 
     const limit = Number(megabytes);
     const limitValid = Number.isFinite(limit) && limit >= 1 && limit <= 10240;
-    const dirty = target !== settings.choice || toMegabytes(settings.maxBytes) !== limit;
+    const dirty = target !== baseline.target || baseline.megabytes !== limit;
 
     const save = async () => {
         if (!limitValid || saving) return;
+        const chosen = { target, megabytes: limit };
         setSaving(true);
         setError("");
         const result = await runAction(
-            () => setUploadSettingsAction({ target, maxBytes: limit * 1024 * 1024 }),
+            () => setUploadSettingsAction({ target: chosen.target, maxBytes: chosen.megabytes * 1024 * 1024 }),
             setError
         );
         setSaving(false);
-        if (result?.error) {
+        if (!result) return;
+        if (result.error) {
             setError(result.error);
             return;
         }
+        setBaseline(chosen);
         setSaved(true);
+        router.refresh();
     };
 
     return (
@@ -217,28 +224,31 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
 
 function PhotosCard({ settings }: { settings: AvatarSettings }) {
     const t = useTranslations("admin");
+    const router = useRouter();
+    const [baseline, setBaseline] = useState({ target: settings.choice, gravatar: settings.gravatar });
     const [target, setTarget] = useState(settings.choice);
     const [gravatar, setGravatar] = useState(settings.gravatar);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState("");
 
-    const dirty = target !== settings.choice || gravatar !== settings.gravatar;
+    const dirty = target !== baseline.target || gravatar !== baseline.gravatar;
 
     const save = async () => {
         if (saving) return;
+        const chosen = { target, gravatar };
         setSaving(true);
         setError("");
-        const result = await runAction(
-            () => setAvatarSettingsAction({ target, gravatar }),
-            setError
-        );
+        const result = await runAction(() => setAvatarSettingsAction(chosen), setError);
         setSaving(false);
-        if (result?.error) {
+        if (!result) return;
+        if (result.error) {
             setError(result.error);
             return;
         }
+        setBaseline(chosen);
         setSaved(true);
+        router.refresh();
     };
 
     return (
@@ -299,25 +309,30 @@ function PhotosCard({ settings }: { settings: AvatarSettings }) {
 
 function ChatCard({ settings }: { settings: ChatStorageSettings }) {
     const t = useTranslations("admin");
-    const initial = settings.choice;
-    const [target, setTarget] = useState(initial);
+    const router = useRouter();
+    const [baseline, setBaseline] = useState(settings.choice);
+    const [target, setTarget] = useState(settings.choice);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState("");
 
-    const dirty = target !== initial;
+    const dirty = target !== baseline;
 
     const save = async () => {
         if (saving) return;
+        const chosen = target;
         setSaving(true);
         setError("");
-        const result = await runAction(() => setChatStorageTargetAction({ target }), setError);
+        const result = await runAction(() => setChatStorageTargetAction({ target: chosen }), setError);
         setSaving(false);
-        if (result?.error) {
+        if (!result) return;
+        if (result.error) {
             setError(result.error);
             return;
         }
+        setBaseline(chosen);
         setSaved(true);
+        router.refresh();
     };
 
     return (
@@ -373,25 +388,30 @@ function ChatCard({ settings }: { settings: ChatStorageSettings }) {
  */
 function FootageCard({ settings }: { settings: FootageSettings }) {
     const t = useTranslations("admin");
-    const initial = settings.choice;
-    const [target, setTarget] = useState(initial);
+    const router = useRouter();
+    const [baseline, setBaseline] = useState(settings.choice);
+    const [target, setTarget] = useState(settings.choice);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState("");
 
-    const dirty = target !== initial;
+    const dirty = target !== baseline;
 
     const save = async () => {
         if (saving) return;
+        const chosen = target;
         setSaving(true);
         setError("");
-        const result = await runAction(() => setFootageTargetAction({ target }), setError);
+        const result = await runAction(() => setFootageTargetAction({ target: chosen }), setError);
         setSaving(false);
-        if (result?.error) {
+        if (!result) return;
+        if (result.error) {
             setError(result.error);
             return;
         }
+        setBaseline(chosen);
         setSaved(true);
+        router.refresh();
     };
 
     return (

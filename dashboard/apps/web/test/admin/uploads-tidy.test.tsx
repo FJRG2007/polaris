@@ -16,6 +16,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 let runs = 0;
+const refresh = vi.fn();
+
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ push: vi.fn(), refresh })
+}));
+
 let answer: { removed?: number; failed?: number; error?: string } = { removed: 3, failed: 0 };
 
 vi.mock("@/app/(app)/admin/uploads/actions", () => ({
@@ -83,5 +89,22 @@ describe("tidying the chat storage", () => {
         press();
         press();
         expect(await screen.findByText(/4 could not be removed/i)).toBeTruthy();
+    });
+});
+
+describe("saving where uploads are kept", () => {
+    it("reads as saved and holds Save back once the new choice is stored", async () => {
+        draw();
+        fireEvent.click(screen.getByRole("switch", { name: "Use Gravatar" }));
+        const saves = screen.getAllByRole("button", { name: "Save" });
+        const save = saves.find((button) => !button.hasAttribute("disabled") && button.getAttribute("aria-disabled") !== "true");
+        expect(save).toBeTruthy();
+        fireEvent.click(save!);
+        expect(await screen.findByText("Saved.")).toBeTruthy();
+        expect(refresh).toHaveBeenCalled();
+        const enabled = screen
+            .getAllByRole("button", { name: "Save" })
+            .filter((button) => !button.hasAttribute("disabled") && button.getAttribute("aria-disabled") !== "true");
+        expect(enabled).toHaveLength(0);
     });
 });
