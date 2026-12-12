@@ -31,10 +31,12 @@ name: Dashboard CI
 # `apps` is the apps that ship on their own - the browser extension, the companion,
 # the Stream Deck plugin and the site - none of which is in any image: before the
 # split, a red extension test held every image back. With no scope (a pull request
-# or a dispatch) all three run, exactly as before.
+# or a dispatch) `checks` and `web` always run; `apps` only when the change reaches
+# the standalone apps (BUG-0384) - a caller that asks for `apps` by name always gets it.
 #
 # On main the publish's calls are the run for `checks` and `web`, and a push to main
-# runs only `apps` here, as its own run that gates no image. The concurrency group
+# runs only `apps` here, as its own run that gates no image - and only when that
+# push reaches the standalone apps. The concurrency group
 # carries the workflow's name and the scope: inside the publish `github.workflow`
 # is the publish's name, so its calls and this run never wait on or replace each
 # other. Sharing one group is what used to make the called suite wait out the

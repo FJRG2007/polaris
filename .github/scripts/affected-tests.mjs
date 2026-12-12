@@ -4,7 +4,7 @@
 //   node .github/scripts/affected-tests.mjs select <base> [head]   # JSON on stdout
 //   node .github/scripts/affected-tests.mjs plan <selection.json>  # shards, as GitHub output
 //   node .github/scripts/affected-tests.mjs map                    # what each test reads, JSON
-//   node .github/scripts/affected-tests.mjs scopes <base> [head]   # ci_only / scripts, as GitHub output
+//   node .github/scripts/affected-tests.mjs scopes <base> [head]   # ci_only / scripts / standalone, as GitHub output
 //
 // A test is affected when a changed file is the test itself, is in its import
 // graph, or is a file or folder the test (or code it imports) reads by path -
