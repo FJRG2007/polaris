@@ -347,6 +347,26 @@ region still renders at once, only the data-shaped area gets the placeholder.
   new app added under `dashboard/apps/` is covered the moment it exists, no
   separate opt-in needed.
 
+## A button row wraps, never spills
+
+An end-aligned row of buttons (`flex justify-end gap-*`) or a spread footer
+that holds buttons without `flex-wrap` keeps every button on one line: at a
+narrow width, a larger text size, zoom or a longer translation the buttons run
+past the dialog's edge and under whatever sits beside them. The share dialog's
+Cancel/Share row and its Copy link/History group did exactly that, and the
+group's own `min-w-0` let it shrink below its buttons' width on top of it
+(`docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`).
+
+- **Every row of buttons wraps.** An end-aligned row whose first child is a
+  button, or a spread footer ruled off with `border-t` that opens with a
+  button, a button group or a labelled switch, gets `flex-wrap`. A group of
+  buttons inside such a row does not also get `min-w-0` - that lets it shrink
+  under its own content instead of wrapping the row.
+- `dashboard/apps/web/test/design/action-rows-wrap.test.ts` scans every app
+  and package for a row or footer matching that shape without `flex-wrap`,
+  and fails on the first one it finds - a new dialog footer is covered the
+  moment it exists, no separate opt-in needed.
+
 ## Minecraft events
 
 Before adding or changing a Game servers event
@@ -474,6 +494,24 @@ the same dashboard runs fine.
   every 15 s: 1.2-1.5 s of processor and ~3 s of wall time a run, for as long as
   the app was open, and the window stuttered with it. Windows now asks one
   PowerShell that stays open (`WindowsLister` in `clients/desktop/src/main/game-detect.ts`).
+- **A burst of processes started in one turn stalls the whole window.**
+  `execFile` creates each child synchronously, and on Windows an antivirus
+  scanning every new process (or a loaded CPU) stretches that to hundreds of
+  milliseconds; the launcher's listing used to start every `reg query` and
+  PowerShell it needed in one `Promise.all`, holding the main process - and so
+  every window, since input, resizing and IPC all go through it - for seconds.
+  Run that work through `process-queue.ts`'s queue (at most N at once, two for
+  the listing) so each process creation is its own turn of the event loop.
+  `clients/desktop/test/main/process-queue.test.ts` is the regression test;
+  `docs/bugs/BUG-0379-desktop-freezes-while-editing.md` has the measurements.
+- **A window without the graphics card drops the backdrop blur.** Software
+  compositing redraws a full-window `backdrop-filter` (every dialog's dimmed
+  backdrop) on the CPU for each frame, so typing into a dialog waits on it.
+  The main process reads `app.getGPUFeatureStatus().gpu_compositing`
+  (`shared/compositing.ts`) and, when it is not `enabled*`, marks the page
+  root with `data-software-compositing`; `globals.css` drops `backdrop-filter`
+  under that mark and keeps the dim. `clients/desktop/test/shared/compositing.test.ts`
+  covers it.
 - **No `ipcRenderer.sendSync`, and preloads stay small.** A preload runs before
   every load of the dashboard; the full zod build made it ~1 MB. Preloads and the
   schemas they import use `zod/mini`. `clients/desktop/test/build/page-weight.test.ts`
