@@ -159,6 +159,8 @@ export function useMailList(
     cursor: string;
     /** When what is on screen was asked for; 0 for nothing fetched yet. */
     requestedAt: number;
+    /** Which list this is - the shelf and the whole narrowing. */
+    key: string;
     loading: boolean;
     refreshing: boolean;
     failed: string | null;
@@ -199,6 +201,7 @@ export function useMailList(
         threads: answer.threads,
         cursor: answer.cursor,
         requestedAt: answer.requestedAt ?? 0,
+        key: keptId,
         loading: read.loading && kept === null,
         refreshing: read.refreshing,
         // Only when there is nothing on screen. A refresh that failed over a list

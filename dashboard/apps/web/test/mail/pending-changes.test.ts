@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     SETTLED_KEEP_MS,
     beginChange,
+    noteListAnswer,
     overlaysFor,
     pendingChanges,
     pendingChangesVersion,
@@ -84,6 +85,95 @@ describe("deleting a conversation", () => {
         pending.settle();
         vi.setSystemTime(T0 + SETTLED_KEEP_MS + 1);
         expect(owed(0)).toEqual({});
+    });
+});
+
+describe("a list that still holds the row after the delete was confirmed", () => {
+    // The report: deleted messages, or a whole trash emptied, vanished, came
+    // back for about a second, and vanished again. The action had answered, so
+    // the next list was believed - but that list was read while a sync pass or
+    // the mail server still had the rows, and only the one after it did not.
+    const INBOX = "personal.role=inbox";
+    const TRASH = "personal.role=trash";
+
+    it("keeps the rows out of that list until an answer comes back without them", () => {
+        const pending = beginChange(["t1", "t2"], { gone: true }, INBOX);
+        vi.setSystemTime(T0 + 1_000);
+        pending.settle();
+        // Asked for after the confirmation, and still holding both rows.
+        const stale = T0 + 1_200;
+        noteListAnswer(INBOX, stale, new Set(["t1", "t2", "t3"]));
+        expect(overlaysFor(pendingChanges(), stale, Date.now(), INBOX)).toEqual({
+            t1: { gone: true },
+            t2: { gone: true }
+        });
+
+        // The next answer has dropped t1 but still holds t2.
+        const partial = T0 + 2_000;
+        noteListAnswer(INBOX, partial, new Set(["t2", "t3"]));
+        expect(overlaysFor(pendingChanges(), partial, Date.now(), INBOX)).toEqual({
+            t2: { gone: true }
+        });
+
+        // Both gone: the server has agreed, and the removal holds nothing out.
+        const agreed = T0 + 3_000;
+        noteListAnswer(INBOX, agreed, new Set(["t3"]));
+        expect(overlaysFor(pendingChanges(), agreed, Date.now(), INBOX)).toEqual({});
+    });
+
+    it("shows a row that comes back after the server said it was gone", () => {
+        const pending = beginChange(["t1"], { gone: true }, INBOX);
+        vi.setSystemTime(T0 + 1_000);
+        pending.settle();
+        noteListAnswer(INBOX, T0 + 1_500, new Set());
+        // A reply arrived in the conversation: it is in the inbox again.
+        noteListAnswer(INBOX, T0 + 5_000, new Set(["t1"]));
+        expect(overlaysFor(pendingChanges(), T0 + 5_000, Date.now(), INBOX)).toEqual({});
+    });
+
+    it("does not count an answer asked for before the confirmation as the server agreeing", () => {
+        const pending = beginChange(["t1"], { gone: true }, INBOX);
+        // A list without the row - an earlier page boundary - asked before the answer.
+        noteListAnswer(INBOX, T0 + 10, new Set());
+        vi.setSystemTime(T0 + 1_000);
+        pending.settle();
+        expect(overlaysFor(pendingChanges(), T0 + 1_100, Date.now(), INBOX)).toEqual({
+            t1: { gone: true }
+        });
+    });
+
+    it("never hides the row from another list", () => {
+        // Moved to Trash: Trash has to show it the moment it is asked for.
+        const pending = beginChange(["t1"], { gone: true }, INBOX);
+        vi.setSystemTime(T0 + 1_000);
+        pending.settle();
+        noteListAnswer(TRASH, T0 + 1_100, new Set(["t1"]));
+        expect(overlaysFor(pendingChanges(), T0 + 1_100, Date.now(), TRASH)).toEqual({});
+        // And the inbox still waits on its own answer.
+        expect(overlaysFor(pendingChanges(), T0 + 1_100, Date.now(), INBOX)).toEqual({
+            t1: { gone: true }
+        });
+    });
+
+    it("lets go of a removal the server never agreed to, after a while", () => {
+        const pending = beginChange(["t1"], { gone: true }, INBOX);
+        pending.settle();
+        vi.setSystemTime(T0 + SETTLED_KEEP_MS + 1);
+        expect(overlaysFor(pendingChanges(), Date.now(), Date.now(), INBOX)).toEqual({});
+    });
+
+    it("still puts the rows back at once on a refusal", () => {
+        const pending = beginChange(["t1"], { gone: true }, INBOX);
+        pending.abandon();
+        expect(overlaysFor(pendingChanges(), 0, Date.now(), INBOX)).toEqual({});
+    });
+
+    it("holds a flag change to the time rule alone", () => {
+        const pending = beginChange(["t1"], { unreadCount: 0 }, INBOX);
+        vi.setSystemTime(T0 + 1_000);
+        pending.settle();
+        noteListAnswer(INBOX, T0 + 1_100, new Set(["t1"]));
+        expect(overlaysFor(pendingChanges(), T0 + 1_100, Date.now(), INBOX)).toEqual({});
     });
 });
 

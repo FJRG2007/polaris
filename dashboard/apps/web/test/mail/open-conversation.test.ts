@@ -183,7 +183,9 @@ describe("the address stops naming what was moved", () => {
         // asked for after the change was confirmed. It lives in
         // `pending-changes` (see `pending-changes.test.ts`); here, only that the
         // screen hands it the moment what it is drawing was asked for.
-        expect(view).toContain("overlaysFor(pendingChanges(), list.requestedAt, Date.now())");
+        expect(view).toContain(
+            "overlaysFor(pendingChanges(), list.requestedAt, Date.now(), list.key)"
+        );
         const list = await readFile(`${SCREENS}use-mail-list.ts`, "utf8");
         expect(list).toContain("const requestedAt = Date.now();");
         // Settled at the answer, taken back at a refusal - never cleared because
