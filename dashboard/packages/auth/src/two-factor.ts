@@ -327,7 +327,7 @@ export async function recordTrustedDevice(userId: string, origin: DeviceOrigin):
  *
  * A pass is only ever described at the moment it is minted or spent, so every
  * pass granted before Polaris recorded any of that stays nameless for the rest
- * of its thirty days - a list of "Remembered earlier" rows with no address, no
+ * of its run - a list of "Remembered earlier" rows with no address, no
  * domain and nothing to open. For one of them that is avoidable: the browser
  * holding it is the one asking for the page, and its own request says what it
  * is.
@@ -377,7 +377,7 @@ export async function adoptTrustedDevice(
  * When the old pass has no description - and when it turns out not to have been
  * rotated at all - the moment is still worth recording, so a device remembered
  * before this existed picks up a name the next time it signs in rather than
- * staying nameless for thirty days.
+ * staying nameless for the rest of its run.
  */
 export async function followTrustedDevice(
     userId: string,
