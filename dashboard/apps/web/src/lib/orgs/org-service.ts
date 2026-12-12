@@ -389,7 +389,8 @@ export async function orgPeopleHolding(
     const roles = new Map<string, readonly string[]>();
     const people = [org.ownerId];
     for (const member of org.members) {
-        if (!roles.has(member.role)) roles.set(member.role, (await roleFor(orgId, member.role)).permissions);
+        if (!roles.has(member.role))
+            roles.set(member.role, (await roleFor(orgId, member.role)).permissions);
         if (core.hasOrgPermission(memberHolds(roles.get(member.role) ?? [], member), permission)) {
             people.push(member.userId);
         }
@@ -1202,14 +1203,20 @@ export interface OrgMemberState {
     readonly overrides: readonly core.OrgPermissionOverride[];
 }
 
-export async function orgMemberState(orgId: string, userId: string): Promise<OrgMemberState | null> {
+export async function orgMemberState(
+    orgId: string,
+    userId: string
+): Promise<OrgMemberState | null> {
     const member = await prisma.organizationMember.findUnique({
         where: { orgId_userId: { orgId, userId } },
         select: {
             role: true,
             suspendedAt: true,
             suspendedRole: true,
-            permissions: { orderBy: { createdAt: "asc" }, select: { permission: true, effect: true } }
+            permissions: {
+                orderBy: { createdAt: "asc" },
+                select: { permission: true, effect: true }
+            }
         }
     });
     if (!member) return null;
@@ -1248,12 +1255,12 @@ export async function setOrgMemberOverride(
 }
 
 /** Rows of `suspendedTeams`, the malformed ones dropped. */
-function suspendedTeamsOf(raw: string | null): { teamId: string; role: string; }[] {
+function suspendedTeamsOf(raw: string | null): { teamId: string; role: string }[] {
     try {
         const parsed: unknown = JSON.parse(raw ?? "[]");
         if (!Array.isArray(parsed)) return [];
         return parsed.flatMap((one: unknown) => {
-            const row = one as { teamId?: unknown; role?: unknown; } | null;
+            const row = one as { teamId?: unknown; role?: unknown } | null;
             return row && typeof row.teamId === "string" && typeof row.role === "string"
                 ? [{ teamId: row.teamId, role: row.role }]
                 : [];
@@ -1435,7 +1442,11 @@ export async function addTeamMember(
                         {
                             OR: [
                                 { ownedOrgs: { some: { id: team.orgId } } },
-                                { orgMemberships: { some: { orgId: team.orgId, suspendedAt: null } } }
+                                {
+                                    orgMemberships: {
+                                        some: { orgId: team.orgId, suspendedAt: null }
+                                    }
+                                }
                             ]
                         }
                     ]
