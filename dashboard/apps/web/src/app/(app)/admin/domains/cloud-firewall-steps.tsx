@@ -7,9 +7,11 @@
  */
 
 import { Button, Select } from "@polaris/ui";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Server } from "lucide-react";
+import { IonosMark } from "@/components/service-marks";
+import * as models from "@/components/model-marks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { bold } from "./guide-parts";
 import {
     CLOUD_FIREWALLS,
@@ -46,9 +48,11 @@ export function CloudFirewallSteps({
                             picked.current = true;
                             setCloud(value as CloudFirewall);
                         }}
+                        searchable
                         options={CLOUD_FIREWALLS.map((entry) => ({
                             value: entry.id,
-                            label: entry.label ?? t("domains.backup.firewall.otherCloud")
+                            label: entry.label ?? t("domains.backup.firewall.otherCloud"),
+                            icon: CLOUD_MARKS[entry.id]
                         }))}
                     />
                 </label>
@@ -74,3 +78,12 @@ export function CloudFirewallSteps({
         </>
     );
 }
+
+/** Each cloud's own mark; any other cloud is a plain server. */
+const CLOUD_MARKS: Record<CloudFirewall, ReactNode> = {
+    ionos: <IonosMark className="size-4" />,
+    hetzner: <models.HetznerMark brand className="size-4" />,
+    digitalocean: <models.DigitalOceanMark brand className="size-4" />,
+    aws: <models.AwsMark className="size-4" />,
+    other: <Server className="size-4 text-muted-foreground" />
+};

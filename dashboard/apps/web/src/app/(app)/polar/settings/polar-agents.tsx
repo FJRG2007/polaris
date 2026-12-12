@@ -670,7 +670,15 @@ function AgentEditor({
         ...(!onPolar && !picks.engines.some((entry) => entry.engine === values.engine)
             ? [{ value: values.engine, label: engineName(values.engine) }]
             : [])
-    ];
+    ].map((option) => ({
+        ...option,
+        icon:
+            option.value === POLAR_ENGINE ? (
+                <Sparkles className="size-4 shrink-0 text-primary" />
+            ) : (
+                <AgentLogo id={option.value} label={option.label} className="size-4 shrink-0" />
+            )
+    }));
     const instructionsProblem = agentFieldError("instructions", values.instructions);
 
     return (
@@ -728,6 +736,7 @@ function AgentEditor({
                         <label htmlFor="agent-engine">{t("settings.agents.editor.engine")}</label>
                         <Select
                             id="agent-engine"
+                            searchable
                             value={values.engine}
                             options={engineOptions}
                             onValueChange={(engine) =>

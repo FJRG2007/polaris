@@ -6,6 +6,7 @@
  * a dialog, the way every list screen does.
  */
 
+import { DnsServiceMark } from "@/components/dns-service-mark";
 import { Plus, Trash2, X } from "lucide-react";
 import { findListed } from "@/lib/list-entry";
 import { useState, type FormEvent } from "react";
@@ -417,7 +418,11 @@ function GroupDialog({
                             }
                             options={dns.DNS_SERVICES.filter(
                                 (service) => !groupServices.includes(service.id)
-                            ).map((service) => ({ value: service.id, label: service.name }))}
+                            ).map((service) => ({
+                                value: service.id,
+                                label: service.name,
+                                icon: <DnsServiceMark id={service.id} />
+                            }))}
                         />
                         {groupServices.map((id) => (
                             <Button

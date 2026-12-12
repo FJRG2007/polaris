@@ -133,9 +133,9 @@ describe("the Agents settings", () => {
         });
         expect(screen.getByLabelText("pdf")).toBeTruthy();
         // Where it works is optional: a new agent is on Polar until asked.
-        expect(screen.queryByRole("combobox", { name: "Works in" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Works in" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Use it in Code with a coding tool" }));
-        await choose("Works in", "Claude Code");
+        await chooseSearched("Works in", "Claude Code");
         // Skills are Polar's; a tool works on its own.
         expect(screen.queryByLabelText("pdf")).toBeNull();
         await pickModel("Claude Opus");
@@ -230,7 +230,7 @@ describe("the included tools", () => {
         );
         expect(screen.getByText(/In Code with Claude Code/)).toBeTruthy();
         fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0] as HTMLElement);
-        expect(screen.getByRole("combobox", { name: "Works in" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Works in" })).toBeTruthy();
     });
 });
 
@@ -272,6 +272,12 @@ async function pickModel(name: string) {
     const trigger = screen.getByRole("button", { name: "Add a model" });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
     fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(name) }));
+}
+
+/** Picks an option of the searchable select a label names (the tools, listed with their logos). */
+async function chooseSearched(label: string, option: string) {
+    fireEvent.keyDown(screen.getByRole("button", { name: label }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: new RegExp(option) }));
 }
 
 /** Picks an option of the select a label names. */

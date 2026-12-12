@@ -15,6 +15,7 @@
  * they sit side by side and scroll sideways.
  */
 
+import { AgentLogo } from "@/components/logos";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import { AGENT_CLIS } from "@polaris/core";
@@ -447,7 +448,11 @@ function BoardFilters({
     const agents = useMemo(
         () => [
             { value: ALL, label: t("board.allAgents") },
-            ...AGENT_CLIS.map((cli) => ({ value: cli.id, label: cli.label }))
+            ...AGENT_CLIS.map((cli) => ({
+                value: cli.id,
+                label: cli.label,
+                icon: <AgentLogo id={cli.id} label={cli.label} className="size-4" />
+            }))
         ],
         [t]
     );
@@ -475,6 +480,7 @@ function BoardFilters({
                 disabled={filters === null}
             />
             <ui.Select
+                searchable
                 value={current.agent ?? ALL}
                 onValueChange={(value) => set("agent", value)}
                 options={agents}

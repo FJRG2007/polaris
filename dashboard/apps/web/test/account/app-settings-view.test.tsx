@@ -11,12 +11,12 @@
 import { MessagesWrapper } from "../setup/i18n";
 import { COMMAND_ENTRY_FIELDS, navigationEntries } from "@/lib/search/entries";
 import { searchItems } from "@polaris/core/search-text";
-import { APP_SETTINGS } from "@polaris/core/app-settings";
+import { APP_SEARCH_ENGINES, APP_SETTINGS } from "@polaris/core/app-settings";
 import appSettingsMessages from "../../messages/en-US/appSettings.json";
 import { APP_SECTIONS, sectionOffered } from "@/lib/apps";
 import { APP_SETTING_CATEGORIES } from "@polaris/core/app-settings";
 import { ToastProvider } from "@polaris/ui";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(app)/launcher-item-actions", () => ({
@@ -241,6 +241,23 @@ describe("the app's settings screen", () => {
         expect(screen.getByRole("button", { name: "Restart now" })).toBeTruthy();
     });
 
+    it("picks the web search engine by name, each beside its own logo", async () => {
+        install(fakeBridge());
+        await draw("search");
+        const trigger = await screen.findByRole("button", { name: appSettingsMessages.items.launcherEngine.label });
+        expect(trigger.querySelector("svg")).not.toBeNull();
+        fireEvent.keyDown(trigger, { key: "Enter" });
+        const rows = screen.getAllByRole("menuitem");
+        expect(rows.map((row) => row.textContent)).toEqual(
+            APP_SEARCH_ENGINES.map((id) => expect.stringContaining(appSettingsMessages.engines[id]))
+        );
+        for (const row of rows) expect(row.querySelector("svg")).not.toBeNull();
+        fireEvent.change(screen.getByPlaceholderText("Search"), { target: { value: "duck" } });
+        expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual([
+            expect.stringContaining(appSettingsMessages.engines.duckduckgo)
+        ]);
+    });
+
     it("draws every control at once with the schema's defaults on a device that never saw an answer", async () => {
         install(fakeBridge({ get: vi.fn(() => new Promise(() => undefined)) }));
         await draw("search");
@@ -248,7 +265,7 @@ describe("the app's settings screen", () => {
         expect(document.querySelector("[aria-busy]")).toBeNull();
         // Each control holds its default from the one schema, not a placeholder.
         expect(screen.getByRole("switch", { name: "Alt+Space search" }).getAttribute("aria-checked")).toBe("true");
-        expect(screen.getByRole("combobox", { name: appSettingsMessages.items.launcherEngine.label }).textContent).toContain(
+        expect(screen.getByRole("button", { name: appSettingsMessages.items.launcherEngine.label }).textContent).toContain(
             appSettingsMessages.engines.google
         );
         expect(screen.getByRole("button", { name: appSettingsMessages.shortcut.change })).toBeTruthy();

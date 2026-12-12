@@ -23,13 +23,15 @@ import { QuicklinksSection } from "@/components/quicklinks-section";
 import { SnippetsSection } from "@/components/snippets-section";
 import Link from "next/link";
 import { Check } from "lucide-react";
+import { BingMark, DuckDuckGoMark, GoogleMark, StartpageMark } from "@/components/brand-icons";
+import { BraveMark } from "@polaris/ui/account-downloads/client-marks";
 import * as core from "@polaris/core/app-settings";
 import { useDesktopBridge, usePhoneAppSettings } from "@/components/desktop-app";
 import { HostsManager } from "@/components/this-app/hosts-manager";
 import { ThisDeviceApp } from "@/components/this-app/this-device-app";
 import { PhonePerformanceCard } from "@/components/telemetry/phone-perf-card";
 import { phoneAppSettings, phoneHosts, type PhoneAppSettings } from "@/lib/mobile-bridge";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { PolarisDesktop } from "@/lib/desktop-bridge";
 import { LauncherStores } from "./launcher-stores";
@@ -286,10 +288,11 @@ function SettingRow({
     }
     if (entry.kind === "choice") {
         const value = snapshot[key] as string;
-        const options = entry.options.map((id) => ({ value: id, label: choiceLabel(t, key, id) }));
+        const options = entry.options.map((id) => ({ value: id, label: choiceLabel(t, key, id), icon: choiceIcon(key, id) }));
         return (
             <Row label={label} hint={hint}>
                 <Select
+                    searchable={key === "launcherEngine"}
                     value={value}
                     aria-label={label}
                     options={options}
@@ -313,6 +316,22 @@ function SettingRow({
             />
         </Row>
     );
+}
+
+/** Each launcher engine's own mark; a new engine does not build without one. */
+const ENGINE_MARKS: Record<(typeof core.APP_SEARCH_ENGINES)[number], ComponentType<{ className?: string }>> = {
+    google: GoogleMark,
+    duckduckgo: DuckDuckGoMark,
+    bing: BingMark,
+    brave: BraveMark,
+    startpage: StartpageMark
+};
+
+/** A choice's logo: each search engine's own mark, nothing for the rest. */
+function choiceIcon(key: core.AppSettingKey, id: string): React.ReactNode {
+    if (key !== "launcherEngine") return undefined;
+    const Mark = ENGINE_MARKS[id as (typeof core.APP_SEARCH_ENGINES)[number]];
+    return <Mark className="size-4" />;
 }
 
 /** What a choice reads as: the engine and keep names have their own lists, the rest sit under their setting. */

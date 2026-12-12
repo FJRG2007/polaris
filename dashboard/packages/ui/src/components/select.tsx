@@ -167,6 +167,9 @@ export interface SelectProps {
     id?: string;
     name?: string;
     "aria-label"?: string;
+    /** Searched by typing however short the list is - for a list of brands,
+     *  where the name is what somebody looks for. */
+    searchable?: boolean;
 }
 
 /** From this many options a list is searched rather than scrolled. */
@@ -199,7 +202,7 @@ function LongSelect({ name, placeholder = "", ...props }: SelectProps) {
  * options it searches, on every screen, with nothing to change at the call site.
  */
 export function Select(props: SelectProps) {
-    if (props.options.length >= SEARCH_FROM) return <LongSelect {...props} />;
+    if (props.searchable || props.options.length >= SEARCH_FROM) return <LongSelect {...props} />;
     return <ShortSelect {...props} />;
 }
 
