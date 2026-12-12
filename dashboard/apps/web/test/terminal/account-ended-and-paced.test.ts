@@ -11,7 +11,8 @@ import {
     OUTPUT_MAX_QUEUED,
     createSessionRegistry,
     sendPaced,
-    sessionsRequest
+    sessionsRequest,
+    viewerFlow
 } from "../../terminal-sessions.mjs";
 
 class FakeShell extends EventEmitter {
@@ -129,6 +130,40 @@ describe("a viewer that stops reading", () => {
         ws.drain();
         expect(shell.paused).toBe(false);
         expect(ws.closedWith).toBeNull();
+    });
+
+    it("keeps the shell held while the browser has not drawn what it was sent, whatever the socket says", () => {
+        const ws = new SlowSocket();
+        const shell = new FakeShell();
+        const flow = viewerFlow(ws as never, shell as never);
+        expect(flow.control({ flow: "pause" })).toBe(true);
+        expect(shell.paused).toBe(true);
+        // The socket drains: on its own that would resume the shell.
+        sendPaced(ws as never, shell as never, Buffer.alloc(1024), flow.held);
+        ws.drain();
+        expect(shell.paused).toBe(true);
+        expect(flow.control({ flow: "resume" })).toBe(true);
+        expect(shell.paused).toBe(false);
+    });
+
+    it("does not resume on the browser's word while the socket is still behind", () => {
+        const ws = new SlowSocket();
+        const shell = new FakeShell();
+        const flow = viewerFlow(ws as never, shell as never);
+        for (let i = 0; i < 5; i += 1) sendPaced(ws as never, shell as never, Buffer.alloc(256 * 1024), flow.held);
+        expect(shell.paused).toBe(true);
+        flow.control({ flow: "resume" });
+        expect(shell.paused).toBe(true);
+        ws.drain();
+        expect(shell.paused).toBe(false);
+    });
+
+    it("answers only to flow frames, so anything else is left to the caller", () => {
+        const flow = viewerFlow(new SlowSocket() as never, new FakeShell() as never);
+        expect(flow.control({ resize: { cols: 80, rows: 24 } })).toBe(false);
+        expect(flow.control(null)).toBe(false);
+        expect(flow.control({ flow: "sideways" })).toBe(false);
+        expect(flow.held()).toBe(false);
     });
 
     it("ends the socket when one write leaves more than the ceiling queued", () => {
