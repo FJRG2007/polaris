@@ -202,19 +202,30 @@ export async function createContentSealer(contentKey: Uint8Array, binding: Conte
             pending = joined.slice(at);
             return out;
         },
-        /** Pad and seal what is left; answers the remaining chunks. */
-        async finish(): Promise<Uint8Array[]> {
+        /**
+         * Pad and seal what is left, one chunk at a time: padding can be an
+         * eighth of the file, so it is made as each chunk is sealed rather
+         * than all at once.
+         */
+        async *finishing(): AsyncGenerator<Uint8Array, void, undefined> {
             if (seen !== plainSize) throw new RangeError("Fewer bytes than the file was declared to hold");
-            const rest = new Uint8Array(pending.length + (total - plainSize));
-            rest.set(pending);
+            let rest = pending;
             pending = new Uint8Array(0);
-            const out: Uint8Array[] = [];
-            let at = 0;
+            let left = rest.length + (total - plainSize);
             do {
-                out.push(await sealOne(rest.subarray(at, at + CONTENT_CHUNK_BYTES)));
-                at += CONTENT_CHUNK_BYTES;
-            } while (at < rest.length);
+                const size = Math.min(CONTENT_CHUNK_BYTES, left);
+                const part = new Uint8Array(size);
+                part.set(rest.subarray(0, size));
+                rest = rest.subarray(Math.min(size, rest.length));
+                left -= size;
+                yield await sealOne(part);
+            } while (left > 0);
             if (index !== chunks) throw new RangeError("The file did not seal to the chunks it was sized for");
+        },
+        /** `finishing`, gathered: for a caller that holds the whole file anyway. */
+        async finish(): Promise<Uint8Array[]> {
+            const out: Uint8Array[] = [];
+            for await (const chunk of this.finishing()) out.push(chunk);
             return out;
         }
     };

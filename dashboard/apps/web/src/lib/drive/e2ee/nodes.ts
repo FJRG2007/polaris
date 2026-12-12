@@ -33,6 +33,19 @@ export const BLOB_DIR = `${POLARIS_DIR}/e2ee`;
 export const PARTS_DIR = `${BLOB_DIR}/parts`;
 /** Blocks of an upload nobody came back to are removed after this long. */
 export const PARTS_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * A blob no node names is removed once it is this old: well past the moment
+ * between a blob landing and its commit, so a file being committed is never
+ * taken for one left behind by a failed removal.
+ */
+export const ORPHAN_KEPT_MS = 24 * 60 * 60 * 1000;
+/** Blob entries one sweep reads, and the most it removes: bounded, so a run never holds an upload up for long. */
+export const ORPHAN_SCAN_MAX = 500;
+export const ORPHAN_REMOVE_MAX = 100;
+/** A blob being joined from its blocks is written under its name and this, then renamed into place. */
+const JOINING = ".joining-";
+const BLOB_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SHARD_NAME = /^[0-9a-f]{2}$/i;
 
 /** Where a blob sits: sharded by the first two hex digits of its id, so no folder grows without bound. */
 export function blobPath(blobId: string): string {
@@ -175,22 +188,37 @@ export async function createFile(
         return "exists";
     if ((await prisma.driveE2eeNode.count({ where: { blobId: input.blobId } })) > 0)
         return "blob-taken";
-    const joining = assembling.get(assemblyKey(userId, input.blobId));
-    let size = joining ? null : await blobSize(userId, input.blobId);
-    // Sent in 4 MiB blocks: joined into one blob now that every block is in.
-    if (size === null && (await joinBlocks(userId, input.blobId, input.sealedSize)))
-        size = input.sealedSize;
-    if (size !== input.sealedSize) return "no-blob";
-    const result = await insertNode(userId, {
-        ...input,
-        kind: "file",
-        sealedSize: BigInt(input.sealedSize)
-    });
-    // A blob that will never be committed is opaque bytes taking space: gone now, not at a sweep.
-    if (result !== "created" && result !== "exists") await removeBlobs(userId, [input.blobId]);
-    return result;
+    const key = assemblyKey(userId, input.blobId);
+    committing.add(key);
+    try {
+        const joining = assembling.get(key);
+        let size = joining ? null : await blobSize(userId, input.blobId);
+        // Sent in 4 MiB blocks: joined into one blob now that every block is in.
+        // A blob of the wrong size (a join cut short) is joined again from its blocks.
+        if (size !== input.sealedSize && (await joinBlocks(userId, input.blobId, input.sealedSize)))
+            size = input.sealedSize;
+        if (size !== input.sealedSize) return "no-blob";
+        const result = await insertNode(
+            userId,
+            { ...input, kind: "file", sealedSize: BigInt(input.sealedSize) },
+            input.blobId
+        );
+        // A blob that will never be committed is opaque bytes taking space: gone now, not at a sweep.
+        if (result !== "created" && result !== "exists")
+            await removeBlobs(userId, [input.blobId]).catch((error: unknown) =>
+                console.error("drive e2ee: blob left behind:", input.blobId, error)
+            );
+        return result;
+    } finally {
+        committing.delete(key);
+    }
 }
 
+/**
+ * Insert a node. A file's commit takes a transaction lock on its blob id and
+ * checks again under it that no node names the blob, so two commits of one
+ * blob cannot both land.
+ */
 async function insertNode(
     userId: string,
     input: NodeInput & {
@@ -198,7 +226,8 @@ async function insertNode(
         versionId?: string;
         blobId?: string;
         sealedSize?: bigint;
-    }
+    },
+    lockBlob?: string
 ): Promise<CreateResult> {
     if (!(await folderExists(userId, input.parentId))) return "no-parent";
     if (input.parentId !== ROOT) {
@@ -207,8 +236,17 @@ async function insertNode(
         if (chain.length >= MAX_DEPTH) return "too-deep";
     }
     try {
-        await prisma.driveE2eeNode.create({ data: { userId, ...input } });
-        return "created";
+        if (!lockBlob) {
+            await prisma.driveE2eeNode.create({ data: { userId, ...input } });
+            return "created";
+        }
+        return await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`polaris.drive.e2ee.blob:${lockBlob}`}))`;
+            if ((await tx.driveE2eeNode.count({ where: { blobId: lockBlob } })) > 0)
+                return "blob-taken" as const;
+            await tx.driveE2eeNode.create({ data: { userId, ...input } });
+            return "created" as const;
+        });
     } catch (caught) {
         if (!isUniqueViolation(caught)) throw caught;
         // The id or the name: an id retried after a lost answer is not a clash of names.
@@ -289,8 +327,33 @@ export async function deleteNode(userId: string, id: string): Promise<DeleteResu
         frontier = children.filter((child) => child.kind === "folder").map((child) => child.id);
     }
     await prisma.driveE2eeNode.deleteMany({ where: { userId, id: { in: ids } } });
-    if (blobs.length > 0) await removeBlobs(userId, blobs);
+    // The rows are gone, so the delete happened: a storage that fails to take
+    // the blobs now leaves them to the orphan sweep, never to the answer.
+    if (blobs.length > 0)
+        await removeBlobs(userId, blobs).catch((error: unknown) =>
+            console.error("drive e2ee: blobs left behind for the sweep:", blobs.length, error)
+        );
     return "deleted";
+}
+
+/**
+ * Folders made on an account's drive, one at a time per account in this
+ * process. A storage that looks a name up before it creates it (Google
+ * Drive) would otherwise make one folder per racing request, and the blocks
+ * of one upload would land in different folders of the same name.
+ */
+const making = new Map<string, Promise<void>>();
+
+async function ensureDir(userId: string, driver: StorageDriver, path: string): Promise<void> {
+    const before = making.get(userId) ?? Promise.resolve();
+    const run = before.then(() => driver.mkdir(path));
+    const tail = run.catch(() => undefined);
+    making.set(userId, tail);
+    try {
+        await run;
+    } finally {
+        if (making.get(userId) === tail) making.delete(userId);
+    }
 }
 
 /** Run `work` against this account's drive and give the session back after. */
@@ -389,7 +452,7 @@ export async function writeBlob(
     return withDrive(userId, async (driver) => {
         const path = blobPath(blobId);
         if (await exists(driver, path)) return "exists";
-        await driver.mkdir(`${BLOB_DIR}/${blobId.slice(0, 2)}`);
+        await ensureDir(userId, driver, `${BLOB_DIR}/${blobId.slice(0, 2)}`);
         return writeCounted(driver, path, declared, body);
     });
 }
@@ -451,8 +514,13 @@ export async function writeBlock(
         const already = await driver.stat(path).catch(() => null);
         if (already?.kind === "file" && Number(already.size) === expected) return "exists";
         if (already) await driver.delete(path, { recursive: false }).catch(() => undefined);
-        if (index === 0) await sweepStaleParts(driver, userId, blobId);
-        await driver.mkdir(partsPath(blobId));
+        if (index === 0) {
+            await sweepStaleParts(driver, userId, blobId);
+            await sweepOrphanBlobs(driver, userId).catch((error: unknown) =>
+                console.error("drive e2ee: orphaned blob sweep failed:", error)
+            );
+        }
+        await ensureDir(userId, driver, partsPath(blobId));
         return writeCounted(driver, path, expected, body);
     });
 }
@@ -494,32 +562,44 @@ export async function dropParts(userId: string, blobId: string): Promise<void> {
 /** Joins running in this process, by account and blob: a commit sent again waits on the first, and a drop waits for it to end. */
 const assembling = new Map<string, Promise<boolean>>();
 const assemblyKey = (userId: string, blobId: string) => `${userId}/${blobId}`;
+/** Commits under way in this process: their blob is not yet named by a node, and the orphan sweep leaves it alone. */
+const committing = new Set<string>();
 
 function joinBlocks(userId: string, blobId: string, declared: number): Promise<boolean> {
     const key = assemblyKey(userId, blobId);
     const running = assembling.get(key);
     if (running) return running;
-    const job = withDrive(userId, (driver) => assembleBlob(driver, blobId, declared)).finally(() =>
-        assembling.delete(key)
-    );
+    const job = withDrive(userId, (driver) =>
+        assembleBlob(driver, userId, blobId, declared)
+    ).finally(() => assembling.delete(key));
     assembling.set(key, job);
     return job;
 }
 
 /**
  * Join an upload's blocks into its blob, in order, then remove them. False
- * while any block is missing or the wrong size, or a blob is already there.
+ * while any block is missing or the wrong size. A blob already there at the
+ * declared size is the join done; one of another size is what a join cut
+ * short leaves, and is replaced by joining the blocks again. Where the
+ * storage renames, the join is written under a temporary name and renamed
+ * into place, so the blob's own name only ever holds a whole join.
  */
 async function assembleBlob(
     driver: StorageDriver,
+    userId: string,
     blobId: string,
     declared: number
 ): Promise<boolean> {
     const count = blockCount(declared);
+    const path = blobPath(blobId);
+    const already = await driver.stat(path).catch(() => null);
+    if (already?.kind === "file" && Number(already.size) === declared) {
+        await driver.delete(partsPath(blobId), { recursive: true }).catch(() => undefined);
+        return true;
+    }
     const present = await presentIn(driver, blobId, declared);
     if (present.length !== count || present.some((index, at) => index !== at)) return false;
-    const path = blobPath(blobId);
-    if (await exists(driver, path)) return false;
+    if (already) await driver.delete(path, { recursive: false });
     let next = 0;
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     const joined = new ReadableStream<Uint8Array>({
@@ -544,8 +624,17 @@ async function assembleBlob(
             await reader?.cancel();
         }
     });
-    await driver.mkdir(`${BLOB_DIR}/${blobId.slice(0, 2)}`);
-    if ((await writeCounted(driver, path, declared, joined)) !== "written") return false;
+    await ensureDir(userId, driver, `${BLOB_DIR}/${blobId.slice(0, 2)}`);
+    if (driver.capabilities.move) {
+        const temporary = `${path}${JOINING}${crypto.randomUUID()}`;
+        if ((await writeCounted(driver, temporary, declared, joined)) !== "written") return false;
+        try {
+            await driver.move(temporary, path);
+        } catch (error) {
+            await driver.delete(temporary, { recursive: false }).catch(() => undefined);
+            throw error;
+        }
+    } else if ((await writeCounted(driver, path, declared, joined)) !== "written") return false;
     await driver
         .delete(partsPath(blobId), { recursive: true })
         .catch((error: unknown) =>
@@ -583,6 +672,73 @@ async function sweepStaleParts(
             await driver.delete(partsPath(entry.name), { recursive: true }).catch(() => undefined);
     }
 }
+/**
+ * Blobs no node names any more - left behind by a delete whose storage
+ * failed, or a join that never committed - removed once they are a day old.
+ * Run when an upload starts, like the blocks' sweep above, and bounded per
+ * run: it reads at most `ORPHAN_SCAN_MAX` entries, starting from another
+ * shard each time, and removes at most `ORPHAN_REMOVE_MAX`. An entry whose
+ * storage lists no real time (1970) is never taken for old.
+ */
+const sweepFrom = new Map<string, number>();
+
+export async function sweepOrphanBlobs(driver: StorageDriver, userId: string): Promise<number> {
+    const listed = await listOf(driver, BLOB_DIR);
+    const shards = (listed?.entries ?? [])
+        .filter((entry) => entry.kind === "dir" && SHARD_NAME.test(entry.name))
+        .map((entry) => entry.name)
+        .sort();
+    if (shards.length === 0) return 0;
+    const start = (sweepFrom.get(userId) ?? 0) % shards.length;
+    const cutoff = Date.now() - ORPHAN_KEPT_MS;
+    const old: { name: string; path: string }[] = [];
+    let read = 0;
+    let at = start;
+    for (let step = 0; step < shards.length && read < ORPHAN_SCAN_MAX; step++) {
+        at = (start + step) % shards.length;
+        const inside = await listOf(driver, `${BLOB_DIR}/${shards[at]}`);
+        for (const entry of inside?.entries ?? []) {
+            if (++read > ORPHAN_SCAN_MAX) break;
+            const time = entry.modifiedAt.getTime();
+            if (entry.kind === "file" && time > 0 && time < cutoff)
+                old.push({ name: entry.name, path: `${BLOB_DIR}/${shards[at]}/${entry.name}` });
+        }
+    }
+    sweepFrom.set(userId, at + 1);
+    const ids = [
+        ...new Set(
+            old.flatMap((entry) => (BLOB_NAME.test(entry.name) ? [entry.name.toLowerCase()] : []))
+        )
+    ];
+    const named = new Set(
+        ids.length === 0
+            ? []
+            : (
+                  await prisma.driveE2eeNode.findMany({
+                      where: { blobId: { in: ids } },
+                      select: { blobId: true }
+                  })
+              ).flatMap((row) => (row.blobId ? [row.blobId.toLowerCase()] : []))
+    );
+    let removed = 0;
+    for (const entry of old) {
+        if (removed >= ORPHAN_REMOVE_MAX) break;
+        const id = entry.name.slice(0, 36).toLowerCase();
+        const temporary = entry.name.includes(JOINING) && BLOB_NAME.test(entry.name.slice(0, 36));
+        if (!temporary && !BLOB_NAME.test(entry.name)) continue;
+        if (!temporary && named.has(id)) continue;
+        if (assembling.has(assemblyKey(userId, id)) || committing.has(assemblyKey(userId, id)))
+            continue;
+        try {
+            await driver.delete(entry.path, { recursive: false });
+            removed++;
+        } catch (error) {
+            console.error("drive e2ee: orphaned blob not removed:", id, error);
+        }
+    }
+    return removed;
+}
+
 /**
  * A file node's blob, whole or a byte range of it. The caller owns the driver
  * once it has the stream and gives it back when the response ends.

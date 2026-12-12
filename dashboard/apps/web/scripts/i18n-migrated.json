@@ -2893,6 +2893,12 @@
         "web/src/app/(app)/router/router-tabs.tsx",
         "web/src/app/(app)/places/network/home-network-view.tsx",
         "web/src/app/(app)/places/network/layout.tsx",
-        "web/src/app/(app)/places/network/page.tsx"
+        "web/src/app/(app)/places/network/page.tsx",
+        "web/src/lib/drive/e2ee/handler.ts",
+        "web/src/lib/drive/e2ee/nodes.ts",
+        "web/src/lib/drive/e2ee/schemas.ts",
+        "web/src/app/api/drive/e2ee/blob/route.ts",
+        "web/src/lib/chat/e2ee/account-key-rotation.ts",
+        "web/src/lib/chat/e2ee/account-key-client.ts"
     ]
 }
