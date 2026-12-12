@@ -302,6 +302,19 @@ export async function revokeTrustedDevices(userId: string): Promise<number> {
 }
 
 /**
+ * Stop remembering every browser of every account, for when the instance starts
+ * asking for the second step on each sign-in: a pass left in place would still
+ * be listed as remembered until its next use refused it.
+ */
+export async function revokeEveryTrustedDevice(): Promise<number> {
+    const { count } = await prisma.verification.deleteMany({
+        where: { identifier: { startsWith: TRUST_PREFIX } }
+    });
+    await prisma.trustedDevice.deleteMany({});
+    return count;
+}
+
+/**
  * Describe the pass that was just granted to this browser.
  *
  * The identifier is not handed to us: better-auth mints it inside its own

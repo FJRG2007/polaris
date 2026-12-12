@@ -2939,6 +2939,10 @@
         "web/src/app/(app)/chat/sealed-lasts.ts",
         "web/src/app/api/chat/channels/[channelId]/uploads/route.ts",
         "web/src/app/api/chat/sealed-lasts/route.ts",
-        "web/src/app/api/chat/sealed-mentions/route.ts"
+        "web/src/app/api/chat/sealed-mentions/route.ts",
+        "web/src/components/info-tip.tsx",
+        "web/src/components/security-profile-picker.tsx",
+        "web/src/app/(app)/account/security/security-profile-card.tsx",
+        "web/src/app/(app)/admin/security/security-profile-card.tsx"
     ]
 }

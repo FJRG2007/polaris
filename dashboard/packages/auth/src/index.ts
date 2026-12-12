@@ -181,6 +181,7 @@ export {
     listTrustedDevices,
     revokeTrustedDevice,
     revokeTrustedDevices,
+    revokeEveryTrustedDevice,
     type DeviceOrigin,
     type TrustedDeviceView
 } from "./two-factor.js";

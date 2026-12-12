@@ -11,7 +11,7 @@
  */
 
 import { Info } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { cn, Popover, PopoverContent, PopoverTrigger, settingType } from "@polaris/ui";
 
 /** How long the pointer may be away from the icon and its text before it closes. */
@@ -27,6 +27,8 @@ export function InfoTip({
     className?: string;
 }) {
     const [open, setOpen] = useState(false);
+    // Ties the text to the icon, so a screen reader announces it with the label, not only "What X means".
+    const textId = useId();
     const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
     // A tap fires a pointer enter and a click in a row; the click must not undo the enter.
     const openedByPointer = useRef(false);
@@ -46,8 +48,10 @@ export function InfoTip({
                 <button
                     type="button"
                     aria-label={label}
+                    aria-describedby={open ? textId : undefined}
                     className={cn(
-                        "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-foreground-subtle hover:text-foreground",
+                        // The icon stays small; the invisible inset grows the tap target to about 44px.
+                        "relative inline-flex size-5 shrink-0 items-center justify-center rounded-full text-foreground-subtle hover:text-foreground after:absolute after:-inset-3 after:content-['']",
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         className
                     )}
@@ -83,6 +87,7 @@ export function InfoTip({
             </PopoverTrigger>
             <PopoverContent
                 side="top"
+                id={textId}
                 role="tooltip"
                 className={cn(settingType.small, "w-[min(18rem,calc(100vw-1rem))] p-2.5")}
                 onOpenAutoFocus={(event) => event.preventDefault()}

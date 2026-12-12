@@ -15,6 +15,7 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
+import { revokeEveryTrustedDevice } from "@polaris/auth";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
@@ -67,6 +68,8 @@ export async function saveSecurityProfileAction(
 
     if (profileChanged) await setInstanceSecurityProfile(choice === "off" ? null : choice);
     if (alwaysAsk !== askedBefore) await setInstanceAlwaysAsk(alwaysAsk);
+    // Every account asks from now on, so no browser stays listed as remembered.
+    if (alwaysAsk && !askedBefore) await revokeEveryTrustedDevice();
     await recordAudit({
         actorId: admin.id,
         action: "instance.security.profile",

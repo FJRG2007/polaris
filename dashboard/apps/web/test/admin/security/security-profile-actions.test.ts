@@ -15,7 +15,8 @@ const state = vi.hoisted(() => ({
     ownKeys: 1,
     proven: true,
     writes: [] as (string | null)[],
-    recordAudit: vi.fn(async (_entry: unknown) => {})
+    recordAudit: vi.fn(async (_entry: unknown) => {}),
+    revokeEvery: vi.fn(async () => 0)
 }));
 
 vi.mock("@/lib/session", () => ({
@@ -31,7 +32,10 @@ vi.mock("@/lib/step-up-gate", () => ({
 vi.mock("@polaris/db", () => ({
     prisma: { passkey: { count: vi.fn(async () => state.ownKeys) } }
 }));
-vi.mock("@polaris/auth", () => ({ readAccountSecurityProfile: async () => null }));
+vi.mock("@polaris/auth", () => ({
+    readAccountSecurityProfile: async () => null,
+    revokeEveryTrustedDevice: state.revokeEvery
+}));
 const ALWAYS_ASK = "security.alwaysAskSecondStep";
 vi.mock("@/lib/setting-store", () => ({
     getSetting: async (key: string) => (key === ALWAYS_ASK ? state.alwaysAsk : state.stored),
@@ -60,6 +64,7 @@ beforeEach(() => {
     state.proven = true;
     state.writes = [];
     state.recordAudit.mockClear();
+    state.revokeEvery.mockClear();
 });
 
 describe("raising the profile", () => {
@@ -138,6 +143,7 @@ describe("always asking for the second step", () => {
         });
         expect(state.askWrites).toEqual(["true"]);
         expect(state.writes).toEqual([]);
+        expect(state.revokeEvery).toHaveBeenCalledOnce();
         expect(state.recordAudit).toHaveBeenCalledWith(
             expect.objectContaining({
                 metadata: { from: "basic", to: "basic", alwaysAskSecondStep: true }
