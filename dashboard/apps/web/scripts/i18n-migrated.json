@@ -73,7 +73,6 @@
         "web/src/app/(app)/router/page.tsx",
         "web/src/app/(app)/router/router-field.tsx",
         "web/src/app/(app)/router/router-view.tsx",
-        "web/src/app/(app)/router/router-tabs.tsx",
         "web/src/app/(app)/router/equipment/actions.ts",
         "web/src/app/(app)/router/equipment/add-equipment-dialog.tsx",
         "web/src/app/(app)/router/equipment/equipment-view.tsx",
@@ -2879,7 +2878,6 @@
         "web/src/app/(app)/router/equipment/networks-panel.tsx",
         "web/src/app/(app)/router/equipment/page.tsx",
         "web/src/app/(app)/router/equipment/wan-panel.tsx",
-        "web/src/app/(app)/router/router-tabs.tsx",
         "web/src/app/(app)/places/network/home-network-view.tsx",
         "web/src/app/(app)/places/network/layout.tsx",
         "web/src/app/(app)/places/network/page.tsx"

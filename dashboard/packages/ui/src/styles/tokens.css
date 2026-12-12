@@ -524,9 +524,13 @@ thead th {
 
 /* A sideways strip never takes the browser's back gesture with it: the wheel is
    turned into horizontal movement here, and a trackpad swipe that runs off the
-   end of a tab bar must not navigate away from the page. */
+   end of a tab bar must not navigate away from the page. A sideways strip never
+   scrolls up and down either: an underline tab overlaps the strip's hairline by
+   a pixel (-mb-px), which `overflow-x: auto` alone turns into a vertical
+   scrollbar one pixel tall. */
 [data-scroll-row] {
     overscroll-behavior-x: contain;
+    overflow-y: hidden;
 }
 
 /* A screen that is an application inside the application - Mail, Chat, a document

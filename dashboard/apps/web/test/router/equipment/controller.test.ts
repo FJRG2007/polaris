@@ -10,9 +10,13 @@ import * as fx from "./fixtures/replay";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const settings = new Map<string, string>();
+const store = { slow: false };
 
 vi.mock("@/lib/setting-store", () => ({
-    getSetting: async (key: string) => settings.get(key) ?? null,
+    getSetting: async (key: string) => {
+        if (store.slow) await new Promise((resolve) => setTimeout(resolve, 5));
+        return settings.get(key) ?? null;
+    },
     setSetting: async (key: string, value: string | null) => {
         if (value === null) settings.delete(key);
         else settings.set(key, value);
@@ -31,9 +35,11 @@ vi.mock("@polaris/config", async (importOriginal) => ({
     getCapabilities: () => capabilities
 }));
 const composed: string[] = [];
+const daemon: { failure: Error | null } = { failure: null };
 vi.mock("@/lib/deploy/ports-hostd", () => ({
     HostdPorts: class {
         async composeUp(spec: { project: string }) {
+            if (daemon.failure) throw daemon.failure;
             composed.push(`up:${spec.project}`);
         }
         async composeDown(project: string) {
@@ -55,6 +61,8 @@ const CONTROL = /\p{Cc}/u;
 beforeEach(() => {
     settings.clear();
     composed.length = 0;
+    daemon.failure = null;
+    store.slow = false;
 });
 
 describe("the controller's containers", () => {
@@ -252,6 +260,64 @@ describe("running the controller", () => {
         } finally {
             capabilities.docker = true;
         }
+    });
+
+    const signsIn = () =>
+        fx.replay(
+            status(true),
+            fx.on("POST", "/api/login", {
+                body: fx.enveloped([]),
+                cookies: ["unifises=abc; Path=/", "csrf_token=tok; Path=/"]
+            }),
+            fx.on("GET", "/api/self/sites", { body: fx.enveloped([{ name: "default" }]) }),
+            settingsReply,
+            fx.on("POST", "/set/setting/super_identity/5f0000000000000000000001", {
+                body: fx.enveloped([])
+            }),
+            fx.on("POST", "/set/setting/super_mgmt/5f0000000000000000000002", {
+                body: fx.enveloped([])
+            })
+        );
+
+    it("lists the controller once when two views reach its first sign-in together", async () => {
+        await controllerService.startController();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        store.slow = true;
+        const views = await Promise.all([
+            controllerService.controllerView(signsIn()),
+            controllerService.controllerView(signsIn())
+        ]);
+        expect(views.map((one) => one.phase)).toEqual(["ready", "ready"]);
+        const listed = await service.listEquipment();
+        expect(listed).toHaveLength(1);
+        expect(views.map((one) => one.equipmentId)).toEqual([listed[0]!.id, listed[0]!.id]);
+    });
+
+    it("keeps an entry this version cannot read when the controller joins the list", async () => {
+        const unknown = { id: "future-1", kind: "someday", sealedPassword: "sealed:eA==" };
+        settings.set(service.EQUIPMENT_KEY, JSON.stringify([unknown]));
+        await controllerService.startController();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect((await controllerService.controllerView(signsIn())).phase).toBe("ready");
+        const kept = JSON.parse(settings.get(service.EQUIPMENT_KEY)!) as { id: string }[];
+        expect(kept[0]).toEqual(unknown);
+        expect(kept).toHaveLength(2);
+    });
+
+    it("says to try again when the host service is away, not that this edition cannot run it", async () => {
+        daemon.failure = new Error("connect ECONNREFUSED /run/polaris/hostd.sock");
+        await controllerService.startController();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const view = await controllerService.controllerView();
+        expect(view.phase).toBe("failed");
+        expect(view.failure).toBe("daemonAway");
+    });
+
+    it("says this edition cannot run it when the host service has no deploy runtime", async () => {
+        daemon.failure = new Error("the daemon returned HTTP 501");
+        await controllerService.startController();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect((await controllerService.controllerView()).failure).toBe("noDaemon");
     });
 
     it("refuses a second controller while one runs", async () => {

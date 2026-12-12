@@ -1,17 +1,25 @@
 "use client";
 
 /**
- * Adding a router or a controller. Two steps over HTTPS: the device's
- * certificate is read and shown first, and only once the operator trusts it are
- * the credentials sent - to that certificate and no other, from then on.
+ * Adding a piece of network equipment. The make comes first, picked from the
+ * makes Polaris has a driver for (`lib/router/equipment/providers.ts`) the way
+ * Places picks one: found by typing, with a way back to the list. Then two
+ * steps over HTTPS: the device's certificate is read and shown first, and only
+ * once the operator trusts it are the credentials sent - to that certificate
+ * and no other, from then on.
  */
 
-import { useState } from "react";
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
+import { useMemo, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
+import {
+    EQUIPMENT_PROVIDERS,
+    providerOf,
+    type EquipmentProvider
+} from "@/lib/router/equipment/providers";
 import {
     defaultPort,
     equipmentInputSchema,
@@ -33,31 +41,72 @@ const PROBLEMS = [
     "plainPublic"
 ] as const;
 
+/** A make's own mark, on a white tile so a dark one reads in either theme. */
+export function ProviderLogo({ provider }: { provider: EquipmentProvider }) {
+    return (
+        <span
+            aria-hidden="true"
+            className="flex size-6 w-8 shrink-0 items-center justify-center rounded-md bg-white ring-1 ring-border"
+        >
+            <img src={provider.logo} alt="" className="size-4 shrink-0 object-contain" />
+        </span>
+    );
+}
+
+/** Whether a field still holds what some make filled in, so picking another may replace it. */
+const untouched = (value: string, key: "suggestedName" | "suggestedUsername") =>
+    value.trim() === "" || EQUIPMENT_PROVIDERS.some((one) => one[key] === value);
+
 export function AddEquipmentDialog({
-    kind: initialKind,
     onClose,
     onAdded
 }: {
-    kind: EquipmentKind;
     onClose: () => void;
     onAdded: (item: EquipmentSummary) => void;
 }) {
     const t = useTranslations("router");
-    const [kind, setKind] = useState<EquipmentKind>(initialKind);
-    const [name, setName] = useState(initialKind === "routeros" ? "MikroTik" : "UniFi");
+    /** No make until one is picked: the list is the first step. */
+    const [kind, setKind] = useState<EquipmentKind | null>(null);
+    const [query, setQuery] = useState("");
+    const [name, setName] = useState("");
     const [host, setHost] = useState("");
     const [scheme, setScheme] = useState<Scheme>("https");
     const [port, setPort] = useState("");
-    const [username, setUsername] = useState(initialKind === "routeros" ? "admin" : "");
+    const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [site, setSite] = useState("default");
     const [fingerprint, setFingerprint] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
+    const shown = useMemo(() => {
+        const words = ui.foldSearch(query).split(/\s+/).filter(Boolean);
+        return EQUIPMENT_PROVIDERS.filter((provider) => {
+            const text = ui.foldSearch(
+                [
+                    provider.brand,
+                    provider.product,
+                    t(`equipment.roleNames.${provider.role}`),
+                    ...provider.keywords
+                ].join(" ")
+            );
+            return words.every((word) => text.includes(word));
+        });
+    }, [query, t]);
+    const entries = useMemo<ui.CatalogEntry[]>(
+        () =>
+            shown.map((provider) => ({
+                key: provider.kind,
+                logo: <ProviderLogo provider={provider} />,
+                title: provider.brand,
+                lines: [`${provider.product} - ${t(`equipment.roleNames.${provider.role}`)}`]
+            })),
+        [shown, t]
+    );
+
     const portNumber = port.trim() === "" ? null : Number(port.replace(/\D/g, ""));
     const input = {
-        kind,
+        kind: kind ?? EQUIPMENT_PROVIDERS[0]!.kind,
         name,
         host,
         port: portNumber,
@@ -79,8 +128,8 @@ export function AddEquipmentDialog({
     };
     const plainBlocked =
         scheme === "http" && host.trim() !== "" && !plainAllowed(normalizeHost(host));
-    const effectivePort = portNumber ?? defaultPort(kind, scheme);
-    const ready = parsed.success;
+    const effectivePort = portNumber ?? defaultPort(input.kind, scheme);
+    const ready = kind !== null && parsed.success;
 
     function edited<T>(set: (value: T) => void) {
         return (value: T) => {
@@ -88,6 +137,16 @@ export function AddEquipmentDialog({
             setFingerprint(null);
             setError(null);
         };
+    }
+
+    function pick(key: string) {
+        const provider = EQUIPMENT_PROVIDERS.find((one) => one.kind === key);
+        if (!provider) return;
+        setKind(provider.kind);
+        if (untouched(name, "suggestedName")) setName(provider.suggestedName);
+        if (untouched(username, "suggestedUsername")) setUsername(provider.suggestedUsername);
+        setFingerprint(null);
+        setError(null);
     }
 
     async function submit() {
@@ -111,176 +170,209 @@ export function AddEquipmentDialog({
         }
     }
 
+    const provider = kind === null ? null : providerOf(kind);
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
             <ui.DialogContent>
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("equipment.addTitle")}</ui.DialogTitle>
-                    <ui.DialogDescription>
-                        {kind === "routeros"
-                            ? t("equipment.addRouterBody")
-                            : t("equipment.addUnifiBody")}
-                    </ui.DialogDescription>
+                    {provider ? (
+                        <ui.DialogDescription>
+                            {t(`equipment.providerCopy.${provider.kind}.body`)}
+                        </ui.DialogDescription>
+                    ) : null}
                 </ui.DialogHeader>
-                <form
-                    className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        void submit();
-                    }}
-                >
-                    <Field id="equipment-kind" label={t("equipment.kind")}>
-                        <ui.Select
-                            id="equipment-kind"
-                            aria-label={t("equipment.kind")}
-                            value={kind}
-                            onValueChange={(value) => {
-                                const next = value === "unifi" ? "unifi" : "routeros";
-                                edited(setKind)(next);
+                {provider === null ? (
+                    <div className="flex min-w-0 flex-col gap-2">
+                        <ui.SearchField
+                            autoFocus
+                            value={query}
+                            placeholder={t("equipment.search")}
+                            aria-label={t("equipment.search")}
+                            onChange={(event) => setQuery(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key !== "Enter" || !shown[0]) return;
+                                event.preventDefault();
+                                pick(shown[0].kind);
                             }}
-                            options={[
-                                { value: "routeros", label: t("equipment.kinds.routeros") },
-                                { value: "unifi", label: t("equipment.kinds.unifi") }
-                            ]}
                         />
-                    </Field>
-                    <Field id="equipment-name" label={`${t("name")} *`} error={issueOf("name")}>
-                        <ui.Input
-                            id="equipment-name"
-                            value={name}
-                            maxLength={64}
-                            onChange={(event) => setName(event.target.value)}
+                        <ui.CatalogList
+                            label={t("equipment.make")}
+                            className="max-h-[min(24rem,55vh)]"
+                            entries={entries}
+                            onPick={pick}
+                            empty={t("equipment.noMatch", { query: query.trim() })}
                         />
-                    </Field>
-                    <Field
-                        id="equipment-host"
-                        label={`${t("equipment.host")} *`}
-                        error={issueOf("host")}
-                        hint={
-                            kind === "routeros"
-                                ? t("equipment.hostRouterHint")
-                                : t("equipment.hostUnifiHint")
-                        }
+                    </div>
+                ) : (
+                    <form
+                        className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            void submit();
+                        }}
                     >
-                        <ui.Input
-                            id="equipment-host"
-                            className="font-mono"
-                            placeholder="192.168.88.1"
-                            value={host}
-                            autoComplete="off"
-                            onChange={(event) => edited(setHost)(event.target.value)}
-                        />
-                    </Field>
-                    <Field
-                        id="equipment-scheme"
-                        label={t("equipment.scheme")}
-                        error={plainBlocked ? t("equipment.problems.plainPublic") : null}
-                        hint={
-                            scheme === "http" ? t("equipment.plainHint") : t("equipment.httpsHint")
-                        }
-                    >
-                        <ui.Select
-                            id="equipment-scheme"
-                            aria-label={t("equipment.scheme")}
-                            value={scheme}
-                            onValueChange={(value) =>
-                                edited(setScheme)(value === "http" ? "http" : "https")
-                            }
-                            options={[
-                                // i18n-ignore: a protocol's own name
-                                { value: "https", label: "HTTPS" },
-                                { value: "http", label: t("equipment.plainLabel") }
-                            ]}
-                        />
-                    </Field>
-                    <Field id="equipment-port" label={t("equipment.port")} error={issueOf("port")}>
-                        <ui.Input
-                            id="equipment-port"
-                            className="font-mono"
-                            inputMode="numeric"
-                            placeholder={String(defaultPort(kind, scheme))}
-                            value={port}
-                            onChange={(event) => edited(setPort)(event.target.value)}
-                        />
-                    </Field>
-                    {kind === "unifi" ? (
-                        <Field
-                            id="equipment-site"
-                            label={t("equipment.site")}
-                            error={issueOf("site")}
-                            hint={t("equipment.siteHint")}
-                        >
+                        <div className="min-w-0 sm:col-span-2">
+                            <ui.CatalogPicked
+                                logo={<ProviderLogo provider={provider} />}
+                                title={provider.brand}
+                                lines={[
+                                    `${provider.product} - ${t(`equipment.roleNames.${provider.role}`)}`
+                                ]}
+                                action={
+                                    <ui.Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                            setKind(null);
+                                            setFingerprint(null);
+                                            setError(null);
+                                        }}
+                                    >
+                                        {t("equipment.change")}
+                                    </ui.Button>
+                                }
+                            />
+                        </div>
+                        <Field id="equipment-name" label={`${t("name")} *`} error={issueOf("name")}>
                             <ui.Input
-                                id="equipment-site"
-                                className="font-mono"
-                                value={site}
-                                onChange={(event) => edited(setSite)(event.target.value)}
+                                id="equipment-name"
+                                value={name}
+                                maxLength={64}
+                                onChange={(event) => setName(event.target.value)}
                             />
                         </Field>
-                    ) : null}
-                    <Field
-                        id="equipment-user"
-                        label={`${t("equipment.username")} *`}
-                        error={issueOf("username")}
-                        hint={
-                            kind === "routeros"
-                                ? t("equipment.userRouterHint")
-                                : t("equipment.userUnifiHint")
-                        }
-                    >
-                        <ui.Input
+                        <Field
+                            id="equipment-host"
+                            label={`${t("equipment.host")} *`}
+                            error={issueOf("host")}
+                            hint={t(`equipment.providerCopy.${provider.kind}.hostHint`)}
+                        >
+                            <ui.Input
+                                id="equipment-host"
+                                className="font-mono"
+                                placeholder="192.168.88.1"
+                                value={host}
+                                autoComplete="off"
+                                onChange={(event) => edited(setHost)(event.target.value)}
+                            />
+                        </Field>
+                        <Field
+                            id="equipment-scheme"
+                            label={t("equipment.scheme")}
+                            error={plainBlocked ? t("equipment.problems.plainPublic") : null}
+                            hint={
+                                scheme === "http"
+                                    ? t("equipment.plainHint")
+                                    : t("equipment.httpsHint")
+                            }
+                        >
+                            <ui.Select
+                                id="equipment-scheme"
+                                aria-label={t("equipment.scheme")}
+                                value={scheme}
+                                onValueChange={(value) =>
+                                    edited(setScheme)(value === "http" ? "http" : "https")
+                                }
+                                options={[
+                                    // i18n-ignore: a protocol's own name
+                                    { value: "https", label: "HTTPS" },
+                                    { value: "http", label: t("equipment.plainLabel") }
+                                ]}
+                            />
+                        </Field>
+                        <Field
+                            id="equipment-port"
+                            label={t("equipment.port")}
+                            error={issueOf("port")}
+                        >
+                            <ui.Input
+                                id="equipment-port"
+                                className="font-mono"
+                                inputMode="numeric"
+                                placeholder={String(defaultPort(provider.kind, scheme))}
+                                value={port}
+                                onChange={(event) => edited(setPort)(event.target.value)}
+                            />
+                        </Field>
+                        {provider.sites ? (
+                            <Field
+                                id="equipment-site"
+                                label={t("equipment.site")}
+                                error={issueOf("site")}
+                                hint={t("equipment.siteHint")}
+                            >
+                                <ui.Input
+                                    id="equipment-site"
+                                    className="font-mono"
+                                    value={site}
+                                    onChange={(event) => edited(setSite)(event.target.value)}
+                                />
+                            </Field>
+                        ) : null}
+                        <Field
                             id="equipment-user"
-                            autoComplete="off"
-                            value={username}
-                            onChange={(event) => edited(setUsername)(event.target.value)}
-                        />
-                    </Field>
-                    {/* The password a device already has, typed to sign in to it: nothing is
-                        created here. enigma:allow-no-breach-check enigma:allow-identity-password */}
-                    <Field id="equipment-password" label={`${t("equipment.password")} *`}>
-                        <ui.Input
-                            id="equipment-password"
-                            type="password"
-                            autoComplete="new-password"
-                            value={password}
-                            onChange={(event) => edited(setPassword)(event.target.value)}
-                        />
-                    </Field>
-                    {fingerprint ? (
-                        <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-3 sm:col-span-2">
-                            <p className="text-sm font-medium">{t("equipment.trustTitle")}</p>
-                            <p className="text-xs text-muted-foreground">
-                                {t("equipment.trustBody", {
-                                    address: `${normalizeHost(host)}:${effectivePort}`
-                                })}
+                            label={`${t("equipment.username")} *`}
+                            error={issueOf("username")}
+                            hint={t(`equipment.providerCopy.${provider.kind}.userHint`)}
+                        >
+                            <ui.Input
+                                id="equipment-user"
+                                autoComplete="off"
+                                value={username}
+                                onChange={(event) => edited(setUsername)(event.target.value)}
+                            />
+                        </Field>
+                        {/* The password a device already has, typed to sign in to it: nothing is
+                            created here. enigma:allow-no-breach-check enigma:allow-identity-password */}
+                        <Field id="equipment-password" label={`${t("equipment.password")} *`}>
+                            <ui.Input
+                                id="equipment-password"
+                                type="password"
+                                autoComplete="new-password"
+                                value={password}
+                                onChange={(event) => edited(setPassword)(event.target.value)}
+                            />
+                        </Field>
+                        {fingerprint ? (
+                            <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-3 sm:col-span-2">
+                                <p className="text-sm font-medium">{t("equipment.trustTitle")}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {t("equipment.trustBody", {
+                                        address: `${normalizeHost(host)}:${effectivePort}`
+                                    })}
+                                </p>
+                                <code className="break-all font-mono text-xs">{fingerprint}</code>
+                            </div>
+                        ) : null}
+                        {error ? (
+                            <p role="alert" className="text-sm text-danger sm:col-span-2">
+                                {error}
                             </p>
-                            <code className="break-all font-mono text-xs">{fingerprint}</code>
-                        </div>
-                    ) : null}
-                    {error ? (
-                        <p role="alert" className="text-sm text-danger sm:col-span-2">
-                            {error}
-                        </p>
-                    ) : null}
-                    <button type="submit" hidden />
-                </form>
+                        ) : null}
+                        <button type="submit" hidden />
+                    </form>
+                )}
                 <ui.DialogFooter>
                     <ui.Button variant="ghost" size="sm" onClick={onClose}>
                         {t("cancel")}
                     </ui.Button>
-                    <ui.Button
-                        size="sm"
-                        aria-disabled={!ready || busy}
-                        onClick={() => void submit()}
-                    >
-                        {busy
-                            ? t("equipment.checking")
-                            : scheme === "https" && !fingerprint
-                              ? t("equipment.readCertificate")
-                              : fingerprint
-                                ? t("equipment.trustAndAdd")
-                                : t("equipment.add")}
-                    </ui.Button>
+                    {provider ? (
+                        <ui.Button
+                            size="sm"
+                            aria-disabled={!ready || busy}
+                            onClick={() => void submit()}
+                        >
+                            {busy
+                                ? t("equipment.checking")
+                                : scheme === "https" && !fingerprint
+                                  ? t("equipment.readCertificate")
+                                  : fingerprint
+                                    ? t("equipment.trustAndAdd")
+                                    : t("equipment.add")}
+                        </ui.Button>
+                    ) : null}
                 </ui.DialogFooter>
             </ui.DialogContent>
         </ui.Dialog>
