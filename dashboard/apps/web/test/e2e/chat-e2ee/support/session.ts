@@ -176,6 +176,9 @@ export async function refuseAccountKeyCreation(context: BrowserContext): Promise
 /** How many times a sign-in refused for too many attempts is tried before the scenario fails. */
 const SIGN_IN_ATTEMPTS = 4;
 
+/** How long a pressed sign-in has to show it started (busy button, new page, or a refusal) before it is pressed again. */
+const SUBMIT_START_MS = 10_000;
+
 /**
  * Sign in through the sign-in form, the way the owner did: a password sign-in
  * is also when the browser makes or opens the account's chat key, which a
@@ -209,7 +212,32 @@ export async function signIn(context: BrowserContext, username: string): Promise
         const limited = page
             .waitForResponse((answer) => answer.status() === 429 && new URL(answer.url()).pathname.startsWith("/api/auth/sign-in/"), { timeout: 60_000 })
             .catch(() => new Promise<never>(() => undefined));
-        await page.locator('form button[type="submit"]').first().click();
+        const submit = page.locator('form button[type="submit"]').first();
+        await submit.click();
+        // A click can land on a filled, hydrated form and still start nothing: no request leaves, the
+        // button never turns busy, and the page sits on the form for the whole wait below (seen on a
+        // busy runner, nova's first sign-in in sealed-chat). A submit that did start turns the button
+        // busy at once, before any request, so one that is not busy, not gone and not refused within
+        // a few seconds is a lost click: load the form again and sign in again. Each wait settles on
+        // its own, so a timed-out loser never rejects unhandled; false only when all of them ran out.
+        const started = await Promise.race([
+            submit
+                .and(page.locator('[aria-busy="true"]'))
+                .waitFor({ state: "attached", timeout: SUBMIT_START_MS })
+                .then(
+                    () => true,
+                    () => false
+                ),
+            page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: SUBMIT_START_MS }).then(
+                () => true,
+                () => false
+            ),
+            limited.then(() => true)
+        ]);
+        if (!started) {
+            if (attempt >= SIGN_IN_ATTEMPTS) throw new Error(`${username}'s sign-in never started after ${attempt} submits`);
+            continue;
+        }
         const refused = await Promise.race([
             limited,
             page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 }).then(() => null)
