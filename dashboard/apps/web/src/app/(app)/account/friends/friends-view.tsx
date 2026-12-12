@@ -490,7 +490,9 @@ function AddFriend({
     const search = useCallback(async (term: string) => {
         const result = await searchPeopleAction(term);
         if (result.error) return { error: result.error };
-        return { results: (result.results ?? []).filter((person) => !friends.current.includes(person.id)) };
+        return {
+            results: (result.results ?? []).filter((person) => !friends.current.includes(person.id))
+        };
     }, []);
 
     const askPerson = async (personId: string) => {

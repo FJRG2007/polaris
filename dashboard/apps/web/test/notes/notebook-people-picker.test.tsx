@@ -58,7 +58,11 @@ describe("a notebook's people", () => {
 
         await user.click(cy);
         await waitFor(() =>
-            expect(grantSpaceAction).toHaveBeenCalledWith({ spaceId: "space-1", userId: "cy", role: "member" })
+            expect(grantSpaceAction).toHaveBeenCalledWith({
+                spaceId: "space-1",
+                userId: "cy",
+                role: "member"
+            })
         );
     });
 });

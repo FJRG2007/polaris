@@ -16,7 +16,12 @@ import { runAction } from "@/lib/run-action";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Send } from "lucide-react";
 import { useCallback, useEffect, useState, useTransition } from "react";
-import { DirectoryPicker, type DirectoryAnswer, type FoundPerson, type PickedPerson } from "@/components/directory-picker";
+import {
+    DirectoryPicker,
+    type DirectoryAnswer,
+    type FoundPerson,
+    type PickedPerson
+} from "@/components/directory-picker";
 import { findTransferPeopleAction, sendTransferAction } from "./transfer-actions";
 import { needsSecondFactor, SecondFactorNotice } from "@/components/transfer/second-factor-notice";
 import { useStepUpGate } from "@/components/use-step-up-gate";
@@ -64,7 +69,9 @@ export function SendDialog({
         setError(null);
         void polls
             .transferOrgs()
-            .then((rows) => setOrgs(rows.map((org) => ({ kind: "org" as const, id: org.id, name: org.name }))))
+            .then((rows) =>
+                setOrgs(rows.map((org) => ({ kind: "org" as const, id: org.id, name: org.name })))
+            )
             .catch(() => setOrgs([]));
     }, [open]);
 

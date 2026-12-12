@@ -57,6 +57,8 @@ describe("findTransferPeopleAction", () => {
 
     it("answers a throttled lookup with the shared sentence", async () => {
         state.limited = true;
-        expect(await findTransferPeopleAction("fixture")).toEqual({ error: "directory.throttled:5" });
+        expect(await findTransferPeopleAction("fixture")).toEqual({
+            error: "directory.throttled:5"
+        });
     });
 });

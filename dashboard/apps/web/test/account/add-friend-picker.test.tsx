@@ -13,7 +13,9 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
 const searchPeopleAction = vi.fn();
 const requestFriendAction = vi.fn(async (_id: string, _note?: string) => ({}));
-const requestFriendByUsernameAction = vi.fn(async (_handle: string, _note?: string) => ({ said: "Sent." }));
+const requestFriendByUsernameAction = vi.fn(async (_handle: string, _note?: string) => ({
+    said: "Sent."
+}));
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: () => undefined, refresh: () => undefined })
@@ -53,9 +55,16 @@ beforeEach(() => {
 
 async function openAdd() {
     const user = userEvent.setup();
-    render(<FriendsView friends={[{ id: "bob", name: "Bob", contact: "@bob" }]} requests={[]} more={null} />, {
-        wrapper: MessagesWrapper
-    });
+    render(
+        <FriendsView
+            friends={[{ id: "bob", name: "Bob", contact: "@bob" }]}
+            requests={[]}
+            more={null}
+        />,
+        {
+            wrapper: MessagesWrapper
+        }
+    );
     await user.click(screen.getByRole("button", { name: "Add friend" }));
     return user;
 }

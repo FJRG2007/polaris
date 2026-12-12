@@ -109,7 +109,7 @@ type Search<T> = (query: string) => Promise<DirectoryAnswer<T>>;
 const NONE: readonly never[] = [];
 
 /** One pick's identity: a person and an organization may share an id. */
-function keyOf(one: { readonly id: string; readonly kind?: string | undefined; }): string {
+function keyOf(one: { readonly id: string; readonly kind?: string | undefined }): string {
     return `${one.kind ?? "user"}:${one.id}`;
 }
 
@@ -691,9 +691,10 @@ function MultiplePicker<P extends FoundPerson>({
         setQuery("");
         found.reset();
         setOpen(false);
-        const pick: PickedPerson = person.kind && person.kind !== "user"
-            ? { id: person.id, name: person.name, kind: person.kind }
-            : { id: person.id, name: person.name };
+        const pick: PickedPerson =
+            person.kind && person.kind !== "user"
+                ? { id: person.id, name: person.name, kind: person.kind }
+                : { id: person.id, name: person.name };
         onChange([...picked, pick]);
     }
     const keys = useListKeys(offered, open, setOpen, choose);
@@ -730,7 +731,9 @@ function MultiplePicker<P extends FoundPerson>({
                                         aria-label={t("picker.remove", { name: person.name })}
                                         onClick={() =>
                                             onChange(
-                                                picked.filter((entry) => keyOf(entry) !== keyOf(person))
+                                                picked.filter(
+                                                    (entry) => keyOf(entry) !== keyOf(person)
+                                                )
                                             )
                                         }
                                         className="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
@@ -932,7 +935,10 @@ function TextPicker<T extends DirectoryHit>({
                             onBlur={() => setOpen(false)}
                             onKeyDown={(event) => {
                                 const enterTyped = event.key === "Enter" && !pickOnEnter;
-                                if (showing && (event.key === "Tab" || (event.key === "Enter" && pickOnEnter))) {
+                                if (
+                                    showing &&
+                                    (event.key === "Tab" || (event.key === "Enter" && pickOnEnter))
+                                ) {
                                     // Enter would submit the form and Tab would leave
                                     // it before the name on show had been taken.
                                     const option = options[keys.active];

@@ -46,7 +46,9 @@ beforeEach(() => {
 describe("quick send recipients", () => {
     it("grays somebody who takes no transfers and adds a pick as a chip", async () => {
         const user = userEvent.setup();
-        render(<QuickSendView initial={[]} canSend maxBytes={1024} />, { wrapper: MessagesWrapper });
+        render(<QuickSendView initial={[]} canSend maxBytes={1024} />, {
+            wrapper: MessagesWrapper
+        });
 
         const box = screen.getByRole("combobox", { name: "Send to people (optional)" });
         await user.type(box, "xx");
