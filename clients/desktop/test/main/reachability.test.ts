@@ -39,3 +39,16 @@ describe("isCertificateError", () => {
         expect(describeNetError("ERR_CERT_AUTHORITY_INVALID", "polaris.local")).toContain("certificate of polaris.local");
     });
 });
+
+describe("a gateway error while Polaris restarts", () => {
+    it("reads the edge's 502/503/504 page as Polaris not answering, so the window reconnects", () => {
+        for (const status of [502, 503, 504]) expect(finishedLoad("502 Bad Gateway", false, status)).toBe("offline");
+    });
+
+    it("reads any other status as the page it is", () => {
+        expect(finishedLoad("Polaris", false, 200)).toBe("online");
+        expect(finishedLoad("Polaris", true, 200)).toBe("recovered");
+        expect(finishedLoad("Not found", false, 404)).toBe("online");
+        expect(finishedLoad("Polaris", false)).toBe("online");
+    });
+});

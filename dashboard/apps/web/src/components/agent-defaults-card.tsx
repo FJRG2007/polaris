@@ -320,7 +320,10 @@ export function AgentDefaultsCard({
                                         ? null
                                         : {
                                               mode: next === "one" ? "one" : "task",
-                                              model: next === "one" ? (tier.enigma.subagentModels?.model ?? "") : ""
+                                              model:
+                                                  next === "one"
+                                                      ? (tier.enigma.subagentModels?.model ?? "")
+                                                      : ""
                                           }
                                 )
                             }
@@ -466,7 +469,7 @@ export function AgentDefaultsCard({
                     />
                 </section>
 
-                <div className="flex items-center justify-end gap-3">
+                <div className="flex flex-wrap items-center justify-end gap-3">
                     {saved ? (
                         <span className="text-xs text-success">{t("defaultsCard.saved")}</span>
                     ) : null}

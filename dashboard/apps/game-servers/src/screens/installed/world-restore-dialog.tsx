@@ -30,7 +30,7 @@ export function RestoreDialog({
                     <p className="text-sm text-muted-foreground">
                         {t("world.restoreBody", { name: serverName })}
                     </p>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose} disabled={pending}>
                             {t("world.cancel")}
                         </Button>

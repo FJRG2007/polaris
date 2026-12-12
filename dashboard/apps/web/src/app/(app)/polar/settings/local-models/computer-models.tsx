@@ -50,7 +50,11 @@ export function ComputerModels() {
     const open = items?.find((item) => item.id === openId) ?? null;
     const busy =
         waiting ||
-        Boolean(open?.localModels?.install?.jobs.some((job) => job.step !== "done" && job.step !== "failed" && job.step !== "paused"));
+        Boolean(
+            open?.localModels?.install?.jobs.some(
+                (job) => job.step !== "done" && job.step !== "failed" && job.step !== "paused"
+            )
+        );
 
     const reload = useCallback(() => {
         void listComputersAction()
@@ -77,20 +81,31 @@ export function ComputerModels() {
         <section className="flex min-w-0 flex-col gap-2">
             <div className="min-w-0">
                 <h2 className={settingType.title}>{t("computers.title")}</h2>
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("computers.local.settingsIntro")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("computers.local.settingsIntro")}
+                </p>
             </div>
             {serving === null ? (
                 <Skeleton className="h-14 w-full" aria-hidden />
             ) : items && items.length === 0 ? (
                 <ComputersEmpty />
             ) : serving.length === 0 ? (
-                <p className={cn(settingType.body, "text-muted-foreground")}>{t("computers.local.settingsEmpty")}</p>
+                <p className={cn(settingType.body, "text-muted-foreground")}>
+                    {t("computers.local.settingsEmpty")}
+                </p>
             ) : (
                 <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
                     {serving.map((computer) => (
-                        <li key={computer.id} id={`computer-${computer.id}`} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
+                        <li
+                            key={computer.id}
+                            id={`computer-${computer.id}`}
+                            className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5"
+                        >
                             <Laptop className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                            <span className="min-w-0 flex-[1_1_16rem] truncate font-medium" title={computer.name}>
+                            <span
+                                className="min-w-0 flex-[1_1_16rem] truncate font-medium"
+                                title={computer.name}
+                            >
                                 {computer.name}
                             </span>
                             <Badge variant={computer.online ? "success" : "neutral"}>
@@ -100,7 +115,11 @@ export function ComputerModels() {
                                       ? t("computers.list.online")
                                       : t("computers.list.offline")}
                             </Badge>
-                            <Button size="sm" variant="outline" onClick={() => setOpenId(computer.id)}>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setOpenId(computer.id)}
+                            >
                                 <Cpu className="size-4" aria-hidden />
                                 {t("computers.local.button")}
                             </Button>
@@ -126,7 +145,6 @@ export function ComputerModels() {
     );
 }
 
-
 /**
  * The model servers a computer found, and the private addresses on its
  * network it may look at too. Loopback is always looked at; nothing else is
@@ -151,7 +169,11 @@ function LocalModelsDialog({
     const [busy, setBusy] = useState(false);
     const normalized = normalizeLanHost(draft);
     const draftOk = lanHostSchema.safeParse(draft).success;
-    const draftValid = normalized.length > 0 && draftOk && !hosts.includes(normalized) && hosts.length < LAN_HOSTS_MAX;
+    const draftValid =
+        normalized.length > 0 &&
+        draftOk &&
+        !hosts.includes(normalized) &&
+        hosts.length < LAN_HOSTS_MAX;
     const draftError = normalized.length > 0 && !draftOk ? t("computers.local.invalid") : null;
     const changed = hosts.join(",") !== local.lanHosts.join(",");
 
@@ -163,7 +185,9 @@ function LocalModelsDialog({
     const save = async () => {
         if (!changed || busy) return;
         setBusy(true);
-        const result = await setLanHostsAction(computer.id, hosts).catch(() => ({ error: t("computers.local.offline") }));
+        const result = await setLanHostsAction(computer.id, hosts).catch(() => ({
+            error: t("computers.local.offline")
+        }));
         setBusy(false);
         if (result.error) setError(result.error);
         else onSaved();
@@ -171,14 +195,24 @@ function LocalModelsDialog({
 
     return (
         <Dialog open onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className={local.install && computer.online ? "w-[min(42rem,95vw)] max-w-[42rem]" : "max-w-md"}>
+            <DialogContent
+                className={
+                    local.install && computer.online
+                        ? "w-[min(42rem,95vw)] max-w-[42rem]"
+                        : "max-w-md"
+                }
+            >
                 <DialogHeader>
-                    <DialogTitle className="min-w-0 truncate">{t("computers.local.title", { name: computer.name })}</DialogTitle>
+                    <DialogTitle className="min-w-0 truncate">
+                        {t("computers.local.title", { name: computer.name })}
+                    </DialogTitle>
                     <DialogDescription>{t("computers.local.intro")}</DialogDescription>
                 </DialogHeader>
                 <div className="flex min-w-0 flex-col gap-4">
                     {!computer.online ? (
-                        <p className={cn(settingType.body, "text-muted-foreground")}>{t("computers.local.offline")}</p>
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
+                            {t("computers.local.offline")}
+                        </p>
                     ) : local.install ? (
                         <LocalModelsInstall
                             id={computer.id}
@@ -194,17 +228,26 @@ function LocalModelsDialog({
                     {local.servers.length > 0 ? (
                         <ul className={cn(settingType.body, "flex min-w-0 flex-col gap-1")}>
                             {local.servers.map((one) => (
-                                <li key={`${one.server}-${one.host}`} className="flex min-w-0 items-center justify-between gap-2">
+                                <li
+                                    key={`${one.server}-${one.host}`}
+                                    className="flex min-w-0 items-center justify-between gap-2"
+                                >
                                     <span className="min-w-0 truncate">
-                                        {t(`computers.local.servers.${one.server as LocalModelServer}`)}
+                                        {t(
+                                            `computers.local.servers.${one.server as LocalModelServer}`
+                                        )}
                                         {one.host === "loopback" ? "" : ` (${one.host})`}
                                     </span>
-                                    <span className="text-muted-foreground shrink-0">{t("computers.local.models", { count: one.models })}</span>
+                                    <span className="text-muted-foreground shrink-0">
+                                        {t("computers.local.models", { count: one.models })}
+                                    </span>
                                 </li>
                             ))}
                         </ul>
                     ) : (
-                        <p className={cn(settingType.body, "text-muted-foreground")}>{t("computers.local.none")}</p>
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
+                            {t("computers.local.none")}
+                        </p>
                     )}
                     <form
                         className="flex min-w-0 flex-col gap-2"
@@ -242,7 +285,9 @@ function LocalModelsDialog({
                                     <button
                                         type="button"
                                         aria-label={t("computers.local.remove", { host })}
-                                        onClick={() => setHosts(hosts.filter((one) => one !== host))}
+                                        onClick={() =>
+                                            setHosts(hosts.filter((one) => one !== host))
+                                        }
                                     >
                                         <X className="size-3 shrink-0" aria-hidden />
                                     </button>
@@ -255,11 +300,16 @@ function LocalModelsDialog({
                             {error}
                         </p>
                     ) : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {t("computers.close")}
                         </Button>
-                        <Button type="button" aria-disabled={!changed || busy} disabled={busy} onClick={() => void save()}>
+                        <Button
+                            type="button"
+                            aria-disabled={!changed || busy}
+                            disabled={busy}
+                            onClick={() => void save()}
+                        >
                             {t("computers.rename.save")}
                         </Button>
                     </div>

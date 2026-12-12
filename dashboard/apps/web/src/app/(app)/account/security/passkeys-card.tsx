@@ -37,7 +37,11 @@ import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { BrowserMark, SystemMark } from "@/components/client-marks";
 import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
 import { PASSKEY_NAME_MAX, passkeyNameKey, passkeyRelyingPartyId } from "@polaris/core";
-import { confirmPasswordForPasskeyAction, notePasskeyAddedAction, removePasskeyAction } from "./passkey-actions";
+import {
+    confirmPasswordForPasskeyAction,
+    notePasskeyAddedAction,
+    removePasskeyAction
+} from "./passkey-actions";
 import { passwordToSend } from "@/lib/password-proof-client";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import {
@@ -66,12 +70,19 @@ interface Here {
 /** Why this name cannot be used, or null when it can. Runs on every keystroke
  *  against the passkeys already on screen, so the problem is named before the
  *  device raises a prompt that would only fail. */
-function nameProblem(t: NamespaceTranslator<"accountSecurity">, name: string, passkeys: PasskeyView[]): string | null {
+function nameProblem(
+    t: NamespaceTranslator<"accountSecurity">,
+    name: string,
+    passkeys: PasskeyView[]
+): string | null {
     const trimmed = name.trim();
     if (!trimmed) return null;
-    if (trimmed.length > PASSKEY_NAME_MAX) return t("passkeys.nameTooLong", { max: PASSKEY_NAME_MAX });
+    if (trimmed.length > PASSKEY_NAME_MAX)
+        return t("passkeys.nameTooLong", { max: PASSKEY_NAME_MAX });
     const key = passkeyNameKey(trimmed);
-    return passkeys.some((passkey) => passkeyNameKey(passkey.name) === key) ? t("passkeys.nameTaken") : null;
+    return passkeys.some((passkey) => passkeyNameKey(passkey.name) === key)
+        ? t("passkeys.nameTaken")
+        : null;
 }
 
 export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock?: SettingLock }) {
@@ -102,7 +113,8 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
     const problem = useMemo(() => nameProblem(t, name, passkeys), [t, name, passkeys]);
     const supported = Boolean(here?.host && here.secure);
     const canAdd = supported && !lock && name.trim().length > 0 && !problem;
-    const noneHere = supported && passkeys.length > 0 && !passkeys.some((key) => key.host === here?.host);
+    const noneHere =
+        supported && passkeys.length > 0 && !passkeys.some((key) => key.host === here?.host);
 
     /** Register the credential, once the password has been proved. The prompt is
      *  raised by the device; a canceled one is a choice, not a failure. */
@@ -120,8 +132,9 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
         }
         // Made on this device (Windows Hello, Touch ID...): the next sign-in here
         // can ask for it on its own. A phone or a USB key is not noted.
-        const created = (result as { webauthn?: { response?: { id: string; authenticatorAttachment?: string } } })
-            .webauthn?.response;
+        const created = (
+            result as { webauthn?: { response?: { id: string; authenticatorAttachment?: string } } }
+        ).webauthn?.response;
         if (created) rememberLocalPasskey(created);
         setName("");
         setAsking(false);
@@ -140,7 +153,9 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
         setProtecting(false);
         setError(null);
         const password = String(form.get("password") ?? "");
-        const result = await confirmPasswordForPasskeyAction(await passwordToSend(password, () => setProtecting(true)));
+        const result = await confirmPasswordForPasskeyAction(
+            await passwordToSend(password, () => setProtecting(true))
+        );
         if (result.error) {
             setBusy(false);
             setError(result.error);
@@ -194,7 +209,12 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
 
                 <div className="overflow-x-auto rounded-lg border border-border">
                     <table className={cn(settingType.body, "w-full")}>
-                        <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
+                        <thead
+                            className={cn(
+                                settingType.small,
+                                "bg-surface/60 text-start text-muted-foreground"
+                            )}
+                        >
                             {/* Each column waits for the width that actually holds it, and
                                 nothing arrives at md: that is where the navigation rail
                                 appears, so the content area is narrower there than it was
@@ -204,19 +224,34 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                                 {/* w-full max-w-0: the line folded under the name is nowrap
                                     text, and uncapped it sets a floor under this column
                                     that no truncating gets below. */}
-                                <th className="w-full max-w-0 px-3 py-2 font-medium">{t("passkeys.columns.name")}</th>
-                                <th className="hidden px-3 py-2 font-medium lg:table-cell">{t("passkeys.columns.addedFrom")}</th>
-                                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">{t("passkeys.columns.address")}</th>
-                                <th className="hidden px-3 py-2 font-medium xl:table-cell">{t("passkeys.columns.worksOn")}</th>
-                                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">{t("passkeys.columns.added")}</th>
-                                <th className="hidden px-3 py-2 font-medium lg:table-cell">{t("passkeys.columns.lastUsed")}</th>
+                                <th className="w-full max-w-0 px-3 py-2 font-medium">
+                                    {t("passkeys.columns.name")}
+                                </th>
+                                <th className="hidden px-3 py-2 font-medium lg:table-cell">
+                                    {t("passkeys.columns.addedFrom")}
+                                </th>
+                                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">
+                                    {t("passkeys.columns.address")}
+                                </th>
+                                <th className="hidden px-3 py-2 font-medium xl:table-cell">
+                                    {t("passkeys.columns.worksOn")}
+                                </th>
+                                <th className="hidden px-3 py-2 font-medium 2xl:table-cell">
+                                    {t("passkeys.columns.added")}
+                                </th>
+                                <th className="hidden px-3 py-2 font-medium lg:table-cell">
+                                    {t("passkeys.columns.lastUsed")}
+                                </th>
                                 <th className="px-3 py-2" />
                             </tr>
                         </thead>
                         <tbody>
                             {passkeys.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">
+                                    <td
+                                        colSpan={7}
+                                        className="px-3 py-8 text-center text-muted-foreground"
+                                    >
                                         {t("passkeys.empty")}
                                     </td>
                                 </tr>
@@ -228,29 +263,64 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                                                 <KeyRound className="size-4 shrink-0 text-muted-foreground" />
                                                 <div className="min-w-0">
                                                     <p className="truncate">{passkey.name}</p>
-                                                    <p className={cn(settingType.hint, "truncate lg:hidden")}>
-                                                        {t("passkeys.browserOn", { browser: passkey.browser, os: passkey.os })}
+                                                    <p
+                                                        className={cn(
+                                                            settingType.hint,
+                                                            "truncate lg:hidden"
+                                                        )}
+                                                    >
+                                                        {t("passkeys.browserOn", {
+                                                            browser: passkey.browser,
+                                                            os: passkey.os
+                                                        })}
                                                     </p>
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
+                                        <td
+                                            className={cn(
+                                                settingType.hint,
+                                                "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                            )}
+                                        >
                                             <PasskeyOrigin passkey={passkey} />
                                         </td>
-                                        <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 2xl:table-cell")}>
+                                        <td
+                                            className={cn(
+                                                settingType.hint,
+                                                "hidden whitespace-nowrap px-3 py-2 2xl:table-cell"
+                                            )}
+                                        >
                                             {passkey.ip ? (
                                                 <span className="font-mono">{passkey.ip}</span>
                                             ) : (
                                                 t("passkeys.notRecorded")
                                             )}
                                         </td>
-                                        <td className={cn(settingType.hint, "hidden max-w-[12rem] px-3 py-2 xl:table-cell")}>
-                                            <span className="block truncate font-mono">{passkey.host}</span>
+                                        <td
+                                            className={cn(
+                                                settingType.hint,
+                                                "hidden max-w-[12rem] px-3 py-2 xl:table-cell"
+                                            )}
+                                        >
+                                            <span className="block truncate font-mono">
+                                                {passkey.host}
+                                            </span>
                                         </td>
-                                        <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 2xl:table-cell")}>
+                                        <td
+                                            className={cn(
+                                                settingType.hint,
+                                                "hidden whitespace-nowrap px-3 py-2 2xl:table-cell"
+                                            )}
+                                        >
                                             <RelativeTime iso={passkey.addedAt} />
                                         </td>
-                                        <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
+                                        <td
+                                            className={cn(
+                                                settingType.hint,
+                                                "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                            )}
+                                        >
                                             {passkey.lastUsedAt ? (
                                                 <RelativeTime iso={passkey.lastUsedAt} />
                                             ) : (
@@ -262,7 +332,9 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    aria-label={t("passkeys.removeNamed", { name: passkey.name })}
+                                                    aria-label={t("passkeys.removeNamed", {
+                                                        name: passkey.name
+                                                    })}
                                                     title={t("passkeys.remove")}
                                                     disabled={removing || Boolean(lock)}
                                                     onClick={() => void remove(passkey)}
@@ -279,13 +351,19 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                 </div>
 
                 {here && !here.host && (
-                    <p className={cn(settingType.small, "text-warning")}>{t("passkeys.onIpAddress")}</p>
+                    <p className={cn(settingType.small, "text-warning")}>
+                        {t("passkeys.onIpAddress")}
+                    </p>
                 )}
                 {here?.host && !here.secure && (
-                    <p className={cn(settingType.small, "text-warning")}>{t("passkeys.plainHttp", { host: here.host })}</p>
+                    <p className={cn(settingType.small, "text-warning")}>
+                        {t("passkeys.plainHttp", { host: here.host })}
+                    </p>
                 )}
                 {noneHere && (
-                    <p className={settingType.hint}>{t("passkeys.noneHere", { host: here?.host ?? "" })}</p>
+                    <p className={settingType.hint}>
+                        {t("passkeys.noneHere", { host: here?.host ?? "" })}
+                    </p>
                 )}
 
                 <Feedback error={lock?.reason ?? (asking ? null : error)} />
@@ -324,10 +402,15 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                         </label>
                         <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("dialog.currentPassword")}
-                            <Input name="password" type="password" required autoComplete="current-password" />
+                            <Input
+                                name="password"
+                                type="password"
+                                required
+                                autoComplete="current-password"
+                            />
                         </label>
                         <Feedback error={error} />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -336,9 +419,16 @@ export function PasskeysCard({ passkeys, lock }: { passkeys: PasskeyView[]; lock
                             >
                                 {tc("actions.cancel")}
                             </Button>
-                            <Button type="submit" disabled={busy} aria-disabled={!canAdd || undefined}>
+                            <Button
+                                type="submit"
+                                disabled={busy}
+                                aria-disabled={!canAdd || undefined}
+                            >
                                 {busy ? (
-                                    <SlowSubmitLabel busyLabel={t("dialog.waiting")} protecting={protecting} />
+                                    <SlowSubmitLabel
+                                        busyLabel={t("dialog.waiting")}
+                                        protecting={protecting}
+                                    />
                                 ) : (
                                     t("dialog.continue")
                                 )}
@@ -366,11 +456,15 @@ function PasskeyOrigin({ passkey }: { passkey: PasskeyView }) {
             <span className="flex items-center gap-2">
                 <span className="flex min-w-0 items-center gap-1.5">
                     <BrowserMark browser={passkey.browser} />
-                    <span className="truncate" title={passkey.browser}>{passkey.browser}</span>
+                    <span className="truncate" title={passkey.browser}>
+                        {passkey.browser}
+                    </span>
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5">
                     <SystemMark os={passkey.os} />
-                    <span className="truncate" title={passkey.os}>{passkey.os}</span>
+                    <span className="truncate" title={passkey.os}>
+                        {passkey.os}
+                    </span>
                 </span>
             </span>
             {passkey.originSeenAt ? (

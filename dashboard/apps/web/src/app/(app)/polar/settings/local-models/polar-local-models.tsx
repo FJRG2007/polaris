@@ -1220,7 +1220,7 @@ function ServerTab({
                     {numberRow("keepAliveMinutes", 0, 1440)}
                     {numberRow("parallel", 1, 16)}
                 </div>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button
                         type="button"
                         variant="ghost"

@@ -335,7 +335,7 @@ export function FormEditorDialog({
                     />
 
                     {error && <p className="text-xs text-danger">{error}</p>}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button size="sm" variant="ghost" onClick={onClose}>
                             {tc("actions.cancel")}
                         </Button>

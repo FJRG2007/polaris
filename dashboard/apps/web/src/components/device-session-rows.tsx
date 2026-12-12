@@ -17,7 +17,13 @@ import { Badge, Button, cn } from "@polaris/ui";
 import { LogOut } from "lucide-react";
 import { SystemMark } from "@/components/client-marks";
 import { DeviceAddress } from "@/components/device-address";
-import { ActivityLink, FoldedColumns, HostName, MachineBadge, PinButton } from "@/components/sessions-table";
+import {
+    ActivityLink,
+    FoldedColumns,
+    HostName,
+    MachineBadge,
+    PinButton
+} from "@/components/sessions-table";
 import type { Machine } from "@/lib/device-sessions/machines";
 import { DEVICE_SESSION_KINDS, deviceSessionLabel } from "@/lib/device-sessions/kinds";
 import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
@@ -136,7 +142,10 @@ export function DeviceSessionRows({
                                                           address ??
                                                           t("sessionsTable.addressNotRecorded"),
                                                       time: () => (
-                                                          <RelativeTime key="time" iso={lastUsedAt} />
+                                                          <RelativeTime
+                                                              key="time"
+                                                              iso={lastUsedAt}
+                                                          />
                                                       )
                                                   })
                                                 : t("sessionsTable.appSignIn.notUsedYet")
@@ -188,7 +197,7 @@ export function DeviceSessionRows({
                             </>
                         )}
                         <td className="px-3 py-2">
-                            <div className="flex justify-end gap-1">
+                            <div className="flex flex-wrap justify-end gap-1">
                                 {activityHref ? (
                                     <ActivityLink href={activityHref(session)} device={named} />
                                 ) : null}

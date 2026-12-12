@@ -404,7 +404,7 @@ export function ServersView({
                                                 </TagList>
                                             </td>
                                             <td className="px-3 py-2">
-                                                <div className="flex justify-end gap-1">
+                                                <div className="flex flex-wrap justify-end gap-1">
                                                     {server.hostId ? (
                                                         // A shell and its files both need the
                                                         // machine to answer, so neither is
@@ -595,9 +595,7 @@ export function ServersView({
                                             <ShortcutHint id="general.rename" />
                                         </ContextMenuItem>
                                         <ContextMenuItem
-                                            onSelect={() =>
-                                                void writeClipboardText(address)
-                                            }
+                                            onSelect={() => void writeClipboardText(address)}
                                         >
                                             <Copy className="size-4" /> {t("list.copyAddress")}
                                         </ContextMenuItem>
@@ -814,7 +812,9 @@ function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: (
 
     return (
         <Dialog open={server !== null} onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}>
+            <DialogContent
+                className={terminalLayout.layout.maximized ? MAXIMIZED_DIALOG : "max-w-3xl"}
+            >
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         {server?.name}
@@ -851,7 +851,10 @@ function ShellDialog({ server, onClose }: { server: ServerRow | null; onClose: (
                         login={server.detail}
                         address={server.address}
                         machine={server.name}
-                        maximize={{ on: terminalLayout.layout.maximized, set: (on) => terminalLayout.change({ maximized: on }) }}
+                        maximize={{
+                            on: terminalLayout.layout.maximized,
+                            set: (on) => terminalLayout.change({ maximized: on })
+                        }}
                         findServer={() => findServer(server.hostId ?? server.id)}
                     />
                 ) : null}

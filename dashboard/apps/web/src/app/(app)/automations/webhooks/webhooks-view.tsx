@@ -17,7 +17,11 @@ import { deliveryReason } from "./delivery-reason";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { OutboundHookView } from "@/lib/notifications/outbound-hooks";
-import { MAX_OUTBOUND_WEBHOOKS, outboundWebhookInputSchema, type NotificationGroup } from "@polaris/core";
+import {
+    MAX_OUTBOUND_WEBHOOKS,
+    outboundWebhookInputSchema,
+    type NotificationGroup
+} from "@polaris/core";
 import { NotificationGroupMark } from "@/components/notification-group-mark";
 import {
     KeyRound,
@@ -150,7 +154,10 @@ export function WebhooksView({
                                     key={hook.id}
                                     id={`webhook-${hook.id}`}
                                     aria-current={linked === hook.id ? "true" : undefined}
-                                    className={cn("flex flex-col gap-1 px-4 py-3", linked === hook.id && LINKED_RECORD_CLASS)}
+                                    className={cn(
+                                        "flex flex-col gap-1 px-4 py-3",
+                                        linked === hook.id && LINKED_RECORD_CLASS
+                                    )}
                                 >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div className="min-w-0 flex-1">
@@ -502,7 +509,11 @@ function EndpointDialog({
                                 <fieldset key={group} className="mb-2 last:mb-0">
                                     <legend className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                                         {groupIds.get(group) ? (
-                                            <NotificationGroupMark group={groupIds.get(group)!} label={group} size={14} />
+                                            <NotificationGroupMark
+                                                group={groupIds.get(group)!}
+                                                label={group}
+                                                size={14}
+                                            />
                                         ) : null}
                                         <span className="truncate" title={group}>
                                             {group}
@@ -534,7 +545,7 @@ function EndpointDialog({
                         </div>
                     </div>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose} disabled={pending}>
                             {tc("actions.cancel")}
                         </Button>

@@ -73,7 +73,12 @@ export function SmsSenderCard({
             </CardHeader>
             <CardBody className="p-0">
                 {senders.length === 0 ? (
-                    <p className={cn(settingType.body, "px-4 py-6 text-center text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.body,
+                            "px-4 py-6 text-center text-muted-foreground"
+                        )}
+                    >
                         {t("inboxChannels.sms.empty")}
                     </p>
                 ) : (
@@ -220,7 +225,10 @@ function SmsSenderDialog({
                         <Input value={name} onChange={(event) => setName(event.target.value)} />
                     </label>
                     {PROVIDER.fields.map((field) => (
-                        <label key={field.name} className={cn(settingType.body, "flex flex-col gap-1")}>
+                        <label
+                            key={field.name}
+                            className={cn(settingType.body, "flex flex-col gap-1")}
+                        >
                             <span className="font-medium">{field.label}</span>
                             <Input
                                 value={settings[field.name] ?? ""}
@@ -248,7 +256,7 @@ function SmsSenderDialog({
                         <span className={settingType.hint}>{PROVIDER.secretHint}</span>
                     </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose} disabled={pending}>
                             {tc("actions.cancel")}
                         </Button>

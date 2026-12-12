@@ -62,7 +62,10 @@ function describe(
     }
     return {
         status: t("backupCodes.left", { count: remaining }),
-        description: remaining <= LOW_WATER_MARK ? t("backupCodes.runningLow") : t("backupCodes.description"),
+        description:
+            remaining <= LOW_WATER_MARK
+                ? t("backupCodes.runningLow")
+                : t("backupCodes.description"),
         low: remaining <= LOW_WATER_MARK
     };
 }
@@ -109,7 +112,11 @@ export function BackupCodesCard({
                 status={status}
                 statusTone={low ? "off" : "on"}
             >
-                <Button variant={low ? "primary" : "outline"} disabled={Boolean(lock)} onClick={() => setOpen(true)}>
+                <Button
+                    variant={low ? "primary" : "outline"}
+                    disabled={Boolean(lock)}
+                    onClick={() => setOpen(true)}
+                >
                     <KeyRound className="size-4" />
                     {t("backupCodes.newCodes")}
                 </Button>
@@ -175,7 +182,9 @@ function RegenerateDialog({
         <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle>{codes ? t("backupCodes.newTitle") : t("backupCodes.generateTitle")}</DialogTitle>
+                    <DialogTitle>
+                        {codes ? t("backupCodes.newTitle") : t("backupCodes.generateTitle")}
+                    </DialogTitle>
                     <DialogDescription>
                         {codes ? t("backupCodes.saveNow") : t("backupCodes.oldStopWorking")}
                     </DialogDescription>
@@ -198,16 +207,24 @@ function RegenerateDialog({
                     <form onSubmit={onSubmit} className="flex flex-col gap-3">
                         <label className={cn(settingType.body, "flex flex-col gap-1")}>
                             {t("dialog.currentPassword")}
-                            <Input name="password" type="password" required autoComplete="current-password" />
+                            <Input
+                                name="password"
+                                type="password"
+                                required
+                                autoComplete="current-password"
+                            />
                         </label>
                         <Feedback error={error} />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" onClick={close}>
                                 {tc("actions.cancel")}
                             </Button>
                             <Button type="submit" disabled={busy}>
                                 {busy ? (
-                                    <SlowSubmitLabel busyLabel={t("backupCodes.generating")} protecting={protecting} />
+                                    <SlowSubmitLabel
+                                        busyLabel={t("backupCodes.generating")}
+                                        protecting={protecting}
+                                    />
                                 ) : (
                                     t("backupCodes.generate")
                                 )}

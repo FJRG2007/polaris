@@ -47,7 +47,13 @@ const TONE: Record<KeyState, "success" | "warning" | "danger"> = {
 const REASONS = ["key", "credit", "paid", "rate", "busy", "down", "model"] as const;
 
 /** The badge, and for a cool-down when it ends and why. */
-export function KeyStanding({ status, compact = false }: { status: KeyHealthView; compact?: boolean }) {
+export function KeyStanding({
+    status,
+    compact = false
+}: {
+    status: KeyHealthView;
+    compact?: boolean;
+}) {
     const t = useTranslations("components");
     const tp = useTranslations("polar");
     const reason =
@@ -63,7 +69,10 @@ export function KeyStanding({ status, compact = false }: { status: KeyHealthView
                 <span className="truncate">{label}</span>
             </Badge>
             {!compact && status.until ? (
-                <span className="max-w-full truncate text-xs text-muted-foreground" title={reason ?? undefined}>
+                <span
+                    className="max-w-full truncate text-xs text-muted-foreground"
+                    title={reason ?? undefined}
+                >
                     {t("modelKeys.status.until")} <RelativeTime iso={status.until} tense="future" />
                     {reason ? ` - ${reason}` : null}
                 </span>
@@ -95,7 +104,10 @@ export function quotaText(
     if (quota.remaining === null) return null;
     return quota.limit === null
         ? t("gatewayKeys.probe.left", { left: money(quota.remaining) })
-        : t("gatewayKeys.probe.leftOf", { left: money(quota.remaining), limit: money(quota.limit) });
+        : t("gatewayKeys.probe.leftOf", {
+              left: money(quota.remaining),
+              limit: money(quota.limit)
+          });
 }
 
 /** The health probe's dot, when it last asked, and what the provider said is
@@ -110,7 +122,10 @@ function ProbeLine({ probe, compact }: { probe: KeyProbeView; compact: boolean }
             className="flex max-w-full min-w-0 items-center gap-1 text-xs text-muted-foreground"
             title={quota ? `${label} - ${quota}` : label}
         >
-            <span className={`size-2 shrink-0 rounded-full ${PROBE_DOT[probe.state]}`} aria-hidden="true" />
+            <span
+                className={`size-2 shrink-0 rounded-full ${PROBE_DOT[probe.state]}`}
+                aria-hidden="true"
+            />
             <span className="sr-only">{label}</span>
             {!compact && probe.at ? (
                 <span className="truncate">
@@ -224,8 +239,12 @@ export function KeyLimitsDialog({
                                 <span className="flex min-w-0 items-baseline justify-between gap-2">
                                     <span className="min-w-0 truncate">
                                         {GATEWAY_LIMIT_FIELDS.has(field)
-                                            ? tp(`gatewayKeys.limits.${field as "tokensPerMinute" | "requestsPerMonth"}`)
-                                            : t(`modelKeys.limits.${field as Exclude<typeof field, "tokensPerMinute" | "requestsPerMonth">}`)}
+                                            ? tp(
+                                                  `gatewayKeys.limits.${field as "tokensPerMinute" | "requestsPerMonth"}`
+                                              )
+                                            : t(
+                                                  `modelKeys.limits.${field as Exclude<typeof field, "tokensPerMinute" | "requestsPerMonth">}`
+                                              )}
                                     </span>
                                     {spent[field] ? (
                                         <span className="shrink-0 text-xs text-muted-foreground">
@@ -255,7 +274,7 @@ export function KeyLimitsDialog({
                             {error}
                         </p>
                     ) : null}
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
                             {tcommon("actions.cancel")}
                         </Button>

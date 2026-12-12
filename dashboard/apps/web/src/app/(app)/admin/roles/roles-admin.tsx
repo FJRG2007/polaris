@@ -197,7 +197,9 @@ function RoleCard({ role }: { role: RoleView }) {
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
                 {locked ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("roles.locked")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("roles.locked")}
+                    </p>
                 ) : (
                     <>
                         <PermissionGrid
@@ -253,16 +255,18 @@ function PermissionGrid({
     const listed = useContext(Listed);
     const sections = useMemo(
         () =>
-            areas().map(({ area, permissions }) => ({
-                id: area,
-                label: areaLabel(t, area),
-                items: permissions
-                    .filter((permission) => listed.has(permission))
-                    .map((permission) => ({
-                        id: permission,
-                        label: permissionLabel(t, permission)
-                    }))
-            })).filter((section) => section.items.length > 0),
+            areas()
+                .map(({ area, permissions }) => ({
+                    id: area,
+                    label: areaLabel(t, area),
+                    items: permissions
+                        .filter((permission) => listed.has(permission))
+                        .map((permission) => ({
+                            id: permission,
+                            label: permissionLabel(t, permission)
+                        }))
+                }))
+                .filter((section) => section.items.length > 0),
         [t, listed]
     );
 
@@ -320,7 +324,7 @@ function NewRoleDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void
                     </div>
                     <PermissionGrid held={held} disabled={busy} onChange={setHeld} />
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>

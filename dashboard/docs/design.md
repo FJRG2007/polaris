@@ -145,6 +145,24 @@ the bottom. It is sticky, so scrolled to the end it sits under the last field
 rather than over it. `apps/web/test/design/floating-save-bar.test.tsx` refuses a
 hand-written one.
 
+A row of buttons wraps rather than spills. The share dialog's footer ran its
+Cancel/Share pair and its Copy link/History group on one line each
+(`flex justify-end gap-2`, `flex min-w-0 items-center gap-2`); at a narrow
+width, a larger text size, zoom or a longer translation the buttons ran past
+the dialog's edge and under Done - `min-w-0` let the group shrink below its
+own buttons' width on top of it. The write-up is
+`docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`.
+
+- An end-aligned row of buttons (`justify-end`) or a spread footer ruled off
+  with `border-t` that opens with a button, a button group or a labeled
+  switch carries `flex-wrap`. `DialogFooter` already does.
+- A group of buttons inside such a row does not also carry `min-w-0` - that
+  lets it shrink under its own content instead of letting the row wrap.
+
+`apps/web/test/design/action-rows-wrap.test.ts` scans every app and package
+for a row or footer matching that shape without `flex-wrap`, and the share
+dialog's footer group for `min-w-0` or a missing `flex-wrap`.
+
 ## Tab strips
 
 A row of tabs or segments is read on a phone too, and at 360px eight labels do
@@ -158,7 +176,7 @@ two lines. The write-up is
 
 - **A set of options is `SegmentedControl`** from `@polaris/ui`. It is a
   `ScrollRow`: on a wide screen its options share the width (`flex-1
-  basis-auto`) as before; when they do not fit, the track scrolls sideways
+basis-auto`) as before; when they do not fit, the track scrolls sideways
   (wheel, faded ends) and keeps the chosen option in view.
 - **An underline strip or any other hand-drawn tab row is a `ScrollRow`** - or
   at least `overflow-x-auto`, or a row that wraps - and every tab in it is
