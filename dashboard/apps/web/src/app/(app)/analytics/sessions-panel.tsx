@@ -44,8 +44,8 @@ import {
 import { LoadMore } from "./load-more";
 import { avatarShape } from "./session-face";
 import type { AnalyticsReportAnswer } from "./actions";
-import { BarList, Empty, Failure, Rows, useReport, type PanelProps } from "./analytics-reports";
 import { grouped, duration } from "./analytics-format";
+import { BarList, Empty, Failure, Rows, useReport, type PanelProps } from "./analytics-reports";
 
 type Translate = ReturnType<typeof useTranslations<"analytics">>;
 type Journey = NonNullable<Extract<AnalyticsReportAnswer, { kind: "session" }>["session"]>;

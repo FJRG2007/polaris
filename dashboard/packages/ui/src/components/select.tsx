@@ -18,14 +18,14 @@
  */
 
 import { cn } from "../lib/cn";
-import { useOverflowMarquee } from "../lib/overflow-marquee";
 import { FLOATING_MOTION } from "../lib/motion";
 import { useUiStrings } from "../lib/ui-strings";
 import { Check, ChevronDown } from "lucide-react";
-import { SearchableSelect } from "./searchable-select";
 import * as RadixSelect from "@radix-ui/react-select";
-import { forwardRef, type ComponentPropsWithoutRef, type ElementRef, type ReactNode } from "react";
+import { SearchableSelect } from "./searchable-select";
+import { useOverflowMarquee } from "../lib/overflow-marquee";
 import { clearOfWindowControls } from "../shell/window-controls";
+import { forwardRef, type ComponentPropsWithoutRef, type ElementRef, type ReactNode } from "react";
 
 export const SelectRoot = RadixSelect.Root;
 export const SelectGroup = RadixSelect.Group;

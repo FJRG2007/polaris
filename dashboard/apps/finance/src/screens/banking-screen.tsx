@@ -14,18 +14,18 @@
  * bank (`?bank=`) says how the sign-in went.
  */
 
+import Link from "next/link";
 import * as act from "../actions/books";
 import { hostUi } from "@polaris/app-host/client";
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { Link2, RefreshCw, Settings2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { unwrap, useFinanceRead, useFinanceT } from "./i18n";
 import { Field, FormDialog, ReadFailed, RowsSkeleton } from "./parts";
 import type { BankChoiceView, BankConnectionView, BankProviderAppView } from "../model/views";
 import { connectBankInput, enableBankingStartInput, paypalConnectInput, paypalPartnerStartInput } from "../model/schemas";
-import { BANK_PROVIDERS, ENABLE_BANKING_COUNTRIES, FINANCE_ADMIN_SETTINGS_HREF, claimUrlFromToken, needsApp, paypalConnectKind, type BankProvider, type ProviderWithApp } from "../model/banking";
 import { Badge, Button, CountryFlag, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, EmptyState, Input, Select, Textarea, useToast } from "@polaris/ui";
+import { BANK_PROVIDERS, ENABLE_BANKING_COUNTRIES, FINANCE_ADMIN_SETTINGS_HREF, claimUrlFromToken, needsApp, paypalConnectKind, type BankProvider, type ProviderWithApp } from "../model/banking";
 
 type Data = { connections: BankConnectionView[]; apps: BankProviderAppView[]; admin: boolean; paypalPartner: boolean };
 

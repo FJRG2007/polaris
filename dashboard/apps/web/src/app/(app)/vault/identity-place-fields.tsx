@@ -8,8 +8,8 @@
 import { COUNTRY_CODES } from "@polaris/core";
 import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
-import { CountryFlag, Input, SearchableSelect, type SearchableSelectOption } from "@polaris/ui";
 import { countryCodeOf, countryLabel, regionsOf, type Region } from "./identity-places";
+import { CountryFlag, Input, SearchableSelect, type SearchableSelectOption } from "@polaris/ui";
 
 /** Every country, named in the reader's language and found by its English name
  *  and code as well. A stored value that names no country stays, as typed. */

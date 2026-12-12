@@ -17,12 +17,12 @@
  * namespace, which both pages hand down with `<Messages>`.
  */
 
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
-import { Button, Card, CardBody, CountryFlag, LanguageFlag, LanguageSelect, Select, type SelectOption } from "@polaris/ui";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { localeChoices } from "@/lib/i18n/language-choices";
 import { useDetectedRegion } from "@/components/display-format";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
+import { Button, Card, CardBody, CountryFlag, LanguageFlag, LanguageSelect, Select, type SelectOption } from "@polaris/ui";
 import {
     CURRENCIES,
     THEMES,

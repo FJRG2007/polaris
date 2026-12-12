@@ -17,11 +17,11 @@
 import Link from "next/link";
 import { useAppUrl } from "@/components/app-url";
 import { CodeView } from "@/components/json-view";
-import { HeaderPortal, type HeaderScope } from "@/components/header-portal";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDisplayFormat } from "@/components/display-format";
-import { useCallback, useEffect, useState, useTransition } from "react";
 import { ShareDialog } from "@/components/access/share-dialog";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { HeaderPortal, type HeaderScope } from "@/components/header-portal";
 import {
     ANALYTICS_SCOPES,
     scopeNeedsTarget,
@@ -66,10 +66,10 @@ import {
     setTrackerEnabledAction,
     type AnalyticsOverview
 } from "./actions";
+import * as polls from "./analytics-polls";
+import { AnalyticsGuideLink } from "./guide-link";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { AnalyticsGuideLink } from "./guide-link";
-import * as polls from "./analytics-polls";
 import {
     BREAKDOWN_FILTER,
     Delta,
@@ -91,9 +91,9 @@ import {
     sectionTitleKey
 } from "./analytics-sections";
 import { List, Plus } from "lucide-react";
-import { grouped, percent, duration, notesByPoint } from "./analytics-format";
 import { Annotations } from "./annotations";
 import { writeClipboardText } from "@polaris/ui/clipboard";
+import { grouped, percent, duration, notesByPoint } from "./analytics-format";
 
 const RANGES: VisitRange[] = ["24h", "7d", "30d", "90d", "12m"];
 

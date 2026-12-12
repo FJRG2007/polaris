@@ -8,19 +8,19 @@
 
 import Link from "next/link";
 import * as ui from "@polaris/ui";
-import { useVpnRead } from "./use-vpn-read";
 import { OwnVpns } from "./own-vpns";
+import { useVpnRead } from "./use-vpn-read";
 import { Power, Trash2 } from "lucide-react";
 import * as actions from "./connect-actions";
-import { openProfileAction } from "./profile-actions";
-import { desktopBridge } from "@/lib/desktop-bridge";
-import { onPhoneVpnChange, phoneVpn } from "@/lib/mobile-bridge";
-import { countryName } from "@/components/map/country-name";
-import { WorldMap, type MapPlace } from "@/components/map/world-map";
-import type { DesktopVpnStatus } from "@/lib/desktop-bridge";
-import { useEffect, useMemo, useState, useTransition } from "react";
-import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { nodeReach } from "@/lib/vpn/node-reach";
+import { desktopBridge } from "@/lib/desktop-bridge";
+import { openProfileAction } from "./profile-actions";
+import { countryName } from "@/components/map/country-name";
+import type { DesktopVpnStatus } from "@/lib/desktop-bridge";
+import { onPhoneVpnChange, phoneVpn } from "@/lib/mobile-bridge";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { WorldMap, type MapPlace } from "@/components/map/world-map";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 
 const GIB = 1024 ** 3;
 /** A device counts as connected while its last handshake is this recent. */

@@ -11,10 +11,10 @@
  * list keeps it as an entry of its own, so opening Settings never changes it.
  */
 
+import { Field } from "./menu-screen";
 import { CURRENCIES } from "@polaris/core";
 import { CountryFlag, Select } from "@polaris/ui";
 import { useHospitalityLocale, useHospitalityT } from "./i18n";
-import { Field } from "./menu-screen";
 import { PICKER_COUNTRIES, codeForCountry, countryOf, regionsOf } from "../model/tax-regions";
 
 /** "Euro" for EUR in the reader's language; the code itself where the browser has no name for it. */

@@ -10,10 +10,10 @@
 import * as ui from "@polaris/ui";
 import * as actions from "./connect-actions";
 import { useState, useTransition } from "react";
-import { countryName } from "@/components/map/country-name";
-import { WorldMap, type MapPick } from "@/components/map/world-map";
 import { parseCoordinates } from "@/lib/vpn/wireguard";
 import type { PlaceMatch } from "@/lib/vpn/place-search";
+import { countryName } from "@/components/map/country-name";
+import { WorldMap, type MapPick } from "@/components/map/world-map";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 
 interface PlacedNode {

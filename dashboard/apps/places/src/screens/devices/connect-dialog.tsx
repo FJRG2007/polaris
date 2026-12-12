@@ -66,13 +66,13 @@ import {
     Select,
     type CatalogEntry
 } from "@polaris/ui";
+import { FoundUnits } from "./found-units";
 import { usePlacesT } from "../use-places-t";
+import { AddressInput } from "./address-input";
 import { hostUi } from "@polaris/app-host/client";
 import { englishPlaces } from "../../../messages";
-import { FoundUnits } from "./found-units";
-import { AddressInput } from "./address-input";
-import type { DiscoveredUnit } from "../../lib/drivers/contract";
 import type { PlacesTranslator } from "../../lib/i18n";
+import type { DiscoveredUnit } from "../../lib/drivers/contract";
 import { philipsCountryGuess } from "../../lib/integrations/philips-regions";
 import type { PairingAsked, PairingFoundIn, PairingLookup } from "../../lib/drivers/contract";
 
