@@ -13,7 +13,7 @@ import { requireUser } from "@/lib/session";
 import * as bulk from "@/lib/transfer/bulk";
 import * as transfers from "@/lib/transfer/service";
 import { getTranslations } from "@/lib/i18n/request";
-import { stepUpRefusal } from "@/lib/step-up-gate";
+import { transferNeedsProof, transferProofRefusal } from "@/lib/transfer/second-factor";
 import { TransferError } from "@/lib/transfer/errors";
 import { searchDirectory } from "@/lib/people/directory-search";
 import { LookupThrottled, throttledMinutes } from "@/lib/people/lookup-guard";
@@ -46,7 +46,8 @@ const selection = z.object({
 });
 const offer = z.object({ id: z.string().uuid() });
 
-/** `stepUp`: the move waits for a fresh proof that it is the owner (`useStepUpGate`). */
+/** `stepUp`: the move waits for a fresh second-factor proof (`useStepUpGate`);
+ *  code `no-second-factor`: the account has none to give (`lib/transfer/second-factor`). */
 export type TransferFailure = { error: string; code?: string; stepUp?: true };
 type Failure = TransferFailure;
 
@@ -151,9 +152,12 @@ export async function transferAction(
     const parsed = target.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
-        const unproved = await stepUpRefusal(await requireUser(), "ownership-transfer");
-        if (unproved) return unproved;
-        const done = await transfers.requestTransfer(await actor(), parsed.data);
+        const who = await actor();
+        if (await transferNeedsProof(who, parsed.data.kind, [parsed.data.id], parsed.data.target)) {
+            const unproved = await transferProofRefusal(await requireUser());
+            if (unproved) return unproved;
+        }
+        const done = await transfers.requestTransfer(who, parsed.data);
         refresh();
         return {
             status: done.status,
@@ -183,9 +187,12 @@ export async function bulkTransferAction(
     const parsed = selection.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
-        const unproved = await stepUpRefusal(await requireUser(), "ownership-transfer");
-        if (unproved) return unproved;
-        const done = await bulk.requestBulk(await actor(), parsed.data);
+        const who = await actor();
+        if (await transferNeedsProof(who, parsed.data.kind, parsed.data.ids, parsed.data.target)) {
+            const unproved = await transferProofRefusal(await requireUser());
+            if (unproved) return unproved;
+        }
+        const done = await bulk.requestBulk(who, parsed.data);
         refresh();
         return { status: done.status, to: null, impact: done.impact };
     } catch (caught) {

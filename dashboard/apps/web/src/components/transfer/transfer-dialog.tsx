@@ -29,6 +29,7 @@ import {
     withConfirmName
 } from "@polaris/ui";
 import { useStepUpGate } from "@/components/use-step-up-gate";
+import { NO_SECOND_FACTOR, SecondFactorNotice } from "@/components/transfer/second-factor-notice";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TransferKind, TransferTarget } from "@/lib/transfer/kinds";
 import type { TransferPreview } from "@/lib/transfer/service";
@@ -160,7 +161,7 @@ export function TransferDialog({
     async function submit() {
         if (!target || !ready) return;
         setPending(true);
-        // A move gives the thing away, so the server asks for a fresh proof first (`ownership-transfer`).
+        // A move gives the thing away, so the server asks for a fresh second factor first (`lib/transfer/second-factor`).
         const answer = await gate.run(() =>
             ids && target.type !== "person" && target.type !== "user"
                 ? bulkTransferAction({ kind, ids, target })
@@ -220,7 +221,9 @@ export function TransferDialog({
                             <Skeleton className="h-4 w-2/3" />
                         </div>
                     ) : null}
-                    {problem ? (
+                    {problem?.code === NO_SECOND_FACTOR ? (
+                        <SecondFactorNotice message={problem.message} />
+                    ) : problem ? (
                         <p role="alert" className="min-w-0 break-words text-sm text-danger">
                             {problem.message}
                         </p>

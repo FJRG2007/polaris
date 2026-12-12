@@ -1,0 +1,101 @@
+/**
+ * The second factor every transfer asks for (`lib/transfer/second-factor.ts`):
+ * refused outright with no factor to give, refused for a proof without one,
+ * and a proof spent by the transfer it allowed so the next one asks again.
+ * A move to your own account asks only when it takes something from others.
+ */
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+    methods: [] as { method: string; enabled: boolean; available: boolean }[],
+    grants: 0,
+    org: null as { ownerId: string } | null,
+    others: 0,
+    subjects: new Map<string, { orgId: string | null; userId: string | null } | null>()
+}));
+const grantDelete = vi.fn(async () => ({ count: state.grants }));
+
+vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
+vi.mock("@/lib/two-factor-delivery", () => ({ describeTwoFactorMethods: async () => state.methods }));
+vi.mock("@polaris/db", () => ({
+    prisma: {
+        stepUpGrant: { deleteMany: grantDelete },
+        organization: { findUnique: async () => state.org },
+        organizationMember: { count: async () => state.others }
+    }
+}));
+vi.mock("@/lib/transfer/registry", () => ({
+    adapterFor: () => ({ load: async (id: string) => state.subjects.get(id) ?? null })
+}));
+
+const guard = await import("@/lib/transfer/second-factor");
+const me = { id: "user-me", sessionId: "session-me" };
+
+beforeEach(() => {
+    state.methods = [{ method: "totp", enabled: true, available: true }];
+    state.grants = 0;
+    state.org = null;
+    state.others = 0;
+    state.subjects.clear();
+    grantDelete.mockClear();
+});
+
+describe("transferProofRefusal", () => {
+    it("blocks an account with no second factor, with the way to set one up", async () => {
+        state.methods = [{ method: "totp", enabled: true, available: false }];
+        expect(await guard.transferProofRefusal(me)).toEqual({ error: "errors.noSecondFactor", code: "no-second-factor" });
+        expect(grantDelete).not.toHaveBeenCalled();
+    });
+
+    it("asks for a fresh proof when this session has none", async () => {
+        expect(await guard.transferProofRefusal(me)).toEqual({
+            error: "errors.confirmFirst",
+            code: "confirm-first",
+            stepUp: true
+        });
+    });
+
+    it("lets a proven transfer through and spends the proof", async () => {
+        state.grants = 1;
+        expect(await guard.transferProofRefusal(me)).toBeNull();
+        expect(grantDelete).toHaveBeenCalledWith({
+            where: expect.objectContaining({
+                userId: "user-me",
+                sessionId: "session-me",
+                purpose: "ownership-transfer",
+                expiresAt: { gt: expect.any(Date) }
+            })
+        });
+    });
+});
+
+describe("transferNeedsProof", () => {
+    const actor = { id: "user-me", isAdmin: false };
+
+    it("always asks for a transfer to somebody else or to an organization", async () => {
+        expect(await guard.transferNeedsProof(actor, "project", ["p1"], { type: "user", userId: "u2" })).toBe(true);
+        expect(await guard.transferNeedsProof(actor, "project", ["p1"], { type: "org", orgId: "o1" })).toBe(true);
+    });
+
+    it("lets something already yours, or in an organization only you are in, come to you in one click", async () => {
+        state.subjects.set("mine", { orgId: null, userId: "user-me" });
+        state.subjects.set("solo", { orgId: "org-solo", userId: null });
+        state.org = { ownerId: "user-me" };
+        expect(await guard.transferNeedsProof(actor, "project", ["mine", "solo"], { type: "self" })).toBe(false);
+    });
+
+    it("asks when moving out of an organization other people are in, or one you do not own", async () => {
+        state.subjects.set("shared", { orgId: "org-shared", userId: null });
+        state.org = { ownerId: "user-me" };
+        state.others = 2;
+        expect(await guard.transferNeedsProof(actor, "project", ["shared"], { type: "self" })).toBe(true);
+        state.others = 0;
+        state.org = { ownerId: "someone-else" };
+        expect(await guard.transferNeedsProof(actor, "project", ["shared"], { type: "self" })).toBe(true);
+    });
+
+    it("asks when the thing no longer loads", async () => {
+        expect(await guard.transferNeedsProof(actor, "project", ["gone"], { type: "self" })).toBe(true);
+    });
+});
