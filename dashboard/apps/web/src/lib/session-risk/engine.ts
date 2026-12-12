@@ -23,7 +23,7 @@
  */
 
 import { cookies } from "next/headers";
-import { prisma, type Prisma } from "@polaris/db";
+import { prisma, Prisma } from "@polaris/db";
 import { TRUST_DEVICE_COOKIE_NAMES, currentTrustedDevice } from "@polaris/auth";
 import {
     concurrentUse,
@@ -37,6 +37,7 @@ import {
     riskReason,
     riskSessionPolicy,
     rotorVerdict,
+    SESSION_RISK_SIGNALS,
     shorterCeiling,
     type AddressSighting,
     type DeviceHistory,
@@ -51,23 +52,14 @@ import { keyedHash } from "./keys";
 import { recordAudit } from "@/lib/audit-service";
 import { securityProfileOf } from "@/lib/security-profile";
 import { requestFromTrustedDevice } from "@/lib/device-trust";
+import { askSessionAgain } from "@/lib/two-factor-policy-service";
 import { requestDeviceMarks } from "@/lib/device-sessions/device-key";
 import { readDbscValue, requestDbscCookie, requestRotor } from "./cookies";
 
 /** The row as the guard reads it beside the session's state. */
 export type SessionRiskRow = Prisma.SessionRiskGetPayload<object>;
 
-const reasonCodes = new Set<string>([
-    "private-mode",
-    "new-device",
-    "flagged-device",
-    "geo-jump",
-    "network-jump",
-    "fingerprint-drift",
-    "concurrent-use",
-    "rotor-missing",
-    "extension-attested"
-]);
+const reasonCodes = new Set<string>(SESSION_RISK_SIGNALS);
 
 /** The stored reasons, read defensively: a row is data, never trusted shape. */
 export function storedReasons(value: unknown): SessionRiskReason[] {
@@ -285,6 +277,58 @@ export interface RiskVerdict {
     readonly detail: Record<string, string | number | null>;
 }
 
+/** What the guard does with a session the engine judged: end it, ask it again, or serve it. */
+export type RiskJudgment = RiskVerdict | "ask-again" | null;
+
+/**
+ * A bound session whose browser no longer has its key: the key was wiped (a
+ * browser that clears storage it has not seen used for a week, site data
+ * cleared, a private window closed), or a copy of the cookie is being used
+ * where the key never was. Nothing tells the two apart, so this never ends the
+ * session. It raises the score, unbinds the session so the browser can enroll a
+ * new key, and asks for the second step again first, so a copied cookie gets no
+ * further than that step. Says whether a step is now owed ("asked"), or the
+ * session was only unbound because no step can be asked ("unbound": the browser
+ * enrolls again), or nothing changed because another call got there first or
+ * the write failed. Never throws.
+ */
+export async function deviceKeyLost(
+    risk: SessionRiskRow,
+    via: "device-key" | "dbsc",
+    detail: Record<string, string | null>
+): Promise<"asked" | "unbound" | "unchanged"> {
+    try {
+        const unbind: Prisma.SessionRiskUpdateManyMutationInput =
+            via === "dbsc"
+                ? { dbscId: null, dbscKey: Prisma.DbNull, dbscOverdueSince: null }
+                : { keyId: null, pendingKeyId: null, provenAt: null, proofOverdueSince: null };
+        const reasons = storedReasons(risk.reasons);
+        const { rememberMs: _rememberMs, ...columns } = reasons.some((reason) => reason.code === "device-key-lost")
+            ? { rememberMs: 0 }
+            : await rescored(risk, [...reasons, riskReason("device-key-lost")], risk.privateMode === true);
+        // Only the binding that was read: two calls racing unbind once.
+        const where: Prisma.SessionRiskWhereInput =
+            via === "dbsc" ? { sessionId: risk.sessionId, dbscId: risk.dbscId } : { sessionId: risk.sessionId, keyId: risk.keyId };
+        const { count } = await prisma.sessionRisk.updateMany({
+            where,
+            data: { ...unbind, ...(columns as Prisma.SessionRiskUpdateManyMutationInput) }
+        });
+        if (count === 0) return "unchanged";
+        const asked = await askSessionAgain(risk.userId, risk.sessionId, "device-key-lost");
+        await recordAudit({
+            actorId: risk.userId,
+            action: "account.session.reconfirm",
+            targetType: "session",
+            targetId: risk.sessionId,
+            metadata: { reasons: ["device-key-lost"], via, asked, ...detail }
+        });
+        return asked ? "asked" : "unbound";
+    } catch (error) {
+        console.error("polaris: lost device key not handled:", error);
+        return "unchanged";
+    }
+}
+
 /**
  * The hard signals, on a request the guard is serving. Returns the breach that
  * ends the session, or null. Bookkeeping writes are made here; the revocation
@@ -297,7 +341,7 @@ export async function judgeSessionRisk(input: {
     platform: string | null;
     /** The account's "keep a session to the browser and system it was opened in". */
     bindClient: boolean;
-}): Promise<RiskVerdict | null> {
+}): Promise<RiskJudgment> {
     const risk = input.risk;
     if (!risk) return null;
     try {
@@ -328,8 +372,9 @@ export async function judgeSessionRisk(input: {
             overdueSince: risk.proofOverdueSince,
             now
         });
-        if (proof === "breach") {
-            return { breach: "device-unproven", detail: { provenAt: risk.provenAt?.toISOString() ?? null } };
+        if (proof === "lapsed") {
+            const lost = await deviceKeyLost(risk, "device-key", { provenAt: risk.provenAt?.toISOString() ?? null });
+            return lost === "asked" ? "ask-again" : null;
         }
         if (proof === "start-overdue") data.proofOverdueSince = now;
         if (risk.dbscId) {
@@ -338,7 +383,7 @@ export async function judgeSessionRisk(input: {
             if (held === "valid" && risk.dbscOverdueSince) data.dbscOverdueSince = null;
             if (held === "missing") {
                 const dbsc = proofVerdict({ bound: true, provenAt: null, overdueSince: risk.dbscOverdueSince, now });
-                if (dbsc === "breach") return { breach: "device-unproven", detail: { via: "dbsc" } };
+                if (dbsc === "lapsed") return (await deviceKeyLost(risk, "dbsc", { presented: "no-cookie" })) === "asked" ? "ask-again" : null;
                 if (dbsc === "start-overdue") data.dbscOverdueSince = now;
             }
         }
@@ -519,7 +564,7 @@ export async function afterStolenSession(input: {
 /** Recent decisions for Account > Security: each with its reasons. */
 export async function recentRiskDecisions(userId: string, take = 10) {
     const rows = await prisma.auditLog.findMany({
-        where: { actorId: userId, action: { in: ["account.session.risk", "account.session.compromised"] } },
+        where: { actorId: userId, action: { in: ["account.session.risk", "account.session.compromised", "account.session.reconfirm"] } },
         orderBy: { at: "desc" },
         take,
         select: { id: true, action: true, at: true, metadata: true }
@@ -534,7 +579,12 @@ export async function recentRiskDecisions(userId: string, take = 10) {
         }
         return {
             id: row.id,
-            kind: row.action === "account.session.compromised" ? ("revoked" as const) : ("signed-in" as const),
+            kind:
+                row.action === "account.session.compromised"
+                    ? ("revoked" as const)
+                    : row.action === "account.session.reconfirm"
+                      ? ("asked" as const)
+                      : ("signed-in" as const),
             at: row.at.toISOString(),
             breach: typeof meta.breach === "string" ? meta.breach : null,
             reasons: storedStrings(meta.reasons),

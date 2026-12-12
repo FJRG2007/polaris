@@ -73,8 +73,10 @@ where copies of keys are kept outside the instance, and the organization's own p
   proof of being in two places: an old copy of its rotating session cookie used after a
   newer one, a change of operating system that no browser setting explains, or a device
   key (kept non-extractable in the browser, or bound by the browser's own hardware where
-  it supports Device Bound Session Credentials) that answers wrongly or stops answering.
-  Other signals - a private window, a new device or network, a changed browser
+  it supports Device Bound Session Credentials) that answers wrongly. A device key that
+  is only gone - storage the browser cleared after a week unused, site data cleared - is
+  never treated as theft: the session is asked for the second factor again and then
+  enrolls a new key. Other signals - a private window, a new device or network, a changed browser
   fingerprint, use from two places at once - only raise a risk score that shortens the
   session, the remembered-device pass and the step-up window, always within the security
   profile. They never end a session on their own. Every decision is recorded with its

@@ -1506,7 +1506,7 @@
                 "token-reuse": "An old copy of the session cookie was used",
                 "platform": "The operating system changed",
                 "device-key": "The device key answered wrongly",
-                "device-unproven": "The device key stopped answering"
+                "device-key-lost": "The device key was gone from this browser"
             }
         }
     },

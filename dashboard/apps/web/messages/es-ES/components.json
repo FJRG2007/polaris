@@ -1506,7 +1506,7 @@
                 "token-reuse": "Se usó una copia antigua de la cookie de sesión",
                 "platform": "Cambió el sistema operativo",
                 "device-key": "La clave del dispositivo respondió mal",
-                "device-unproven": "La clave del dispositivo dejó de responder"
+                "device-key-lost": "La clave del dispositivo ya no estaba en este navegador"
             }
         }
     },

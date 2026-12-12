@@ -583,8 +583,9 @@ export async function guardSession({
 
         // 2a. The risk engine's hard signals (lib/session-risk): an old copy of
         //     the rotating token, a hinted system no emulator explains, a device
-        //     key that answered wrongly or stopped answering. Each is proof of a
-        //     second copy, so each ends the session; soft signals never do.
+        //     key that answered wrongly. Each is proof of a second copy, so each
+        //     ends the session; soft signals never do. A device key that is only
+        //     gone asks for the second step again instead.
         const stolen = await judgeSessionRisk({
             sessionId,
             risk: state.risk,
@@ -592,6 +593,7 @@ export async function guardSession({
             platform: asked.platform,
             bindClient: settings?.bindSessionsToClient ?? true
         });
+        if (stolen === "ask-again") return { ok: false, redirect: STEP_UP_PATH };
         if (stolen) {
             await endStolenSession({ userId, sessionId, state, verdict: stolen, ip: ip ?? null, asked });
             return { ok: false, redirect: "/oauth/login?compromised=1" };

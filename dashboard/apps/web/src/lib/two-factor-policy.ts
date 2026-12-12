@@ -137,7 +137,14 @@ const FACTOR_METHOD: Partial<Record<SecondFactor, TwoFactorMethod>> = {
 };
 
 /** Why a sign-in was asked for more, for the screen that asks. */
-export type StepUpReason = "unusual-country" | "all-methods" | "not-accepted" | "new-device" | "impossible-travel" | "datacenter";
+export type StepUpReason =
+    | "unusual-country"
+    | "all-methods"
+    | "not-accepted"
+    | "new-device"
+    | "impossible-travel"
+    | "datacenter"
+    | "device-key-lost";
 
 /** What a sign-in still owes, as stored against its session. */
 export interface StepUpState {
@@ -166,7 +173,15 @@ const stepUpStateSchema = z.object({
     phoneConfirmed: z.boolean(),
     // Rows written before the address was asked for read as not confirmed yet.
     emailConfirmed: z.boolean().default(false),
-    reason: z.enum(["unusual-country", "all-methods", "not-accepted", "new-device", "impossible-travel", "datacenter"])
+    reason: z.enum([
+        "unusual-country",
+        "all-methods",
+        "not-accepted",
+        "new-device",
+        "impossible-travel",
+        "datacenter",
+        "device-key-lost"
+    ])
 });
 
 /**
@@ -253,7 +268,7 @@ export function planStepUp(input: {
  */
 export function planRiskCheck(input: {
     available: readonly TwoFactorMethod[];
-    reason: "unusual-country" | "new-device" | "impossible-travel" | "datacenter";
+    reason: "unusual-country" | "new-device" | "impossible-travel" | "datacenter" | "device-key-lost";
     hasQuestions?: boolean;
 }): StepUpState | null {
     if (input.available.length === 0) return null;

@@ -5,8 +5,10 @@
  * - `judgeSessionRisk` (run by the session guard on every request): an old rotor
  *   generation after a newer one, and a hinted system change, are breaches; soft
  *   signals are only recorded.
- * - The proof route: a device key that answers wrongly, or a bound session whose
- *   browser lost its key, ends the session as stolen; a right answer proves it.
+ * - The proof route: a device key that answers wrongly ends the session as
+ *   stolen; a right answer proves it. A key that is only gone (storage wiped by
+ *   the browser after a week unused, site data cleared) never ends it: it asks
+ *   for the second step again and then enrolls a new key.
  */
 
 import { createHmac } from "node:crypto";
@@ -68,14 +70,27 @@ const prisma = {
             }
             return row;
         },
-        updateMany: async ({ data }: { data: unknown }) => {
+        updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
             updates.push(data);
+            const row = rows.get(where.sessionId as string);
+            if (!row) return { count: 1 };
+            const matches = Object.entries(where).every(([key, value]) => (row as unknown as Record<string, unknown>)[key] === value);
+            if (!matches) return { count: 0 };
+            Object.assign(row, data);
             return { count: 1 };
         }
     },
     userSecurity: { findUnique: async () => null }
 };
-vi.mock("@polaris/db", () => ({ prisma }));
+vi.mock("@polaris/db", () => ({ prisma, Prisma: { DbNull: null } }));
+const stepUp = { possible: true, asked: [] as string[] };
+vi.mock("@/lib/two-factor-policy-service", () => ({
+    askSessionAgain: async (_user: string, sessionId: string) => {
+        if (!stepUp.possible) return false;
+        stepUp.asked.push(sessionId);
+        return true;
+    }
+}));
 vi.mock("@polaris/auth", () => ({ TRUST_DEVICE_COOKIE_NAMES: [], currentTrustedDevice: () => null }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
 vi.mock("@/lib/security-profile", () => ({ securityProfileOf: async () => null }));
@@ -137,6 +152,8 @@ beforeEach(() => {
     jar.clear();
     updates.length = 0;
     revoked.length = 0;
+    stepUp.possible = true;
+    stepUp.asked.length = 0;
     request.cookie = "";
     request.platform = "Windows";
 });
@@ -145,7 +162,7 @@ describe("judgeSessionRisk", () => {
     it("ends a session presented with an old rotor generation after a newer one was used", async () => {
         request.cookie = `polaris.session_rotor=${rotorValue("session-a", 2)}`;
         const verdict = await judge(row({ rotorIssued: 5, rotorSeen: 5, rotorSeenAt: new Date(Date.now() - 10 * 60_000) }));
-        expect(verdict?.breach).toBe("token-reuse");
+        expect(verdict).toEqual(expect.objectContaining({ breach: "token-reuse" }));
     });
 
     it("lets the newest generation through and records a newer one", async () => {
@@ -160,7 +177,7 @@ describe("judgeSessionRisk", () => {
     });
 
     it("ends a session whose hinted system changed from the one it was issued on", async () => {
-        expect((await judge(row(), "macOS"))?.breach).toBe("platform");
+        expect(await judge(row(), "macOS")).toEqual(expect.objectContaining({ breach: "platform" }));
         expect(await judge(row(), "Android")).toBeNull();
         expect(
             await judgeSessionRisk({ sessionId: "session-a", risk: row() as never, ip: null, platform: "macOS", bindClient: false })
@@ -187,11 +204,31 @@ describe("judgeSessionRisk", () => {
         expect(await judge(risk, "Windows", "10.0.0.1")).toBeNull();
     });
 
-    it("ends a bound session that keeps being used without its device key", async () => {
-        const verdict = await judge(
-            row({ keyId: "k", provenAt: new Date(Date.now() - 3 * 60 * 60_000), proofOverdueSince: new Date(Date.now() - 20 * 60_000) })
-        );
-        expect(verdict?.breach).toBe("device-unproven");
+    const lapsed = () =>
+        row({ keyId: "k", provenAt: new Date(Date.now() - 3 * 60 * 60_000), proofOverdueSince: new Date(Date.now() - 20 * 60_000) });
+
+    it("asks a bound session that keeps being used without its device key for the second step, never ends it", async () => {
+        const risk = lapsed();
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBe("ask-again");
+        expect(stepUp.asked).toEqual(["session-a"]);
+        expect(rows.get("session-a")?.keyId).toBeNull();
+        expect(JSON.stringify(rows.get("session-a")?.reasons)).toContain("device-key-lost");
+    });
+
+    it("only unbinds such a session when there is no second step to ask", async () => {
+        stepUp.possible = false;
+        const risk = lapsed();
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBeNull();
+        expect(rows.get("session-a")?.keyId).toBeNull();
+    });
+
+    it("asks again, never ends, a DBSC session whose browser stopped refreshing its cookie", async () => {
+        const risk = row({ dbscId: "d", dbscOverdueSince: new Date(Date.now() - 20 * 60_000) });
+        rows.set("session-a", risk);
+        expect(await judge(risk)).toBe("ask-again");
+        expect(rows.get("session-a")?.dbscId).toBeNull();
     });
 });
 
@@ -232,11 +269,46 @@ describe("POST /api/session/risk", () => {
         expect(revoked[0]?.breach).toBe("device-key");
     });
 
-    it("ends the session when its browser no longer holds the key", async () => {
+    it("never ends a session whose key the browser wiped: asks the second step, then enrolls a new key", async () => {
+        // Seven days unused: the browser cleared the script storage holding the
+        // key, the HttpOnly session cookie survived.
+        rows.set("session-a", row({ keyId, provenAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) }));
+        const challenge = keys.issueChallenge("session-a", "proof");
+        const response = await route.POST(proofRequest({ challenge, keyMissing: true }));
+        expect(response.status).toBe(200);
+        const answer = (await response.json()) as { askAgain: boolean; enroll: unknown };
+        expect(revoked).toEqual([]);
+        expect(answer.askAgain).toBe(true);
+        expect(answer.enroll).toBeNull();
+        expect(stepUp.asked).toEqual(["session-a"]);
+        expect(rows.get("session-a")?.keyId).toBeNull();
+        expect(JSON.stringify(rows.get("session-a")?.reasons)).toContain("device-key-lost");
+
+        // The second step answered: the next proof enrolls and binds a new key.
+        const next = keys.issueChallenge("session-a", "proof");
+        const offered = (await (await route.POST(proofRequest({ challenge: next }))).json()) as {
+            enroll: { keyId: string; key: string };
+        };
+        expect(offered.enroll.keyId).not.toBe(keyId);
+        const signature = createHmac("sha512", Buffer.from(offered.enroll.key, "base64url"))
+            .update(keys.proofMessage(next))
+            .digest("base64url");
+        await route.POST(proofRequest({ challenge: next, proof: { keyId: offered.enroll.keyId, signature } }));
+        expect(rows.get("session-a")?.keyId).toBe(offered.enroll.keyId);
+        expect(revoked).toEqual([]);
+    });
+
+    it("enrolls a new key at once when the account has no second step to ask", async () => {
+        stepUp.possible = false;
         rows.set("session-a", row({ keyId }));
         const challenge = keys.issueChallenge("session-a", "proof");
-        await route.POST(proofRequest({ challenge, keyMissing: true }));
-        expect(revoked[0]?.breach).toBe("device-unproven");
+        const answer = (await (await route.POST(proofRequest({ challenge, keyMissing: true }))).json()) as {
+            askAgain: boolean;
+            enroll: { keyId: string } | null;
+        };
+        expect(revoked).toEqual([]);
+        expect(answer.askAgain).toBe(false);
+        expect(answer.enroll?.keyId).toMatch(/^[A-Za-z0-9_-]{43}$/);
     });
 
     it("proves the session with the right key and hands out a new rotor generation", async () => {

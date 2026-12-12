@@ -215,6 +215,7 @@ const RISK_REASONS = [
     "fingerprint-drift",
     "concurrent-use",
     "rotor-missing",
+    "device-key-lost",
     "extension-attested"
 ] as const;
 

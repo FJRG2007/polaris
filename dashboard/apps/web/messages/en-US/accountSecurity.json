@@ -922,6 +922,7 @@
             "empty": "Nothing recorded yet.",
             "signedIn": "Signed in",
             "revoked": "Signed out as stolen",
+            "asked": "Asked to confirm it is you",
             "score": "Risk",
             "levels": {
                 "low": "Low",
@@ -943,7 +944,7 @@
             "token-reuse": "An old copy of the session cookie was used",
             "platform": "The operating system changed",
             "device-key": "The device key answered wrongly",
-            "device-unproven": "The device key stopped answering"
+            "device-key-lost": "The device key was gone from this browser"
         }
     }
 }

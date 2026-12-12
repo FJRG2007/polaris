@@ -11,8 +11,7 @@
             "address": "It was used from a different network address than the one it was opened at.",
             "token-reuse": "An old copy of its session cookie was used after the browser had moved on to a newer one, so the session existed in two places.",
             "platform": "It was used from a different operating system than the one it was opened on.",
-            "device-key": "The browser using it could not prove it held this device's key.",
-            "device-unproven": "It kept being used without the device key that only the original browser holds."
+            "device-key": "The browser using it answered with the wrong device key."
         },
         "device": "Your device",
         "whoever": "Whoever used it:",

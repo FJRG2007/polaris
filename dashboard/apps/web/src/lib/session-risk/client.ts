@@ -242,6 +242,8 @@ export function extensionStatement(timeoutMs = 800): Promise<string | null> {
 export interface ProofResult {
     readonly ended: boolean;
     readonly status: unknown;
+    /** The session's key was gone and the server asks for the second step again. */
+    readonly askAgain?: boolean;
 }
 
 /** Whether a 401 is the server ending this session as stolen, rather than a
@@ -302,7 +304,8 @@ export async function proveSession(): Promise<ProofResult> {
     let answer = await post(report);
     if (answer.status === 401) return { ended: await endedAsStolen(answer), status: null };
     if (!answer.ok) return { ended: false, status: null };
-    let body = (await answer.json()) as { enroll: { keyId: string; key: string } | null; status: unknown };
+    let body = (await answer.json()) as { enroll: { keyId: string; key: string } | null; status: unknown; askAgain?: boolean };
+    if (body.askAgain === true) return { ended: false, status: body.status, askAgain: true };
     if (body.enroll && capable) {
         try {
             const key = await storeDeviceKey(body.enroll.keyId, body.enroll.key);

@@ -8,7 +8,10 @@
  *   deterministic and ends the session on its own: an old generation of the
  *   rotating session token presented after a newer one was used, a hinted
  *   system that changed in a way no emulator produces, or a device key that
- *   answered wrongly (or stopped answering) on a session that had one.
+ *   answered wrongly on a session that had one. A key that is simply gone -
+ *   storage cleared by the browser or by its owner, a private window closed -
+ *   proves nothing either way, so it is a soft signal that asks for the second
+ *   step again and then enrolls a new key; it never ends a session.
  * - Soft signals only raise a score. A private window, a new network, a drifted
  *   fingerprint, two places at once: each has an innocent reading, so none of
  *   them ends a session, and no sum of them does either. The score shortens
@@ -22,7 +25,7 @@
 import { SECURITY_PROFILE_RULES, type ActiveSecurityProfile } from "./schemas/security-profile.js";
 
 /** What ends a session as stolen. */
-export const SESSION_RISK_BREACHES = ["token-reuse", "platform", "device-key", "device-unproven"] as const;
+export const SESSION_RISK_BREACHES = ["token-reuse", "platform", "device-key"] as const;
 export type SessionRiskBreach = (typeof SESSION_RISK_BREACHES)[number];
 
 /** What only raises the score. `extension-attested` lowers it. */
@@ -35,6 +38,7 @@ export const SESSION_RISK_SIGNALS = [
     "fingerprint-drift",
     "concurrent-use",
     "rotor-missing",
+    "device-key-lost",
     "extension-attested"
 ] as const;
 export type SessionRiskSignal = (typeof SESSION_RISK_SIGNALS)[number];
@@ -48,6 +52,7 @@ export const SESSION_RISK_WEIGHTS: Record<SessionRiskSignal, number> = {
     "fingerprint-drift": 10,
     "concurrent-use": 30,
     "rotor-missing": 20,
+    "device-key-lost": 20,
     "extension-attested": -15
 };
 
@@ -199,7 +204,7 @@ export const PROOF_TTL_MS = 30 * 60_000;
 /** How long a bound session may keep making requests with no standing proof. */
 export const PROOF_OVERDUE_MS = 15 * 60_000;
 
-export type ProofVerdict = "ok" | "start-overdue" | "overdue" | "breach";
+export type ProofVerdict = "ok" | "start-overdue" | "overdue" | "lapsed";
 
 /**
  * Whether a session bound to a device key is still being proven by it.
@@ -208,7 +213,8 @@ export type ProofVerdict = "ok" | "start-overdue" | "overdue" | "breach";
  * a page that holds the key proves it on load and every few minutes, and a copy
  * of the cookie used anywhere else never can. A session that comes back after a
  * night asleep starts overdue and proves within seconds, so only an absence that
- * outlasts `PROOF_OVERDUE_MS` of continued use is a breach.
+ * outlasts `PROOF_OVERDUE_MS` of continued use has lapsed. A lapse is never a
+ * breach: the key may simply be gone, so it asks for the second step again.
  */
 export function proofVerdict(input: {
     readonly bound: boolean;
@@ -220,7 +226,7 @@ export function proofVerdict(input: {
     const now = input.now.getTime();
     if (input.provenAt && now - input.provenAt.getTime() <= PROOF_TTL_MS) return "ok";
     if (!input.overdueSince) return "start-overdue";
-    return now - input.overdueSince.getTime() > PROOF_OVERDUE_MS ? "breach" : "overdue";
+    return now - input.overdueSince.getTime() > PROOF_OVERDUE_MS ? "lapsed" : "overdue";
 }
 
 // ---------------------------------------------------------------------------

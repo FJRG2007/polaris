@@ -151,6 +151,27 @@ async function riskCheck(input: {
 }
 
 /**
+ * A session already in use asked to show again that its owner is the one using
+ * it: one factor, from the account's own methods, or - with none set up - from
+ * any way a code can reach it, exactly as the sign-in risk check offers. Only
+ * when nothing else is already owed, and false when nothing can be asked: a
+ * step nobody can answer would lock the owner out of their own session.
+ */
+export async function askSessionAgain(userId: string, sessionId: string, reason: "device-key-lost"): Promise<boolean> {
+    const accepted = await acceptedForSignIn(userId);
+    const available =
+        accepted.length > 0
+            ? accepted
+            : (await describeTwoFactorMethods(userId))
+                  .filter((status) => status.method !== "totp" && status.available)
+                  .map((status) => status.method);
+    const plan = planRiskCheck({ available, reason });
+    if (!plan) return false;
+    await prisma.sessionState.updateMany({ where: { sessionId, stepUp: null }, data: { stepUp: serializeStepUp(plan) } });
+    return true;
+}
+
+/**
  * How many steps the challenge screen should say this sign-in will take, before
  * the first one is answered. Only a preview - the session decides for real once
  * it exists - so it assumes the first factor is an accepted method.

@@ -72,10 +72,10 @@ describe("device key", () => {
         expect(risk.proofVerdict({ bound: true, provenAt: ago(risk.PROOF_TTL_MS - 1), overdueSince: null, now })).toBe("ok");
     });
 
-    it("starts counting when the proof lapses and breaches only after continued use without one", () => {
+    it("starts counting when the proof lapses and lapses only after continued use without one", () => {
         expect(risk.proofVerdict({ bound: true, provenAt: ago(risk.PROOF_TTL_MS + 1), overdueSince: null, now })).toBe("start-overdue");
         expect(risk.proofVerdict({ bound: true, provenAt: ago(risk.PROOF_TTL_MS + 1), overdueSince: ago(60_000), now })).toBe("overdue");
-        expect(risk.proofVerdict({ bound: true, provenAt: ago(risk.PROOF_TTL_MS * 4), overdueSince: ago(risk.PROOF_OVERDUE_MS + 1), now })).toBe("breach");
+        expect(risk.proofVerdict({ bound: true, provenAt: ago(risk.PROOF_TTL_MS * 4), overdueSince: ago(risk.PROOF_OVERDUE_MS + 1), now })).toBe("lapsed");
     });
 });
 

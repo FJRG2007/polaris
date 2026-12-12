@@ -8,8 +8,10 @@
  * POST is the proof call the dashboard makes on load and every few minutes: the
  * device key's signature over the challenge, a new generation of the rotating
  * token, and the soft signals only a page can see (a private window, the
- * fingerprint parts, the Polaris extension's statement). A wrong signature, or a
- * bound session whose browser says it lost its key, ends the session as stolen.
+ * fingerprint parts, the Polaris extension's statement). A wrong signature ends
+ * the session as stolen. A bound session whose browser no longer has its key is
+ * not: the key may simply have been wiped, so the session is asked for the
+ * second step again and then enrolls a new key.
  */
 
 import { z } from "zod";
@@ -24,7 +26,7 @@ import { attestationValid } from "@/lib/session-risk/extension";
 import { FINGERPRINT_PARTS, type SessionRiskBreach } from "@polaris/core";
 import { requestTransport, rotorCookies } from "@/lib/session-risk/cookies";
 import { DBSC_CHALLENGE_USE, registrationHeader } from "@/lib/session-risk/dbsc";
-import { applyRiskReport, ensureSessionRisk, riskStatusOf } from "@/lib/session-risk/engine";
+import { applyRiskReport, deviceKeyLost, ensureSessionRisk, riskStatusOf } from "@/lib/session-risk/engine";
 import { challengeValid, deviceProofValid, deviceSecret, issueChallenge, newRiskId } from "@/lib/session-risk/keys";
 
 // enigma:allow-unlimited-auth - nothing here is guessable: every call already
@@ -130,6 +132,8 @@ export async function POST(request: Request): Promise<Response> {
 
     const now = new Date();
     let enroll: { keyId: string; key: string } | null = null;
+    let unbound = risk.keyId === null;
+    let askAgain = false;
     if (risk.keyId) {
         // Bound: the key must answer, and answer rightly.
         if (body.proof) {
@@ -140,7 +144,10 @@ export async function POST(request: Request): Promise<Response> {
                 data: { provenAt: now, proofOverdueSince: null }
             });
         } else if (body.keyMissing) {
-            return stolen("device-unproven", { presented: "no-key" });
+            // Gone, not wrong: storage cleared, by the browser or its owner.
+            const lost = await deviceKeyLost(risk, "device-key", { presented: "no-key" });
+            askAgain = lost === "asked";
+            unbound = lost === "unbound";
         }
     } else if (body.proof) {
         // Unbound: a key this browser was just given, or one it already holds
@@ -155,7 +162,8 @@ export async function POST(request: Request): Promise<Response> {
                 data: { keyId: body.proof.keyId, pendingKeyId: null, provenAt: now, proofOverdueSince: null }
             });
         }
-    } else if (body.capable) {
+    }
+    if (unbound && !body.proof && body.capable) {
         const keyId = newRiskId();
         await prisma.sessionRisk.update({ where: { sessionId: who.sessionId }, data: { pendingKeyId: keyId } });
         enroll = { keyId, key: deviceSecret(who.userId, keyId).toString("base64url") };
@@ -177,5 +185,5 @@ export async function POST(request: Request): Promise<Response> {
         extensionAttested: await attestationValid(who.userId, body.extension)
     });
     const fresh = await prisma.sessionRisk.findUnique({ where: { sessionId: who.sessionId } });
-    return NextResponse.json({ ok: true, enroll, status: riskStatusOf(fresh) }, { headers: NO_STORE });
+    return NextResponse.json({ ok: true, enroll, askAgain, status: riskStatusOf(fresh) }, { headers: NO_STORE });
 }

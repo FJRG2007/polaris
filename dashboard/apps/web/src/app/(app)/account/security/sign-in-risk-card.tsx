@@ -1,8 +1,8 @@
 /**
  * Sign-in risk (Account > Security): the risk engine's recent decisions on this
  * account, each with the reasons that produced it - what a sign-in scored and
- * how long it was allowed, and every session it ended as stolen and why, with a
- * way to sign in again. Read-only; the engine is lib/session-risk.
+ * how long it was allowed, every session it asked to confirm its owner again,
+ * and every session it ended as stolen and why, with a way to sign in again. Read-only; the engine is lib/session-risk.
  */
 
 import Link from "next/link";
@@ -21,11 +21,11 @@ const REASON_KEYS = [
     "fingerprint-drift",
     "concurrent-use",
     "rotor-missing",
+    "device-key-lost",
     "extension-attested",
     "token-reuse",
     "platform",
-    "device-key",
-    "device-unproven"
+    "device-key"
 ] as const;
 
 const POLICY_KEYS = [
@@ -68,7 +68,11 @@ export async function SignInRiskCard({ decisions }: { decisions: readonly Decisi
                                     <div className="min-w-0 flex-1">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <Badge variant={decision.kind === "revoked" ? "danger" : "neutral"}>
-                                                {decision.kind === "revoked" ? t("sessionRisk.card.revoked") : t("sessionRisk.card.signedIn")}
+                                                {decision.kind === "revoked"
+                                                    ? t("sessionRisk.card.revoked")
+                                                    : decision.kind === "asked"
+                                                      ? t("sessionRisk.card.asked")
+                                                      : t("sessionRisk.card.signedIn")}
                                             </Badge>
                                             <time className={settingType.hint} dateTime={decision.at}>
                                                 {new Date(decision.at).toLocaleString()}

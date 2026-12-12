@@ -3,7 +3,8 @@
 /**
  * Keeps the session proven (lib/session-risk/client): on load, every few
  * minutes while the page is open, and when a hidden tab comes back. A session
- * the server ends during a proof goes to the sign-in page with the reason.
+ * the server ends during a proof goes to the sign-in page with the reason; one
+ * whose key was gone reloads, and the guard sends it to the second step.
  * Renders nothing.
  */
 
@@ -26,6 +27,7 @@ export function SessionRiskKeeper() {
                 const result = await proveSession();
                 last = Date.now();
                 if (result.ended && !stopped) window.location.assign("/oauth/login?compromised=1");
+                else if (result.askAgain && !stopped) window.location.reload();
             } catch {
                 // A network blip: the next round tries again well inside the proof's life.
             } finally {
