@@ -299,6 +299,7 @@ describe("a new device of an account gets its key from the others", () => {
         const desk = await session.signIn(deskContext, "gus");
         pages.set("gus-desk", desk);
         await session.openChat(desk, channel);
+        const stored = await server.messagesBy(channel, seed.users.gus);
         for (const body of history) {
             await session.send(desk, body);
             await session.seen(desk, body, 30_000);
@@ -311,7 +312,7 @@ describe("a new device of an account gets its key from the others", () => {
                 timeout: 30_000,
                 message: "Gus's messages stored on the server"
             })
-            .toBeGreaterThanOrEqual(history.length);
+            .toBeGreaterThanOrEqual(stored + history.length);
 
         // A second computer of the account, holding the key too, on a page before the phone signs in.
         const laptopContext = await newContext(false);
