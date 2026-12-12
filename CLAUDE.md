@@ -146,9 +146,15 @@ deployed app on `polaris-proxy`.
 
 **The `/inform` router's own IP allowlist is not enough**, for the same reason:
 a sibling container on `polaris-proxy` can also source from a private address.
-`lanSource()` (`lib/router/equipment/inform/source.ts`) refuses an address that
-is merely private if it also falls inside one of this container's own interface
-subnets (`ownSubnets()`), so only a real device on the operator's LAN clears it.
+The dashboard is not on that network and cannot list its subnet, so "private
+minus my own bridges" is not enough either. `informSource()`
+(`lib/router/equipment/inform/source.ts`) takes the one hop the edge wrote
+(X-Forwarded-For equal to X-Real-Ip) and accepts it only inside the /24 of a host
+LAN address the mDNS responder published: Docker never allocates a network that
+overlaps a route the host has, so no container address can be in it. The
+dashboard's own subnets and the relay network are refused on top. Adopting a
+waiting device also needs the operator to confirm its MAC and address, and the
+server refuses if the entry's address changed since.
 
 ## The browser bundle never carries this machine's paths
 

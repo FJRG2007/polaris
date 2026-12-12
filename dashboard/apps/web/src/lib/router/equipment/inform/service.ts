@@ -34,6 +34,7 @@ import {
 } from "./packet";
 import * as messages from "./messages";
 import { adoptAddressSchema, normalizeAddressInput } from "./adopt-input";
+import { onHostLan } from "./source";
 import type { DeviceCommand, DeviceReading, Inform, Reply } from "./messages";
 
 export const NATIVE_KEY = "router.unifi-native";
@@ -329,11 +330,19 @@ async function dropDevice(mac: string): Promise<void> {
 
 export const macSchema = z.object({ mac: z.string().trim().toLowerCase().regex(MAC) });
 
-/** Adopts a device that is informing here on the factory key. */
+/** What the operator confirmed: the MAC and the address the screen showed them. */
+export const adoptWaitingSchema = macSchema.extend({ ip: z.string().trim().regex(IPV4) });
+
+/**
+ * Adopts a device that is informing here on the factory key, only if it still
+ * informs from the address the operator confirmed: an entry that changed since
+ * the confirmation was shown is not adopted.
+ */
 export async function adoptWaiting(input: unknown): Promise<void> {
-    const { mac } = macSchema.parse(input);
+    const { mac, ip } = adoptWaitingSchema.parse(input);
     const waiting = memory.waiting.get(mac);
     if (!waiting) throw new EquipmentRefusal("missing");
+    if (waiting.source !== ip) throw new EquipmentRefusal("changed");
     if (!(await getHostLanIp())) throw new EquipmentRefusal("noLanAddress");
     const source = IPV4.test(waiting.source) ? waiting.source : undefined;
     await changeState((latest) => {
@@ -403,6 +412,8 @@ export async function adoptByAddress(input: unknown, shell: DeviceShell = sshShe
     const parsed = adoptAddressSchema.parse(normalizeAddressInput((input ?? {}) as object));
     const lan = await getHostLanIp();
     if (!lan || !IPV4.test(lan)) throw new EquipmentRefusal("noLanAddress");
+    // Its informs would be refused from anywhere else: say so before signing in.
+    if (!(await onHostLan(parsed.address))) throw new EquipmentRefusal("notSameNetwork");
     const key = newAuthKey();
     const result = await shell({
         host: parsed.address,

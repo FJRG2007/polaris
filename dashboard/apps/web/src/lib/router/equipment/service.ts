@@ -73,7 +73,9 @@ export type EquipmentRefusalCode =
     | "portTaken"
     | "controllerRunning"
     | "adoptFailed"
-    | "noLanAddress";
+    | "noLanAddress"
+    | "notSameNetwork"
+    | "changed";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {
