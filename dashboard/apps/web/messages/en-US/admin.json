@@ -3663,8 +3663,12 @@
     },
     "uploads": {
         "title": "Uploads",
-        "description": "Where people’s own drives, organizations’ shelves, files, photos, things sent in chat and camera footage are stored, and how big one may be.",
+        "description": "Where files, photos, things sent in chat and camera footage are stored, and how big one may be.",
         "saved": "Saved.",
+        "driveMoved": {
+            "title": "People’s own drives and organizations’ shelves",
+            "body": "Where these are kept is now set in <link>Drive’s settings</link>."
+        },
         "whereThem": "Where to keep them",
         "automatic": {
             "files": "Worked out from what this instance has connected. Connect a NAS and new files follow it.",
@@ -4767,6 +4771,12 @@
             "label": "Remove unused devices after",
             "hint": "A device past this limit leaves every sealed conversation at the next message and rejoins on its own when opened again, with its history. Shorter is safer for lost devices.",
             "days": "{count, plural, one {# day} other {# days}}"
+        }
+    },
+    "driveApp": {
+        "page": {
+            "title": "Drive",
+            "description": "Where people’s own drives and organizations’ shelves are kept."
         }
     },
     "mailApp": {

@@ -10,87 +10,42 @@
  * the photos on its own disk and the attachments on the NAS.
  */
 
+import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
 import type { FootageSettings } from "@/lib/footage-storage";
 import type { AvatarSettings } from "@/lib/avatar-service";
 import { NetworkStorageCard } from "./network-card";
+import { CheckButton, SaveRow } from "./storage-controls";
+import { appSettingsPath } from "@/lib/apps/app-settings";
 import { ResolvedTarget, TargetPicker } from "./target-picker";
 import type { WhereaboutsView } from "@/lib/storage-whereabouts/follow";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ChatStorageSettings } from "@/lib/chat/attachments";
-import type { PersonalDriveSettings } from "@/lib/personal-drive";
-import type { OrganizationDriveSettings } from "@/lib/organization-drive";
 import type { UploadSettings } from "@/lib/tasks/attachment-service";
-import { Button, Card, CardBody, ConfirmDeleteDialog, SizeField, Switch, cn, settingType } from "@polaris/ui";
 import {
-    checkStorageAction,
+    Button,
+    Card,
+    CardBody,
+    ConfirmDeleteDialog,
+    SizeField,
+    Switch,
+    cn,
+    settingType
+} from "@polaris/ui";
+import {
     setAvatarSettingsAction,
     setChatStorageTargetAction,
     setFootageTargetAction,
-    setOrganizationDriveTargetAction,
-    setPersonalDriveTargetAction,
     setUploadSettingsAction,
-    tidyChatStorageAction,
-    type StorageCheck
+    tidyChatStorageAction
 } from "./actions";
 
 /** Megabytes are what people think in; the setting is stored in bytes. */
 function toMegabytes(bytes: number): number {
     return Math.round(bytes / (1024 * 1024));
-}
-
-/**
- * Prove it works, rather than that it saved.
- *
- * Storage that takes a file and will not give it back looks exactly like storage
- * that works, right up until somebody opens a message from last week and gets
- * nothing. This writes a small file, reads it back and removes it - the same
- * three calls an upload and a download make - and says what happened.
- */
-function CheckButton({ which }: { which: StorageCheck }) {
-    const t = useTranslations("admin");
-    const [busy, setBusy] = useState(false);
-    const [said, setSaid] = useState<{ ok: boolean; detail: string; where: string } | null>(null);
-
-    return (
-        <div className="flex flex-col gap-1.5">
-            <div>
-                <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={async () => {
-                        setBusy(true);
-                        setSaid(null);
-                        const result = await runAction(
-                            () => checkStorageAction(which),
-                            () => undefined
-                        );
-                        setBusy(false);
-                        setSaid(
-                            result ?? {
-                                ok: false,
-                                detail: t("uploads.check.failed"),
-                                where: ""
-                            }
-                        );
-                    }}
-                >
-                    {busy && <Loader2 className="size-4 animate-spin" />}
-                    {t("uploads.check.button")}
-                </Button>
-            </div>
-            {said && (
-                <p className={cn(settingType.small, said.ok ? "text-muted-foreground" : "text-danger")}>
-                    {said.where
-                        ? t("uploads.check.result", { where: said.where, detail: said.detail })
-                        : said.detail}
-                </p>
-            )}
-        </div>
-    );
 }
 
 /**
@@ -158,7 +113,12 @@ function TidyButton() {
                 </Button>
             </div>
             {said && (
-                <p className={cn(settingType.small, said.failed ? "text-danger" : "text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.small,
+                        said.failed ? "text-danger" : "text-muted-foreground"
+                    )}
+                >
                     {said.detail}
                 </p>
             )}
@@ -180,42 +140,13 @@ function TidyButton() {
     );
 }
 
-/** The Save row every card ends with, including what it says afterwards. */
-function SaveRow({
-    dirty,
-    valid,
-    saving,
-    saved,
-    error,
-    onSave
-}: {
-    dirty: boolean;
-    valid: boolean;
-    saving: boolean;
-    saved: boolean;
-    error: string;
-    onSave: () => void;
-}) {
-    const t = useTranslations("admin");
-    const tc = useTranslations("common");
-    return (
-        <>
-            {error && <p className={settingType.error}>{error}</p>}
-            <div className="flex items-center gap-3">
-                <Button onClick={onSave} disabled={!dirty || !valid || saving}>
-                    {saving && <Loader2 className="size-4 animate-spin" />}
-                    {tc("actions.save")}
-                </Button>
-                {saved && !dirty && (
-                    <span className={settingType.hint}>{t("uploads.saved")}</span>
-                )}
-            </div>
-        </>
-    );
-}
-
 function AttachmentsCard({ settings }: { settings: UploadSettings }) {
     const t = useTranslations("admin");
+    const router = useRouter();
+    const [baseline, setBaseline] = useState({
+        target: settings.choice,
+        megabytes: toMegabytes(settings.maxBytes)
+    });
     const [target, setTarget] = useState(settings.choice);
     const [megabytes, setMegabytes] = useState(String(toMegabytes(settings.maxBytes)));
     const [saving, setSaving] = useState(false);
@@ -224,22 +155,30 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
 
     const limit = Number(megabytes);
     const limitValid = Number.isFinite(limit) && limit >= 1 && limit <= 10240;
-    const dirty = target !== settings.choice || toMegabytes(settings.maxBytes) !== limit;
+    const dirty = target !== baseline.target || baseline.megabytes !== limit;
 
     const save = async () => {
         if (!limitValid || saving) return;
+        const chosen = { target, megabytes: limit };
         setSaving(true);
         setError("");
         const result = await runAction(
-            () => setUploadSettingsAction({ target, maxBytes: limit * 1024 * 1024 }),
+            () =>
+                setUploadSettingsAction({
+                    target: chosen.target,
+                    maxBytes: chosen.megabytes * 1024 * 1024
+                }),
             setError
         );
         setSaving(false);
-        if (result?.error) {
+        if (!result) return;
+        if (result.error) {
             setError(result.error);
             return;
         }
+        setBaseline(chosen);
         setSaved(true);
+        router.refresh();
     };
 
     return (
@@ -247,9 +186,7 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
             <CardBody className="flex flex-col gap-4 p-4">
                 <div>
                     <h2 className="text-sm font-medium">{t("uploads.attachments.title")}</h2>
-                    <p className={settingType.hint}>
-                        {t("uploads.attachments.intro")}
-                    </p>
+                    <p className={settingType.hint}>{t("uploads.attachments.intro")}</p>
                 </div>
 
                 <ResolvedTarget
@@ -270,7 +207,9 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
                 />
 
                 <label className="flex flex-col gap-1.5">
-                    <span className={cn(settingType.body, "font-medium")}>{t("uploads.attachments.biggest")}</span>
+                    <span className={cn(settingType.body, "font-medium")}>
+                        {t("uploads.attachments.biggest")}
+                    </span>
                     <SizeField
                         value={Number(megabytes) || 0}
                         stored="MB"
@@ -283,9 +222,7 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
                         }}
                     />
                     {!limitValid && (
-                        <span className={settingType.error}>
-                            {t("uploads.attachments.range")}
-                        </span>
+                        <span className={settingType.error}>{t("uploads.attachments.range")}</span>
                     )}
                 </label>
 
@@ -305,28 +242,34 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
 
 function PhotosCard({ settings }: { settings: AvatarSettings }) {
     const t = useTranslations("admin");
+    const router = useRouter();
+    const [baseline, setBaseline] = useState({
+        target: settings.choice,
+        gravatar: settings.gravatar
+    });
     const [target, setTarget] = useState(settings.choice);
     const [gravatar, setGravatar] = useState(settings.gravatar);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState("");
 
-    const dirty = target !== settings.choice || gravatar !== settings.gravatar;
+    const dirty = target !== baseline.target || gravatar !== baseline.gravatar;
 
     const save = async () => {
         if (saving) return;
+        const chosen = { target, gravatar };
         setSaving(true);
         setError("");
-        const result = await runAction(
-            () => setAvatarSettingsAction({ target, gravatar }),
-            setError
-        );
+        const result = await runAction(() => setAvatarSettingsAction(chosen), setError);
         setSaving(false);
-        if (result?.error) {
+        if (!result) return;
+        if (result.error) {
             setError(result.error);
             return;
         }
+        setBaseline(chosen);
         setSaved(true);
+        router.refresh();
     };
 
     return (
@@ -356,10 +299,10 @@ function PhotosCard({ settings }: { settings: AvatarSettings }) {
 
                 <label className="flex items-start justify-between gap-4">
                     <span className="flex flex-col gap-0.5">
-                        <span className={cn(settingType.body, "font-medium")}>{t("uploads.photos.gravatar")}</span>
-                        <span className={settingType.hint}>
-                            {t("uploads.photos.gravatarHint")}
+                        <span className={cn(settingType.body, "font-medium")}>
+                            {t("uploads.photos.gravatar")}
                         </span>
+                        <span className={settingType.hint}>{t("uploads.photos.gravatarHint")}</span>
                     </span>
                     <Switch
                         checked={gravatar}
@@ -385,116 +328,35 @@ function PhotosCard({ settings }: { settings: AvatarSettings }) {
     );
 }
 
-/**
- * Where people's own drives are kept.
- *
- * First on this screen because it is the biggest thing the instance will ever
- * hold: everything else here is what somebody attached to something, and this is
- * everything they have. Changing it points the drives made from now on at the
- * new disk and moves nothing - a drive records where its files actually are when
- * it is made, so somebody who has been using Polaris for a year keeps opening
- * theirs where it is.
- */
-function DrivesCard({ settings }: { settings: PersonalDriveSettings }) {
-    const t = useTranslations("admin");
-    const initial = settings.choice;
-    const [target, setTarget] = useState(initial);
-    const [saving, setSaving] = useState(false);
-    const [saved, setSaved] = useState(false);
-    const [error, setError] = useState("");
-
-    const dirty = target !== initial;
-    const made = settings.existing.reduce((total, row) => total + row.count, 0);
-    // Only worth saying when it would surprise: drives already sitting somewhere
-    // other than where this setting now points.
-    const elsewhere = settings.existing.filter((row) => row.targetId !== settings.resolved.id);
-
-    const save = async () => {
-        if (saving) return;
-        setSaving(true);
-        setError("");
-        const result = await runAction(() => setPersonalDriveTargetAction({ target }), setError);
-        setSaving(false);
-        if (result?.error) {
-            setError(result.error);
-            return;
-        }
-        setSaved(true);
-    };
-
-    return (
-        <Card>
-            <CardBody className="flex flex-col gap-4 p-4">
-                <div>
-                    <h2 className="text-sm font-medium">{t("uploads.drives.title")}</h2>
-                    <p className={settingType.hint}>{t("uploads.drives.intro")}</p>
-                </div>
-
-                <ResolvedTarget
-                    resolved={settings.resolved}
-                    automatic={t("uploads.automatic.drives")}
-                />
-
-                <TargetPicker
-                    label={t("uploads.whereThem")}
-                    hint={t("uploads.drives.hint")}
-                    value={target}
-                    options={settings.options}
-                    resolvedName={settings.resolved.name}
-                    onChange={(value) => {
-                        setTarget(value);
-                        setSaved(false);
-                    }}
-                />
-
-                {made > 0 && (
-                    <p className={settingType.hint}>
-                        {elsewhere.length > 0
-                            ? t("uploads.drives.madeElsewhere", {
-                                  count: made,
-                                  elsewhere: elsewhere.reduce((total, row) => total + row.count, 0)
-                              })
-                            : t("uploads.drives.made", { count: made })}
-                    </p>
-                )}
-
-                <div>
-                    <CheckButton which="drive" />
-                </div>
-                <SaveRow
-                    dirty={dirty}
-                    valid
-                    saving={saving}
-                    saved={saved}
-                    error={error}
-                    onSave={() => void save()}
-                />
-            </CardBody>
-        </Card>
-    );
-}
-
 function ChatCard({ settings }: { settings: ChatStorageSettings }) {
     const t = useTranslations("admin");
-    const initial = settings.choice;
-    const [target, setTarget] = useState(initial);
+    const router = useRouter();
+    const [baseline, setBaseline] = useState(settings.choice);
+    const [target, setTarget] = useState(settings.choice);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState("");
 
-    const dirty = target !== initial;
+    const dirty = target !== baseline;
 
     const save = async () => {
         if (saving) return;
+        const chosen = target;
         setSaving(true);
         setError("");
-        const result = await runAction(() => setChatStorageTargetAction({ target }), setError);
+        const result = await runAction(
+            () => setChatStorageTargetAction({ target: chosen }),
+            setError
+        );
         setSaving(false);
-        if (result?.error) {
+        if (!result) return;
+        if (result.error) {
             setError(result.error);
             return;
         }
+        setBaseline(chosen);
         setSaved(true);
+        router.refresh();
     };
 
     return (
@@ -550,25 +412,30 @@ function ChatCard({ settings }: { settings: ChatStorageSettings }) {
  */
 function FootageCard({ settings }: { settings: FootageSettings }) {
     const t = useTranslations("admin");
-    const initial = settings.choice;
-    const [target, setTarget] = useState(initial);
+    const router = useRouter();
+    const [baseline, setBaseline] = useState(settings.choice);
+    const [target, setTarget] = useState(settings.choice);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [error, setError] = useState("");
 
-    const dirty = target !== initial;
+    const dirty = target !== baseline;
 
     const save = async () => {
         if (saving) return;
+        const chosen = target;
         setSaving(true);
         setError("");
-        const result = await runAction(() => setFootageTargetAction({ target }), setError);
+        const result = await runAction(() => setFootageTargetAction({ target: chosen }), setError);
         setSaving(false);
-        if (result?.error) {
+        if (!result) return;
+        if (result.error) {
             setError(result.error);
             return;
         }
+        setBaseline(chosen);
         setSaved(true);
+        router.refresh();
     };
 
     return (
@@ -611,87 +478,28 @@ function FootageCard({ settings }: { settings: FootageSettings }) {
 }
 
 /**
- * Where organizations' shelves are kept.
- *
- * Its own choice rather than the one above, because the two fill up for
- * different reasons: personal drives grow one person at a time, and a company's
- * holds the things everybody there works on. An instance may reasonably want the
- * company's documents on the NAS and everybody's own on the box.
+ * Where people's own drives and organizations' shelves are kept is set in
+ * Drive's settings, the app they belong to. Said here, where it used to be,
+ * so somebody looking for it on this screen is taken to it.
  */
-function OrganizationDrivesCard({ settings }: { settings: OrganizationDriveSettings }) {
+function DriveStorageMoved() {
     const t = useTranslations("admin");
-    const initial = settings.choice;
-    const [target, setTarget] = useState(initial);
-    const [saving, setSaving] = useState(false);
-    const [saved, setSaved] = useState(false);
-    const [error, setError] = useState("");
-
-    const made = settings.existing.reduce((total, row) => total + row.count, 0);
-    const elsewhere = settings.existing.filter((row) => row.targetId !== settings.resolved.id);
-
-    const save = async () => {
-        if (saving) return;
-        setSaving(true);
-        setError("");
-        const result = await runAction(
-            () => setOrganizationDriveTargetAction({ target }),
-            setError
-        );
-        setSaving(false);
-        if (result?.error) {
-            setError(result.error);
-            return;
-        }
-        setSaved(true);
-    };
-
     return (
         <Card>
-            <CardBody className="flex flex-col gap-4 p-4">
-                <div>
-                    <h2 className="text-sm font-medium">{t("uploads.shelves.title")}</h2>
-                    <p className={settingType.hint}>{t("uploads.shelves.intro")}</p>
-                </div>
-
-                <ResolvedTarget
-                    resolved={settings.resolved}
-                    automatic={t("uploads.automatic.shelves")}
-                />
-
-                <TargetPicker
-                    label={t("uploads.whereThem")}
-                    hint={t("uploads.shelves.hint")}
-                    value={target}
-                    options={settings.options}
-                    resolvedName={settings.resolved.name}
-                    onChange={(value) => {
-                        setTarget(value);
-                        setSaved(false);
-                    }}
-                />
-
-                {made > 0 && (
-                    <p className={settingType.hint}>
-                        {elsewhere.length > 0
-                            ? t("uploads.shelves.madeElsewhere", {
-                                  count: made,
-                                  elsewhere: elsewhere.reduce((total, row) => total + row.count, 0)
-                              })
-                            : t("uploads.shelves.made", { count: made })}
-                    </p>
-                )}
-
-                <div>
-                    <CheckButton which="orgDrive" />
-                </div>
-                <SaveRow
-                    dirty={target !== initial}
-                    valid
-                    saving={saving}
-                    saved={saved}
-                    error={error}
-                    onSave={() => void save()}
-                />
+            <CardBody className="flex flex-col gap-1 p-4">
+                <h2 className="text-sm font-medium">{t("uploads.driveMoved.title")}</h2>
+                <p className={settingType.hint}>
+                    {t.rich("uploads.driveMoved.body", {
+                        link: (chunks) => (
+                            <Link
+                                href={appSettingsPath("drive")}
+                                className="text-primary hover:underline"
+                            >
+                                {chunks}
+                            </Link>
+                        )
+                    })}
+                </p>
             </CardBody>
         </Card>
     );
@@ -701,16 +509,12 @@ export function UploadsView({
     uploads,
     avatars,
     chat,
-    drives,
-    orgDrives,
     footage,
     network
 }: {
     uploads: UploadSettings;
     avatars: AvatarSettings;
     chat: ChatStorageSettings;
-    drives: PersonalDriveSettings;
-    orgDrives: OrganizationDriveSettings;
     /** Absent on an instance with no Home installed - there is nothing recording,
      *  so a card about where recordings go would be a setting for a feature that
      *  is not there. */
@@ -721,8 +525,7 @@ export function UploadsView({
     return (
         <div className="flex max-w-2xl flex-col gap-4">
             {network.length > 0 ? <NetworkStorageCard storages={network} /> : null}
-            <DrivesCard settings={drives} />
-            <OrganizationDrivesCard settings={orgDrives} />
+            <DriveStorageMoved />
             <AttachmentsCard settings={uploads} />
             <PhotosCard settings={avatars} />
             <ChatCard settings={chat} />
