@@ -334,7 +334,7 @@ export async function displayTimeZone(userId: string): Promise<string> {
  * that never left is worth knowing about.
  */
 export async function sendCalendarEmail(message: EmailMessage): Promise<{ error?: string }> {
-    return sendAuthEmail(message, { kind: "calendar" });
+    return sendAuthEmail(message, null);
 }
 
 /** Whether an account has a text-message sender that works, for a booking page

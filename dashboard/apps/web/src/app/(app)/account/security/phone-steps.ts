@@ -161,7 +161,7 @@ export async function sendPhoneCodeFor(userId: string, id?: unknown): Promise<Ac
         await sendCodeThroughChannel(
             route.channelId,
             { peerId: normalizePeerId("whatsapp", issued.phone), code: issued.code, text },
-            { accountId: userId, kind: "verification" }
+            { accountId: userId, kind: "verification", recipient: issued.phone }
         );
     } catch (caught) {
         return { error: caught instanceof Error ? caught.message : t("errors.messageNotSent") };

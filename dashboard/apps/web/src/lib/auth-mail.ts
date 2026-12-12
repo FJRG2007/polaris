@@ -66,7 +66,8 @@ export async function setAuthMailChannel(channelId: string | null): Promise<{ er
  * link it is worth telling the user; for a best-effort notice it is not.
  *
  * Every one carries a message receipt when the address belongs to an account,
- * so its owner can later confirm it came from here (`lib/receipts`).
+ * so its owner can later confirm it came from here (`lib/receipts`), unless
+ * the caller passes null for a mail that carries somebody else's words.
  */
 export async function sendAuthEmail(
     message: EmailMessage,

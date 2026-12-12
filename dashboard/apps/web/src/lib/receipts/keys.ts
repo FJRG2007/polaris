@@ -60,7 +60,9 @@ function fileFor(dir: string, kid: number): string {
 
 function parse(kid: number, raw: string): ReceiptKey | null {
     const secret = Buffer.from(raw.trim(), "base64url");
-    return secret.length === 32 ? { kid, secret } : null;
+    if (secret.length === 32) return { kid, secret };
+    if (raw.length > 0) console.error(`polaris: message receipt key ${kid} is not a valid key; receipts stay off until it is replaced`);
+    return null;
 }
 
 async function read(dir: string, kid: number): Promise<ReceiptKey | null> {
@@ -90,7 +92,17 @@ async function mint(dir: string, kid: number): Promise<ReceiptKey | null> {
             console.error("polaris: could not write a message receipt key:", error instanceof Error ? error.message : error);
             return null;
         }
+        return (await read(dir, kid)) ?? (await settled(dir, kid));
     }
+    return read(dir, kid);
+}
+
+/** How long a key another process is still writing is waited for before reading it again. */
+const SETTLE_MS = 50;
+
+/** The key another process created but had not filled yet when it was first read. */
+async function settled(dir: string, kid: number): Promise<ReceiptKey | null> {
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     return read(dir, kid);
 }
 

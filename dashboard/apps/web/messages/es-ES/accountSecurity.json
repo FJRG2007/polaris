@@ -922,7 +922,7 @@
         "to": "Para",
         "ref": "Referencia",
         "allDevices": "Tus dispositivos",
-        "noLongerYours": "Una dirección que ya no está en tu cuenta",
+        "noLongerYours": "No es una dirección guardada en tu cuenta",
         "kinds": {
             "notification": "Notificación",
             "verification": "Confirmación de dirección",
@@ -931,8 +931,6 @@
             "password": "Cambio de clave",
             "security": "Aviso de seguridad",
             "invitation": "Invitación",
-            "share": "Compartido",
-            "calendar": "Calendario",
             "alarm": "Alarma",
             "test": "Prueba"
         },

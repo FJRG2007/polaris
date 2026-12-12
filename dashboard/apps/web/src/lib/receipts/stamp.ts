@@ -16,13 +16,18 @@ import type { EmailMessage } from "@/lib/mail/types";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import { groupedReceipt, sealReceipt, withReceiptLine, type ReceiptChannel, type ReceiptInput, type ReceiptKind } from "./seal";
 
-/** What a send path knows about the message it is about to send. */
-export interface ReceiptRequest {
+/**
+ * What a send path knows about the message it is about to send. Null for a mail
+ * that carries words somebody else chose (a shared item's note, an organizer's
+ * event, an organization's name): a receipt would vouch for them, so it goes
+ * out without one even when the address belongs to an account.
+ */
+export type ReceiptRequest = {
     /** The account it is for. Left out for mail, it is looked up by the address. */
     readonly accountId?: string | null;
     readonly kind: ReceiptKind;
     readonly ref?: string;
-}
+} | null;
 
 /**
  * What a text send path passes: the account the message is for. Null only
@@ -117,6 +122,7 @@ function escapeHtml(value: string): string {
  * unchanged: nobody could sign in to check it.
  */
 export async function stampEmail(message: EmailMessage, request: ReceiptRequest): Promise<EmailMessage> {
+    if (!request) return message;
     try {
         const accountId = request.accountId ?? (await accountByAddress(message.to));
         if (!accountId) return message;

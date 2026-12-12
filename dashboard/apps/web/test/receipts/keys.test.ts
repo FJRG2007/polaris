@@ -6,7 +6,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as keys from "@/lib/receipts/keys";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { openReceipt, sealReceipt } from "@/lib/receipts/seal";
 import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 
@@ -82,6 +82,29 @@ describe("message receipt keys", () => {
         const left = await readdir(keys.receiptKeyDir());
         expect(left).not.toContain(`${stale}.key`);
         expect(left).toContain(`${current - 1}.key`);
+    });
+
+    it("says so when the key on the volume is not a key", async () => {
+        const kid = keys.receiptPeriod(now);
+        await writeFile(join(keys.receiptKeyDir(), `${kid}.key`), "not a key\n");
+        const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        try {
+            expect(await keys.currentReceiptKey(now)).toBeNull();
+            expect(logged).toHaveBeenCalledWith(expect.stringContaining(`message receipt key ${kid} is not a valid key`));
+        } finally {
+            logged.mockRestore();
+        }
+    });
+
+    it("waits for a key another dashboard is still writing instead of going without", async () => {
+        const kid = keys.receiptPeriod(now);
+        const file = join(keys.receiptKeyDir(), `${kid}.key`);
+        const secret = Buffer.alloc(32, 9).toString("base64url");
+        await writeFile(file, "");
+        const filled = new Promise((resolve) => setTimeout(resolve, 10)).then(() => writeFile(file, `${secret}\n`));
+        const key = await keys.currentReceiptKey(now);
+        await filled;
+        expect(key?.secret.toString("base64url")).toBe(secret);
     });
 
     it("answers no key, and keeps sending, when the volume cannot be written", async () => {

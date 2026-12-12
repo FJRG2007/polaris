@@ -34,8 +34,6 @@ export const RECEIPT_KINDS = [
     "password",
     "security",
     "invitation",
-    "share",
-    "calendar",
     "alarm",
     "test"
 ] as const;

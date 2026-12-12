@@ -389,7 +389,7 @@ async function sendByChannel(
             peerId: normalizePeerId(platform, destination.address),
             code: code ?? "",
             text
-        }, receipt);
+        }, receipt && { ...receipt, recipient: destination.address });
         return {};
     } catch (caught) {
         return { error: caught instanceof Error ? caught.message : (await readerWords("api"))("refusals.twoFactor.channelRefused") };

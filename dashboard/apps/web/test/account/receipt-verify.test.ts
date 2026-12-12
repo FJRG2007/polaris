@@ -39,6 +39,7 @@ const { verifyReceiptAction } = await import("@/app/(app)/account/security/recei
 const { groupedReceipt, destinationRecipient, sealReceipt } = await import("@/lib/receipts/seal");
 const { randomBytes } = await import("node:crypto");
 const { receiptPeriod } = await import("@/lib/receipts/keys");
+const { prisma } = await import("@polaris/db");
 
 beforeEach(() => {
     rateLimit.mockClear();
@@ -98,6 +99,23 @@ describe("verifying a message receipt", () => {
     it("leaves mail to an address no account holds as it was", async () => {
         const message = { to: "guest@example.test", subject: "Invited", text: "Join us" };
         expect(await stampEmail(message, { kind: "invitation" })).toEqual(message);
+    });
+
+    it("puts no receipt on a mail carrying somebody else's words, even to an account's own address", async () => {
+        const findFirst = prisma.user.findFirst;
+        prisma.user.findFirst = (async () => ({ id: ME })) as typeof findFirst;
+        try {
+            const message = { to: "owner@example.test", subject: "A task was shared with you", text: "Note: open this link" };
+            expect(await stampEmail(message, null)).toEqual(message);
+            expect((await stampEmail(message, { kind: "notification" })).headers?.[RECEIPT_HEADER]).toBeTruthy();
+        } finally {
+            prisma.user.findFirst = findFirst;
+        }
+    });
+
+    it("names a WhatsApp code by the number on the account, not the chat id it was sent to", async () => {
+        const token = (await issueReceipt({ accountId: ME, channel: "whatsapp", kind: "two-factor", recipient: "+34600112233" }))!;
+        expect(await verifyReceiptAction(token)).toMatchObject({ valid: true, recipient: "+34*******33" });
     });
 
     it("refuses an empty paste without spending a check", async () => {

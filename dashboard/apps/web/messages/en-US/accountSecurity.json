@@ -922,7 +922,7 @@
         "to": "To",
         "ref": "Reference",
         "allDevices": "All your devices",
-        "noLongerYours": "An address no longer on your account",
+        "noLongerYours": "Not an address saved on your account",
         "kinds": {
             "notification": "Notification",
             "verification": "Address confirmation",
@@ -931,8 +931,6 @@
             "password": "Password reset",
             "security": "Security notice",
             "invitation": "Invitation",
-            "share": "Shared item",
-            "calendar": "Calendar",
             "alarm": "Alarm",
             "test": "Test message"
         },
