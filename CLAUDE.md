@@ -504,13 +504,55 @@ the same dashboard runs fine.
   the listing) so each process creation is its own turn of the event loop.
   `clients/desktop/test/main/process-queue.test.ts` is the regression test;
   `docs/bugs/BUG-0379-desktop-freezes-while-editing.md` has the measurements.
-- **A window without the graphics card drops the backdrop blur.** Software
-  compositing redraws a full-window `backdrop-filter` (every dialog's dimmed
-  backdrop) on the CPU for each frame, so typing into a dialog waits on it.
-  The main process reads `app.getGPUFeatureStatus().gpu_compositing`
-  (`shared/compositing.ts`) and, when it is not `enabled*`, marks the page
-  root with `data-software-compositing`; `globals.css` drops `backdrop-filter`
-  under that mark and keeps the dim. `clients/desktop/test/shared/compositing.test.ts`
+- **A window without the graphics card drops the backdrop blur, and the card
+  can go away after the window opens.** Software compositing redraws a
+  full-window `backdrop-filter` (every dialog's dimmed backdrop) on the CPU
+  for each frame, so typing into a dialog waits on it. The main process reads
+  `app.getGPUFeatureStatus().gpu_compositing` (`shared/compositing.ts`) and
+  hands the state to the preload as a window argument when the window is
+  made, then sends it again on every load and whenever Chromium's answer
+  changes (a late `gpu-info-update`, a GPU process that died) through
+  `windows.ts`'s `followSoftwareCompositing` and the `softwareCompositing`
+  IPC channel - a value read only once when the window was made would have
+  kept the dialog slow for the rest of that session. The preload marks the
+  page root with `data-software-compositing`; `globals.css` drops
+  `backdrop-filter` under that mark and keeps the dim.
+  `clients/desktop/test/shared/compositing.test.ts` and
+  `clients/desktop/test/preload/compositing.test.ts` cover it.
+- **Reading every shortcut, or `settings.json`, in one go holds the window
+  too.** `syncShortcutIcons` (`shortcut-icon.ts`) walked the Start menu, the
+  Desktop and the taskbar pins with `shell.readShortcutLink` - a synchronous
+  shell call - and rewrote all of them at once, worst right after an update
+  when Squirrel had just written them again. It, and the launcher's own
+  listing (`launcher-apps.ts` `walk`), now do one shortcut per turn of the
+  event loop through `next-turn.ts`'s `eachInTurn`/`nextTurn`, a newer pass
+  stopping an older one; `settings.ts` parses `settings.json` again only when
+  its modification time or size changed. `clients/desktop/test/main/shortcut-icon.test.ts`
+  is the regression test; `docs/bugs/BUG-0382-desktop-not-responding-during-updates.md`
+  has the measurements.
+- **A plugin package or toolchain archive is hundreds of megabytes, and
+  `unzipSync` inflates it in one turn.** fflate's async `unzip` is no cure: it
+  still inflates every entry under 512 KB inline in one turn and starts a
+  worker of its own for each larger one, all at once - and a worker of ours
+  cannot load fflate from inside `app.asar` (see `hang-watch.ts`), so the work
+  has to stay on the main process. `unzip.ts`'s `unzipInTurns` inflates
+  `UNZIP_SLICE` (16 KB) of compressed data per turn instead, and the digest
+  runs through WebCrypto's thread pool rather than `createHash` on the main
+  process. `clients/desktop/test/main/unzip.test.ts` checks it matches
+  `unzipSync` and never inflates more than a slice a turn.
+- **The clipboard history was written synchronously after every copy.** Up to
+  1,000 clips of 20,000 characters each were serialized, encrypted and written
+  with `writeFileSync` on each one. A burst of copies is now one write, two
+  seconds after the last, written asynchronously (`launcher.ts`); a write
+  still in flight is dropped once the history was turned off, and at quit the
+  pending save is written at once.
+- **Any IPC handler that holds the main process is now named.** `ipc-watch.ts`'s
+  `watchIpc` times every handler registered on `ipcMain`; one that holds the
+  thread for `IPC_SLOW_MS` (1 s) or more is written to `perf.log` as an
+  `ipc-slow channel=<channel> ms=<ms>` line, next to the `main-stuck` lines
+  `hang-watch.ts` already writes. Only the synchronous part is timed - the
+  part that freezes the window - so an async handler waiting on the network
+  or disk does not trip it. `clients/desktop/test/main/ipc-watch.test.ts`
   covers it.
 - **No `ipcRenderer.sendSync`, and preloads stay small.** A preload runs before
   every load of the dashboard; the full zod build made it ~1 MB. Preloads and the
