@@ -53,7 +53,8 @@ export async function POST(request: Request): Promise<Response> {
     if (!packet) return new NextResponse(null, { status: 413, headers: HEADERS });
     try {
         const answer = await handleInform(packet, source);
-        if (answer.status !== 200) return new NextResponse(null, { status: answer.status, headers: HEADERS });
+        if (answer.status !== 200)
+            return new NextResponse(null, { status: answer.status, headers: HEADERS });
         return new NextResponse(new Uint8Array(answer.body), {
             status: 200,
             headers: { ...HEADERS, "content-type": "application/x-binary" }

@@ -18,7 +18,13 @@ const ROUTER = "polaris-unifi-inform";
 export const INFORM_API_PATH = "/api/router/unifi/inform";
 const PRIORITY = 100;
 /** IPv4 only: a device informs at an IPv4 address. The route itself refuses the container networks. */
-const LAN_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10"];
+const LAN_RANGES = [
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "169.254.0.0/16",
+    "100.64.0.0/10"
+];
 
 export function renderInformRoute(origin: string): string {
     if (!/^https?:\/\/[A-Za-z0-9.:[\]-]+$/.test(origin)) throw new Error("bad origin");
@@ -26,7 +32,7 @@ export function renderInformRoute(origin: string): string {
         "http:",
         "  routers:",
         `    ${ROUTER}:`,
-        "      rule: \"Path(`/inform`) && Method(`POST`)\"",
+        '      rule: "Path(`/inform`) && Method(`POST`)"',
         "      entryPoints: [web]",
         `      priority: ${PRIORITY}`,
         `      service: ${ROUTER}`,

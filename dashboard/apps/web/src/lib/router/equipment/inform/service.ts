@@ -23,7 +23,15 @@ import { EquipmentRefusal } from "../service";
 import { getHostLanIp } from "@/lib/host-address";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
-import { DEFAULT_KEY_HEX, PacketError, newAuthKey, openJson, readHeader, sealJson, FLAG } from "./packet";
+import {
+    DEFAULT_KEY_HEX,
+    PacketError,
+    newAuthKey,
+    openJson,
+    readHeader,
+    sealJson,
+    FLAG
+} from "./packet";
 import * as messages from "./messages";
 import { adoptAddressSchema, normalizeAddressInput } from "./adopt-input";
 import type { DeviceCommand, DeviceReading, Inform, Reply } from "./messages";
@@ -84,7 +92,9 @@ async function readState(): Promise<NativeState> {
 let writing: Promise<unknown> = Promise.resolve();
 
 /** One change to the kept state at a time, each reading what the one before wrote. */
-function changeState<T>(change: (state: NativeState) => { next: NativeState | null; result: T }): Promise<T> {
+function changeState<T>(
+    change: (state: NativeState) => { next: NativeState | null; result: T }
+): Promise<T> {
     const run = writing.then(async () => {
         const { next, result } = change(await readState());
         if (next) await setSetting(NATIVE_KEY, JSON.stringify(next));
@@ -149,8 +159,7 @@ export function resetMemory(): void {
 /* ---------------------------------------------------------------- informs */
 
 export type InformAnswer =
-    | { readonly status: 200; readonly body: Buffer }
-    | { readonly status: 400 | 404 | 429 };
+    { readonly status: 200; readonly body: Buffer } | { readonly status: 400 | 404 | 429 };
 
 interface Opened {
     readonly inform: Inform;
@@ -159,7 +168,11 @@ interface Opened {
     readonly claim?: Claim;
 }
 
-function tryOpen(packet: Buffer, header: ReturnType<typeof readHeader>, key: string): Inform | null {
+function tryOpen(
+    packet: Buffer,
+    header: ReturnType<typeof readHeader>,
+    key: string
+): Inform | null {
     try {
         const parsed = messages.informSchema.safeParse(openJson(packet, header, key));
         // The MAC in the header must be the payload's: anything else is not that device.
@@ -180,7 +193,11 @@ function opened(sealed: string): string | null {
  * Never throws for anything a device sends; a 404 is the answer to everything
  * Polaris does not manage.
  */
-export async function handleInform(packet: Buffer, source: string, now = Date.now()): Promise<InformAnswer> {
+export async function handleInform(
+    packet: Buffer,
+    source: string,
+    now = Date.now()
+): Promise<InformAnswer> {
     if (!allowSource(source, now)) return { status: 429 };
     let header: ReturnType<typeof readHeader>;
     try {
@@ -218,14 +235,21 @@ export async function handleInform(packet: Buffer, source: string, now = Date.no
 
     if (found.via === "default") {
         if (!device || device.adopted) {
-            bounded(memory.waiting, header.mac, { reading, reset: Boolean(device), source }, MAX_WAITING);
+            bounded(
+                memory.waiting,
+                header.mac,
+                { reading, reset: Boolean(device), source },
+                MAX_WAITING
+            );
             return { status: 404 };
         }
         if (device.source && device.source !== source) return { status: 404 };
         // Adopting: its own key goes out under the factory key, the one it can read.
         bounded(memory.readings, header.mac, reading, MAX_DEVICES);
         const config = await managementFor(device);
-        return config ? answer(messages.setManagement(config, now), DEFAULT_KEY_HEX) : { status: 404 };
+        return config
+            ? answer(messages.setManagement(config, now), DEFAULT_KEY_HEX)
+            : { status: 404 };
     }
 
     let current = device;
@@ -258,14 +282,18 @@ export async function handleInform(packet: Buffer, source: string, now = Date.no
 
     if (found.inform.cfgversion !== current.cfgVersion) {
         const config = await managementFor(current);
-        return config ? answer(messages.setManagement(config, now), found.key) : answer(messages.noop(now), found.key);
+        return config
+            ? answer(messages.setManagement(config, now), found.key)
+            : answer(messages.noop(now), found.key);
     }
     if (!current.adopted) {
         const mac = header.mac;
         await changeState((latest) => ({
             next: {
                 ...latest,
-                devices: latest.devices.map((one) => (one.mac === mac ? { ...one, adopted: true } : one))
+                devices: latest.devices.map((one) =>
+                    one.mac === mac ? { ...one, adopted: true } : one
+                )
             },
             result: undefined
         }));
@@ -322,7 +350,6 @@ export async function adoptWaiting(input: unknown): Promise<void> {
         return { next: { ...latest, devices: [...others, made] }, result: undefined };
     });
 }
-
 
 /** Runs one command on a device over SSH; swapped in tests. */
 export type DeviceShell = (target: {
@@ -390,7 +417,12 @@ export async function adoptByAddress(input: unknown, shell: DeviceShell = sshShe
             ...latest,
             claims: [
                 ...latest.claims.filter((one) => one.until > now && one.address !== parsed.address),
-                { address: parsed.address, sealedKey: sealText(key), cfgVersion: newCfgVersion(), until: now + CLAIM_MS }
+                {
+                    address: parsed.address,
+                    sealedKey: sealText(key),
+                    cfgVersion: newCfgVersion(),
+                    until: now + CLAIM_MS
+                }
             ].slice(-MAX_CLAIMS)
         },
         result: undefined
@@ -464,7 +496,8 @@ export async function nativeView(now = Date.now()): Promise<NativeView> {
             };
         }),
         waiting: [...memory.waiting.values()].filter(
-            (one) => !state.devices.some((device) => device.mac === one.reading.mac && !device.adopted)
+            (one) =>
+                !state.devices.some((device) => device.mac === one.reading.mac && !device.adopted)
         ),
         claims: state.claims.filter((one) => one.until > now).map((one) => one.address)
     };
@@ -476,9 +509,7 @@ export type InformCheck = "ok" | "unreachable" | "noAddress";
  * Whether a device on the LAN reaches the inform endpoint: an empty POST to the
  * address devices are given, which the endpoint answers with its own marker.
  */
-export async function checkInformRoute(
-    fetcher: typeof fetch = fetch
-): Promise<InformCheck> {
+export async function checkInformRoute(fetcher: typeof fetch = fetch): Promise<InformCheck> {
     const lan = await getHostLanIp();
     if (!lan || !IPV4.test(lan)) return "noAddress";
     try {

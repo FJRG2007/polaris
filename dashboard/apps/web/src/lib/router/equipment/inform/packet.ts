@@ -40,7 +40,8 @@ export const FLAG = { encrypted: 0x01, zlib: 0x02, snappy: 0x04, gcm: 0x08 } as 
 /** MD5 of "ubnt": what every device that has not been adopted encrypts with. */
 export const DEFAULT_KEY_HEX = createHash("md5").update("ubnt").digest("hex");
 
-export type PacketRefusal = "short" | "long" | "magic" | "dataVersion" | "length" | "plain" | "snappy" | "flags";
+export type PacketRefusal =
+    "short" | "long" | "magic" | "dataVersion" | "length" | "plain" | "snappy" | "flags";
 
 export class PacketError extends Error {
     constructor(readonly code: PacketRefusal | "decrypt" | "inflate" | "json") {
@@ -106,10 +107,15 @@ export function openPayload(packet: Buffer, header: InformHeader, keyHex: string
     let plain: Buffer;
     try {
         if (header.flags & FLAG.gcm) {
-            const decipher = createDecipheriv("aes-128-gcm", key, header.iv, { authTagLength: TAG_BYTES });
+            const decipher = createDecipheriv("aes-128-gcm", key, header.iv, {
+                authTagLength: TAG_BYTES
+            });
             decipher.setAAD(packet.subarray(0, HEADER_BYTES));
             decipher.setAuthTag(body.subarray(body.length - TAG_BYTES));
-            plain = Buffer.concat([decipher.update(body.subarray(0, body.length - TAG_BYTES)), decipher.final()]);
+            plain = Buffer.concat([
+                decipher.update(body.subarray(0, body.length - TAG_BYTES)),
+                decipher.final()
+            ]);
         } else {
             const decipher = createDecipheriv("aes-128-cbc", key, header.iv);
             plain = Buffer.concat([decipher.update(body), decipher.final()]);
@@ -155,7 +161,8 @@ export function sealPacket(payload: Buffer, options: SealOptions): Buffer {
     const key = keyBytes(options.keyHex);
     const iv = options.iv ?? randomBytes(16);
     if (iv.length !== 16) throw new Error("bad iv");
-    const flags = FLAG.encrypted | (options.gcm ? FLAG.gcm : 0) | (options.deflated ? FLAG.zlib : 0);
+    const flags =
+        FLAG.encrypted | (options.gcm ? FLAG.gcm : 0) | (options.deflated ? FLAG.zlib : 0);
     const header = Buffer.alloc(HEADER_BYTES);
     header.write(MAGIC, 0, "latin1");
     header.writeUInt32BE(0, 4);

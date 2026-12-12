@@ -23,12 +23,21 @@ const CFG_VERSION = /^[0-9a-f]{16}$/;
 const deviceText = (max: number) =>
     z
         .unknown()
-        .transform((value) => (typeof value === "string" ? value.replace(/\p{Cc}/gu, "").trim().slice(0, max) : ""))
+        .transform((value) =>
+            typeof value === "string"
+                ? value
+                      .replace(/\p{Cc}/gu, "")
+                      .trim()
+                      .slice(0, max)
+                : ""
+        )
         .catch("");
 
 const count = z
     .unknown()
-    .transform((value) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null))
+    .transform((value) =>
+        typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null
+    )
     .catch(null);
 
 const vapSchema = z
@@ -73,7 +82,9 @@ export interface DeviceReading {
 }
 
 export function readingOf(inform: Inform, seenAt: number): DeviceReading {
-    const ssids = [...new Set(inform.vap_table.map((vap) => vap.essid).filter((one) => one !== ""))];
+    const ssids = [
+        ...new Set(inform.vap_table.map((vap) => vap.essid).filter((one) => one !== ""))
+    ];
     return {
         mac: inform.mac,
         model: inform.model_display || inform.model,
@@ -105,7 +116,8 @@ export interface ManagementConfig {
 export function managementConfig(config: ManagementConfig): string {
     if (!/^[0-9a-f]{32}$/.test(config.authKey)) throw new Error("bad key");
     if (!CFG_VERSION.test(config.cfgVersion)) throw new Error("bad cfgversion");
-    if (!/^http:\/\/[0-9.]+(:\d{1,5})?\/inform$/.test(config.informUrl)) throw new Error("bad inform url");
+    if (!/^http:\/\/[0-9.]+(:\d{1,5})?\/inform$/.test(config.informUrl))
+        throw new Error("bad inform url");
     return [
         `cfgversion=${config.cfgVersion}`,
         `authkey=${config.authKey}`,
@@ -124,7 +136,11 @@ export type DeviceCommand = "locate" | "unlocate" | "reboot" | "forget";
 export type Reply =
     | { readonly _type: "noop"; readonly interval: number; readonly server_time_in_utc: string }
     | { readonly _type: "setparam"; readonly mgmt_cfg: string; readonly server_time_in_utc: string }
-    | { readonly _type: "cmd"; readonly cmd: "set-locate" | "unset-locate"; readonly server_time_in_utc: string }
+    | {
+          readonly _type: "cmd";
+          readonly cmd: "set-locate" | "unset-locate";
+          readonly server_time_in_utc: string;
+      }
     | { readonly _type: "reboot" | "setdefault"; readonly server_time_in_utc: string };
 
 export function noop(now: number): Reply {
@@ -132,7 +148,11 @@ export function noop(now: number): Reply {
 }
 
 export function setManagement(config: ManagementConfig, now: number): Reply {
-    return { _type: "setparam", mgmt_cfg: managementConfig(config), server_time_in_utc: String(now) };
+    return {
+        _type: "setparam",
+        mgmt_cfg: managementConfig(config),
+        server_time_in_utc: String(now)
+    };
 }
 
 export function commandReply(command: DeviceCommand, now: number): Reply {

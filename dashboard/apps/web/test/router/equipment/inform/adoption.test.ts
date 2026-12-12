@@ -23,7 +23,8 @@ vi.mock("@/lib/tls/managed-certificates", () => ({
 }));
 vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.88.10" }));
 
-const { DEFAULT_KEY_HEX, openJson, readHeader, sealPacket } = await import("@/lib/router/equipment/inform/packet");
+const { DEFAULT_KEY_HEX, openJson, readHeader, sealPacket } =
+    await import("@/lib/router/equipment/inform/packet");
 const native = await import("@/lib/router/equipment/inform/service");
 
 const MAC = "f0:9f:c2:00:00:01";
@@ -33,7 +34,10 @@ function inform(json: object, key: string, gcm: boolean, mac = MAC): Buffer {
     return sealPacket(deflateSync(JSON.stringify(json)), { mac, keyHex: key, gcm, deflated: true });
 }
 
-function reply(answer: Awaited<ReturnType<typeof native.handleInform>>, key: string): Record<string, unknown> {
+function reply(
+    answer: Awaited<ReturnType<typeof native.handleInform>>,
+    key: string
+): Record<string, unknown> {
     expect(answer.status).toBe(200);
     if (answer.status !== 200) throw new Error("no body");
     return openJson(answer.body, readHeader(answer.body), key) as Record<string, unknown>;
@@ -49,7 +53,15 @@ function mgmt(body: Record<string, unknown>): Record<string, string> {
     );
 }
 
-const pending = { mac: MAC, model: "U7PG2", model_display: "UniFi AP-AC-Pro", version: "6.8.2", ip: SOURCE, default: true, cfgversion: "0" };
+const pending = {
+    mac: MAC,
+    model: "U7PG2",
+    model_display: "UniFi AP-AC-Pro",
+    version: "6.8.2",
+    ip: SOURCE,
+    default: true,
+    cfgversion: "0"
+};
 
 beforeEach(() => {
     settings.clear();
@@ -71,7 +83,12 @@ describe("a device on the factory key", () => {
         await native.adoptWaiting({ mac: MAC });
         expect(settings.get(native.NATIVE_KEY)).not.toMatch(/[0-9a-f]{32}"/); // sealed, never plain
 
-        const config = mgmt(reply(await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE), DEFAULT_KEY_HEX));
+        const config = mgmt(
+            reply(
+                await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE),
+                DEFAULT_KEY_HEX
+            )
+        );
         expect(config.use_aes_gcm).toBe("true");
         expect(config.inform_url).toBe("http://192.168.88.10:80/inform");
         expect(config.authkey).toMatch(/^[0-9a-f]{32}$/);
@@ -79,8 +96,16 @@ describe("a device on the factory key", () => {
         expect((await native.nativeView()).devices[0]).toMatchObject({ stage: "adopting" });
 
         // Now on its own key, GCM, echoing the configuration version.
-        const adopted = { ...pending, default: false, cfgversion: config.cfgversion, vap_table: [{ essid: "Home", sta_table: [{}, {}] }] };
-        const answer = reply(await native.handleInform(inform(adopted, config.authkey!, true), SOURCE), config.authkey!);
+        const adopted = {
+            ...pending,
+            default: false,
+            cfgversion: config.cfgversion,
+            vap_table: [{ essid: "Home", sta_table: [{}, {}] }]
+        };
+        const answer = reply(
+            await native.handleInform(inform(adopted, config.authkey!, true), SOURCE),
+            config.authkey!
+        );
         expect(answer._type).toBe("noop");
         expect(answer.interval).toBe(10);
         const view = await native.nativeView();
@@ -92,8 +117,13 @@ describe("a device on the factory key", () => {
     it("hands its key under the factory key only to the address it was adopted from", async () => {
         await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
         await native.adoptWaiting({ mac: MAC });
-        expect((await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), "192.168.88.99")).status).toBe(404);
-        expect((await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE)).status).toBe(200);
+        expect(
+            (await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), "192.168.88.99"))
+                .status
+        ).toBe(404);
+        expect(
+            (await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE)).status
+        ).toBe(200);
     });
 
     it("refuses to adopt a device that is not waiting", async () => {
@@ -104,16 +134,28 @@ describe("a device on the factory key", () => {
 async function adoptedDevice(): Promise<string> {
     await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
     await native.adoptWaiting({ mac: MAC });
-    const config = mgmt(reply(await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE), DEFAULT_KEY_HEX));
+    const config = mgmt(
+        reply(
+            await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE),
+            DEFAULT_KEY_HEX
+        )
+    );
     const key = config.authkey!;
-    await native.handleInform(inform({ ...pending, default: false, cfgversion: config.cfgversion }, key, true), SOURCE);
+    await native.handleInform(
+        inform({ ...pending, default: false, cfgversion: config.cfgversion }, key, true),
+        SOURCE
+    );
     return `${key}|${config.cfgversion}`;
 }
 
 describe("an adopted device", () => {
     it("is handed queued commands once, then forgotten with a factory reset", async () => {
         const [key, cfg] = (await adoptedDevice()).split("|") as [string, string];
-        const next = () => native.handleInform(inform({ ...pending, default: false, cfgversion: cfg }, key, true), SOURCE);
+        const next = () =>
+            native.handleInform(
+                inform({ ...pending, default: false, cfgversion: cfg }, key, true),
+                SOURCE
+            );
 
         await native.queueCommand({ mac: MAC, command: "locate" });
         expect(reply(await next(), key)).toMatchObject({ _type: "cmd", cmd: "set-locate" });
@@ -127,7 +169,9 @@ describe("an adopted device", () => {
 
     it("comes back as waiting, never re-adopted by itself, after a reset", async () => {
         await adoptedDevice();
-        expect((await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE)).status).toBe(404);
+        expect(
+            (await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE)).status
+        ).toBe(404);
         expect((await native.nativeView()).waiting[0]).toMatchObject({ reset: true });
     });
 
@@ -141,15 +185,29 @@ describe("an adopted device", () => {
 describe("adopting by address", () => {
     it("tells the device over SSH to inform here with its own key, and binds it on first inform", async () => {
         const shell = vi.fn(async () => ({ code: 0 }));
-        await native.adoptByAddress({ address: " 192.168.88.20 ", username: "ubnt", password: "ubnt" }, shell);
+        await native.adoptByAddress(
+            { address: " 192.168.88.20 ", username: "ubnt", password: "ubnt" },
+            shell
+        );
         const call = (shell.mock.calls[0] as unknown as [{ host: string; command: string }])[0];
         expect(call.host).toBe("192.168.88.20");
-        const match = /^syswrapper\.sh set-adopt http:\/\/192\.168\.88\.10:80\/inform ([0-9a-f]{32})$/.exec(call.command);
+        const match =
+            /^syswrapper\.sh set-adopt http:\/\/192\.168\.88\.10:80\/inform ([0-9a-f]{32})$/.exec(
+                call.command
+            );
         expect(match).not.toBeNull();
         const key = match![1]!;
         expect((await native.nativeView()).claims).toEqual(["192.168.88.20"]);
 
-        const config = mgmt(reply(await native.handleInform(inform({ ...pending, default: false }, key, true), SOURCE), key));
+        const config = mgmt(
+            reply(
+                await native.handleInform(
+                    inform({ ...pending, default: false }, key, true),
+                    SOURCE
+                ),
+                key
+            )
+        );
         expect(config.authkey).toBe(key);
         const view = await native.nativeView();
         expect(view.claims).toEqual([]);
@@ -158,15 +216,22 @@ describe("adopting by address", () => {
 
     it("refuses a public address and says why a failed command failed", async () => {
         const shell = vi.fn(async () => ({ code: 1 }));
-        await expect(native.adoptByAddress({ address: "8.8.8.8", username: "ubnt", password: "x" }, shell)).rejects.toThrow();
+        await expect(
+            native.adoptByAddress({ address: "8.8.8.8", username: "ubnt", password: "x" }, shell)
+        ).rejects.toThrow();
         expect(shell).not.toHaveBeenCalled();
         await expect(
-            native.adoptByAddress({ address: "192.168.88.20", username: "ubnt", password: "x" }, shell)
+            native.adoptByAddress(
+                { address: "192.168.88.20", username: "ubnt", password: "x" },
+                shell
+            )
         ).rejects.toMatchObject({ code: "adoptFailed" });
     });
 
     it("never builds a command from anything but checked shapes", () => {
-        expect(() => native.setAdoptCommand("http://1.2.3.4:80/inform; reboot", "0".repeat(32))).toThrow();
+        expect(() =>
+            native.setAdoptCommand("http://1.2.3.4:80/inform; reboot", "0".repeat(32))
+        ).toThrow();
         expect(() => native.setAdoptCommand("http://1.2.3.4:80/inform", "x".repeat(32))).toThrow();
     });
 });
@@ -175,7 +240,8 @@ describe("the endpoint's guards", () => {
     it("answers garbage 400 and a flood 429", async () => {
         expect((await native.handleInform(Buffer.from("hello"), SOURCE)).status).toBe(400);
         let last = 0;
-        for (let i = 0; i < 40; i += 1) last = (await native.handleInform(Buffer.alloc(0), "10.0.0.9")).status;
+        for (let i = 0; i < 40; i += 1)
+            last = (await native.handleInform(Buffer.alloc(0), "10.0.0.9")).status;
         expect(last).toBe(429);
     });
 });

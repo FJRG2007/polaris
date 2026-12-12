@@ -36,7 +36,9 @@ function handCbc(json: object, key: string): Buffer {
 function handGcm(json: object, key: string): Buffer {
     const plain = deflateSync(JSON.stringify(json));
     const header = handHeader(0x0b, plain.length + 16);
-    const cipher = createCipheriv("aes-128-gcm", Buffer.from(key, "hex"), IV, { authTagLength: 16 });
+    const cipher = createCipheriv("aes-128-gcm", Buffer.from(key, "hex"), IV, {
+        authTagLength: 16
+    });
     cipher.setAAD(header);
     const body = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
     return Buffer.concat([header, body]);
@@ -52,7 +54,10 @@ describe("inform packet", () => {
         const header = packet.readHeader(frame);
         expect(header).toMatchObject({ mac: MAC, flags: 0x03, dataVersion: 1, packetVersion: 0 });
         expect(header.iv.equals(IV)).toBe(true);
-        expect(packet.openJson(frame, header, packet.DEFAULT_KEY_HEX)).toEqual({ mac: MAC, default: true });
+        expect(packet.openJson(frame, header, packet.DEFAULT_KEY_HEX)).toEqual({
+            mac: MAC,
+            default: true
+        });
     });
 
     it("reads an adopted device's GCM + zlib inform (flags 0x0b), header as additional data", () => {
@@ -63,12 +68,16 @@ describe("inform packet", () => {
         // The header is authenticated: a changed packet-version byte fails the tag.
         const tampered = Buffer.from(frame);
         tampered[7] = 1;
-        expect(() => packet.openJson(tampered, packet.readHeader(tampered), KEY)).toThrow("decrypt");
+        expect(() => packet.openJson(tampered, packet.readHeader(tampered), KEY)).toThrow(
+            "decrypt"
+        );
     });
 
     it("fails to open under the wrong key", () => {
         const frame = handGcm({ mac: MAC }, KEY);
-        expect(() => packet.openJson(frame, packet.readHeader(frame), packet.DEFAULT_KEY_HEX)).toThrow("decrypt");
+        expect(() =>
+            packet.openJson(frame, packet.readHeader(frame), packet.DEFAULT_KEY_HEX)
+        ).toThrow("decrypt");
     });
 
     it("refuses what can be refused without a key", () => {
@@ -79,8 +88,12 @@ describe("inform packet", () => {
             return copy;
         };
         expect(() => packet.readHeader(good.subarray(0, 39))).toThrow("short");
-        expect(() => packet.readHeader(at(0, (b) => b.write("XXXX", 0, "latin1")))).toThrow("magic");
-        expect(() => packet.readHeader(at(32, (b) => b.writeUInt32BE(2, 32)))).toThrow("dataVersion");
+        expect(() => packet.readHeader(at(0, (b) => b.write("XXXX", 0, "latin1")))).toThrow(
+            "magic"
+        );
+        expect(() => packet.readHeader(at(32, (b) => b.writeUInt32BE(2, 32)))).toThrow(
+            "dataVersion"
+        );
         expect(() => packet.readHeader(at(36, (b) => b.writeUInt32BE(1, 36)))).toThrow("length");
         expect(() => packet.readHeader(at(14, (b) => b.writeUInt16BE(0x02, 14)))).toThrow("plain");
         expect(() => packet.readHeader(at(14, (b) => b.writeUInt16BE(0x05, 14)))).toThrow("snappy");
@@ -98,10 +111,15 @@ describe("inform packet", () => {
 
     it("seals replies uncompressed in either cipher, readable by the same layout", () => {
         for (const gcm of [false, true]) {
-            const frame = packet.sealJson({ _type: "noop", interval: 10 }, { mac: MAC, keyHex: KEY, gcm, iv: IV });
+            const frame = packet.sealJson(
+                { _type: "noop", interval: 10 },
+                { mac: MAC, keyHex: KEY, gcm, iv: IV }
+            );
             const header = packet.readHeader(frame);
             expect(header.flags).toBe(gcm ? 0x09 : 0x01);
-            expect(frame.subarray(0, 40).equals(handHeader(header.flags, frame.length - 40))).toBe(true);
+            expect(frame.subarray(0, 40).equals(handHeader(header.flags, frame.length - 40))).toBe(
+                true
+            );
             expect(packet.openJson(frame, header, KEY)).toEqual({ _type: "noop", interval: 10 });
         }
     });
@@ -123,7 +141,11 @@ describe("management section", () => {
             ""
         ]);
         expect(() =>
-            managementConfig({ authKey: KEY, cfgVersion: "0123456789abcdef", informUrl: "http://1.2.3.4/inform\nx=1" })
+            managementConfig({
+                authKey: KEY,
+                cfgVersion: "0123456789abcdef",
+                informUrl: "http://1.2.3.4/inform\nx=1"
+            })
         ).toThrow();
     });
 });

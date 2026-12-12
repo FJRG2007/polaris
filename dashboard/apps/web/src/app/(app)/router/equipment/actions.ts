@@ -154,7 +154,9 @@ export async function controllerViewAction(): Promise<Result<{ view: controller.
     }
 }
 
-export async function startControllerAction(): Promise<Result<{ view: controller.ControllerView }>> {
+export async function startControllerAction(): Promise<
+    Result<{ view: controller.ControllerView }>
+> {
     const user = await requireAdmin();
     try {
         await controller.startController();
@@ -186,7 +188,9 @@ export async function stopControllerAction(): Promise<Result> {
     }
 }
 
-export async function revealControllerPasswordAction(): Promise<Result<{ username: string; password: string }>> {
+export async function revealControllerPasswordAction(): Promise<
+    Result<{ username: string; password: string }>
+> {
     const user = await requireAdmin();
     try {
         const found = await controller.controllerPassword();

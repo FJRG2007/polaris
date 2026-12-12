@@ -10,7 +10,11 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const NO_CONTROL = /^[^\p{Cc}]*$/u;
 
 /** One normalizer for the form and the server. */
-export function normalizeAddressInput(value: { address?: unknown; username?: unknown; password?: unknown }) {
+export function normalizeAddressInput(value: {
+    address?: unknown;
+    username?: unknown;
+    password?: unknown;
+}) {
     return {
         address: typeof value.address === "string" ? value.address.trim() : "",
         username: typeof value.username === "string" ? value.username.trim() : "",
