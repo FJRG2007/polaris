@@ -26,7 +26,8 @@ import { WhatsAppLogo } from "./whatsapp-logo";
 import { TelegramLogo } from "./telegram-logo";
 import type { ChallengeOptions } from "@/lib/two-factor-delivery";
 import { PhoneApproval } from "./phone-approval";
-import { useCallback, useState, type ComponentType, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type ComponentType, type FormEvent } from "react";
+import { detectPrivateMode } from "@/lib/session-risk/private-mode";
 import { useCodeSending } from "@/components/use-code-sending";
 import { TWO_FACTOR_RESEND_SECONDS } from "@/lib/two-factor-resend";
 import {
@@ -68,10 +69,14 @@ export function TwoFactorView({
     options,
     phoneApproval,
     steps = 1,
+    rememberOffered = true,
     rememberMs = DEFAULT_TRUSTED_DEVICE_MS
 }: {
     options: ChallengeOptions;
     phoneApproval: boolean;
+    /** Whether "remember this device" may be offered: only on a browser the
+     *  account already knows (lib/session-risk), and never in a private window. */
+    rememberOffered?: boolean;
     /** How many steps this sign-in is expected to take, the account's policy
      *  applied. Only shown when there is more than one. */
     steps?: number;
@@ -85,6 +90,18 @@ export function TwoFactorView({
     const [backup, setBackup] = useState(false);
     const [code, setCode] = useState("");
     const [trustDevice, setTrustDevice] = useState(false);
+    // A private window is told on the page alone; until it is, the box stays hidden.
+    const [privateWindow, setPrivateWindow] = useState<boolean | null>(null);
+    useEffect(() => {
+        let live = true;
+        void detectPrivateMode().then((answer) => {
+            if (live) setPrivateWindow(answer === true);
+        });
+        return () => {
+            live = false;
+        };
+    }, []);
+    const canRemember = rememberOffered && rememberMs > 0 && privateWindow === false;
     const [pending, setPending] = useState(false);
     const [securing, setSecuring] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -130,8 +147,8 @@ export function TwoFactorView({
         const { error: verifyError } = backup
             ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() })
             : method === "totp"
-              ? await authClient.twoFactor.verifyTotp({ code, trustDevice })
-              : await authClient.twoFactor.verifyOtp({ code, trustDevice });
+              ? await authClient.twoFactor.verifyTotp({ code, trustDevice: trustDevice && canRemember })
+              : await authClient.twoFactor.verifyOtp({ code, trustDevice: trustDevice && canRemember });
         setPending(false);
         if (verifyError) {
             setError(backup ? t("twoFactor.backupInvalid") : t("twoFactor.codeInvalid"));
@@ -148,14 +165,14 @@ export function TwoFactorView({
         async (approved: string) => {
             const { error: verifyError } = await authClient.twoFactor.verifyOtp({
                 code: approved,
-                trustDevice
+                trustDevice: trustDevice && canRemember
             });
             if (verifyError) return false;
             await settleAfterSecondFactor();
             landAfterSignIn(router, target());
             return true;
         },
-        [router, trustDevice]
+        [router, trustDevice, canRemember]
     );
 
     function choose(next: TwoFactorMethod) {
@@ -262,7 +279,7 @@ export function TwoFactorView({
                                 />
                             )}
                         </label>
-                        {backup || rememberMs <= 0 ? null : (
+                        {backup || !canRemember ? null : (
                             <label className="flex items-center gap-2 text-sm">
                                 <Checkbox
                                     checked={trustDevice}

@@ -69,6 +69,38 @@ where copies of keys are kept outside the instance, and the organization's own p
   approved from an open session.
 - **Step-up**: irreversible account actions ask for the second factor again at the
   moment of the act.
+- **Stolen-session detection**: a session is ended, and its account told, when it shows
+  proof of being in two places: an old copy of its rotating session cookie used after a
+  newer one, a change of operating system that no browser setting explains, or a device
+  key (kept non-extractable in the browser, or bound by the browser's own hardware where
+  it supports Device Bound Session Credentials) that answers wrongly or stops answering.
+  Other signals - a private window, a new device or network, a changed browser
+  fingerprint, use from two places at once - only raise a risk score that shortens the
+  session, the remembered-device pass and the step-up window, always within the security
+  profile. They never end a session on their own. Every decision is recorded with its
+  reasons in the audit trail and shown under My account > Security.
+
+### Purpose of the session risk data
+
+The session risk engine processes browser and device characteristics for one purpose
+only: keeping an account's sessions in its owner's hands. That is a security measure
+under the operator's legitimate interest, not tracking. What it keeps, and how:
+
+- Per session, deleted with the session: the operating system the browser declared at
+  sign-in, the generation of the rotating cookie, the device key's id (never the key),
+  whether the browser reported a private window, a few recent addresses, the score and
+  the reasons for it.
+- The browser fingerprint (canvas, graphics, fonts, screen, time zone, client hints) is
+  digested in the browser and stored only as a keyed HMAC-SHA-512, under a key derived
+  from the instance's own secret, so the stored value cannot be matched to the device
+  outside this instance.
+- Per account, the devices it has used, identified by the same keyed hash the session
+  already records, with when they were first and last seen and whether one was flagged.
+- The ad-blocker check is a local element on the page, shown to the person and never
+  sent or stored. No other browser extension is probed for; the Polaris extension may
+  vouch for itself with a signed statement.
+- Nothing is sent to any third party. Keys are 256-bit and derived with HKDF-SHA-512;
+  Device Bound Session Credentials use the algorithms that standard requires.
 
 ## Logging and monitoring
 

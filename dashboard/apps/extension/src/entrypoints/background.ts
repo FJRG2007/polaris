@@ -42,7 +42,7 @@ import * as devicePairing from "@/lib/device-pairing";
 import { displayHost, isBlockedHost, matchesPage, rankForPage } from "@/lib/matching";
 import { servedPath, sriDigest } from "@polaris/core/integrity";
 import { checkPage, originPattern, readFiles } from "@/lib/integrity";
-import { INTEGRITY_CHECK, type IntegrityReply } from "@/lib/integrity-messages";
+import { INTEGRITY_CHECK, SESSION_ATTEST, type IntegrityReply, type SessionAttestReply } from "@/lib/integrity-messages";
 import { BLOCKED_HOSTS_KEY, PAGE_FILLING_KEY } from "@/lib/page-filling";
 import * as launcherStore from "@/lib/launcher-settings";
 import { DEFAULT_TIMEOUT_MS, deadlineFrom, hasExpired, readTimeout } from "@/lib/lock";
@@ -5059,6 +5059,37 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
     if (sender.id !== browser.runtime.id || (raw as { kind?: unknown })?.kind !== INTEGRITY_CHECK) return false;
     if (sender.tab?.id === undefined || sender.frameId !== 0) return false;
     void answerIntegrity(raw, sender.url).then(sendResponse, () => sendResponse({ ok: false }));
+    return true;
+});
+
+/**
+ * A statement for the page's session check that this extension runs in this
+ * browser: asked of the server with the connection's own token, and only for a
+ * page of the server it is connected to - the address taken from the browser,
+ * not the message.
+ */
+async function answerAttest(senderUrl: string | undefined): Promise<SessionAttestReply> {
+    try {
+        const origin = new URL(senderUrl ?? "").origin;
+        const [home, token] = await Promise.all([currentOrigin(), LINK_TOKEN.getValue()]);
+        if (!token || !home || readOrigin(home) !== origin) return { attestation: null };
+        const response = await fetch(`${origin}/api/extension/session/attest`, {
+            method: "POST",
+            credentials: "omit",
+            headers: { authorization: `Bearer ${token}` }
+        });
+        if (!response.ok) return { attestation: null };
+        const body = (await response.json()) as { attestation?: unknown };
+        return { attestation: typeof body.attestation === "string" ? body.attestation.slice(0, 200) : null };
+    } catch {
+        return { attestation: null };
+    }
+}
+
+browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
+    if (sender.id !== browser.runtime.id || (raw as { kind?: unknown })?.kind !== SESSION_ATTEST) return false;
+    if (sender.tab?.id === undefined || sender.frameId !== 0) return false;
+    void answerAttest(sender.url).then(sendResponse, () => sendResponse({ attestation: null }));
     return true;
 });
 

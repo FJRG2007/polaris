@@ -11,6 +11,7 @@
  * two claims and is presented as one.
  */
 
+import { storedReasons } from "@/lib/session-risk/engine";
 import { auth } from "@/lib/auth";
 import { prisma } from "@polaris/db";
 import { cookies } from "next/headers";
@@ -124,6 +125,9 @@ export interface SessionView {
      *  the computer's name it reported. Null for browsers and older apps. */
     deviceKey: string | null;
     deviceName: string | null;
+    /** The risk engine's standing (lib/session-risk): level, the codes behind it,
+     *  and the device's trust state. Null for a session it has not judged. */
+    risk?: { level: string; score: number; reasons: string[]; deviceState: string | null } | null;
 }
 
 /** One line describing where a sign-in came from, for a notification body. */
@@ -150,7 +154,7 @@ async function liveSessionRows(userId: string) {
             expiresAt: true,
             ipAddress: true,
             userAgent: true,
-            state: true
+            state: { include: { risk: { select: { level: true, score: true, reasons: true, deviceState: true } } } }
         }
     });
 }
@@ -231,6 +235,14 @@ function toSessionView(
         pinToAddress: row.state?.pinToAddress ?? null,
         deviceKey: row.state?.deviceKey ?? null,
         deviceName: row.state?.deviceName ?? null,
+        risk: row.state?.risk
+            ? {
+                  level: row.state.risk.level,
+                  score: row.state.risk.score,
+                  reasons: storedReasons(row.state.risk.reasons).map((reason) => reason.code),
+                  deviceState: row.state.risk.deviceState
+              }
+            : null,
         pinnedByRule: addressPinned(
             { bindClient: true, pinScope, pinThisSession: null },
             { os: client.os, browser: client.browser, ip, handheld: isHandheld(client.os) }

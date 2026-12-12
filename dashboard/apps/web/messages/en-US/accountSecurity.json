@@ -877,5 +877,73 @@
         "saved": "Saved. It applies from your next sign-in.",
         "alwaysAskHint": "No device is remembered: you get the second step every time you sign in. Devices already remembered ask again next time. You stay signed in here.",
         "alwaysAskByInstance": "This instance asks for the second step at every sign-in, so it stays on."
+    },
+    "sessionRisk": {
+        "open": "Session security",
+        "title": "This browser",
+        "browser": "Browser",
+        "adBlocker": "Ad blocker",
+        "privateMode": "Private window",
+        "deviceSupport": "Device support",
+        "trustLevel": "Device trust",
+        "sessionLength": "This sign-in lasts",
+        "yes": "Yes",
+        "no": "No",
+        "unknown": "Unknown",
+        "days": "{count, plural, one {# day} other {# days}}",
+        "hours": "{count, plural, one {# hour} other {# hours}}",
+        "support": {
+            "both": "Device key and passkey",
+            "deviceKey": "Device key",
+            "passkey": "Passkey",
+            "none": "Neither"
+        },
+        "trust": {
+            "new": "New",
+            "known": "Known",
+            "trusted": "Trusted",
+            "flagged": "Flagged",
+            "signedOut": "Shown after you sign in"
+        },
+        "why": {
+            "default": "The standard length for a sign-in.",
+            "private-mode": "Private window: a day, and this device is never remembered.",
+            "new-device": "First sign-in from this device: shorter, and it is not remembered yet.",
+            "flagged-device": "A session on this device was taken over recently, so it gets a day.",
+            "elevated-risk": "Some unusual signals on this sign-in, so it is shorter.",
+            "high-risk": "Several unusual signals on this sign-in, so it lasts a day.",
+            "profile": "Set by the security profile.",
+            "account-limit": "Set by your own session limit."
+        },
+        "localNote": "The ad blocker and private window are checked on this device and never sent anywhere.",
+        "card": {
+            "title": "Sign-in risk",
+            "description": "What Polaris noticed about your recent sign-ins, and what it did about it.",
+            "empty": "Nothing recorded yet.",
+            "signedIn": "Signed in",
+            "revoked": "Signed out as stolen",
+            "score": "Risk",
+            "levels": {
+                "low": "Low",
+                "elevated": "Elevated",
+                "high": "High"
+            },
+            "signInAgain": "Sign in again"
+        },
+        "reasons": {
+            "private-mode": "Private window",
+            "new-device": "New device",
+            "flagged-device": "Device flagged after a takeover",
+            "geo-jump": "Different country from the last sign-in",
+            "network-jump": "Moved to another network",
+            "fingerprint-drift": "Browser looks different from when it signed in",
+            "concurrent-use": "Used from two places at once",
+            "rotor-missing": "Rotating session cookie missing",
+            "extension-attested": "Polaris extension vouched for this browser",
+            "token-reuse": "An old copy of the session cookie was used",
+            "platform": "The operating system changed",
+            "device-key": "The device key answered wrongly",
+            "device-unproven": "The device key stopped answering"
+        }
     }
 }

@@ -877,5 +877,73 @@
         "saved": "Guardado. Se aplica desde tu próximo inicio de sesión.",
         "alwaysAskHint": "Ningún dispositivo se recuerda: se te pide el segundo paso cada vez que entras. Los dispositivos ya recordados lo piden la próxima vez. Sigues con la sesión abierta aquí.",
         "alwaysAskByInstance": "Esta instancia pide el segundo paso en cada inicio de sesión, así que sigue activado."
+    },
+    "sessionRisk": {
+        "open": "Seguridad de la sesión",
+        "title": "Este navegador",
+        "browser": "Navegador",
+        "adBlocker": "Bloqueador de anuncios",
+        "privateMode": "Ventana privada",
+        "deviceSupport": "Compatibilidad del dispositivo",
+        "trustLevel": "Confianza del dispositivo",
+        "sessionLength": "Este inicio de sesión dura",
+        "yes": "Sí",
+        "no": "No",
+        "unknown": "Desconocido",
+        "days": "{count, plural, one {# día} other {# días}}",
+        "hours": "{count, plural, one {# hora} other {# horas}}",
+        "support": {
+            "both": "Clave de dispositivo y llave de acceso",
+            "deviceKey": "Clave de dispositivo",
+            "passkey": "Llave de acceso",
+            "none": "Ninguna"
+        },
+        "trust": {
+            "new": "Nuevo",
+            "known": "Conocido",
+            "trusted": "De confianza",
+            "flagged": "Marcado",
+            "signedOut": "Se muestra al iniciar sesión"
+        },
+        "why": {
+            "default": "La duración habitual de un inicio de sesión.",
+            "private-mode": "Ventana privada: un día, y este dispositivo nunca se recuerda.",
+            "new-device": "Primer inicio de sesión desde este dispositivo: más corto, y todavía no se recuerda.",
+            "flagged-device": "Hace poco se robó una sesión en este dispositivo, así que dura un día.",
+            "elevated-risk": "Hay señales inusuales en este inicio de sesión, así que es más corto.",
+            "high-risk": "Hay varias señales inusuales en este inicio de sesión, así que dura un día.",
+            "profile": "Lo fija el perfil de seguridad.",
+            "account-limit": "Lo fija tu propio límite de sesión."
+        },
+        "localNote": "El bloqueador de anuncios y la ventana privada se comprueban en este dispositivo y nunca se envían.",
+        "card": {
+            "title": "Riesgo de inicio de sesión",
+            "description": "Lo que Polaris notó en tus últimos inicios de sesión y lo que hizo al respecto.",
+            "empty": "Todavía no hay nada registrado.",
+            "signedIn": "Sesión iniciada",
+            "revoked": "Cerrada por robo",
+            "score": "Riesgo",
+            "levels": {
+                "low": "Bajo",
+                "elevated": "Elevado",
+                "high": "Alto"
+            },
+            "signInAgain": "Volver a iniciar sesión"
+        },
+        "reasons": {
+            "private-mode": "Ventana privada",
+            "new-device": "Dispositivo nuevo",
+            "flagged-device": "Dispositivo marcado tras un robo",
+            "geo-jump": "País distinto al del último inicio de sesión",
+            "network-jump": "Cambió a otra red",
+            "fingerprint-drift": "El navegador parece distinto al de cuando inició sesión",
+            "concurrent-use": "Se usó desde dos lugares a la vez",
+            "rotor-missing": "Falta la cookie de sesión rotatoria",
+            "extension-attested": "La extensión de Polaris respaldó este navegador",
+            "token-reuse": "Se usó una copia antigua de la cookie de sesión",
+            "platform": "Cambió el sistema operativo",
+            "device-key": "La clave del dispositivo respondió mal",
+            "device-unproven": "La clave del dispositivo dejó de responder"
+        }
     }
 }

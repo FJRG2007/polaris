@@ -13,7 +13,7 @@ import { landAfterSignIn, postLoginTarget } from "./post-login-target";
 import { refusalMessage, signInRefusal } from "@/app/oauth/sign-in-refusal";
 import { authClient, signIn } from "@/lib/auth-client";
 import { CAPTCHA_REFUSED } from "@/lib/captcha/shared";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { EnrollView } from "@/app/oauth/enroll/enroll-view";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -115,7 +115,8 @@ export function LoginForm({
     signedIn = [],
     phoneCountry = null,
     opaqueSignIn = false,
-    chatKeys = false
+    chatKeys = false,
+    riskStatus = null
 }: {
     awaitingSetup: boolean;
     /** The password lock (`passwordLockEnabled()`): prove the password over
@@ -141,6 +142,8 @@ export function LoginForm({
     signedIn?: SignedInHere[];
     /** The country a phone number typed without its code is read in. */
     phoneCountry?: PhoneCountry | null;
+    /** The session-security status icon (components/session-risk). */
+    riskStatus?: ReactNode;
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
@@ -520,7 +523,8 @@ export function LoginForm({
     return (
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm sm:max-w-2xl">
-                <CardHeader className="items-center">
+                <CardHeader className="relative items-center">
+                    {riskStatus ? <div className="absolute right-3 top-3">{riskStatus}</div> : null}
                     <PolarisMark className="mb-1" />
                     <CardTitle>{add ? t("login.addTitle") : t("login.title")}</CardTitle>
                     {add ? (
