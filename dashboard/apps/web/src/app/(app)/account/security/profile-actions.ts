@@ -77,6 +77,9 @@ export async function setOwnSecurityProfileAction(
         const unproved = await stepUpRefusal(user, "account-profile");
         if (unproved) return unproved;
     }
+    if (alwaysAskChanged && nextAlwaysAsk && !(await twoFactorEnabled(user.id))) {
+        return { error: t("profile.needsSecondFactor") };
+    }
     if (
         profileChanged &&
         stored !== null &&

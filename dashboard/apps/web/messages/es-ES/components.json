@@ -2813,7 +2813,7 @@
             "stepUp": "Las acciones delicadas son cosas como cambiar tu contraseña, quitar una llave de acceso o hacer una transferencia. Tras confirmar que eres tú para una, Polaris no vuelve a preguntar durante este tiempo.",
             "reauth": "Algunas acciones te piden escribir de nuevo tu contraseña. Después, sirve durante este tiempo antes de que Polaris la vuelva a pedir.",
             "phishingResistant": "Entras con una llave de acceso o de seguridad en lugar de un código. Una página de acceso falsa no puede copiarla, así que un enlace de phishing no consigue nada.",
-            "alwaysAsk": "Cada inicio de sesión pide el segundo paso, incluso en el dispositivo que usas a diario. Ya no se ofrece \"Recordar este dispositivo\"."
+            "alwaysAsk": "Conviene donde los dispositivos se comparten o se pierden con facilidad: un dispositivo recordado deja que quien lo tenga se salte el segundo paso solo con la contraseña."
         },
         "required": "Obligatoria",
         "notRequired": "No obligatoria",

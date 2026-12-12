@@ -58,6 +58,22 @@ describe("always asking on one's own account", () => {
         expect(save.mock.calls[0]![0]).toEqual({ level: "basic", alwaysAsk: true });
     });
 
+    it("cannot be turned on without a second factor", () => {
+        draw({ effective: "off", hasTwoFactor: false });
+        expect((toggle() as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getAllByText("Turn on two-step verification first.").length).toBeGreaterThan(
+            0
+        );
+    });
+
+    it("leaves it out of a profile change that did not touch it", async () => {
+        draw({ instanceAlwaysAsk: true });
+        fireEvent.click(screen.getByRole("radio", { name: /Reinforced/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+        expect(save.mock.calls[0]![0]).toEqual({ level: "reinforced" });
+    });
+
     it("is on and cannot be changed while the instance asks every time", () => {
         draw({ instanceAlwaysAsk: true });
         expect(toggle().getAttribute("aria-checked")).toBe("true");

@@ -153,6 +153,23 @@ describe("always asking for the second step on one's own account", () => {
         expect(state.setAlwaysAsk).not.toHaveBeenCalled();
     });
 
+    it("needs the second factor in place to turn on", async () => {
+        state.twoFactor = false;
+        expect(await setOwnSecurityProfileAction({ level: "off", alwaysAsk: true })).toEqual({
+            error: "profile.needsSecondFactor"
+        });
+        expect(state.setAlwaysAsk).not.toHaveBeenCalled();
+    });
+
+    it("can still be turned off without a second factor", async () => {
+        state.twoFactor = false;
+        state.ownAlwaysAsk = true;
+        expect(await setOwnSecurityProfileAction({ level: "off", alwaysAsk: false })).toEqual({
+            ok: "profile.saved"
+        });
+        expect(state.setAlwaysAsk).toHaveBeenCalledWith("user-1", false);
+    });
+
     it("is kept as stored by a save that does not send it", async () => {
         state.ownAlwaysAsk = true;
         expect(await setOwnSecurityProfileAction({ level: "basic" })).toEqual({

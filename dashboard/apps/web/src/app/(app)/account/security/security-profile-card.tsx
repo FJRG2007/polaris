@@ -83,9 +83,10 @@ export function SecurityProfileCard({
         setBusy(true);
         setResult(null);
         const response: { error?: string; ok?: string } | null = await lowering.run(() =>
-            setOwnSecurityProfileAction({ level: choice, alwaysAsk }).catch(
-                (): { error?: string; ok?: string } => ({ error: t("errors.unreadable") })
-            )
+            setOwnSecurityProfileAction({
+                level: choice,
+                ...(alwaysAsk !== savedAlwaysAsk ? { alwaysAsk } : {})
+            }).catch((): { error?: string; ok?: string } => ({ error: t("errors.unreadable") }))
         );
         setBusy(false);
         setResult(response);
@@ -154,7 +155,9 @@ export function SecurityProfileCard({
                             ? lock.reason
                             : state.instanceAlwaysAsk
                               ? t("profile.alwaysAskByInstance")
-                              : null
+                              : !state.hasTwoFactor && !state.ownAlwaysAsk
+                                ? t("profile.needsSecondFactor")
+                                : null
                     }}
                 />
                 <div className="flex flex-wrap items-center gap-3">
