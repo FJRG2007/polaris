@@ -89,7 +89,12 @@ describe("DirectoryPicker", () => {
 });
 
 describe("DirectoryPicker, several people", () => {
-    function mountMany(search = vi.fn(async () => ({ results: [{ id: "user-fixture", name: "Fixture Person", username: "fixture" }], withheld: 0 }))) {
+    function mountMany(
+        search = vi.fn(async () => ({
+            results: [{ id: "user-fixture", name: "Fixture Person", username: "fixture" }],
+            withheld: 0
+        }))
+    ) {
         const changes: (readonly { id: string; name: string }[])[] = [];
         const view = render(
             withMessages(
@@ -103,7 +108,12 @@ describe("DirectoryPicker, several people", () => {
                 />
             )
         );
-        return { search, changes, view, field: screen.getByRole("combobox", { name: "Add people" }) };
+        return {
+            search,
+            changes,
+            view,
+            field: screen.getByRole("combobox", { name: "Add people" })
+        };
     }
 
     it("adds a person to the ones already picked, drawn as chips", async () => {
@@ -111,7 +121,12 @@ describe("DirectoryPicker, several people", () => {
         expect(screen.getByText("Kept Person")).toBeTruthy();
         fireEvent.change(field, { target: { value: "fix" } });
         fireEvent.mouseDown(await screen.findByRole("option", { name: /Fixture Person/ }));
-        expect(changes).toEqual([[{ id: "user-kept", name: "Kept Person" }, { id: "user-fixture", name: "Fixture Person" }]]);
+        expect(changes).toEqual([
+            [
+                { id: "user-kept", name: "Kept Person" },
+                { id: "user-fixture", name: "Fixture Person" }
+            ]
+        ]);
     });
 
     it("does not offer the excluded or the already picked", async () => {
@@ -136,16 +151,28 @@ describe("DirectoryPicker, several people", () => {
     });
 
     it("shows a throttled search's sentence", async () => {
-        const { field } = mountMany(vi.fn(async () => ({ error: "Too many searches, try again in 5 min." })));
+        const { field } = mountMany(
+            vi.fn(async () => ({ error: "Too many searches, try again in 5 min." }))
+        );
         fireEvent.change(field, { target: { value: "fix" } });
-        await waitFor(() => expect(screen.getByText("Too many searches, try again in 5 min.")).toBeTruthy());
+        await waitFor(() =>
+            expect(screen.getByText("Too many searches, try again in 5 min.")).toBeTruthy()
+        );
     });
 });
 
 describe("DirectoryPicker, as a text field", () => {
     it("writes the picked account's identity into the slot under the caret", async () => {
         const search = vi.fn(async () => ({
-            results: [{ id: "user-fixture", name: "Fixture Person", username: null, email: "fixture@example.test", image: null }]
+            results: [
+                {
+                    id: "user-fixture",
+                    name: "Fixture Person",
+                    username: null,
+                    email: "fixture@example.test",
+                    image: null
+                }
+            ]
         }));
         const picks: string[] = [];
         render(

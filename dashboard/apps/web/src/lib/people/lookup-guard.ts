@@ -235,7 +235,12 @@ async function charge(rules: readonly SlidingRule[], cost: number): Promise<void
             try {
                 await prisma.rateLimitCounter.upsert({
                     where: { key },
-                    create: { key, count: cost, windowStart: new Date(bucket * rule.windowMs), expiresAt },
+                    create: {
+                        key,
+                        count: cost,
+                        windowStart: new Date(bucket * rule.windowMs),
+                        expiresAt
+                    },
                     update: { count: { increment: cost } }
                 });
             } catch {
@@ -256,7 +261,10 @@ async function blockedFor(subjects: readonly string[]): Promise<number> {
             where: { key: { in: subjects.map(blockKey) }, expiresAt: { gt: new Date(now) } },
             select: { expiresAt: true }
         });
-        return rows.reduce((longest, row) => Math.max(longest, (row.expiresAt?.getTime() ?? now) - now), 0);
+        return rows.reduce(
+            (longest, row) => Math.max(longest, (row.expiresAt?.getTime() ?? now) - now),
+            0
+        );
     } catch {
         return 0;
     }
@@ -275,7 +283,12 @@ async function block(subjects: readonly string[]): Promise<{ ms: number; repeat:
             repeat = strike !== null && (strike.expiresAt?.getTime() ?? 0) > now;
             await prisma.rateLimitCounter.upsert({
                 where: { key: strikeKey },
-                create: { key: strikeKey, count: 1, windowStart: new Date(now), expiresAt: new Date(now + STRIKE_WINDOW_MS) },
+                create: {
+                    key: strikeKey,
+                    count: 1,
+                    windowStart: new Date(now),
+                    expiresAt: new Date(now + STRIKE_WINDOW_MS)
+                },
                 update: { count: { increment: 1 }, expiresAt: new Date(now + STRIKE_WINDOW_MS) }
             });
             const ms = repeat ? REPEAT_BLOCK_MS : BLOCK_MS;
@@ -313,7 +326,9 @@ async function report(
         await recordAudit({
             actorId: accountId,
             action: "security.lookup_sweep",
-            ...(accountId ? { targetType: "user", targetId: accountId } : { targetType: "address" }),
+            ...(accountId
+                ? { targetType: "user", targetId: accountId }
+                : { targetType: "address" }),
             metadata: {
                 scope,
                 distinctMisses: assessment.distinctMisses,
@@ -341,7 +356,9 @@ async function report(
                         minutes: Math.round(blocked.ms / 60_000)
                     }),
                     audience: "admins",
-                    href: accountId ? `/admin/users/${encodeURIComponent(accountId)}` : "/admin/activity",
+                    href: accountId
+                        ? `/admin/users/${encodeURIComponent(accountId)}`
+                        : "/admin/activity",
                     dedupKey: `lookup-sweep:${accountId ?? "address"}:${block}`
                 });
             })
@@ -389,7 +406,11 @@ export async function guardedLookup<T>(
  */
 export async function guardedBatch<T>(
     caller: LookupCaller,
-    request: { readonly scope: LookupScope; readonly terms: readonly string[]; readonly exact?: boolean },
+    request: {
+        readonly scope: LookupScope;
+        readonly terms: readonly string[];
+        readonly exact?: boolean;
+    },
     run: () => Promise<T>,
     hits: (value: T) => ReadonlySet<string>
 ): Promise<T> {
@@ -421,11 +442,14 @@ export async function guardedBatch<T>(
         const record: LookupRecord = { term, hit: found.has(term), at: started, by: caller.id };
         for (const subject of caller.isAdmin ? [account] : subjects) remember(subject, record);
     }
-    const assessments = new Map(subjects.map((subject) => [subject, assessLookups(recall(subject), started)]));
+    const assessments = new Map(
+        subjects.map((subject) => [subject, assessLookups(recall(subject), started)])
+    );
     const sweeping = subjects.filter(
         (subject) =>
             assessments.get(subject)!.level === "sweep" &&
-            (subject === account || suspectCallers(recall(subject), started) >= ADDRESS_SUSPECT_CALLERS)
+            (subject === account ||
+                suspectCallers(recall(subject), started) >= ADDRESS_SUSPECT_CALLERS)
     );
 
     const floor = request.exact ? EXACT_FLOOR_MS : 0;

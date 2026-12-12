@@ -132,9 +132,11 @@ export async function createSnippet(
             invites:
                 input.visibility === "invite"
                     ? {
-                          create: (await resolveAccounts(ownerId, input.inviteUsers)).map((userId) => ({
-                              userId
-                          }))
+                          create: (await resolveAccounts(ownerId, input.inviteUsers)).map(
+                              (userId) => ({
+                                  userId
+                              })
+                          )
                       }
                     : undefined
         },
@@ -154,7 +156,9 @@ export async function createSnippet(
  */
 async function resolveAccounts(ownerId: string, identities: readonly string[]): Promise<string[]> {
     if (identities.length === 0) return [];
-    const wanted = [...new Set(identities.map((identity) => normalizeLookupTerm(identity).value.toLowerCase()))];
+    const wanted = [
+        ...new Set(identities.map((identity) => normalizeLookupTerm(identity).value.toLowerCase()))
+    ];
     const users = await guardedBatch(
         { id: ownerId },
         { scope: "share", terms: wanted },
@@ -164,7 +168,9 @@ async function resolveAccounts(ownerId: string, identities: readonly string[]): 
                 select: { id: true, username: true, email: true }
             }),
         (rows) =>
-            new Set(rows.flatMap((row) => [row.username ?? "", row.email.toLowerCase()]).filter(Boolean))
+            new Set(
+                rows.flatMap((row) => [row.username ?? "", row.email.toLowerCase()]).filter(Boolean)
+            )
     );
     return users.map((user) => user.id);
 }

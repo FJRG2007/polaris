@@ -151,7 +151,9 @@ export function IssueStream({
                         ? {
                               ...row,
                               ...(change.status ? { status: change.status } : {}),
-                              ...(change.assignee !== undefined ? { assignee: change.assignee } : {})
+                              ...(change.assignee !== undefined
+                                  ? { assignee: change.assignee }
+                                  : {})
                           }
                         : row
                 )
@@ -191,10 +193,18 @@ export function IssueStream({
 
     return (
         <div className="flex min-w-0 flex-col gap-3">
-            <IssueSearchBar value={query} sort={sort} onChange={onSearch} showProject={projectId === null} />
+            <IssueSearchBar
+                value={query}
+                sort={sort}
+                onChange={onSearch}
+                showProject={projectId === null}
+            />
 
             {(error || list.error) && (
-                <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                <p
+                    role="alert"
+                    className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                >
                     {error || list.error}
                 </p>
             )}
@@ -205,20 +215,37 @@ export function IssueStream({
                     aria-label={t("bulk.label")}
                     className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2"
                 >
-                    <span className="text-sm font-medium">{t("bulk.selected", { count: chosen.length })}</span>
+                    <span className="text-sm font-medium">
+                        {t("bulk.selected", { count: chosen.length })}
+                    </span>
                     <span
                         className="flex flex-wrap items-center gap-1"
                         title={chosenEditable ? undefined : t("bulk.readOnly")}
                     >
-                        <Button size="sm" variant="ghost" disabled={!chosenEditable} onClick={() => setStatus(chosen, "resolved", "now")}>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={!chosenEditable}
+                            onClick={() => setStatus(chosen, "resolved", "now")}
+                        >
                             <CircleCheck className="size-4" />
                             {t("issue.resolve")}
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={!chosenEditable} onClick={() => setStatus(chosen, "ignored")}>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={!chosenEditable}
+                            onClick={() => setStatus(chosen, "ignored")}
+                        >
                             <CircleSlash className="size-4" />
                             {t("issue.ignore")}
                         </Button>
-                        <Button size="sm" variant="ghost" disabled={!chosenEditable} onClick={() => setStatus(chosen, "unresolved")}>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={!chosenEditable}
+                            onClick={() => setStatus(chosen, "unresolved")}
+                        >
                             <CircleDot className="size-4" />
                             {t("menu.unresolve")}
                         </Button>
@@ -247,7 +274,10 @@ export function IssueStream({
             )}
 
             {rows === null ? (
-                <div className="flex flex-col divide-y divide-border rounded-lg border border-border" aria-busy="true">
+                <div
+                    className="flex flex-col divide-y divide-border rounded-lg border border-border"
+                    aria-busy="true"
+                >
                     {Array.from({ length: 6 }, (_, at) => (
                         <div key={at} className="flex items-center gap-3 px-3 py-3">
                             <Skeleton className="size-4" />
@@ -261,7 +291,11 @@ export function IssueStream({
                     ))}
                 </div>
             ) : rows.length === 0 ? (
-                <EmptyState icon={<CircleCheck />} title={t("issues.none")} description={t("issues.noneHint")} />
+                <EmptyState
+                    icon={<CircleCheck />}
+                    title={t("issues.none")}
+                    description={t("issues.noneHint")}
+                />
             ) : (
                 <div className="overflow-hidden rounded-lg border border-border">
                     <div className="flex items-center gap-3 border-b border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
@@ -269,11 +303,17 @@ export function IssueStream({
                             aria-label={t("bulk.all")}
                             checked={selected.size > 0 && selected.size === rows.length}
                             onChange={(event) =>
-                                setSelected(event.target.checked ? new Set(rows.map((row) => row.id)) : new Set())
+                                setSelected(
+                                    event.target.checked
+                                        ? new Set(rows.map((row) => row.id))
+                                        : new Set()
+                                )
                             }
                         />
                         <span className="min-w-0 flex-1 truncate">{t("issues.issue")}</span>
-                        <span className="hidden w-28 md:block">{t("issues.graph", { days: windowDays })}</span>
+                        <span className="hidden w-28 md:block">
+                            {t("issues.graph", { days: windowDays })}
+                        </span>
                         <span className="w-14 text-end">{t("issues.events")}</span>
                         <span className="hidden w-14 text-end sm:block">{t("issues.users")}</span>
                         <span className="hidden w-24 text-end sm:block">{t("issue.lastSeen")}</span>
@@ -309,7 +349,9 @@ export function IssueStream({
                                                     return next;
                                                 })
                                             }
-                                            onStatus={(status, mode) => setStatus([row], status, mode)}
+                                            onStatus={(status, mode) =>
+                                                setStatus([row], status, mode)
+                                            }
                                             onAssign={(person) => assign([row], person)}
                                             onAssignOther={() => setAssigning([row])}
                                             onTask={() => setTasking(row)}
@@ -407,7 +449,10 @@ function IssueRowItem({
                     </span>
                     <span
                         aria-hidden="true"
-                        className={cn("size-2 shrink-0 rounded-full", LEVEL_TONE[row.level] ?? LEVEL_TONE.error)}
+                        className={cn(
+                            "size-2 shrink-0 rounded-full",
+                            LEVEL_TONE[row.level] ?? LEVEL_TONE.error
+                        )}
                     />
                     <Link href={href} className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="flex min-w-0 items-center gap-2">
@@ -415,14 +460,24 @@ function IssueRowItem({
                                 {row.title}
                             </span>
                             {row.status !== "unresolved" && (
-                                <span className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1.5 text-[0.6875rem] text-muted-foreground" title={t(`view.statuses.${row.status === "resolved" ? "resolved" : "ignored"}`)}>
-                                    {t(`view.statuses.${row.status === "resolved" ? "resolved" : "ignored"}`)}
+                                <span
+                                    className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1.5 text-[0.6875rem] text-muted-foreground"
+                                    title={t(
+                                        `view.statuses.${row.status === "resolved" ? "resolved" : "ignored"}`
+                                    )}
+                                >
+                                    {t(
+                                        `view.statuses.${row.status === "resolved" ? "resolved" : "ignored"}`
+                                    )}
                                 </span>
                             )}
                         </span>
                         <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                             {showProject && (
-                                <span className="max-w-32 shrink-0 truncate font-medium" title={row.projectName}>
+                                <span
+                                    className="max-w-32 shrink-0 truncate font-medium"
+                                    title={row.projectName}
+                                >
                                     {row.projectName}
                                 </span>
                             )}
@@ -431,7 +486,10 @@ function IssueRowItem({
                                 {row.lastRelease ? ` - ${row.lastRelease}` : ""}
                             </span>
                             {row.assignee && (
-                                <span className="inline-flex max-w-32 shrink-0 items-center gap-1" title={row.assignee.name}>
+                                <span
+                                    className="inline-flex max-w-32 shrink-0 items-center gap-1"
+                                    title={row.assignee.name}
+                                >
                                     <UserRound className="size-3 shrink-0" />
                                     <span className="truncate">{row.assignee.name}</span>
                                 </span>
@@ -441,8 +499,12 @@ function IssueRowItem({
                     <span className="hidden w-28 md:block">
                         <Sparkline daily={row.daily} days={windowDays} />
                     </span>
-                    <span className="w-14 shrink-0 text-end text-sm tabular-nums">{row.timesSeen}</span>
-                    <span className="hidden w-14 shrink-0 text-end text-sm tabular-nums sm:block">{row.userCount}</span>
+                    <span className="w-14 shrink-0 text-end text-sm tabular-nums">
+                        {row.timesSeen}
+                    </span>
+                    <span className="hidden w-14 shrink-0 text-end text-sm tabular-nums sm:block">
+                        {row.userCount}
+                    </span>
                     <span className="hidden w-24 shrink-0 text-end text-xs text-muted-foreground sm:block">
                         <RelativeTime iso={row.lastSeen} />
                     </span>
@@ -465,12 +527,18 @@ function IssueRowItem({
                     </ContextMenuItem>
                 ) : (
                     <>
-                        <ContextMenuItem disabled={!mayEdit} onSelect={() => onStatus("resolved", "now")}>
+                        <ContextMenuItem
+                            disabled={!mayEdit}
+                            onSelect={() => onStatus("resolved", "now")}
+                        >
                             <CircleCheck className="size-4" />
                             {t("issue.resolve")}
                         </ContextMenuItem>
                         {row.lastRelease && (
-                            <ContextMenuItem disabled={!mayEdit} onSelect={() => onStatus("resolved", "nextRelease")}>
+                            <ContextMenuItem
+                                disabled={!mayEdit}
+                                onSelect={() => onStatus("resolved", "nextRelease")}
+                            >
                                 <CircleCheck className="size-4" />
                                 {t("menu.resolveNext")}
                             </ContextMenuItem>

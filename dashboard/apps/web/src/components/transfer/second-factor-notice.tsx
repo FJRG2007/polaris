@@ -7,7 +7,15 @@
  */
 
 import Link from "next/link";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@polaris/ui";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle
+} from "@polaris/ui";
 import { ShieldCheck } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
@@ -16,13 +24,20 @@ export const NO_SECOND_FACTOR = "no-second-factor";
 
 /** Whether an action's answer is the "set up a second factor first" refusal. */
 export function needsSecondFactor(answer: unknown): boolean {
-    return typeof answer === "object" && answer !== null && (answer as { code?: unknown; }).code === NO_SECOND_FACTOR;
+    return (
+        typeof answer === "object" &&
+        answer !== null &&
+        (answer as { code?: unknown }).code === NO_SECOND_FACTOR
+    );
 }
 
-export function SecondFactorNotice({ message }: { message: string; }) {
+export function SecondFactorNotice({ message }: { message: string }) {
     const t = useTranslations("ownership");
     return (
-        <div role="alert" className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3">
+        <div
+            role="alert"
+            className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3"
+        >
             <p className="min-w-0 flex-1 break-words text-sm">{message}</p>
             <Button asChild size="sm" variant="outline">
                 <Link href="/account/security/two-factor">
@@ -36,7 +51,13 @@ export function SecondFactorNotice({ message }: { message: string; }) {
 
 /** The same refusal for a transfer started from a menu, which has nowhere to
  *  say it: a small dialog with the way to set one up. Null message: shut. */
-export function SecondFactorDialog({ message, onClose }: { message: string | null; onClose: () => void }) {
+export function SecondFactorDialog({
+    message,
+    onClose
+}: {
+    message: string | null;
+    onClose: () => void;
+}) {
     const t = useTranslations("ownership");
     return (
         <Dialog open={message !== null} onOpenChange={(next) => (next ? undefined : onClose())}>

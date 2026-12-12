@@ -108,7 +108,9 @@ export function assessLookups(
     const level: SweepLevel =
         distinctMisses >= sweep.distinctMisses ||
         sequentialPairs >= sweep.sequentialPairs ||
-        (total >= sweep.ratioOver && missRatio >= sweep.ratio && distinctMisses >= sweep.ratioMisses)
+        (total >= sweep.ratioOver &&
+            missRatio >= sweep.ratio &&
+            distinctMisses >= sweep.ratioMisses)
             ? "sweep"
             : distinctMisses >= suspect.distinctMisses ||
                 sequentialPairs >= suspect.sequentialPairs ||

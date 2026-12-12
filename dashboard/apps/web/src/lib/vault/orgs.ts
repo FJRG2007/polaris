@@ -97,8 +97,7 @@ function keysUsable(input: NewVaultKeys): boolean {
  */
 async function insertVault(
     owner:
-        | { organizationId: string; name?: undefined }
-        | { organizationId?: undefined; name: string },
+        { organizationId: string; name?: undefined } | { organizationId?: undefined; name: string },
     input: NewVaultKeys
 ): Promise<string> {
     const created = await prisma.vaultOrganization.create({
@@ -434,7 +433,10 @@ export async function removeMember(orgId: string, memberId: string): Promise<boo
  * read addresses its members keep to themselves. A pending invitation with no
  * account behind it keeps the address it was sent to - the inviter typed it.
  */
-export async function listMembers(orgId: string, viewer: PrivacyViewer): Promise<Record<string, unknown>[]> {
+export async function listMembers(
+    orgId: string,
+    viewer: PrivacyViewer
+): Promise<Record<string, unknown>[]> {
     const rows = await prisma.vaultOrgUser.findMany({
         where: { orgId },
         orderBy: { createdAt: "asc" },
@@ -455,7 +457,9 @@ export async function listMembers(orgId: string, viewer: PrivacyViewer): Promise
     const lines = await contactLines(
         viewer,
         rows.flatMap((row) =>
-            row.userId ? [{ id: row.userId, email: row.email, username: row.vault?.user.username ?? null }] : []
+            row.userId
+                ? [{ id: row.userId, email: row.email, username: row.vault?.user.username ?? null }]
+                : []
         )
     );
     return rows.map((row) => ({

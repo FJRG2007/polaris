@@ -32,10 +32,16 @@ beforeEach(() => vi.clearAllMocks());
 describe("addTeamMember", () => {
     it("looks the identifier up through the guard, exact, as the caller", async () => {
         const caller = { id: "caller-fixture", isAdmin: false };
-        await expect(addTeamMember("team-fixture", "  Fixture@Example.TEST ", "member", caller)).rejects.toBe(STOP);
+        await expect(
+            addTeamMember("team-fixture", "  Fixture@Example.TEST ", "member", caller)
+        ).rejects.toBe(STOP);
         expect(guardedLookup).toHaveBeenCalledTimes(1);
         expect(guardedLookup.mock.calls[0]?.[0]).toEqual(caller);
-        expect(guardedLookup.mock.calls[0]?.[1]).toEqual({ scope: "team", term: "fixture@example.test", exact: true });
+        expect(guardedLookup.mock.calls[0]?.[1]).toEqual({
+            scope: "team",
+            term: "fixture@example.test",
+            exact: true
+        });
         expect(userFindFirst).not.toHaveBeenCalled();
     });
 });

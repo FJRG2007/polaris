@@ -9,7 +9,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
     counters: new Map<string, { count: number; expiresAt: Date | null }>(),
-    audits: [] as { action: string; actorId?: string | null; targetType?: string; metadata?: Record<string, unknown> }[],
+    audits: [] as {
+        action: string;
+        actorId?: string | null;
+        targetType?: string;
+        metadata?: Record<string, unknown>;
+    }[],
     alerts: [] as { userId: string; event: string; dedupKey?: string | null }[],
     ip: "198.51.100.7" as string | undefined
 }));
@@ -18,13 +23,23 @@ vi.mock("@polaris/db", () => ({
     VISIBLE_USER: { deletedAt: null },
     prisma: {
         rateLimitCounter: {
-            findMany: async ({ where }: { where: { key: { in: string[] }; expiresAt?: { gt: Date } } }) =>
+            findMany: async ({
+                where
+            }: {
+                where: { key: { in: string[] }; expiresAt?: { gt: Date } };
+            }) =>
                 where.key.in
                     .filter((key) => state.counters.has(key))
                     .map((key) => ({ key, ...state.counters.get(key)! }))
-                    .filter((row) => !where.expiresAt || (row.expiresAt?.getTime() ?? 0) > where.expiresAt.gt.getTime()),
+                    .filter(
+                        (row) =>
+                            !where.expiresAt ||
+                            (row.expiresAt?.getTime() ?? 0) > where.expiresAt.gt.getTime()
+                    ),
             findUnique: async ({ where }: { where: { key: string } }) =>
-                state.counters.has(where.key) ? { key: where.key, ...state.counters.get(where.key)! } : null,
+                state.counters.has(where.key)
+                    ? { key: where.key, ...state.counters.get(where.key)! }
+                    : null,
             upsert: async ({
                 where,
                 create,
@@ -36,12 +51,20 @@ vi.mock("@polaris/db", () => ({
             }) => {
                 const row = state.counters.get(where.key);
                 if (!row) {
-                    state.counters.set(where.key, { count: create.count, expiresAt: create.expiresAt ?? null });
+                    state.counters.set(where.key, {
+                        count: create.count,
+                        expiresAt: create.expiresAt ?? null
+                    });
                     return;
                 }
                 const count =
-                    typeof update.count === "object" ? row.count + update.count.increment : (update.count ?? row.count);
-                state.counters.set(where.key, { count, expiresAt: update.expiresAt ?? row.expiresAt });
+                    typeof update.count === "object"
+                        ? row.count + update.count.increment
+                        : (update.count ?? row.count);
+                state.counters.set(where.key, {
+                    count,
+                    expiresAt: update.expiresAt ?? row.expiresAt
+                });
             }
         },
         user: { findMany: async () => [{ id: "admin-fixture" }] }
@@ -49,7 +72,11 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => state.ip }));
 vi.mock("@/lib/audit-service", () => ({
-    recordAudit: async (event: { action: string; actorId?: string | null; metadata?: Record<string, unknown> }) => {
+    recordAudit: async (event: {
+        action: string;
+        actorId?: string | null;
+        metadata?: Record<string, unknown>;
+    }) => {
         state.audits.push(event);
     }
 }));
@@ -111,7 +138,9 @@ describe("sweep shapes", () => {
 
     it("flags many distinct misses and a high miss ratio", () => {
         const words = ["alpha", "bravo", "delta", "omega", "sigma", "kappa", "theta", "gamma"];
-        const distinct = at(Array.from({ length: 45 }, (_, index) => `${words[index % 8]}-${index * 7}x`));
+        const distinct = at(
+            Array.from({ length: 45 }, (_, index) => `${words[index % 8]}-${index * 7}x`)
+        );
         expect(sweep.assessLookups(distinct, 2000).level).toBe("sweep");
         const mostlyHits = at(
             Array.from({ length: 20 }, (_, index) => `${words[index % 8]}q${index * 3}z`),
@@ -141,9 +170,13 @@ describe("limits", () => {
     });
 
     it("counts the address separately from the account", async () => {
-        for (let index = 0; index < 60; index++) await look("frienda", hit, { id: `acct-${index}` });
-        for (let index = 0; index < 60; index++) await look("frienda", hit, { id: `other-${index}` });
-        await expect(look("frienda", hit, { id: "fresh-account" })).rejects.toBeInstanceOf(guard.LookupThrottled);
+        for (let index = 0; index < 60; index++)
+            await look("frienda", hit, { id: `acct-${index}` });
+        for (let index = 0; index < 60; index++)
+            await look("frienda", hit, { id: `other-${index}` });
+        await expect(look("frienda", hit, { id: "fresh-account" })).rejects.toBeInstanceOf(
+            guard.LookupThrottled
+        );
         state.ip = "203.0.113.9";
         await expect(look("frienda", hit, { id: "fresh-account" })).resolves.toBeTruthy();
     });
@@ -165,7 +198,12 @@ describe("limits", () => {
     it("charges every term of a batch", async () => {
         const terms = Array.from({ length: 61 }, (_, index) => `person${index}@example.test`);
         await expect(
-            guard.guardedBatch(me, { scope: "share", terms }, async () => [], () => new Set())
+            guard.guardedBatch(
+                me,
+                { scope: "share", terms },
+                async () => [],
+                () => new Set()
+            )
         ).rejects.toBeInstanceOf(guard.LookupThrottled);
     });
 });
@@ -184,7 +222,9 @@ describe("escalation", () => {
             await look(`member${index}`).catch((error) => (caught = error));
         }
         expect(caught).toBeInstanceOf(guard.LookupThrottled);
-        expect((caught as InstanceType<typeof guard.LookupThrottled>).retryAfterMs).toBe(guard.BLOCK_MS);
+        expect((caught as InstanceType<typeof guard.LookupThrottled>).retryAfterMs).toBe(
+            guard.BLOCK_MS
+        );
         expect(state.audits).toHaveLength(1);
         expect(state.audits[0]!.action).toBe("security.lookup_sweep");
         expect(state.audits[0]!.actorId).toBe("user-fixture");
@@ -207,11 +247,15 @@ describe("escalation", () => {
         const words = ["alpha", "bravo", "delta", "omega", "sigma", "kappa", "theta", "gamma"];
         for (let person = 0; person < 30; person++) {
             for (let index = 0; index < 2; index++) {
-                await look(`${words[(person + index) % 8]}-${person * 13 + index}q`, miss, { id: `office-${person}` });
+                await look(`${words[(person + index) % 8]}-${person * 13 + index}q`, miss, {
+                    id: `office-${person}`
+                });
             }
         }
         expect(state.audits).toHaveLength(0);
-        expect([...state.counters.keys()].filter((key) => key.startsWith("lookup:block:"))).toEqual([]);
+        expect([...state.counters.keys()].filter((key) => key.startsWith("lookup:block:"))).toEqual(
+            []
+        );
     });
 
     it("blocks a shared address swept from several accounts without naming or blocking them", async () => {
@@ -221,18 +265,18 @@ describe("escalation", () => {
         for (let person = 0; person < 4 && !caught; person++) {
             last = `sweeper-${person}`;
             for (let index = 0; index < 16 && !caught; index++) {
-                await look(`${words[(person + index) % 8]}-${person * 97 + index * 7}q`, miss, { id: last }).catch(
-                    (error) => (caught = error)
-                );
+                await look(`${words[(person + index) % 8]}-${person * 97 + index * 7}q`, miss, {
+                    id: last
+                }).catch((error) => (caught = error));
             }
         }
         expect(caught).toBeInstanceOf(guard.LookupThrottled);
         expect(state.audits).toHaveLength(1);
         expect(state.audits[0]!.actorId).toBeNull();
         expect(state.audits[0]!.targetType).toBe("address");
-        expect([...state.counters.keys()].filter((key) => key.startsWith("lookup:block:"))).toEqual([
-            "lookup:block:ip:198.51.100.7"
-        ]);
+        expect([...state.counters.keys()].filter((key) => key.startsWith("lookup:block:"))).toEqual(
+            ["lookup:block:ip:198.51.100.7"]
+        );
         // The same accounts from another address are not blocked.
         state.ip = "203.0.113.9";
         await expect(look("frienda", hit, { id: last })).resolves.toBeTruthy();
@@ -272,15 +316,27 @@ describe("slidingWaitMs", () => {
 
 describe("constant shape", () => {
     it("pads an exact lookup to the same floor whether it hit or missed", async () => {
-        await guard.guardedLookup(me, { scope: "resolve", term: "someone", exact: true }, hit, Boolean);
-        await guard.guardedLookup(me, { scope: "resolve", term: "nobody", exact: true }, miss, Boolean);
+        await guard.guardedLookup(
+            me,
+            { scope: "resolve", term: "someone", exact: true },
+            hit,
+            Boolean
+        );
+        await guard.guardedLookup(
+            me,
+            { scope: "resolve", term: "nobody", exact: true },
+            miss,
+            Boolean
+        );
         expect(slept).toEqual([guard.EXACT_FLOOR_MS, guard.EXACT_FLOOR_MS]);
     });
 
     it("refuses with the same error whatever was asked", async () => {
         for (let index = 0; index < 60; index++) await look("frienda", hit);
         const errors = await Promise.all(
-            ["frienda", "nobody@example.test"].map((term) => look(term, hit).catch((error) => error))
+            ["frienda", "nobody@example.test"].map((term) =>
+                look(term, hit).catch((error) => error)
+            )
         );
         expect(errors.map((error) => [error.constructor, error.message])).toEqual([
             [guard.LookupThrottled, "lookup throttled"],

@@ -501,7 +501,8 @@ export function LinkAdvancedFields({
                         <span className="text-xs text-muted-foreground">
                             {t("linkAdvanced.people")}
                         </span>
-                        <DirectoryPicker mode="text"
+                        <DirectoryPicker
+                            mode="text"
                             id={`${idPrefix}-people`}
                             multiple
                             value={peopleText}

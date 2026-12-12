@@ -26,10 +26,16 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("vault inviteMember", () => {
     it("looks the address up through the guard, exact, as the inviter", async () => {
-        await expect(inviteMember("vault-fixture", " Member@Example.TEST ", 2, { id: "inviter-fixture" })).rejects.toBe(STOP);
+        await expect(
+            inviteMember("vault-fixture", " Member@Example.TEST ", 2, { id: "inviter-fixture" })
+        ).rejects.toBe(STOP);
         expect(guardedLookup).toHaveBeenCalledTimes(1);
         expect(guardedLookup.mock.calls[0]?.[0]).toEqual({ id: "inviter-fixture" });
-        expect(guardedLookup.mock.calls[0]?.[1]).toEqual({ scope: "vault", term: "member@example.test", exact: true });
+        expect(guardedLookup.mock.calls[0]?.[1]).toEqual({
+            scope: "vault",
+            term: "member@example.test",
+            exact: true
+        });
         expect(userFindUnique).not.toHaveBeenCalled();
     });
 });

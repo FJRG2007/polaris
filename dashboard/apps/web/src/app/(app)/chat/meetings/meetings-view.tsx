@@ -679,7 +679,8 @@ function NewMeetingDialog({
 
                     <div className="flex flex-col gap-1.5">
                         <span className="text-xs font-medium">{t("meetingInvites.people")}</span>
-                        <DirectoryPicker mode="multiple"
+                        <DirectoryPicker
+                            mode="multiple"
                             picked={picked}
                             onChange={setPicked}
                             search={(query) => searchPeopleAction(query)}

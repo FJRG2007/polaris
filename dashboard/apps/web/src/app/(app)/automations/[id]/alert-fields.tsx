@@ -71,7 +71,9 @@ export function AlertInFields({
     const addressId = typeof config.addressId === "string" ? config.addressId : "";
     const priority = typeof config.defaultPriority === "number" ? config.defaultPriority : 3;
     // undefined while it loads; null when the node has none (or it is another node's).
-    const [address, setAddress] = useState<AddressView | null | undefined>(addressId ? undefined : null);
+    const [address, setAddress] = useState<AddressView | null | undefined>(
+        addressId ? undefined : null
+    );
     const [secret, setSecret] = useState<string | null>(null);
     const [confirming, setConfirming] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -134,7 +136,8 @@ export function AlertInFields({
                         <p className="text-xs text-muted-foreground">
                             {address.lastUsedAt ? (
                                 <>
-                                    {t("alertIn.lastUsed")} <RelativeTime iso={address.lastUsedAt} />
+                                    {t("alertIn.lastUsed")}{" "}
+                                    <RelativeTime iso={address.lastUsedAt} />
                                 </>
                             ) : (
                                 t("alertIn.neverUsed")
@@ -155,7 +158,9 @@ export function AlertInFields({
                 )}
                 {error && <p className="text-xs text-danger-ink">{error}</p>}
             </div>
-            {address && !secret && <AlertSnippets base={base} addressId={address.id} secret={null} />}
+            {address && !secret && (
+                <AlertSnippets base={base} addressId={address.id} secret={null} />
+            )}
 
             <Dialog open={confirming} onOpenChange={(open) => !open && setConfirming(false)}>
                 <DialogContent className="sm:max-w-md">
@@ -189,7 +194,10 @@ export function AlertInFields({
                                 className="min-w-0 flex-1 font-mono text-xs"
                                 aria-label={t("alertIn.address")}
                             />
-                            <CopyButton value={`${base}/api/alerts/${address.id}/${secret}`} label={t("alertIn.copy")} />
+                            <CopyButton
+                                value={`${base}/api/alerts/${address.id}/${secret}`}
+                                label={t("alertIn.copy")}
+                            />
                         </div>
                         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                             <AlertSnippets base={base} addressId={address.id} secret={secret} />
@@ -204,16 +212,28 @@ export function AlertInFields({
     );
 }
 
-function AlertSnippets({ base, addressId, secret }: { base: string; addressId: string; secret: string | null }) {
+function AlertSnippets({
+    base,
+    addressId,
+    secret
+}: {
+    base: string;
+    addressId: string;
+    secret: string | null;
+}) {
     const t = useTranslations("automations");
     const snippets = alertSnippets(base, addressId, secret ?? "YOUR_SECRET");
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <h3 className="text-sm font-medium">{t("alertIn.setup")}</h3>
-            {!secret && <p className="text-xs text-muted-foreground">{t("alertIn.secretHidden")}</p>}
+            {!secret && (
+                <p className="text-xs text-muted-foreground">{t("alertIn.secretHidden")}</p>
+            )}
             {snippets.map((snippet) => (
                 <div key={snippet.id} className="flex min-w-0 flex-col gap-1">
-                    <span className="text-xs font-medium">{t(`alertIn.snippets.${snippet.id}`)}</span>
+                    <span className="text-xs font-medium">
+                        {t(`alertIn.snippets.${snippet.id}`)}
+                    </span>
                     <CodeView
                         value={snippet.text}
                         language={
@@ -245,7 +265,9 @@ export function AlertNotifyFields({
     const severities = useSeverities(2);
     const text = (key: string) => (typeof config[key] === "string" ? (config[key] as string) : "");
     const list = (key: string) =>
-        Array.isArray(config[key]) ? (config[key] as unknown[]).filter((v): v is string => typeof v === "string") : [];
+        Array.isArray(config[key])
+            ? (config[key] as unknown[]).filter((v): v is string => typeof v === "string")
+            : [];
     const pushFrom = typeof config.pushFrom === "number" ? config.pushFrom : 3;
     const userIds = list("recipientUserIds");
     const teamIds = list("recipientTeamIds");
@@ -269,13 +291,22 @@ export function AlertNotifyFields({
     return (
         <div className="space-y-3">
             <Field label={t("alertNotify.title")}>
-                <RefInput value={text("title")} onChange={(event) => set({ title: event.target.value })} />
+                <RefInput
+                    value={text("title")}
+                    onChange={(event) => set({ title: event.target.value })}
+                />
             </Field>
             <Field label={t("alertNotify.body")}>
-                <RefTextarea value={text("body")} onChange={(event) => set({ body: event.target.value })} />
+                <RefTextarea
+                    value={text("body")}
+                    onChange={(event) => set({ body: event.target.value })}
+                />
             </Field>
             <Field label={t("alertNotify.severity")}>
-                <RefInput value={text("priority")} onChange={(event) => set({ priority: event.target.value })} />
+                <RefInput
+                    value={text("priority")}
+                    onChange={(event) => set({ priority: event.target.value })}
+                />
             </Field>
             <Field label={t("alertNotify.pushFrom")}>
                 <Select
@@ -292,7 +323,8 @@ export function AlertNotifyFields({
                 <p className="text-xs text-muted-foreground">{t("alertNotify.personal")}</p>
             ) : (
                 <>
-                    <DirectoryPicker mode="multiple"
+                    <DirectoryPicker
+                        mode="multiple"
                         picked={people}
                         label={t("alertNotify.people")}
                         max={core.ALERT_LIMITS.recipients}
@@ -305,11 +337,16 @@ export function AlertNotifyFields({
                     <div className="flex flex-col gap-1 text-sm">
                         {t("alertNotify.teams")}
                         {audience.teams.length === 0 ? (
-                            <span className="text-xs text-muted-foreground">{t("alertNotify.noTeams")}</span>
+                            <span className="text-xs text-muted-foreground">
+                                {t("alertNotify.noTeams")}
+                            </span>
                         ) : (
                             <div className="flex max-h-40 flex-col gap-1 overflow-y-auto overscroll-contain">
                                 {audience.teams.map((team) => (
-                                    <label key={team.id} className="flex min-w-0 items-center gap-2">
+                                    <label
+                                        key={team.id}
+                                        className="flex min-w-0 items-center gap-2"
+                                    >
                                         <Checkbox
                                             checked={teamIds.includes(team.id)}
                                             onChange={(event) =>

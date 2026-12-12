@@ -130,7 +130,9 @@ export async function shareSnippetAction(
                 (await getTranslations("drive"))("errors.invalidSharing")
         };
 
-    const shared = await unlessThrottled(() => snippetService.shareSnippet(user.id, snippetId, parsed.data));
+    const shared = await unlessThrottled(() =>
+        snippetService.shareSnippet(user.id, snippetId, parsed.data)
+    );
     if ("error" in shared) return shared;
     const result = shared;
     if (!result.ok) return { error: (await getTranslations("drive"))("errors.snippetNotYours") };

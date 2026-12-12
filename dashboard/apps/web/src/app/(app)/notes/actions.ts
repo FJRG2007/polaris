@@ -100,11 +100,14 @@ export async function createNoteAction(input: unknown): Promise<{ id?: string; e
 // Templates
 // ---------------------------------------------------------------------------
 
-export async function templateFromNoteAction(input: unknown): Promise<{ id?: string; error?: string }> {
+export async function templateFromNoteAction(
+    input: unknown
+): Promise<{ id?: string; error?: string }> {
     const caller = await actor();
     const t = await getTranslations("notes");
     const parsed = core.noteTemplateFromNoteSchema.safeParse(input);
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? t("errors.templateSave") };
+    if (!parsed.success)
+        return { error: parsed.error.issues[0]?.message ?? t("errors.templateSave") };
     try {
         const id = await templates.templateFromNote(caller, parsed.data);
         refresh();
@@ -120,9 +123,14 @@ const TEMPLATE_CONTENTS_MAX = 500;
 
 /** The title and text of templates, for this device to keep so a note can start
  *  from one while Polaris cannot be reached. */
-export async function templateContentsAction(ids: unknown): Promise<templates.NoteTemplateContent[]> {
+export async function templateContentsAction(
+    ids: unknown
+): Promise<templates.NoteTemplateContent[]> {
     const caller = await actor();
-    const parsed = z.array(core.noteTemplateUpdateSchema.shape.templateId).max(TEMPLATE_CONTENTS_MAX).safeParse(ids);
+    const parsed = z
+        .array(core.noteTemplateUpdateSchema.shape.templateId)
+        .max(TEMPLATE_CONTENTS_MAX)
+        .safeParse(ids);
     if (!parsed.success) return [];
     return templates.templateContents(caller, [...new Set(parsed.data)]);
 }
@@ -131,7 +139,8 @@ export async function updateTemplateAction(input: unknown): Promise<{ error?: st
     const caller = await actor();
     const t = await getTranslations("notes");
     const parsed = core.noteTemplateUpdateSchema.safeParse(input);
-    if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? t("errors.templateSave") };
+    if (!parsed.success)
+        return { error: parsed.error.issues[0]?.message ?? t("errors.templateSave") };
     try {
         await templates.updateTemplate(caller, parsed.data);
         refresh();
@@ -225,7 +234,10 @@ export async function saveNoteTextAction(
             return { updatedAt: saved.updatedAt.toISOString() };
         }
         const placed = await access
-            .requirePlacement(caller, { spaceId: saved.stale.spaceId, folderId: saved.stale.folderId })
+            .requirePlacement(caller, {
+                spaceId: saved.stale.spaceId,
+                folderId: saved.stale.folderId
+            })
             .then(
                 () => true,
                 () => false

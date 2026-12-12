@@ -40,7 +40,8 @@ export function normalizeLookupTerm(raw: string): LookupTerm {
     if (value.includes("@", 1) && EMAIL.safeParse(value).success) {
         return { value: value.toLowerCase(), kind: "email" };
     }
-    if (value.startsWith("@")) return { value: value.slice(1).trim().toLowerCase(), kind: "handle" };
+    if (value.startsWith("@"))
+        return { value: value.slice(1).trim().toLowerCase(), kind: "handle" };
     return { value, kind: "text" };
 }
 

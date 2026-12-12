@@ -143,8 +143,16 @@ export function ProjectsHome({ mayCreate }: { mayCreate: boolean }) {
         return (
             <div className="flex flex-col gap-3">
                 {search}
-                <EmptyState icon={<Search />} title={t("grid.noMatch")} description={t("grid.noMatchHint")} />
-                {list.error && <p role="alert" className="text-sm text-danger">{list.error}</p>}
+                <EmptyState
+                    icon={<Search />}
+                    title={t("grid.noMatch")}
+                    description={t("grid.noMatchHint")}
+                />
+                {list.error && (
+                    <p role="alert" className="text-sm text-danger">
+                        {list.error}
+                    </p>
+                )}
             </div>
         );
     }
@@ -164,10 +172,22 @@ export function ProjectsHome({ mayCreate }: { mayCreate: boolean }) {
     return (
         <div className="flex flex-col gap-4">
             {search}
-            <ProjectsGrid projects={list.items} hrefFor={(id) => paths.projectHref(id)} action={action} />
-            {list.error && <p role="alert" className="text-sm text-danger">{list.error}</p>}
+            <ProjectsGrid
+                projects={list.items}
+                hrefFor={(id) => paths.projectHref(id)}
+                action={action}
+            />
+            {list.error && (
+                <p role="alert" className="text-sm text-danger">
+                    {list.error}
+                </p>
+            )}
             {list.more && (
-                <div ref={setSentinel} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+                <div
+                    ref={setSentinel}
+                    className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                    aria-busy="true"
+                >
                     <Skeleton className="h-24 w-full" />
                 </div>
             )}
@@ -188,9 +208,10 @@ function ignoredLabel(
     locale: string
 ): string {
     if (issue.ignoredUntil) {
-        const at = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-            new Date(issue.ignoredUntil)
-        );
+        const at = new Intl.DateTimeFormat(locale, {
+            dateStyle: "medium",
+            timeStyle: "short"
+        }).format(new Date(issue.ignoredUntil));
         return t("ignore.until", { at });
     }
     if (issue.ignoreUntilSeen !== null) {
@@ -261,7 +282,10 @@ export function ProjectShell({
     const pathname = usePathname();
     const search = useSearchParams();
     const { section, itemId } = paths.projectRouteOf(pathname);
-    const { query, sort } = paths.searchFrom({ query: search.get("query"), sort: search.get("sort") });
+    const { query, sort } = paths.searchFrom({
+        query: search.get("query"),
+        sort: search.get("sort")
+    });
     return (
         <>
             <TelemetryView
@@ -375,11 +399,18 @@ export function TelemetryView({
                 )}
                 {project?.shared ? (
                     <Badge variant="neutral">
-                        {project.access === "edit" ? t("view.sharedToEdit") : t("view.sharedWithYou")}
+                        {project.access === "edit"
+                            ? t("view.sharedToEdit")
+                            : t("view.sharedWithYou")}
                     </Badge>
                 ) : null}
                 {project?.access === "owner" ? (
-                    <Button variant="outline" size="sm" className="shrink-0" onClick={() => setSharing(true)}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="shrink-0"
+                        onClick={() => setSharing(true)}
+                    >
                         <Share2 aria-hidden="true" />
                         {t("view.share")}
                     </Button>
@@ -400,7 +431,12 @@ export function TelemetryView({
             {failure}
 
             <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:gap-6">
-                <SectionNav projectId={projectId} open={open} sections={visible} counts={data?.counts ?? null} />
+                <SectionNav
+                    projectId={projectId}
+                    open={open}
+                    sections={visible}
+                    counts={data?.counts ?? null}
+                />
                 <div className="min-w-0 flex-1">
                     {open === "issues" &&
                         (itemId ? (
@@ -421,7 +457,9 @@ export function TelemetryView({
                                 mayTask={mayTask}
                                 windowDays={data?.windowDays ?? 30}
                                 onSearch={(next, order) =>
-                                    router.replace(searchHref(paths.projectHref(projectId), next, order))
+                                    router.replace(
+                                        searchHref(paths.projectHref(projectId), next, order)
+                                    )
                                 }
                             />
                         ))}
@@ -436,7 +474,9 @@ export function TelemetryView({
                         ) : (
                             <EventStream
                                 projectId={projectId}
-                                hrefFor={(event) => paths.projectHref(projectId, "events", event.id)}
+                                hrefFor={(event) =>
+                                    paths.projectHref(projectId, "events", event.id)
+                                }
                             />
                         ))}
                     {open === "performance" &&
@@ -452,7 +492,9 @@ export function TelemetryView({
                             <PerformanceList
                                 projectId={projectId}
                                 readOnly={readOnly || !project}
-                                hrefFor={(routeId) => paths.projectHref(projectId, "performance", routeId)}
+                                hrefFor={(routeId) =>
+                                    paths.projectHref(projectId, "performance", routeId)
+                                }
                             />
                         ))}
                     {open === "releases" && (
@@ -486,22 +528,28 @@ export function TelemetryView({
                         open !== "performance" &&
                         open !== "releases" &&
                         open !== "environments" && (
-                        <div className="flex flex-col gap-3" aria-busy="true">
-                            <Skeleton className="h-8 w-72 max-w-full" />
-                            <Skeleton className="h-40 w-full" />
-                        </div>
+                            <div className="flex flex-col gap-3" aria-busy="true">
+                                <Skeleton className="h-8 w-72 max-w-full" />
+                                <Skeleton className="h-40 w-full" />
+                            </div>
+                        )}
+                    {project && !readOnly && open === "client" && (
+                        <ProjectAddress project={project} onDone={load} />
                     )}
-                    {project && !readOnly && open === "client" && <ProjectAddress project={project} onDone={load} />}
-                    {project && !readOnly && open === "reporters" && <ReporterRules project={project} onDone={load} />}
+                    {project && !readOnly && open === "reporters" && (
+                        <ReporterRules project={project} onDone={load} />
+                    )}
                     {project && !readOnly && open === "alerts" && (
                         <AlertRules projectId={project.id} />
                     )}
                     {project && !readOnly && open === "settings" && (
                         <ProjectSettings project={project} onDone={load} />
                     )}
-                    {project && readOnly && !SECTIONS.find((entry) => entry.key === open)?.readOnly && (
-                        <p className="text-sm text-muted-foreground">{t("view.ownerOnly")}</p>
-                    )}
+                    {project &&
+                        readOnly &&
+                        !SECTIONS.find((entry) => entry.key === open)?.readOnly && (
+                            <p className="text-sm text-muted-foreground">{t("view.ownerOnly")}</p>
+                        )}
                 </div>
             </div>
         </div>
@@ -534,16 +582,22 @@ function SectionNav({
                         <li key={section.key} className="shrink-0 lg:shrink">
                             <Link
                                 href={paths.projectHref(projectId, section.key)}
-                                title={t(`sections.${section.key}.hint` as NamespaceKey<"telemetry">)}
+                                title={t(
+                                    `sections.${section.key}.hint` as NamespaceKey<"telemetry">
+                                )}
                                 aria-current={active ? "page" : undefined}
                                 className={cn(
                                     "flex w-full min-w-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition-colors hover:bg-muted",
-                                    active ? "bg-muted font-medium text-foreground" : "text-muted-foreground"
+                                    active
+                                        ? "bg-muted font-medium text-foreground"
+                                        : "text-muted-foreground"
                                 )}
                             >
                                 <Icon className="size-3.5 shrink-0" />
                                 <span className="truncate">
-                                    {t(`sections.${section.key}.label` as NamespaceKey<"telemetry">)}
+                                    {t(
+                                        `sections.${section.key}.label` as NamespaceKey<"telemetry">
+                                    )}
                                 </span>
                                 {section.key === "issues" && counts?.unresolved !== undefined && (
                                     <span className="ms-auto text-xs tabular-nums text-muted-foreground">
@@ -622,11 +676,19 @@ function IssueScreen({
         change(
             {
                 status: value,
-                resolvedInRelease: value === "resolved" && mode === "nextRelease" ? issue?.lastRelease ?? null : null,
+                resolvedInRelease:
+                    value === "resolved" && mode === "nextRelease"
+                        ? (issue?.lastRelease ?? null)
+                        : null,
                 ignoredUntil: null,
                 ignoreUntilSeen: null
             },
-            () => actions.bulkStatusAction({ issueIds: [issueId], status: value, ...(mode ? { mode } : {}) })
+            () =>
+                actions.bulkStatusAction({
+                    issueIds: [issueId],
+                    status: value,
+                    ...(mode ? { mode } : {})
+                })
         );
     const ignore = (condition: IgnoreCondition = {}) => {
         const until = ignoreColumns(condition, issue?.timesSeen ?? 0, new Date());
@@ -650,7 +712,8 @@ function IssueScreen({
         return (
             <div className="flex flex-col gap-4" aria-busy={!error}>
                 <div className="flex items-center gap-2">
-                    <Link data-swipe-back
+                    <Link
+                        data-swipe-back
                         href={back}
                         aria-label={t("issue.back")}
                         className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -683,7 +746,8 @@ function IssueScreen({
     return (
         <div className="flex min-w-0 flex-col gap-4">
             <div className="flex min-w-0 flex-wrap items-start gap-2">
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href={back}
                     aria-label={t("issue.back")}
                     className="mt-0.5 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -691,14 +755,25 @@ function IssueScreen({
                     <ArrowLeft className="size-4" />
                 </Link>
                 <div className="min-w-0 flex-[1_1_16rem]">
-                    <h2 className="line-clamp-3 break-words text-base font-semibold" title={issue.title}>
+                    <h2
+                        className="line-clamp-3 break-words text-base font-semibold"
+                        title={issue.title}
+                    >
                         {issue.title}
                     </h2>
                     <p className="break-all text-xs text-muted-foreground">{issue.culprit}</p>
                 </div>
-                <div className="ms-auto flex flex-wrap items-center gap-2" title={readOnly ? t("bulk.readOnly") : undefined}>
+                <div
+                    className="ms-auto flex flex-wrap items-center gap-2"
+                    title={readOnly ? t("bulk.readOnly") : undefined}
+                >
                     {issue.status === "resolved" ? (
-                        <Button size="sm" variant="secondary" disabled={readOnly} onClick={() => status("unresolved")}>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={readOnly}
+                            onClick={() => status("unresolved")}
+                        >
                             <CircleDot className="size-4" />
                             {issue.resolvedInRelease
                                 ? t("issue.resolvedIn", { release: issue.resolvedInRelease })
@@ -706,7 +781,11 @@ function IssueScreen({
                         </Button>
                     ) : (
                         <>
-                            <Button size="sm" disabled={readOnly} onClick={() => status("resolved", "now")}>
+                            <Button
+                                size="sm"
+                                disabled={readOnly}
+                                onClick={() => status("resolved", "now")}
+                            >
                                 <CircleCheck className="size-4" />
                                 {t("issue.resolve")}
                             </Button>
@@ -715,7 +794,9 @@ function IssueScreen({
                                     size="sm"
                                     variant="ghost"
                                     disabled={readOnly}
-                                    title={t("menu.resolveNextHint", { release: issue.lastRelease })}
+                                    title={t("menu.resolveNextHint", {
+                                        release: issue.lastRelease
+                                    })}
                                     onClick={() => status("resolved", "nextRelease")}
                                 >
                                     {t("menu.resolveNext")}
@@ -732,7 +813,9 @@ function IssueScreen({
                             onClick={() => status("unresolved")}
                         >
                             <CircleSlash className="size-4" />
-                            <span className="max-w-56 truncate">{ignoredLabel(t, issue, locale)}</span>
+                            <span className="max-w-56 truncate">
+                                {ignoredLabel(t, issue, locale)}
+                            </span>
                         </Button>
                     ) : (
                         <DropdownMenu>
@@ -744,25 +827,40 @@ function IssueScreen({
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                                <DropdownMenuItem onSelect={() => void ignore()}>{t("ignore.forever")}</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => void ignore()}>
+                                    {t("ignore.forever")}
+                                </DropdownMenuItem>
                                 <DropdownMenuSeparator />
                                 {IGNORE_WINDOWS.map((window) => (
-                                    <DropdownMenuItem key={window} onSelect={() => void ignore({ ignoreFor: window })}>
+                                    <DropdownMenuItem
+                                        key={window}
+                                        onSelect={() => void ignore({ ignoreFor: window })}
+                                    >
                                         {t(IGNORE_WINDOW_KEYS[window])}
                                     </DropdownMenuItem>
                                 ))}
                                 <DropdownMenuSeparator />
                                 {IGNORE_COUNTS.map((count) => (
-                                    <DropdownMenuItem key={count} onSelect={() => void ignore({ ignoreCount: count })}>
+                                    <DropdownMenuItem
+                                        key={count}
+                                        onSelect={() => void ignore({ ignoreCount: count })}
+                                    >
                                         {t("ignore.count", { count })}
                                     </DropdownMenuItem>
                                 ))}
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}
-                    <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => setAssigning(true)}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={readOnly}
+                        onClick={() => setAssigning(true)}
+                    >
                         <UserPlus className="size-4" />
-                        <span className="max-w-32 truncate">{issue.assignee?.name ?? t("menu.assign")}</span>
+                        <span className="max-w-32 truncate">
+                            {issue.assignee?.name ?? t("menu.assign")}
+                        </span>
                     </Button>
                     {mayTask && (
                         <Button size="sm" variant="ghost" onClick={() => setTasking(true)}>
@@ -784,7 +882,10 @@ function IssueScreen({
                 </div>
             </div>
             {error && (
-                <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink">
+                <p
+                    role="alert"
+                    className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+                >
                     {error}
                 </p>
             )}
@@ -796,11 +897,16 @@ function IssueScreen({
                 <Fact label={t("issue.lastSeen")} value={<RelativeTime iso={issue.lastSeen} />} />
                 <Fact
                     label={t("issue.where")}
-                    value={issue.environments.join(", ") || issue.lastRelease || t("issue.notStated")}
+                    value={
+                        issue.environments.join(", ") || issue.lastRelease || t("issue.notStated")
+                    }
                 />
             </dl>
 
-            <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border" role="tablist">
+            <div
+                className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border"
+                role="tablist"
+            >
                 {(["latest", "events"] as const).map((key) => (
                     <button
                         key={key}
@@ -815,7 +921,9 @@ function IssueScreen({
                                 : "border-transparent text-muted-foreground hover:text-foreground"
                         )}
                     >
-                        {key === "latest" ? t("issue.latestTab") : t("issue.eventsTab", { count: issue.kept })}
+                        {key === "latest"
+                            ? t("issue.latestTab")
+                            : t("issue.eventsTab", { count: issue.kept })}
                     </button>
                 ))}
             </div>
@@ -835,7 +943,12 @@ function IssueScreen({
                 />
             )}
 
-            <IssueActivity projectId={projectId} issueId={issueId} viewer={viewer} version={version} />
+            <IssueActivity
+                projectId={projectId}
+                issueId={issueId}
+                viewer={viewer}
+                version={version}
+            />
 
             <AssignDialog
                 open={assigning}
@@ -861,7 +974,10 @@ function IssueScreen({
                 confirmLabel={t("issue.deleteConfirm")}
                 onConfirm={async () => {
                     setRemoving(false);
-                    const result = await runAction(() => actions.deleteIssueAction(projectId, issueId), setError);
+                    const result = await runAction(
+                        () => actions.deleteIssueAction(projectId, issueId),
+                        setError
+                    );
                     if (!result?.error) {
                         await onChanged();
                         router.push(back);

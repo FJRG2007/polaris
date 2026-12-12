@@ -45,7 +45,10 @@ const INVITE_POLICY: DiscoveryPolicy = {
 export function inviteMatches(term: string): Prisma.UserWhereInput[] {
     if (core.isEmailIdentifier(term)) {
         const address = term.toLowerCase();
-        return [{ email: address }, { emails: { some: { email: address, verifiedAt: { not: null } } } }];
+        return [
+            { email: address },
+            { emails: { some: { email: address, verifiedAt: { not: null } } } }
+        ];
     }
     const handle = term.replace(/^@/, "").toLowerCase();
     return [
@@ -56,7 +59,7 @@ export function inviteMatches(term: string): Prisma.UserWhereInput[] {
 
 export async function findInviteCandidates(
     orgId: string,
-    viewer: { id: string; },
+    viewer: { id: string },
     query: string,
     limit = core.ORG_INVITE_SEARCH_LIMIT
 ): Promise<InviteCandidate[]> {
@@ -72,7 +75,7 @@ export async function findInviteCandidates(
 
 async function candidatesFor(
     orgId: string,
-    viewer: { id: string; },
+    viewer: { id: string },
     term: string,
     limit: number
 ): Promise<InviteCandidate[]> {
@@ -88,8 +91,14 @@ async function candidatesFor(
     const [findable, org, members, invited] = await Promise.all([
         findableBy(viewer.id, ids, { term, friends: [], policy: INVITE_POLICY }),
         prisma.organization.findUnique({ where: { id: orgId }, select: { ownerId: true } }),
-        prisma.organizationMember.findMany({ where: { orgId, userId: { in: ids } }, select: { userId: true } }),
-        prisma.organizationInvitation.findMany({ where: { orgId, userId: { in: ids } }, select: { userId: true } })
+        prisma.organizationMember.findMany({
+            where: { orgId, userId: { in: ids } },
+            select: { userId: true }
+        }),
+        prisma.organizationInvitation.findMany({
+            where: { orgId, userId: { in: ids } },
+            select: { userId: true }
+        })
     ]);
     const onRoster = new Set([...members.map((row) => row.userId), ...(org ? [org.ownerId] : [])]);
     const asked = new Set(invited.map((row) => row.userId));

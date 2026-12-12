@@ -488,7 +488,8 @@ export function RequestDialog({
                             </div>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("form.users")}
-                                <DirectoryPicker mode="text"
+                                <DirectoryPicker
+                                    mode="text"
                                     multiple
                                     name="allowedUsers"
                                     defaultValue={initial?.allowedUsers}

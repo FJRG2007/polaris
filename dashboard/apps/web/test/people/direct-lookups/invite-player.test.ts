@@ -44,7 +44,11 @@ describe("invitePlayer", () => {
         ).rejects.toBe(STOP);
         expect(guardedLookup).toHaveBeenCalledTimes(1);
         expect(guardedLookup.mock.calls[0]?.[0]).toEqual(manager);
-        expect(guardedLookup.mock.calls[0]?.[1]).toEqual({ scope: "games", term: "player@example.test", exact: true });
+        expect(guardedLookup.mock.calls[0]?.[1]).toEqual({
+            scope: "games",
+            term: "player@example.test",
+            exact: true
+        });
         expect(userFindFirst).not.toHaveBeenCalled();
     });
 });

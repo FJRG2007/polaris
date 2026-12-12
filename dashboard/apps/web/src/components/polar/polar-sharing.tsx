@@ -359,7 +359,8 @@ export function PolarShareDialog({
                                 {t("sharing.peopleHint")}
                             </p>
                         </div>
-                        <DirectoryPicker mode="multiple"
+                        <DirectoryPicker
+                            mode="multiple"
                             picked={picked}
                             onChange={setPicked}
                             exclude={(people ?? []).map((person) => person.userId)}

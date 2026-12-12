@@ -7,12 +7,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-    refusal: { error: "errors.noSecondFactor", code: "no-second-factor" } as null | Record<string, unknown>
+    refusal: { error: "errors.noSecondFactor", code: "no-second-factor" } as null | Record<
+        string,
+        unknown
+    >
 }));
 const transferProofRefusal = vi.fn(async (_user: unknown) => state.refusal);
 const restored = vi.fn();
 const withTransferProof = vi.fn(
-    async (user: unknown, move: () => Promise<unknown>, failed: (done: unknown) => boolean = () => false) => {
+    async (
+        user: unknown,
+        move: () => Promise<unknown>,
+        failed: (done: unknown) => boolean = () => false
+    ) => {
         const refused = await transferProofRefusal(user);
         if (refused) return { refused };
         try {
@@ -66,7 +73,9 @@ describe("transferOrgAction", () => {
     it("refuses without the second factor and keeps the owner", async () => {
         const { transferOrgAction } = await import("@/app/(app)/account/organizations/actions");
         expect(await transferOrgAction("org-fixture", "user-next")).toEqual(state.refusal);
-        expect(transferProofRefusal).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "s1" }));
+        expect(transferProofRefusal).toHaveBeenCalledWith(
+            expect.objectContaining({ sessionId: "s1" })
+        );
         expect(transferOrg).not.toHaveBeenCalled();
     });
 
@@ -74,7 +83,9 @@ describe("transferOrgAction", () => {
         state.refusal = null;
         transferOrg.mockRejectedValueOnce(new Error("refused"));
         const { transferOrgAction } = await import("@/app/(app)/account/organizations/actions");
-        expect(await transferOrgAction("org-fixture", "user-next")).toEqual({ error: expect.any(String) });
+        expect(await transferOrgAction("org-fixture", "user-next")).toEqual({
+            error: expect.any(String)
+        });
         expect(restored).toHaveBeenCalledTimes(1);
     });
 });
@@ -82,9 +93,14 @@ describe("transferOrgAction", () => {
 describe("transferGroupAction", () => {
     it("refuses without the second factor and keeps the owner", async () => {
         const { transferGroupAction } = await import("@/app/(app)/chat/actions");
-        const answer = await transferGroupAction("channel-fixture", "018f2b7a-0000-7000-8000-0000000000f1");
+        const answer = await transferGroupAction(
+            "channel-fixture",
+            "018f2b7a-0000-7000-8000-0000000000f1"
+        );
         expect(answer).toEqual(state.refusal);
-        expect(transferProofRefusal).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "s1" }));
+        expect(transferProofRefusal).toHaveBeenCalledWith(
+            expect.objectContaining({ sessionId: "s1" })
+        );
         expect(transferGroup).not.toHaveBeenCalled();
     });
 
@@ -92,7 +108,9 @@ describe("transferGroupAction", () => {
         state.refusal = null;
         transferGroup.mockRejectedValueOnce(new Error("refused"));
         const { transferGroupAction } = await import("@/app/(app)/chat/actions");
-        await transferGroupAction("channel-fixture", "018f2b7a-0000-7000-8000-0000000000f1").catch(() => null);
+        await transferGroupAction("channel-fixture", "018f2b7a-0000-7000-8000-0000000000f1").catch(
+            () => null
+        );
         expect(restored).toHaveBeenCalledTimes(1);
     });
 });

@@ -20,7 +20,13 @@ vi.mock("@/lib/people/lookup-guard", () => ({
 }));
 vi.mock("@polaris/db", () => ({
     prisma: {
-        task: { findUnique: vi.fn(async () => ({ name: "Fixture task", number: 1, space: { prefix: "FIX" } })) },
+        task: {
+            findUnique: vi.fn(async () => ({
+                name: "Fixture task",
+                number: 1,
+                space: { prefix: "FIX" }
+            }))
+        },
         user: { findMany: userFindMany }
     }
 }));
@@ -41,7 +47,10 @@ describe("sendTaskByEmail", () => {
         expect(guardedBatch).toHaveBeenCalledTimes(1);
         expect(guardedBatch.mock.calls[0]?.[0]).toEqual(sender);
         expect(guardedBatch.mock.calls[0]?.[1]).toEqual(
-            expect.objectContaining({ scope: "share", terms: ["one@example.test", "two@example.test"] })
+            expect.objectContaining({
+                scope: "share",
+                terms: ["one@example.test", "two@example.test"]
+            })
         );
         expect(userFindMany).not.toHaveBeenCalled();
     });

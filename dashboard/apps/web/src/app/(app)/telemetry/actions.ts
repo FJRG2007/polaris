@@ -540,7 +540,13 @@ export async function bulkStatusAction(input: unknown): Promise<{ error?: string
             parsed.data.status === "ignored"
                 ? { ignoreFor: parsed.data.ignoreFor, ignoreCount: parsed.data.ignoreCount }
                 : undefined;
-        await workflow.setStatusMany(found, parsed.data.status, caller.id, parsed.data.mode, ignore);
+        await workflow.setStatusMany(
+            found,
+            parsed.data.status,
+            caller.id,
+            parsed.data.mode,
+            ignore
+        );
         revalidatePath(PATH);
         return {};
     } catch (caught) {
@@ -771,7 +777,8 @@ export async function saveAlertRuleAction(input: unknown): Promise<{ error?: str
         if (!saved) return { error: await say("alerts.errors.gone") };
         return {};
     } catch (caught) {
-        if (caught instanceof alerts.AlertLimitError) return { error: await say("alerts.errors.limit") };
+        if (caught instanceof alerts.AlertLimitError)
+            return { error: await say("alerts.errors.limit") };
         return await failure(caught, "alerts.errors.save");
     }
 }
@@ -782,7 +789,11 @@ export async function setAlertRuleEnabledAction(input: unknown): Promise<{ error
     const { caller, editable, manages } = await editor();
     try {
         await requireEditable(caller, parsed.data.projectId, editable, manages);
-        const changed = await alerts.setRuleEnabled(parsed.data.projectId, parsed.data.ruleId, parsed.data.enabled);
+        const changed = await alerts.setRuleEnabled(
+            parsed.data.projectId,
+            parsed.data.ruleId,
+            parsed.data.enabled
+        );
         return changed ? {} : { error: await say("alerts.errors.gone") };
     } catch (caught) {
         return await failure(caught, "alerts.errors.save");
@@ -807,7 +818,10 @@ const performancePageSchema = z.object({
     sort: z.enum(performance.ROUTE_SORTS).default("p75"),
     op: z.string().trim().max(64).nullish(),
     query: z.string().trim().max(200).nullish(),
-    cursor: z.string().regex(/^\d{1,7}$/).nullish()
+    cursor: z
+        .string()
+        .regex(/^\d{1,7}$/)
+        .nullish()
 });
 
 /** A page of a project's routes and requests, with how long they take. */
@@ -828,9 +842,10 @@ export async function performancePageAction(
 const routeRefSchema = z.object({ projectId: z.string().uuid(), routeId: z.string().uuid() });
 
 /** One route: its measurements over the last day and its slowest samples. */
-export async function routeDetailAction(
-    input: unknown
-): Promise<{ data?: NonNullable<Awaited<ReturnType<typeof performance.routeDetail>>>; error?: string }> {
+export async function routeDetailAction(input: unknown): Promise<{
+    data?: NonNullable<Awaited<ReturnType<typeof performance.routeDetail>>>;
+    error?: string;
+}> {
     const parsed = routeRefSchema.safeParse(input);
     if (!parsed.success) return { error: await say("errors.readPerformance") };
     const { actor: caller, lent } = await requireTelemetryReader();
@@ -858,7 +873,11 @@ export async function setPerformanceTargetAction(input: unknown): Promise<{ erro
     const { caller, editable, manages } = await editor();
     try {
         await requireEditable(caller, parsed.data.projectId, editable, manages);
-        const done = await performance.setTarget(parsed.data.projectId, parsed.data.routeId, parsed.data.targetMs);
+        const done = await performance.setTarget(
+            parsed.data.projectId,
+            parsed.data.routeId,
+            parsed.data.targetMs
+        );
         if (!done) return { error: await say("errors.routeGone") };
         return {};
     } catch (caught) {

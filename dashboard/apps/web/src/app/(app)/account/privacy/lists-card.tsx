@@ -251,7 +251,8 @@ function ListDialog({
                         />
                     </label>
 
-                    <DirectoryPicker mode="multiple"
+                    <DirectoryPicker
+                        mode="multiple"
                         label={t("addSomebody")}
                         picked={editing.members}
                         search={searchPeopleAction}

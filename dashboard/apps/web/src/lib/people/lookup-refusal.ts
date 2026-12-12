@@ -15,7 +15,9 @@ export async function throttledMessage(caught: unknown): Promise<string | null> 
     // Loaded on use: the request's translator reaches the session, and the
     // services that rethrow through here are imported far from any request.
     const { getTranslations } = await import("@/lib/i18n/request");
-    return (await getTranslations("components"))("directory.throttled", { minutes: throttledMinutes(caught) });
+    return (await getTranslations("components"))("directory.throttled", {
+        minutes: throttledMinutes(caught)
+    });
 }
 
 /** `{ error }` for a throttled lookup; rethrows anything else. */

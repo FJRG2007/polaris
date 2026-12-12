@@ -33,7 +33,9 @@ vi.mock("@/components/step-up-fields", () => ({
         </button>
     )
 }));
-vi.mock("@/lib/step-up-proof-client", () => ({ stepUpProofToSend: async (proof: unknown) => proof }));
+vi.mock("@/lib/step-up-proof-client", () => ({
+    stepUpProofToSend: async (proof: unknown) => proof
+}));
 
 const { SuccessorCard } = await import("../../src/app/(app)/account/security/successor-card");
 
@@ -76,7 +78,9 @@ describe("the add-successor dialog", () => {
     });
 
     it("lists the people found with their handles, then the code, then adds the one picked", async () => {
-        search.mockResolvedValue({ results: [ANA, { id: "user-ana2", name: "Ana Garcia", username: "ana.g" }] });
+        search.mockResolvedValue({
+            results: [ANA, { id: "user-ana2", name: "Ana Garcia", username: "ana.g" }]
+        });
         open();
         type("ana");
         expect(await screen.findByText("@ana")).toBeTruthy();
@@ -95,7 +99,10 @@ describe("the add-successor dialog", () => {
         await waitFor(() => expect(setSuccessor).toHaveBeenCalledOnce());
         // The text that offered them goes with the pick, so the server can run
         // the same search and find them in it.
-        expect(setSuccessor.mock.calls[0]![0]).toMatchObject({ identifier: "ana", userId: "user-heir" });
+        expect(setSuccessor.mock.calls[0]![0]).toMatchObject({
+            identifier: "ana",
+            userId: "user-heir"
+        });
     });
 
     it("takes the code away again when the person picked is removed", async () => {

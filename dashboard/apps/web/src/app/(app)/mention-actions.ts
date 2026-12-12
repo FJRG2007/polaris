@@ -92,13 +92,20 @@ const resolveInput = z
     .max(50);
 
 /** The names behind pasted addresses, keyed "kind/id". */
-export async function resolveReferencesAction(input: unknown): Promise<{ labels: Record<string, string> }> {
+export async function resolveReferencesAction(
+    input: unknown
+): Promise<{ labels: Record<string, string> }> {
     const parsed = resolveInput.safeParse(input);
     if (!parsed.success) return { labels: {} };
 
     const user = await requireUser();
     try {
-        return { labels: await mentions.resolveReferences({ id: user.id, isAdmin: user.isAdmin }, parsed.data) };
+        return {
+            labels: await mentions.resolveReferences(
+                { id: user.id, isAdmin: user.isAdmin },
+                parsed.data
+            )
+        };
     } catch (caught) {
         console.error(caught);
         return { labels: {} };

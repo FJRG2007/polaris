@@ -204,7 +204,10 @@ const PRESS = {
 
 /** What the menu reads from the chat state: who is blocked or a friend, and the
  *  spaces somebody could be invited to. */
-export type MemberMenuPeople = Pick<ReturnType<typeof useChat>, "spaces" | "blocked" | "friends" | "refresh">;
+export type MemberMenuPeople = Pick<
+    ReturnType<typeof useChat>,
+    "spaces" | "blocked" | "friends" | "refresh"
+>;
 
 type MemberMenuProps = {
     member: MenuPerson;
@@ -601,10 +604,7 @@ function PeopleMenu({
                         <menu.Separator />
                         {/* A group that cannot be handed over is a group that
                             dies with an account. */}
-                        <menu.Item
-                            disabled={working}
-                            onSelect={() => void transferTo()}
-                        >
+                        <menu.Item disabled={working} onSelect={() => void transferTo()}>
                             <Crown className="size-3.5" />
                             {t("memberMenu.makeThemTheOwner")}
                         </menu.Item>

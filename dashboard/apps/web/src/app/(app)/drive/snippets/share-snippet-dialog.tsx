@@ -192,7 +192,8 @@ export function ShareSnippetDialog({
                         {visibility === "invite" ? (
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("snippetShare.people")}
-                                <DirectoryPicker mode="text"
+                                <DirectoryPicker
+                                    mode="text"
                                     name="inviteUsers"
                                     multiple
                                     placeholder={t("snippetShare.usernameOrEmailCommaSeparated")}

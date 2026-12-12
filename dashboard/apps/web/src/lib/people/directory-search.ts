@@ -80,15 +80,23 @@ export async function searchDirectory(
             const excluded = new Set(scope.excludeUserIds ?? []);
             const [found, orgs] = await Promise.all([
                 scope.people
-                    ? peopleMatching(caller, term, { reachableOnly: false, limit: limit + excluded.size })
+                    ? peopleMatching(caller, term, {
+                          reachableOnly: false,
+                          limit: limit + excluded.size
+                      })
                     : Promise.resolve({ people: [], withheld: 0 }),
                 // An address never names an organization.
-                normalized.kind === "email" ? Promise.resolve([]) : orgsMatching(term, scope.orgIds ?? [], limit)
+                normalized.kind === "email"
+                    ? Promise.resolve([])
+                    : orgsMatching(term, scope.orgIds ?? [], limit)
             ]);
-            const people = found.people.filter((person) => !excluded.has(person.id)).slice(0, limit);
-            const refused = scope.unavailable && people.length > 0
-                ? await scope.unavailable(people.map((person) => person.id))
-                : new Map<string, string>();
+            const people = found.people
+                .filter((person) => !excluded.has(person.id))
+                .slice(0, limit);
+            const refused =
+                scope.unavailable && people.length > 0
+                    ? await scope.unavailable(people.map((person) => person.id))
+                    : new Map<string, string>();
             const entries: core.DirectoryEntry[] = people.map((person) => ({
                 kind: "user",
                 id: person.id,

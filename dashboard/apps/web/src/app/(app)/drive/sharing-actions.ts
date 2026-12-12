@@ -106,13 +106,18 @@ export async function shareItemAction(
 ): Promise<{ error?: string }> {
     const parsed = shareItemSchema.safeParse(input);
     if (!parsed.success) {
-        return { error: parsed.error.issues[0]?.message ?? (await getTranslations("drive"))("errors.notShareable") };
+        return {
+            error:
+                parsed.error.issues[0]?.message ??
+                (await getTranslations("drive"))("errors.notShareable")
+        };
     }
     const share = parsed.data;
     const userId = await requireOwner(share.connectionId);
 
     const expiresAt = share.expiresAt ? new Date(share.expiresAt) : null;
-    if (expiresAt && Number.isNaN(expiresAt.getTime())) return { error: (await getTranslations("drive"))("errors.notADate") };
+    if (expiresAt && Number.isNaN(expiresAt.getTime()))
+        return { error: (await getTranslations("drive"))("errors.notADate") };
     if (expiresAt && expiresAt.getTime() <= Date.now()) {
         return { error: (await getTranslations("drive"))("errors.futureDate") };
     }
@@ -129,7 +134,12 @@ export async function shareItemAction(
             sharedById: userId
         });
     } catch (caught) {
-        return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.shareFailed") };
+        return {
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await getTranslations("drive"))("errors.shareFailed")
+        };
     }
 
     await recordAudit({
@@ -157,7 +167,12 @@ export async function stopSharingAction(
     try {
         userId = await requireOwner(connectionId);
     } catch (caught) {
-        return { error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.ownerOnly") };
+        return {
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await getTranslations("drive"))("errors.ownerOnly")
+        };
     }
     await stopSharing(connectionId, grantId);
     await recordAudit({
@@ -182,7 +197,10 @@ export async function listItemSharesAction(
     } catch (caught) {
         return {
             people: [],
-            error: caught instanceof Error ? caught.message : (await getTranslations("drive"))("errors.ownerOnlySee")
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await getTranslations("drive"))("errors.ownerOnlySee")
         };
     }
     const wanted = normalizeRelPath(path);

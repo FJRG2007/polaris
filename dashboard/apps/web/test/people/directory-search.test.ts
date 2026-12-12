@@ -64,7 +64,9 @@ describe("searchDirectory", () => {
     });
 
     it("reads nothing for fewer than two characters", async () => {
-        expect(await searchDirectory({ id: "me" }, "f", { scope: "picker", people: true })).toEqual([]);
+        expect(await searchDirectory({ id: "me" }, "f", { scope: "picker", people: true })).toEqual(
+            []
+        );
         expect(state.guarded).toEqual([]);
     });
 
@@ -86,7 +88,9 @@ describe("searchDirectory", () => {
             excludeUserIds: ["user-a"],
             unavailable: async () => new Map([["user-b", "No access"]])
         });
-        expect(found).toEqual([expect.objectContaining({ id: "user-b", unavailable: "No access" })]);
+        expect(found).toEqual([
+            expect.objectContaining({ id: "user-b", unavailable: "No access" })
+        ]);
     });
 
     it("offers no organization the action did not allow", async () => {

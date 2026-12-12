@@ -138,7 +138,8 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex h-header shrink-0 items-center gap-2 border-b border-border px-3">
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href="/chat"
                     aria-label={t("soundboardSettings.back")}
                     className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
@@ -146,7 +147,10 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
                     <ArrowLeft className="size-4" />
                 </Link>
                 <Music2 className="size-4 shrink-0 text-primary" />
-                <span className="min-w-0 max-w-full shrink-0 truncate text-sm font-semibold" title={t("soundboardSettings.title")}>
+                <span
+                    className="min-w-0 max-w-full shrink-0 truncate text-sm font-semibold"
+                    title={t("soundboardSettings.title")}
+                >
                     {t("soundboardSettings.title")}
                 </span>
                 {spaceName && (
@@ -502,7 +506,8 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
                                     <span className="text-xs text-muted-foreground">
                                         {t("soundboardSettings.denyPerson")}
                                     </span>
-                                    <DirectoryPicker mode="multiple"
+                                    <DirectoryPicker
+                                        mode="multiple"
                                         picked={[]}
                                         exclude={[
                                             ...board.ownerOnlyPeople,
@@ -866,7 +871,10 @@ function SoundDialog({
                                     </span>
                                 )}
                                 {file && source && (
-                                    <SoundCredit url={source.sourceUrl} title={source.sourceTitle} />
+                                    <SoundCredit
+                                        url={source.sourceUrl}
+                                        title={source.sourceTitle}
+                                    />
                                 )}
                             </div>
                             {picking && (
@@ -900,7 +908,12 @@ function SoundDialog({
                                         format={(from) =>
                                             t("soundboardSettings.window", {
                                                 from: seconds(from),
-                                                to: seconds(Math.min(decoded.durationMs, from + rules.SOUND_MAX_MS))
+                                                to: seconds(
+                                                    Math.min(
+                                                        decoded.durationMs,
+                                                        from + rules.SOUND_MAX_MS
+                                                    )
+                                                )
                                             })
                                         }
                                         onValueChange={setStartMs}

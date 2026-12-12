@@ -342,7 +342,6 @@ const scopeSchema = z.object({
     scopeId: z.string().max(80)
 });
 
-
 /**
  * The roles and groups a require-login rule can be narrowed to, and the names of
  * whoever the rule being edited already names.

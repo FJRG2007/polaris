@@ -139,8 +139,14 @@ function Chips({
                             title={item.name}
                             className={
                                 on
-                                    ? cn(settingType.small, "max-w-56 truncate rounded-full border border-primary bg-primary/10 px-2.5 py-0.5 font-medium")
-                                    : cn(settingType.small, "max-w-56 truncate rounded-full border px-2.5 py-0.5 text-muted-foreground hover:bg-muted")
+                                    ? cn(
+                                          settingType.small,
+                                          "max-w-56 truncate rounded-full border border-primary bg-primary/10 px-2.5 py-0.5 font-medium"
+                                      )
+                                    : cn(
+                                          settingType.small,
+                                          "max-w-56 truncate rounded-full border px-2.5 py-0.5 text-muted-foreground hover:bg-muted"
+                                      )
                             }
                         >
                             {item.name}
@@ -396,7 +402,9 @@ export function AnnouncementsView({
             <Card>
                 <CardBody className="flex flex-col gap-4">
                     {editing ? (
-                        <p className={cn(settingType.body, "font-medium")}>{t("admin.compose.editTitle")}</p>
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("admin.compose.editTitle")}
+                        </p>
                     ) : null}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <label className={cn(settingType.body, "flex min-w-0 flex-col gap-1")}>
@@ -478,9 +486,7 @@ export function AnnouncementsView({
                         />
                         <span
                             className={
-                                form.body.length > BODY_MAX
-                                    ? settingType.error
-                                    : settingType.hint
+                                form.body.length > BODY_MAX ? settingType.error : settingType.hint
                             }
                         >
                             {form.body.length > BODY_MAX
@@ -591,7 +597,12 @@ export function AnnouncementsView({
                                     }))}
                                 />
                             </label>
-                            <label className={cn(settingType.body, "flex min-w-0 flex-col gap-1 sm:col-span-2")}>
+                            <label
+                                className={cn(
+                                    settingType.body,
+                                    "flex min-w-0 flex-col gap-1 sm:col-span-2"
+                                )}
+                            >
                                 <span className={cn(settingType.hint, "font-medium")}>
                                     {t("admin.compose.affected")}
                                 </span>
@@ -603,7 +614,12 @@ export function AnnouncementsView({
                                     {t("admin.compose.affectedHint")}
                                 </span>
                             </label>
-                            <label className={cn(settingType.body, "flex items-center gap-2 self-center")}>
+                            <label
+                                className={cn(
+                                    settingType.body,
+                                    "flex items-center gap-2 self-center"
+                                )}
+                            >
                                 <Checkbox
                                     checked={form.notifySteps}
                                     onChange={(event) => set("notifySteps", event.target.checked)}
@@ -686,7 +702,8 @@ export function AnnouncementsView({
                                     onToggle={(id) => toggle("orgIds", id)}
                                     label={t("admin.compose.orgs")}
                                 />
-                                <DirectoryPicker mode="multiple"
+                                <DirectoryPicker
+                                    mode="multiple"
                                     picked={people}
                                     onChange={setPeople}
                                     label={t("admin.compose.peopleLabel")}
@@ -748,9 +765,7 @@ export function AnnouncementsView({
                             source={fillPlaceholders(input.body, values)}
                             className={settingType.small}
                         />
-                        <span className={settingType.hint}>
-                            {t("admin.compose.previewHint")}
-                        </span>
+                        <span className={settingType.hint}>{t("admin.compose.previewHint")}</span>
                     </div>
 
                     {tried &&
@@ -813,7 +828,12 @@ export function AnnouncementsView({
                                         >
                                             {row.title}
                                         </p>
-                                        <div className={cn(settingType.hint, "mt-1 flex flex-wrap items-center gap-1.5")}>
+                                        <div
+                                            className={cn(
+                                                settingType.hint,
+                                                "mt-1 flex flex-wrap items-center gap-1.5"
+                                            )}
+                                        >
                                             <Badge variant="neutral">
                                                 {t(`admin.phase.${row.phase}`)}
                                             </Badge>
@@ -904,12 +924,14 @@ export function AnnouncementsView({
                                                 onClick={() => end(row)}
                                                 disabled={pending}
                                                 aria-label={
-                                                    row.kind === "maintenance" && ["scheduled", "upcoming"].includes(row.phase)
+                                                    row.kind === "maintenance" &&
+                                                    ["scheduled", "upcoming"].includes(row.phase)
                                                         ? t("admin.history.cancelMaintenance")
                                                         : t("admin.history.end")
                                                 }
                                                 title={
-                                                    row.kind === "maintenance" && ["scheduled", "upcoming"].includes(row.phase)
+                                                    row.kind === "maintenance" &&
+                                                    ["scheduled", "upcoming"].includes(row.phase)
                                                         ? t("admin.history.cancelMaintenance")
                                                         : t("admin.history.end")
                                                 }

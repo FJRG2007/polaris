@@ -25,10 +25,16 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("requestFriendByUsername", () => {
     it("looks the handle up through the guard, without the @ and lowercased", async () => {
-        await expect(requestFriendByUsername("requester-fixture", " @Fixture_Handle ")).rejects.toBe(STOP);
+        await expect(
+            requestFriendByUsername("requester-fixture", " @Fixture_Handle ")
+        ).rejects.toBe(STOP);
         expect(guardedLookup).toHaveBeenCalledTimes(1);
-        expect(guardedLookup.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ id: "requester-fixture" }));
-        expect(guardedLookup.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ scope: "friend", term: "fixture_handle" }));
+        expect(guardedLookup.mock.calls[0]?.[0]).toEqual(
+            expect.objectContaining({ id: "requester-fixture" })
+        );
+        expect(guardedLookup.mock.calls[0]?.[1]).toEqual(
+            expect.objectContaining({ scope: "friend", term: "fixture_handle" })
+        );
         expect(userFind).not.toHaveBeenCalled();
     });
 });

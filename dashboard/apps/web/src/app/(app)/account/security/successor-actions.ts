@@ -112,7 +112,8 @@ export async function clearSuccessorAction(proof: unknown): Promise<ActionResult
     if (blocked) return localized({ error: blocked });
 
     const parsed = z.object({ proof: anyStepUpProofSchema }).safeParse(proof);
-    if (!parsed.success) return { error: (await getTranslations("accountSecurity"))("errors.confirmFirst") };
+    if (!parsed.success)
+        return { error: (await getTranslations("accountSecurity"))("errors.confirmFirst") };
 
     const proven = await proveStepUp(user.id, PURPOSE, parsed.data.proof);
     if (proven.error) return localized(proven);

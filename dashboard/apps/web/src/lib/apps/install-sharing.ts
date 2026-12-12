@@ -202,7 +202,8 @@ export async function shareInstall(input: ShareInstallInput): Promise<ShareInsta
             input.actions.filter((action) => held.includes(action))
         )
     );
-    if (actions.length === 0) return { error: (await readerWords("api"))("refusals.sharing.chooseOne") };
+    if (actions.length === 0)
+        return { error: (await readerWords("api"))("refusals.sharing.chooseOne") };
     // Passing it on is only ever passed on by somebody who holds it.
     const canShare = input.canShare && (user.isAdmin || access.isOwner || rights.mayPassOn);
 
@@ -217,13 +218,13 @@ export async function shareInstall(input: ShareInstallInput): Promise<ShareInsta
     if (!verdict.ok) return { error: verdict.reason };
 
     const attempt = await rateLimit(`share:install:${user.id}`, SHARE_LIMIT, SHARE_WINDOW_MS);
-    if (!attempt.ok)
-        return { error: (await readerWords("api"))("refusals.sharing.tooMany") };
+    if (!attempt.ok) return { error: (await readerWords("api"))("refusals.sharing.tooMany") };
 
     const expiresAt = clampExpiry(input.expiresInDays, rights.until);
 
     if (target) {
-        if (target.id === access.ownerId) return { error: (await readerWords("api"))("refusals.sharing.alreadyOwner") };
+        if (target.id === access.ownerId)
+            return { error: (await readerWords("api"))("refusals.sharing.alreadyOwner") };
         await setResourceGrant({
             principalType: "user",
             principalId: target.id,
@@ -326,7 +327,8 @@ export interface InvitePlayerResult {
 export async function invitePlayer(input: InvitePlayerInput): Promise<InvitePlayerResult> {
     const { user, access } = await requireGameServer("games.manage", input.installedAppId);
     const email = input.email.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: (await readerWords("api"))("refusals.sharing.enterEmail") };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+        return { error: (await readerWords("api"))("refusals.sharing.enterEmail") };
 
     const existing = await guardedLookup(
         user,
@@ -349,8 +351,7 @@ export async function invitePlayer(input: InvitePlayerInput): Promise<InvitePlay
     if (!verdict.ok) return { error: verdict.reason };
 
     const attempt = await rateLimit(`share:install:${user.id}`, SHARE_LIMIT, SHARE_WINDOW_MS);
-    if (!attempt.ok)
-        return { error: (await readerWords("api"))("refusals.sharing.tooMany") };
+    if (!attempt.ok) return { error: (await readerWords("api"))("refusals.sharing.tooMany") };
 
     const created = await createInvite(user.id, {
         email,

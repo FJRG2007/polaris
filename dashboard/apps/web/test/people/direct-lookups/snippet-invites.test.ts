@@ -24,8 +24,12 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@polaris/config", () => ({ loadEnv: () => ({ POLARIS_MASTER_KEY: "k" }) }));
 vi.mock("@polaris/storage", () => ({
-    encryptSecret: (value: string) => ({ ciphertext: Buffer.from(value), nonce: Buffer.from("n"), keyId: "id" }),
-    decryptSecret: (blob: { ciphertext: Buffer; }) => blob.ciphertext.toString()
+    encryptSecret: (value: string) => ({
+        ciphertext: Buffer.from(value),
+        nonce: Buffer.from("n"),
+        keyId: "id"
+    }),
+    decryptSecret: (blob: { ciphertext: Buffer }) => blob.ciphertext.toString()
 }));
 vi.mock("@/lib/domain-service", () => ({ sharingBaseUrl: async () => "https://polaris.test" }));
 

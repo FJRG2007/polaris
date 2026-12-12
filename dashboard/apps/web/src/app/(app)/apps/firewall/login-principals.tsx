@@ -330,7 +330,8 @@ function GrantList({
 
             {disabled ? null : (
                 <div className="max-w-xs">
-                    <DirectoryPicker mode="multiple"
+                    <DirectoryPicker
+                        mode="multiple"
                         picked={[]}
                         exclude={spokenPeople}
                         label={findLabel}

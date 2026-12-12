@@ -11,8 +11,15 @@ const state = vi.hoisted(() => ({
     needs: true,
     refusal: null as null | { error: string; code: string; stepUp?: true }
 }));
-const requestTransfer = vi.fn(async () => ({ status: "moved" as const, impact: { moves: [], drops: [] } }));
-const requestBulk = vi.fn(async () => ({ status: "moved" as const, impact: { moves: [], drops: [] }, moved: 2 }));
+const requestTransfer = vi.fn(async () => ({
+    status: "moved" as const,
+    impact: { moves: [], drops: [] }
+}));
+const requestBulk = vi.fn(async () => ({
+    status: "moved" as const,
+    impact: { moves: [], drops: [] },
+    moved: 2
+}));
 const transferProofRefusal = vi.fn(async (_user: unknown) => state.refusal);
 const withTransferProof = vi.fn(async (user: unknown, move: () => Promise<unknown>) => {
     const refused = await transferProofRefusal(user);
@@ -20,10 +27,16 @@ const withTransferProof = vi.fn(async (user: unknown, move: () => Promise<unknow
 });
 const transferNeedsProof = vi.fn(async () => state.needs);
 
-vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: "user-me", isAdmin: false, sessionId: "s1" }) }));
+vi.mock("@/lib/session", () => ({
+    requireUser: async () => ({ id: "user-me", isAdmin: false, sessionId: "s1" })
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
-vi.mock("@/lib/transfer/second-factor", () => ({ transferProofRefusal, transferNeedsProof, withTransferProof }));
+vi.mock("@/lib/transfer/second-factor", () => ({
+    transferProofRefusal,
+    transferNeedsProof,
+    withTransferProof
+}));
 vi.mock("@/lib/transfer/service", () => ({ requestTransfer }));
 vi.mock("@/lib/transfer/bulk", () => ({ requestBulk }));
 vi.mock("@/lib/people/directory-search", () => ({ searchDirectory: vi.fn() }));
@@ -44,20 +57,24 @@ beforeEach(() => {
 describe("transferAction", () => {
     it("refuses without a second factor and moves nothing", async () => {
         state.refusal = NO_FACTOR;
-        expect(await transferAction({ kind: "project", id: ID, target: { type: "org", orgId: ORG } })).toEqual(NO_FACTOR);
-        expect(transferProofRefusal).toHaveBeenCalledWith(expect.objectContaining({ id: "user-me", sessionId: "s1" }));
+        expect(
+            await transferAction({ kind: "project", id: ID, target: { type: "org", orgId: ORG } })
+        ).toEqual(NO_FACTOR);
+        expect(transferProofRefusal).toHaveBeenCalledWith(
+            expect.objectContaining({ id: "user-me", sessionId: "s1" })
+        );
         expect(requestTransfer).not.toHaveBeenCalled();
     });
 
     it("asks for the proof, then moves once it stands", async () => {
         state.refusal = { error: "errors.confirmFirst", code: "confirm-first", stepUp: true };
-        expect(await transferAction({ kind: "project", id: ID, target: { type: "org", orgId: ORG } })).toEqual(
-            expect.objectContaining({ stepUp: true })
-        );
+        expect(
+            await transferAction({ kind: "project", id: ID, target: { type: "org", orgId: ORG } })
+        ).toEqual(expect.objectContaining({ stepUp: true }));
         state.refusal = null;
-        expect(await transferAction({ kind: "project", id: ID, target: { type: "org", orgId: ORG } })).toEqual(
-            expect.objectContaining({ status: "moved" })
-        );
+        expect(
+            await transferAction({ kind: "project", id: ID, target: { type: "org", orgId: ORG } })
+        ).toEqual(expect.objectContaining({ status: "moved" }));
         expect(requestTransfer).toHaveBeenCalledTimes(1);
     });
 
@@ -67,9 +84,14 @@ describe("transferAction", () => {
         expect(await transferAction({ kind: "project", id: ID, target: { type: "self" } })).toEqual(
             expect.objectContaining({ status: "moved" })
         );
-        expect(transferNeedsProof).toHaveBeenCalledWith(expect.objectContaining({ id: "user-me" }), "project", [ID], {
-            type: "self"
-        });
+        expect(transferNeedsProof).toHaveBeenCalledWith(
+            expect.objectContaining({ id: "user-me" }),
+            "project",
+            [ID],
+            {
+                type: "self"
+            }
+        );
         expect(transferProofRefusal).not.toHaveBeenCalled();
     });
 });
@@ -77,9 +99,13 @@ describe("transferAction", () => {
 describe("bulkTransferAction", () => {
     it("refuses the whole selection without the proof", async () => {
         state.refusal = NO_FACTOR;
-        expect(await bulkTransferAction({ kind: "project", ids: [ID, ID2], target: { type: "org", orgId: ORG } })).toEqual(
-            NO_FACTOR
-        );
+        expect(
+            await bulkTransferAction({
+                kind: "project",
+                ids: [ID, ID2],
+                target: { type: "org", orgId: ORG }
+            })
+        ).toEqual(NO_FACTOR);
         expect(transferNeedsProof).toHaveBeenCalledWith(expect.anything(), "project", [ID, ID2], {
             type: "org",
             orgId: ORG
@@ -88,9 +114,13 @@ describe("bulkTransferAction", () => {
     });
 
     it("moves the selection once proven", async () => {
-        expect(await bulkTransferAction({ kind: "project", ids: [ID, ID2], target: { type: "org", orgId: ORG } })).toEqual(
-            expect.objectContaining({ status: "moved" })
-        );
+        expect(
+            await bulkTransferAction({
+                kind: "project",
+                ids: [ID, ID2],
+                target: { type: "org", orgId: ORG }
+            })
+        ).toEqual(expect.objectContaining({ status: "moved" }));
         expect(requestBulk).toHaveBeenCalledTimes(1);
     });
 });

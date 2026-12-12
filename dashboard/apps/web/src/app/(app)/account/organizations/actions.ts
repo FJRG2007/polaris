@@ -247,7 +247,9 @@ export async function transferOrgAction(
     const caller = await actor();
     try {
         await orgs.requireOrgOwner(caller, orgId);
-        const proven = await withTransferProof(await requireUser(), () => orgs.transferOrg(orgId, toUserId));
+        const proven = await withTransferProof(await requireUser(), () =>
+            orgs.transferOrg(orgId, toUserId)
+        );
         if ("refused" in proven) return proven.refused;
         await record(caller.id, orgId, "org.transfer", { toUserId });
         refresh();

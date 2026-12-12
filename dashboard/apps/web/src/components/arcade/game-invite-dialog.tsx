@@ -125,7 +125,8 @@ export function GameInviteDialog({
                 <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain">
                     <div className="flex flex-col gap-1.5">
                         <span className="text-sm font-medium">{t("gameInvite.people")}</span>
-                        <DirectoryPicker mode="text"
+                        <DirectoryPicker
+                            mode="text"
                             value={typed}
                             onValueChange={setTyped}
                             aria-label={t("gameInvite.people")}

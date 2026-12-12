@@ -413,7 +413,9 @@ export async function listAdministeredOrgs(
     return listOrgsByIds(await administeredOrgIds(actor));
 }
 
-export async function listOrgsByIds(ids: readonly string[]): Promise<{ id: string; name: string }[]> {
+export async function listOrgsByIds(
+    ids: readonly string[]
+): Promise<{ id: string; name: string }[]> {
     if (ids.length === 0) return [];
     return prisma.organization.findMany({
         where: { id: { in: [...ids] } },
@@ -1353,7 +1355,9 @@ export async function restoreOrgMember(orgId: string, userId: string): Promise<v
 export async function removeOrgMember(orgId: string, userId: string): Promise<void> {
     await prisma.$transaction([
         prisma.teamMember.deleteMany({ where: { userId, team: { orgId } } }),
-        prisma.accessGrant.deleteMany({ where: { orgId, principalType: "user", principalId: userId } }),
+        prisma.accessGrant.deleteMany({
+            where: { orgId, principalType: "user", principalId: userId }
+        }),
         prisma.organizationMember.deleteMany({ where: { orgId, userId } })
     ]);
 }
@@ -1423,20 +1427,21 @@ export async function addTeamMember(
     const user = await guardedLookup(
         caller,
         { scope: "team", term: core.normalizeLookupTerm(needle).value, exact: true },
-        () => prisma.user.findFirst({
-        where: {
-            AND: [
-                { OR: [{ email: needle }, { username: needle }] },
-                {
-                    OR: [
-                        { ownedOrgs: { some: { id: team.orgId } } },
-                        { orgMemberships: { some: { orgId: team.orgId, suspendedAt: null } } }
+        () =>
+            prisma.user.findFirst({
+                where: {
+                    AND: [
+                        { OR: [{ email: needle }, { username: needle }] },
+                        {
+                            OR: [
+                                { ownedOrgs: { some: { id: team.orgId } } },
+                                { orgMemberships: { some: { orgId: team.orgId, suspendedAt: null } } }
+                            ]
+                        }
                     ]
-                }
-            ]
-        },
-        select: { id: true }
-    }),
+                },
+                select: { id: true }
+            }),
         (found) => found !== null
     );
     if (!user) {

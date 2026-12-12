@@ -30,17 +30,23 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("grantVpnAccessAction", () => {
     it("looks the address up through the guard as an administrator", async () => {
-        await expect(grantVpnAccessAction({
+        await expect(
+            grantVpnAccessAction({
                 email: " Member@Example.TEST ",
                 nodes: [],
                 deviceLimit: 3,
                 dataLimitGb: null,
                 expiresAt: null,
                 suspended: false
-            })).rejects.toBe(STOP);
+            })
+        ).rejects.toBe(STOP);
         expect(guardedLookup).toHaveBeenCalledTimes(1);
         expect(guardedLookup.mock.calls[0]?.[0]).toEqual({ id: "admin-fixture", isAdmin: true });
-        expect(guardedLookup.mock.calls[0]?.[1]).toEqual({ scope: "vpn", term: "member@example.test", exact: true });
+        expect(guardedLookup.mock.calls[0]?.[1]).toEqual({
+            scope: "vpn",
+            term: "member@example.test",
+            exact: true
+        });
         expect(userFindUnique).not.toHaveBeenCalled();
     });
 });

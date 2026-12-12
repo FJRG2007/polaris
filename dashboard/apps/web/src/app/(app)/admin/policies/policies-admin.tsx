@@ -23,11 +23,7 @@ import {
     settingType
 } from "@polaris/ui";
 import { JsonEditor, JsonView, prettyJson } from "@/components/json-view";
-import {
-    POLICY_TEMPLATES,
-    policyTemplateDocument,
-    type PolicyTemplateKey
-} from "@polaris/core";
+import { POLICY_TEMPLATES, policyTemplateDocument, type PolicyTemplateKey } from "@polaris/core";
 import { DirectoryPicker } from "@/components/directory-picker";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -201,7 +197,12 @@ export function PoliciesAdmin({
                 </h2>
                 {own.length === 0 ? (
                     <Card>
-                        <CardBody className={cn(settingType.body, "p-8 text-center text-muted-foreground")}>
+                        <CardBody
+                            className={cn(
+                                settingType.body,
+                                "p-8 text-center text-muted-foreground"
+                            )}
+                        >
                             {t("policies.empty")}
                         </CardBody>
                     </Card>
@@ -310,7 +311,10 @@ function PolicyCard({
                                 {t(`policies.templates.${policy.template}.description`)}
                             </p>
                         ) : null}
-                        <p className={cn(settingType.hint, "mt-1 truncate")} title={summarize(policy.document, t)}>
+                        <p
+                            className={cn(settingType.hint, "mt-1 truncate")}
+                            title={summarize(policy.document, t)}
+                        >
                             {summarize(policy.document, t)}
                         </p>
                     </div>
@@ -348,12 +352,17 @@ function PolicyCard({
                         policy.attachments.map((attachment) => (
                             <span
                                 key={`${attachment.principalType}:${attachment.principalId}`}
-                                className={cn(settingType.small, "inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5")}
+                                className={cn(
+                                    settingType.small,
+                                    "inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5"
+                                )}
                             >
                                 {attachment.label}
                                 <button
                                     type="button"
-                                    aria-label={t("policies.card.detach", { label: attachment.label })}
+                                    aria-label={t("policies.card.detach", {
+                                        label: attachment.label
+                                    })}
                                     disabled={disabled}
                                     onClick={() =>
                                         onMutate(() =>
@@ -396,7 +405,8 @@ function PolicyCard({
                 {/* People are found by name rather than listed - a deployment's
                     directory is no select. Picking one attaches at once, as the
                     chips above detach at once. */}
-                <DirectoryPicker mode="multiple"
+                <DirectoryPicker
+                    mode="multiple"
                     picked={[]}
                     label={t("policies.card.attachPerson")}
                     exclude={policy.attachments
@@ -434,13 +444,21 @@ function PolicyCard({
                                 />
                                 {error ? <p className={settingType.error}>{error}</p> : null}
                                 <div>
-                                    <Button size="sm" disabled={disabled || unchanged} onClick={onSave}>
+                                    <Button
+                                        size="sm"
+                                        disabled={disabled || unchanged}
+                                        onClick={onSave}
+                                    >
                                         {t("policies.card.save")}
                                     </Button>
                                 </div>
                             </>
                         ) : (
-                            <JsonView value={document} label={t("policies.card.document", { name: title })} className="max-h-96" />
+                            <JsonView
+                                value={document}
+                                label={t("policies.card.document", { name: title })}
+                                className="max-h-96"
+                            />
                         )}
                     </div>
                 ) : null}

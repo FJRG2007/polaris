@@ -32,7 +32,11 @@ import { stepUpProofToSend } from "@/lib/step-up-proof-client";
 import { Feedback, type SettingLock } from "./setting-card";
 import { HeartHandshake, Loader2, Trash2, UserPlus } from "lucide-react";
 import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
-import { clearSuccessorAction, searchSuccessorsAction, setSuccessorAction } from "./successor-actions";
+import {
+    clearSuccessorAction,
+    searchSuccessorsAction,
+    setSuccessorAction
+} from "./successor-actions";
 import { NAME_SUCCESSOR_PURPOSE } from "@/lib/successor-constants";
 import {
     Button,
@@ -124,7 +128,12 @@ export function SuccessorCard({
                         </div>
                     </div>
                 ) : (
-                    <p className={cn(settingType.small, "border-border text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center")}>
+                    <p
+                        className={cn(
+                            settingType.small,
+                            "border-border text-muted-foreground rounded-md border border-dashed px-3 py-4 text-center"
+                        )}
+                    >
                         {t("successor.none")}
                     </p>
                 )}
@@ -168,7 +177,8 @@ function SuccessorDialog({
     // has nobody to pick.
     const person = picked[0] ?? null;
     const ready = proof !== null && (clearing || person !== null);
-    const reason = clearing || ready ? "" : person ? t("successor.needCode") : t("successor.needPerson");
+    const reason =
+        clearing || ready ? "" : person ? t("successor.needCode") : t("successor.needPerson");
 
     // Stable, because the picker searches again whenever this changes.
     const search = useCallback(
@@ -185,7 +195,11 @@ function SuccessorDialog({
         },
         [t]
     );
-    const label = clearing ? t("passkeys.remove") : current ? t("successor.change") : t("successor.add");
+    const label = clearing
+        ? t("passkeys.remove")
+        : current
+          ? t("successor.change")
+          : t("successor.add");
 
     const close = () => {
         setPicked([]);
@@ -247,7 +261,8 @@ function SuccessorDialog({
                     ) : (
                         <div className="flex flex-col gap-1">
                             <p className={settingType.hint}>{t("successor.search")}</p>
-                            <DirectoryPicker mode="multiple"
+                            <DirectoryPicker
+                                mode="multiple"
                                 picked={picked}
                                 max={1}
                                 exclude={current ? [current.userId] : []}
@@ -266,7 +281,9 @@ function SuccessorDialog({
                         <StepUpFields
                             key={person?.id ?? "clear"}
                             open={open}
-                            purpose={clearing ? "account-successor" : NAME_SUCCESSOR_PURPOSE + person?.id}
+                            purpose={
+                                clearing ? "account-successor" : NAME_SUCCESSOR_PURPOSE + person?.id
+                            }
                             onChange={setProof}
                             autoSubmit
                         />

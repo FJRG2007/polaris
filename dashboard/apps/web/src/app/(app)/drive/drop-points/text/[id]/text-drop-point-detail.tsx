@@ -349,7 +349,8 @@ export function TextDropPointDetail({
                         </label>
                         <label className="flex flex-col gap-1 text-sm">
                             {t("text.people")}
-                            <DirectoryPicker mode="text"
+                            <DirectoryPicker
+                                mode="text"
                                 name="allowedUsers"
                                 multiple
                                 defaultValue={request.allowedUsers.join(", ")}

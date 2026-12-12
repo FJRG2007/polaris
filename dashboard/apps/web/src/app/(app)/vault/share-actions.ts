@@ -385,7 +385,9 @@ async function rosterOf(orgId: string) {
         where: { id: orgId },
         select: {
             owner: { select: { id: true, name: true, email: true, username: true } },
-            members: { select: { user: { select: { id: true, name: true, email: true, username: true } } } }
+            members: {
+                select: { user: { select: { id: true, name: true, email: true, username: true } } }
+            }
         }
     });
 }

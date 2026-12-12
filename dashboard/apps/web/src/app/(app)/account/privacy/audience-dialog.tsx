@@ -106,7 +106,8 @@ export function AudienceDialog({
                     )}
 
                     {source === PICKED_HERE ? (
-                        <DirectoryPicker mode="multiple"
+                        <DirectoryPicker
+                            mode="multiple"
                             label={t("addSomebody")}
                             picked={picked}
                             search={searchPeopleAction}
@@ -122,21 +123,24 @@ export function AudienceDialog({
                     ) : (
                         <div className="flex flex-col gap-1 rounded-md border border-border p-2">
                             <p className={settingType.hint}>
-                                {list?.members.length ? t("dialog.everybodyOnList") : t("dialog.emptyList")}
+                                {list?.members.length
+                                    ? t("dialog.everybodyOnList")
+                                    : t("dialog.emptyList")}
                             </p>
                             <ul className="flex flex-wrap gap-1">
                                 {list?.members.map((member) => (
                                     <li
                                         key={member.id}
-                                        className={cn(settingType.small, "max-w-[10rem] truncate rounded-full bg-muted px-2 py-0.5")}
+                                        className={cn(
+                                            settingType.small,
+                                            "max-w-[10rem] truncate rounded-full bg-muted px-2 py-0.5"
+                                        )}
                                     >
                                         {member.name}
                                     </li>
                                 ))}
                             </ul>
-                            <p className={settingType.hint}>
-                                {t("dialog.changeUnderLists")}
-                            </p>
+                            <p className={settingType.hint}>{t("dialog.changeUnderLists")}</p>
                         </div>
                     )}
                 </div>

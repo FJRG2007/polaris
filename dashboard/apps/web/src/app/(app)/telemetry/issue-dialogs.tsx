@@ -65,7 +65,8 @@ export function AssignDialog({
                     <DialogDescription>{t("assign.hint")}</DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
-                    <DirectoryPicker mode="multiple"
+                    <DirectoryPicker
+                        mode="multiple"
                         picked={picked}
                         onChange={setPicked}
                         max={1}
@@ -130,7 +131,6 @@ export interface TaskSource {
     readonly lastRelease: string | null;
 }
 
-
 export function CreateTaskDialog({
     issue,
     onOpenChange,
@@ -166,7 +166,9 @@ export function CreateTaskDialog({
                     first: issue.firstSeen.slice(0, 10),
                     last: issue.lastSeen.slice(0, 10)
                 }),
-                release: issue.lastRelease ? t("task.release", { release: issue.lastRelease }) : null
+                release: issue.lastRelease
+                    ? t("task.release", { release: issue.lastRelease })
+                    : null
             }
         );
         setName(draft.name);

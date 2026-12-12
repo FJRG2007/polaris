@@ -211,7 +211,8 @@ export function NewTextDropPointButton() {
                             </label>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("newText.onlyThesePeopleOptional")}
-                                <DirectoryPicker mode="text"
+                                <DirectoryPicker
+                                    mode="text"
                                     name="allowedUsers"
                                     multiple
                                     placeholder={t("newText.usernameOrEmailCommaSeparated")}

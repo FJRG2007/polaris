@@ -179,7 +179,8 @@ export function PeopleShareDialog({
                 </DialogHeader>
 
                 <div className="flex flex-col gap-3">
-                    <DirectoryPicker mode="multiple"
+                    <DirectoryPicker
+                        mode="multiple"
                         picked={picked}
                         onChange={setPicked}
                         exclude={alreadyHeld}

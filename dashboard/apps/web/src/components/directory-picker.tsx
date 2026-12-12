@@ -43,7 +43,15 @@ import type { AccountCandidate } from "@/lib/rich-text/mention-service";
 import { DIRECTORY_SEARCH_MIN, type DirectoryEntry } from "@polaris/core";
 import { cn, Input, Popover, PopoverAnchor, PopoverContent } from "@polaris/ui";
 import { PersonName, PersonRow, PlainNames, RealNames } from "@/components/person-name";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import {
+    useEffect,
+    useId,
+    useRef,
+    useState,
+    type KeyboardEvent,
+    type ReactNode,
+    type RefObject
+} from "react";
 
 /** A pick: an entry the search found, or one of the fixed options. */
 export interface DirectoryChoice {
@@ -167,14 +175,15 @@ export interface TextDirectoryProps<T extends DirectoryHit> extends BaseProps {
     readonly listLabel?: string;
 }
 
-export type DirectoryPickerProps<T extends DirectoryHit = AccountCandidate, P extends FoundPerson = FoundPerson> =
-    | SingleDirectoryProps
-    | MultipleDirectoryProps<P>
-    | TextDirectoryProps<T>;
+export type DirectoryPickerProps<
+    T extends DirectoryHit = AccountCandidate,
+    P extends FoundPerson = FoundPerson
+> = SingleDirectoryProps | MultipleDirectoryProps<P> | TextDirectoryProps<T>;
 
-export function DirectoryPicker<T extends DirectoryHit = AccountCandidate, P extends FoundPerson = FoundPerson>(
-    props: DirectoryPickerProps<T, P>
-) {
+export function DirectoryPicker<
+    T extends DirectoryHit = AccountCandidate,
+    P extends FoundPerson = FoundPerson
+>(props: DirectoryPickerProps<T, P>) {
     if (props.mode === "multiple") return <MultiplePicker {...props} />;
     if (props.mode === "text") return <TextPicker {...props} />;
     return <SinglePicker {...props} />;
@@ -182,18 +191,29 @@ export function DirectoryPicker<T extends DirectoryHit = AccountCandidate, P ext
 
 /** The stored identity of an account: its username, or its address. */
 function accountIdentity(account: DirectoryHit): string | null {
-    return account.username || (account as Partial<AccountCandidate>).email || account.handle || null;
+    return (
+        account.username || (account as Partial<AccountCandidate>).email || account.handle || null
+    );
 }
 
 const searchAccounts: Search<AccountCandidate> = async (query) =>
-    (await runAction(() => searchAccountsAction({ query }), () => undefined)) ?? {};
+    (await runAction(
+        () => searchAccountsAction({ query }),
+        () => undefined
+    )) ?? {};
 
 function handleOf(hit: DirectoryHit): string | null {
     return hit.handle ?? hit.username ?? null;
 }
 
 function toChoice(hit: DirectoryHit): DirectoryChoice {
-    return { kind: hit.kind ?? "user", id: hit.id, name: hit.name, handle: handleOf(hit), image: hit.image ?? null };
+    return {
+        kind: hit.kind ?? "user",
+        id: hit.id,
+        name: hit.name,
+        handle: handleOf(hit),
+        image: hit.image ?? null
+    };
 }
 
 /**
@@ -238,10 +258,14 @@ function useDirectorySearch<T>(query: string | null, search: Search<T>, after: n
     return { results, withheld, error, searching, reset };
 }
 
-function ChoiceFace({ choice, size }: { choice: DirectoryHit; size: number; }) {
+function ChoiceFace({ choice, size }: { choice: DirectoryHit; size: number }) {
     if (choice.kind === "org") {
         return choice.image ? (
-            <Avatar person={{ id: null, name: choice.name, image: choice.image }} size={size} square />
+            <Avatar
+                person={{ id: null, name: choice.name, image: choice.image }}
+                size={size}
+                square
+            />
         ) : (
             <span
                 className="flex shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
@@ -251,12 +275,21 @@ function ChoiceFace({ choice, size }: { choice: DirectoryHit; size: number; }) {
             </span>
         );
     }
-    return <Avatar person={{ id: choice.id, name: choice.name, image: choice.image ?? null }} size={size} />;
+    return (
+        <Avatar
+            person={{ id: choice.id, name: choice.name, image: choice.image ?? null }}
+            size={size}
+        />
+    );
 }
 
 /** A person is named the way the screen names people; anything else plainly. */
-function HitName({ hit }: { hit: DirectoryHit; }) {
-    return (hit.kind ?? "user") === "user" ? <PersonName id={hit.id} name={hit.name} /> : <>{hit.name}</>;
+function HitName({ hit }: { hit: DirectoryHit }) {
+    return (hit.kind ?? "user") === "user" ? (
+        <PersonName id={hit.id} name={hit.name} />
+    ) : (
+        <>{hit.name}</>
+    );
 }
 
 /** The listbox every mode draws. */
@@ -288,7 +321,12 @@ function DirectoryOptions<H extends DirectoryHit>({
 }) {
     const t = useTranslations("components");
     return (
-        <ul id={listId} role="listbox" aria-label={label} className="max-h-64 overflow-y-auto overscroll-contain">
+        <ul
+            id={listId}
+            role="listbox"
+            aria-label={label}
+            className="max-h-64 overflow-y-auto overscroll-contain"
+        >
             {options.length === 0 ? (
                 <li className="px-2 py-2 text-xs text-muted-foreground" role="presentation">
                     {empty}
@@ -296,7 +334,9 @@ function DirectoryOptions<H extends DirectoryHit>({
             ) : (
                 options.map((option, index) => {
                     const handle = handleOf(option);
-                    const second = option.unavailable ?? (detail ? detail(option) : handle ? `@${handle}` : null);
+                    const second =
+                        option.unavailable ??
+                        (detail ? detail(option) : handle ? `@${handle}` : null);
                     return (
                         <li
                             key={`${option.kind ?? "user"}:${option.id}`}
@@ -314,13 +354,21 @@ function DirectoryOptions<H extends DirectoryHit>({
                                 "flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-sm",
                                 option.unavailable
                                     ? "cursor-not-allowed"
-                                    : cn("cursor-pointer", index === active ? "bg-option-hover" : "hover:bg-option-hover/60")
+                                    : cn(
+                                          "cursor-pointer",
+                                          index === active
+                                              ? "bg-option-hover"
+                                              : "hover:bg-option-hover/60"
+                                      )
                             )}
                         >
                             <PersonRow
                                 as="span"
                                 personId={(option.kind ?? "user") === "user" ? option.id : null}
-                                className={cn("flex min-w-0 flex-1 items-center gap-2", option.unavailable && "opacity-60")}
+                                className={cn(
+                                    "flex min-w-0 flex-1 items-center gap-2",
+                                    option.unavailable && "opacity-60"
+                                )}
                             >
                                 <ChoiceFace choice={option} size={20} />
                                 <span className="flex min-w-0 flex-col">
@@ -328,14 +376,19 @@ function DirectoryOptions<H extends DirectoryHit>({
                                         <HitName hit={option} />
                                     </span>
                                     {second ? (
-                                        <span className="truncate text-xs text-muted-foreground" title={second}>
+                                        <span
+                                            className="truncate text-xs text-muted-foreground"
+                                            title={second}
+                                        >
                                             {second}
                                         </span>
                                     ) : null}
                                 </span>
                             </PersonRow>
                             {option.kind === "org" ? (
-                                <span className="shrink-0 text-[0.6875rem] text-muted-foreground">{t("directory.org")}</span>
+                                <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
+                                    {t("directory.org")}
+                                </span>
                             ) : null}
                             {option.unavailable ? action?.(option) : null}
                         </li>
@@ -440,7 +493,9 @@ function SearchBox({
                         aria-expanded={showing}
                         aria-controls={listId}
                         aria-autocomplete="list"
-                        aria-activedescendant={showing && hasActive ? `${listId}-${active}` : undefined}
+                        aria-activedescendant={
+                            showing && hasActive ? `${listId}-${active}` : undefined
+                        }
                         autoComplete="off"
                         onChange={(event) => {
                             setQuery(event.target.value);
@@ -461,7 +516,8 @@ function SearchBox({
                 // The caret stays in the field: the list follows the typing.
                 onOpenAutoFocus={(event) => event.preventDefault()}
                 onInteractOutside={(event) => {
-                    if (event.target instanceof Node && field.current?.contains(event.target)) event.preventDefault();
+                    if (event.target instanceof Node && field.current?.contains(event.target))
+                        event.preventDefault();
                 }}
             >
                 {children}
@@ -495,7 +551,10 @@ function SinglePicker({
     // "my account" is never more than one click away.
     const needle = asking.toLowerCase();
     const options: readonly DirectoryHit[] = typed
-        ? [...fixed.filter((choice) => choice.name.toLowerCase().includes(needle)), ...found.results]
+        ? [
+              ...fixed.filter((choice) => choice.name.toLowerCase().includes(needle)),
+              ...found.results
+          ]
         : fixed;
 
     function choose(hit: DirectoryHit): void {
@@ -515,7 +574,10 @@ function SinglePicker({
                     {value.name}
                 </span>
                 {value.handle ? (
-                    <span className="max-w-[9rem] shrink-0 truncate text-xs text-muted-foreground" title={value.handle}>
+                    <span
+                        className="max-w-[9rem] shrink-0 truncate text-xs text-muted-foreground"
+                        title={value.handle}
+                    >
                         @{value.handle}
                     </span>
                 ) : null}
@@ -641,7 +703,11 @@ function MultiplePicker<P extends FoundPerson>({
                                         type="button"
                                         disabled={disabled}
                                         aria-label={t("picker.remove", { name: person.name })}
-                                        onClick={() => onChange(picked.filter((entry) => entry.id !== person.id))}
+                                        onClick={() =>
+                                            onChange(
+                                                picked.filter((entry) => entry.id !== person.id)
+                                            )
+                                        }
                                         className="rounded-full p-0.5 text-muted-foreground transition-colors hover:text-foreground"
                                     >
                                         <X className="size-3" />
@@ -732,7 +798,11 @@ function TextPicker<T extends DirectoryHit>({
     // Set while this field writes to itself, so the write - announced as an edit
     // on purpose - does not reopen the list on the name just chosen.
     const writing = useRef(false);
-    const found = useDirectorySearch(query, (search ?? searchAccounts) as Search<T>, TEXT_SEARCH_AFTER);
+    const found = useDirectorySearch(
+        query,
+        (search ?? searchAccounts) as Search<T>,
+        TEXT_SEARCH_AFTER
+    );
 
     function read(): void {
         const node = field.current;
@@ -750,7 +820,9 @@ function TextPicker<T extends DirectoryHit>({
     }
 
     const options = found.results.map((hit) =>
-        identity(hit) === null && !hit.unavailable ? { ...hit, unavailable: t("directory.noIdentity") } : hit
+        identity(hit) === null && !hit.unavailable
+            ? { ...hit, unavailable: t("directory.noIdentity") }
+            : hit
     );
 
     function choose(hit: T): void {
@@ -813,7 +885,11 @@ function TextPicker<T extends DirectoryHit>({
                             aria-expanded={showing}
                             aria-controls={listId}
                             aria-autocomplete="list"
-                            aria-activedescendant={showing && options[keys.active] ? `${listId}-${keys.active}` : undefined}
+                            aria-activedescendant={
+                                showing && options[keys.active]
+                                    ? `${listId}-${keys.active}`
+                                    : undefined
+                            }
                             role="combobox"
                             className={className}
                             onChange={(event) => {
@@ -824,7 +900,8 @@ function TextPicker<T extends DirectoryHit>({
                             onKeyUp={(event) => {
                                 // The caret moved along the line without the value
                                 // changing, so the entry it sits in moved with it.
-                                if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) read();
+                                if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+                                    read();
                             }}
                             onBlur={() => setOpen(false)}
                             onKeyDown={(event) => {
@@ -852,7 +929,8 @@ function TextPicker<T extends DirectoryHit>({
                     className="w-[--radix-popover-trigger-width] min-w-[16rem] p-1"
                     onOpenAutoFocus={(event) => event.preventDefault()}
                     onInteractOutside={(event) => {
-                        if (event.target instanceof Node && field.current?.contains(event.target)) event.preventDefault();
+                        if (event.target instanceof Node && field.current?.contains(event.target))
+                            event.preventDefault();
                     }}
                 >
                     <DirectoryOptions
@@ -864,7 +942,9 @@ function TextPicker<T extends DirectoryHit>({
                         onChoose={choose}
                         empty={
                             (found.error === FAILED ? t("directory.failed") : found.error) ??
-                            (found.searching ? t("directory.looking") : (empty ?? t("directory.nobody")))
+                            (found.searching
+                                ? t("directory.looking")
+                                : (empty ?? t("directory.nobody")))
                         }
                         detail={(hit) => identity(hit)}
                     />

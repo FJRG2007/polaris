@@ -234,7 +234,8 @@ export function InvitationsDialog({
                         <p className="text-[0.6875rem] text-muted-foreground">
                             {t("meetingInvites.addPeopleHint")}
                         </p>
-                        <DirectoryPicker mode="multiple"
+                        <DirectoryPicker
+                            mode="multiple"
                             picked={picked}
                             onChange={setPicked}
                             exclude={[viewerId, ...meeting.invited.map((person) => person.id)]}

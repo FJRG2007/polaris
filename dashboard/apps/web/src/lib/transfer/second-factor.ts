@@ -87,7 +87,9 @@ async function returnProof(user: ProofHolder, expiresAt: Date): Promise<void> {
     }
 }
 
-async function refusalFor(user: ProofHolder): Promise<{ refusal: TransferProofRefusal } | { expiresAt: Date }> {
+async function refusalFor(
+    user: ProofHolder
+): Promise<{ refusal: TransferProofRefusal } | { expiresAt: Date }> {
     const t = await getTranslations("ownership");
     if (!(await hasSecondFactor(user.id))) {
         return { refusal: { error: t("errors.noSecondFactor"), code: "no-second-factor" } };
@@ -104,7 +106,9 @@ async function refusalFor(user: ProofHolder): Promise<{ refusal: TransferProofRe
  * The proof is spent before the move rather than after, so two transfers sent
  * at once cannot both ride on one proof.
  */
-export async function transferProofRefusal(user: ProofHolder): Promise<TransferProofRefusal | null> {
+export async function transferProofRefusal(
+    user: ProofHolder
+): Promise<TransferProofRefusal | null> {
     const answer = await refusalFor(user);
     return "refusal" in answer ? answer.refusal : null;
 }
@@ -139,10 +143,13 @@ export async function withTransferProof<T>(
  */
 export async function selfMoveTakesFromOthers(
     actor: OrgActor,
-    from: { readonly orgId: string | null; readonly userId: string | null; }
+    from: { readonly orgId: string | null; readonly userId: string | null }
 ): Promise<boolean> {
     if (from.orgId === null) return from.userId !== actor.id;
-    const org = await prisma.organization.findUnique({ where: { id: from.orgId }, select: { ownerId: true } });
+    const org = await prisma.organization.findUnique({
+        where: { id: from.orgId },
+        select: { ownerId: true }
+    });
     if (!org || org.ownerId !== actor.id) return true;
     const others = await prisma.organizationMember.count({
         where: { orgId: from.orgId, userId: { not: actor.id } }

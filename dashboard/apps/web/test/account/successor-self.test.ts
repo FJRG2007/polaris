@@ -24,9 +24,11 @@ vi.mock("@/lib/people-search", () => ({
     // Whole username or address, the way the shared rule finds one.
     resolveNamedAccount: async (_viewer: unknown, identifier: string) => {
         const needle = identifier.trim().toLowerCase().replace(/^@/, "");
-        return (
-            (await userFindFirst({ needle })) as { id: string; name: string; username: string | null } | null
-        );
+        return (await userFindFirst({ needle })) as {
+            id: string;
+            name: string;
+            username: string | null;
+        } | null;
     },
     findableBy: async (_viewer: string, ids: readonly string[]) => new Set(ids),
     findPeople: async () => ({ people: [], withheld: 0 }),
@@ -39,7 +41,12 @@ vi.mock("@polaris/db", () => ({
             upsert,
             findUnique: async () => ({
                 acknowledgedAt: new Date("2026-01-01T00:00:00.000Z"),
-                successor: { id: HEIR, name: "Ana Garcia", email: "ana@example.test", username: "ana" }
+                successor: {
+                    id: HEIR,
+                    name: "Ana Garcia",
+                    email: "ana@example.test",
+                    username: "ana"
+                }
             }),
             deleteMany: vi.fn()
         }
@@ -61,16 +68,19 @@ vi.mock("@/lib/step-up", async (original) => ({
     sendStepUpCode,
     stepUpOptions: vi.fn()
 }));
-vi.mock("@/lib/step-up-grant", () => ({ grantStepUp: vi.fn(), stepUpRemainingMs: vi.fn(), STEP_UP_PURPOSES: [] }));
+vi.mock("@/lib/step-up-grant", () => ({
+    grantStepUp: vi.fn(),
+    stepUpRemainingMs: vi.fn(),
+    STEP_UP_PURPOSES: []
+}));
 vi.mock("@/lib/auth", () => ({ auth: {} }));
 vi.mock("@polaris/auth", () => ({}));
 // The real step-up actions, not the shared stand-in (`test/setup/step-up-actions.ts`).
 vi.unmock("@/app/(app)/account/step-up-actions");
 
 const { lookupSuccessor } = await import("../../src/lib/successor-service");
-const { searchSuccessorsAction, setSuccessorAction } = await import(
-    "../../src/app/(app)/account/security/successor-actions"
-);
+const { searchSuccessorsAction, setSuccessorAction } =
+    await import("../../src/app/(app)/account/security/successor-actions");
 const { sendStepUpCodeAction } = await import("../../src/app/(app)/account/step-up-actions");
 
 const ownAccount = {
@@ -92,12 +102,15 @@ beforeEach(() => {
 });
 
 describe("the lookup", () => {
-    it.each(["person@example.test", "Second@Example.test", "unproved@example.test", "@Person", "person"])(
-        "says it is you for your own identifier %s",
-        async (typed) => {
-            expect(await lookupSuccessor(ME, typed)).toEqual({ kind: "self" });
-        }
-    );
+    it.each([
+        "person@example.test",
+        "Second@Example.test",
+        "unproved@example.test",
+        "@Person",
+        "person"
+    ])("says it is you for your own identifier %s", async (typed) => {
+        expect(await lookupSuccessor(ME, typed)).toEqual({ kind: "self" });
+    });
 
     it("says it is you when the account found is yours", async () => {
         userFindFirst.mockResolvedValue({ id: ME, name: "Me", username: "me2" });
@@ -172,7 +185,11 @@ describe("the add-successor action", () => {
     const proof = { proof: "email", code: "123456" };
 
     it("rejects the caller's own id before checking the proof", async () => {
-        const result = await setSuccessorAction({ identifier: "person@example.test", userId: ME, proof });
+        const result = await setSuccessorAction({
+            identifier: "person@example.test",
+            userId: ME,
+            proof
+        });
         expect(result.error).toBeTruthy();
         expect(proveStepUp).not.toHaveBeenCalled();
         expect(upsert).not.toHaveBeenCalled();
@@ -190,14 +207,22 @@ describe("the add-successor action", () => {
     });
 
     it("rejects an identifier that matches nobody", async () => {
-        const result = await setSuccessorAction({ identifier: "nobody@example.test", userId: HEIR, proof });
+        const result = await setSuccessorAction({
+            identifier: "nobody@example.test",
+            userId: HEIR,
+            proof
+        });
         expect(result.error).toBeTruthy();
         expect(upsert).not.toHaveBeenCalled();
     });
 
     it("rejects an id the search for the typed text did not offer", async () => {
         userFindFirst.mockResolvedValue({ id: HEIR, name: "Ana Garcia", username: "ana" });
-        const result = await setSuccessorAction({ identifier: "ana", userId: "someone-else", proof });
+        const result = await setSuccessorAction({
+            identifier: "ana",
+            userId: "someone-else",
+            proof
+        });
         expect(result.error).toBeTruthy();
         expect(upsert).not.toHaveBeenCalled();
     });

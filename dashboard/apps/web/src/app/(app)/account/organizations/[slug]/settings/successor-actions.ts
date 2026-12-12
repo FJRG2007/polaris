@@ -76,7 +76,9 @@ export async function setOrgSuccessorAction(input: unknown): Promise<ActionResul
     if (!parsed.success) {
         const t = await getTranslations("accountOrgs");
         const message = parsed.error.issues[0]?.message;
-        return { error: message === SAY_WHO ? t("errors.sayWho") : (message ?? t("errors.checkForm")) };
+        return {
+            error: message === SAY_WHO ? t("errors.sayWho") : (message ?? t("errors.checkForm"))
+        };
     }
 
     const refused = await ownerOnly(user.id, parsed.data.orgId);
@@ -111,7 +113,8 @@ export async function clearOrgSuccessorAction(input: unknown): Promise<ActionRes
     if (blocked) return { error: blocked };
 
     const parsed = clearSchema.safeParse(input);
-    if (!parsed.success) return { error: (await getTranslations("accountOrgs"))("errors.checkForm") };
+    if (!parsed.success)
+        return { error: (await getTranslations("accountOrgs"))("errors.checkForm") };
 
     const refused = await ownerOnly(user.id, parsed.data.orgId);
     if (refused) return { error: refused };

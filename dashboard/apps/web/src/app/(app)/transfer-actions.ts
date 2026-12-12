@@ -127,7 +127,12 @@ export async function transferDirectoryAction(
         const id = parsed.data.ids
             ? await bulk.bulkLeader(who, parsed.data.kind, parsed.data.ids)
             : parsed.data.id;
-        const allowed = await transfers.listDestinations(who, parsed.data.kind, id, parsed.data.query);
+        const allowed = await transfers.listDestinations(
+            who,
+            parsed.data.kind,
+            id,
+            parsed.data.query
+        );
         const results = await searchDirectory(who, parsed.data.query, {
             scope: "transfer",
             // An offer stands for one thing, so a selection goes only to a shelf.
@@ -159,7 +164,12 @@ export async function transferAction(
     if (!parsed.success) return invalid();
     try {
         const who = await actor();
-        const needsProof = await transferNeedsProof(who, parsed.data.kind, [parsed.data.id], parsed.data.target);
+        const needsProof = await transferNeedsProof(
+            who,
+            parsed.data.kind,
+            [parsed.data.id],
+            parsed.data.target
+        );
         const proven = await proved(needsProof, () => transfers.requestTransfer(who, parsed.data));
         if ("refused" in proven) return proven.refused;
         const done = proven.done;
@@ -193,7 +203,12 @@ export async function bulkTransferAction(
     if (!parsed.success) return invalid();
     try {
         const who = await actor();
-        const needsProof = await transferNeedsProof(who, parsed.data.kind, parsed.data.ids, parsed.data.target);
+        const needsProof = await transferNeedsProof(
+            who,
+            parsed.data.kind,
+            parsed.data.ids,
+            parsed.data.target
+        );
         const proven = await proved(needsProof, () => bulk.requestBulk(who, parsed.data));
         if ("refused" in proven) return proven.refused;
         const done = proven.done;

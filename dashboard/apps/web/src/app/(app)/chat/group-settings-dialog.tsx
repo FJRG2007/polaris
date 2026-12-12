@@ -118,7 +118,10 @@ export function GroupSettingsDialog({
         setError("");
         setNoFactor(false);
         // A transfer asks for a fresh second factor first (`lib/transfer/second-factor`).
-        const result = await runAction(() => gate.run(() => transferGroupAction(channel.id, userId)), setError);
+        const result = await runAction(
+            () => gate.run(() => transferGroupAction(channel.id, userId)),
+            setError
+        );
         setBusy(false);
         if (!result) return;
         if (result.error) {

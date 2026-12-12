@@ -122,18 +122,17 @@ export function TransferDialog({
         if (!open || !target) return;
         let live = true;
         const timer = setTimeout(() => {
-                setChecking(true);
-                (ids && target.type !== "person" && target.type !== "user"
-                    ? previewBulkTransferAction({ kind, ids, target })
-                    : previewTransferAction({ kind, id, target, newName: newName.trim() || null })
-                )
-                    .then((answer) => {
-                        if (!live) return;
-                        if (hasError(answer))
-                            setProblem({ message: answer.error, code: answer.code });
-                        else setPreview(answer);
-                    })
-                    .finally(() => live && setChecking(false));
+            setChecking(true);
+            (ids && target.type !== "person" && target.type !== "user"
+                ? previewBulkTransferAction({ kind, ids, target })
+                : previewTransferAction({ kind, id, target, newName: newName.trim() || null })
+            )
+                .then((answer) => {
+                    if (!live) return;
+                    if (hasError(answer)) setProblem({ message: answer.error, code: answer.code });
+                    else setPreview(answer);
+                })
+                .finally(() => live && setChecking(false));
         }, 0);
         return () => {
             live = false;

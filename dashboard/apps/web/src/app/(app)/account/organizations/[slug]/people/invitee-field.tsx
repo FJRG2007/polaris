@@ -15,7 +15,11 @@ import { useCallback } from "react";
 import type { InviteCandidate } from "@/lib/orgs/invite-search";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { searchOrgInviteesAction } from "@/app/(app)/account/organizations/actions";
-import { DirectoryPicker, type DirectoryAnswer, type DirectoryHit } from "@/components/directory-picker";
+import {
+    DirectoryPicker,
+    type DirectoryAnswer,
+    type DirectoryHit
+} from "@/components/directory-picker";
 
 /** What picking a suggestion puts in the field: the username the invitation is
  *  sent to, or null when the account has none to send it by. */

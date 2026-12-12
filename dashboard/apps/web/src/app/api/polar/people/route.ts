@@ -42,6 +42,9 @@ export async function GET(request: Request): Promise<Response> {
 async function throttled(caught: LookupThrottled): Promise<Response> {
     return NextResponse.json(
         { error: await throttledMessage(caught), results: [], withheld: 0 },
-        { status: 429, headers: { "Retry-After": String(Math.max(1, Math.ceil(caught.retryAfterMs / 1000))) } }
+        {
+            status: 429,
+            headers: { "Retry-After": String(Math.max(1, Math.ceil(caught.retryAfterMs / 1000))) }
+        }
     );
 }

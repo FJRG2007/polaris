@@ -416,7 +416,8 @@ function HoldersDialog({
                 <DialogHeader>
                     <DialogTitle>{t("admin.manage", { name: badge.name })}</DialogTitle>
                 </DialogHeader>
-                <DirectoryPicker mode="multiple"
+                <DirectoryPicker
+                    mode="multiple"
                     label={t("admin.grant")}
                     picked={[]}
                     exclude={(holders ?? []).map((holder) => holder.id)}
