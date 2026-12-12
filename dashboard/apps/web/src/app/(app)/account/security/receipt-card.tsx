@@ -125,7 +125,7 @@ export function ReceiptCard() {
                         {result && "error" in result ? <Feedback error={result.error} /> : null}
                         {result && "valid" in result ? (
                             result.valid ? (
-                                <div className="flex min-w-0 flex-col gap-2 rounded-md border border-success/40 bg-success/5 p-3">
+                                <div className="flex min-w-0 flex-col gap-2 rounded-md border border-success-edge bg-success-soft p-3">
                                     <p className={cn(settingType.body, "font-medium text-success")}>
                                         {t("receipts.valid")}
                                     </p>
@@ -171,13 +171,8 @@ export function ReceiptCard() {
                                     </dl>
                                 </div>
                             ) : (
-                                <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3">
-                                    <p
-                                        className={cn(
-                                            settingType.body,
-                                            "font-medium text-destructive"
-                                        )}
-                                    >
+                                <div className="rounded-md border border-danger-edge bg-danger-soft p-3">
+                                    <p className={cn(settingType.body, "font-medium text-danger")}>
                                         {t("receipts.invalid")}
                                     </p>
                                     <p className={cn(settingType.body, "text-muted-foreground")}>

@@ -112,8 +112,8 @@ async function activeSender(
     const parsed = parseSmsConfig(row.provider ?? "", parseStored(row.config).settings);
     // i18n-ignore stored or handed on, and read in the reader's words through delivery-words
     if (!parsed.ok) return { error: "The SMS sender's settings are no longer valid." };
-    // i18n-ignore stored or handed on, and read in the reader's words through delivery-words
     if (!row.encryptedSecret || !row.secretNonce)
+        // i18n-ignore stored or handed on, and read in the reader's words through delivery-words
         return { error: "The SMS sender has no credential stored." };
     try {
         const secret = decryptSecret(
@@ -164,8 +164,8 @@ async function sendWithTwilio(
         );
     } catch (caught) {
         const timedOut = caught instanceof Error && caught.name === "TimeoutError";
-        // i18n-ignore stored or handed on, and read in the reader's words through delivery-words
         return {
+            // i18n-ignore stored or handed on, and read in the reader's words through delivery-words
             error: timedOut ? "Twilio did not answer in time." : "Twilio could not be reached."
         };
     }
