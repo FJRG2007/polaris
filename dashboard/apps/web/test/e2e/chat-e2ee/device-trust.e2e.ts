@@ -40,7 +40,10 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 const WORDS = {
     locked: session.text("chatKeyNotice.missingBody"),
     waiting: session.text("chatKeyNotice.waitingBody"),
-    noKey: session.text("messageList.sealedNoKey", "Your chat key is not on this device, so this message cannot open here yet."),
+    noKey: session.text(
+        "messageList.sealedNoKey",
+        "Your chat key is not on this device, so this message cannot open here yet."
+    ),
     title: session.securityText("deviceTrust.title"),
     convenient: session.securityText("deviceTrust.convenient"),
     strict: session.securityText("deviceTrust.strict"),
@@ -82,7 +85,9 @@ function report(line: string): void {
 }
 
 async function newContext(phone: boolean): Promise<BrowserContext> {
-    const context = phone ? await session.phoneContext(browser) : await session.personContext(browser);
+    const context = phone
+        ? await session.phoneContext(browser)
+        : await session.personContext(browser);
     await context.tracing.start({ screenshots: true, snapshots: true });
     // The first-run tour offer is a toast that stays until answered, over the header and its bell:
     // marked as already offered for every seeded account, as a returning browser has it.
@@ -106,13 +111,19 @@ async function watchWords(context: BrowserContext, words: string): Promise<void>
     await context.addInitScript((watched: string) => {
         const flag = () => {
             for (const line of document.querySelectorAll('[role="status"]'))
-                if (line.textContent?.includes(watched)) (window as unknown as { __polarisSaw?: boolean }).__polarisSaw = true;
+                if (line.textContent?.includes(watched))
+                    (window as unknown as { __polarisSaw?: boolean }).__polarisSaw = true;
         };
-        new MutationObserver(flag).observe(document, { childList: true, subtree: true, characterData: true });
+        new MutationObserver(flag).observe(document, {
+            childList: true,
+            subtree: true,
+            characterData: true
+        });
     }, words);
 }
 
-const sawWords = (page: Page) => page.evaluate(() => (window as unknown as { __polarisSaw?: boolean }).__polarisSaw === true);
+const sawWords = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __polarisSaw?: boolean }).__polarisSaw === true);
 
 /**
  * Remember, on every page of `context`, whether the separate "New device
@@ -124,16 +135,23 @@ async function watchAddedNotice(context: BrowserContext): Promise<void> {
     await context.addInitScript((title: string) => {
         const flag = () => {
             for (const box of document.querySelectorAll('[role="status"]'))
-                if (box.getAttribute("aria-label") === title) (window as unknown as { __polarisAddedNotice?: boolean }).__polarisAddedNotice = true;
+                if (box.getAttribute("aria-label") === title)
+                    (window as unknown as { __polarisAddedNotice?: boolean }).__polarisAddedNotice =
+                        true;
         };
         new MutationObserver(flag).observe(document, { childList: true, subtree: true });
     }, WORDS.added);
 }
 
-const sawAddedNotice = (page: Page) => page.evaluate(() => (window as unknown as { __polarisAddedNotice?: boolean }).__polarisAddedNotice === true);
+const sawAddedNotice = (page: Page) =>
+    page.evaluate(
+        () =>
+            (window as unknown as { __polarisAddedNotice?: boolean }).__polarisAddedNotice === true
+    );
 
 /** The separate "New device added" notice about the phone, where it shows. */
-const addedPhone = (page: Page) => page.getByRole("status", { name: WORDS.added }).filter({ hasText: PHONE_SYSTEM });
+const addedPhone = (page: Page) =>
+    page.getByRole("status", { name: WORDS.added }).filter({ hasText: PHONE_SYSTEM });
 
 /**
  * The account's one alert about the phone on this computer's bell: the
@@ -144,7 +162,11 @@ const addedPhone = (page: Page) => page.getByRole("status", { name: WORDS.added 
  * it read (BUG-0329). Opened, it says the phone's system and offers the
  * sessions page. Leaves the bell open on it, and answers that link.
  */
-async function phoneOnBell(page: Page, userId: string, title = WORDS.phoneSignedIn): Promise<Locator> {
+async function phoneOnBell(
+    page: Page,
+    userId: string,
+    title = WORDS.phoneSignedIn
+): Promise<Locator> {
     let id = "";
     await expect
         .poll(
@@ -166,13 +188,24 @@ async function phoneOnBell(page: Page, userId: string, title = WORDS.phoneSigned
                 if (rows !== 1) await session.closeBell(page);
                 return rows;
             },
-            { timeout: HANDOVER_BUDGET_MS, interval: 2_000, message: `the "${title}" row about the phone on the bell` }
+            {
+                timeout: HANDOVER_BUDGET_MS,
+                interval: 2_000,
+                message: `the "${title}" row about the phone on the bell`
+            }
         )
         .toBe(1);
     await row().click();
-    await expect.poll(() => row().getAttribute("aria-expanded"), { timeout: 10_000, message: "the alert opened in place" }).toBe("true");
+    await expect
+        .poll(() => row().getAttribute("aria-expanded"), {
+            timeout: 10_000,
+            message: "the alert opened in place"
+        })
+        .toBe("true");
     const detail = page.locator(`[id="${await row().getAttribute("aria-controls")}"]`);
-    await expect.poll(() => detail.innerText(), { timeout: 10_000, message: "the alert's message" }).toContain(PHONE_SYSTEM);
+    await expect
+        .poll(() => detail.innerText(), { timeout: 10_000, message: "the alert's message" })
+        .toContain(PHONE_SYSTEM);
     const link = menu!.locator('a[href="/account/sessions"]');
     await link.waitFor({ state: "visible", timeout: 10_000 });
     return link;
@@ -185,12 +218,18 @@ async function phoneOnBell(page: Page, userId: string, title = WORDS.phoneSigned
  */
 async function toldOnce(userId: string, title: string, computers: readonly Page[]): Promise<void> {
     await expect
-        .poll(() => server.noticesNaming(userId, PHONE_SYSTEM), { timeout: HANDOVER_BUDGET_MS, message: "the account's notices about the phone" })
+        .poll(() => server.noticesNaming(userId, PHONE_SYSTEM), {
+            timeout: HANDOVER_BUDGET_MS,
+            message: "the account's notices about the phone"
+        })
         .toEqual([title]);
     // Long enough for a "New device added" notice to have been fetched and drawn.
     await computers[0]!.waitForTimeout(QUIET_MS);
     for (const page of computers) {
-        expect(await sawAddedNotice(page), `"${WORDS.added}" shown on ${page.url()} beside the alert on the bell`).toBe(false);
+        expect(
+            await sawAddedNotice(page),
+            `"${WORDS.added}" shown on ${page.url()} beside the alert on the bell`
+        ).toBe(false);
         expect(await addedPhone(page).count(), `"${WORDS.added}" on ${page.url()}`).toBe(0);
     }
 }
@@ -209,9 +248,16 @@ async function chooseMode(page: Page, mode: string): Promise<void> {
  * the options free again; a refusal puts the previous one back instead.
  */
 async function settled(page: Page, mode: string): Promise<void> {
-    const option = page.getByRole("radiogroup", { name: WORDS.title }).getByRole("radio", { name: mode, exact: true });
+    const option = page
+        .getByRole("radiogroup", { name: WORDS.title })
+        .getByRole("radio", { name: mode, exact: true });
     await expect
-        .poll(async () => (await option.getAttribute("aria-checked")) === "true" && (await option.isEnabled()), { timeout: 30_000, message: `"${mode}" saved on Security` })
+        .poll(
+            async () =>
+                (await option.getAttribute("aria-checked")) === "true" &&
+                (await option.isEnabled()),
+            { timeout: 30_000, message: `"${mode}" saved on Security` }
+        )
         .toBe(true);
 }
 
@@ -225,13 +271,17 @@ afterEach(async (context) => {
     const name = context.task.name.replace(/[^a-z0-9]+/gi, "-").slice(0, 60);
     for (const [label, page] of pages) {
         if (page.isClosed()) continue;
-        await page.screenshot({ path: join(ARTIFACTS, `trust-${name}-${label}.png`), fullPage: true }).catch(() => {});
+        await page
+            .screenshot({ path: join(ARTIFACTS, `trust-${name}-${label}.png`), fullPage: true })
+            .catch(() => {});
     }
 });
 
 afterAll(async () => {
     for (const [index, context] of contexts.entries()) {
-        await context.tracing.stop({ path: join(ARTIFACTS, `trace-trust-${index}.zip`) }).catch(() => {});
+        await context.tracing
+            .stop({ path: join(ARTIFACTS, `trace-trust-${index}.zip`) })
+            .catch(() => {});
         await context.close().catch(() => {});
     }
     await browser?.close();
@@ -257,7 +307,10 @@ describe("a new device of an account gets its key from the others", () => {
         // sends still wait on the group the first one makes, so the laptop could otherwise load a
         // history the last one has not reached yet.
         await expect
-            .poll(() => server.messagesBy(channel, seed.users.gus), { timeout: 30_000, message: "Gus's messages stored on the server" })
+            .poll(() => server.messagesBy(channel, seed.users.gus), {
+                timeout: 30_000,
+                message: "Gus's messages stored on the server"
+            })
             .toBeGreaterThanOrEqual(history.length);
 
         // A second computer of the account, holding the key too, on a page before the phone signs in.
@@ -275,9 +328,14 @@ describe("a new device of an account gets its key from the others", () => {
         const started = Date.now();
         await session.openChat(phone, channel);
         for (const body of history) await session.seen(phone, body, HANDOVER_BUDGET_MS);
-        report(`Convenient: the phone opened ${history.length} earlier message(s) ${Date.now() - started} ms after opening the chat.`);
+        report(
+            `Convenient: the phone opened ${history.length} earlier message(s) ${Date.now() - started} ms after opening the chat.`
+        );
         expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
-        expect(await sawWords(phone), `"${WORDS.locked}" shown on the phone while another device could hand the key over`).toBe(false);
+        expect(
+            await sawWords(phone),
+            `"${WORDS.locked}" shown on the phone while another device could hand the key over`
+        ).toBe(false);
 
         // Both computers have the one alert, whichever of them handed the key over, and nothing on top of it.
         await phoneOnBell(laptop, seed.users.gus);
@@ -292,7 +350,9 @@ describe("a new device of an account gets its key from the others", () => {
         const sessions = await phoneOnBell(desk, seed.users.gus);
         await sessions.click();
         await desk.waitForURL((url) => url.pathname === "/account/sessions", { timeout: 30_000 });
-        const signOut = desk.getByRole("button", { name: new RegExp(`^Sign .*${PHONE_SYSTEM}.* out$`) });
+        const signOut = desk.getByRole("button", {
+            name: new RegExp(`^Sign .*${PHONE_SYSTEM}.* out$`)
+        });
         await signOut.first().waitFor({ state: "visible", timeout: 30_000 });
         expect(await signOut.count(), "the phone's sessions on Account > Sessions").toBe(1);
         await signOut.click();
@@ -301,7 +361,9 @@ describe("a new device of an account gets its key from the others", () => {
         await ask.getByRole("button", { name: WORDS.signOutConfirm, exact: true }).click();
         // The phone's row by its markup, not its role: the "Confirm it is you" dialog hides the page
         // behind it from the accessibility tree, which reads as the button gone before anything was proved.
-        const phoneRow = desk.locator("tr").filter({ has: desk.locator(`button[aria-label^="Sign "][aria-label*="${PHONE_SYSTEM}"]`) });
+        const phoneRow = desk.locator("tr").filter({
+            has: desk.locator(`button[aria-label^="Sign "][aria-label*="${PHONE_SYSTEM}"]`)
+        });
         await session.confirmItIsYou(desk, phoneRow);
         await phoneRow.waitFor({ state: "hidden", timeout: 30_000 });
 
@@ -335,7 +397,10 @@ describe("a new device of an account gets its key from the others", () => {
         // Closed only once they reached the server: the rows show at once, while the sends still wait
         // on the group the first one makes, and a closed page never sends them.
         await expect
-            .poll(() => server.messagesBy(channel, seed.users.kim), { timeout: 30_000, message: "Kim's messages stored on the server" })
+            .poll(() => server.messagesBy(channel, seed.users.kim), {
+                timeout: 30_000,
+                message: "Kim's messages stored on the server"
+            })
             .toBeGreaterThanOrEqual(history.length);
         await desk.close();
 
@@ -344,9 +409,17 @@ describe("a new device of an account gets its key from the others", () => {
         const phone = await session.signInWithoutChatKey(phoneContext, "kim");
         pages.set("kim-phone", phone);
         await session.openChat(phone, channel);
-        await phone.getByRole("status").filter({ hasText: WORDS.waiting }).first().waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
+        await phone
+            .getByRole("status")
+            .filter({ hasText: WORDS.waiting })
+            .first()
+            .waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
         await phone.waitForTimeout(QUIET_MS);
-        for (const body of history) expect(await count(phone, body), `"${body}" opened with no device of the account open`).toBe(0);
+        for (const body of history)
+            expect(
+                await count(phone, body),
+                `"${body}" opened with no device of the account open`
+            ).toBe(0);
 
         // The computer comes back on a page that is not chat: it answers there, and the phone opens with nothing pressed.
         const back = await deskContext.newPage();
@@ -354,10 +427,18 @@ describe("a new device of an account gets its key from the others", () => {
         const openedAt = Date.now();
         await back.goto("/account/security");
         for (const body of history) await session.seen(phone, body, HANDOVER_BUDGET_MS);
-        report(`Convenient, nobody open: the phone opened ${history.length} earlier message(s) ${Date.now() - openedAt} ms after the computer opened a page.`);
+        report(
+            `Convenient, nobody open: the phone opened ${history.length} earlier message(s) ${Date.now() - openedAt} ms after the computer opened a page.`
+        );
         expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
-        expect(await phone.getByText(WORDS.waiting).count(), "the waiting line once the key arrived").toBe(0);
-        expect(await sawWords(phone), `"${WORDS.locked}" shown on the phone while it waited for a device`).toBe(false);
+        expect(
+            await phone.getByText(WORDS.waiting).count(),
+            "the waiting line once the key arrived"
+        ).toBe(0);
+        expect(
+            await sawWords(phone),
+            `"${WORDS.locked}" shown on the phone while it waited for a device`
+        ).toBe(false);
         // Told while nobody was looking, the computer finds the alert on its bell when it comes back.
         await phoneOnBell(back, seed.users.kim);
         await session.closeBell(back);
@@ -374,7 +455,12 @@ describe("a new device of an account gets its key from the others", () => {
         const desk = await session.signIn(deskContext, "ivo");
         pages.set("ivo-desk", desk);
         await chooseMode(desk, WORDS.strict);
-        await expect.poll(() => desk.getByText(session.securityText("deviceTrust.strictDescription")).count(), { timeout: 30_000 }).toBeGreaterThan(0);
+        await expect
+            .poll(
+                () => desk.getByText(session.securityText("deviceTrust.strictDescription")).count(),
+                { timeout: 30_000 }
+            )
+            .toBeGreaterThan(0);
         await settled(desk, WORDS.strict);
         await session.openChat(desk, channel);
         for (const body of history) {
@@ -385,10 +471,19 @@ describe("a new device of an account gets its key from the others", () => {
         const phone = await session.signInWithoutChatKey(await newContext(true), "ivo");
         pages.set("ivo-phone", phone);
         await session.openChat(phone, channel);
-        await expect.poll(() => count(phone, WORDS.noKey), { timeout: HANDOVER_BUDGET_MS, message: "rows saying the key is missing" }).toBeGreaterThanOrEqual(history.length);
+        await expect
+            .poll(() => count(phone, WORDS.noKey), {
+                timeout: HANDOVER_BUDGET_MS,
+                message: "rows saying the key is missing"
+            })
+            .toBeGreaterThanOrEqual(history.length);
 
         // The phone shows its code in the unlock dialog.
-        await phone.getByRole("status").getByRole("button", { name: session.text("chatKeyNotice.unlock"), exact: true }).first().click();
+        await phone
+            .getByRole("status")
+            .getByRole("button", { name: session.text("chatKeyNotice.unlock"), exact: true })
+            .first()
+            .click();
         const phoneCode = phone.getByTestId("handover-code").first();
         await phoneCode.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
         const shown = (await phoneCode.innerText()).trim();
@@ -398,25 +493,37 @@ describe("a new device of an account gets its key from the others", () => {
         const ask = desk.getByRole("dialog", { name: WORDS.approveTitle });
         await ask.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
         await expect
-            .poll(() => server.noticesNaming(seed.users.ivo, PHONE_SYSTEM), { timeout: HANDOVER_BUDGET_MS, message: "the account's notices about the waiting phone" })
+            .poll(() => server.noticesNaming(seed.users.ivo, PHONE_SYSTEM), {
+                timeout: HANDOVER_BUDGET_MS,
+                message: "the account's notices about the waiting phone"
+            })
             .toEqual([WORDS.phoneWaiting]);
 
         // Security on the phone shows the same code: the request survives the page change.
         await phone.goto("/account/security#device-trust");
         const securityCode = phone.locator("#device-trust").getByTestId("handover-code");
         await securityCode.waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
-        expect((await securityCode.innerText()).trim(), "the code on the phone's Security page").toBe(shown);
+        expect(
+            (await securityCode.innerText()).trim(),
+            "the code on the phone's Security page"
+        ).toBe(shown);
         await session.openChat(phone, channel);
 
         await phone.waitForTimeout(QUIET_MS);
-        for (const body of history) expect(await count(phone, body), `"${body}" opened before any approval`).toBe(0);
-        expect((await ask.getByTestId("handover-code").innerText()).trim(), "the computer's code").toBe(shown);
+        for (const body of history)
+            expect(await count(phone, body), `"${body}" opened before any approval`).toBe(0);
+        expect(
+            (await ask.getByTestId("handover-code").innerText()).trim(),
+            "the computer's code"
+        ).toBe(shown);
         const approvedAt = Date.now();
         await ask.getByRole("button", { name: WORDS.approve, exact: true }).click();
         await ask.waitFor({ state: "hidden", timeout: 30_000 });
 
         for (const body of history) await session.seen(phone, body, HANDOVER_BUDGET_MS);
-        report(`Strict: the phone opened ${history.length} earlier message(s) ${Date.now() - approvedAt} ms after the approval.`);
+        report(
+            `Strict: the phone opened ${history.length} earlier message(s) ${Date.now() - approvedAt} ms after the approval.`
+        );
 
         // Approved, the same alert now says the phone reads the encrypted chats - no second one, nothing on top.
         await phoneOnBell(desk, seed.users.ivo, WORDS.phoneAdded);
@@ -429,7 +536,15 @@ describe("a new device of an account gets its key from the others", () => {
         await confirm.waitFor({ state: "visible", timeout: 30_000 });
         await confirm.getByRole("button", { name: WORDS.confirmAction, exact: true }).click();
         await confirm.waitFor({ state: "hidden", timeout: 30_000 });
-        await expect.poll(() => desk.getByText(session.securityText("deviceTrust.convenientDescription")).count(), { timeout: 30_000 }).toBeGreaterThan(0);
+        await expect
+            .poll(
+                () =>
+                    desk
+                        .getByText(session.securityText("deviceTrust.convenientDescription"))
+                        .count(),
+                { timeout: 30_000 }
+            )
+            .toBeGreaterThan(0);
         await settled(desk, WORDS.convenient);
     }, 600_000);
 });
