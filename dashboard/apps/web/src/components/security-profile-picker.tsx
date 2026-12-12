@@ -7,11 +7,16 @@
  * Security, where a person raises their own. The cards are the comparison: every
  * rule a profile sets is one line in each, read from the same table the server
  * enforces (`SECURITY_PROFILE_RULES`), so the screen cannot promise a window the
- * server does not keep.
+ * server does not keep. Under the cards, one plain sentence per line says what it
+ * means, once rather than three times.
+ *
+ * With `alwaysAsk` it also carries the switch that stops remembered devices from
+ * skipping the second step at all, and the cards show that as "Never".
  */
 
+import { useId } from "react";
 import { Check } from "lucide-react";
-import { cn, settingType } from "@polaris/ui";
+import { cn, settingType, Switch } from "@polaris/ui";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
@@ -34,15 +39,29 @@ function duration(ms: number, t: NamespaceTranslator<"components">): string {
     return t("securityProfile.duration.seconds", { count: Math.round(ms / SECOND) });
 }
 
+/** The rules every card lists, in order. Each has a label and a hint of the same key. */
+const RULE_ROWS = [
+    "secondFactor",
+    "trustedDevice",
+    "session",
+    "stepUp",
+    "reauth",
+    "phishingResistant"
+] as const;
+
 /** One line per rule, in the order the cards show them. */
 function ruleLines(
     level: SecurityProfileLevel,
-    t: NamespaceTranslator<"components">
+    t: NamespaceTranslator<"components">,
+    alwaysAsk: boolean
 ): { label: string; value: string }[] {
     const rules = SECURITY_PROFILE_RULES[level];
     return [
         { label: t("securityProfile.rows.secondFactor"), value: t("securityProfile.required") },
-        { label: t("securityProfile.rows.trustedDevice"), value: duration(rules.trustedDeviceMs, t) },
+        {
+            label: t("securityProfile.rows.trustedDevice"),
+            value: alwaysAsk ? t("securityProfile.never") : duration(rules.trustedDeviceMs, t)
+        },
         {
             label: t("securityProfile.rows.session"),
             value:
@@ -61,11 +80,22 @@ function ruleLines(
     ];
 }
 
+/** The "always ask for the second step" switch, as the screen holding it wires it. */
+export interface AlwaysAskControl {
+    value: boolean;
+    onChange: (next: boolean) => void;
+    /** What it means for whoever this screen sets it for. */
+    hint: string;
+    /** Why it cannot be changed here, or null when it can. */
+    locked: string | null;
+}
+
 export function SecurityProfilePicker({
     value,
     onChange,
     unavailable,
-    label
+    label,
+    alwaysAsk
 }: {
     value: SecurityProfileChoice;
     onChange: (next: SecurityProfileChoice) => void;
@@ -73,9 +103,11 @@ export function SecurityProfilePicker({
     unavailable: (choice: SecurityProfileChoice) => string | null;
     /** The radio group's accessible name. */
     label: string;
+    alwaysAsk?: AlwaysAskControl;
 }) {
     const t = useTranslations("components");
     const offReason = unavailable("off");
+    const alwaysAskId = useId();
 
     return (
         <div className="flex flex-col gap-3">
@@ -99,7 +131,8 @@ export function SecurityProfilePicker({
                                 chosen
                                     ? "border-primary bg-primary/5"
                                     : "border-border hover:bg-muted/50",
-                                reason !== null && "cursor-not-allowed opacity-60 hover:bg-transparent"
+                                reason !== null &&
+                                    "cursor-not-allowed opacity-60 hover:bg-transparent"
                             )}
                         >
                             <span className="flex items-center justify-between gap-2">
@@ -114,19 +147,31 @@ export function SecurityProfilePicker({
                                 {t(`securityProfile.summaries.${level}`)}
                             </span>
                             <dl className="flex flex-col gap-1.5 border-t border-border pt-2">
-                                {ruleLines(level, t).map((line) => (
+                                {ruleLines(level, t, alwaysAsk?.value === true).map((line) => (
                                     <div key={line.label} className="flex min-w-0 flex-col">
-                                        <dt className={cn(settingType.small, "text-foreground-subtle")}>
+                                        <dt
+                                            className={cn(
+                                                settingType.small,
+                                                "text-foreground-subtle"
+                                            )}
+                                        >
                                             {line.label}
                                         </dt>
-                                        <dd className={cn(settingType.small, "font-medium text-foreground")}>
+                                        <dd
+                                            className={cn(
+                                                settingType.small,
+                                                "font-medium text-foreground"
+                                            )}
+                                        >
                                             {line.value}
                                         </dd>
                                     </div>
                                 ))}
                             </dl>
                             {reason !== null ? (
-                                <span className={cn(settingType.small, "text-warning-ink")}>{reason}</span>
+                                <span className={cn(settingType.small, "text-warning-ink")}>
+                                    {reason}
+                                </span>
                             ) : null}
                         </button>
                     );
@@ -147,9 +192,47 @@ export function SecurityProfilePicker({
                 />
                 <span className={settingType.body}>{t("securityProfile.levels.off")}</span>
                 {offReason !== null ? (
-                    <span className={cn(settingType.small, "text-foreground-subtle")}>{offReason}</span>
+                    <span className={cn(settingType.small, "text-foreground-subtle")}>
+                        {offReason}
+                    </span>
                 ) : null}
             </label>
+            {alwaysAsk ? (
+                <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-3">
+                    <div className="min-w-0">
+                        <p className={cn(settingType.body, "font-medium")}>
+                            {t("securityProfile.alwaysAsk")}
+                        </p>
+                        <p id={`${alwaysAskId}-hint`} className={settingType.hint}>
+                            {alwaysAsk.locked ?? alwaysAsk.hint}
+                        </p>
+                    </div>
+                    <Switch
+                        checked={alwaysAsk.value}
+                        disabled={alwaysAsk.locked !== null}
+                        onChange={alwaysAsk.onChange}
+                        aria-label={t("securityProfile.alwaysAsk")}
+                        aria-describedby={`${alwaysAskId}-hint`}
+                    />
+                </div>
+            ) : null}
+            <div className="flex flex-col gap-2">
+                <p className={cn(settingType.small, "font-medium text-foreground-subtle")}>
+                    {t("securityProfile.explainTitle")}
+                </p>
+                <dl className="flex flex-col gap-2">
+                    {RULE_ROWS.map((row) => (
+                        <div key={row} className="flex min-w-0 flex-col">
+                            <dt className={cn(settingType.small, "font-medium text-foreground")}>
+                                {t(`securityProfile.rows.${row}`)}
+                            </dt>
+                            <dd className={settingType.hint}>
+                                {t(`securityProfile.hints.${row}`)}
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
+            </div>
         </div>
     );
 }

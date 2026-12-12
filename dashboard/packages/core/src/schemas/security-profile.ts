@@ -34,6 +34,14 @@ export type SecurityProfileChoice = (typeof SECURITY_PROFILE_CHOICES)[number];
  *  saving the rest of the instance policy can never reset it. */
 export const SECURITY_PROFILE_SETTING_KEY = "security.profile";
 
+/**
+ * The setting row saying the instance asks for the second step on every sign-in:
+ * "true", or absent. While set, no remembered device skips it - whatever profile
+ * is in force, or none. An account can turn the same thing on for itself, never
+ * off below the instance.
+ */
+export const ALWAYS_ASK_SECOND_STEP_SETTING_KEY = "security.alwaysAskSecondStep";
+
 const HOUR_MS = 60 * 60 * 1000;
 
 export interface SecurityProfileRules {
@@ -91,17 +99,46 @@ export const storedSecurityProfileSchema = z.object({
     since: z.string().datetime()
 });
 
-/** What the admin and account screens send. */
+/** What the admin and account screens send. `alwaysAsk` is optional so a
+ *  caller that predates it keeps whatever is stored. */
 export const securityProfileChoiceSchema = z.object({
-    level: z.enum(SECURITY_PROFILE_CHOICES)
+    level: z.enum(SECURITY_PROFILE_CHOICES),
+    alwaysAsk: z.boolean().optional()
 });
 
+/** Read the stored instance switch total: anything but "true" is off. */
+export function parseAlwaysAskSecondStep(value: string | null | undefined): boolean {
+    return value === "true";
+}
+
+/** How long better-auth lets a remembered device skip the second step with no profile. */
+export const DEFAULT_TRUSTED_DEVICE_MS = SECURITY_PROFILE_RULES.basic.trustedDeviceMs;
+
+/**
+ * How long "remember this device" lets a browser skip the second step for this
+ * account right now: 0 when it always has to ask, the profile's window when one is
+ * in force, and better-auth's own otherwise.
+ */
+export function rememberedDeviceMs(
+    profile: ActiveSecurityProfile | null,
+    alwaysAsk: boolean
+): number {
+    if (alwaysAsk) return 0;
+    return profile
+        ? SECURITY_PROFILE_RULES[profile.level].trustedDeviceMs
+        : DEFAULT_TRUSTED_DEVICE_MS;
+}
+
 /** Parse a stored value total: anything unreadable is no profile. */
-export function parseStoredSecurityProfile(value: string | null | undefined): ActiveSecurityProfile | null {
+export function parseStoredSecurityProfile(
+    value: string | null | undefined
+): ActiveSecurityProfile | null {
     if (!value) return null;
     try {
         const parsed = storedSecurityProfileSchema.safeParse(JSON.parse(value));
-        return parsed.success ? { level: parsed.data.level, since: new Date(parsed.data.since) } : null;
+        return parsed.success
+            ? { level: parsed.data.level, since: new Date(parsed.data.since) }
+            : null;
     } catch {
         return null;
     }
@@ -162,12 +199,14 @@ export function sessionCeilingMinutes(
 }
 
 /** Whether a remembered browser whose second step was answered at `answeredAt`
- *  has outlived what the profile lets it skip. */
+ *  has outlived what the profile lets it skip. With `alwaysAsk` every pass has. */
 export function trustedPassOutlived(
     profile: ActiveSecurityProfile | null,
     answeredAt: Date,
-    now: number = Date.now()
+    now: number = Date.now(),
+    alwaysAsk = false
 ): boolean {
+    if (alwaysAsk) return true;
     if (!profile) return false;
     return now - answeredAt.getTime() > SECURITY_PROFILE_RULES[profile.level].trustedDeviceMs;
 }

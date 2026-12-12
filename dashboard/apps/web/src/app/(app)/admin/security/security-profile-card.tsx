@@ -23,16 +23,24 @@ const PASSKEYS_PATH = "/account/security/passkeys";
 
 export function SecurityProfileCard({
     current,
-    ownKey
+    ownKey,
+    alwaysAsk: savedAlwaysAsk = false
 }: {
     current: SecurityProfileChoice;
     /** Whether the administrator holds a passkey, which Maximum needs. */
     ownKey: boolean;
+    /** Whether the instance asks for the second step on every sign-in. */
+    alwaysAsk?: boolean;
 }) {
     const t = useTranslations("admin");
     const tc = useTranslations("common");
     const router = useRouter();
     const [choice, setChoice] = useState<SecurityProfileChoice>(current);
+    const [alwaysAsk, setAlwaysAsk] = useState(savedAlwaysAsk);
+    const changed = choice !== current || alwaysAsk !== savedAlwaysAsk;
+    const lowers =
+        securityProfileRank(choice) < securityProfileRank(current) ||
+        (savedAlwaysAsk && !alwaysAsk);
     const [askingLower, setAskingLower] = useState(false);
     const lowering = useStepUpGate("lower-security");
     const [busy, setBusy] = useState(false);
@@ -42,7 +50,7 @@ export function SecurityProfileCard({
         setBusy(true);
         setResult(null);
         const response: { error?: string; ok?: string } | null = await lowering.run(() =>
-            saveSecurityProfileAction({ level: choice, acceptRisk }).catch(
+            saveSecurityProfileAction({ level: choice, alwaysAsk, acceptRisk }).catch(
                 (): { error?: string; ok?: string } => ({ error: t("security.errors.saveFailed") })
             )
         );
@@ -70,6 +78,15 @@ export function SecurityProfileCard({
                             ? t("security.profile.needOwnKey")
                             : null
                     }
+                    alwaysAsk={{
+                        value: alwaysAsk,
+                        onChange: (next) => {
+                            setResult(null);
+                            setAlwaysAsk(next);
+                        },
+                        hint: t("security.profile.alwaysAskHint"),
+                        locked: null
+                    }}
                 />
                 {!ownKey && current !== "maximum" ? (
                     <Button asChild variant="outline" size="sm" className="w-fit">
@@ -80,11 +97,10 @@ export function SecurityProfileCard({
                 <div className="flex flex-wrap items-center gap-3">
                     <Button
                         onClick={() => {
-                            if (securityProfileRank(choice) < securityProfileRank(current)) {
-                                setAskingLower(true);
-                            } else void save(false);
+                            if (lowers) setAskingLower(true);
+                            else void save(false);
                         }}
-                        disabled={choice === current || busy}
+                        disabled={!changed || busy}
                     >
                         {busy ? tc("actions.saving") : tc("actions.save")}
                     </Button>

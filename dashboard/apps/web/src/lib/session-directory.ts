@@ -313,8 +313,8 @@ export async function sessionSignInRecord(
 }
 
 /**
- * A browser allowed to skip the second-factor challenge for thirty days, as the
- * account page shows it.
+ * A browser allowed to skip the second-factor challenge for as long as the
+ * account's security profile keeps, as the account page shows it.
  *
  * Deliberately the same shape a session is described in - the same label from
  * the same user-agent, the same address and domain - because to the person
@@ -497,7 +497,9 @@ export async function revokeDeviceSessions(
 
 /** Ended sessions take their sealed-chat devices and key requests with them (`device-handover.ts`). */
 async function retireEndedDevices(userId: string): Promise<void> {
-    await import("@/lib/chat/e2ee/device-handover").then((handover) => handover.sessionsEnded(userId)).catch(() => undefined);
+    await import("@/lib/chat/e2ee/device-handover")
+        .then((handover) => handover.sessionsEnded(userId))
+        .catch(() => undefined);
 }
 
 /** End one of the caller's own sessions. */

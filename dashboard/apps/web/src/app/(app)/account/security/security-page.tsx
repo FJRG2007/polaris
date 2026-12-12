@@ -32,7 +32,11 @@ import { currentDeviceStanding } from "@/lib/device-grace";
 import { listUserSessions } from "@/lib/session-directory";
 import { accountLifecycle } from "@/lib/account-lifecycle";
 import { getInstanceSecurity } from "@/lib/instance-security";
-import { getInstanceSecurityProfile, securityProfileOf } from "@/lib/security-profile";
+import {
+    getInstanceAlwaysAsk,
+    getInstanceSecurityProfile,
+    securityProfileOf
+} from "@/lib/security-profile";
 import { SecurityProfileCard } from "./security-profile-card";
 import type { ConnectedSignIn } from "./connected-sign-in-card";
 import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
@@ -128,7 +132,8 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         passkeySession,
         instanceProfile,
         profile,
-        session
+        session,
+        instanceAlwaysAsk
     ] = await Promise.all([
         getUserSecurity(user.id),
         listSecurityQuestions(user.id),
@@ -168,14 +173,15 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
         // settings object every other control is drawn from.
         prisma.userSecurity.findUnique({
             where: { userId: user.id },
-            select: { advancedProtectionAt: true, polarLockdown: true }
+            select: { advancedProtectionAt: true, polarLockdown: true, alwaysAskSecondStep: true }
         }),
         sessionOpenedWithPasskey(user.sessionId),
         // The security profile: the instance's floor, what the account is held
         // to, and when this session began, to say whether it follows it yet.
         getInstanceSecurityProfile(),
         securityProfileOf(user.id),
-        prisma.session.findUnique({ where: { id: user.sessionId }, select: { createdAt: true } })
+        prisma.session.findUnique({ where: { id: user.sessionId }, select: { createdAt: true } }),
+        getInstanceAlwaysAsk()
     ]);
     const lock = standing.settled ? undefined : { reason: waitMessage(standing, t) };
 
@@ -205,7 +211,9 @@ export async function SecurityPage({ part }: { part: SecurityPart }) {
                                 session !== null &&
                                 session.createdAt.getTime() < profile.since.getTime(),
                             hasTwoFactor,
-                            hasPasskey: passkeys.length > 0
+                            hasPasskey: passkeys.length > 0,
+                            instanceAlwaysAsk,
+                            ownAlwaysAsk: optIn?.alwaysAskSecondStep === true
                         }}
                     />
                 ) : null}

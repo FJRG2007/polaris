@@ -10,13 +10,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
     stored: null as string | null,
+    alwaysAsk: null as string | null,
+    askWrites: [] as (string | null)[],
     ownKeys: 1,
     proven: true,
     writes: [] as (string | null)[],
     recordAudit: vi.fn(async (_entry: unknown) => {})
 }));
 
-vi.mock("@/lib/session", () => ({ requireAdmin: async () => ({ id: "admin-1", sessionId: "s1", isAdmin: true }) }));
+vi.mock("@/lib/session", () => ({
+    requireAdmin: async () => ({ id: "admin-1", sessionId: "s1", isAdmin: true })
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: state.recordAudit }));
@@ -24,11 +28,19 @@ vi.mock("@/lib/step-up-gate", () => ({
     stepUpRefusal: async (_user: unknown, purpose: string) =>
         state.proven ? null : { error: `confirm:${purpose}`, stepUp: true }
 }));
-vi.mock("@polaris/db", () => ({ prisma: { passkey: { count: vi.fn(async () => state.ownKeys) } } }));
+vi.mock("@polaris/db", () => ({
+    prisma: { passkey: { count: vi.fn(async () => state.ownKeys) } }
+}));
 vi.mock("@polaris/auth", () => ({ readAccountSecurityProfile: async () => null }));
+const ALWAYS_ASK = "security.alwaysAskSecondStep";
 vi.mock("@/lib/setting-store", () => ({
-    getSetting: async () => state.stored,
-    setSetting: async (_key: string, value: string | null) => {
+    getSetting: async (key: string) => (key === ALWAYS_ASK ? state.alwaysAsk : state.stored),
+    setSetting: async (key: string, value: string | null) => {
+        if (key === ALWAYS_ASK) {
+            state.askWrites.push(value);
+            state.alwaysAsk = value;
+            return;
+        }
         state.writes.push(value);
         state.stored = value;
     }
@@ -42,6 +54,8 @@ function stored(level: string, since = "2026-11-01T00:00:00.000Z") {
 
 beforeEach(() => {
     state.stored = null;
+    state.alwaysAsk = null;
+    state.askWrites = [];
     state.ownKeys = 1;
     state.proven = true;
     state.writes = [];
@@ -51,7 +65,9 @@ beforeEach(() => {
 describe("raising the profile", () => {
     it("saves without asking for a proof, stamped with when it was chosen", async () => {
         state.proven = false;
-        expect(await saveSecurityProfileAction({ level: "reinforced" })).toEqual({ ok: "security.saved" });
+        expect(await saveSecurityProfileAction({ level: "reinforced" })).toEqual({
+            ok: "security.saved"
+        });
         const saved = JSON.parse(state.writes[0]!) as { level: string; since: string };
         expect(saved.level).toBe("reinforced");
         expect(Date.now() - Date.parse(saved.since)).toBeLessThan(5000);
@@ -73,7 +89,9 @@ describe("raising the profile", () => {
 
     it("does not move the moment when the level is already in force", async () => {
         stored("basic");
-        expect(await saveSecurityProfileAction({ level: "basic" })).toEqual({ ok: "security.saved" });
+        expect(await saveSecurityProfileAction({ level: "basic" })).toEqual({
+            ok: "security.saved"
+        });
         expect(state.writes).toEqual([]);
     });
 });
@@ -108,6 +126,61 @@ describe("lowering the profile", () => {
                 metadata: { from: "reinforced", to: "off", lowered: true, riskAccepted: true }
             })
         );
+    });
+});
+
+describe("always asking for the second step", () => {
+    it("turns on as a raise, with no proof, and leaves the profile alone", async () => {
+        stored("basic");
+        state.proven = false;
+        expect(await saveSecurityProfileAction({ level: "basic", alwaysAsk: true })).toEqual({
+            ok: "security.saved"
+        });
+        expect(state.askWrites).toEqual(["true"]);
+        expect(state.writes).toEqual([]);
+        expect(state.recordAudit).toHaveBeenCalledWith(
+            expect.objectContaining({
+                metadata: { from: "basic", to: "basic", alwaysAskSecondStep: true }
+            })
+        );
+    });
+
+    it("works with no profile at all", async () => {
+        expect(await saveSecurityProfileAction({ level: "off", alwaysAsk: true })).toEqual({
+            ok: "security.saved"
+        });
+        expect(state.askWrites).toEqual(["true"]);
+    });
+
+    it("turning off is a lowering: the risk first, then the fresh proof", async () => {
+        state.alwaysAsk = "true";
+        expect(await saveSecurityProfileAction({ level: "off", alwaysAsk: false })).toEqual({
+            error: "security.errors.riskNotAccepted"
+        });
+        state.proven = false;
+        expect(
+            await saveSecurityProfileAction({ level: "off", alwaysAsk: false, acceptRisk: true })
+        ).toEqual({
+            error: "confirm:lower-security",
+            stepUp: true
+        });
+        expect(state.askWrites).toEqual([]);
+        state.proven = true;
+        expect(
+            await saveSecurityProfileAction({ level: "off", alwaysAsk: false, acceptRisk: true })
+        ).toEqual({
+            ok: "security.saved"
+        });
+        expect(state.askWrites).toEqual([null]);
+    });
+
+    it("is kept as stored by a save that does not send it", async () => {
+        state.alwaysAsk = "true";
+        expect(await saveSecurityProfileAction({ level: "reinforced" })).toEqual({
+            ok: "security.saved"
+        });
+        expect(state.askWrites).toEqual([]);
+        expect(state.alwaysAsk).toBe("true");
     });
 });
 

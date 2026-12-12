@@ -3,12 +3,13 @@
 /**
  * The browsers your account has stopped asking for a code.
  *
- * Ticking "remember this device" at the challenge buys that browser thirty days
- * of signing in on the password alone, and until now the account could only be
- * told how many such passes existed and offered to end every one of them. That
- * is the wrong control for the case it exists for: the phone that was left in a
- * taxi is one device, and ending its pass should not mean answering a code on
- * the laptop for the next month.
+ * Ticking "remember this device" at the challenge buys that browser a run of
+ * signing in on the password alone - as long as the account's security profile
+ * keeps, none while it always asks for the second step - and until now the
+ * account could only be told how many such passes existed and offered to end
+ * every one of them. That is the wrong control for the case it exists for: the
+ * phone that was left in a taxi is one device, and ending its pass should not
+ * mean answering a code on the laptop for the next month.
  *
  * So each pass is a row that can be ended on its own. The device labels come
  * from the user-agent the browser sent, exactly as in the session table above -
@@ -98,9 +99,7 @@ export function TrustedDevicesCard({ devices }: { devices: TrustedDeviceRow[] })
                 <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                         <h2 className="text-sm font-medium">{t("sessions.trusted.title")}</h2>
-                        <p className={settingType.hint}>
-                            {t("sessions.trusted.description")}
-                        </p>
+                        <p className={settingType.hint}>{t("sessions.trusted.description")}</p>
                     </div>
                     {devices.length > 1 ? (
                         <Button
@@ -119,7 +118,12 @@ export function TrustedDevicesCard({ devices }: { devices: TrustedDeviceRow[] })
 
                 <div className="overflow-x-auto rounded-lg border border-border">
                     <table className={cn(settingType.body, "w-full")}>
-                        <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
+                        <thead
+                            className={cn(
+                                settingType.small,
+                                "bg-surface/60 text-start text-muted-foreground"
+                            )}
+                        >
                             {/* Each column waits for the width that holds it, and nothing
                                 arrives at md: that is where the navigation rail appears, so
                                 the content area is narrower there than a breakpoint
@@ -195,7 +199,12 @@ export function TrustedDevicesCard({ devices }: { devices: TrustedDeviceRow[] })
                                                                 </Badge>
                                                             ) : null}
                                                         </p>
-                                                        <p className={cn(settingType.hint, "truncate lg:hidden")}>
+                                                        <p
+                                                            className={cn(
+                                                                settingType.hint,
+                                                                "truncate lg:hidden"
+                                                            )}
+                                                        >
                                                             {origin(
                                                                 device,
                                                                 t,
@@ -205,22 +214,42 @@ export function TrustedDevicesCard({ devices }: { devices: TrustedDeviceRow[] })
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
+                                            <td
+                                                className={cn(
+                                                    settingType.hint,
+                                                    "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                                )}
+                                            >
                                                 <DeviceAddress address={device} />
                                             </td>
-                                            <td className={cn(settingType.hint, "hidden max-w-[12rem] px-3 py-2 xl:table-cell")}>
+                                            <td
+                                                className={cn(
+                                                    settingType.hint,
+                                                    "hidden max-w-[12rem] px-3 py-2 xl:table-cell"
+                                                )}
+                                            >
                                                 <span className="block truncate">
                                                     {device.host ?? t("passkeys.notRecorded")}
                                                 </span>
                                             </td>
-                                            <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 2xl:table-cell")}>
+                                            <td
+                                                className={cn(
+                                                    settingType.hint,
+                                                    "hidden whitespace-nowrap px-3 py-2 2xl:table-cell"
+                                                )}
+                                            >
                                                 {device.rememberedAt ? (
                                                     <RelativeTime iso={device.rememberedAt} />
                                                 ) : (
                                                     t("passkeys.notRecorded")
                                                 )}
                                             </td>
-                                            <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 2xl:table-cell")}>
+                                            <td
+                                                className={cn(
+                                                    settingType.hint,
+                                                    "hidden whitespace-nowrap px-3 py-2 2xl:table-cell"
+                                                )}
+                                            >
                                                 <RelativeTime
                                                     iso={device.expiresAt}
                                                     tense="future"

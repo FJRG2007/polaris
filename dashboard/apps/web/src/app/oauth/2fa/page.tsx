@@ -18,6 +18,8 @@ import { phoneCanApprove } from "@/lib/mobile/sign-in-approval";
 import { clientIp } from "@/lib/request-context";
 import { previewSignInSteps } from "@/lib/two-factor-policy-service";
 import { challengeOptions, type ChallengeOptions } from "@/lib/two-factor-delivery";
+import { alwaysAskSecondStepFor, securityProfileFor } from "@polaris/auth";
+import { DEFAULT_TRUSTED_DEVICE_MS, rememberedDeviceMs } from "@polaris/core";
 
 export const dynamic = "force-dynamic";
 
@@ -37,18 +39,27 @@ export default async function TwoFactorPage() {
     // a code field that cannot succeed is a dead end with no way out of it.
     if (!userId && (await resolveSession().catch(() => null))) redirect("/");
 
-    const [options, phoneApproval, steps] = userId
+    const [options, phoneApproval, steps, rememberMs] = userId
         ? await Promise.all([
               challengeOptions(userId),
               phoneCanApprove(userId),
-              previewSignInSteps(userId, await clientIp())
+              previewSignInSteps(userId, await clientIp()),
+              // How long "remember this device" would skip the second step for
+              // this account, or 0 when it always asks - the same answer the
+              // sign-in hooks enforce, so the box is not offered when it would
+              // be turned off anyway. Unreadable, the box is not offered: the
+              // challenge itself must still be answerable.
+              Promise.all([securityProfileFor(userId), alwaysAskSecondStepFor(userId)])
+                  .then(([profile, alwaysAsk]) => rememberedDeviceMs(profile, alwaysAsk))
+                  .catch(() => 0)
           ])
-        : [AUTHENTICATOR_ONLY, false, 1];
+        : [AUTHENTICATOR_ONLY, false, 1, DEFAULT_TRUSTED_DEVICE_MS];
     return (
         <TwoFactorView
             options={options.methods.length > 0 ? options : AUTHENTICATOR_ONLY}
             phoneApproval={phoneApproval}
             steps={steps}
+            rememberMs={rememberMs}
         />
     );
 }
