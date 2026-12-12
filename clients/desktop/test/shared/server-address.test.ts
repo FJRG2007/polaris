@@ -119,18 +119,9 @@ describe("readServerAddress", () => {
 });
 
 describe("sameHost", () => {
-  it("matches one host whatever the scheme, and only that host", () => {
-    expect(
-      sameHost("https://polaris.example.com", "http://polaris.example.com"),
-    ).toBe(true);
-    expect(
-      sameHost(
-        "https://polaris.example.com",
-        "https://polaris.example.com:8443",
-      ),
-    ).toBe(false);
-    expect(
-      sameHost("https://polaris.example.com", "https://lab.example.com"),
-    ).toBe(false);
-  });
+    it("matches one host whatever the scheme, and only that host", () => {
+        expect(sameHost("https://polaris.example.com", "http://polaris.example.com")).toBe(true);
+        expect(sameHost("https://polaris.example.com", "https://polaris.example.com:8443")).toBe(false);
+        expect(sameHost("https://polaris.example.com", "https://lab.example.com")).toBe(false);
+    });
 });

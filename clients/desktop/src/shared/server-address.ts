@@ -118,9 +118,9 @@ export function readServerAddress(value: unknown): string | null {
  * (`hostKey` in hosts-manager.tsx) reads a typed address the same way.
  */
 export function sameHost(a: string, b: string): boolean {
-  try {
-    return new URL(a).host === new URL(b).host;
-  } catch {
-    return a === b;
-  }
+    try {
+        return new URL(a).host === new URL(b).host;
+    } catch {
+        return a === b;
+    }
 }
