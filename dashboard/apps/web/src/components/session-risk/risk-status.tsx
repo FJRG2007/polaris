@@ -157,7 +157,7 @@ export function RiskStatus({
                     {rows.map(([label, value]) => (
                         <div key={label} className="contents">
                             <dt className="text-muted-foreground">{label}</dt>
-                            <dd className="min-w-0 truncate text-right" title={value}>
+                            <dd className="min-w-0 truncate text-end" title={value}>
                                 {value}
                             </dd>
                         </div>

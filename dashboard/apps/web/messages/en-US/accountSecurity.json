@@ -880,7 +880,7 @@
     },
     "sessionRisk": {
         "open": "Session security",
-        "title": "This browser",
+        "title": "{surface, select, app {This app} other {This browser}}",
         "browser": "Browser",
         "adBlocker": "Ad blocker",
         "privateMode": "Private window",
@@ -940,11 +940,11 @@
             "fingerprint-drift": "Browser looks different from when it signed in",
             "concurrent-use": "Used from two places at once",
             "rotor-missing": "Rotating session cookie missing",
-            "extension-attested": "Polaris extension vouched for this browser",
+            "extension-attested": "{surface, select, app {Polaris extension vouched for this app} other {Polaris extension vouched for this browser}}",
             "token-reuse": "An old copy of the session cookie was used",
             "platform": "The operating system changed",
             "device-key": "The device key answered wrongly",
-            "device-key-lost": "The device key was gone from this browser"
+            "device-key-lost": "{surface, select, app {The device key was gone from this app} other {The device key was gone from this browser}}"
         }
     }
 }

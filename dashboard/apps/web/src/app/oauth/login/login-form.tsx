@@ -541,7 +541,7 @@ export function LoginForm({
         <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] place-items-center safe-p-4">
             <Card className="w-full max-w-sm sm:max-w-2xl">
                 <CardHeader className="relative items-center">
-                    {riskStatus ? <div className="absolute right-3 top-3">{riskStatus}</div> : null}
+                    {riskStatus ? <div className="absolute end-3 top-3">{riskStatus}</div> : null}
                     <PolarisMark className="mb-1" />
                     <CardTitle>{add ? t("login.addTitle") : t("login.title")}</CardTitle>
                     {add ? (
