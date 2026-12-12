@@ -20,7 +20,7 @@ const update = vi.fn(async () => ({}));
 const create = vi.fn(async () => ({ id: SNIPPET }));
 const inviteDelete = vi.fn(async () => ({ count: 0 }));
 const inviteCreate = vi.fn(async () => ({ count: 0 }));
-const findMany = vi.fn(async () => [] as { id: string }[]);
+const findMany = vi.fn(async () => [] as { id: string; username?: string | null; email?: string }[]);
 
 const tx = {
     snippet: { update },
@@ -177,7 +177,7 @@ describe("shareSnippet", () => {
     it("replaces the invitation list with the accounts it could place", async () => {
         findFirst.mockResolvedValueOnce({ visibility: "link", tokenHash: null, revokedAt: null });
         // Two names typed, one of which matches nobody: the four-out-of-five rule.
-        findMany.mockResolvedValueOnce([{ id: "user-1" }]);
+        findMany.mockResolvedValueOnce([{ id: "user-1", username: "ana", email: "ana@example.test" }]);
         await shareSnippet(OWNER, SNIPPET, {
             visibility: "invite",
             inviteUsers: ["ana", "nobody"]

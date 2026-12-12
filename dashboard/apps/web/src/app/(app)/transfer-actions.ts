@@ -15,6 +15,9 @@ import * as transfers from "@/lib/transfer/service";
 import { getTranslations } from "@/lib/i18n/request";
 import { stepUpRefusal } from "@/lib/step-up-gate";
 import { TransferError } from "@/lib/transfer/errors";
+import { searchDirectory } from "@/lib/people/directory-search";
+import { LookupThrottled, throttledMinutes } from "@/lib/people/lookup-guard";
+import { directorySearchSchema, type DirectoryEntry } from "@polaris/core";
 import {
     MAX_BULK_TRANSFER,
     transferKindSchema,
@@ -74,6 +77,8 @@ async function failure(caught: unknown): Promise<Failure> {
             error: t(`errors.${caught.code}`, { value: caught.value ?? "" }),
             code: caught.code
         };
+    if (caught instanceof LookupThrottled)
+        return { error: t("errors.throttled", { minutes: throttledMinutes(caught) }), code: "throttled" };
     console.error(caught);
     return { error: t("errors.generic") };
 }
@@ -93,6 +98,36 @@ export async function transferDestinationsAction(
             ? await bulk.bulkLeader(who, parsed.data.kind, parsed.data.ids)
             : parsed.data.id;
         return await transfers.listDestinations(who, parsed.data.kind, id, parsed.data.query);
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
+const directory = destinations.extend({ query: directorySearchSchema.shape.query });
+
+/**
+ * People and organizations the transfer picker offers for what was typed, in
+ * one list: the organizations this can move to (the same check as
+ * `listDestinations`) and, for a single thing, any person the caller may find.
+ */
+export async function transferDirectoryAction(
+    raw: unknown
+): Promise<Failure | { results: DirectoryEntry[] }> {
+    const parsed = directory.safeParse(raw);
+    if (!parsed.success) return { results: [] };
+    try {
+        const who = await actor();
+        const id = parsed.data.ids
+            ? await bulk.bulkLeader(who, parsed.data.kind, parsed.data.ids)
+            : parsed.data.id;
+        const allowed = await transfers.listDestinations(who, parsed.data.kind, id, parsed.data.query);
+        const results = await searchDirectory(who, parsed.data.query, {
+            scope: "transfer",
+            // An offer stands for one thing, so a selection goes only to a shelf.
+            people: !parsed.data.ids,
+            orgIds: allowed.orgs.map((org) => org.id)
+        });
+        return { results };
     } catch (caught) {
         return failure(caught);
     }

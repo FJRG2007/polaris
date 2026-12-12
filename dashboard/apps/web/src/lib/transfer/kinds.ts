@@ -22,7 +22,10 @@ export type TransferDestination =
 export const transferTargetSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("self") }),
     z.object({ type: z.literal("org"), orgId: z.string().uuid() }),
-    z.object({ type: z.literal("person"), identifier: z.string().trim().min(1).max(254) })
+    z.object({ type: z.literal("person"), identifier: z.string().trim().min(1).max(254) }),
+    // A person picked off the directory list, by id: the same offer as a typed
+    // identifier, for somebody whose list entry has no username to type.
+    z.object({ type: z.literal("user"), userId: z.string().uuid() })
 ]);
 export type TransferTarget = z.infer<typeof transferTargetSchema>;
 

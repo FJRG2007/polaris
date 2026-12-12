@@ -27,6 +27,7 @@ import { friendIds } from "@/lib/friends-service";
 import { allowedBy, discoverableBy } from "@/lib/privacy-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { like } from "@/lib/rich-text/mention-service";
+import { guardedLookup } from "@/lib/people/lookup-guard";
 import {
     DEFAULT_DISCOVERY_POLICY,
     DISCOVERY_POLICY_KEY,
@@ -233,10 +234,43 @@ export async function findPeople(
         readonly limit?: number;
     }
 ): Promise<FoundPeople> {
-    const limit = options.limit ?? 8;
     const term = query.trim();
     if (term.length < SHORTEST_SEARCH) return { people: [], withheld: 0 };
+    return guardedLookup(
+        viewer,
+        { scope: "picker", term: core.normalizeLookupTerm(term).value },
+        async () => {
+            const found = await peopleMatching(viewer, term, options);
+            return {
+                people: found.people.map((person) => ({ id: person.id, name: person.name })),
+                withheld: found.withheld
+            };
+        },
+        (found) => found.people.length > 0 || found.withheld > 0
+    );
+}
 
+/** A person a search found, with what a picker draws beside the name. */
+export interface MatchedPerson {
+    readonly id: string;
+    readonly name: string;
+    readonly username: string | null;
+    readonly image: string | null;
+}
+
+/**
+ * The search behind `findPeople`, unguarded and with the handle and picture.
+ *
+ * Only for a caller already inside `guardedLookup` (the directory search, which
+ * guards people and organizations as one lookup). Everything else calls
+ * `findPeople`.
+ */
+export async function peopleMatching(
+    viewer: { id: string },
+    term: string,
+    options: Parameters<typeof findPeople>[2]
+): Promise<{ people: MatchedPerson[]; withheld: number }> {
+    const limit = options.limit ?? 8;
     const [friends, policy] = await Promise.all([friendIds(viewer.id), discoveryPolicy()]);
     const found = await prisma.user.findMany({
         where: {
@@ -244,7 +278,7 @@ export async function findPeople(
             ...VISIBLE_USER,
             ...matchingPeople(term, [...friends], policy)
         },
-        select: { id: true, name: true, username: true },
+        select: { id: true, name: true, username: true, image: true },
         orderBy: { name: "asc" },
         take: Math.min(limit * 4, 40)
     });
@@ -278,7 +312,9 @@ export async function findPeople(
             // The handle rather than the address when an account has no name.
             // A search that can be typed into by anybody is the last place to
             // hand one back.
-            name: person.name || (person.username ? `@${person.username}` : "Somebody")
+            name: person.name || (person.username ? `@${person.username}` : "Somebody"),
+            username: person.username,
+            image: person.image
         })),
         withheld: candidates.length - people.length
     };
@@ -367,6 +403,19 @@ export async function resolveNamedAccount(
 ): Promise<{ id: string; name: string; username: string | null } | null> {
     const term = identifier.trim();
     if (!term) return null;
+    return guardedLookup(
+        viewer,
+        { scope: "resolve", term: core.normalizeLookupTerm(term).value, exact: true },
+        () => resolveUnguarded(viewer, term, options),
+        (found) => found !== null
+    );
+}
+
+async function resolveUnguarded(
+    viewer: { readonly id: string; readonly isAdmin?: boolean },
+    term: string,
+    options: { readonly excludeViewer?: boolean }
+): Promise<{ id: string; name: string; username: string | null } | null> {
     const lowered = term.toLowerCase();
     const handle = lowered.replace(/^@/, "");
     const email = lowered.includes("@", 1) ? lowered : null;
@@ -396,4 +445,35 @@ export async function resolveNamedAccount(
         policy
     });
     return findable.has(found.id) ? found : null;
+}
+
+/**
+ * The account a picker returned by id, when the person asking may find it.
+ *
+ * The other half of `resolveNamedAccount`, for a field whose list handed back
+ * an id rather than a typed identifier. An id is not a search term, so the
+ * account is held to its own "who can find me" setting and to blocks
+ * (`findableBy` without a search); an account the viewer may not find reads as
+ * no account, from the same guarded, constant-time lookup.
+ */
+export async function resolveAccountById(
+    viewer: { readonly id: string; readonly isAdmin?: boolean },
+    userId: string,
+    options: { readonly excludeViewer?: boolean } = {}
+): Promise<{ id: string; name: string; username: string | null } | null> {
+    return guardedLookup(
+        viewer,
+        { scope: "resolve", term: `id:${userId}`, exact: true },
+        async () => {
+            if (options.excludeViewer && userId === viewer.id) return null;
+            const found = await prisma.user.findFirst({
+                where: { id: userId, ...VISIBLE_USER },
+                select: { id: true, name: true, username: true }
+            });
+            if (!found || found.id === viewer.id || viewer.isAdmin) return found;
+            const findable = await findableBy(viewer.id, [found.id]);
+            return findable.has(found.id) ? found : null;
+        },
+        (found) => found !== null
+    );
 }

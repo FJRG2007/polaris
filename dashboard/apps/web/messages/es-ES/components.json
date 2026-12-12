@@ -838,6 +838,16 @@
         "foldSection": "Plegar sección",
         "unfoldSection": "Desplegar sección"
     },
+    "directory": {
+        "placeholder": "Nombre, usuario o correo completo",
+        "label": "Elige una persona u organización",
+        "looking": "Buscando",
+        "nobody": "No se encontró a nadie. Un correo solo encuentra a alguien si se escribe completo.",
+        "failed": "La búsqueda no respondió. Inténtalo de nuevo.",
+        "throttled": "Demasiadas búsquedas. Inténtalo de nuevo en {minutes, plural, one {un minuto} other {# minutos}}.",
+        "clear": "Cambiar {name}",
+        "org": "Organización"
+    },
     "picker": {
         "remove": "Quitar a {name}",
         "full": "No caben más",

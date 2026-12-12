@@ -5,6 +5,7 @@
     "description": "Pásalo a tu cuenta, a una organización o a otra persona.",
     "destination": "Dueño nuevo",
     "destinationPlaceholder": "Elige adónde va",
+    "destinationPlaceholderAll": "Tu cuenta, una organización o una persona",
     "destinationSearch": "Buscar organizaciones",
     "destinationEmpty": "Ninguna organización",
     "self": "Mi cuenta",
@@ -69,6 +70,7 @@
         "notYours": "Esta oferta no es para ti.",
         "busy": "Cambió mientras decidías. Ábrelo de nuevo.",
         "unsupported": "No puede ir a ese propietario. Muévelo a una de tus organizaciones.",
-        "tooMany": "Demasiados a la vez. Mueve algunos antes."
+        "tooMany": "Demasiados a la vez. Mueve algunos antes.",
+        "throttled": "Demasiadas búsquedas. Inténtalo de nuevo en {minutes, plural, one {un minuto} other {# minutos}}."
     }
 }

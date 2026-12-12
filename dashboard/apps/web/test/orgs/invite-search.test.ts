@@ -39,7 +39,20 @@ vi.mock("@/lib/people-search", () => ({
 vi.mock("@/lib/rich-text/mention-service", () => ({
     like: (term: string) => ({ contains: term, mode: "insensitive" })
 }));
-vi.mock("@/lib/rate-limit-service", () => ({ rateLimit: async () => ({ ok: !state.limited, retryAfterMs: 0 }) }));
+vi.mock("@/lib/people/lookup-guard", () => {
+    class LookupThrottled extends Error {
+        constructor(readonly retryAfterMs: number) {
+            super("lookup throttled");
+        }
+    }
+    return {
+        LookupThrottled,
+        guardedLookup: async (_caller: unknown, _request: unknown, run: () => Promise<unknown>) => {
+            if (state.limited) throw new LookupThrottled(60_000);
+            return run();
+        }
+    };
+});
 vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: "me", isAdmin: false }) }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
 // The actions module's step-up and session pieces are not on this path.

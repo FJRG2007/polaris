@@ -496,7 +496,7 @@ describe("inviteVaultMemberAction", () => {
     it("falls back to a plain member for a role number nobody offers", async () => {
         vaultById.mockResolvedValue(ownVault);
         await actions.inviteVaultMemberAction(VAULT_ID, "bo@example.com", 99);
-        expect(inviteMember).toHaveBeenCalledWith(VAULT_ID, "bo@example.com", 2);
+        expect(inviteMember).toHaveBeenCalledWith(VAULT_ID, "bo@example.com", 2, { id: expect.any(String) });
     });
 });
 

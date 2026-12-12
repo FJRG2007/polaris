@@ -304,6 +304,10 @@
         "noSecretsBody": "Secrets are not copied into pull request previews, so it starts without {keys}. Set any it needs on the preview.",
         "keysMore": "{shown} and {count} more"
     },
+    "lookupSweep": {
+        "title": "Somebody is probing for accounts",
+        "body": "An account looked up many people who are not here, the way a script walking the directory does. Its lookups are blocked for {minutes} minutes."
+    },
     "disk": {
         "fullTitle": "This server's disk is {percent}% full",
         "freedBody": "Polaris handed back everything nothing was using. What is left is volumes and the files somebody put in them, and only a person can decide what goes.",
