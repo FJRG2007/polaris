@@ -532,11 +532,12 @@ export function Composer({
     const [preferPrivate, setPreferPrivate] = useState(false);
     useEffect(() => setPreferPrivate(privateDictation()), []);
     const [micMenu, setMicMenu] = useState(false);
-    const askPrivate = !inCall && recordable && (!browserSpeech || preferPrivate || micMenu);
+    // Never where apps are off (sealed, advanced chat privacy): dictation sends the audio away, as Improve sends the words.
+    const askPrivate = !inCall && !appsOff && recordable && (!browserSpeech || preferPrivate || micMenu);
     const canPrivate = usePrivateDictation(askPrivate);
     const engine = inCall
         ? null
-        : dictationEngine({ browser: browserSpeech, private: canPrivate, preferPrivate });
+        : dictationEngine({ browser: browserSpeech, private: canPrivate, preferPrivate, appsOff: Boolean(appsOff) });
     /** The "Private dictation" switch is in the mic menu: there is a choice. */
     const privateSwitch = browserSpeech && canPrivate;
     const dictation = useDictation({
@@ -1103,7 +1104,19 @@ export function Composer({
                 translation,
                 ...(viewOnce.length > 0 ? { viewOnce } : {})
             });
-        } else await onSend(words, sending, undefined, hidden, staying, undefined, translation);
+        } else {
+            const outcome = await onSend(words, sending, undefined, hidden, staying, undefined, translation);
+            // Refused (slow mode, a mute, a sealed send turned down): the words go back in the box with
+            // why, never lost with the refusal - unless something new was typed there meanwhile.
+            if (outcome && outcome.error !== undefined && !outcome.cancelled) {
+                if (!latestBody.current.trim()) {
+                    setBody(words);
+                    emptyTheBox();
+                }
+                // Empty when it was said already (the screen's own error line).
+                if (outcome.error) setRefused(outcome.error);
+            }
+        }
     };
 
     /**

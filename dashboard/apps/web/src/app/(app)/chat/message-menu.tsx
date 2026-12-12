@@ -599,7 +599,10 @@ function MessageMenuBody({
                                   label: t("messageMenu.forward"),
                                   run: () => actions.onForward?.(message)
                               },
+                          // Never a sealed message: the server holds no words to send on to the
+                          // followers, and would only refuse it (`follows.ts`, notPublishable).
                           publishable &&
+                              !message.sealed &&
                               !notice &&
                               !message.published &&
                               !message.deleted && {

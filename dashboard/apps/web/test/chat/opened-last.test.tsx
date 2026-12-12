@@ -17,6 +17,8 @@ const sealed = vi.hoisted(() => ({
 vi.mock("@/lib/chat/e2ee/sealed-chat", () => ({
     sealedChatActive: () => true,
     onSealedChatActive: () => () => undefined,
+    onKeysArrived: () => () => undefined,
+    sealedViewerId: () => null,
     openedContent: (id: string) => sealed.opened.get(id),
     openSealed: async () => {
         if (sealed.answer === "throws") throw new Error("the device would not start");

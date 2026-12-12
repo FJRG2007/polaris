@@ -76,7 +76,12 @@ export function ViewOnceCard({
     const { openedCount, gone } = file.viewOnce;
     // Only what it is, the way WhatsApp draws it: how it was taken and how long
     // it stays up are for the screen that shows it, not a hint before it opens.
-    const what = viewOnceText(file.contentType)
+    // A sealed one whose message has not opened here carries no type yet: named as what it is
+    // (view once), never guessed a photo when it may be a text.
+    const locked = Boolean(file.sealed) && ref === undefined;
+    const what = locked
+        ? t("viewOnce.label")
+        : viewOnceText(file.contentType)
         ? t("viewOnce.message")
         : file.contentType.startsWith("video/")
           ? t("viewOnce.video")
@@ -107,7 +112,9 @@ export function ViewOnceCard({
             ? t("viewOnce.gone")
             : outdated
               ? t("viewOnce.updateApp")
-              : failure
+              : locked
+                ? t("sealedHere.viewOnceLocked")
+                : failure
                 ? failure
                 : busy
                   ? t("viewOnce.opening")
@@ -139,7 +146,13 @@ export function ViewOnceCard({
         }
     };
     const open = () => {
-        if (phone) return void (ref ? openViewOnceSealed(file.id, ref) : openViewOnce(file.id));
+        if (phone) {
+            // The app's own screen opens it; when the app turned it down (an older bridge, a
+            // screen it could not show), said on the card rather than a press that did nothing.
+            const handed = ref ? openViewOnceSealed(file.id, ref) : openViewOnce(file.id);
+            if (!handed) setFailure(t("viewOnce.notOpened"));
+            return;
+        }
         void openHere();
     };
 

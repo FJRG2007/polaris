@@ -44,6 +44,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { MessagesSkeleton } from "./messages-skeleton";
 import { knownPeopleOf } from "./known-people";
 import { reactedByMe } from "./sealed-reactions";
+import { refusalWords } from "./refusal-words";
 
 /**
  * What the thread may be narrowed and widened to.
@@ -358,7 +359,8 @@ export function ThreadPanel({
                                         dropped: t("channelView.fileDropped", { name }),
                                         notSent: t("channelView.fileNotSent", { name })
                                     }),
-                                notSent: t("errors.notSent")
+                                notSent: t("errors.notSent"),
+                                cannotSeal: t("sealedHere.insecureNotSent")
                             });
                             if (answered !== "sent") return answered;
                         } else {
@@ -373,11 +375,13 @@ export function ThreadPanel({
                                     }),
                                 setError
                             );
-                            // Refused: said, never passed over as sent. A sealed
-                            // refusal answers an empty sentence, which is still one.
-                            if (result && !result.id) {
-                                setError(result.error || t("errors.notSent"));
-                                return;
+                            // Refused: said here, never passed over as sent, and the words go back
+                            // in the box (`Composer`). A sealed refusal answers an empty sentence,
+                            // which is still one. One that threw was said by `runAction`.
+                            if (!result) return { error: "" };
+                            if (!result.id) {
+                                setError(refusalWords(result.error || t("errors.notSent"), t));
+                                return { error: "" };
                             }
                         }
                         await load();

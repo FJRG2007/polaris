@@ -26,7 +26,7 @@ import { publishChatChange } from "./live";
 import * as history from "./history-visibility";
 import { fromText, toText } from "./e2ee/base64url";
 import { conversationSealed } from "./e2ee/sealed-conversation";
-import { SEALED_BALLOT_BYTES } from "@polaris/chat-crypto/message-content";
+import { isSealedBallotSize } from "@polaris/chat-crypto/message-content";
 import { ChatAccessError, ChatRuleError, requireChannel, requirePostable } from "./access";
 
 /** Ballots handed out per read; a browser reads on until `next` is null. */
@@ -109,7 +109,7 @@ export async function castBallot(actor: { id: string }, input: CastBallotInput, 
     if (ballot) {
         sealed = new Uint8Array(fromText(ballot.sealed));
         epoch = BigInt(ballot.epoch);
-        if (sealed.length !== SEALED_BALLOT_BYTES) throw new ChatRuleError({ key: "errors.voteNotCounted" });
+        if (!isSealedBallotSize(sealed.length)) throw new ChatRuleError({ key: "errors.voteNotCounted" });
         // An epoch the group has not reached opens for nobody.
         const group = await prisma.mlsGroup.findUnique({ where: { channelId: message.channelId }, select: { epoch: true } });
         if (!group || epoch > group.epoch) throw new ChatRuleError({ key: "errors.voteNotCounted" });

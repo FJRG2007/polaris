@@ -31,6 +31,6 @@ export async function sealedRow(channelId: string, said: SealedContent, options:
         e2eeSignatureKey: publicKey,
         e2eeRevision: options.revision ? options.revision : null
     };
-    const disclose = async (other = binding) => toText(await content.messageDisclosure(historyKey, other));
+    const disclose = async (other = binding) => toText(await content.messageDisclosure(historyKey, other, ciphertext));
     return { row, binding, disclosure: await disclose(), disclose };
 }

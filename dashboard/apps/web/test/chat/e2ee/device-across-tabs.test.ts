@@ -121,6 +121,49 @@ describe("one device across tabs", () => {
         await holding;
     });
 
+    it("runs the catch-up a read needs under the lock, behind another tab's operation, on the newest copy", async () => {
+        const locks = fakeLocks(), notes = memoryNotes();
+        let release: () => void = () => undefined;
+        const blocked = new Promise<void>((resolve) => (release = resolve));
+        const order: string[] = [];
+        let copies = 0;
+        const open = async (store: MlsDeviceStore) => {
+            const copy = ++copies;
+            let catchUp: ((channelId: string, epoch: bigint) => Promise<Uint8Array | null>) | null = null;
+            return {
+                useLockedCatchUp: (through: typeof catchUp) => void (catchUp = through),
+                keyFromLogHeld: async () => {
+                    order.push(`caught up on copy ${copy}`);
+                    return new Uint8Array([copy]);
+                },
+                hold: async () => {
+                    await blocked;
+                    order.push("held");
+                },
+                write: () => store.commit([{ key: new Uint8Array([1]), value: new Uint8Array([2]) }]),
+                // A read that needs the group caught up for a key asks through the hook, as `MlsDevice.readSealed` does.
+                readSealed: async () => {
+                    order.push("read started");
+                    return [await catchUp!("c", 3n)];
+                }
+            } as unknown as MlsDevice;
+        };
+        type Held = MlsDevice & { hold(): Promise<void>; write(): Promise<void> };
+        const one = (await deviceAcrossTabs("d", memoryStore(), open, { locks, notes })) as Held;
+        const two = (await deviceAcrossTabs("d", memoryStore(), open, { locks, notes })) as Held;
+        // The other tab writes: this tab's next operation opens a new copy first.
+        await two.write();
+        const holding = two.hold();
+        const reading = one.readSealed("c", ["m"]);
+        await pause();
+        // The read itself started at once; its catch-up waits for the lock.
+        expect(order).toEqual(["read started"]);
+        release();
+        await holding;
+        expect(await reading).toEqual([new Uint8Array([3])]);
+        expect(order).toEqual(["read started", "held", "caught up on copy 3"]);
+    });
+
     it("takes an account key at once, even behind another operation, and keeps it when it opens the store again", async () => {
         const locks = fakeLocks(), notes = memoryNotes();
         let release: () => void = () => undefined;

@@ -21,7 +21,7 @@
         "pollNotEditable": "A poll cannot be rewritten. Delete it and ask again.",
         "sealedNotEditable": "This message is encrypted and cannot be edited here. Reload the page and try again.",
         "sealedOnly": "This conversation is end-to-end encrypted, and this can't be sent in it from here yet.",
-        "sealedOnlyReload": "This conversation is end-to-end encrypted now. Reload the page to keep writing in it.",
+        "sealedOnlyReload": "This conversation is end-to-end encrypted now. Reload to keep writing in it.",
         "sealedEditFailed": "The edit could not be saved. Your message is as it was.",
         "pollQuestionRequired": "Ask something first",
         "pollAnswersRequired": "Give it at least two answers",
@@ -3411,5 +3411,17 @@
         "hidden": "Hidden by the space rule \"{rule}\".",
         "show": "Show",
         "report": "Report"
+    },
+    "sealedHere": {
+        "insecure": "Encrypted chats only open at this server's secure (https) address. Open Polaris there to read and send messages here.",
+        "insecureNamed": "Encrypted chats only open at this server's secure address, {address}. Open Polaris there to read and send messages here.",
+        "openSecure": "Open secure address",
+        "insecureRow": "This message opens only at this server's secure (https) address.",
+        "insecureNotSent": "Not sent: encrypted chats need this server's secure (https) address.",
+        "editUnopened": "This edit was not sent: the message it changes could not be opened on this device, and sending it would remove its files.",
+        "reminderBody": "This message is end-to-end encrypted. Open it to read it.",
+        "openFile": "Open {name}",
+        "reload": "Reload",
+        "viewOnceLocked": "Opens once its message opens here"
     }
 }

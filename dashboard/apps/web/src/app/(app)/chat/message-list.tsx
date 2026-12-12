@@ -18,8 +18,9 @@
  * was taken back.
  */
 
-import { useOpenedSealed } from "./opened-sealed";
+import { autoOpens, useOpenedSealed } from "./opened-sealed";
 import { onSealedKeyHere, onSealedStuck, openedContent, sealedChatActive, sealedKeyMissingHere, sealedStuckHere } from "@/lib/chat/e2ee/sealed-chat";
+import { sealedCryptoAvailable } from "@/lib/chat/e2ee/secure-origin";
 import { sealedRowShell } from "./sealed-receipts";
 import { prefetchMedia } from "./media-download";
 import { rewritable } from "./rewritable";
@@ -131,13 +132,16 @@ function SentFile({
     at,
     onOpen,
     pending = false,
-    shielded = false
+    shielded = false,
+    fetchable = false
 }: {
     file: ChatMessageView["attachments"][number];
     at: string;
     onOpen: (file: ViewedFile) => void;
     /** Still on its way: the same chip, with nothing to open or save yet. */
     pending?: boolean;
+    /** A sealed file that did not open by itself (too big, or held by the media settings): a tap opens it here. */
+    fetchable?: boolean;
     /** Advanced chat privacy is on: it may be opened, never saved. The route
      *  refuses the download too; this only stops offering it. */
     shielded?: boolean;
@@ -147,6 +151,22 @@ function SentFile({
     const readable = file.sealed && !file.openedUrl ? null : previewableAs(file.name, file.contentType);
     const chip =
         "inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-start text-xs transition-colors hover:bg-card-hover";
+
+    // Sealed and not opened by itself: pressing it fetches and opens it on this page, and the row draws it.
+    if (pending && fetchable && !sealedFiles.fileFailed(file.id)) {
+        return (
+            <button
+                type="button"
+                className={chip}
+                title={t("sealedHere.openFile", { name: file.name })}
+                onClick={() => void sealedFiles.openNotedFile(file.id)}
+            >
+                <Download className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="max-w-[16rem] truncate">{file.name}</span>
+                <span className="shrink-0 text-muted-foreground">{readableSize(file.size)}</span>
+            </button>
+        );
+    }
 
     // Nothing to open and saving is refused: a label rather than a link.
     if (pending || (shielded && !readable)) {
@@ -258,6 +278,7 @@ import {
 import { Clock as WaitingClock, Forward as ForwardedMark, LockKeyhole } from "lucide-react";
 import * as polls from "./chat-reads";
 import { unlockProofFor } from "./lock-session";
+import * as sealedFiles from "@/lib/chat/e2ee/sealed-files";
 
 /**
  * Whether every picture, video and link card in this conversation starts
@@ -477,7 +498,8 @@ export function MessageList({
     ...given
 }: MessageListProps) {
     // Sealed rows drawn with what this device opened them to (none while sealed chat is off).
-    const messages = useOpenedSealed(listed);
+    // Only what this device's media settings take opens by itself; the rest waits for a tap on its chip.
+    const messages = useOpenedSealed(listed, autoOpens);
     // A sealed file's kind is known once its message opened here: the sealed blob
     // is then kept ahead by the reader's media setting, as a plain file is.
     useEffect(() => prefetchMedia(messages.filter((message) => message.sealed)), [messages]);
@@ -1211,12 +1233,13 @@ const Message = memo(function Message({
     // A sealed row with nothing opened yet is never an empty bubble (BUG-0103, BUG-0126): still opening or
     // waiting for its key it reads as WhatsApp's "Waiting for this message"; tried and not opened, it says so.
     // On a device without the account's chat key it says that instead (BUG-0232): no wait would ever open it there.
-    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive(), keyMissingHere, stuckHere);
+    const sealedShell = sealedRowShell(message, openedContent(message.id, message.sealedEditedAt), sealedChatActive(), keyMissingHere, stuckHere, !sealedCryptoAvailable());
     const sealedWords = {
         waiting: "messageList.sealedWaiting",
         unopened: "messageList.sealedUnopened",
         noKey: "messageList.sealedNoKey",
-        stuck: "messageList.sealedStuck"
+        stuck: "messageList.sealedStuck",
+        insecure: "sealedHere.insecureRow"
     } as const;
     const bodyText = sealedShell ? (
         <p className={cn("flex items-center gap-1.5 text-sm italic text-muted-foreground", captionBelow && "mt-1")}>
@@ -1672,8 +1695,9 @@ const Message = memo(function Message({
                                         >
                                             {file.sealed && !file.openedUrl && !sending ? (
                                                 // Sealed, and not opened on this page yet (or not
-                                                // openable here): its name, nothing to fetch.
-                                                <SentFile file={file} at={message.createdAt} onOpen={onOpenFile} pending />
+                                                // openable here): its name, opened on a tap when it
+                                                // did not open by itself.
+                                                <SentFile file={file} at={message.createdAt} onOpen={onOpenFile} pending fetchable={!file.viewOnce} />
                                             ) : file.inline && sending ? (
                                                 <KeepableImage
                                                     href={pendingUrl ?? ""}

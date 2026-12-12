@@ -21,7 +21,7 @@
         "pollNotEditable": "Una encuesta no se puede reescribir. Bórrala y vuelve a preguntar.",
         "sealedNotEditable": "Este mensaje está cifrado y no se puede editar aquí. Recarga la página e inténtalo de nuevo.",
         "sealedOnly": "Esta conversación está cifrada de extremo a extremo y esto aún no se puede enviar aquí.",
-        "sealedOnlyReload": "Esta conversación ya está cifrada de extremo a extremo. Recarga la página para seguir escribiendo.",
+        "sealedOnlyReload": "Esta conversación ya está cifrada de extremo a extremo. Recarga para seguir escribiendo en ella.",
         "sealedEditFailed": "No se pudo guardar la edición. Tu mensaje sigue como estaba.",
         "pollQuestionRequired": "Pregunta algo antes",
         "pollAnswersRequired": "Añade al menos dos respuestas",
@@ -3411,5 +3411,17 @@
         "hidden": "Oculto por la regla del espacio \"{rule}\".",
         "show": "Mostrar",
         "report": "Reportar"
+    },
+    "sealedHere": {
+        "insecure": "Los chats cifrados solo se abren en la dirección segura (https) de este servidor. Abre Polaris allí para leer y enviar mensajes aquí.",
+        "insecureNamed": "Los chats cifrados solo se abren en la dirección segura de este servidor, {address}. Abre Polaris allí para leer y enviar mensajes aquí.",
+        "openSecure": "Abrir dirección segura",
+        "insecureRow": "Este mensaje solo se abre en la dirección segura (https) de este servidor.",
+        "insecureNotSent": "No enviado: los chats cifrados necesitan la dirección segura (https) de este servidor.",
+        "editUnopened": "Esta edición no se ha enviado: el mensaje que cambia no se pudo abrir en este dispositivo y enviarla quitaría sus archivos.",
+        "reminderBody": "Este mensaje está cifrado de extremo a extremo. Ábrelo para leerlo.",
+        "openFile": "Abrir {name}",
+        "reload": "Recargar",
+        "viewOnceLocked": "Se abre cuando su mensaje se abra aquí"
     }
 }

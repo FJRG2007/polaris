@@ -20,6 +20,15 @@ import { plainExcerpt } from "@/components/rich-text/excerpt";
 import { sealedStill, stillTried, takeSealedStill, wantsStill } from "./sealed-stills";
 import * as sealedReactions from "./sealed-reactions";
 import type { SealedOpening } from "./phone-chat";
+import { currentNetwork, mediaPrefs } from "./media-download";
+import { openLast } from "./sealed-lasts";
+import { namesViewer } from "@/lib/chat/e2ee/sealed-mentions-client";
+import { mediaKindOf, shouldDownload, type MediaDownloadPrefs, type NetworkKind } from "@/lib/chat/offline/media-download";
+
+/** How long a conversation's last line waits before trying a failed opening again, doubled each time. */
+export const LAST_RETRY_MS = 5_000;
+/** How many times it tries again by itself; keys arriving always try again. */
+export const LAST_RETRIES = 5;
 
 /** As much of an opened body as a list row shows (as `last-messages.ts` cuts a plain one). */
 const PREVIEW_CHARS = 160;
@@ -69,7 +78,8 @@ export function withOpened(
     messages: readonly ChatMessageView[],
     opened: (id: string, editedAt?: string) => sealedChat.SealedContent | null | undefined,
     fileUrl: (id: string) => string | undefined = sealedFiles.openedFileUrl,
-    stillUrl: (id: string) => string | undefined = sealedStill
+    stillUrl: (id: string) => string | undefined = sealedStill,
+    viewerId: string | null = sealedChat.sealedViewerId()
 ): readonly ChatMessageView[] {
     let changed = false;
     const byId = new Map(messages.map((message) => [message.id, message]));
@@ -91,7 +101,9 @@ export function withOpened(
         // The card the sender sealed with it: the server attaches none to a sealed row.
         const card = content.link ? { link: content.link.url, preview: openedCard(content.link), previewPending: false } : {};
         const forwarded = content.forwarded ? { sealedForwarded: true } : {};
-        if (!content.files || !message.attachments) return { ...message, body: content.body, poll, ...card, ...forwarded };
+        // The reader's mark, read here from the opened words as the server reads a plain body (`sealed-mentions-client.ts`).
+        const named = !message.mentionsYou && viewerId !== null && namesViewer(content.body, viewerId, message.authorId === viewerId) ? { mentionsYou: true } : {};
+        if (!content.files || !message.attachments) return { ...message, body: content.body, poll, ...card, ...forwarded, ...named };
         const refs = new Map(content.files.map((ref) => [ref.id, ref]));
         return {
             ...message,
@@ -99,6 +111,7 @@ export function withOpened(
             poll,
             ...card,
             ...forwarded,
+            ...named,
             attachments: message.attachments.map((file) => {
                 const ref = file.sealed ? refs.get(file.id) : undefined;
                 if (ref && file.viewOnce) {
@@ -106,7 +119,10 @@ export function withOpened(
                     sealedFiles.noteViewOnceRef(ref);
                     return openedOnce(file, ref);
                 }
-                return ref ? openedFile(file, ref, fileUrl(ref.id), stillUrl(ref.id)) : file;
+                if (!ref) return file;
+                // Known by its id, so a tap on a chip that did not open by itself opens it (`openNotedFile`).
+                sealedFiles.noteFileRef(ref);
+                return openedFile(file, ref, fileUrl(ref.id), stillUrl(ref.id));
             })
         };
     });
@@ -162,11 +178,40 @@ export function openedOnce(file: ChatAttachmentView, ref: sealedChat.SealedFileR
     return { ...file, name: ref.name, contentType: ref.type, size: ref.size, width: null, height: null, thumbhash: null, spoiler: false, inline: false, hasPoster: false };
 }
 
-/** The sealed files of these opened messages that this page has not opened yet (never one sent to be seen once). */
+/** Pictures up to this size open by themselves in a list; anything bigger waits for a tap. */
+export const AUTO_OPEN_PICTURE_BYTES = 25 * 1024 * 1024;
+/** Any other file (a recording, a document, a video) opens by itself up to this size. */
+export const AUTO_OPEN_FILE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Which sealed files a conversation fetches and opens by itself, as the plain
+ * list loads them: never for a reader whose media auto-download holds this
+ * author's (`autoLoad: false`, `auto-download.ts`), only a kind this device's
+ * media download settings take on the network it is on (`media-download.ts`),
+ * pictures within `AUTO_OPEN_PICTURE_BYTES`, and anything else only while it
+ * is small - each one opened is held whole in memory. The rest is drawn as
+ * its chip, and opened when it is tapped.
+ */
+export function autoOpens(
+    ref: sealedChat.SealedFileRef,
+    message: Pick<ChatMessageView, "autoLoad">,
+    prefs: MediaDownloadPrefs = mediaPrefs(),
+    network: NetworkKind = typeof navigator === "undefined" ? "wifi" : currentNetwork()
+): boolean {
+    if (message.autoLoad === false) return false;
+    if (!shouldDownload(mediaKindOf(ref.type), prefs, network)) return false;
+    return isInlineImage(ref.type) ? ref.size <= AUTO_OPEN_PICTURE_BYTES : ref.size <= AUTO_OPEN_FILE_BYTES;
+}
+
+/**
+ * The sealed files of these opened messages that this page has not opened yet
+ * (never one sent to be seen once). One that did not open, or that was let go
+ * for room (`fileEvicted`), is not asked for again by itself: only a tap does.
+ */
 export function unopenedFiles(
     messages: readonly ChatMessageView[],
     opened: (id: string, editedAt?: string) => sealedChat.SealedContent | null | undefined = sealedChat.openedContent,
-    wanted: (ref: sealedChat.SealedFileRef) => boolean = () => true
+    wanted: (ref: sealedChat.SealedFileRef, message: ChatMessageView) => boolean = () => true
 ): sealedChat.SealedFileRef[] {
     const out: sealedChat.SealedFileRef[] = [];
     for (const message of messages) {
@@ -174,7 +219,8 @@ export function unopenedFiles(
         if (!message.sealed || !message.attachments?.some((file) => file.sealed)) continue;
         const files = opened(message.id, message.sealedEditedAt)?.files ?? [];
         const stored = new Set(message.attachments.filter((file) => file.sealed && !file.viewOnce).map((file) => file.id));
-        for (const ref of files) if (stored.has(ref.id) && wanted(ref) && !sealedFiles.openedFileUrl(ref.id)) out.push(ref);
+        for (const ref of files)
+            if (stored.has(ref.id) && wanted(ref, message) && !sealedFiles.openedFileUrl(ref.id) && !sealedFiles.fileFailed(ref.id) && !sealedFiles.fileEvicted(ref.id)) out.push(ref);
     }
     return out;
 }
@@ -198,7 +244,7 @@ export function stillsToTake(
 
 export function useOpenedSealed(
     messages: readonly ChatMessageView[],
-    wanted?: (ref: sealedChat.SealedFileRef) => boolean
+    wanted?: (ref: sealedChat.SealedFileRef, message: ChatMessageView) => boolean
 ): readonly ChatMessageView[] {
     // Bumped when an open lands, so the rows are drawn again from the page's cache.
     const [version, setVersion] = useState(0);
@@ -212,6 +258,8 @@ export function useOpenedSealed(
             if (here.has(channelId)) setKeyed((current) => current + 1);
         });
     }, [messages]);
+    // A file opened elsewhere on the page (a tap on its chip) is drawn here too.
+    useEffect(() => sealedFiles.onFileOpened(() => setVersion((current) => current + 1)), []);
     // A row edited or deleted while it waited leaves nothing waiting under its old version (BUG-0314).
     useEffect(() => {
         if (active) sealedChat.settleWaiting(messages);
@@ -312,23 +360,41 @@ export function useOpenedLast<T extends { readonly body: string; readonly sealed
     const [version, setVersion] = useState(0);
     /** The version whose opening threw here (the device would not start, a read refused). */
     const [failed, setFailed] = useState<string | null>(null);
+    /** Bumped to try again: keys reached this account here, or a failed try's wait ran out. */
+    const [attempt, setAttempt] = useState(0);
     const active = useSealedChatActive();
+    // Keys arriving for this conversation open what waited on them, and what failed is tried again.
+    useEffect(
+        () =>
+            sealedChat.onKeysArrived((arrived) => {
+                if (arrived === channelId) setAttempt((current) => current + 1);
+            }),
+        [channelId]
+    );
     useEffect(() => {
         if (!id || !active || sealedChat.openedContent(id, editedAt) !== undefined) return;
         let live = true;
-        sealedChat
-            .openSealed(channelId, [{ id, editedAt }])
+        let retry: ReturnType<typeof setTimeout> | undefined;
+        // Together with the other rows of the list (`sealed-lasts.ts`): one request for all of them, not one each.
+        openLast(channelId, { id, ...(editedAt ? { editedAt } : {}) })
             .then(() => {
-                if (live) setVersion((current) => current + 1);
+                if (!live) return;
+                setFailed(null);
+                setVersion((current) => current + 1);
             })
             .catch((caught: unknown) => {
                 console.warn("polaris: a sealed message could not be opened here:", caught);
-                if (live) setFailed(`${id}@${editedAt ?? ""}`);
+                if (!live) return;
+                setFailed(`${id}@${editedAt ?? ""}`);
+                // A failure may pass (a dropped request, a device still opening): tried again a while later,
+                // more slowly each time, rather than reading "Couldn't be opened" until the next message.
+                if (attempt < LAST_RETRIES) retry = setTimeout(() => setAttempt((current) => current + 1), LAST_RETRY_MS * 2 ** attempt);
             });
         return () => {
             live = false;
+            if (retry) clearTimeout(retry);
         };
-    }, [active, channelId, id, editedAt]);
+    }, [active, channelId, id, editedAt, attempt]);
     return useMemo(() => {
         if (!last || !id) return last;
         const content = sealedChat.openedContent(id, editedAt);
@@ -337,4 +403,53 @@ export function useOpenedLast<T extends { readonly body: string; readonly sealed
         if (content === null || failed === `${id}@${editedAt ?? ""}`) return { ...last, sealedOpen: "failed" as const };
         return last;
     }, [last, id, editedAt, version, failed]);
+}
+
+/** One sealed message a surface names without holding it as a row (a reminder): where it is and which version. */
+export interface SealedMention {
+    readonly id: string;
+    readonly channelId: string;
+    readonly sealed?: boolean;
+    readonly sealedEditedAt?: string;
+}
+
+/**
+ * The one-line excerpt of each sealed message in `entries`, opened on this
+ * device (the server holds none): a string once opened, null when it was tried
+ * and did not open, undefined while it is still opening. Entries that are not
+ * sealed are answered undefined, and keep their own excerpt.
+ */
+export function useOpenedExcerpts(entries: readonly SealedMention[]): (id: string) => string | null | undefined {
+    const [version, setVersion] = useState(0);
+    const active = useSealedChatActive();
+    useEffect(() => {
+        if (!active) return;
+        const wanted = new Map<string, sealedChat.SealedRef[]>();
+        for (const entry of entries)
+            if (entry.sealed && sealedChat.openedContent(entry.id, entry.sealedEditedAt) === undefined)
+                wanted.set(entry.channelId, [...(wanted.get(entry.channelId) ?? []), { id: entry.id, ...(entry.sealedEditedAt ? { editedAt: entry.sealedEditedAt } : {}) }]);
+        if (!wanted.size) return;
+        let live = true;
+        for (const [channelId, refs] of wanted)
+            sealedChat
+                .openSealed(channelId, refs)
+                .then(() => {
+                    if (live) setVersion((current) => current + 1);
+                })
+                .catch((caught: unknown) => console.warn("polaris: sealed messages could not be opened here:", caught));
+        return () => {
+            live = false;
+        };
+    }, [active, entries]);
+    return useMemo(() => {
+        void version;
+        const versions = new Map(entries.map((entry) => [entry.id, entry]));
+        return (id: string) => {
+            const entry = versions.get(id);
+            if (!entry?.sealed) return undefined;
+            const content = sealedChat.openedContent(id, entry.sealedEditedAt);
+            if (content === undefined) return undefined;
+            return content ? plainExcerpt(content.body, PREVIEW_CHARS) : null;
+        };
+    }, [entries, version]);
 }

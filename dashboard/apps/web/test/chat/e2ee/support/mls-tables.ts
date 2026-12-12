@@ -22,8 +22,9 @@ export function memoryPrisma(state: MemoryTablesState) {
             if (key === "AND") return (want as Row[]).every((w) => matches(row, w));
             if (key === "userId_device" || key === "channelId_service" || key === "channelId_epoch_sender_part" || key === "channelId_epoch_recipient") return matches(row, want as Row);
             if (want && typeof want === "object" && !(want instanceof Uint8Array)) {
-                const cond = want as { in?: unknown[]; gt?: bigint; gte?: bigint; lt?: bigint; lte?: bigint; not?: unknown; isEmpty?: boolean; equals?: unknown };
+                const cond = want as { in?: unknown[]; notIn?: unknown[]; gt?: bigint; gte?: bigint; lt?: bigint; lte?: bigint; not?: unknown; isEmpty?: boolean; equals?: unknown };
                 if (cond.in) return cond.in.some((value) => same(row[key], value));
+                if (cond.notIn) return !cond.notIn.some((value) => same(row[key], value));
                 if ("equals" in cond) return same(row[key] ?? null, cond.equals ?? null);
                 if (cond.isEmpty !== undefined) return ((row[key] as unknown[] | undefined) ?? []).length === 0 === cond.isEmpty;
                 if ("not" in cond) return !same(row[key] ?? null, cond.not);

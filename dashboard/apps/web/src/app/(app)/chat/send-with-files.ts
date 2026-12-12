@@ -8,6 +8,9 @@ import { sendFile, type Sent } from "@/components/transfers/move-file";
 import { viewOnceText, type ViewOnceChoice } from "@/lib/chat/view-once-choice";
 import { withoutFiles, type SendOutcome, type SendProgress, type SendTrack } from "./outgoing";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
+import { newClientKey } from "@/lib/offline/outbox";
+import { refusalOf } from "@/lib/chat/e2ee/sealed-refusals";
+import { INSECURE_ORIGIN_REASON, sealedCryptoAvailable } from "@/lib/chat/e2ee/secure-origin";
 
 /** Take a staged file back off the storage, for a send that failed after some of
  *  its files had already gone up. Best effort: the sweep is behind it. */
@@ -73,6 +76,8 @@ export interface FilesMessage {
     readonly notUploaded: (sent: Sent, name: string) => string;
     /** The sentence for a message the server turned down without saying why. */
     readonly notSent: string;
+    /** The sentence for a sealed send from a page that cannot seal (plain http, `secure-origin.ts`); `notSent` when not given. */
+    readonly cannotSeal?: string;
     /** Called once every file is up, right before the message itself is posted. */
     readonly beforePost?: () => void;
     /** A new post in a sealed forum: its title goes inside the seal, its tags beside it. */
@@ -274,6 +279,8 @@ export async function sendWithFiles(message: FilesMessage): Promise<"sent" | Exc
  */
 export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent" | Exclude<SendOutcome, void>> {
     const { channelId, body, track, report, notUploaded } = message;
+    // Nothing can be sealed on a page without the browser's cryptography: said at once, never thrown half way.
+    if (!sealedCryptoAvailable()) return { error: message.cannotSeal ?? message.notSent };
     const viewOnce = (message.viewOnce ?? []).filter((choice) => choice.index < message.files.length);
     // Never scheduled, as the composer and the plain scheduler say (`viewOnce.notScheduled`).
     if (viewOnce.length > 0 && message.sendAt) return { error: message.notSent };
@@ -333,7 +340,7 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
             await sealedChat.scheduleSealedMessage({
                 channelId,
                 body,
-                clientKey: crypto.randomUUID(),
+                clientKey: newClientKey(),
                 parentId: fields.parentId ?? null,
                 replyToId: fields.replyToId ?? null,
                 files: refs,
@@ -344,7 +351,7 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
         const id = await sealedChat.sendSealedMessage({
             channelId,
             body,
-            clientKey: crypto.randomUUID(),
+            clientKey: newClientKey(),
             parentId: fields.parentId ?? null,
             replyToId: fields.replyToId ?? null,
             ...(message.translation ? { translation: message.translation } : {}),
@@ -358,6 +365,8 @@ export async function sendSealedWithFiles(message: FilesMessage): Promise<"sent"
     } catch (caught) {
         console.warn("polaris: a sealed message with files was not sent:", caught);
         await discardAll();
-        return { error: message.notSent };
+        // The server's own words when it gave them (slow mode, a mute, a file limit), never a generic line over them.
+        const said = refusalOf(caught);
+        return { error: said === INSECURE_ORIGIN_REASON ? (message.cannotSeal ?? message.notSent) : said && !said.startsWith("polaris:") ? said : message.notSent };
     }
 }

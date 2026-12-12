@@ -35,6 +35,8 @@ import type { IndexedSealed, SealedSearchIndex } from "./sealed-search-index";
 import type { SegmentReader } from "./search-segments-client";
 import { bodyMatches } from "./sealed-search-index";
 import { noteOpened } from "./sealed-delivered";
+import { insecureOriginError, isInsecureOrigin, sealedCryptoAvailable } from "./secure-origin";
+import { EDIT_UNOPENED, editUnopenedError, editWaitingError } from "./sealed-refusals";
 
 const SEALED_CONTENT_VERSION = 1;
 /** How many opened bodies this page keeps (oldest dropped first). */
@@ -216,6 +218,11 @@ export function configureSealedChat(viewerId: string | null, options?: { readonl
 
 export function sealedChatActive(): boolean {
     return viewer !== null;
+}
+
+/** The account sealed chat is open for on this page, or null: whose name an opened message is read for. */
+export function sealedViewerId(): string | null {
+    return viewer;
 }
 
 const activeListeners = new Set<() => void>();
@@ -401,6 +408,8 @@ export function joinSealedOnOpen(channelId: string): Promise<void> {
 function device(): Promise<MlsDevice> {
     const userId = viewer;
     if (!userId) return Promise.reject(new Error("sealed chat is off"));
+    // A plain http page has no browser cryptography: refused at once, never waited on (`secure-origin.ts`).
+    if (!sealedCryptoAvailable()) return Promise.reject(insecureOriginError());
     // Imported on first use, so a page with sealed chat off never loads them.
     opening ??= Promise.all([import("./mls-browser"), import("./account-key-client")])
         .then(async ([browser, keys]) => {
@@ -627,13 +636,14 @@ const stuckListeners = new Set<() => void>();
 let stuckTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * Whether this version of a sealed row has not been read on this device: it is
- * waiting for its key, has not been opened yet, or did not open. Only a row that
- * opened to its content was shown, so only that one may be read-marked (BUG-0127).
+ * Whether this version of a sealed row may still be read on this device and
+ * has not been: it is waiting for its key or has not been tried yet (BUG-0127).
+ * One that was tried and did not open is not: no wait opens it, and holding
+ * the read mark before it would pin every later message unread for good.
  */
 export function sealedUnreadHere(id: string, editedAt?: string): boolean {
     const key = versionKey(id, editedAt);
-    return waitingRows.has(key) || !opened.get(key);
+    return waitingRows.has(key) || !opened.has(key);
 }
 
 /** Whether this version of a sealed row has waited past `STUCK_AFTER_MS` on this device and still has not opened. */
@@ -915,6 +925,10 @@ export async function sendSealedMessage(input: SealedSendInput): Promise<string>
     const content = await sealed;
     keep(id, content);
     index(input.channelId, id, undefined, content);
+    // Who it names, said beside the seal - account ids and the room, never words (`sealed-mentions.ts`).
+    void import("./sealed-mentions-client")
+        .then((mentions) => mentions.noteMentions(id, content.body))
+        .catch((caught: unknown) => console.warn("polaris: who a sealed message names was not said:", caught));
     return id;
 }
 
@@ -977,6 +991,10 @@ export function sealedSendFailure(caught: unknown): "refused" | "unreachable" {
     const status = typeof failure?.status === "number" ? failure.status : 0;
     // A build without the MLS binding (`mls-browser.ts`, MLS_UNAVAILABLE): waiting never brings it.
     if (failure?.name === "MlsUnavailable") return "refused";
+    // A page without the browser's cryptography (plain http): only the secure address brings it.
+    if (isInsecureOrigin(caught)) return "refused";
+    // An edit whose earlier version does not open here: sending it would drop the files it carries.
+    if (failure?.name === EDIT_UNOPENED) return "refused";
     return failure?.name === "MlsRequestError" && status >= 400 && status < 500 && status !== 429 ? "refused" : "unreachable";
 }
 
@@ -1119,11 +1137,20 @@ export interface SealedEditInput extends SealedContent {
  */
 export async function editSealedMessage(input: SealedEditInput): Promise<string> {
     const shown = versionKey(input.messageId, input.editedAt);
-    const before = opened.get(shown);
+    let before = opened.get(shown);
+    // Not opened on this page (an edit kept offline and sent after a reload): the version it replaces
+    // is opened first, so the files, title and card it carries are sealed again - never dropped for everybody.
+    if (before === undefined) {
+        const found = (await openVersioned(input.channelId, [{ id: input.messageId, ...(input.editedAt ? { editedAt: input.editedAt } : {}) }])).get(input.messageId);
+        if (found?.content) before = found.content;
+        else if (waitingRows.has(versionKey(input.messageId, found?.editedAt ?? input.editedAt))) throw editWaitingError();
+        else throw editUnopenedError();
+    }
+    if (before === null) throw editUnopenedError();
     // An edit rewrites the words; the files the message carries stay, with their keys, and a forum post keeps its title.
     // Its card too while the first link is the same one; a new link gets a new card.
-    const kept = before?.link && core.firstLink(input.body) === before.link.url ? before.link : undefined;
-    let content = contentOf({ ...input, files: input.files ?? before?.files, title: input.title ?? before?.title, link: input.link ?? kept });
+    const kept = before.link && core.firstLink(input.body) === before.link.url ? before.link : undefined;
+    let content = contentOf({ ...input, files: input.files ?? before.files, title: input.title ?? before.title, link: input.link ?? kept });
     keep(shown, content);
     try {
         if (!content.link && !content.poll) {
@@ -1138,8 +1165,7 @@ export async function editSealedMessage(input: SealedEditInput): Promise<string>
         correctSegments(mls, input.channelId, input.messageId, editedAt, content);
         return editedAt;
     } catch (caught) {
-        if (before === undefined) opened.delete(shown);
-        else keep(shown, before);
+        keep(shown, before);
         throw caught;
     }
 }
