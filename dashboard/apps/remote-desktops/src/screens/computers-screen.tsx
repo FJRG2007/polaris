@@ -27,8 +27,27 @@ import { MoveDialog } from "./move-dialog";
 import { DRAG_TYPE, GroupsRail } from "./groups-rail";
 import * as groupActions from "../actions/groups";
 import { ALL_GROUPS, MAX_BULK, groupPath, type GroupList, type GroupView } from "../model/groups";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
-import { ArrowRightLeft, FileUp, FolderInput, Monitor, MoreHorizontal, Plus, SearchX, SquareTerminal, Trash2, X } from "lucide-react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type DragEvent,
+    type MouseEvent
+} from "react";
+import {
+    ArrowRightLeft,
+    FileUp,
+    FolderInput,
+    Monitor,
+    MoreHorizontal,
+    Plus,
+    SearchX,
+    SquareTerminal,
+    Trash2,
+    X
+} from "lucide-react";
 import * as model from "../model/computers";
 import {
     Button,
@@ -53,7 +72,10 @@ const { ShareDialog } = hostUi.accessShareDialog;
 const { TransferDialog } = hostUi.transferDialog;
 
 const SEARCH_DELAY_MS = 250;
-const DEFAULT_SORT: { order: model.ComputerSort; direction: SortDirection } = { order: "name", direction: "asc" };
+const DEFAULT_SORT: { order: model.ComputerSort; direction: SortDirection } = {
+    order: "name",
+    direction: "asc"
+};
 
 /** The pages past the first, for the view they were loaded in. */
 interface MorePages {
@@ -80,26 +102,41 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
     const [confirm, confirmDialog] = hostUi.confirmDialog.useConfirm();
     const [typed, setTyped] = useState("");
     const search = useDebounced(typed.trim(), SEARCH_DELAY_MS);
-    const [picked, setPicked] = useState<Omit<model.ComputerFilters, "search">>(model.DEFAULT_FILTERS);
+    const [picked, setPicked] = useState<Omit<model.ComputerFilters, "search">>(
+        model.DEFAULT_FILTERS
+    );
     const [sort, setSort] = useState(DEFAULT_SORT);
     const filters = useMemo<model.ComputerFilters>(() => ({ ...picked, search }), [picked, search]);
     const view = JSON.stringify({ ...filters, sort: sort.order, direction: sort.direction });
 
     const load = useCallback(
         () =>
-            unwrap(() => actions.listComputersAction({ ...JSON.parse(view), cursor: null }), t("errors.loadFailed")).then(
-                ({ computers, manager, next }): model.ComputerPage => ({ computers, manager, next })
-            ),
+            unwrap(
+                () => actions.listComputersAction({ ...JSON.parse(view), cursor: null }),
+                t("errors.loadFailed")
+            ).then(({ computers, manager, next }): model.ComputerPage => ({
+                computers,
+                manager,
+                next
+            })),
         [view, t]
     );
-    const reading = hostUi.liveRead.useLiveRead<model.ComputerPage>({ cacheKey: `remote-desktops:computers:${view}`, load });
+    const reading = hostUi.liveRead.useLiveRead<model.ComputerPage>({
+        cacheKey: `remote-desktops:computers:${view}`,
+        load
+    });
     const manager = reading.data?.manager ?? managerAtFirstPaint;
     const [more, setMore] = useState<MorePages | null>(null);
     const [loadingMore, setLoadingMore] = useState(false);
     const [moreFailed, setMoreFailed] = useState<{ view: string; error: string } | null>(null);
     const extra = more?.view === view ? more : null;
     const first = reading.data?.computers ?? null;
-    const computers = first ? [...first, ...(extra?.computers ?? []).filter((one) => !first.some((seen) => seen.id === one.id))] : null;
+    const computers = first
+        ? [
+              ...first,
+              ...(extra?.computers ?? []).filter((one) => !first.some((seen) => seen.id === one.id))
+          ]
+        : null;
     const next = extra ? extra.next : (reading.data?.next ?? null);
     const narrowed = model.filtersActive({ ...filters, search: typed });
 
@@ -110,15 +147,28 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
 
     // Groups: the rail's list, and what is being done to a group or to a selection.
     const loadGroups = useCallback(
-        () => unwrap(() => groupActions.listGroupsAction(), t("errors.loadFailed")).then(({ groups, ungrouped, total }): GroupList => ({ groups, ungrouped, total })),
+        () =>
+            unwrap(() => groupActions.listGroupsAction(), t("errors.loadFailed")).then(
+                ({ groups, ungrouped, total }): GroupList => ({ groups, ungrouped, total })
+            ),
         [t]
     );
-    const groupsRead = hostUi.liveRead.useLiveRead<GroupList>({ cacheKey: "remote-desktops:groups", load: loadGroups });
+    const groupsRead = hostUi.liveRead.useLiveRead<GroupList>({
+        cacheKey: "remote-desktops:groups",
+        load: loadGroups
+    });
     const groupList = groupsRead.data ?? null;
     const groups = groupList?.groups ?? [];
-    const [grouping, setGrouping] = useState<{ group: GroupView | null; parent: GroupView | null } | null>(null);
+    const [grouping, setGrouping] = useState<{
+        group: GroupView | null;
+        parent: GroupView | null;
+    } | null>(null);
     const [transferringGroup, setTransferringGroup] = useState<GroupView | null>(null);
-    const [moving, setMoving] = useState<{ ids: string[]; name: string; current: string | null } | null>(null);
+    const [moving, setMoving] = useState<{
+        ids: string[];
+        name: string;
+        current: string | null;
+    } | null>(null);
     const [bulkTransfer, setBulkTransfer] = useState(false);
 
     // The selection: by id, so it survives pages loading; cleared when the view changes.
@@ -139,10 +189,20 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
         setLoadingMore(true);
         setMoreFailed(null);
         try {
-            const page = await unwrap(() => actions.listComputersAction({ ...JSON.parse(view), cursor: next }), t("errors.loadFailed"));
-            setMore({ view, computers: [...(extra?.computers ?? []), ...page.computers], next: page.next });
+            const page = await unwrap(
+                () => actions.listComputersAction({ ...JSON.parse(view), cursor: next }),
+                t("errors.loadFailed")
+            );
+            setMore({
+                view,
+                computers: [...(extra?.computers ?? []), ...page.computers],
+                next: page.next
+            });
         } catch (caught) {
-            setMoreFailed({ view, error: caught instanceof Error ? caught.message : t("errors.loadFailed") });
+            setMoreFailed({
+                view,
+                error: caught instanceof Error ? caught.message : t("errors.loadFailed")
+            });
         } finally {
             setLoadingMore(false);
         }
@@ -150,13 +210,15 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
 
     /** Put these rows on screen in place of what is shown, the first page and the rest alike. */
     const show = (change: (list: model.ComputerCard[]) => model.ComputerCard[]) => {
-        if (reading.data) reading.replace({ ...reading.data, computers: change(reading.data.computers) });
+        if (reading.data)
+            reading.replace({ ...reading.data, computers: change(reading.data.computers) });
         if (extra) setMore({ ...extra, computers: change(extra.computers) });
     };
 
     const saved = (computer: model.ComputerCard) => {
         // An edit stays where it is; a new one belongs wherever the order puts it.
-        if (computers?.some((one) => one.id === computer.id)) show((list) => list.map((one) => (one.id === computer.id ? computer : one)));
+        if (computers?.some((one) => one.id === computer.id))
+            show((list) => list.map((one) => (one.id === computer.id ? computer : one)));
         else startOver();
     };
 
@@ -172,7 +234,10 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
         // Optimistic: gone at once, back with the reason if the server says no.
         show((list) => list.filter((one) => one.id !== computer.id));
         try {
-            await unwrap(() => actions.removeComputerAction({ id: computer.id }), t("errors.generic"));
+            await unwrap(
+                () => actions.removeComputerAction({ id: computer.id }),
+                t("errors.generic")
+            );
         } catch (caught) {
             reading.replace(before.page);
             if (before.extra) setMore(before.extra);
@@ -196,7 +261,10 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
         const to = ids.indexOf(computer.id);
         const on = !selected.has(computer.id);
         // Shift extends from the last one ticked to this one, the way a file list does.
-        const span = range && from >= 0 && to >= 0 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [computer.id];
+        const span =
+            range && from >= 0 && to >= 0
+                ? ids.slice(Math.min(from, to), Math.max(from, to) + 1)
+                : [computer.id];
         setSelected((before) => {
             const next = new Set(before);
             for (const id of span) {
@@ -219,7 +287,10 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
         const before = { page: reading.data, extra };
         show((list) => list.map((one) => (ids.includes(one.id) ? { ...one, groupId } : one)));
         try {
-            await unwrap(() => groupActions.moveComputersAction({ ids, groupId }), t("errors.generic"));
+            await unwrap(
+                () => groupActions.moveComputersAction({ ids, groupId }),
+                t("errors.generic")
+            );
             toast.show({ title: t("groups.moved", { count: ids.length }) });
             groupsRead.refresh();
             // In a group's own list, a computer filed elsewhere leaves it.
@@ -263,9 +334,15 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
         });
         if (!ok) return;
         try {
-            await unwrap(() => groupActions.deleteGroupAction({ id: group.id }), t("errors.generic"));
+            await unwrap(
+                () => groupActions.deleteGroupAction({ id: group.id }),
+                t("errors.generic")
+            );
             // Looking at the group that is gone, or one inside it: back to every computer.
-            if (picked.group === group.id || groups.some((one) => one.id === picked.group && one.parentId === group.id)) {
+            if (
+                picked.group === group.id ||
+                groups.some((one) => one.id === picked.group && one.parentId === group.id)
+            ) {
                 setPicked((before) => ({ ...before, group: ALL_GROUPS }));
             }
             groupsRead.refresh();
@@ -288,7 +365,10 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
         event.dataTransfer.effectAllowed = "move";
     };
 
-    const pick = <K extends keyof typeof picked>(key: K) => (value: string) => setPicked((before) => ({ ...before, [key]: value }) as typeof before);
+    const pick =
+        <K extends keyof typeof picked>(key: K) =>
+        (value: string) =>
+            setPicked((before) => ({ ...before, [key]: value }) as typeof before);
 
     const openFromRow = (event: MouseEvent, computer: model.ComputerCard) => {
         // Listed by a role that sees every computer without opening them: the row says why.
@@ -326,11 +406,7 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
             <PageHeader
                 title={t("title")}
                 description={manager ? t("manageDescription") : t("description")}
-                actions={
-                    manager ? (
-                        <div className="flex flex-wrap gap-2">{addButtons}</div>
-                    ) : null
-                }
+                actions={manager ? <div className="flex flex-wrap gap-2">{addButtons}</div> : null}
             />
             {computers === null && reading.error ? (
                 <EmptyState
@@ -343,7 +419,11 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                     icon={<Monitor className="size-5" aria-hidden />}
                     title={t("empty.title")}
                     description={manager ? t("empty.manageBody") : t("empty.body")}
-                    action={manager ? <div className="flex flex-wrap justify-center gap-2">{addButtons}</div> : undefined}
+                    action={
+                        manager ? (
+                            <div className="flex flex-wrap justify-center gap-2">{addButtons}</div>
+                        ) : undefined
+                    }
                 />
             ) : (
                 <div className="flex min-w-0 flex-col gap-4 lg:flex-row">
@@ -375,8 +455,14 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                 onValueChange={pick("protocol")}
                                 aria-label={t("table.protocol")}
                                 options={[
-                                    { value: model.ALL_PROTOCOLS, label: t("filters.allProtocols") },
-                                    ...model.PROTOCOLS.map((value) => ({ value, label: t(`protocol.${value}`) }))
+                                    {
+                                        value: model.ALL_PROTOCOLS,
+                                        label: t("filters.allProtocols")
+                                    },
+                                    ...model.PROTOCOLS.map((value) => ({
+                                        value,
+                                        label: t(`protocol.${value}`)
+                                    }))
                                 ]}
                             />
                             <Select
@@ -384,14 +470,20 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                 value={picked.used}
                                 onValueChange={pick("used")}
                                 aria-label={t("table.lastUsed")}
-                                options={model.USE_FILTERS.map((value) => ({ value, label: t(`filters.used.${value}`) }))}
+                                options={model.USE_FILTERS.map((value) => ({
+                                    value,
+                                    label: t(`filters.used.${value}`)
+                                }))}
                             />
                             <Select
                                 className="w-full sm:w-48"
                                 value={picked.signIn}
                                 onValueChange={pick("signIn")}
                                 aria-label={t("filters.signIn.label")}
-                                options={model.SIGN_IN_FILTERS.map((value) => ({ value, label: t(`filters.signIn.${value}`) }))}
+                                options={model.SIGN_IN_FILTERS.map((value) => ({
+                                    value,
+                                    label: t(`filters.signIn.${value}`)
+                                }))}
                             />
                             {manager ? (
                                 <Select
@@ -399,7 +491,10 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                     value={picked.access}
                                     onValueChange={pick("access")}
                                     aria-label={t("filters.access.label")}
-                                    options={model.ACCESS_FILTERS.map((value) => ({ value, label: t(`filters.access.${value}`) }))}
+                                    options={model.ACCESS_FILTERS.map((value) => ({
+                                        value,
+                                        label: t(`filters.access.${value}`)
+                                    }))}
                                 />
                             ) : null}
                             {narrowed ? (
@@ -409,22 +504,59 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                             ) : null}
                         </div>
                         {chosen.length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface/60 px-3 py-2" role="toolbar" aria-label={t("bulk.label")}>
-                                <span className="me-auto min-w-0 text-sm font-medium">{t("bulk.selected", { count: chosen.length })}</span>
-                                {tooMany ? <span className="text-xs text-muted-foreground">{t("bulk.tooMany", { max: MAX_BULK })}</span> : null}
-                                <Button variant="outline" size="sm" disabled={tooMany} onClick={() => setMoving({ ids: chosenIds, name: t("bulk.name", { count: chosen.length }), current: null })}>
+                            <div
+                                className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface/60 px-3 py-2"
+                                role="toolbar"
+                                aria-label={t("bulk.label")}
+                            >
+                                <span className="me-auto min-w-0 text-sm font-medium">
+                                    {t("bulk.selected", { count: chosen.length })}
+                                </span>
+                                {tooMany ? (
+                                    <span className="text-xs text-muted-foreground">
+                                        {t("bulk.tooMany", { max: MAX_BULK })}
+                                    </span>
+                                ) : null}
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={tooMany}
+                                    onClick={() =>
+                                        setMoving({
+                                            ids: chosenIds,
+                                            name: t("bulk.name", { count: chosen.length }),
+                                            current: null
+                                        })
+                                    }
+                                >
                                     <FolderInput className="size-4 shrink-0" aria-hidden />
                                     {t("groups.moveToGroup")}
                                 </Button>
-                                <Button variant="outline" size="sm" disabled={tooMany} onClick={() => setBulkTransfer(true)}>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={tooMany}
+                                    onClick={() => setBulkTransfer(true)}
+                                >
                                     <ArrowRightLeft className="size-4 shrink-0" aria-hidden />
                                     {t("actions.transfer")}
                                 </Button>
-                                <Button variant="outline" size="sm" disabled={tooMany} onClick={() => void removeChosen()}>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={tooMany}
+                                    onClick={() => void removeChosen()}
+                                >
                                     <Trash2 className="size-4 shrink-0" aria-hidden />
                                     {t("actions.remove")}
                                 </Button>
-                                <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())} aria-label={t("bulk.clear")} title={t("bulk.clear")}>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setSelected(new Set())}
+                                    aria-label={t("bulk.clear")}
+                                    title={t("bulk.clear")}
+                                >
                                     <X className="size-4 shrink-0" aria-hidden />
                                 </Button>
                             </div>
@@ -442,14 +574,24 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                             />
                         ) : (
                             <div className="overflow-x-auto overscroll-x-contain rounded-lg border border-border">
-                                <table className="w-full text-sm" aria-label={t("title")} aria-busy={computers === null}>
+                                <table
+                                    className="w-full text-sm"
+                                    aria-label={t("title")}
+                                    aria-busy={computers === null}
+                                >
                                     <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
                                         <tr>
                                             {manager ? (
                                                 <th scope="col" className="w-0 px-3 py-2">
                                                     <Checkbox
-                                                        checked={manageable.length > 0 && chosen.length === manageable.length}
-                                                        indeterminate={chosen.length > 0 && chosen.length < manageable.length}
+                                                        checked={
+                                                            manageable.length > 0 &&
+                                                            chosen.length === manageable.length
+                                                        }
+                                                        indeterminate={
+                                                            chosen.length > 0 &&
+                                                            chosen.length < manageable.length
+                                                        }
                                                         onChange={toggleAll}
                                                         disabled={computers === null}
                                                         aria-label={t("bulk.all")}
@@ -461,14 +603,18 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                                 label={t("table.name")}
                                                 order="name"
                                                 sort={sort}
-                                                onSort={(order) => setSort((before) => nextSort(before, order))}
+                                                onSort={(order) =>
+                                                    setSort((before) => nextSort(before, order))
+                                                }
                                             />
                                             <SortHeader
                                                 className="hidden md:table-cell"
                                                 label={t("table.protocol")}
                                                 order="protocol"
                                                 sort={sort}
-                                                onSort={(order) => setSort((before) => nextSort(before, order))}
+                                                onSort={(order) =>
+                                                    setSort((before) => nextSort(before, order))
+                                                }
                                             />
                                             {manager ? (
                                                 <SortHeader
@@ -476,7 +622,9 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                                     label={t("table.address")}
                                                     order="address"
                                                     sort={sort}
-                                                    onSort={(order) => setSort((before) => nextSort(before, order))}
+                                                    onSort={(order) =>
+                                                        setSort((before) => nextSort(before, order))
+                                                    }
                                                 />
                                             ) : null}
                                             <SortHeader
@@ -484,18 +632,29 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                                 label={t("table.lastUsed")}
                                                 order="lastUsed"
                                                 sort={sort}
-                                                onSort={(order) => setSort((before) => nextSort(before, order, "desc"))}
+                                                onSort={(order) =>
+                                                    setSort((before) =>
+                                                        nextSort(before, order, "desc")
+                                                    )
+                                                }
                                             />
                                             <th scope="col" className="w-0 px-1 py-2">
-                                                <span className="sr-only">{t("table.actions")}</span>
+                                                <span className="sr-only">
+                                                    {t("table.actions")}
+                                                </span>
                                             </th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {computers === null
                                             ? Array.from({ length: 6 }, (_, index) => (
-                                                  <tr key={index} className="border-t border-border">
-                                                      {manager ? <td className="px-3 py-2.5" /> : null}
+                                                  <tr
+                                                      key={index}
+                                                      className="border-t border-border"
+                                                  >
+                                                      {manager ? (
+                                                          <td className="px-3 py-2.5" />
+                                                      ) : null}
                                                       <td className="w-full max-w-0 px-3 py-2.5">
                                                           <Skeleton className="h-4 w-48 max-w-full" />
                                                       </td>
@@ -519,10 +678,20 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                                                       computer={computer}
                                                       manager={manager}
                                                       picked={selected.has(computer.id)}
-                                                      group={picked.group === ALL_GROUPS ? groupPath(groups, computer.groupId) : ""}
+                                                      group={
+                                                          picked.group === ALL_GROUPS
+                                                              ? groupPath(groups, computer.groupId)
+                                                              : ""
+                                                      }
                                                       onToggle={(range) => toggle(computer, range)}
                                                       onDrag={(event) => dragRow(event, computer)}
-                                                      onMove={() => setMoving({ ids: [computer.id], name: computer.name, current: computer.groupId })}
+                                                      onMove={() =>
+                                                          setMoving({
+                                                              ids: [computer.id],
+                                                              name: computer.name,
+                                                              current: computer.groupId
+                                                          })
+                                                      }
                                                       onOpen={openFromRow}
                                                       onEdit={() => setEditing({ id: computer.id })}
                                                       onShare={() => setSharing(computer)}
@@ -556,7 +725,12 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                     }}
                 />
             ) : null}
-            {importing ? <ImportDialog onOpenChange={(open) => !open && setImporting(false)} onImported={startOver} /> : null}
+            {importing ? (
+                <ImportDialog
+                    onOpenChange={(open) => !open && setImporting(false)}
+                    onImported={startOver}
+                />
+            ) : null}
             {sharing ? (
                 <ShareDialog
                     open
@@ -598,7 +772,9 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                         const ids = moving.ids;
                         setMoving(null);
                         setSelected(new Set());
-                        show((list) => list.map((one) => (ids.includes(one.id) ? { ...one, groupId } : one)));
+                        show((list) =>
+                            list.map((one) => (ids.includes(one.id) ? { ...one, groupId } : one))
+                        );
                         groupsChanged();
                     }}
                 />
@@ -612,7 +788,13 @@ export function ComputersScreen({ manager: managerAtFirstPaint }: { manager: boo
                     name={transferringGroup.name}
                     onDone={() => {
                         // It is no longer on this shelf: leave its list if that is the one open.
-                        if (picked.group === transferringGroup.id || groups.some((one) => one.id === picked.group && one.parentId === transferringGroup.id)) {
+                        if (
+                            picked.group === transferringGroup.id ||
+                            groups.some(
+                                (one) =>
+                                    one.id === picked.group && one.parentId === transferringGroup.id
+                            )
+                        ) {
                             setPicked((before) => ({ ...before, group: ALL_GROUPS }));
                         }
                         groupsChanged();
@@ -667,7 +849,11 @@ function ComputerRow({
     onRemove: () => void;
 }) {
     const t = useRemoteT();
-    const lastUsed = computer.lastUsedAt ? <hostUi.relativeTime.RelativeTime iso={computer.lastUsedAt} /> : t("card.neverUsed");
+    const lastUsed = computer.lastUsedAt ? (
+        <hostUi.relativeTime.RelativeTime iso={computer.lastUsedAt} />
+    ) : (
+        t("card.neverUsed")
+    );
     const notes = [
         group,
         computer.description,
@@ -676,7 +862,8 @@ function ComputerRow({
     ]
         .filter(Boolean)
         .join(" · ");
-    const unreachable = computer.reach && computer.reach !== "reachable" ? t(`reach.short.${computer.reach}`) : "";
+    const unreachable =
+        computer.reach && computer.reach !== "reachable" ? t(`reach.short.${computer.reach}`) : "";
     const viewOnly = computer.connectable === false;
     const manages = manager && !computer.guest;
     return (
@@ -692,7 +879,12 @@ function ComputerRow({
                         <Checkbox
                             checked={picked}
                             aria-label={t("bulk.pick", { name: computer.name })}
-                            onChange={(event) => onToggle("shiftKey" in event.nativeEvent && event.nativeEvent.shiftKey === true)}
+                            onChange={(event) =>
+                                onToggle(
+                                    "shiftKey" in event.nativeEvent &&
+                                        event.nativeEvent.shiftKey === true
+                                )
+                            }
                         />
                     ) : null}
                 </td>
@@ -712,12 +904,19 @@ function ComputerRow({
                                 {computer.name}
                             </span>
                         ) : (
-                            <Link href={connectHref(computer)} className="truncate font-medium hover:underline" title={computer.name}>
+                            <Link
+                                href={connectHref(computer)}
+                                className="truncate font-medium hover:underline"
+                                title={computer.name}
+                            >
                                 {computer.name}
                             </Link>
                         )}
                         {viewOnly ? (
-                            <span className="truncate text-xs text-muted-foreground" title={t("card.viewOnly")}>
+                            <span
+                                className="truncate text-xs text-muted-foreground"
+                                title={t("card.viewOnly")}
+                            >
                                 {t("card.viewOnly")}
                             </span>
                         ) : null}
@@ -740,7 +939,9 @@ function ComputerRow({
                     </div>
                 </div>
             </td>
-            <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground md:table-cell">{t(`protocol.${computer.protocol}`)}</td>
+            <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground md:table-cell">
+                {t(`protocol.${computer.protocol}`)}
+            </td>
             {manager ? (
                 <td className="hidden max-w-[16rem] px-3 py-2 lg:table-cell">
                     {computer.address ? (
@@ -754,11 +955,17 @@ function ComputerRow({
                     )}
                 </td>
             ) : null}
-            <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground sm:table-cell">{lastUsed}</td>
+            <td className="hidden whitespace-nowrap px-3 py-2 text-muted-foreground sm:table-cell">
+                {lastUsed}
+            </td>
             <td className="px-1 py-1 text-end">
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="sm" aria-label={t("actions.more", { name: computer.name })}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={t("actions.more", { name: computer.name })}
+                        >
                             <MoreHorizontal className="size-4 shrink-0" aria-hidden />
                         </Button>
                     </DropdownMenuTrigger>
@@ -774,11 +981,21 @@ function ComputerRow({
                         )}
                         {manages ? (
                             <>
-                                <DropdownMenuItem onSelect={onEdit}>{t("actions.edit")}</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={onMove}>{t("groups.moveToGroup")}</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={onShare}>{t("actions.share")}</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={onTransfer}>{t("actions.transfer")}</DropdownMenuItem>
-                                <DropdownMenuItem onSelect={onRemove}>{t("actions.remove")}</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={onEdit}>
+                                    {t("actions.edit")}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={onMove}>
+                                    {t("groups.moveToGroup")}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={onShare}>
+                                    {t("actions.share")}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={onTransfer}>
+                                    {t("actions.transfer")}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onSelect={onRemove}>
+                                    {t("actions.remove")}
+                                </DropdownMenuItem>
                             </>
                         ) : null}
                     </DropdownMenuContent>

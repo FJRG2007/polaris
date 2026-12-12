@@ -34,18 +34,22 @@ export default async function OrganizationPeoplePage({
 
     const viewer = { id: user.id, isAdmin: user.isAdmin };
     const canManage = hasOrgPermission(access.permissions, "people.manage");
-    const [members, invitations, emailed, roles, policy, settings, outside, catalog] = await Promise.all([
-        listOrgMembers(org.id, viewer),
-        listOrgInvitations(org.id, viewer),
-        listOrgEmailInvites(org.id, { canManage }),
-        listOrgRoles(org.id),
-        organizationPolicy(),
-        prisma.organization.findUnique({ where: { id: org.id }, select: { defaultInviteRole: true } }),
-        // Who holds one of its things from off the roster: for whoever runs it.
-        canManage ? outsideRows(org.id, user) : Promise.resolve([]),
-        // What a member's own permissions list, exactly as the role editor does.
-        orgPermissionCatalog()
-    ]);
+    const [members, invitations, emailed, roles, policy, settings, outside, catalog] =
+        await Promise.all([
+            listOrgMembers(org.id, viewer),
+            listOrgInvitations(org.id, viewer),
+            listOrgEmailInvites(org.id, { canManage }),
+            listOrgRoles(org.id),
+            organizationPolicy(),
+            prisma.organization.findUnique({
+                where: { id: org.id },
+                select: { defaultInviteRole: true }
+            }),
+            // Who holds one of its things from off the roster: for whoever runs it.
+            canManage ? outsideRows(org.id, user) : Promise.resolve([]),
+            // What a member's own permissions list, exactly as the role editor does.
+            orgPermissionCatalog()
+        ]);
 
     return (
         <PeopleView
@@ -78,10 +82,19 @@ export default async function OrganizationPeoplePage({
 /** The organization's outside collaborators, worded for the reader: each thing's
  *  kind and capability in their language, and where it opens. Only the things
  *  the reader may share themselves are listed, the same check removing one runs. */
-async function outsideRows(orgId: string, viewer: OrgPageContext["user"]): Promise<OutsideCollaboratorRow[]> {
+async function outsideRows(
+    orgId: string,
+    viewer: OrgPageContext["user"]
+): Promise<OutsideCollaboratorRow[]> {
     const listed = await outsideCollaborators(orgId);
     if (listed.length === 0) return [];
-    const subjects = [...new Set(listed.flatMap((person) => person.grants.map((grant) => `${grant.subject}:${grant.subjectId}`)))];
+    const subjects = [
+        ...new Set(
+            listed.flatMap((person) =>
+                person.grants.map((grant) => `${grant.subject}:${grant.subjectId}`)
+            )
+        )
+    ];
     const shareable = new Set(
         (
             await Promise.all(
@@ -98,7 +111,12 @@ async function outsideRows(orgId: string, viewer: OrgPageContext["user"]): Promi
         ).filter((key): key is string => key !== null)
     );
     const people = listed
-        .map((person) => ({ ...person, grants: person.grants.filter((grant) => shareable.has(`${grant.subject}:${grant.subjectId}`)) }))
+        .map((person) => ({
+            ...person,
+            grants: person.grants.filter((grant) =>
+                shareable.has(`${grant.subject}:${grant.subjectId}`)
+            )
+        }))
         .filter((person) => person.grants.length > 0);
     if (people.length === 0) return [];
     return Promise.all(

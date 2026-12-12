@@ -25,7 +25,9 @@ describe("apps' organization permissions", () => {
                 "places.manage"
             ])
         );
-        const connect = core.appOrgPermissions().find((definition) => definition.key === "remote-desktops.connect");
+        const connect = core
+            .appOrgPermissions()
+            .find((definition) => definition.key === "remote-desktops.connect");
         expect(connect?.label["es-ES"]).toBe("Conectarse a los equipos remotos de la organización");
     });
 });

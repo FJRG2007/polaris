@@ -52,14 +52,23 @@ function globalManage(user: SessionUser): Promise<boolean> {
 }
 
 /** The caller's role permissions in an organization, or null when they are not a member. */
-export async function orgPermissions(user: SessionUser, orgId: string): Promise<readonly string[] | null> {
-    const access = await host.workspaceScope.orgAccess({ id: user.id, isAdmin: user.isAdmin }, orgId);
+export async function orgPermissions(
+    user: SessionUser,
+    orgId: string
+): Promise<readonly string[] | null> {
+    const access = await host.workspaceScope.orgAccess(
+        { id: user.id, isAdmin: user.isAdmin },
+        orgId
+    );
     return access ? access.permissions : null;
 }
 
 /** The shelf the caller has open; refused when it is an organization they no longer belong to. */
 export async function currentShelf(user: SessionUser): Promise<Shelf> {
-    const [opened, manage] = await Promise.all([host.workspaceScope.currentShelf(user.id), globalManage(user)]);
+    const [opened, manage] = await Promise.all([
+        host.workspaceScope.currentShelf(user.id),
+        globalManage(user)
+    ]);
     if (!opened.orgId) return { orgId: null, manager: manage, seesAll: manage, connects: manage };
     const permissions = await orgPermissions(user, opened.orgId);
     if (!permissions) throw new RemoteRefusal("errors.notMember");
@@ -67,8 +76,12 @@ export async function currentShelf(user: SessionUser): Promise<Shelf> {
     return {
         orgId: opened.orgId,
         manager,
-        seesAll: manager || ROLE_REACHES.view.some((permission) => hasOrgPermission(permissions, permission)),
-        connects: manager || ROLE_REACHES.connect.some((permission) => hasOrgPermission(permissions, permission))
+        seesAll:
+            manager ||
+            ROLE_REACHES.view.some((permission) => hasOrgPermission(permissions, permission)),
+        connects:
+            manager ||
+            ROLE_REACHES.connect.some((permission) => hasOrgPermission(permissions, permission))
     };
 }
 
