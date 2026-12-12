@@ -25,7 +25,6 @@ import { getTranslations } from "@/lib/i18n/request";
 import { adapterFor } from "./registry";
 import type { OrgActor } from "@/lib/orgs/org-service";
 import type { TransferKind, TransferTarget } from "./kinds";
-import { describeTwoFactorMethods } from "@/lib/two-factor-delivery";
 
 /** Why a transfer waits. `stepUp`: the screen asks for the proof and retries;
  *  `no-second-factor`: the screen offers to set one up. */
@@ -37,6 +36,9 @@ export interface TransferProofRefusal {
 
 /** Whether the account has a second factor it can be asked for right now. */
 export async function hasSecondFactor(userId: string): Promise<boolean> {
+    // Loaded on use: the delivery module reaches sign-in and its environment,
+    // and every action that can start a transfer imports this one.
+    const { describeTwoFactorMethods } = await import("@/lib/two-factor-delivery");
     const methods = await describeTwoFactorMethods(userId);
     return methods.some((method) => method.enabled && method.available);
 }
