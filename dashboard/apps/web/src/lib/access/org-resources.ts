@@ -136,6 +136,24 @@ const NAMED: Partial<Record<string, (ids: string[]) => Promise<{ id: string; nam
         prisma.remoteComputer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })
 };
 
+/** The readable names of these things, keyed `subject:id`: one query per kind
+ *  that has a name, none for the kinds that do not. */
+export async function subjectNames(
+    things: readonly { subject: string; subjectId: string }[]
+): Promise<Map<string, string>> {
+    const names = new Map<string, string>();
+    const bySubject = new Map<string, string[]>();
+    for (const thing of things) bySubject.set(thing.subject, [...(bySubject.get(thing.subject) ?? []), thing.subjectId]);
+    await Promise.all(
+        [...bySubject].map(async ([subject, ids]) => {
+            const read = NAMED[subject];
+            if (!read) return;
+            for (const row of await read([...new Set(ids)])) names.set(`${subject}:${row.id}`, row.name);
+        })
+    );
+    return names;
+}
+
 /**
  * Everybody off the roster who holds a grant on one of this organization's
  * things, with what each holds, oldest grant first. Grants that have run out
@@ -165,16 +183,8 @@ export async function outsideCollaborators(orgId: string, now = new Date()): Pro
         select: { id: true, name: true, username: true, image: true }
     });
 
-    const names = new Map<string, string>();
-    const bySubject = new Map<string, string[]>();
-    for (const grant of outside) bySubject.set(grant.subjectType, [...(bySubject.get(grant.subjectType) ?? []), grant.subjectId]);
-    await Promise.all(
-        [...bySubject].map(async ([subject, ids]) => {
-            const read = NAMED[subject];
-            if (!read) return;
-            for (const row of await read([...new Set(ids)])) names.set(`${subject}:${row.id}`, row.name);
-        })
-    );
+    const names = await subjectNames(outside.map((grant) => ({ subject: grant.subjectType, subjectId: grant.subjectId })));
+
 
     const person = new Map(people.map((row) => [row.id, row]));
     const grouped = new Map<string, OutsideCollaboratorView>();
@@ -199,4 +209,65 @@ export async function outsideCollaborators(orgId: string, now = new Date()): Pro
         grouped.set(account.id, entry);
     }
     return [...grouped.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
+/** How many of each kind one search of an organization's things answers. */
+export const ORG_THINGS_PER_KIND = 8;
+
+/** Each kind of an organization's things that can be found by name, filtered by
+ *  owner and name in the database. */
+const SEARCHABLE: Partial<
+    Record<string, (orgId: string, term: string, take: number) => Promise<{ id: string; name: string }[]>>
+> = {
+    "task.space": (orgId, term, take) =>
+        prisma.taskSpace.findMany({
+            where: { orgId, name: { contains: term, mode: "insensitive" } },
+            orderBy: { name: "asc" },
+            take,
+            select: { id: true, name: true }
+        }),
+    "note.space": (orgId, term, take) =>
+        prisma.noteSpace.findMany({
+            where: { orgId, name: { contains: term, mode: "insensitive" } },
+            orderBy: { name: "asc" },
+            take,
+            select: { id: true, name: true }
+        }),
+    "chat.space": (orgId, term, take) =>
+        prisma.chatSpace.findMany({
+            where: { orgId, name: { contains: term, mode: "insensitive" } },
+            orderBy: { name: "asc" },
+            take,
+            select: { id: true, name: true }
+        }),
+    "remote-desktops.computer": (orgId, term, take) =>
+        prisma.remoteComputer.findMany({
+            where: { orgId, name: { contains: term, mode: "insensitive" } },
+            orderBy: { name: "asc" },
+            take,
+            select: { id: true, name: true }
+        })
+};
+
+/** One of an organization's things found by name. */
+export interface OrgThing {
+    readonly subject: string;
+    readonly subjectId: string;
+    readonly name: string;
+}
+
+/** The organization's things whose name contains `term`, a bounded handful per
+ *  kind, for handing one to a member from their page. Who may share each is the
+ *  caller's to check (`requireMayShare`), as every share dialog does. */
+export async function findOrgThings(orgId: string, term: string): Promise<OrgThing[]> {
+    const found = await Promise.all(
+        Object.entries(SEARCHABLE).map(async ([subject, search]) =>
+            (await search!(orgId, term, ORG_THINGS_PER_KIND)).map((row) => ({
+                subject,
+                subjectId: row.id,
+                name: row.name
+            }))
+        )
+    );
+    return found.flat();
 }

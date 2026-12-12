@@ -25,34 +25,27 @@ import type { CapabilityState } from "./actions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { setUserPermissionAction, userCapabilitiesAction } from "./actions";
 import {
-    Badge,
-    Button,
     Card,
     CardBody,
-    Checkbox,
-    SegmentedControl,
     Skeleton,
     cn,
     settingType
 } from "@polaris/ui";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { PermissionSections } from "@/components/permission-sections";
+import { OverridePermissionSections, type OverrideItem } from "@/components/permission-sections";
 import { areaLabel, permissionLabel } from "@/lib/permission-labels";
 import { groupByArea, type Section } from "@/lib/permission-sections";
 
 type State = "inherit" | "allow" | "deny";
 
-type Entry = CapabilityState & { readonly id: string };
+type Entry = CapabilityState & OverrideItem;
 
-const isOverridden = (entry: Entry) => entry.override !== null;
-const hasOverride = (section: Section<Entry>) => section.items.some(isOverridden);
 
 export function CapabilitiesCard({ userId, onSaved }: { userId: string; onSaved: () => void }) {
     const t = useTranslations("admin");
     const tc = useTranslations("common");
     const [confirm, confirmElement] = useConfirm();
-    const [onlyOverridden, setOnlyOverridden] = useState(false);
     const [capabilities, setCapabilities] = useState<readonly CapabilityState[] | null>(null);
     const [isAdmin, setIsAdmin] = useState(false);
     const [error, setError] = useState("");
@@ -87,7 +80,6 @@ export function CapabilitiesCard({ userId, onSaved }: { userId: string; onSaved:
             ),
         [capabilities, t]
     );
-    const overriddenTotal = (capabilities ?? []).filter((entry) => entry.override !== null).length;
 
     const set = async (permission: string, state: State) => {
         setBusy(permission);
@@ -102,8 +94,8 @@ export function CapabilitiesCard({ userId, onSaved }: { userId: string; onSaved:
     };
 
     /** Every override in an area handed back to the role, one write each. */
-    const resetArea = async (section: Section<Entry>) => {
-        const overridden = section.items.filter(isOverridden);
+    const resetArea = async (section: Section<OverrideItem>) => {
+        const overridden = section.items.filter((entry) => entry.override !== null);
         const ok = await confirm({
             title: t("usersDetail.capabilities.reset.title", { area: section.label }),
             description: t("usersDetail.capabilities.reset.description", {
@@ -116,7 +108,7 @@ export function CapabilitiesCard({ userId, onSaved }: { userId: string; onSaved:
         setBusy(section.id);
         let failure = "";
         for (const entry of overridden) {
-            const result = await setUserPermissionAction(userId, entry.permission, "inherit");
+            const result = await setUserPermissionAction(userId, entry.id, "inherit");
             if (result.error) {
                 failure = result.error;
                 break;
@@ -157,110 +149,26 @@ export function CapabilitiesCard({ userId, onSaved }: { userId: string; onSaved:
                         ))}
                     </div>
                 ) : (
-                    <PermissionSections
+                    <OverridePermissionSections
                         sections={sections}
                         storageKey="admin.capabilities"
-                        startOpen={hasOverride}
-                        keep={onlyOverridden ? isOverridden : undefined}
-                        toolbar={
-                            <label className={cn(settingType.body, "flex cursor-pointer items-center gap-2")}>
-                                <Checkbox
-                                    checked={onlyOverridden}
-                                    disabled={overriddenTotal === 0 && !onlyOverridden}
-                                    onChange={(event) => setOnlyOverridden(event.target.checked)}
-                                />
-                                {t("usersDetail.capabilities.onlyOverridden")}
-                            </label>
-                        }
-                        summary={(section) => {
-                            const count = section.items.filter(isOverridden).length;
-                            return count > 0 ? (
-                                <Badge variant="primary">
-                                    {t("usersDetail.capabilities.overriddenCount", { count })}
-                                </Badge>
-                            ) : null;
+                        busy={busy}
+                        onSet={(permission, state) => void set(permission, state)}
+                        onReset={(section) => void resetArea(section)}
+                        words={{
+                            onlyOverridden: t("usersDetail.capabilities.onlyOverridden"),
+                            overriddenCount: (count) => t("usersDetail.capabilities.overriddenCount", { count }),
+                            reset: t("usersDetail.capabilities.reset.button"),
+                            roleAllows: t("usersDetail.capabilities.roleAllows"),
+                            roleDoesNot: t("usersDetail.capabilities.roleDoesNot"),
+                            inherit: t("usersDetail.capabilities.inherit"),
+                            inheritTitle: t("usersDetail.capabilities.inheritTitle"),
+                            allow: t("usersDetail.capabilities.allow"),
+                            allowTitle: t("usersDetail.capabilities.allowTitle"),
+                            deny: t("usersDetail.capabilities.deny"),
+                            denyTitle: t("usersDetail.capabilities.denyTitle"),
+                            label: (label) => t("usersDetail.capabilities.label", { label })
                         }}
-                        trail={(section) =>
-                            hasOverride(section) ? (
-                                <Button
-                                    size="xs"
-                                    variant="ghost"
-                                    disabled={busy !== null}
-                                    onClick={() => void resetArea(section)}
-                                >
-                                    {t("usersDetail.capabilities.reset.button")}
-                                </Button>
-                            ) : null
-                        }
-                        renderItems={(section) => (
-                            <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border">
-                                {section.items.map((capability) => (
-                                    <li
-                                        key={capability.permission}
-                                        className="flex flex-wrap items-center gap-2 px-3 py-2"
-                                    >
-                                        <span className="min-w-0 flex-1">
-                                            <span className={cn(settingType.body, "block break-words")}>
-                                                {capability.label}
-                                            </span>
-                                            <span className="block break-all font-mono text-[0.6875rem] text-foreground-subtle">
-                                                {capability.permission}
-                                            </span>
-                                        </span>
-                                        <span
-                                            className={cn(
-                                                settingType.small, "shrink-0",
-                                                capability.inherited
-                                                    ? "text-muted-foreground"
-                                                    : "text-foreground-subtle"
-                                            )}
-                                        >
-                                            {capability.inherited
-                                                ? t("usersDetail.capabilities.roleAllows")
-                                                : t("usersDetail.capabilities.roleDoesNot")}
-                                        </span>
-                                        <SegmentedControl
-                                            size="sm"
-                                            value={capability.override ?? "inherit"}
-                                            aria-label={t("usersDetail.capabilities.label", {
-                                                label: capability.label
-                                            })}
-                                            onValueChange={(next) =>
-                                                void set(capability.permission, next as State)
-                                            }
-                                            options={[
-                                                {
-                                                    value: "inherit",
-                                                    label: t("usersDetail.capabilities.inherit"),
-                                                    title: t(
-                                                        "usersDetail.capabilities.inheritTitle"
-                                                    ),
-                                                    disabled:
-                                                        busy === capability.permission ||
-                                                        busy === section.id
-                                                },
-                                                {
-                                                    value: "allow",
-                                                    label: t("usersDetail.capabilities.allow"),
-                                                    title: t("usersDetail.capabilities.allowTitle"),
-                                                    disabled:
-                                                        busy === capability.permission ||
-                                                        busy === section.id
-                                                },
-                                                {
-                                                    value: "deny",
-                                                    label: t("usersDetail.capabilities.deny"),
-                                                    title: t("usersDetail.capabilities.denyTitle"),
-                                                    disabled:
-                                                        busy === capability.permission ||
-                                                        busy === section.id
-                                                }
-                                            ]}
-                                        />
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
                     />
                 )}
             </CardBody>

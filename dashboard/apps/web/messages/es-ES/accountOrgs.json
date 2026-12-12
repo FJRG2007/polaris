@@ -181,6 +181,81 @@
             "unnamed": "Sin nombre",
             "otherKind": "Compartido",
             "otherCapability": "Acceso"
+        },
+        "member": {
+            "open": "Gestionar a {name}",
+            "openShort": "Gestionar",
+            "loading": "Cargando a esta persona",
+            "joined": "Se unió el {date}",
+            "suspendedBadge": "Suspendido",
+            "suspendedNote": "Suspensión del {date}. No tiene nada aquí hasta que se restaure, y su rol, sus equipos y sus permisos vuelven con la restauración.",
+            "manageOnly": "Solo quien puede gestionar personas aquí puede cambiar esto.",
+            "role": {
+                "title": "Rol",
+                "hint": "Lo que puede hacer aquí. Los permisos de abajo se aplican encima.",
+                "suspendedHint": "El rol al que vuelve cuando se restaure."
+            },
+            "permissions": {
+                "title": "Permisos",
+                "hint": "Permite o deniega una cosa a esta persona sin cambiar su rol.",
+                "onlyOverridden": "Solo cambiados",
+                "overriddenCount": "{count, plural, one {# cambiado} other {# cambiados}}",
+                "reset": "Volver al rol",
+                "resetTitle": "¿Devolver {area} al rol?",
+                "resetBody": "{count, plural, one {# cambio vuelve} other {# cambios vuelven}} a seguir su rol.",
+                "roleAllows": "el rol deja",
+                "roleDoesNot": "el rol no deja",
+                "inherit": "Rol",
+                "inheritTitle": "Seguir su rol",
+                "allow": "Sí",
+                "allowTitle": "Siempre sí para esta persona",
+                "deny": "No",
+                "denyTitle": "Siempre desactivado, diga lo que diga su rol",
+                "label": "{label} para esta persona"
+            },
+            "access": {
+                "title": "Lo compartido",
+                "hint": "Lo de la organización a lo que llega esta persona, y cómo.",
+                "empty": "No tiene nada de la organización compartido.",
+                "loading": "Cargando a qué llega",
+                "viaPerson": "A su nombre",
+                "viaTeam": "Por el equipo {name}",
+                "viaRole": "Por el rol {name}",
+                "add": "Compartir algo",
+                "searchLabel": "Busca un espacio o equipo de la organización",
+                "searchPlaceholder": "Nombre",
+                "searchHint": "Escribe al menos 2 letras.",
+                "noMatch": "No hay nada que puedas compartir que coincida.",
+                "capabilityFor": "Acceso a {what}",
+                "give": "Dar acceso",
+                "back": "Atrás",
+                "given": "{what} compartido con {name}.",
+                "giveFailed": "No se ha podido compartir. Inténtalo de nuevo."
+            },
+            "teams": {
+                "title": "Equipos",
+                "empty": "No está en ningún equipo.",
+                "manage": "Ir a equipos",
+                "maintainer": "Responsable",
+                "removeTitle": "Quitar de {team}",
+                "removeBody": "{name} deja de llegar a lo que llega el equipo.",
+                "removed": "Quitado de {team}.",
+                "suspended": "Sus equipos quedan apartados durante la suspensión."
+            },
+            "history": {
+                "title": "Historial",
+                "empty": "Aún no hay cambios sobre esta persona.",
+                "all": "Abrir en Actividad"
+            },
+            "danger": {
+                "title": "Pertenencia",
+                "suspend": "Suspender",
+                "suspendTitle": "¿Suspender a {name}?",
+                "suspendBody": "Sigue en la organización pero pierde su rol, sus equipos y sus permisos aquí hasta que se restaure. Lo compartido con él por nombre se queda hasta que lo quites.",
+                "restore": "Restaurar",
+                "suspended": "{name} queda en suspenso.",
+                "restored": "{name} vuelve a tener acceso."
+            }
         }
     },
     "teams": {
@@ -254,24 +329,29 @@
             "descriptionPlaceholder": "Para qué está aquí alguien con este rol"
         },
         "areas": {
-            "general": "General",
-            "people": "Personas",
-            "work": "Trabajo"
+            "organization": "Organización",
+            "deploy": "Deploy",
+            "domains": "Dominios",
+            "vault": "Vault",
+            "mail": "Correo",
+            "drive": "Drive",
+            "code": "Code",
+            "tasks": "Tareas"
         },
         "permissions": {
             "orgRead": "Ver la organización, sus personas y sus equipos",
-            "settingsManage": "Cambiar el nombre, el identificador, la descripción y la foto",
-            "activityRead": "Leer lo que se ha hecho aquí",
-            "peopleManage": "Añadir y quitar personas, y fijar su rol",
+            "settingsManage": "Cambiar el nombre, el identificador, la descripción y la foto de la organización",
+            "activityRead": "Leer el registro de actividad de la organización",
+            "peopleManage": "Invitar y quitar personas, y fijar su rol y su acceso",
             "teamsManage": "Crear equipos y gestionar sus miembros",
             "rolesManage": "Definir qué pueden hacer los roles de la organización",
-            "spacesManage": "Crear y administrar los espacios de la organización",
+            "spacesManage": "Crear y gestionar los espacios de la organización",
             "deployManage": "Desplegar y configurar los servicios de la organización",
             "domainsManage": "Añadir y verificar los dominios de la organización",
             "vaultManage": "Gestionar las colecciones y los miembros de la bóveda compartida",
             "driveManage": "Añadir y cambiar los archivos de la organización",
-            "mailManage": "Repartir los buzones de la organización",
-            "agentsManage": "Iniciar las sesiones de agentes de la organización y gestionar sus entornos"
+            "mailManage": "Repartir los buzones de la organización y retirarlos",
+            "agentsManage": "Iniciar sesiones de agentes y gestionar los entornos de la organización"
         }
     },
     "settings": {
@@ -409,7 +489,16 @@
         "handOut": "No se ha podido repartir ese buzón.",
         "takeBack": "No se ha podido retirar ese buzón.",
         "sealedChatOff": "El chat cifrado no está activado en este Polaris.",
-        "sealedDevicesNotShorter": "Elige menos días de los que ya permite este Polaris."
+        "sealedDevicesNotShorter": "Elige menos días de los que ya permite este Polaris.",
+        "memberFailed": "No se ha podido cargar a esta persona. Inténtalo de nuevo.",
+        "notMember": "Esa persona no está en esta organización",
+        "overrideFailed": "No se ha podido cambiar el permiso. Inténtalo de nuevo.",
+        "suspendSelf": "No puedes suspenderte a ti mismo.",
+        "suspendFailed": "No se ha podido suspender. Inténtalo de nuevo.",
+        "restoreFailed": "No se ha podido restaurar. Inténtalo de nuevo.",
+        "accessFailed": "No se ha podido cargar a qué llega. Inténtalo de nuevo.",
+        "thingsFailed": "La búsqueda no ha funcionado. Inténtalo de nuevo.",
+        "historyFailed": "No se ha podido cargar el historial. Inténtalo de nuevo."
     },
     "quotas": {
         "title": "Límites",
