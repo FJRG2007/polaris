@@ -104,7 +104,7 @@ describe("a member's sheet", () => {
     it("groups their permissions by app, the organization's own first", async () => {
         draw(true);
         const dialog = await screen.findByRole("dialog");
-        await within(dialog).findByText("Deploy");
+        await within(dialog).findByText("Apps");
         const headings = within(dialog)
             .getAllByRole("button", { expanded: false })
             .concat(within(dialog).queryAllByRole("button", { expanded: true }))
@@ -113,6 +113,10 @@ describe("a member's sheet", () => {
         expect(headings.some((text) => text.includes("Vault"))).toBe(true);
         expect(headings.some((text) => text.includes("CRM"))).toBe(true);
         expect(headings.some((text) => text.includes("Work"))).toBe(false);
+        // Deploy, Domains and Code are sections of Apps, not apps of their own.
+        for (const section of ["Deploy", "Domains", "Code"]) {
+            expect(headings.some((text) => text.trim().startsWith(section))).toBe(false);
+        }
     });
 
     it("shows what is shared with them and their teams", async () => {

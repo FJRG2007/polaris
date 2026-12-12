@@ -166,11 +166,11 @@ export const ORG_PERMISSION_META: Readonly<
         appIcon: null
     },
     "deploy.manage": {
-        area: "Deploy",
+        area: "Apps",
         label: "Deploy and configure the organization's services",
         appIcon: "apps"
     },
-    "domains.manage": { area: "Domains", label: "Add and verify the organization's domains", appIcon: "apps" },
+    "domains.manage": { area: "Apps", label: "Add and verify the organization's domains", appIcon: "apps" },
     // Who is in the shared vault and what is in it. NOT the ability to read what
     // is in it: that needs the organization's key, which only a member somebody
     // has already vouched for holds, and no permission can hand it over.
@@ -186,7 +186,7 @@ export const ORG_PERMISSION_META: Readonly<
     // opens the organization's files. This is being able to change them.
     "drive.manage": { area: "Drive", label: "Add to and change the organization's files", appIcon: "drive" },
     "agents.manage": {
-        area: "Code",
+        area: "Apps",
         label: "Start agent sessions and run the organization's environments",
         appIcon: "apps"
     },
@@ -202,12 +202,10 @@ export const ORG_PERMISSION_META: Readonly<
  */
 export const ORG_PERMISSION_AREAS = [
     "Organization",
-    "Deploy",
-    "Domains",
+    "Apps",
     "Vault",
     "Mail",
     "Drive",
-    "Code",
     "Tasks"
 ] as const;
 

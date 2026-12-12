@@ -52,12 +52,10 @@ export const PERMISSION_LABELS: Readonly<Record<core.CoreOrgPermission, Namespac
  *  declares, so a group added there does not compile until it is named here. */
 export const AREA_LABELS: Readonly<Record<core.OrgPermissionArea, NamespaceKey<"accountOrgs">>> = {
     Organization: "roles.areas.organization",
-    Deploy: "roles.areas.deploy",
-    Domains: "roles.areas.domains",
+    Apps: "roles.areas.apps",
     Vault: "roles.areas.vault",
     Mail: "roles.areas.mail",
     Drive: "roles.areas.drive",
-    Code: "roles.areas.code",
     Tasks: "roles.areas.tasks"
 };
 

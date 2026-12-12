@@ -51,6 +51,11 @@ describe("organization permission groups", () => {
         expect(ORG_PERMISSION_AREAS).not.toContain("Work");
         expect(ORG_PERMISSION_AREAS).not.toContain("General");
         expect(ORG_PERMISSION_AREAS[0]).toBe("Organization");
+        // Sections of the Apps app are filed under Apps, never as apps of their own.
+        for (const section of ["Deploy", "Domains", "Code"]) expect(ORG_PERMISSION_AREAS).not.toContain(section);
+        for (const permission of ["deploy.manage", "domains.manage", "agents.manage"] as const) {
+            expect(ORG_PERMISSION_META[permission].area).toBe("Apps");
+        }
     });
 
     it("draws each app group with a real app's mark", () => {
