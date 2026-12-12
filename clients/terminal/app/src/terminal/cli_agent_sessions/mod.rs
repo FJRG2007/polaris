@@ -66,7 +66,7 @@ impl CLIAgentSessionStatus {
 }
 
 /// Rich context accumulated from CLI agent session events.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CLIAgentSessionContext {
     pub cwd: Option<String>,
     pub project: Option<String>,
@@ -339,6 +339,10 @@ pub enum CLIAgentSessionsModelEvent {
     SessionUpdated {
         terminal_view_id: EntityId,
         agent: CLIAgent,
+        /// Whether the session's context changed. A tool call that left the context as it was
+        /// still reports, for subscribers saving derived state, but gives nothing new to draw; with
+        /// several subagents running these arrive many times a second.
+        context_changed: bool,
     },
 }
 
@@ -546,6 +550,7 @@ impl CLIAgentSessionsModel {
         }
 
         let event_type = &event.event;
+        let context_before = session.session_context.clone();
         // Interactive clients keep ignoring this event: only an unattended run has no one to
         // answer the prompt.
         let new_status = if matches!(event.event, CLIAgentEventType::NeedsInput)
@@ -574,6 +579,7 @@ impl CLIAgentSessionsModel {
             ctx.emit(CLIAgentSessionsModelEvent::SessionUpdated {
                 terminal_view_id,
                 agent: session.agent,
+                context_changed: session.session_context != context_before,
             });
         }
     }

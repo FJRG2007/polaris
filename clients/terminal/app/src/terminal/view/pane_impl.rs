@@ -1152,6 +1152,12 @@ impl TerminalView {
             .and_then(AIConversation::latest_user_query)
     }
 
+    /// CLI agents such as Claude Code rewrite the OSC title on every spinner frame, so while their
+    /// own text heads the pane the terminal title cannot change what it shows.
+    pub(super) fn cli_agent_title_overrides_terminal_title(&self, ctx: &AppContext) -> bool {
+        self.selected_cli_agent_title_for_chrome(ctx).is_some()
+    }
+
     fn selected_cli_agent_title_for_chrome(&self, ctx: &AppContext) -> Option<String> {
         let session = CLIAgentSessionsModel::as_ref(ctx)
             .session(self.view_id)
