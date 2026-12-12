@@ -116,7 +116,7 @@ export function OutsideCollaborators({ people: initial }: { people: readonly Out
                                             {grant.href ? (
                                                 <a
                                                     href={grant.href}
-                                                    className="text-muted-foreground hover:text-foreground rounded p-1"
+                                                    className="text-muted-foreground hover:text-foreground inline-flex size-11 items-center justify-center rounded-md sm:size-8"
                                                     aria-label={`${t("people.outside.open")}: ${what}`}
                                                     title={t("people.outside.open")}
                                                 >
@@ -125,7 +125,7 @@ export function OutsideCollaborators({ people: initial }: { people: readonly Out
                                             ) : null}
                                             <button
                                                 type="button"
-                                                className="text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
+                                                className="text-muted-foreground hover:bg-danger-soft hover:text-danger inline-flex size-11 items-center justify-center rounded-md transition-colors sm:size-8"
                                                 aria-label={t("people.outside.revokeLabel", { name: person.name, what })}
                                                 title={t("people.outside.revoke")}
                                                 onClick={() => void revoke(person, grant)}

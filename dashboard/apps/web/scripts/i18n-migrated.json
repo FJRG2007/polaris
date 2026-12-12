@@ -499,6 +499,8 @@
         "web/src/app/(app)/account/organizations/[slug]/mailboxes/mailboxes-view.tsx",
         "web/src/app/(app)/account/organizations/[slug]/page.tsx",
         "web/src/app/(app)/account/organizations/[slug]/people/people-view.tsx",
+        "web/src/app/(app)/account/organizations/[slug]/people/page.tsx",
+        "web/src/components/access/outside-collaborators.tsx",
         "web/src/app/(app)/account/organizations/[slug]/roles/roles-view.tsx",
         "web/src/app/(app)/account/organizations/[slug]/settings/settings-view.tsx",
         "web/src/app/(app)/account/organizations/[slug]/settings/successor-actions.ts",

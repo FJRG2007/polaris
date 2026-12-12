@@ -178,7 +178,9 @@
             "revokeBody": "{name} stops reaching it at once. Nothing else changes.",
             "revoked": "Access removed.",
             "revokeFailed": "The access could not be removed. Try again.",
-            "unnamed": "Unnamed"
+            "unnamed": "Unnamed",
+            "otherKind": "Shared item",
+            "otherCapability": "Access"
         }
     },
     "teams": {

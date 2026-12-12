@@ -252,6 +252,7 @@ export async function listComputers(
     const sharedIds = granted.slice(0, MAX_SHARED);
     if (needsShared && sharedIds.length === 0) return { computers: [], manager, next: null };
     const grantedSet = new Set(sharedIds);
+    const guestSet = new Set(guestIds);
     // A chosen group is the group and the ones inside it; one that is not on this shelf matches nothing.
     const groupIds =
         query.group === ALL_GROUPS || query.group === NO_GROUP
@@ -290,9 +291,11 @@ export async function listComputers(
     return {
         // Opened by whoever manages the shelf, holds a role that opens every
         // computer on it, or was given this one; the rest see it and are told why not.
-        computers: page.map((row) =>
-            card(row, manager, routes.get(row.id), saved.has(row.id), manager || shelf.connects || grantedSet.has(row.id))
-        ),
+        computers: page.map((row) => {
+            const guest = guestSet.has(row.id);
+            const shown = card(row, manager && !guest, routes.get(row.id), saved.has(row.id), manager || shelf.connects || grantedSet.has(row.id));
+            return guest ? { ...shown, guest } : shown;
+        }),
         manager,
         next
     };

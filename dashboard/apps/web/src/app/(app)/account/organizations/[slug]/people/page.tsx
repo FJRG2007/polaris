@@ -12,14 +12,14 @@ import * as core from "@polaris/core";
 import { PeopleView } from "./people-view";
 import { hasOrgPermission } from "@polaris/core";
 import { getLocale, getTranslations } from "@/lib/i18n/request";
-import { shareHref } from "@/lib/access/sharing-service";
+import { requireMayShare, shareHref } from "@/lib/access/sharing-service";
 import { WORDED_CAPABILITIES } from "@/lib/access/capability-words";
 import { outsideCollaborators } from "@/lib/access/org-resources";
 import type { OutsideCollaboratorRow } from "@/components/access/outside-collaborators";
 import { listOrgRoles } from "@/lib/orgs/role-service";
 import { organizationPolicy } from "@/lib/orgs/policy";
 import { listOrgMembers } from "@/lib/orgs/org-service";
-import { requireOrgPage } from "@/lib/orgs/page-access";
+import { requireOrgPage, type OrgPageContext } from "@/lib/orgs/page-access";
 import { listOrgEmailInvites, listOrgInvitations } from "@/lib/orgs/invitation-service";
 
 export const dynamic = "force-dynamic";
@@ -42,7 +42,7 @@ export default async function OrganizationPeoplePage({
         organizationPolicy(),
         prisma.organization.findUnique({ where: { id: org.id }, select: { defaultInviteRole: true } }),
         // Who holds one of its things from off the roster: for whoever runs it.
-        canManage ? outsideRows(org.id) : Promise.resolve([])
+        canManage ? outsideRows(org.id, user) : Promise.resolve([])
     ]);
 
     return (
@@ -72,24 +72,46 @@ export default async function OrganizationPeoplePage({
 }
 
 /** The organization's outside collaborators, worded for the reader: each thing's
- *  kind and capability in their language, and where it opens. */
-async function outsideRows(orgId: string): Promise<OutsideCollaboratorRow[]> {
-    const people = await outsideCollaborators(orgId);
+ *  kind and capability in their language, and where it opens. Only the things
+ *  the reader may share themselves are listed, the same check removing one runs. */
+async function outsideRows(orgId: string, viewer: OrgPageContext["user"]): Promise<OutsideCollaboratorRow[]> {
+    const listed = await outsideCollaborators(orgId);
+    if (listed.length === 0) return [];
+    const subjects = [...new Set(listed.flatMap((person) => person.grants.map((grant) => `${grant.subject}:${grant.subjectId}`)))];
+    const shareable = new Set(
+        (
+            await Promise.all(
+                subjects.map(async (key) => {
+                    const at = key.indexOf(":");
+                    const subject = key.slice(0, at);
+                    if (!core.isGrantSubject(subject)) return null;
+                    return requireMayShare(viewer, subject, key.slice(at + 1)).then(
+                        () => key,
+                        () => null
+                    );
+                })
+            )
+        ).filter((key): key is string => key !== null)
+    );
+    const people = listed
+        .map((person) => ({ ...person, grants: person.grants.filter((grant) => shareable.has(`${grant.subject}:${grant.subjectId}`)) }))
+        .filter((person) => person.grants.length > 0);
     if (people.length === 0) return [];
-    const [common, components, locale] = await Promise.all([
+    const [common, components, accountOrgs, locale] = await Promise.all([
         getTranslations("common"),
         getTranslations("components"),
+        getTranslations("accountOrgs"),
         getLocale()
     ]);
     const kind = (subject: string) => {
         if (core.isCoreGrantSubject(subject)) return common(`share.subjects.${subject}` as Parameters<typeof common>[0]);
         const declared = core.appShareSubject(subject);
-        return declared?.label[locale] ?? declared?.label["en-US"] ?? subject;
+        return declared?.label[locale] ?? declared?.label["en-US"] ?? accountOrgs("people.outside.otherKind");
     };
     const capability = (one: string) =>
         WORDED_CAPABILITIES.has(one)
             ? components(`share.capabilities.${one}.label` as Parameters<typeof components>[0])
-            : one;
+            : accountOrgs("people.outside.otherCapability");
     return Promise.all(
         people.map(async (person) => ({
             userId: person.userId,

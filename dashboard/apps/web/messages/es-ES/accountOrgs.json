@@ -178,7 +178,9 @@
             "revokeBody": "{name} deja de tener acceso al momento. Nada más cambia.",
             "revoked": "Acceso quitado.",
             "revokeFailed": "No se ha podido quitar el acceso. Inténtalo de nuevo.",
-            "unnamed": "Sin nombre"
+            "unnamed": "Sin nombre",
+            "otherKind": "Compartido",
+            "otherCapability": "Acceso"
         }
     },
     "teams": {

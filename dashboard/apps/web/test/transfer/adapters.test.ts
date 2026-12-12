@@ -96,6 +96,7 @@ describe("remote computers", () => {
         db.remoteComputer.findUnique.mockResolvedValue({ path: null, power: null });
         await computerAdapter.move(db as never, owned, toUser(ME), "Renamed");
         expect(db.accessGrant.deleteMany).toHaveBeenCalledWith({ where: { subjectType: "remote-desktops.computer", subjectId: ID, principalType: { in: ["team", "role"] } } });
+        expect(db.accessGrant.updateMany).toHaveBeenCalledWith({ where: { subjectType: "remote-desktops.computer", subjectId: ID }, data: { orgId: null } });
         expect(db.remoteComputer.update).toHaveBeenCalledWith({ where: { id: ID }, data: { orgId: null, createdById: ME, name: "Renamed", groupId: null } });
     });
 });
@@ -171,6 +172,7 @@ describe("tasks spaces", () => {
         db.task.count.mockResolvedValue(40);
         await taskSpaceAdapter.move(db as never, personal, toOrg(ORG), null);
         expect(db.taskSpaceTeam.deleteMany).toHaveBeenCalledWith({ where: { spaceId: ID } });
+        expect(db.accessGrant.updateMany).toHaveBeenCalledWith({ where: { subjectType: "task.space", subjectId: ID }, data: { orgId: ORG } });
         expect(db.taskSpace.update).toHaveBeenCalledWith({ where: { id: ID }, data: { orgId: ORG, ownerId: ME } });
         expect(db.taskSpaceMember.upsert).not.toHaveBeenCalled();
         await taskSpaceAdapter.move(db as never, personal, toUser(OTHER), null);

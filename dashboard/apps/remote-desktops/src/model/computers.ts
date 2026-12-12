@@ -170,6 +170,9 @@ export interface ComputerCard {
     /** Whether this reader may open it: false when their role sees every
      *  computer on the shelf without one that opens them. Absent is true. */
     readonly connectable?: boolean;
+    /** Handed to this reader by an organization they are not on: managed
+     *  there, so this list offers no administrator's actions on it. */
+    readonly guest?: boolean;
     readonly lastUsedAt: string | null;
     /** Where it is reached, `host` or `host:port` off the protocol's own port.
      *  Only an administrator's list carries it; empty for an SSH terminal. */
