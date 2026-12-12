@@ -346,6 +346,7 @@ model User {
     oauthGrants         OAuthGrant[]
     twoFactors          TwoFactor[]
     sessionStates       SessionState[]
+    riskDevices         RiskDevice[]
     extensionSessions    ExtensionSession[]
     trustedDevices      TrustedDevice[]
     agentRunners        AgentRunner[]
@@ -2295,6 +2296,9 @@ model SessionState {
 
     session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
     user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    // The session risk engine's bookkeeping (lib/session-risk), kept apart so
+    // this row keeps the columns every screen reads.
+    risk    SessionRisk?
 
     @@index([userId])
     // The freshest session per account - presence and the Spotify pass ask it for
@@ -2306,6 +2310,76 @@ model SessionState {
     // A lost device reaching the other accounts signed in on it.
     @@index([browserMark])
     @@index([machineMark])
+}
+
+// What the session risk engine knows about one session (lib/session-risk and
+// @polaris/core session-risk). Security-only: nothing here is read for anything
+// but deciding whether the session is still its owner's, and every hash is a
+// keyed one (HMAC-SHA-512 under a key derived from the auth secret), so the
+// table alone matches nothing to a device. Gone with the session.
+model SessionRisk {
+    sessionId String @id @db.Uuid
+    userId    String @db.Uuid
+    // The client-hinted system the session was issued on, unquoted.
+    issuedPlatform String?
+    // The rotating session token: the newest generation handed out, the newest a
+    // request presented, and when it was first presented.
+    rotorIssued Int       @default(0)
+    rotorSeen   Int       @default(0)
+    rotorSeenAt DateTime?
+    // The per-device key: its id (an HMAC key the browser holds non-extractable
+    // in IndexedDB), one offered and not yet proven, the last proof, and when the
+    // session started being used without one.
+    keyId            String?
+    pendingKeyId     String?
+    provenAt         DateTime?
+    proofOverdueSince DateTime?
+    // Device Bound Session Credentials, where the browser offers them: the
+    // session id given to the browser and the public key it registered (JWK).
+    dbscId           String?
+    dbscKey          Json?
+    dbscOverdueSince DateTime?
+    // Soft signals: what the browser reported, the keyed fingerprint it was
+    // issued with, and the last few addresses it was used from.
+    privateMode  Boolean?
+    fingerprint  Json?
+    addressTrail Json     @default("[]")
+    // The decision and why: score 0-100, low | elevated | high, the codes that
+    // produced it, the device's trust state (new | known | trusted | flagged),
+    // and what the adaptive policy allowed.
+    score            Int      @default(0)
+    level            String   @default("low")
+    reasons          Json     @default("[]")
+    deviceState      String?
+    ceilingMinutes   Int?
+    stepUpFactor     Float?
+    policyReasons    Json     @default("[]")
+    extensionAt      DateTime?
+    createdAt        DateTime @default(now())
+    updatedAt        DateTime @updatedAt
+
+    state SessionState @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
+
+    @@index([userId])
+}
+
+// A browser or computer an account has been used from, as the session risk
+// engine dates it. `mark` is the keyed HMAC the session already records
+// (browserMark or machineMark), never the cookie or id itself.
+model RiskDevice {
+    id          String    @id @default(uuid(7)) @db.Uuid
+    userId      String    @db.Uuid
+    mark        String
+    sessions    Int       @default(1)
+    firstSeenAt DateTime  @default(now())
+    lastSeenAt  DateTime  @default(now())
+    // When a session on it was revoked as stolen, and why.
+    flaggedAt     DateTime?
+    flaggedReason String?
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, mark])
 }
 
 // Why Polaris ended a session, for the browser that held it. The refusal can land
