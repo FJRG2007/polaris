@@ -255,7 +255,8 @@ async function sync(accountId: string, ...ids: string[]): Promise<void> {
     expect(result.error).toBeNull();
 }
 
-const rowsOf = (externalId: string) => tables.devices.filter((row) => row.externalId === externalId);
+const rowsOf = (externalId: string) =>
+    tables.devices.filter((row) => row.externalId === externalId);
 
 beforeEach(() => {
     tables.accounts = [];
@@ -319,7 +320,9 @@ describe("the same owner switching connections", () => {
 
         await sync("cloud", "bf01");
 
-        expect(rowsOf("bf01")).toEqual([expect.objectContaining({ id: "lamp", accountId: "cloud" })]);
+        expect(rowsOf("bf01")).toEqual([
+            expect.objectContaining({ id: "lamp", accountId: "cloud" })
+        ]);
     });
 
     it("never matches across connections whose ids are not the make's own", async () => {
@@ -329,7 +332,11 @@ describe("the same owner switching connections", () => {
 
         await sync("bridge-b", "1");
 
-        expect(rowsOf("1").map((row) => row.accountId).sort()).toEqual(["bridge-a", "bridge-b"]);
+        expect(
+            rowsOf("1")
+                .map((row) => row.accountId)
+                .sort()
+        ).toEqual(["bridge-a", "bridge-b"]);
     });
 
     it("leaves two rows made before this existed as they are rather than merging them", async () => {
@@ -340,7 +347,11 @@ describe("the same owner switching connections", () => {
 
         await sync("app", "bf01");
 
-        expect(rowsOf("bf01").map((row) => row.id).sort()).toEqual(["dup", "old"]);
+        expect(
+            rowsOf("bf01")
+                .map((row) => row.id)
+                .sort()
+        ).toEqual(["dup", "old"]);
     });
 });
 
