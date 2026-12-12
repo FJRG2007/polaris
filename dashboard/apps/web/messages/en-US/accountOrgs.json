@@ -158,7 +158,15 @@
             "defaultRoleLabel": "The role new invitations offer by default",
             "open": "Invite",
             "cancel": "Cancel",
-            "dialogHint": "By email, username or name."
+            "dialogHint": "By email, username or name.",
+            "searchLimited": "Too many searches. Wait a minute and type again.",
+            "searchFailed": "People could not be looked up. You can still type a username or an email.",
+            "suggestions": "Suggested people",
+            "alreadyMember": "Already a member",
+            "alreadyInvited": "Already invited",
+            "noUsername": "No username to invite by",
+            "searching": "Searching...",
+            "noMatch": "Nobody here matches. Type their whole email to invite them."
         }
     },
     "teams": {
