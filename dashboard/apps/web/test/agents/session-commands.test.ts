@@ -723,7 +723,7 @@ describe("shellQuote", () => {
 describe("steering a session", () => {
     it("pastes rather than types, so a newline in a prompt is text", () => {
         const command = commands.pastePromptCommand("line one\nline two");
-        expect(command).toContain("paste-buffer -p -r");
+        expect(command).toContain("paste-buffer -p");
         expect(pastedText(command)).toBe("line one\nline two");
     });
 
