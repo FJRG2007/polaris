@@ -8,6 +8,7 @@
  * content, so focus lands on the row instead of going back to the Add button.
  */
 
+import Link from "next/link";
 import { useCallback, useRef } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
@@ -41,22 +42,44 @@ export function useRevealListed() {
     return { reveal, onCloseAutoFocus };
 }
 
-/** The line under the field. `onShow` closes the dialog on the existing entry. */
-export function AlreadyListed({ name, onShow }: { name: string; onShow?: () => void }) {
+const LISTED_ACTION =
+    "font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center";
+
+/**
+ * The line under the field. `onShow` closes the dialog on the existing entry, or
+ * `href` opens it; `message` and `action` replace the shared words when a screen
+ * says it its own way.
+ */
+export function AlreadyListed({
+    name,
+    onShow,
+    href,
+    message,
+    action
+}: {
+    name: string;
+    onShow?: () => void;
+    href?: string;
+    message?: string;
+    action?: string;
+}) {
     const t = useTranslations("common");
+    const label = action ?? t("alreadyListed.show");
     return (
         <span
             className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-danger"
             role="alert"
         >
-            <span className="min-w-0 break-words">{t("alreadyListed.named", { name })}</span>
-            {onShow ? (
-                <button
-                    type="button"
-                    className="font-medium underline underline-offset-2"
-                    onClick={onShow}
-                >
-                    {t("alreadyListed.show")}
+            <span className="min-w-0 break-words">
+                {message ?? t("alreadyListed.named", { name })}
+            </span>
+            {href ? (
+                <Link href={href} className={LISTED_ACTION}>
+                    {label}
+                </Link>
+            ) : onShow ? (
+                <button type="button" className={LISTED_ACTION} onClick={onShow}>
+                    {label}
                 </button>
             ) : null}
         </span>

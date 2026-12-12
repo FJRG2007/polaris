@@ -99,6 +99,8 @@ describe("hostWithAddress", () => {
         expect(await hostWithAddress("owner", "lab.example.test.", 22)).toBe("Lab");
         expect(host.findMany).toHaveBeenCalledWith({
             where: { ownerId: "owner", port: 22 },
+            orderBy: { createdAt: "desc" },
+            take: 500,
             select: { name: true, address: true }
         });
         expect(await hostWithAddress("owner", "other.example.test", 22)).toBeNull();

@@ -133,4 +133,11 @@ describe("addsRepeatedDevice", () => {
         const legacy = [...one, { address: "192.168.1.20" }];
         expect(dns.addsRepeatedDevice(legacy, legacy)).toBe(false);
     });
+
+    it("counts addresses that differ only in case or spacing as one, as the dialog does", () => {
+        const one = [{ address: "aa:bb:cc:dd:ee:ff" }];
+        expect(dns.addsRepeatedDevice([...one, { address: " AA:BB:CC:DD:EE:FF " }], one)).toBe(
+            true
+        );
+    });
 });

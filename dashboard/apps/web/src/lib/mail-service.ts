@@ -25,6 +25,7 @@ import { sendEmail } from "./mail/send";
 import { verifyMailAccount } from "./mail/verify";
 import type { EmailMessage, MailAccount } from "./mail/types";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { emailEntryKey } from "@/lib/list-entry";
 
 /** An email channel as the UI sees it. Never carries the secret. */
 export interface EmailChannelView {
@@ -241,12 +242,17 @@ export async function updateEmailChannel(
     if (!parsed.ok) return { error: parsed.error };
     const name = input.name.trim();
     if (!name) return { error: (await readerWords("api"))("refusals.mailChannels.nameIt") };
-    const taken = await takenSender(
-        existing.ownerId,
-        parsed.value.provider,
-        parsed.value.settings.from,
-        channelId
-    );
+    const keepsSender =
+        existing.provider === parsed.value.provider &&
+        emailEntryKey(existing.externalId ?? "") === emailEntryKey(parsed.value.settings.from);
+    const taken = keepsSender
+        ? null
+        : await takenSender(
+              existing.ownerId,
+              parsed.value.provider,
+              parsed.value.settings.from,
+              channelId
+          );
     if (taken) return { error: taken };
 
     const replacement = input.secret?.trim();

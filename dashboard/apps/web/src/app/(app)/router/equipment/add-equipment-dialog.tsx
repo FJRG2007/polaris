@@ -13,6 +13,7 @@ import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
 import { useMemo, useState } from "react";
+import { findListed } from "@/lib/list-entry";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
 import {
@@ -133,10 +134,12 @@ export function AddEquipmentDialog({
         scheme === "http" && host.trim() !== "" && !plainAllowed(normalizeHost(host));
     const effectivePort = portNumber ?? defaultPort(input.kind, scheme);
     // The server refuses the same host and port too (`addEquipment`); this says so as it is typed.
-    const typedHost = host.trim() === "" ? "" : normalizeHost(host);
-    const listed = typedHost
-        ? (existing.find((one) => one.host === typedHost && one.port === effectivePort) ?? null)
-        : null;
+    const listed = findListed(
+        existing.filter((one) => one.port === effectivePort),
+        host,
+        (one) => one.host,
+        normalizeHost
+    );
     const ready = kind !== null && parsed.success && !listed;
 
     function edited<T>(set: (value: T) => void) {

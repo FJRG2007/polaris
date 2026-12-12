@@ -23,7 +23,7 @@ import {
     type HostCredentials,
     type ServerEnvironment
 } from "@polaris/core";
-import { listEntryKey } from "@/lib/list-entry";
+import { LISTED_SCAN_LIMIT, listEntryKey } from "@/lib/list-entry";
 
 /** Non-secret fields safe to show in listings. */
 const HOST_SUMMARY_SELECT = {
@@ -143,11 +143,6 @@ function connectionFor(row: HostRow): HostConnection {
 }
 
 /**
- * Register a host. Validates the credentials by connecting once and captures the
- * server key to pin (trust-on-add); only then is the host stored. Returns the new
- * id, or throws with a client-safe message if the connection or auth fails.
- */
-/**
  * The name of the owner's server already reached at this address and SSH port, or
  * null. Addresses are stored as typed, so they are compared through the same key
  * the Add dialog uses (`listEntryKey`); only the owner's servers on that port are read.
@@ -161,11 +156,18 @@ export async function hostWithAddress(
     if (!wanted) return null;
     const rows = await prisma.host.findMany({
         where: { ownerId, port },
+        orderBy: { createdAt: "desc" },
+        take: LISTED_SCAN_LIMIT,
         select: { name: true, address: true }
     });
     return rows.find((row) => listEntryKey(row.address) === wanted)?.name ?? null;
 }
 
+/**
+ * Register a host. Validates the credentials by connecting once and captures the
+ * server key to pin (trust-on-add); only then is the host stored. Returns the new
+ * id, or throws with a client-safe message if the connection or auth fails.
+ */
 export async function createHost(ownerId: string, input: CreateHostInput): Promise<{ id: string }> {
     const auth = toSshAuth(input.credentials);
     const hostKey = await testAndCaptureHostKey({

@@ -29,6 +29,12 @@ export function listEntryKey(value: string): string {
     }
 }
 
+/**
+ * How many stored entries a server-side repeat check reads, newest first, when the
+ * value cannot be matched by the database itself (stored encrypted or as typed).
+ */
+export const LISTED_SCAN_LIMIT = 500;
+
 /** The key of an email address in a list: trimmed and lowercased. */
 export function emailEntryKey(value: string): string {
     return value.trim().toLowerCase();

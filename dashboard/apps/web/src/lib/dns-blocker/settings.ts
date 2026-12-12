@@ -9,6 +9,7 @@
  */
 
 import { z } from "zod";
+import { listEntryKey } from "@/lib/list-entry";
 
 /**
  * A name that is always blocked, so Polaris can ask the blocker for it and tell
@@ -635,7 +636,10 @@ export function addsRepeatedDevice(
 ): boolean {
     const count = (list: readonly { address: string }[]) => {
         const seen = new Map<string, number>();
-        for (const device of list) seen.set(device.address, (seen.get(device.address) ?? 0) + 1);
+        for (const device of list) {
+            const key = listEntryKey(device.address);
+            seen.set(key, (seen.get(key) ?? 0) + 1);
+        }
         return seen;
     };
     const was = count(before);

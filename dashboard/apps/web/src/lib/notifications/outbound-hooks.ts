@@ -255,7 +255,6 @@ export async function listOutboundHooks(userId: string): Promise<OutboundHookVie
     return rows.map(toView);
 }
 
-/** Add an endpoint. The secret is returned here and never again. */
 /**
  * Whether the user already has an endpoint posting to this URL. The URL is stored
  * encrypted, so the page cannot tell and this is where the repeat is caught; the
@@ -277,6 +276,7 @@ async function hasHookTo(userId: string, url: string): Promise<boolean> {
     });
 }
 
+/** Add an endpoint. The secret is returned here and never again. */
 export async function createOutboundHook(
     userId: string,
     input: OutboundWebhookInput

@@ -24,7 +24,7 @@ import {
     type WebhookFormat
 } from "@polaris/core";
 import { forgetDestination } from "./preferences";
-import { listEntryKey } from "@/lib/list-entry";
+import { LISTED_SCAN_LIMIT, listEntryKey } from "@/lib/list-entry";
 import { wordsFor } from "./notice-words";
 import { deliveryText } from "./delivery-words";
 
@@ -173,8 +173,8 @@ export async function resolveDestination(
 /**
  * The name of the user's destination that already points where `input` does, or
  * null. Targets are stored encrypted, so the page never holds them and this is the
- * only place a repeat can be caught; a user's destinations are few, and only the
- * ones of the same kind are read and decrypted. One that cannot decrypt is skipped.
+ * only place a repeat can be caught; the newest `LISTED_SCAN_LIMIT` of the same
+ * kind are read and decrypted. One that cannot decrypt is skipped.
  */
 export async function destinationWithTarget(
     userId: string,
@@ -183,6 +183,8 @@ export async function destinationWithTarget(
     const wanted = listEntryKey(describeTarget(input).target);
     const rows = await prisma.notificationDestination.findMany({
         where: { userId, kind: input.kind },
+        orderBy: { createdAt: "desc" },
+        take: LISTED_SCAN_LIMIT,
         select: { name: true, encryptedTarget: true, targetNonce: true, targetKeyId: true }
     });
     const key = loadEnv().POLARIS_MASTER_KEY;

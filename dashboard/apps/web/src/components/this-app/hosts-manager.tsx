@@ -19,6 +19,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { Check, Copy, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { QrScanDialog } from "@/app/(app)/vault/qr-scan";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { findListed } from "@/lib/list-entry";
+import { AlreadyListed } from "@/components/already-listed";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     Badge,
@@ -96,9 +98,12 @@ export function listedHost(
     value: string,
     except: string | null = null
 ): bridge.DesktopHostRow | null {
-    const key = hostKey(value);
-    if (!key) return null;
-    return rows.find((row) => row.origin !== except && hostKey(row.origin) === key) ?? null;
+    return findListed(
+        rows.filter((row) => row.origin !== except),
+        value,
+        (row) => row.origin,
+        (text) => hostKey(text) ?? ""
+    );
 }
 
 /** The name as the app keeps it: surrounding space trimmed and inner runs collapsed; empty shows the host. */
@@ -173,18 +178,8 @@ function AddressLine({
     const t = useTranslations("appSettings");
     if (state.kind === "empty" || state.kind === "same") return null;
     if (state.kind === "taken") {
-        return (
-            <p className="flex flex-wrap items-center gap-x-2 text-xs text-danger-ink" role="alert">
-                <span className="min-w-0">{t("hosts.taken", { name: shownName(state.row) })}</span>
-                <button
-                    type="button"
-                    className="font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
-                    onClick={() => onShow(state.row)}
-                >
-                    {t("hosts.showTaken")}
-                </button>
-            </p>
-        );
+        const row = state.row;
+        return <AlreadyListed name={shownName(row)} onShow={() => onShow(row)} />;
     }
     if (state.kind === "checking") {
         return (

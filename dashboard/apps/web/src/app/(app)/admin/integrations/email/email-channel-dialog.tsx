@@ -109,8 +109,10 @@ export function EmailChannelDialog({
     const { reveal, onCloseAutoFocus } = useRevealListed();
     // The server refuses the same provider and From address too (`createEmailChannel`).
     const from = emailEntryKey(settings.from ?? "");
+    const keepsSender =
+        channel !== null && channel.provider === provider && emailEntryKey(channel.from) === from;
     const listed =
-        own || !from
+        own || !from || keepsSender
             ? null
             : (senders.find(
                   (other) =>

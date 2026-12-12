@@ -47,7 +47,7 @@ import {
     type WebhookFormat
 } from "@polaris/core";
 import { readerWords } from "@/lib/i18n/reader-words";
-import { listEntryKey } from "@/lib/list-entry";
+import { LISTED_SCAN_LIMIT, listEntryKey } from "@/lib/list-entry";
 
 // ---------------------------------------------------------------------------
 // General
@@ -680,6 +680,8 @@ export async function projectWebhookWithUrl(
     const wanted = listEntryKey(url);
     const rows = await prisma.projectWebhook.findMany({
         where: { projectId },
+        orderBy: { createdAt: "desc" },
+        take: LISTED_SCAN_LIMIT,
         select: { name: true, encryptedUrl: true, urlNonce: true, urlKeyId: true }
     });
     const key = loadEnv().POLARIS_MASTER_KEY;

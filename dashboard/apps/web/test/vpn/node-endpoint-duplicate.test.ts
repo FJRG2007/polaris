@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { vpnNode } = vi.hoisted(() => ({
-    vpnNode: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() }
+    vpnNode: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() }
 }));
 
 vi.mock("@polaris/db", () => ({ prisma: { vpnNode } }));
@@ -49,5 +49,13 @@ describe("VPN node endpoints", () => {
             expect.objectContaining({ where: { port: 51820, id: { not: "node-2" } } })
         );
         expect(vpnNode.update).not.toHaveBeenCalled();
+    });
+
+    it("lets a node that keeps its own endpoint save, even if an older repeat exists", async () => {
+        vpnNode.findUnique.mockResolvedValueOnce({ endpoint: "vpn.example.test", port: 51820 });
+        vpnNode.update.mockRejectedValueOnce(new Error("saved"));
+        await expect(updateNode("node-2", { ...NODE, name: "Renamed" })).rejects.toThrow("saved");
+        expect(vpnNode.findMany).not.toHaveBeenCalled();
+        expect(vpnNode.update).toHaveBeenCalledTimes(1);
     });
 });

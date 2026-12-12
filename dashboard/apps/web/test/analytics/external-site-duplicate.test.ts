@@ -9,7 +9,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { tx, $transaction } = vi.hoisted(() => {
     const tx = {
         $executeRaw: vi.fn(async () => 0),
-        analyticsSite: { count: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() }
+        analyticsSite: {
+            count: vi.fn(),
+            findMany: vi.fn(),
+            findUnique: vi.fn(),
+            create: vi.fn(),
+            update: vi.fn()
+        }
     };
     return { tx, $transaction: vi.fn(async (run: (client: typeof tx) => unknown) => run(tx)) };
 });
@@ -87,6 +93,22 @@ describe("createExternalSite", () => {
                 `${OWNER}:aaaaaaaaaaaa`
             )
         ).toBeNull();
+        expect(tx.analyticsSite.update).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves a site that keeps its own address, even when an older site measures it too", async () => {
+        tx.analyticsSite.findUnique.mockResolvedValueOnce({
+            hostnames: JSON.stringify(["shop.example.test"])
+        });
+        expect(
+            await updateExternalSite(
+                "fixture-copy",
+                "Shop copy",
+                "Shop.example.test",
+                `${OWNER}:cccccccccccc`
+            )
+        ).toBeNull();
+        expect(tx.analyticsSite.findMany).not.toHaveBeenCalled();
         expect(tx.analyticsSite.update).toHaveBeenCalledTimes(1);
     });
 });

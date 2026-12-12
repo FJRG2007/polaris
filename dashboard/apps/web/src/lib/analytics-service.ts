@@ -400,7 +400,13 @@ export async function updateExternalSite(
     return prisma.$transaction(async (tx) => {
         if (owner) {
             await lockOwnerSites(tx, owner);
-            const taken = await externalSiteWithHost(owner, hostname, scopeId, tx);
+            const current = await tx.analyticsSite.findUnique({
+                where: { id: siteId },
+                select: { hostnames: true }
+            });
+            const wanted = hostname.trim().toLowerCase();
+            const keeps = !!current && storedHosts(current.hostnames).includes(wanted);
+            const taken = keeps ? null : await externalSiteWithHost(owner, hostname, scopeId, tx);
             if (taken !== null) return taken;
         }
         await tx.analyticsSite.update({

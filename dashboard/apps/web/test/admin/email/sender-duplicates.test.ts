@@ -62,4 +62,23 @@ describe("email senders", () => {
         );
         expect(channel.update).not.toHaveBeenCalled();
     });
+
+    it("saves a sender that keeps its own address, even if an older repeat exists", async () => {
+        channel.findFirst.mockResolvedValueOnce({
+            id: "c1",
+            ownerId: "owner",
+            platform: "email",
+            provider: "resend",
+            externalId: "alerts@example.test"
+        });
+        channel.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+            id: "c1",
+            status: "connected",
+            ...data
+        }));
+        const result = await updateEmailChannel("c1", { ...INPUT, name: "Renamed" });
+        expect(result.error).toBeUndefined();
+        expect(channel.findFirst).toHaveBeenCalledTimes(1);
+        expect(channel.update).toHaveBeenCalledTimes(1);
+    });
 });

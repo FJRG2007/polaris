@@ -9,7 +9,7 @@ import { useVpnRead } from "./use-vpn-read";
 import * as actions from "./connect-actions";
 import { setVpnMeshAction } from "./actions";
 import { VpnOverviewSection } from "./overview";
-import { findListed } from "@/lib/list-entry";
+import { findListed, listEntryKey } from "@/lib/list-entry";
 import { useState, useTransition } from "react";
 import {
     AlreadyListed,
@@ -426,11 +426,17 @@ function NodeDialog({
     const [pending, startTransition] = useTransition();
     const { reveal, onCloseAutoFocus } = useRevealListed();
     // The server refuses the same endpoint and port too (`refuseTakenEndpoint`).
-    const listed = findListed(
-        nodes.filter((other) => other.id !== node?.id && String(other.port) === port),
-        endpoint,
-        (other) => other.endpoint
-    );
+    const keepsEndpoint =
+        node !== null &&
+        String(node.port) === port &&
+        listEntryKey(node.endpoint) === listEntryKey(endpoint);
+    const listed = keepsEndpoint
+        ? null
+        : findListed(
+              nodes.filter((other) => other.id !== node?.id && String(other.port) === port),
+              endpoint,
+              (other) => other.endpoint
+          );
     const ready =
         (node !== null || hostId !== null) &&
         name.trim() !== "" &&

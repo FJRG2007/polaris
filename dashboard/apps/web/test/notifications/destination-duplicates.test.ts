@@ -55,7 +55,7 @@ describe("destinationWithTarget", () => {
         } as const;
         expect(await destinationWithTarget("u1", input as never)).toBe("Team chat");
         expect(notificationDestination.findMany).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { userId: "u1", kind: "webhook" } })
+            expect.objectContaining({ where: { userId: "u1", kind: "webhook" }, take: 500 })
         );
         const otherToken = { ...input, url: "https://chat.example.test/hooks/T1/abc" };
         expect(await destinationWithTarget("u1", otherToken as never)).toBeNull();
@@ -84,7 +84,7 @@ describe("projectWebhookWithUrl", () => {
             await projectWebhookWithUrl("p1", "https://chat.example.test/api/webhooks/1/Tok/")
         ).toBe("Deploys");
         expect(projectWebhook.findMany).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { projectId: "p1" } })
+            expect.objectContaining({ where: { projectId: "p1" }, take: 500 })
         );
         expect(
             await projectWebhookWithUrl("p1", "https://chat.example.test/api/webhooks/2/Tok")

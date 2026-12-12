@@ -522,7 +522,14 @@ export async function updateNode(
     id: string,
     change: Pick<wg.NodeInput, "name" | "endpoint" | "port" | "exit">
 ): Promise<void> {
-    await refuseTakenEndpoint(change.endpoint, change.port, id);
+    const current = await prisma.vpnNode.findUnique({
+        where: { id },
+        select: { endpoint: true, port: true }
+    });
+    const keepsEndpoint =
+        current?.port === change.port &&
+        listEntryKey(current.endpoint) === listEntryKey(change.endpoint);
+    if (!keepsEndpoint) await refuseTakenEndpoint(change.endpoint, change.port, id);
     const node = await prisma.vpnNode.update({ where: { id }, data: change });
     await deployNode(node);
 }

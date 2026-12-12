@@ -19,6 +19,7 @@ import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { CodeView } from "@/components/json-view";
+import { AlreadyListed } from "@/components/already-listed";
 import { AnalyticsGuideLink } from "@/app/(app)/analytics/guide-link";
 import { Check, CheckCircle2, Copy, Globe, Loader2, Server } from "lucide-react";
 import {
@@ -394,17 +395,12 @@ function HostnameLine({ taken, bad }: { taken: OwnedSite | null; bad: boolean })
         );
     }
     return (
-        <span className="flex flex-wrap items-center gap-x-2 text-xs text-danger-ink" role="alert">
-            <span className="min-w-0 break-words">
-                {t("errors.siteTaken", { name: taken.name })}
-            </span>
-            <Link
-                href={`/analytics?scope=external&id=${encodeURIComponent(taken.scopeId)}`}
-                className="font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
-            >
-                {t("add.open")}
-            </Link>
-        </span>
+        <AlreadyListed
+            name={taken.name}
+            message={t("errors.siteTaken", { name: taken.name })}
+            href={`/analytics?scope=external&id=${encodeURIComponent(taken.scopeId)}`}
+            action={t("add.open")}
+        />
     );
 }
 
