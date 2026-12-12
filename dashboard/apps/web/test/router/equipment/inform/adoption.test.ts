@@ -89,6 +89,13 @@ describe("a device on the factory key", () => {
         expect(view.waiting).toEqual([]);
     });
 
+    it("hands its key under the factory key only to the address it was adopted from", async () => {
+        await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
+        await native.adoptWaiting({ mac: MAC });
+        expect((await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), "192.168.88.99")).status).toBe(404);
+        expect((await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE)).status).toBe(200);
+    });
+
     it("refuses to adopt a device that is not waiting", async () => {
         await expect(native.adoptWaiting({ mac: MAC })).rejects.toMatchObject({ code: "missing" });
     });
