@@ -36,6 +36,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { catalogEntry } from "../../../scripts/app-catalog.mjs";
+import { assertManifest } from "../../../scripts/app-manifest-rules.mjs";
 import {
     existsSync,
     mkdirSync,
@@ -68,7 +69,14 @@ export const BUNDLE_FORMAT = 1;
  * Lowered, a lookbehind becomes `new RegExp(...)`, which only the code that
  * uses it can fail on. A test holds this to Next's list.
  */
-export const BROWSER_TARGET = ["chrome64", "edge79", "firefox67", "opera51", "safari14.1", "ios14.5"];
+export const BROWSER_TARGET = [
+    "chrome64",
+    "edge79",
+    "firefox67",
+    "opera51",
+    "safari14.1",
+    "ios14.5"
+];
 
 /** A zip's entries carry a date; a fixed one keeps two builds byte-identical. */
 const ZIP_DATE = new Date("2000-01-01T00:00:00Z");
@@ -307,6 +315,9 @@ async function exportsOf(file) {
 /** Build one app. Writes `<out>/<id>/...` and `<out>/<id>.zip`, returns the manifest. */
 export async function buildAppBundle(dir, out, build = "") {
     const app = readApp(dir);
+    // Every surface declared in its manifest, its API routes held to the ones it
+    // serves; a missing key stops the build and names the guide's section.
+    assertManifest(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")), dir);
     // What the app stages for its bundle besides code (its icons, say).
     if (app.prepare) execFileSync(process.execPath, [app.prepare], { cwd: dir, stdio: "inherit" });
     const src = join(dir, "src");
@@ -458,7 +469,9 @@ export async function buildAppBundle(dir, out, build = "") {
             ? {
                   prefetch: app.prefetch.map((file) => {
                       if (!clients.has(file))
-                          throw new Error(`${app.name}: prefetch names ${file}, which is no "use client" module`);
+                          throw new Error(
+                              `${app.name}: prefetch names ${file}, which is no "use client" module`
+                          );
                       return moduleId(src, file);
                   })
               }
@@ -596,7 +609,11 @@ async function main() {
     const dashboard = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
     const index = { format: BUNDLE_FORMAT, build, apps: {} };
     for (const dir of dirs.length > 0 ? dirs : appPackages(dashboard)) {
-        const { manifest, digest, size, permissions } = await buildAppBundle(dir, resolve(out), build);
+        const { manifest, digest, size, permissions } = await buildAppBundle(
+            dir,
+            resolve(out),
+            build
+        );
         const oci = ociManifest(manifest.id, digest, size, {
             version: manifest.version,
             hostApi: manifest.hostApi,

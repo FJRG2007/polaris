@@ -792,7 +792,26 @@
         "tuyaLapsed": "Tuya ha detenido la suscripción IoT Core del proyecto en la nube, así que rechaza cada orden. Amplíala en la plataforma de desarrolladores de Tuya en Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, y Polaris lo notará en cuanto Tuya la apruebe. La prueba gratuita es limitada, así que hay que ampliarla de nuevo cada vez que termine, o conecta la app Smart Life, que no necesita suscripción.",
         "upsGone": "SAI inexistente",
         "nasGone": "NAS inexistente",
-        "deviceDisconnected": "Ese dispositivo ya no está conectado"
+        "deviceDisconnected": "Ese dispositivo ya no está conectado",
+        "thinqCountry": "LG ThinQ no da servicio en ese país. Elige el país en el que se creó tu cuenta de LG.",
+        "thinqToken": "LG rechazó el token de acceso. Puede que haya caducado o se haya borrado. Crea uno nuevo y vuelve a conectar.",
+        "thinqScope": "Al token de acceso le falta un permiso que Polaris necesita. Crea uno nuevo con todos los permisos marcados.",
+        "thinqControl": "El token de acceso no permite controlar dispositivos. Crea uno nuevo con el control de dispositivos marcado.",
+        "thinqTerms": "LG necesita que aceptes sus condiciones en la app LG ThinQ antes de que Polaris pueda conectar.",
+        "thinqRate": "LG está limitando las peticiones de esta cuenta. Vuelve a intentarlo en unos minutos.",
+        "thinqOffline": "El aparato no está conectado a LG ThinQ ahora mismo.",
+        "thinqGone": "LG ThinQ ya no tiene ese aparato.",
+        "thinqRemoteOff": "El control remoto está desactivado en el aparato. Actívalo en el propio aparato y vuelve a intentarlo.",
+        "thinqState": "El aparato no puede hacer eso en el estado en que está.",
+        "thinqError": "El aparato está dando un error. Revísalo y vuelve a intentarlo.",
+        "thinqPowerOff": "El aparato está apagado. Enciéndelo primero.",
+        "thinqMode": "El aparato no puede hacer eso en el modo en que está.",
+        "thinqBusy": "LG ThinQ está ocupado. Vuelve a intentarlo en un momento.",
+        "thinqRefused": "LG ThinQ rechazó la petición.",
+        "thinqUnreachable": "No se pudo contactar con LG ThinQ. Vuelve a intentarlo en un momento.",
+        "thinqOdd": "LG ThinQ respondió algo inesperado.",
+        "thinqCannot": "A un aparato LG no se le puede pedir eso",
+        "profileValue": "Ese valor no es uno que acepte este dispositivo"
     },
     "connections": {
         "nuki-web": {
@@ -1099,6 +1118,27 @@
                 "secret": {
                     "label": "Clave secreta",
                     "placeholder": "Aparece bajo el token"
+                }
+            }
+        },
+        "lg-thinq": {
+            "label": "Cuenta de LG ThinQ",
+            "summary": "Todos los electrodomésticos LG de tu cuenta ThinQ - aires acondicionados, lavadoras, secadoras, frigoríficos, hornos y más - desde cualquier sitio.",
+            "note": "Los controles de cada aparato salen de lo que LG dice que puede hacer. La API ThinQ Connect de LG solo cubre electrodomésticos: los altavoces, las barras de sonido y el LG Sound Suite no están disponibles en ella, así que no aparecen aquí.",
+            "steps": {
+                "s0": "Abre la página de tokens de LG e inicia sesión con la cuenta que usas en la app LG ThinQ.",
+                "s1": "Toca Add new token, llámalo Polaris y marca todos los permisos.",
+                "s2": "Copia aquí el token y elige el país en el que se creó tu cuenta de LG."
+            },
+            "link": "Conseguir un token de LG",
+            "fields": {
+                "token": {
+                    "label": "Token de acceso personal",
+                    "placeholder": "Pega el token que creó LG"
+                },
+                "country": {
+                    "label": "País",
+                    "hint": "El país en el que se creó tu cuenta de LG ThinQ."
                 }
             }
         },
@@ -1546,7 +1586,9 @@
             "air": "Purificador",
             "dehumidifier": "Deshumectador",
             "appliance": "Electrodoméstico",
-            "litter": "Arenero"
+            "litter": "Arenero",
+            "machine": "Electrodoméstico",
+            "equipment": "Electrodoméstico"
         },
         "groups": {
             "lock": "Puertas",
@@ -1559,7 +1601,9 @@
             "air": "Aire",
             "dehumidifier": "Aire",
             "appliance": "Cocina",
-            "litter": "Gatos"
+            "litter": "Gatos",
+            "machine": "Electrodomésticos",
+            "equipment": "Electrodomésticos"
         },
         "states": {
             "locked": "Cerrada",
@@ -1870,6 +1914,90 @@
                 "hours": "{hours} h",
                 "hoursMinutes": "{hours} h {minutes} min"
             }
+        },
+        "profile": {
+            "notRead": "Sin datos",
+            "yes": "Sí",
+            "no": "No",
+            "running": "En marcha",
+            "words": {
+                "POWER_ON": "Sí",
+                "POWER_OFF": "No",
+                "START": "Iniciar",
+                "STOP": "Detener",
+                "PAUSE": "Pausar",
+                "RESUME": "Reanudar",
+                "COOL": "Frío",
+                "HEAT": "Calor",
+                "AUTO": "Auto",
+                "AIR_DRY": "Secar",
+                "AIR_CLEAN": "Purificar",
+                "FAN": "Ventilar",
+                "LOW": "Baja",
+                "MID": "Media",
+                "HIGH": "Alta",
+                "SET": "Fijado",
+                "UNSET": "Sin fijar",
+                "RUNNING": "En marcha",
+                "END": "Terminado",
+                "INITIAL": "Listo",
+                "RINSING": "Aclarando",
+                "SPINNING": "Centrifugado",
+                "DRYING": "Secando",
+                "ERROR": "Error",
+                "RESERVED": "Programado",
+                "DETECTING": "Detectando carga",
+                "OPEN": "Abierta",
+                "CLOSE": "Cerrada",
+                "FRIDGE": "Nevera",
+                "FREEZER": "Congelador",
+                "MAIN": "Principal",
+                "washer": "Lavadora",
+                "dryer": "Secadora",
+                "operation": "Operación",
+                "airConOperationMode": "Activo",
+                "airPurifierOperationMode": "Activo",
+                "dehumidifierOperationMode": "Activo",
+                "currentJobMode": "Modo",
+                "windStrength": "Ventilador",
+                "targetTemperature": "Temperatura objetivo",
+                "currentTemperature": "Temperatura",
+                "coolTargetTemperature": "Objetivo en frío",
+                "heatTargetTemperature": "Objetivo en calor",
+                "currentState": "Estado",
+                "remainHour": "Horas restantes",
+                "remainMinute": "Minutos restantes",
+                "totalHour": "Horas totales",
+                "totalMinute": "Minutos totales",
+                "humidity": "Humedad",
+                "targetHumidity": "Humedad objetivo",
+                "powerSaveEnabled": "Modo ahorro",
+                "remoteControlEnabled": "Control remoto",
+                "rotateUpDown": "Oscilación vertical",
+                "rotateLeftRight": "Oscilación horizontal",
+                "filterLifetime": "Vida filtro",
+                "usedTime": "Uso del filtro",
+                "cycleCount": "Ciclos",
+                "doorState": "Puerta",
+                "expressMode": "Modo exprés",
+                "rapidFreeze": "Supercongelar",
+                "washerOperationMode": "Operación",
+                "dryerOperationMode": "Operación",
+                "dishWasherOperationMode": "Operación",
+                "relativeHourToStart": "Empezar en horas",
+                "relativeMinuteToStart": "Empezar en minutos",
+                "relativeHourToStop": "Parar en horas",
+                "relativeMinuteToStop": "Parar en minutos",
+                "totalPollution": "Polución",
+                "totalPollutionLevel": "Calidad del aire",
+                "GOOD": "Buena",
+                "NORMAL": "Normal",
+                "BAD": "Mala",
+                "VERY_BAD": "Muy mala",
+                "monitoringEnabled": "Control del aire",
+                "ON_WORKING": "Mientras funciona",
+                "ALWAYS": "Siempre"
+            }
         }
     },
     "devicesView": {
@@ -2061,6 +2189,13 @@
             "countdownWhenOn": "Se apaga en",
             "countdownWhenOff": "Se enciende en",
             "left": "Quedan {time}"
+        },
+        "profile": {
+            "title": "Ajustes",
+            "readings": "Lecturas",
+            "none": "Este aparato no tiene nada que se pueda ajustar desde aquí.",
+            "apply": "Fijar",
+            "number": "Nuevo valor de {name}"
         }
     },
     "roomsDialog": {
@@ -2680,7 +2815,9 @@
                 "light": "{count, plural, one {# luz} other {# luces}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensores}}",
                 "appliance": "{count, plural, one {# electrodoméstico} other {# electrodomésticos}}",
-                "litter": "{count, plural, one {# arenero} other {# areneros}}"
+                "litter": "{count, plural, one {# arenero} other {# areneros}}",
+                "machine": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}",
+                "equipment": "{count, plural, one {# electrodoméstico del hogar} other {# electrodomésticos del hogar}}"
             }
         },
         "log": {

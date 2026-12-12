@@ -9,9 +9,9 @@ import { toast } from "sonner";
 import * as ui from "@polaris/ui";
 import * as actions from "./profile-actions";
 import { Trash2, Upload } from "lucide-react";
+import { useState, useTransition } from "react";
 import type { ConnectAnswer } from "./connect-actions";
 import { MAX_PROFILES } from "@/lib/vpn/profile-limits";
-import { useState, useTransition } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 
@@ -111,6 +111,12 @@ export function OwnVpns(props: OwnVpnsProps) {
                                 </span>
                                 {where(profile) ? (
                                     <span className="truncate text-xs text-muted-foreground">
+                                        {profile.country ? (
+                                            <ui.CountryFlag
+                                                code={profile.country}
+                                                className="me-1.5 align-middle"
+                                            />
+                                        ) : null}
                                         {where(profile)}
                                     </span>
                                 ) : null}

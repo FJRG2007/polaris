@@ -48,7 +48,11 @@ vi.mock("@/lib/polar/server-models/service", () => ({
         return null;
     }),
     engineOn: vi.fn(),
-    serverHardwareOf: vi.fn()
+    serverHardwareOf: vi.fn(),
+    restartEngine: vi.fn(async (server: string) => {
+        state.calls.push(`restart:${server}`);
+        return server === "local" ? null : "absent";
+    })
 }));
 vi.mock("@/lib/polar/local-models/runtime", () => ({
     loadModel: vi.fn(async () => {
@@ -240,6 +244,17 @@ describe("acting on a server's models", () => {
         expect(refused.status).toBe(409);
         expect(await refused.json()).toEqual({ error: "disk" });
         expect(state.calls).toEqual(["load", "server:runtime"]);
+    });
+
+    it("restarts a model server that stopped answering, and says when there is none", async () => {
+        state.manages = true;
+        const restart = (server: string) =>
+            action(post("http://x/a", { server, action: { kind: "restart" } }));
+        expect((await restart("local")).status).toBe(200);
+        const absent = await restart("6f1d2c3b-4a59-4e6f-8a7b-9c0d1e2f3a4b");
+        expect(absent.status).toBe(409);
+        expect(await absent.json()).toEqual({ error: "absent" });
+        expect(state.calls).toEqual(["restart:local", "restart:6f1d2c3b-4a59-4e6f-8a7b-9c0d1e2f3a4b"]);
     });
 
     it("is rate-limited and bounded", async () => {

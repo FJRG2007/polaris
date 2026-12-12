@@ -148,10 +148,28 @@ export function crushedTabStrips(file: string, text: string): string[] {
                 if (strip && isUnderlineTab(own) && !stripCopes(strip)) {
                     found.push(`${where(strip)} tab strip neither scrolls nor wraps`);
                 }
+                // The tab's -mb-px overlaps the hairline by a pixel, and
+                // `overflow-x-auto` alone makes that a scrollbar one pixel tall
+                // beside the tabs. A ScrollRow clips it in its own CSS.
+                const tag = strip?.tagName.getText().split(".").pop();
+                if (
+                    strip &&
+                    isUnderlineTab(own) &&
+                    tag !== "ScrollRow" &&
+                    has(classes(strip), "overflow-x-auto") &&
+                    !has(classes(strip), "overflow-y-hidden")
+                ) {
+                    found.push(
+                        `${where(strip)} tab strip scrolls up and down by a pixel - add overflow-y-hidden`
+                    );
+                }
             } else if (isCrushingPill(node, own)) {
                 const strip = parentElement(node);
                 const wraps = strip !== null && /flex-wrap|flex-col|grid/.test(classes(strip));
-                if (!wraps) found.push(`${where(node)} option cuts its label to share the row - use SegmentedControl`);
+                if (!wraps)
+                    found.push(
+                        `${where(node)} option cuts its label to share the row - use SegmentedControl`
+                    );
             }
         }
         ts.forEachChild(node, visit);
@@ -164,20 +182,40 @@ describe("tab strips", () => {
     it("scroll or wrap, and never squeeze a tab below its label", () => {
         const files = ROOTS.flatMap((root) => [...sources(root)]);
         expect(files.length).toBeGreaterThan(500);
-        expect(files.flatMap((file) => crushedTabStrips(file, readFileSync(file, "utf8")))).toEqual([]);
+        expect(files.flatMap((file) => crushedTabStrips(file, readFileSync(file, "utf8")))).toEqual(
+            []
+        );
     });
 
     it("catches what it is for", () => {
-        const button = (cls: string) => `<button role="tab" className="${cls}">A long label</button>`;
+        const button = (cls: string) =>
+            `<button role="tab" className="${cls}">A long label</button>`;
         const strip = (open: string, close: string, cls: string) =>
             `const x = (<>${open}{tabs.map((t) => (${button(cls)}))}${close}</>);`;
 
         // A tablist that cannot hold its tabs.
-        expect(crushedTabStrips("x.tsx", strip(`<div role="tablist" className="flex gap-1">`, "</div>", "shrink-0"))).toHaveLength(1);
-        // A tab that can shrink, and the exact classes that crushed the UPS tabs.
-        expect(crushedTabStrips("x.tsx", strip(`<ScrollRow role="tablist" className="flex">`, "</ScrollRow>", "px-3"))).toHaveLength(1);
         expect(
-            crushedTabStrips("x.tsx", strip(`<ScrollRow role="tablist" className="flex">`, "</ScrollRow>", "min-w-0 flex-1 truncate"))
+            crushedTabStrips(
+                "x.tsx",
+                strip(`<div role="tablist" className="flex gap-1">`, "</div>", "shrink-0")
+            )
+        ).toHaveLength(1);
+        // A tab that can shrink, and the exact classes that crushed the UPS tabs.
+        expect(
+            crushedTabStrips(
+                "x.tsx",
+                strip(`<ScrollRow role="tablist" className="flex">`, "</ScrollRow>", "px-3")
+            )
+        ).toHaveLength(1);
+        expect(
+            crushedTabStrips(
+                "x.tsx",
+                strip(
+                    `<ScrollRow role="tablist" className="flex">`,
+                    "</ScrollRow>",
+                    "min-w-0 flex-1 truncate"
+                )
+            )
         ).toHaveLength(1);
         // The underline strip that hid the last tabs.
         const underline = `const x = (<div className="flex gap-1 border-b border-border">{tabs.map((t) => (<button className="-mb-px border-b-2 px-3">{t}</button>))}</div>);`;
@@ -185,11 +223,36 @@ describe("tab strips", () => {
         // A hand-drawn segmented control with no tab role at all.
         const pills = (row: string) =>
             `const x = (<div className="${row}">{tabs.map((t) => (<button aria-pressed={t === on} className="min-w-0 flex-1 truncate rounded px-2">{t}</button>))}</div>);`;
-        expect(crushedTabStrips("x.tsx", pills("flex gap-0.5 rounded-md bg-muted p-0.5"))).toHaveLength(1);
+        expect(
+            crushedTabStrips("x.tsx", pills("flex gap-0.5 rounded-md bg-muted p-0.5"))
+        ).toHaveLength(1);
+
+        // A plain scrolling strip that leaves the underline's pixel to a vertical scrollbar.
+        const sideways = (cls: string) =>
+            `const x = (<div className="${cls}">{tabs.map((t) => (<button className="-mb-px shrink-0 border-b-2 px-3">{t}</button>))}</div>);`;
+        expect(
+            crushedTabStrips("x.tsx", sideways("flex gap-1 overflow-x-auto border-b"))
+        ).toHaveLength(1);
+        expect(
+            crushedTabStrips(
+                "x.tsx",
+                sideways("flex gap-1 overflow-x-auto overflow-y-hidden border-b")
+            )
+        ).toEqual([]);
 
         // Each of them done right.
-        expect(crushedTabStrips("x.tsx", strip(`<ScrollRow role="tablist" className="flex">`, "</ScrollRow>", "shrink-0"))).toEqual([]);
-        expect(crushedTabStrips("x.tsx", strip(`<div role="tablist" className="flex flex-wrap">`, "</div>", "px-3"))).toEqual([]);
+        expect(
+            crushedTabStrips(
+                "x.tsx",
+                strip(`<ScrollRow role="tablist" className="flex">`, "</ScrollRow>", "shrink-0")
+            )
+        ).toEqual([]);
+        expect(
+            crushedTabStrips(
+                "x.tsx",
+                strip(`<div role="tablist" className="flex flex-wrap">`, "</div>", "px-3")
+            )
+        ).toEqual([]);
         expect(crushedTabStrips("x.tsx", pills("flex flex-wrap gap-1"))).toEqual([]);
         expect(
             crushedTabStrips(
@@ -202,19 +265,38 @@ describe("tab strips", () => {
         ).toEqual([]);
         // A name in a list row truncating is not a tab.
         expect(
-            crushedTabStrips("x.tsx", `const x = (<li className="flex">{rows.map((r) => (<a href="/x" className="min-w-0 flex-1 truncate">{r}</a>))}</li>);`)
+            crushedTabStrips(
+                "x.tsx",
+                `const x = (<li className="flex">{rows.map((r) => (<a href="/x" className="min-w-0 flex-1 truncate">{r}</a>))}</li>);`
+            )
         ).toEqual([]);
     });
 });
 
 describe("SegmentedControl", () => {
-    const UPS = ["Overview", "Energy", "Power", "Battery", "Events", "Commands", "Variables", "Settings"];
+    const UPS = [
+        "Overview",
+        "Energy",
+        "Power",
+        "Battery",
+        "Events",
+        "Commands",
+        "Variables",
+        "Settings"
+    ];
     const options = UPS.map((label) => ({ value: label.toLowerCase(), label }));
 
     afterEach(cleanup);
 
     it("is a scrolling track whose options keep their labels' width", () => {
-        render(<SegmentedControl aria-label="UPS sections" value="overview" onValueChange={() => {}} options={options} />);
+        render(
+            <SegmentedControl
+                aria-label="UPS sections"
+                value="overview"
+                onValueChange={() => {}}
+                options={options}
+            />
+        );
         const track = screen.getByRole("radiogroup", { name: "UPS sections" });
         expect(track.hasAttribute("data-scroll-row")).toBe(true);
         expect(track.className).toMatch(/\boverflow-x-auto\b/);
@@ -238,12 +320,21 @@ describe("SegmentedControl", () => {
         // jsdom lays nothing out, so the phone is described: a 360px track
         // holding 800px of options, with Variables at 600-690px.
         const restore = describeLayout((element) => {
-            if (element.hasAttribute("data-scroll-row")) return { left: 0, right: 360, scroll: 800, client: 360 };
-            if (element.textContent === "Variables") return { left: 600, right: 690, scroll: 90, client: 90 };
+            if (element.hasAttribute("data-scroll-row"))
+                return { left: 0, right: 360, scroll: 800, client: 360 };
+            if (element.textContent === "Variables")
+                return { left: 600, right: 690, scroll: 90, client: 90 };
             return null;
         });
         try {
-            render(<SegmentedControl aria-label="UPS sections" value="variables" onValueChange={() => {}} options={options} />);
+            render(
+                <SegmentedControl
+                    aria-label="UPS sections"
+                    value="variables"
+                    onValueChange={() => {}}
+                    options={options}
+                />
+            );
             const track = screen.getByRole("radiogroup");
             // Its right edge clear of the faded end (24px).
             expect(track.scrollLeft).toBe(690 - (360 - 24));
@@ -277,7 +368,16 @@ function describeLayout(box: (element: HTMLElement) => Box | null): () => void {
         configurable: true,
         value(this: HTMLElement) {
             const at = box(this) ?? { left: 0, right: 0 };
-            return { left: at.left, right: at.right, top: 0, bottom: 0, width: at.right - at.left, height: 0, x: at.left, y: 0 };
+            return {
+                left: at.left,
+                right: at.right,
+                top: 0,
+                bottom: 0,
+                width: at.right - at.left,
+                height: 0,
+                x: at.left,
+                y: 0
+            };
         }
     });
     return () => {

@@ -3287,7 +3287,10 @@
                 "swarm": "Este servidor ejecuta un swarm, que publicaría el servidor de modelos en todas sus direcciones.",
                 "view-as": "Estás viendo como otra persona, así que no se guarda nada.",
                 "too-large-body": "Es demasiado para guardarlo de una vez."
-            }
+            },
+            "notAnsweringTitle": "El servidor de modelos no responde",
+            "restart": "Reiniciar servidor",
+            "restarting": "Reiniciando el servidor de modelos. Tus modelos se conservan."
         },
         "errors": {
             "offline": "Abre Polaris en ese equipo para usar aquí sus modelos.",

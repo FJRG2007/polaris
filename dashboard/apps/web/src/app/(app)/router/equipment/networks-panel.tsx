@@ -17,8 +17,10 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { suggestCidr, firstHost } from "@/lib/vpn/networks";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ROLLBACK_SECONDS } from "@/lib/router/equipment/reconcile";
+import { ReadFailure } from "../read-failure";
 import {
     homeAutomationNetwork,
+    planProblem,
     newNetworkId,
     wifiWithoutTrunk,
     MAX_NETWORKS,
@@ -56,6 +58,7 @@ export function NetworksPanel({
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
     const needsTrunk = plan !== null && wifiWithoutTrunk(plan);
     const noTrunk = plan !== null && plan.trunkPorts.length === 0;
+    const problem = dirty && draft ? planProblem(draft) : null;
 
     function blank(): RouterNetwork {
         const taken = plan?.networks ?? [];
@@ -185,9 +188,11 @@ export function NetworksPanel({
                     </Link>
                 </p>
             ) : null}
-            {read.error ? <p className="text-sm text-danger">{read.error}</p> : null}
+            <ReadFailure error={read.error} onRetry={read.reload} />
             {plan === null ? (
-                <ui.Skeleton className="h-16 w-full" />
+                read.error ? null : (
+                    <ui.Skeleton className="h-16 w-full" />
+                )
             ) : shown.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("noNetworks")}</p>
             ) : (
@@ -197,9 +202,14 @@ export function NetworksPanel({
                             key={network.id}
                             className="flex min-w-0 flex-wrap items-center gap-2 p-2 text-sm"
                         >
-                            <span className="min-w-0 truncate font-medium" title={network.name}>
+                            <button
+                                type="button"
+                                className="min-w-0 truncate rounded-sm text-start font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                                title={network.name}
+                                onClick={() => setEditing(network)}
+                            >
                                 {network.name}
-                            </span>
+                            </button>
                             <ui.Badge>{t("equipment.vlanBadge", { vlan: network.vlan })}</ui.Badge>
                             <span className="font-mono text-xs text-muted-foreground">
                                 {network.cidr}
@@ -288,6 +298,11 @@ export function NetworksPanel({
                     {notice.text}
                 </p>
             ) : null}
+            {problem ? (
+                <p role="alert" className="text-sm text-danger">
+                    {t(`equipment.planProblems.${problem.code}`, { name: problem.name })}
+                </p>
+            ) : null}
             {dirty ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">{t("unsaved")}</span>
@@ -300,9 +315,9 @@ export function NetworksPanel({
                     </ui.Button>
                     <ui.Button
                         size="sm"
-                        aria-disabled={applying || needsTrunk}
+                        aria-disabled={applying || needsTrunk || problem !== null}
                         title={needsTrunk ? t("equipment.needsTrunk") : undefined}
-                        onClick={() => void apply()}
+                        onClick={() => !needsTrunk && problem === null && void apply()}
                     >
                         {applying ? t("applying") : t("apply")}
                     </ui.Button>

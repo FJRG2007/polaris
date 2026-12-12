@@ -3651,6 +3651,14 @@
                 "keep": "Mantenerla",
                 "confirm": "Rebajarla"
             }
+        },
+        "profile": {
+            "title": "Perfil de seguridad",
+            "hint": "Un nivel para todas las cuentas de esta instancia. Cada persona puede subir el suyo, nunca bajar de este.",
+            "needOwnKey": "Añade antes una llave de acceso o de seguridad a tu propia cuenta, para poder seguir iniciando sesión.",
+            "addKey": "Añadir llave",
+            "applies": "Cada persona recibe las nuevas reglas en su próximo inicio de sesión. Nadie pierde su sesión.",
+            "keepsSecondFactor": "El perfil de seguridad lo sigue pidiendo en cada nuevo inicio de sesión."
         }
     },
     "uploads": {

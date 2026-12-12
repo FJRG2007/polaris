@@ -82,11 +82,13 @@ export function ownedKey(record: RosRecord): string | null {
     return comment.startsWith(OWNED_PREFIX) ? comment.slice(OWNED_PREFIX.length) : null;
 }
 
-/** RouterOS reads `yes`/`true` and `no`/`false` alike; compare them as one. */
+/** RouterOS reads `yes`/`true` and `no`/`false` alike; compare them as one. A
+ *  field it leaves out of a reply is empty, which is what an empty wanted value is. */
 function same(current: string | undefined, wanted: string): boolean {
     const fold = (value: string) =>
         value === "yes" ? "true" : value === "no" ? "false" : value.replace(/\s/g, "");
-    return current !== undefined && fold(current) === fold(wanted);
+    if (current === undefined) return wanted === "";
+    return fold(current) === fold(wanted);
 }
 
 function differs(current: RosRecord, wanted: Readonly<Record<string, string>>): boolean {

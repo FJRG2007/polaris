@@ -38,6 +38,8 @@ import {
     bindingBreach,
     describeClient,
     isHandheld,
+    securityProfileBindsSession,
+    sessionCeilingMinutes,
     type AddressPinScope,
     type BindingBreach
 } from "@polaris/core";
@@ -55,6 +57,7 @@ import {
     owesPhone
 } from "@/lib/instance-security";
 import { beginSignInStepUp, STEP_UP_PATH } from "@/lib/two-factor-policy-service";
+import { securityProfileOf } from "@/lib/security-profile";
 import { notifySessionOpened, notifySessionsClosed } from "@/lib/notifications/session-events";
 import { takeContinuation } from "@/lib/handoff-continuation";
 import {
@@ -287,8 +290,14 @@ export const PASSWORD_CHANGE_PATH = "/oauth/change-password";
  * account was made, so an instance that turns the requirement on meets every
  * existing account at its next request.
  */
-async function secondFactorVerdict(hasFactor: boolean): Promise<SessionVerdict | null> {
+async function secondFactorVerdict(
+    hasFactor: boolean,
+    profileBinds: boolean
+): Promise<SessionVerdict | null> {
     if (hasFactor) return null;
+    // A security profile asks for a factor as well - of a session opened once it
+    // was in force, so one already open when it was chosen is never held for it.
+    if (profileBinds) return { ok: false, redirect: ENROLL_PATH };
     const { requireSecondFactor } = await getInstanceSecurity();
     return requireSecondFactor ? { ok: false, redirect: ENROLL_PATH } : null;
 }
@@ -387,6 +396,10 @@ export async function guardSession({
 
     const settings = record.security;
     const now = Date.now();
+    // The security profile this account is held to, if any. Everything it
+    // tightens applies to sessions opened once it was in force, never to one
+    // already open when it was chosen.
+    const profile = await securityProfileOf(userId);
 
     // 0. What the owner did to their own account, which is decided before
     //    anything about this session because it decides whether there is an
@@ -418,8 +431,14 @@ export async function guardSession({
 
     // 1. Absolute lifetime. A session past its ceiling is over, not locked:
     //    the user signs in again with their password.
-    if (settings && settings.sessionMaxMinutes > 0) {
-        const expiresAt = sessionCreatedAt.getTime() + settings.sessionMaxMinutes * 60_000;
+    //    The shorter of the account's own ceiling and its security profile's.
+    const ceilingMinutes = sessionCeilingMinutes(
+        settings?.sessionMaxMinutes ?? 0,
+        profile,
+        sessionCreatedAt
+    );
+    if (ceilingMinutes > 0) {
+        const expiresAt = sessionCreatedAt.getTime() + ceilingMinutes * 60_000;
         if (now >= expiresAt) {
             await revokeSession(sessionId, "expired");
             return { ok: false, redirect: "/oauth/login?expired=1" };
@@ -661,7 +680,10 @@ export async function guardSession({
             // later request faces. Returning early without asking would let one
             // request through per sign-in, which is one more than none.
             return (
-                (await secondFactorVerdict(record.twoFactorEnabled === true)) ??
+                (await secondFactorVerdict(
+                    record.twoFactorEnabled === true,
+                    securityProfileBindsSession(profile, sessionCreatedAt)
+                )) ??
                 (await phoneVerdict(userId, record.isAdmin === true, record.phones.length > 0)) ??
                 (await phishingResistantVerdict(userId, sessionId, record.isAdmin === true)) ??
                 ALLOWED
@@ -714,7 +736,10 @@ export async function guardSession({
     // 6. The instance's demand for a second factor. After the lock, because a
     //    locked screen is the same person needing to prove themselves and asking
     //    them to arm a factor through it would be asking the wrong question first.
-    const owed = await secondFactorVerdict(record.twoFactorEnabled === true);
+    const owed = await secondFactorVerdict(
+        record.twoFactorEnabled === true,
+        securityProfileBindsSession(profile, sessionCreatedAt)
+    );
     if (owed) return owed;
 
     // 6. (cont.) The instance's demand for a confirmed phone, on the same step.

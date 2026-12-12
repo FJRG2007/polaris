@@ -130,7 +130,8 @@
             "backup-tunnel": "Túnel de respaldo",
             "app-tunnel-named": "Túnel fijo de servicio",
             "app-tunnel-quick": "Túnel rápido de servicio",
-            "app-tunnel-ngrok": "ngrok de un servicio"
+            "app-tunnel-ngrok": "ngrok de un servicio",
+            "unifi-controller": "Controlador UniFi"
         }
     },
     "history": "Recientes",

@@ -6,16 +6,25 @@
 
 import { describe, expect, it } from "vitest";
 import { hasAppLogo } from "@polaris/ui";
-import { PERMISSION_META, PERMISSIONS } from "@polaris/core";
+import {
+    PERMISSION_META,
+    PERMISSIONS,
+    registerAppPermissions,
+    retainAppPermissions
+} from "@polaris/core";
 import { POLARIS_APPS } from "@/lib/apps";
 import { AREA_APPS, areaApp } from "@/lib/permission-labels";
 
 const AREAS = [...new Set(PERMISSIONS.map((permission) => PERMISSION_META[permission].area))];
 
 describe("AREA_APPS", () => {
-    it("names every area, with an app that has a logo or explicitly none", () => {
+    it("names every built-in area, and finds an app's own area from its permissions", () => {
         for (const area of AREAS) {
-            expect(Object.hasOwn(AREA_APPS, area), area).toBe(true);
+            const owned = PERMISSIONS.some(
+                (permission) =>
+                    PERMISSION_META[permission].area === area && PERMISSION_META[permission].app
+            );
+            if (!owned) expect(Object.hasOwn(AREA_APPS, area), area).toBe(true);
             const app = areaApp(area);
             if (app !== null) expect(hasAppLogo(app), `${area} -> ${app}`).toBe(true);
         }
@@ -32,6 +41,31 @@ describe("AREA_APPS", () => {
         const ids = new Set(POLARIS_APPS.map((app) => app.id));
         for (const app of Object.values(AREA_APPS)) if (app) expect(ids.has(app), app).toBe(true);
         expect(areaApp("Work")).toBeNull();
+    });
+
+    it("draws each optional app's area with the logo it had when the list named them", () => {
+        const before = {
+            Calendar: "calendar",
+            CRM: "crm",
+            Translate: "translate",
+            "Status pages": "status-pages",
+            Games: "arcade",
+            "Game servers": "games",
+            Home: "home"
+        };
+        for (const [area, app] of Object.entries(before)) expect(areaApp(area), area).toBe(app);
+        for (const area of Object.keys(before)) expect(Object.keys(AREA_APPS)).not.toContain(area);
+    });
+
+    it("finds an area registered from an app's manifest", () => {
+        registerAppPermissions("hospitality", "Hospitality", [
+            { key: "hospitality.use", label: "Use" }
+        ]);
+        try {
+            expect(areaApp("Hospitality")).toBe("hospitality");
+        } finally {
+            retainAppPermissions([]);
+        }
     });
 
     it("ties a permission to the same install the switcher waits for", () => {

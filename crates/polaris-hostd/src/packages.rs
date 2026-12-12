@@ -1,9 +1,10 @@
 //! Host tools installed the first time a feature uses them, not shipped in the
 //! image.
 //!
-//! NUT and cifs-utils each pull in libraries with open advisories and no fixed
-//! release (libmodbus and net-snmp for NUT, libwbclient for cifs-utils), and
-//! most hosts never drive a UPS or mount an SMB share. So the image leaves them
+//! NUT, cifs-utils and nfs-utils each pull in libraries with open advisories
+//! (libmodbus and net-snmp for NUT, libwbclient for cifs-utils, python3 and
+//! sqlite for nfs-utils), and most hosts never drive a UPS or mount a network
+//! share. So the image leaves them
 //! out and this module installs one with `apk` the first time it is needed. The
 //! repositories are the image's own `/etc/apk/repositories`, so what lands is
 //! always from the Alpine branch the image is built on.
@@ -43,6 +44,9 @@ pub enum Tool {
     /// credentials file. Only the unix mount path asks for it.
     #[cfg_attr(not(unix), allow(dead_code))]
     Cifs,
+    /// `mount.nfs`, which NFS mounts need. Only the unix mount path asks for it.
+    #[cfg_attr(not(unix), allow(dead_code))]
+    Nfs,
 }
 
 impl Tool {
@@ -50,6 +54,7 @@ impl Tool {
         match self {
             Tool::Nut => "nut",
             Tool::Cifs => "cifs-utils",
+            Tool::Nfs => "nfs-utils",
         }
     }
 
@@ -58,6 +63,7 @@ impl Tool {
         match self {
             Tool::Nut => "/usr/sbin/upsd",
             Tool::Cifs => "/usr/sbin/mount.cifs",
+            Tool::Nfs => "/sbin/mount.nfs",
         }
     }
 
@@ -66,6 +72,7 @@ impl Tool {
         match self {
             Tool::Nut => "The UPS service",
             Tool::Cifs => "SMB support",
+            Tool::Nfs => "NFS support",
         }
     }
 
@@ -315,6 +322,7 @@ mod tests {
     fn probes_are_the_binaries_the_features_run() {
         assert_eq!(Tool::Nut.probe(), "/usr/sbin/upsd");
         assert_eq!(Tool::Cifs.probe(), "/usr/sbin/mount.cifs");
+        assert_eq!(Tool::Nfs.probe(), "/sbin/mount.nfs");
     }
 
     #[test]

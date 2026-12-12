@@ -1815,19 +1815,23 @@
         "gate": {
             "deviceSecurity": {
                 "title": "Confirma que eres tú",
-                "description": "Cerrar sesión en dispositivos y quitar llaves de acceso pide una prueba reciente, para que un dispositivo con sesión abierta no te deje fuera. Vale dos minutos."
+                "description": "Cerrar sesión en dispositivos y quitar llaves de acceso pide una prueba reciente, para que un dispositivo con sesión abierta no te deje fuera. Vale hasta dos minutos."
             },
             "breachResponse": {
                 "title": "Confirma que eres tú",
-                "description": "Esto cierra sesiones en toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+                "description": "Esto cierra sesiones en toda la instancia, así que pide una prueba reciente. Vale hasta dos minutos."
             },
             "ownershipTransfer": {
                 "title": "Confirma que eres tú",
-                "description": "Al moverlo dejas de controlarlo, así que una transferencia pide una prueba reciente. Vale dos minutos."
+                "description": "Al moverlo dejas de controlarlo, así que una transferencia pide una prueba reciente. Vale hasta dos minutos."
             },
             "lowerSecurity": {
                 "title": "Confirma que eres tú",
-                "description": "Esto rebaja una protección de toda la instancia, así que pide una prueba reciente. Vale dos minutos."
+                "description": "Esto rebaja una protección de toda la instancia, así que pide una prueba reciente. Vale hasta dos minutos."
+            },
+            "accountProfile": {
+                "title": "Confirma que eres tú",
+                "description": "Esto rebaja la protección de tu cuenta, así que pide una prueba reciente. Vale hasta dos minutos."
             }
         }
     },
@@ -2781,5 +2785,35 @@
         "seeAll": "Ver servidores",
         "hide": "Ocultarlos",
         "local": "Jugado en local"
+    },
+    "securityProfile": {
+        "levels": {
+            "off": "Sin perfil",
+            "basic": "Básico",
+            "reinforced": "Reforzado",
+            "maximum": "Máximo"
+        },
+        "summaries": {
+            "basic": "Verificación en dos pasos en cada inicio de sesión, con los plazos habituales.",
+            "reinforced": "Sesiones más cortas, y los dispositivos recordados vuelven a preguntar antes.",
+            "maximum": "Inicio de sesión con llave de acceso o llave de seguridad, con los plazos más cortos."
+        },
+        "rows": {
+            "secondFactor": "Verificación en dos pasos",
+            "trustedDevice": "Un dispositivo recordado se salta el segundo paso durante",
+            "session": "Volver a entrar tras",
+            "stepUp": "La confirmación para acciones delicadas dura",
+            "reauth": "La contraseña reintroducida dura",
+            "phishingResistant": "Llave de acceso o de seguridad para iniciar sesión"
+        },
+        "required": "Obligatoria",
+        "notRequired": "No obligatoria",
+        "noLimit": "Sin límite",
+        "duration": {
+            "days": "{count, plural, one {# día} other {# días}}",
+            "hours": "{count, plural, one {# hora} other {# horas}}",
+            "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+            "seconds": "{count, plural, one {# segundo} other {# segundos}}"
+        }
     }
 }

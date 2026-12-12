@@ -18,14 +18,14 @@
  */
 
 import { cn } from "../lib/cn";
-import { useOverflowMarquee } from "../lib/overflow-marquee";
 import { FLOATING_MOTION } from "../lib/motion";
 import { useUiStrings } from "../lib/ui-strings";
 import { Check, ChevronDown } from "lucide-react";
-import { SearchableSelect } from "./searchable-select";
 import * as RadixSelect from "@radix-ui/react-select";
-import { forwardRef, type ComponentPropsWithoutRef, type ElementRef, type ReactNode } from "react";
+import { SearchableSelect } from "./searchable-select";
+import { useOverflowMarquee } from "../lib/overflow-marquee";
 import { clearOfWindowControls } from "../shell/window-controls";
+import { forwardRef, type ComponentPropsWithoutRef, type ElementRef, type ReactNode } from "react";
 
 export const SelectRoot = RadixSelect.Root;
 export const SelectGroup = RadixSelect.Group;
@@ -42,8 +42,9 @@ export const SelectTrigger = forwardRef<
             // label carries the truncation: `line-clamp` cannot apply to a flex box.
             // A value that is bare text has no label to carry it, so that one is a
             // block and truncates itself; either way it is clipped at the chevron
-            // rather than running under it.
-            "group flex h-8 w-full items-center justify-between gap-2 rounded-md border border-border bg-field px-2.5 text-[0.8125rem] transition-colors duration-fast placeholder:text-foreground-subtle hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-foreground-subtle data-[state=open]:border-border-strong [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-2 [&>span]:truncate [&>span:not(:has(>*))]:!block [&>span>span]:min-w-0 [&>span>span]:truncate",
+            // rather than running under it. An icon that only keeps the menu's
+            // rows aligned (`data-icon-placeholder`) has nothing to say here.
+            "group flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-field px-2.5 text-[0.8125rem] transition-colors duration-fast placeholder:text-foreground-subtle hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-foreground-subtle data-[state=open]:border-border-strong [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:gap-2 [&>span]:truncate [&>span:not(:has(>*))]:!block [&>span>span]:min-w-0 [&>span>span]:truncate [&_[data-icon-placeholder]]:hidden",
             className
         )}
         {...props}

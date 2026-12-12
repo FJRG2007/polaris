@@ -80,6 +80,8 @@ export {
     emailLinkSignInAllowed,
     advancedProtectionEnrolled,
     advancedProtectionOwesKey,
+    securityProfileOwesKey,
+    securityProfileRequiresKey,
     sessionOpenedWithPasskey,
     setAdvancedProtection,
     ADVANCED_PROTECTION_MIN_PASSKEYS,
@@ -245,3 +247,10 @@ export {
     type PolicySummary
 } from "./policies.js";
 export { PROVEN_PASSWORD_LIFETIME_MS, withProvenPassword } from "./proven-password.js";
+export {
+    readAccountSecurityProfile,
+    readInstanceSecurityProfile,
+    securityProfileFor,
+    setAccountSecurityProfile,
+    spendOutlivedTrustedPass
+} from "./security-profile.js";

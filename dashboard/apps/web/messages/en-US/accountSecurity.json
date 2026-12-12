@@ -859,5 +859,21 @@
             "title": "Turn on advanced protection",
             "hint": "You already have the passkeys it needs."
         }
+    },
+    "profile": {
+        "title": "Security profile",
+        "none": "Your account is not held to a profile. Pick one to tighten how sign-in works for you.",
+        "heldByInstance": "This instance holds your account to {level}.",
+        "heldByYou": "You hold your account to {level}.",
+        "nextSignIn": "This session started before it, so it follows these rules from your next sign-in. You stay signed in here.",
+        "owesSecondFactor": "Your next sign-in asks you to set up two-step verification.",
+        "setUpSecondFactor": "Set it up now",
+        "owesKey": "Your next sign-in needs a passkey or security key.",
+        "addKey": "Add a passkey",
+        "instanceFloor": "This instance requires at least {level}.",
+        "needsSecondFactor": "Turn on two-step verification first.",
+        "needsKey": "Add a passkey or security key first.",
+        "belowInstance": "This instance requires a stricter profile.",
+        "saved": "Saved. It applies from your next sign-in."
     }
 }
