@@ -20,6 +20,17 @@
  * server's row shows again. A confirmed change is let go once every list on
  * screen has been asked for since, and forgotten after a while regardless.
  *
+ * A removal asks one thing more. "Confirmed" is the action answering, and a
+ * list asked for a moment later can still hold the row: a sync pass that
+ * listed the folder before the move, a mail server still reporting the message
+ * on another connection. Letting that answer speak put deleted mail back on
+ * screen for a second, until the next list dropped it again. So a row taken out
+ * of a list stays out of THAT list until an answer asked for after the
+ * confirmation comes back without it - the server's word that it is gone. A
+ * row that returns after that is genuinely back (a reply arriving, a restore
+ * from another device) and is shown. Other lists are not held to it: a
+ * conversation moved to Trash has to show up in Trash.
+ *
  * Tab-wide rather than per screen, because the lists that disagree outlive it:
  * a mailbox left and come back to paints the copy kept before the change.
  */
@@ -33,6 +44,11 @@ export interface PendingChange {
     readonly change: ThreadPatch;
     /** When the server confirmed it, or null while it is still being asked. */
     readonly settledAt: number | null;
+    /** For a removal: the list it was made in. */
+    readonly list?: string;
+    /** For a removal: the rows no answer of `list` asked for since the
+     *  confirmation has come back without yet. */
+    readonly awaiting?: readonly string[];
 }
 
 /** How long a confirmed change is still laid over old answers. Longer than any
@@ -40,22 +56,50 @@ export interface PendingChange {
 export const SETTLED_KEEP_MS = 2 * 60 * 1000;
 
 /**
- * The overlays a list answer requested at `requestedAt` still owes, by
+ * The overlays an answer of `list` requested at `requestedAt` still owes, by
  * conversation. An answer with no stamp - a copy kept on the device, nothing
  * fetched yet - is 0, older than every change.
  */
 export function overlaysFor(
     changes: readonly PendingChange[],
     requestedAt: number,
-    now: number
+    now: number,
+    list?: string
 ): Record<string, ThreadPatch> {
     let owed: Record<string, ThreadPatch> = {};
     for (const one of changes) {
         if (one.settledAt !== null && now - one.settledAt > SETTLED_KEEP_MS) continue;
-        if (one.settledAt !== null && requestedAt >= one.settledAt) continue;
-        owed = withPatch(owed, one.threadIds, one.change);
+        if (one.settledAt === null || requestedAt < one.settledAt) {
+            owed = withPatch(owed, one.threadIds, one.change);
+        } else if (list !== undefined && one.list === list && one.awaiting?.length) {
+            owed = withPatch(owed, one.awaiting, one.change);
+        }
     }
     return owed;
+}
+
+/**
+ * An answer of `list`, requested at `requestedAt`, holding the rows in
+ * `present`. Every removal it was asked for after - and made in that list -
+ * stops holding out the rows it has come back without: the server has said
+ * they are gone, so a later answer that holds one again is to be believed.
+ */
+export function noteListAnswer(
+    list: string,
+    requestedAt: number,
+    present: ReadonlySet<string>
+): void {
+    const held = ledger();
+    let moved = false;
+    held.changes = held.changes.map((one) => {
+        if (one.settledAt === null || requestedAt < one.settledAt) return one;
+        if (one.list !== list || !one.awaiting?.length) return one;
+        const still = one.awaiting.filter((id) => present.has(id));
+        if (still.length === one.awaiting.length) return one;
+        moved = true;
+        return { ...one, awaiting: still };
+    });
+    if (moved) changed();
 }
 
 interface Ledger {
@@ -92,13 +136,26 @@ export interface PendingHandle {
     readonly abandon: () => void;
 }
 
-export function beginChange(threadIds: readonly string[], change: ThreadPatch): PendingHandle {
+/** `list` names the list a removal is made in, so it can be held out of that
+ *  list until the server's answers agree - see the top of this module. */
+export function beginChange(
+    threadIds: readonly string[],
+    change: ThreadPatch,
+    list?: string
+): PendingHandle {
     const held = ledger();
     const id = held.next++;
     if (threadIds.length > 0) {
+        const removal = change.gone && list !== undefined;
         held.changes = [
             ...held.changes,
-            { id, threadIds: [...threadIds], change, settledAt: null }
+            {
+                id,
+                threadIds: [...threadIds],
+                change,
+                settledAt: null,
+                ...(removal ? { list, awaiting: [...threadIds] } : {})
+            }
         ];
         changed();
     }

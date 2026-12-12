@@ -1,6 +1,6 @@
 {
     "title": "Router",
-    "description": "Una máquina tuya como router de esta red.",
+    "description": "El router, los puntos de acceso y el wifi de tu red, desde aquí.",
     "intro": "Convierte una de tus máquinas Linux en el router de esta red. Las líneas traen internet; las redes dan dirección a tus equipos.",
     "machine": "Máquina",
     "pickMachine": "Elige máquina",
@@ -221,25 +221,33 @@
     "countNetworks": "{count, plural, one {# red} other {# redes}}",
     "countForwards": "{count, plural, one {# puerto abierto} other {# puertos abiertos}}",
     "countClients": "{count, plural, one {# equipo} other {# equipos}}",
-    "tabMachine": "Máquina Linux",
-    "tabEquipment": "MikroTik y UniFi",
     "equipment": {
-        "intro": "Un router MikroTik y el controlador UniFi de tus puntos de acceso, gestionados desde aquí.",
-        "addRouter": "Añadir router MikroTik",
-        "addUnifi": "Añadir controlador UniFi",
+        "intro": "Tu router y el controlador de tus puntos de acceso, gestionados desde aquí.",
+        "addEquipment": "Añadir equipo",
         "emptyTitle": "Aún no hay equipos de red",
-        "emptyBody": "Añade tu router MikroTik o tu controlador UniFi para ver aquí sus puertos, líneas de internet y puntos de acceso.",
+        "emptyBody": "Añade tu router o el controlador de tus puntos de acceso para ver aquí sus puertos, líneas de internet y puntos de acceso.",
         "addTitle": "Añadir equipo de red",
-        "addRouterBody": "La API REST del router responde en su servicio web. Usa una cuenta de un grupo con las políticas api y rest-api.",
-        "addUnifiBody": "El controlador que adopta tus puntos de acceso: una consola UniFi o UniFi Network Application.",
-        "kind": "Tipo",
-        "kinds": {
-            "routeros": "Router MikroTik",
-            "unifi": "Controlador UniFi"
+        "make": "Marca",
+        "search": "Busca una marca o un modelo",
+        "noMatch": "Ningún equipo compatible coincide con \"{query}\".",
+        "change": "Cambiar",
+        "roleNames": {
+            "router": "Router",
+            "controller": "Controlador wifi"
+        },
+        "providerCopy": {
+            "routeros": {
+                "body": "La API REST del router responde en su servicio web. Usa una cuenta de un grupo con las políticas api y rest-api.",
+                "hostHint": "La dirección LAN del router, como 192.168.88.1.",
+                "userHint": "admin, o una cuenta creada para Polaris."
+            },
+            "unifi": {
+                "body": "El controlador que adopta tus puntos de acceso: una consola UniFi o UniFi Network Application.",
+                "hostHint": "La dirección de la consola o del controlador.",
+                "userHint": "Una cuenta local del controlador, no un inicio de sesión de UI.com."
+            }
         },
         "host": "Dirección",
-        "hostRouterHint": "La dirección LAN del router, como 192.168.88.1.",
-        "hostUnifiHint": "La dirección de la consola o del controlador.",
         "scheme": "Conexión",
         "plainLabel": "HTTP (sin cifrar)",
         "httpsHint": "Confirmas el certificado del equipo una vez; después se rechaza cualquier otro.",
@@ -249,8 +257,6 @@
         "siteHint": "Deja default salvo que el controlador tenga más de un sitio.",
         "username": "Usuario",
         "password": "Contraseña",
-        "userRouterHint": "admin, o una cuenta creada para Polaris.",
-        "userUnifiHint": "Una cuenta local del controlador, no un inicio de sesión de UI.com.",
         "readCertificate": "Leer certificado",
         "trustAndAdd": "Confiar y añadir",
         "add": "Añadir",
@@ -316,11 +322,12 @@
             "wanNoGateway": "Una línea DHCP aún no tiene concesión, así que no hay puerta de enlace por la que comprobarla. Revisa el cable o el módem y aplica de nuevo.",
             "wifiNeedsTrunk": "El Wi-Fi necesita el puerto hacia tu punto de acceso. Marca el puerto donde está conectado y aplica de nuevo.",
             "noDaemon": "Esta edición de Polaris no puede iniciar contenedores, así que no puede ejecutar un controlador. Añade uno que ya tengas.",
+            "daemonAway": "El servicio del host no respondió. Inténtalo de nuevo en un momento.",
             "noAvx": "El procesador de este servidor no tiene AVX, que necesita la base de datos del controlador. Añade un controlador que funcione en otra máquina.",
             "portTaken": "Otro programa de este servidor ya usa el puerto 8443, 8080, 3478 o 10001, que necesita el controlador. Detenlo y vuelve a intentarlo.",
             "controllerRunning": "Polaris ya ejecuta un controlador UniFi."
         },
-        "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador UniFi.",
+        "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador de puntos de acceso.",
         "networkTitle": "Red",
         "networkBody": "Los equipos de esta red reciben dirección del router y solo llegan a lo que su función permite.",
         "vlanHint": "De 2 a 4094, distinta para cada red.",
@@ -339,7 +346,7 @@
         "accessPorts": "Puertos dedicados",
         "accessPortsHint": "Un equipo conectado a uno de estos entra en esta red sin configurar VLAN.",
         "trunkPorts": "Puertos a puntos de acceso y switches",
-        "trunkPortsHint": "Llevan todas las redes etiquetadas. Marca el puerto donde está conectado tu punto de acceso UniFi.",
+        "trunkPortsHint": "Llevan todas las redes etiquetadas. Marca el puerto donde está conectado tu punto de acceso.",
         "wifiOn": "Emitir como Wi-Fi",
         "security": "Seguridad",
         "securityHints": {
@@ -355,10 +362,10 @@
         "addHomeAutomation": "Añadir red de domótica",
         "homeNetworkTitle": "Red de casa",
         "homeNetworkBody": "El Wi-Fi al que se unen tus dispositivos domóticos, separado de tus propios equipos.",
-        "homeNoRouter": "Añade primero tu router MikroTik",
-        "homeNoRouterBody": "La red de domótica va en su propia VLAN del router, y los puntos de acceso UniFi la emiten.",
-        "homeNoUnifi": "Aún no hay controlador UniFi: la red funciona por cable, pero nada emite su Wi-Fi.",
-        "homeAutomationHint": "Los dispositivos de aquí llegan a Polaris y, si lo permites, a internet; nunca a tus móviles ni ordenadores. El puerto hacia tu punto de acceso se elige en Router > MikroTik y UniFi.",
+        "homeNoRouter": "Añade primero tu router",
+        "homeNoRouterBody": "La red de domótica va en su propia VLAN del router, y tus puntos de acceso la emiten.",
+        "homeNoUnifi": "Aún no hay controlador de puntos de acceso: la red funciona por cable, pero nada emite su Wi-Fi.",
+        "homeAutomationHint": "Los dispositivos de aquí llegan a Polaris y, si lo permites, a internet; nunca a tus móviles ni ordenadores. El puerto hacia tu punto de acceso se elige en Router > Equipos de red.",
         "wanTitle": "Líneas de internet",
         "wanMode": "Cómo se usan las líneas",
         "wanModes": {
@@ -426,6 +433,15 @@
             "open": "Abrir controlador",
             "signIn": "Ver acceso al controlador",
             "removeBody": "El controlador que ejecuta Polaris se detiene y se quitan sus contenedores. Sus datos se conservan, así que al ejecutarlo de nuevo sigue donde lo dejó. Los puntos de acceso siguen como están, pero dejan de gestionarse."
+        },
+        "planProblems": {
+            "vlanTaken": "{name} usa una VLAN que ya tiene otra red.",
+            "subnetOverlap": "La subred de {name} se solapa con otra red.",
+            "portTaken": "{name} usa un puerto troncal o de otra red.",
+            "duplicate": "{name} aparece dos veces.",
+            "oneHomeAutomation": "Solo una red puede ser la de domótica.",
+            "other": "{name} tiene un campo por corregir. Edítala para ver cuál."
         }
-    }
+    },
+    "tryAgain": "Reintentar"
 }

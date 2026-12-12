@@ -14,10 +14,10 @@
 # anybody choosing to.
 FROM alpine:3.24
 ARG TARGETARCH
-ARG HEADSCALE_VERSION=0.29.6
-# From https://github.com/juanfont/headscale/releases/download/v0.29.6/checksums.txt
-ARG HEADSCALE_SHA256_AMD64=7477c374949eea6fb7cf3cbff14dbef49e4d118d9a33557d6764a77ece617e53
-ARG HEADSCALE_SHA256_ARM64=7b3c792ebe10e1a81a0c8d9674aee8eb540e7dbb7ccb80a98b71024da4c72a48
+ARG HEADSCALE_VERSION=0.29.8
+# From https://github.com/juanfont/headscale/releases/download/v0.29.8/checksums.txt
+ARG HEADSCALE_SHA256_AMD64=4f55dc066924bdc234a4b300c7330df4fbd89d42ba180176b6335d4a3c19759b
+ARG HEADSCALE_SHA256_ARM64=0b02e6f23e0fc3cbe679f9fd3abf9933f6c579e1cb7fca94e2d921d15948b755
 RUN set -eu; \
     apk upgrade --no-cache; apk add --no-cache ca-certificates tzdata; \
     case "$TARGETARCH" in \

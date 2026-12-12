@@ -10,7 +10,7 @@
 #
 # Pinned rather than tracking latest: the resolver every device in the house asks
 # is the last thing that should change under it without anybody choosing to.
-FROM ghcr.io/0xerr0r/blocky:v0.35.0 AS blocky
+FROM ghcr.io/0xerr0r/blocky:v0.38.0 AS blocky
 
 FROM alpine:3.24
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata \

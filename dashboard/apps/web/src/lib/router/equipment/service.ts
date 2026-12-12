@@ -68,6 +68,7 @@ export type EquipmentRefusalCode =
     | "wanNoGateway"
     | "wifiNeedsTrunk"
     | "noDaemon"
+    | "daemonAway"
     | "noAvx"
     | "portTaken"
     | "controllerRunning";
@@ -295,11 +296,15 @@ export async function addEquipment(
 
 /** Keeps a device Polaris itself set up and has already reached: the controller it runs. */
 export async function keepEquipment(stored: StoredEquipment): Promise<EquipmentSummary> {
-    const list = await storedEquipment();
-    if (list.some((one) => one.id === stored.id)) return summaryOf(stored);
-    if (list.length >= MAX_EQUIPMENT) throw new EquipmentRefusal("limit");
-    await keep([...list, storedEquipmentSchema.parse(stored)]);
-    return summaryOf(stored);
+    const kept = storedEquipmentSchema.parse(stored);
+    return serialized(async () => {
+        const entries = await storedEntries();
+        const list = readable(entries);
+        if (list.some((one) => one.id === kept.id)) return summaryOf(kept);
+        if (list.length >= MAX_EQUIPMENT) throw new EquipmentRefusal("limit");
+        await keep([...entries, kept]);
+        return summaryOf(kept);
+    });
 }
 
 export async function removeEquipment(id: string): Promise<StoredEquipment> {

@@ -369,3 +369,14 @@ jobs:
           TAG: ${{ needs.draft.outputs.tag }}
           PARTIAL: ${{ inputs.publish_partial || false }}
         run: bash .github/scripts/terminal-publish.sh "$TAG" final "$PARTIAL"
+
+  # Once this release is out, the older terminal releases nothing reads any
+  # more go, with their tags (docs/release-retention.md). Never gating.
+  prune:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/prune-releases.yml
+    with:
+      product: terminal

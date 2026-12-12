@@ -422,6 +422,18 @@ export const orgInviteSchema = z.object({
 
 export type OrgInviteInput = z.infer<typeof orgInviteSchema>;
 
+/** The fewest characters the invite field looks people up by: one letter is a
+ *  page of the directory, not a search. */
+export const ORG_INVITE_SEARCH_MIN = 2;
+/** The most people one invite lookup suggests. */
+export const ORG_INVITE_SEARCH_LIMIT = 8;
+
+/** What the invite field sends while somebody types. Normalized like the
+ *  invitation itself, so the suggestion and the invite read the same text. */
+export const orgInviteSearchSchema = z.object({
+    query: z.string().trim().min(ORG_INVITE_SEARCH_MIN).max(254)
+});
+
 /** Whether an identifier is written as an address rather than a handle. The
  *  handle alphabet has no `@`, so the two cannot be mistaken for each other. */
 export function isEmailIdentifier(identifier: string): boolean {

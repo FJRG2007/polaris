@@ -28,6 +28,8 @@ import { sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { INACTIVE_DEVICE_DAYS, inactiveDeviceDays } from "@/lib/chat/e2ee/mls-delivery";
 import { canCreateOrganization } from "@/lib/orgs/policy";
 import * as invitations from "@/lib/orgs/invitation-service";
+import { findInviteCandidates, type InviteCandidate } from "@/lib/orgs/invite-search";
+import { rateLimit } from "@/lib/rate-limit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { orgValidationMessage } from "./org-validation";
@@ -339,6 +341,32 @@ export async function inviteOrgMemberAction(
         return { emailed: !sent.sendError, url: sent.url, sendError: sent.sendError };
     } catch (caught) {
         return failure(caught, "errors.invite");
+    }
+}
+
+/** Lookups one person may run from the invite field in a minute: typing with a
+ *  debounce stays well under it, a script walking the directory does not. */
+const INVITE_SEARCHES_PER_MINUTE = 60;
+
+/**
+ * The people the invite field suggests for what has been typed so far. Only
+ * for somebody who may invite in this organization (`people.manage`), the
+ * same check the invitation itself runs.
+ */
+export async function searchOrgInviteesAction(
+    orgId: string,
+    query: unknown
+): Promise<{ people?: InviteCandidate[]; error?: string }> {
+    const caller = await actor();
+    const parsed = core.orgInviteSearchSchema.safeParse({ query });
+    if (!parsed.success) return { people: [] };
+    try {
+        await orgs.requireOrgPermission(caller, String(orgId), "people.manage");
+        const allowed = await rateLimit(`org-invite-search:${caller.id}`, INVITE_SEARCHES_PER_MINUTE, 60_000);
+        if (!allowed.ok) return { error: (await getTranslations("accountOrgs"))("people.invite.searchLimited") };
+        return { people: await findInviteCandidates(String(orgId), caller, parsed.data.query) };
+    } catch (caught) {
+        return failure(caught, "people.invite.searchFailed");
     }
 }
 

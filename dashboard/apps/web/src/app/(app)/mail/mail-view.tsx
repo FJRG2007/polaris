@@ -53,6 +53,7 @@ import { warmSanitizer } from "./sanitize";
 import { optimistically, type ThreadPatch } from "./optimistic";
 import {
     beginChange,
+    noteListAnswer,
     overlaysFor,
     pendingChanges,
     pendingChangesVersion,
@@ -411,7 +412,12 @@ export function MailView({
      * last one is still a screen away - never happened.
      */
     const pane = useRef<HTMLDivElement | null>(null);
+    /** Which first page the older pages hang off. A page asked for under an
+     *  earlier one is dropped when it lands: it can predate a delete the new
+     *  first page already reflects, and appending it put the row back. */
+    const olderFor = useRef(0);
     useEffect(() => {
+        olderFor.current += 1;
         setOlder([]);
         setCursor(firstCursor);
         setOlderFailed(false);
@@ -465,12 +471,21 @@ export function MailView({
         pendingChangesVersion
     );
     const patched = useMemo(
-        () => overlaysFor(pendingChanges(), list.requestedAt, Date.now()),
+        () => overlaysFor(pendingChanges(), list.requestedAt, Date.now(), list.key),
         // The ledger is read through its version: a change begun, settled or
         // abandoned is a new number.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [ledgerVersion, list.requestedAt]
+        [ledgerVersion, list.requestedAt, list.key]
     );
+    // And what each answer says back to it: a row taken out of this list stays
+    // out until an answer asked for after the server confirmed it comes back
+    // without it. Without this, a list asked for a moment after the delete -
+    // while a sync pass still held the old folder - put the row back for a
+    // second, until the next one dropped it again.
+    useEffect(() => {
+        if (list.requestedAt === 0) return;
+        noteListAnswer(list.key, list.requestedAt, new Set(threads.map((thread) => thread.id)));
+    }, [threads, list.key, list.requestedAt]);
 
     /**
      * Ask for the next page.
@@ -484,6 +499,7 @@ export function MailView({
         if (!cursor || loadingMore) return;
         setLoadingMore(true);
         setOlderFailed(false);
+        const under = olderFor.current;
         void (async () => {
             try {
                 const response = await fetch(
@@ -492,6 +508,7 @@ export function MailView({
                 );
                 if (!response.ok) throw new Error(LIST_NOT_LOADED);
                 const outcome = (await response.json()) as MailListAnswer;
+                if (under !== olderFor.current) return;
                 const known = new Set([...firstPage, ...older].map((thread) => thread.id));
                 const fresh = outcome.threads.filter((thread) => !known.has(thread.id));
                 // Anything already on screen is dropped rather than repeated: a
@@ -517,8 +534,9 @@ export function MailView({
     /** Draw a change now, until the server's answer and every list asked for
      *  before it are behind us. Settle it on a yes, abandon it on a no. */
     const patchUntilAnswered = useCallback(
-        (ids: readonly string[], change: ThreadPatch): PendingHandle => beginChange(ids, change),
-        []
+        (ids: readonly string[], change: ThreadPatch): PendingHandle =>
+            beginChange(ids, change, list.key),
+        [list.key]
     );
 
     /** Whether the question about emptying this folder is on screen. */
@@ -1306,7 +1324,9 @@ export function MailView({
                       act(
                           onRow.starred ? "unstar" : "star",
                           rowMessageIds,
-                          onRow.starred ? t("thread.announce.unstarred") : t("thread.announce.starred")
+                          onRow.starred
+                              ? t("thread.announce.unstarred")
+                              : t("thread.announce.starred")
                       );
                   },
                   markUnread: () => act("unread", rowMessageIds, t("thread.announce.unread")),
@@ -1652,7 +1672,10 @@ export function MailView({
                             </>
                         ) : (
                             <div className="flex min-w-0 flex-1 items-center gap-1">
-                                <span className="me-1 min-w-0 max-w-full shrink-0 truncate text-[12px] text-muted-foreground tabular-nums" title={t("list.picked", { count: selected.length })}>
+                                <span
+                                    className="me-1 min-w-0 max-w-full shrink-0 truncate text-[12px] text-muted-foreground tabular-nums"
+                                    title={t("list.picked", { count: selected.length })}
+                                >
                                     {t("list.picked", { count: selected.length })}
                                 </span>
                                 {context.canArchive ? (
