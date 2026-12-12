@@ -71,6 +71,22 @@ describe("DirectoryPicker", () => {
         expect(picked).toEqual([expect.objectContaining({ kind: "org", id: "org-fixture" })]);
     });
 
+    it("skips a row that cannot be picked when moving with the arrows", async () => {
+        const { picked, field } = mount();
+        fireEvent.change(field, { target: { value: "fix" } });
+        await screen.findByRole("option", { name: /Refused Person/ });
+        // Up from the first row wraps to the refused one, so it lands on the row above it.
+        fireEvent.keyDown(field, { key: "ArrowUp" });
+        fireEvent.keyDown(field, { key: "Enter" });
+        expect(picked).toEqual([expect.objectContaining({ kind: "org", id: "org-fixture" })]);
+    });
+
+    it("finds a fixed option by a ranked fuzzy match, typo and all", async () => {
+        const { field } = mount(vi.fn(async () => ({ results: [] })));
+        fireEvent.change(field, { target: { value: "my acount" } });
+        expect(await screen.findByRole("option", { name: /My account/ })).toBeTruthy();
+    });
+
     it("shows a refused entry disabled with its reason and does not pick it", async () => {
         const { picked, field } = mount();
         fireEvent.change(field, { target: { value: "ref" } });

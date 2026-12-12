@@ -326,9 +326,9 @@ export interface InvitePlayerResult {
  */
 export async function invitePlayer(input: InvitePlayerInput): Promise<InvitePlayerResult> {
     const { user, access } = await requireGameServer("games.manage", input.installedAppId);
-    const email = input.email.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
-        return { error: (await readerWords("api"))("refusals.sharing.enterEmail") };
+    const typed = core.emailField.safeParse(input.email);
+    if (!typed.success) return { error: (await readerWords("api"))("refusals.sharing.enterEmail") };
+    const email = typed.data.toLowerCase();
 
     const existing = await guardedLookup(
         user,

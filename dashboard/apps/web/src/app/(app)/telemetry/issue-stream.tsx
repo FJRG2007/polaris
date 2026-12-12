@@ -461,7 +461,7 @@ function IssueRowItem({
                             </span>
                             {row.status !== "unresolved" && (
                                 <span
-                                    className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1.5 text-[0.6875rem] text-muted-foreground"
+                                    className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1.5 text-xs text-muted-foreground"
                                     title={t(
                                         `view.statuses.${row.status === "resolved" ? "resolved" : "ignored"}`
                                     )}

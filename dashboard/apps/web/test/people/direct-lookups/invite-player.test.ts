@@ -51,4 +51,15 @@ describe("invitePlayer", () => {
         });
         expect(userFindFirst).not.toHaveBeenCalled();
     });
+
+    it("refuses a malformed address before any lookup, through the shared email schema", async () => {
+        const answer = await invitePlayer({
+            installedAppId: "install-fixture",
+            email: "player@",
+            player: "fixture_player",
+            followSignIns: false
+        });
+        expect(answer).toHaveProperty("error");
+        expect(guardedLookup).not.toHaveBeenCalled();
+    });
 });

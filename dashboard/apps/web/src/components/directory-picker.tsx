@@ -33,6 +33,7 @@
  * Arrow keys move, Enter picks, Escape closes.
  */
 
+import Fuse from "fuse.js";
 import { Avatar } from "@/components/avatar";
 import { runAction } from "@/lib/run-action";
 import { TOKEN_SEPARATOR, tokenAt } from "@/lib/token-field";
@@ -111,6 +112,19 @@ const NONE: readonly never[] = [];
 /** One pick's identity: a person and an organization may share an id. */
 function keyOf(one: { readonly id: string; readonly kind?: string | undefined }): string {
     return `${one.kind ?? "user"}:${one.id}`;
+}
+
+/**
+ * The fixed options (an account, the caller's organizations) that match what
+ * was typed, best match first. Ranked fuzzy rather than a substring, so a typo
+ * or a word out of order still finds the organization; the people come from
+ * the server's own search.
+ */
+function matchFixed<T extends { readonly name: string }>(fixed: readonly T[], typed: string): T[] {
+    if (fixed.length === 0) return [];
+    return new Fuse(fixed, { keys: ["name"], threshold: 0.35, ignoreLocation: true })
+        .search(typed)
+        .map((result) => result.item);
 }
 
 /** Stands for "the search threw", worded at render time. */
@@ -333,6 +347,14 @@ function DirectoryOptions<H extends DirectoryHit>({
     action?: (hit: H) => ReactNode;
 }) {
     const t = useTranslations("components");
+    // enigma:allow-hand-rolled-select - a type-in combobox, not a select: the
+    // search box is the field (chips above it, or a comma list in text mode),
+    // so the trigger-and-menu primitives (Select, SearchableSelect,
+    // AsyncSelect) do not fit. Placement and flipping come from the Radix
+    // popover, pointer and keyboard share one highlight, the arrows skip rows
+    // that cannot be picked, typing is the typeahead, the value lives with the
+    // caller (no hidden input needed), and the server caps every answer, so the
+    // list is never long enough to window.
     return (
         <ul
             id={listId}
@@ -399,7 +421,7 @@ function DirectoryOptions<H extends DirectoryHit>({
                                 </span>
                             </PersonRow>
                             {option.kind === "org" ? (
-                                <span className="shrink-0 text-[0.6875rem] text-muted-foreground">
+                                <span className="shrink-0 text-xs text-muted-foreground">
                                     {t("directory.org")}
                                 </span>
                             ) : null}
@@ -415,6 +437,17 @@ function DirectoryOptions<H extends DirectoryHit>({
             ) : null}
         </ul>
     );
+}
+
+/** The next row the arrows may land on, skipping rows that cannot be picked;
+ *  where it started when every other row is unavailable. */
+function nextAvailable(options: readonly DirectoryHit[], from: number, step: 1 | -1): number {
+    const size = options.length;
+    for (let moved = 1; moved <= size; moved++) {
+        const index = (((from + step * moved) % size) + size) % size;
+        if (!options[index]?.unavailable) return index;
+    }
+    return from;
 }
 
 /** Arrow keys, Enter and Escape over a list of options. */
@@ -435,13 +468,13 @@ function useListKeys<H extends DirectoryHit>(
         if (event.key === "ArrowDown") {
             event.preventDefault();
             setOpen(true);
-            setActive((current) => (current + 1) % options.length);
+            setActive((current) => nextAvailable(options, current, 1));
             return true;
         }
         if (event.key === "ArrowUp") {
             event.preventDefault();
             setOpen(true);
-            setActive((current) => (current + options.length - 1) % options.length);
+            setActive((current) => nextAvailable(options, current, -1));
             return true;
         }
         if (event.key === "Enter" && open) {
@@ -562,12 +595,8 @@ function SinglePicker({
 
     // The fixed options stay offered while typing when their name matches, so
     // "my account" is never more than one click away.
-    const needle = asking.toLowerCase();
     const options: readonly DirectoryHit[] = typed
-        ? [
-              ...fixed.filter((choice) => choice.name.toLowerCase().includes(needle)),
-              ...found.results
-          ]
+        ? [...matchFixed(fixed, asking), ...found.results]
         : fixed;
 
     function choose(hit: DirectoryHit): void {
@@ -673,10 +702,7 @@ function MultiplePicker<P extends FoundPerson>({
 
     // A person and an organization never share a key, whatever their ids.
     const taken = new Set([...exclude.map((one) => keyOf({ id: one })), ...picked.map(keyOf)]);
-    const needle = asking.toLowerCase();
-    const listed = typed
-        ? [...fixed.filter((one) => one.name.toLowerCase().includes(needle)), ...found.results]
-        : fixed;
+    const listed = typed ? [...matchFixed(fixed, asking), ...found.results] : fixed;
     const offered = listed.filter((person, index) => {
         const key = keyOf(person);
         return !taken.has(key) && listed.findIndex((other) => keyOf(other) === key) === index;

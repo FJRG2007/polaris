@@ -275,16 +275,24 @@ async function blockedFor(subjects: readonly string[]): Promise<number> {
 async function block(subjects: readonly string[]): Promise<{ ms: number; repeat: boolean }> {
     const now = lookupClock.now();
     let longest = { ms: BLOCK_MS, repeat: false };
+    const strikeKey = (subject: string) => `lookup:strikes:${subject}`;
+    // Every subject's earlier strike in one read rather than one per subject.
+    const strikes = await prisma.rateLimitCounter
+        .findMany({
+            where: { key: { in: subjects.map(strikeKey) } },
+            select: { key: true, expiresAt: true }
+        })
+        .then((rows) => new Map(rows.map((row) => [row.key, row.expiresAt])))
+        .catch(() => new Map<string, Date | null>());
     for (const subject of subjects) {
         let repeat = false;
         try {
-            const strikeKey = `lookup:strikes:${subject}`;
-            const strike = await prisma.rateLimitCounter.findUnique({ where: { key: strikeKey } });
-            repeat = strike !== null && (strike.expiresAt?.getTime() ?? 0) > now;
+            const key = strikeKey(subject);
+            repeat = strikes.has(key) && (strikes.get(key)?.getTime() ?? 0) > now;
             await prisma.rateLimitCounter.upsert({
-                where: { key: strikeKey },
+                where: { key },
                 create: {
-                    key: strikeKey,
+                    key,
                     count: 1,
                     windowStart: new Date(now),
                     expiresAt: new Date(now + STRIKE_WINDOW_MS)

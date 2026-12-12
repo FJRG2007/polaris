@@ -36,10 +36,10 @@ vi.mock("@polaris/db", () => ({
                             !where.expiresAt ||
                             (row.expiresAt?.getTime() ?? 0) > where.expiresAt.gt.getTime()
                     ),
-            findUnique: async ({ where }: { where: { key: string } }) =>
-                state.counters.has(where.key)
-                    ? { key: where.key, ...state.counters.get(where.key)! }
-                    : null,
+            // The guard reads counters in batches; a per-key read is a regression.
+            findUnique: async () => {
+                throw new Error("rateLimitCounter.findUnique: read the keys with one findMany");
+            },
             upsert: async ({
                 where,
                 create,
@@ -241,6 +241,14 @@ describe("escalation", () => {
         // The block ends.
         now += guard.BLOCK_MS + 1000;
         await expect(look("frienda", hit)).resolves.toBeTruthy();
+        // The strike from the first block is read back: the second lasts longer.
+        let again: unknown = null;
+        for (let index = 0; index < 20 && !again; index++) {
+            await look(`other${index}`).catch((error) => (again = error));
+        }
+        expect((again as InstanceType<typeof guard.LookupThrottled>).retryAfterMs).toBe(
+            guard.REPEAT_BLOCK_MS
+        );
     });
 
     it("does not block an address where many people each miss a little", async () => {
