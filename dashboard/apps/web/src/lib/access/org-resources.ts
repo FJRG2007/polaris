@@ -138,29 +138,32 @@ const NAMED: Partial<Record<string, (ids: string[]) => Promise<{ id: string; nam
 
 /**
  * Everybody off the roster who holds a grant on one of this organization's
- * things, with what each holds, oldest grant first. Bounded: the newest
- * `OUTSIDE_GRANTS_MAX` grants at most.
+ * things, with what each holds, oldest grant first. Grants that have run out
+ * (past their end date or out of uses) are left off. Bounded: the newest
+ * `OUTSIDE_GRANTS_MAX` such grants at most, the roster excluded before the limit.
  */
-export async function outsideCollaborators(orgId: string): Promise<OutsideCollaboratorView[]> {
-    const grants = await prisma.accessGrant.findMany({
-        where: { orgId, principalType: "user" },
+export async function outsideCollaborators(orgId: string, now = new Date()): Promise<OutsideCollaboratorView[]> {
+    const picked = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT g."id" FROM "AccessGrant" g
+        WHERE g."orgId" = ${orgId}::uuid
+          AND g."principalType" = 'user'
+          AND (g."endsAt" IS NULL OR g."endsAt" >= ${now})
+          AND (g."maxUses" IS NULL OR g."uses" < g."maxUses")
+          AND NOT EXISTS (SELECT 1 FROM "OrganizationMember" m WHERE m."orgId" = g."orgId" AND m."userId" = g."principalId")
+          AND NOT EXISTS (SELECT 1 FROM "Organization" o WHERE o."id" = g."orgId" AND o."ownerId" = g."principalId")
+        ORDER BY g."createdAt" DESC, g."id" DESC
+        LIMIT ${OUTSIDE_GRANTS_MAX}`;
+    if (picked.length === 0) return [];
+    const outside = await prisma.accessGrant.findMany({
+        where: { id: { in: picked.map((row) => row.id) } },
         select: { id: true, subjectType: true, subjectId: true, principalId: true, capability: true, createdAt: true },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: OUTSIDE_GRANTS_MAX
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }]
     });
-    if (grants.length === 0) return [];
-    const holders = [...new Set(grants.map((grant) => grant.principalId))];
-    const [org, members, people] = await Promise.all([
-        prisma.organization.findUnique({ where: { id: orgId }, select: { ownerId: true } }),
-        prisma.organizationMember.findMany({ where: { orgId, userId: { in: holders } }, select: { userId: true } }),
-        prisma.user.findMany({
-            where: { id: { in: holders } },
-            select: { id: true, name: true, username: true, image: true }
-        })
-    ]);
-    const onRoster = new Set([...members.map((row) => row.userId), ...(org ? [org.ownerId] : [])]);
-    const outside = grants.filter((grant) => !onRoster.has(grant.principalId)).reverse();
     if (outside.length === 0) return [];
+    const people = await prisma.user.findMany({
+        where: { id: { in: [...new Set(outside.map((grant) => grant.principalId))] } },
+        select: { id: true, name: true, username: true, image: true }
+    });
 
     const names = new Map<string, string>();
     const bySubject = new Map<string, string[]>();

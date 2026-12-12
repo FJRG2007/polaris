@@ -18,7 +18,11 @@ const state = vi.hoisted(() => ({
         capability: string;
         createdAt: Date;
         orgId?: string | null;
+        endsAt?: Date | null;
+        maxUses?: number | null;
+        uses?: number;
     }[],
+    sql: "",
     members: [] as string[],
     ownerId: "owner-1"
 }));
@@ -27,14 +31,25 @@ vi.mock("@/lib/orgs/org-service", () => ({ resolveOrgAccess: async () => state.a
 vi.mock("@/lib/access/grants", () => ({ liveGrants: async () => state.live }));
 vi.mock("@polaris/db", () => ({
     prisma: {
+        $queryRaw: async (strings: TemplateStringsArray, orgId: string, now: Date, limit: number) => {
+            state.sql = strings.join("?");
+            return state.grants
+                .filter((grant) => grant.orgId === orgId)
+                .filter((grant) => !grant.endsAt || grant.endsAt >= now)
+                .filter((grant) => grant.maxUses == null || (grant.uses ?? 0) < grant.maxUses)
+                .filter((grant) => !state.members.includes(grant.principalId) && grant.principalId !== state.ownerId)
+                .reverse()
+                .slice(0, limit)
+                .map((grant) => ({ id: grant.id }));
+        },
         accessGrant: {
             count: async () => state.direct,
-            findMany: async ({ where }: { where: { principalId?: string; subjectId?: { in: string[] } } }) =>
-                where.principalId
-                    ? state.grants.filter(
+            findMany: async ({ where }: { where: { id?: { in: string[] }; principalId?: string; subjectId?: { in: string[] } } }) =>
+                where.id
+                    ? state.grants.filter((grant) => where.id?.in.includes(grant.id))
+                    : state.grants.filter(
                           (grant) => grant.principalId === where.principalId && where.subjectId?.in.includes(grant.subjectId)
                       )
-                    : [...state.grants].reverse()
         },
         organization: {
             findUnique: async () => ({ ownerId: state.ownerId }),
@@ -150,6 +165,19 @@ describe("outside collaborators", () => {
             ["g1", "VM vm-1"],
             ["g4", "VM vm-2"]
         ]);
+    });
+
+    it("leaves off grants that ran out, and keeps the roster out of the query before its limit", async () => {
+        const past = new Date(Date.now() - 60_000);
+        state.grants = [
+            { ...grant("g1", "outsider", "vm-1"), endsAt: past },
+            { ...grant("g2", "outsider", "vm-2"), maxUses: 2, uses: 2 },
+            grant("g3", "outsider", "vm-3")
+        ];
+        const people = await outsideCollaborators("org-1");
+        expect(people[0]?.grants.map((one) => one.grantId)).toEqual(["g3"]);
+        expect(state.sql).toMatch(/NOT EXISTS[\s\S]*"OrganizationMember"[\s\S]*NOT EXISTS[\s\S]*"ownerId"[\s\S]*LIMIT/);
+        expect(state.sql).toMatch(/"endsAt"[\s\S]*"maxUses"/);
     });
 
     it("is empty when nothing was handed out", async () => {

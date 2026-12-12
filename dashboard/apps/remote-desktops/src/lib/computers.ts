@@ -232,7 +232,7 @@ export async function listComputers(
     // On the personal shelf, the computers organizations handed to this person
     // while they are not on its roster (outside collaborators) are listed too.
     const granted =
-        needsShared || shelf.orgId === null
+        needsShared || !shelf.connects || shelf.orgId === null
             ? [...(await host.accessGrants.grantedSubjects(user.id, COMPUTER_SUBJECT)).keys()]
             : [];
     const guestIds =

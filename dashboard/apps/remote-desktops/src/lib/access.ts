@@ -79,9 +79,3 @@ export async function managesIn(user: SessionUser, orgId: string | null): Promis
     const permissions = await orgPermissions(user, orgId);
     return permissions !== null && hasOrgPermission(permissions, ORG_MANAGE);
 }
-
-/** Whether the caller belongs to `orgId`, now; a personal computer (null) belongs to nobody's organization. */
-export async function memberOf(user: SessionUser, orgId: string | null): Promise<boolean> {
-    if (!orgId) return true;
-    return (await orgPermissions(user, orgId)) !== null;
-}
