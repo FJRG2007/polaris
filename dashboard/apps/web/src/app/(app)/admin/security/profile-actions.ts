@@ -8,6 +8,9 @@
  * turning it off is lowering the instance's guard, so it asks for the accepted
  * risk and the administrator's own fresh proof, exactly as lowering any other
  * protection on this screen does.
+ *
+ * "Always ask for the second step" is saved with it: turning it on is raising
+ * the guard, turning it off is lowering it, and asks for the same.
  */
 
 import { z } from "zod";
@@ -18,7 +21,12 @@ import { recordAudit } from "@/lib/audit-service";
 import { stepUpRefusal } from "@/lib/step-up-gate";
 import { getTranslations } from "@/lib/i18n/request";
 import { securityProfileChoiceSchema, securityProfileRank } from "@polaris/core";
-import { getInstanceSecurityProfile, setInstanceSecurityProfile } from "@/lib/security-profile";
+import {
+    getInstanceAlwaysAsk,
+    getInstanceSecurityProfile,
+    setInstanceAlwaysAsk,
+    setInstanceSecurityProfile
+} from "@/lib/security-profile";
 
 const saveSecurityProfileInput = securityProfileChoiceSchema.extend({
     acceptRisk: z.boolean().default(false)
@@ -32,11 +40,17 @@ export async function saveSecurityProfileAction(
     const parsed = saveSecurityProfileInput.safeParse(input);
     if (!parsed.success) return { error: t("security.errors.checkForm") };
     const { level: choice, acceptRisk } = parsed.data;
-    const previous = await getInstanceSecurityProfile();
+    const [previous, askedBefore] = await Promise.all([
+        getInstanceSecurityProfile(),
+        getInstanceAlwaysAsk()
+    ]);
     const from = previous?.level ?? "off";
-    if (choice === from) return { ok: t("security.saved") };
+    const alwaysAsk = parsed.data.alwaysAsk ?? askedBefore;
+    const profileChanged = choice !== from;
+    if (!profileChanged && alwaysAsk === askedBefore) return { ok: t("security.saved") };
 
-    const lowering = securityProfileRank(choice) < securityProfileRank(from);
+    const lowering =
+        securityProfileRank(choice) < securityProfileRank(from) || (askedBefore && !alwaysAsk);
     if (lowering && !acceptRisk) return { error: t("security.errors.riskNotAccepted") };
     if (lowering) {
         const unproved = await stepUpRefusal(admin, "lower-security");
@@ -46,16 +60,22 @@ export async function saveSecurityProfileAction(
     // Maximum asks every new sign-in for a key, the administrator's included. One
     // who holds none could not finish their own next sign-in, and holding one
     // proves keys work at this address.
-    if (choice === "maximum") {
+    if (profileChanged && choice === "maximum") {
         const own = await prisma.passkey.count({ where: { userId: admin.id } });
         if (own === 0) return { error: t("security.profile.needOwnKey") };
     }
 
-    await setInstanceSecurityProfile(choice === "off" ? null : choice);
+    if (profileChanged) await setInstanceSecurityProfile(choice === "off" ? null : choice);
+    if (alwaysAsk !== askedBefore) await setInstanceAlwaysAsk(alwaysAsk);
     await recordAudit({
         actorId: admin.id,
         action: "instance.security.profile",
-        metadata: { from, to: choice, ...(lowering ? { lowered: true, riskAccepted: true } : {}) }
+        metadata: {
+            from,
+            to: choice,
+            ...(alwaysAsk !== askedBefore ? { alwaysAskSecondStep: alwaysAsk } : {}),
+            ...(lowering ? { lowered: true, riskAccepted: true } : {})
+        }
     });
     revalidatePath("/admin/security");
     return { ok: t("security.saved") };

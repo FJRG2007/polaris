@@ -16,7 +16,13 @@ const HOUR = 60 * 60 * 1000;
 
 const world = vi.hoisted(() => ({
     instance: null as string | null,
-    account: null as { securityProfile: string | null; securityProfileAt: Date | null } | null,
+    instanceAlwaysAsk: null as string | null,
+    account: null as {
+        securityProfile: string | null;
+        securityProfileAt: Date | null;
+        alwaysAskSecondStep?: boolean;
+    } | null,
+    challenge: null as { value: string } | null,
     pass: null as { id: string; value: string; createdAt: Date } | null,
     device: null as { userId: string; createdAt: Date } | null,
     session: null as { createdAt: Date } | null,
@@ -26,10 +32,20 @@ const world = vi.hoisted(() => ({
 
 vi.mock("@polaris/db", () => ({
     prisma: {
-        setting: { findUnique: vi.fn(async () => (world.instance ? { value: world.instance } : null)) },
+        setting: {
+            findUnique: vi.fn(async ({ where }: { where: { key: string } }) => {
+                const value =
+                    where.key === "security.alwaysAskSecondStep"
+                        ? world.instanceAlwaysAsk
+                        : world.instance;
+                return value ? { value } : null;
+            })
+        },
         userSecurity: { findUnique: vi.fn(async () => world.account) },
         verification: {
-            findFirst: vi.fn(async () => world.pass),
+            findFirst: vi.fn(async ({ where }: { where: { identifier: string } }) =>
+                where.identifier.startsWith("trust-device-") ? world.pass : world.challenge
+            ),
             deleteMany: vi.fn((args: unknown) => {
                 world.deleted.push("verification");
                 return args;
@@ -48,7 +64,8 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { spendOutlivedTrustedPass } = await import("../../src/security-profile.js");
+const { refusesRememberedDevice, spendOutlivedTrustedPass } =
+    await import("../../src/security-profile.js");
 const { securityProfileOwesKey } = await import("../../src/security.js");
 
 function instanceProfile(level: string, since: Date) {
@@ -57,7 +74,9 @@ function instanceProfile(level: string, since: Date) {
 
 beforeEach(() => {
     world.instance = null;
+    world.instanceAlwaysAsk = null;
     world.account = null;
+    world.challenge = null;
     world.pass = null;
     world.device = null;
     world.session = null;
@@ -91,7 +110,10 @@ describe("a remembered browser under a profile", () => {
 
     it("counts the account's own stricter profile", async () => {
         instanceProfile("basic", new Date(Date.now() - 48 * HOUR));
-        world.account = { securityProfile: "maximum", securityProfileAt: new Date(Date.now() - HOUR) };
+        world.account = {
+            securityProfile: "maximum",
+            securityProfileAt: new Date(Date.now() - HOUR)
+        };
         world.pass = { id: "v1", value: USER, createdAt: new Date(Date.now() - 13 * HOUR) };
         expect(await spendOutlivedTrustedPass(PASS)).toBe(true);
     });
@@ -101,6 +123,64 @@ describe("a remembered browser under a profile", () => {
         world.pass = { id: "v1", value: USER, createdAt: new Date(0) };
         expect(await spendOutlivedTrustedPass("step-up:x:y")).toBe(false);
         expect(world.deleted).toEqual([]);
+    });
+});
+
+describe("always asking for the second step", () => {
+    it("spends a fresh pass at the next sign-in when the instance asks every time", async () => {
+        world.instanceAlwaysAsk = "true";
+        world.pass = { id: "v1", value: USER, createdAt: new Date() };
+        world.device = { userId: USER, createdAt: new Date(Date.now() - 1000) };
+        expect(await spendOutlivedTrustedPass(PASS)).toBe(true);
+        expect(world.deleted).toEqual(["verification", "device"]);
+    });
+
+    it("spends it under a profile whose window has not run out", async () => {
+        instanceProfile("basic", new Date(Date.now() - 48 * HOUR));
+        world.instanceAlwaysAsk = "true";
+        world.pass = { id: "v1", value: USER, createdAt: new Date() };
+        expect(await spendOutlivedTrustedPass(PASS)).toBe(true);
+    });
+
+    it("spends it when only the account asks every time", async () => {
+        world.account = {
+            securityProfile: null,
+            securityProfileAt: null,
+            alwaysAskSecondStep: true
+        };
+        world.pass = { id: "v1", value: USER, createdAt: new Date() };
+        expect(await spendOutlivedTrustedPass(PASS)).toBe(true);
+    });
+
+    it("leaves the pass alone while neither asks every time", async () => {
+        world.instanceAlwaysAsk = "false";
+        world.account = {
+            securityProfile: null,
+            securityProfileAt: null,
+            alwaysAskSecondStep: false
+        };
+        world.pass = { id: "v1", value: USER, createdAt: new Date() };
+        expect(await spendOutlivedTrustedPass(PASS)).toBe(false);
+        expect(world.deleted).toEqual([]);
+    });
+
+    it("refuses to remember the device on a challenge for an account that asks every time", async () => {
+        world.challenge = { value: USER };
+        expect(await refusesRememberedDevice("challenge-id")).toBe(false);
+        world.instanceAlwaysAsk = "true";
+        expect(await refusesRememberedDevice("challenge-id")).toBe(true);
+        world.instanceAlwaysAsk = null;
+        world.account = {
+            securityProfile: null,
+            securityProfileAt: null,
+            alwaysAskSecondStep: true
+        };
+        expect(await refusesRememberedDevice("challenge-id")).toBe(true);
+    });
+
+    it("has nothing to refuse without a live challenge", async () => {
+        world.instanceAlwaysAsk = "true";
+        expect(await refusesRememberedDevice("gone")).toBe(false);
     });
 });
 

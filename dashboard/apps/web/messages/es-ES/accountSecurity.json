@@ -862,9 +862,9 @@
     },
     "profile": {
         "title": "Perfil de seguridad",
-        "none": "Tu cuenta no sigue ningún perfil. Elige uno para endurecer tu inicio de sesión.",
-        "heldByInstance": "Esta instancia mantiene tu cuenta en {level}.",
-        "heldByYou": "Mantienes tu cuenta en {level}.",
+        "none": "Tu cuenta no tiene perfil. Elige uno para que entrar sea más seguro.",
+        "heldByInstance": "Esta instancia pone tu cuenta en {level}.",
+        "heldByYou": "Has puesto tu cuenta en {level}.",
         "nextSignIn": "Esta sesión empezó antes, así que sigue estas reglas desde tu próximo inicio de sesión. Sigues con la sesión abierta aquí.",
         "owesSecondFactor": "Tu próximo inicio de sesión te pedirá activar la verificación en dos pasos.",
         "setUpSecondFactor": "Activarla ahora",
@@ -874,6 +874,8 @@
         "needsSecondFactor": "Activa antes la verificación en dos pasos.",
         "needsKey": "Añade antes una llave de acceso o de seguridad.",
         "belowInstance": "Esta instancia exige un perfil más estricto.",
-        "saved": "Guardado. Se aplica desde tu próximo inicio de sesión."
+        "saved": "Guardado. Se aplica desde tu próximo inicio de sesión.",
+        "alwaysAskHint": "Ningún dispositivo se recuerda: se te pide el segundo paso cada vez que entras. Los dispositivos ya recordados lo piden la próxima vez. Sigues con la sesión abierta aquí.",
+        "alwaysAskByInstance": "Esta instancia pide el segundo paso en cada inicio de sesión, así que sigue activado."
     }
 }

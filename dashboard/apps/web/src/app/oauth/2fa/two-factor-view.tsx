@@ -15,7 +15,11 @@ import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 import { abandonChallengeAction } from "./actions";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
-import { dropHeldPassword, holdsPassword, settleAfterSecondFactor } from "@/lib/chat/e2ee/held-password";
+import {
+    dropHeldPassword,
+    holdsPassword,
+    settleAfterSecondFactor
+} from "@/lib/chat/e2ee/held-password";
 import { landAfterSignIn } from "../login/post-login-target";
 import { KeyRound, Mail, MessageSquare, Smartphone } from "lucide-react";
 import { WhatsAppLogo } from "./whatsapp-logo";
@@ -35,10 +39,17 @@ import {
     Input,
     PolarisMark
 } from "@polaris/ui";
-import { TWO_FACTOR_METHOD_HEADER, type TwoFactorMethod } from "@polaris/core";
+import {
+    DEFAULT_TRUSTED_DEVICE_MS,
+    TWO_FACTOR_METHOD_HEADER,
+    type TwoFactorMethod
+} from "@polaris/core";
 import { safeRedirect } from "@/lib/safe-redirect";
 import { CodeInput, isWholeCode } from "@/components/code-input";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 /** Post-verification destination: a safe same-origin redirect, else the drive. */
 function target(): string {
@@ -56,13 +67,17 @@ const METHOD_ICON: Record<TwoFactorMethod, ComponentType<{ className?: string }>
 export function TwoFactorView({
     options,
     phoneApproval,
-    steps = 1
+    steps = 1,
+    rememberMs = DEFAULT_TRUSTED_DEVICE_MS
 }: {
     options: ChallengeOptions;
     phoneApproval: boolean;
     /** How many steps this sign-in is expected to take, the account's policy
      *  applied. Only shown when there is more than one. */
     steps?: number;
+    /** How long "remember this device" skips the second step for this account;
+     *  0 when it always asks, and the box is not offered. */
+    rememberMs?: number;
 }) {
     const router = useRouter();
     const t = useTranslations("auth");
@@ -90,8 +105,13 @@ export function TwoFactorView({
             });
             if (!sendError) return {};
             if (sendError.status === 429) {
-                const wait = Number((sendError as { retryAfterSeconds?: unknown }).retryAfterSeconds);
-                return { retryAfterSeconds: Number.isFinite(wait) && wait > 0 ? wait : TWO_FACTOR_RESEND_SECONDS };
+                const wait = Number(
+                    (sendError as { retryAfterSeconds?: unknown }).retryAfterSeconds
+                );
+                return {
+                    retryAfterSeconds:
+                        Number.isFinite(wait) && wait > 0 ? wait : TWO_FACTOR_RESEND_SECONDS
+                };
             }
             return { error: t("twoFactor.sendFailed") };
         }
@@ -126,7 +146,10 @@ export function TwoFactorView({
     /** The phone approved: spend the code it handed over, exactly as a typed one. */
     const approvedOnPhone = useCallback(
         async (approved: string) => {
-            const { error: verifyError } = await authClient.twoFactor.verifyOtp({ code: approved, trustDevice });
+            const { error: verifyError } = await authClient.twoFactor.verifyOtp({
+                code: approved,
+                trustDevice
+            });
             if (verifyError) return false;
             await settleAfterSecondFactor();
             landAfterSignIn(router, target());
@@ -149,7 +172,9 @@ export function TwoFactorView({
                     <PolarisMark className="mb-1" />
                     <CardTitle>{t("twoFactor.title")}</CardTitle>
                     {steps > 1 ? (
-                        <p className="text-xs text-muted-foreground">{t("stepUp.progress", { current: 1, total: steps })}</p>
+                        <p className="text-xs text-muted-foreground">
+                            {t("stepUp.progress", { current: 1, total: steps })}
+                        </p>
                     ) : null}
                 </CardHeader>
                 <CardBody>
@@ -237,13 +262,17 @@ export function TwoFactorView({
                                 />
                             )}
                         </label>
-                        {backup ? null : (
+                        {backup || rememberMs <= 0 ? null : (
                             <label className="flex items-center gap-2 text-sm">
                                 <Checkbox
                                     checked={trustDevice}
                                     onChange={(event) => setTrustDevice(event.target.checked)}
                                 />
-                                {t("twoFactor.trustDevice")}
+                                {rememberMs % DAY_MS === 0
+                                    ? t("twoFactor.trustDeviceDays", { count: rememberMs / DAY_MS })
+                                    : t("twoFactor.trustDeviceHours", {
+                                          count: Math.max(1, Math.round(rememberMs / HOUR_MS))
+                                      })}
                             </label>
                         )}
                         {shownError ? <p className="text-sm text-danger">{shownError}</p> : null}
@@ -252,7 +281,11 @@ export function TwoFactorView({
                             disabled={pending || (backup ? code.trim() === "" : !isWholeCode(code))}
                         >
                             {pending ? (
-                                <SlowSubmitLabel busyLabel={t("twoFactor.verifying")} protecting={false} securing={securing} />
+                                <SlowSubmitLabel
+                                    busyLabel={t("twoFactor.verifying")}
+                                    protecting={false}
+                                    securing={securing}
+                                />
                             ) : (
                                 t("twoFactor.verify")
                             )}

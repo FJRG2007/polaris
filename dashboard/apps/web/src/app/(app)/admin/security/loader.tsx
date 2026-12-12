@@ -30,7 +30,11 @@ export function SecurityAdminLoader({ revision }: { revision: number }) {
             {(data) => (
                 <>
                     <div className="max-w-2xl">
-                        <SecurityProfileCard current={data.profile} ownKey={data.ownKey} />
+                        <SecurityProfileCard
+                            current={data.profile}
+                            ownKey={data.ownKey}
+                            alwaysAsk={data.alwaysAsk}
+                        />
                     </div>
                     <SecurityAdmin
                         policy={data.policy}
@@ -42,11 +46,17 @@ export function SecurityAdminLoader({ revision }: { revision: number }) {
                         <CaptchaCard current={data.captcha} />
                     </div>
                     <div className="max-w-2xl">
-                        <PasswordMigrationCard moved={data.passwords.moved} total={data.passwords.total} />
+                        <PasswordMigrationCard
+                            moved={data.passwords.moved}
+                            total={data.passwords.total}
+                        />
                     </div>
                     {data.chatMigration ? (
                         <div className="max-w-2xl">
-                            <ChatMigrationCard progress={data.chatMigration.progress} conversations={data.chatMigration.conversations} />
+                            <ChatMigrationCard
+                                progress={data.chatMigration.progress}
+                                conversations={data.chatMigration.conversations}
+                            />
                         </div>
                     ) : null}
                 </>

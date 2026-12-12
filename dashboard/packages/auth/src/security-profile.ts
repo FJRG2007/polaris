@@ -9,6 +9,8 @@
 import { prisma } from "@polaris/db";
 import {
     accountSecurityProfile,
+    ALWAYS_ASK_SECOND_STEP_SETTING_KEY,
+    parseAlwaysAskSecondStep,
     parseStoredSecurityProfile,
     SECURITY_PROFILE_SETTING_KEY,
     strictestSecurityProfile,
@@ -46,6 +48,45 @@ export async function securityProfileFor(userId: string): Promise<ActiveSecurity
     return strictestSecurityProfile(instance, account);
 }
 
+/** Whether the instance asks for the second step on every sign-in. */
+export async function readInstanceAlwaysAsk(): Promise<boolean> {
+    const row = await prisma.setting.findUnique({
+        where: { key: ALWAYS_ASK_SECOND_STEP_SETTING_KEY },
+        select: { value: true }
+    });
+    return parseAlwaysAskSecondStep(row?.value);
+}
+
+/** Whether the owner asks for the second step on every sign-in of their own. */
+export async function readAccountAlwaysAsk(userId: string): Promise<boolean> {
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { alwaysAskSecondStep: true }
+    });
+    return row?.alwaysAskSecondStep === true;
+}
+
+/**
+ * Whether no remembered device may skip this account's second step: the
+ * instance's switch or its own, either one is enough.
+ */
+export async function alwaysAskSecondStepFor(userId: string): Promise<boolean> {
+    const [instance, account] = await Promise.all([
+        readInstanceAlwaysAsk(),
+        readAccountAlwaysAsk(userId)
+    ]);
+    return instance || account;
+}
+
+/** Turn the account's own "always ask" on or off. */
+export async function setAccountAlwaysAsk(userId: string, on: boolean): Promise<void> {
+    await prisma.userSecurity.upsert({
+        where: { userId },
+        create: { userId, alwaysAskSecondStep: on },
+        update: { alwaysAskSecondStep: on }
+    });
+}
+
 /**
  * Set or clear the account's own profile. Choosing the level it already holds
  * keeps its `since`, so pressing save twice does not move the moment sessions
@@ -70,7 +111,8 @@ const TRUST_PREFIX = "trust-device-";
 
 /**
  * Spend a remembered-browser pass the account's profile no longer honors, so the
- * sign-in it was about to skip the second step on asks for it instead.
+ * sign-in it was about to skip the second step on asks for it instead. While the
+ * account always asks for the second step, every pass is one of those.
  *
  * Measured from when the second step was last answered on that browser: the
  * device's record keeps that moment across better-auth's rotations, and a pass
@@ -89,14 +131,17 @@ export async function spendOutlivedTrustedPass(identifier: string): Promise<bool
         });
         if (!pass) return false;
         const userId = pass.value;
-        const profile = await securityProfileFor(userId);
-        if (!profile) return false;
+        const [profile, alwaysAsk] = await Promise.all([
+            securityProfileFor(userId),
+            alwaysAskSecondStepFor(userId)
+        ]);
+        if (!profile && !alwaysAsk) return false;
         const device = await prisma.trustedDevice.findUnique({
             where: { identifier },
             select: { userId: true, createdAt: true }
         });
         const answeredAt = device && device.userId === userId ? device.createdAt : pass.createdAt;
-        if (!trustedPassOutlived(profile, answeredAt)) return false;
+        if (!trustedPassOutlived(profile, answeredAt, Date.now(), alwaysAsk)) return false;
         await prisma.$transaction([
             prisma.verification.deleteMany({ where: { id: pass.id } }),
             prisma.trustedDevice.deleteMany({ where: { identifier, userId } })
@@ -105,5 +150,28 @@ export async function spendOutlivedTrustedPass(identifier: string): Promise<bool
     } catch (error) {
         console.error("trusted pass not checked against the security profile:", error);
         return false;
+    }
+}
+
+/**
+ * Whether the account waiting on this two-factor challenge may not be remembered:
+ * it always asks for the second step, so a "remember this device" ticked on the
+ * challenge must not mint a pass. `challenge` is the identifier better-auth's
+ * challenge cookie holds; its verification row names the account.
+ *
+ * Errs toward refusing: a pass not minted costs one more code at the next sign-in,
+ * a pass minted against the setting would skip a step the owner asked for.
+ */
+export async function refusesRememberedDevice(challenge: string): Promise<boolean> {
+    try {
+        const row = await prisma.verification.findFirst({
+            where: { identifier: challenge, expiresAt: { gt: new Date() } },
+            select: { value: true }
+        });
+        if (!row) return false;
+        return await alwaysAskSecondStepFor(row.value);
+    } catch (error) {
+        console.error("remembered device not checked against always-ask:", error);
+        return true;
     }
 }

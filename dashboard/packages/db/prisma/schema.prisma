@@ -1694,6 +1694,9 @@ model UserSecurity {
     // before it keep the rules they were opened under.
     securityProfile   String?
     securityProfileAt DateTime?
+    // The owner asks for the second step on every sign-in of their own: no
+    // remembered device skips it. Adds to the instance's switch, never lifts it.
+    alwaysAskSecondStep Boolean @default(false)
     // Polar and the agents acting for this account may not reach the web or
     // any outside service while this is on, so a page or a file carrying
     // hidden instructions has nowhere to send what it reads.

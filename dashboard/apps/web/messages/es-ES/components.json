@@ -2794,17 +2794,25 @@
             "maximum": "Máximo"
         },
         "summaries": {
-            "basic": "Verificación en dos pasos en cada inicio de sesión, con los plazos habituales.",
-            "reinforced": "Sesiones más cortas, y los dispositivos recordados vuelven a preguntar antes.",
+            "basic": "Pide un segundo paso en cada inicio de sesión, con los plazos habituales.",
+            "reinforced": "Vuelves a entrar más a menudo, y los dispositivos recordados piden el código antes.",
             "maximum": "Inicio de sesión con llave de acceso o llave de seguridad, con los plazos más cortos."
         },
         "rows": {
-            "secondFactor": "Verificación en dos pasos",
+            "secondFactor": "Segundo paso al entrar",
             "trustedDevice": "Un dispositivo recordado se salta el segundo paso durante",
             "session": "Volver a entrar tras",
-            "stepUp": "La confirmación para acciones delicadas dura",
-            "reauth": "La contraseña reintroducida dura",
-            "phishingResistant": "Llave de acceso o de seguridad para iniciar sesión"
+            "stepUp": "Las acciones delicadas vuelven a preguntar tras",
+            "reauth": "Contraseña pedida de nuevo tras",
+            "phishingResistant": "Entrar con llave de acceso o de seguridad"
+        },
+        "hints": {
+            "secondFactor": "Después de la contraseña, Polaris pide un código o una llave de seguridad.",
+            "trustedDevice": "Si marcas \"Recordar este dispositivo\" al entrar, ese dispositivo se salta el segundo paso durante este tiempo.",
+            "session": "Cuánto tiempo sigues con la sesión iniciada en un dispositivo antes de que Polaris te pida entrar de nuevo.",
+            "stepUp": "Después de confirmar que eres tú para algo delicado, como cambiar la seguridad, Polaris no vuelve a preguntar durante este tiempo.",
+            "reauth": "Después de volver a escribir tu contraseña para una acción, sirve durante este tiempo.",
+            "phishingResistant": "Para entrar hace falta una llave de acceso o de seguridad, que una página de acceso falsa no puede robar."
         },
         "required": "Obligatoria",
         "notRequired": "No obligatoria",
@@ -2814,6 +2822,9 @@
             "hours": "{count, plural, one {# hora} other {# horas}}",
             "minutes": "{count, plural, one {# minuto} other {# minutos}}",
             "seconds": "{count, plural, one {# segundo} other {# segundos}}"
-        }
+        },
+        "never": "Nunca",
+        "alwaysAsk": "Pedir siempre el segundo paso",
+        "explainTitle": "Qué significa cada línea"
     }
 }
