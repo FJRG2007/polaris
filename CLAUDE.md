@@ -203,6 +203,12 @@ there. An email compares trimmed and lowercased.
   (`apps/web/src/components/already-listed.tsx`) names the existing entry with
   a "Show it" link that closes the dialog with focus on that entry's own row
   (`listedRowId` plus `useRevealListed`), never back on the Add button.
+- **A list whose values the page never holds asks the server instead, while
+  typing.** Notification destinations and both kinds of webhooks store their
+  target encrypted, so the dialog has nothing local to compare against;
+  `useServerListed` (same file) asks once typing pauses (350 ms), keyed by the
+  typed value, and drops an answer that arrives for a value already changed.
+  A failed ask reads as "not listed", since the save checks again regardless.
 - **The server checks again on save**, because the dialog's list can be stale,
   and for notification destinations and both kinds of webhooks it is the only
   place a repeat can be caught at all - their URL is stored encrypted, so the
