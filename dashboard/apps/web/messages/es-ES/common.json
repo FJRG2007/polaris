@@ -84,7 +84,7 @@
             "tryAgain": "Reintentar"
         },
         "restart": {
-            "updatingTitle": "Polaris se está actualizando",
+            "updatingTitle": "Actualizando Polaris",
             "reconnectingTitle": "Reconectando con Polaris",
             "body": "Esta página se recarga sola en cuanto Polaris vuelva a responder."
         }

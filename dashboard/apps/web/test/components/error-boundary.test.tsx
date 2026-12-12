@@ -19,6 +19,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 // app router mounted around a static render.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
+// A server digest first reads as Polaris restarting; each test sets what the wait
+// for the server concluded.
+const restart = vi.hoisted(() => ({ state: "none" as "none" | "waiting" | "reloading" }));
+vi.mock("@/lib/use-restart-recovery", () => ({
+    useRestartRecovery: () => ({ state: restart.state, updating: false })
+}));
+
 const { default: AppError } = await import("../../src/app/(app)/error");
 
 function thrown(message: string, digest?: string): Error & { digest?: string } {
@@ -35,10 +42,21 @@ describe("the dashboard error boundary", () => {
     });
 
     it("keeps the digest, which is what ties the screen to the server log", () => {
+        // The server answered, so this is a real failure and not a restart.
+        restart.state = "none";
         const markup = renderToStaticMarkup(withMessages(<AppError error={thrown("boom", "1a2b3c")} reset={vi.fn()} />));
 
         expect(markup).toContain("1a2b3c");
         expect(markup).toContain("boom");
+    });
+
+    it("waits out a server restart instead of showing the failure card", () => {
+        restart.state = "waiting";
+        const markup = renderToStaticMarkup(withMessages(<AppError error={thrown("boom", "1a2b3c")} reset={vi.fn()} />));
+        restart.state = "none";
+
+        expect(markup).toContain("Reconnecting to Polaris");
+        expect(markup).not.toContain("1a2b3c");
     });
 
     it("offers both a retry and a reload, since only one of them picks up a new build", () => {
