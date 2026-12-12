@@ -275,8 +275,11 @@ services:
   livekit:
     # Pinned to the patch release, as Traefik is: an update never recreates this
     # container for a moved tag (it carries every call), so a patch reaches
-    # existing installs only when this line changes. Moved within v1.13.
-    image: livekit/livekit-server:v1.13.11
+    # existing installs only when this line changes. v1.14 is the release that
+    # fixes the security advisories reported against v1.13.11; its two breaking
+    # changes do not reach Polaris's tickets (no `publish=` on /rtc, and every
+    # ticket that stores data already carries `canUpdateOwnMetadata`).
+    image: livekit/livekit-server:v1.14.0
     restart: unless-stopped
     # On the host's network, and that is the whole job of this container.
     #

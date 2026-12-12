@@ -64,9 +64,19 @@ on:
   # CVE that base has since been patched for. The sidecars kept a vulnerable Node
   # for exactly that reason after the web image had been fixed. A scheduled run
   # rebuilds all, the same as a manual one, so a patched base reaches every image.
-  # Every build step pulls its base fresh (`pull: true`), and the scheduled run
-  # also skips the layer cache (`no-cache`): otherwise a cached `apt-get upgrade`
-  # or `apk upgrade` layer keeps the packages it installed the first time.
+  # Every build step pulls its base fresh (`pull: true`). The OS packages are
+  # refreshed through POLARIS_OS_REFRESH, the ISO week (`changes` sets it): each
+  # Dockerfile declares it just above its `apt-get upgrade` or `apk upgrade`, so
+  # the first build of a week reruns that layer even from the layer cache, on a
+  # push as on this schedule. The smaller images also skip the layer cache here
+  # (`no-cache`); the dashboard does not, because rebuilding its dependency and
+  # Minecraft layers from nothing is what failed the scheduled runs, and those
+  # layers do not change with the week.
+  #
+  # A scheduled run can still be lost: one waiting behind a publish is replaced
+  # by the next push (see `concurrency`), and one can fail. So `changes` also
+  # rebuilds, on any run, every image whose published `latest` is over eight days
+  # old, and none of them waits for the next Monday to get its fixes.
   schedule:
     - cron: "23 3 * * 1"
   workflow_dispatch:
@@ -156,6 +166,8 @@ jobs:
       worlds: ${{ steps.filter.outputs.worlds }}
       # Whether the curated AI provider table or its feed writer changed.
       providers: ${{ steps.filter.outputs.providers }}
+      # The ISO week, passed to every image as POLARIS_OS_REFRESH (see `schedule`).
+      os_refresh: ${{ steps.filter.outputs.os_refresh }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -174,6 +186,31 @@ jobs:
         run: |
           set -euo pipefail
           out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          out os_refresh "$(date -u +%G-W%V)"
+          # Whether the published image $1 (ghcr.io/<repo>:<tag>) was built over
+          # eight days ago: a week of the schedule plus a day's grace, so a weekly
+          # run that went through never makes a push rebuild anything. Answered
+          # from the image itself, so a scheduled run that was replaced or failed
+          # is caught by whichever run comes next. An image that cannot be read
+          # is not rebuilt for it; the schedule still covers it.
+          stale() {
+            local ref="${1#ghcr.io/}" token manifest config created age
+            local repo="${ref%:*}" tag="${ref##*:}"
+            local accept="application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json"
+            if ! token=$(curl -fsS --max-time 20 "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -er .token) \
+              || ! manifest=$(curl -fsS --max-time 20 -H "Authorization: Bearer $token" -H "Accept: $accept" "https://ghcr.io/v2/${repo}/manifests/${tag}"); then
+              echo "::warning::could not read $1 to tell its age"; return 1
+            fi
+            if jq -e '.manifests' <<<"$manifest" >/dev/null; then
+              manifest=$(curl -fsS --max-time 20 -H "Authorization: Bearer $token" -H "Accept: $accept" \
+                "https://ghcr.io/v2/${repo}/manifests/$(jq -r '[.manifests[] | select(.platform.os == "linux")][0].digest' <<<"$manifest")") || return 1
+            fi
+            config=$(jq -er .config.digest <<<"$manifest") || return 1
+            created=$(curl -fsSL --max-time 20 -H "Authorization: Bearer $token" "https://ghcr.io/v2/${repo}/blobs/${config}" | jq -er .created) || return 1
+            age=$(( ($(date -u +%s) - $(date -u -d "$created" +%s)) / 86400 ))
+            if [ "$age" -gt 8 ]; then echo "$1 was built $age days ago: rebuilding it for its base's fixes."; return 0; fi
+            return 1
+          }
           # The tunnel image's version tag, which the dashboard names it by.
           echo "tunnel_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' crates/polaris-tunnel/Cargo.toml | head -n 1)" >> "$GITHUB_OUTPUT"
           # What that version's image is built from, recorded on the image so the
@@ -349,6 +386,11 @@ jobs:
               echo "::warning::could not tell whether only apps changed - publishing the dashboard image too"
             fi
           fi
+          # Rebuilt when its published image is over a week old, whatever changed.
+          # An app-only verdict is dropped with it: the image carries every bundle.
+          if [ "$web" != true ] && stale ghcr.io/fjrg2007/polaris-dashboard:latest; then
+            web=true; apps=""; app_dirs=""
+          fi
           out web "$web"
           # The worlds are artifacts of their own, read by nothing but the Game
           # servers app; a dashboard publish that did not touch one has nothing
@@ -357,41 +399,41 @@ jobs:
           out apps "$apps"
           out app_dirs "$app_dirs"
           measure mdns
-          { wf || has '^dashboard/mdns/'; } && out mdns true || out mdns false
+          { wf || has '^dashboard/mdns/' || stale ghcr.io/fjrg2007/polaris-mdns:latest; } && out mdns true || out mdns false
           # Cargo.lock is shared by the whole workspace, so a bump of a crate neither
           # daemon uses - a device plugin's native module - changed it too, and both
           # images were rebuilt and moved for a change that never reaches them. A
           # lock change counts only when it changes the entries that daemon reaches.
           lock_reaches() { has '^Cargo\.lock$' && [ "$(python3 .github/scripts/lock-reaches.py "$1" "$BASE" "$SHA" || echo true)" = true ]; }
           measure hostd-manifest
-          { wf || has '^crates/polaris-hostd/|^Cargo\.toml$' || lock_reaches polaris-hostd; } && out hostd true || out hostd false
+          { wf || has '^crates/polaris-hostd/|^Cargo\.toml$|^dashboard/docker/go-tools/' || lock_reaches polaris-hostd || stale ghcr.io/fjrg2007/polaris-hostd:latest; } && out hostd true || out hostd false
           measure tunnel-manifest
           { wf || has '^crates/polaris-tunnel/|^vendor/smoltcp/|^Cargo\.toml$' || lock_reaches polaris-tunnel; } && out tunnel true || out tunnel false
           measure updater
-          { wf || has '^dashboard/docker/updater/'; } && out updater true || out updater false
+          { wf || has '^dashboard/docker/(updater|go-tools)/' || stale ghcr.io/fjrg2007/polaris-updater:latest; } && out updater true || out updater false
           # The guard bundles @polaris/core, so a change there is a change to the guard.
           measure "Tag the edge guard"
-          { wf || ships '^dashboard/services/edge-guard/|^dashboard/packages/core/|^dashboard/package\.json$' || npm_lock; } && out guard true || out guard false
+          { wf || ships '^dashboard/services/edge-guard/|^dashboard/packages/core/|^dashboard/package\.json$' || npm_lock || stale ghcr.io/fjrg2007/polaris-edge-guard:latest; } && out guard true || out guard false
           measure "Tag the Hytale runtime"
-          { wf || has '^dashboard/services/hytale/'; } && out hytale true || out hytale false
+          { wf || has '^dashboard/services/hytale/' || stale ghcr.io/fjrg2007/polaris-hytale:latest; } && out hytale true || out hytale false
           # The relay is go2rtc plus an entrypoint; nothing else feeds it.
           measure "Tag the camera relay"
-          { wf || has '^dashboard/services/camera-relay/'; } && out relay true || out relay false
+          { wf || has '^dashboard/services/camera-relay/' || stale ghcr.io/fjrg2007/polaris-camera-relay:latest; } && out relay true || out relay false
           # The Matter bridge is the pinned Matter.js server plus its signalling door.
           measure "Tag the Matter bridge"
-          { wf || has '^dashboard/services/matter-bridge/'; } && out matter true || out matter false
+          { wf || has '^dashboard/services/matter-bridge/' || stale ghcr.io/fjrg2007/polaris-matter-bridge:latest; } && out matter true || out matter false
           # The broker is Mosquitto plus an entrypoint; nothing else feeds it.
           measure "Tag the local device broker"
-          { wf || has '^dashboard/services/mqtt-broker/'; } && out broker true || out broker false
+          { wf || has '^dashboard/services/mqtt-broker/' || stale ghcr.io/fjrg2007/polaris-mqtt-broker:latest; } && out broker true || out broker false
           # The network filter is Blocky plus an entrypoint; nothing else feeds it.
           measure "Tag the network filter"
-          { wf || has '^dashboard/services/dns-blocker/'; } && out dnsblock true || out dnsblock false
+          { wf || has '^dashboard/services/dns-blocker/|^dashboard/docker/go-tools/' || stale ghcr.io/fjrg2007/polaris-dashboard:latest-service-dns-blocker; } && out dnsblock true || out dnsblock false
           # The agent session machine is its Dockerfile and nothing else.
           measure "Tag the agent session machine"
-          { wf || has '^dashboard/services/agent-session/'; } && out session true || out session false
+          { wf || has '^dashboard/services/agent-session/' || stale ghcr.io/fjrg2007/polaris-dashboard:latest-service-agent-session; } && out session true || out session false
           # The VPN is the pinned Headscale release plus an entrypoint.
           measure "Tag the VPN"
-          { wf || has '^dashboard/services/vpn/'; } && out vpn true || out vpn false
+          { wf || has '^dashboard/services/vpn/|^dashboard/docker/go-tools/' || stale ghcr.io/fjrg2007/polaris-dashboard:latest-service-vpn; } && out vpn true || out vpn false
           # The worker bundles part of @polaris/core - the zone geometry, the
           # detector's decoder and the tracker - so a change to those is a change
           # to the worker. The whole of core was the pattern here, and core is
@@ -404,11 +446,11 @@ jobs:
           # than merely cheaper. The barrel and the packaging go in too, since a
           # change to either changes what the bundle resolves.
           measure "Tag the vision worker"
-          { wf || ships '^dashboard/services/vision/|^dashboard/packages/core/src/camera-|^dashboard/packages/core/(package\.json|tsconfig\.json|src/index\.ts)$|^dashboard/package\.json$' || npm_lock; } && out vision true || out vision false
+          { wf || ships '^dashboard/services/vision/|^dashboard/packages/core/src/camera-|^dashboard/packages/core/(package\.json|tsconfig\.json|src/index\.ts)$|^dashboard/package\.json$' || npm_lock || stale ghcr.io/fjrg2007/polaris-vision:latest; } && out vision true || out vision false
           # The recognizer is one Python file, its pins, and the weights the
           # Dockerfile bakes in.
           measure "Tag the face recognizer"
-          { wf || has '^dashboard/services/face/'; } && out face true || out face false
+          { wf || has '^dashboard/services/face/' || stale ghcr.io/fjrg2007/polaris-face:latest; } && out face true || out face false
 
   # The gates. Skipped when nothing they cover is being rebuilt, which also skips
   # the image jobs that need them - they would have been skipped by their own
@@ -553,11 +595,11 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           pull: true
-          no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/docker/Dockerfile
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
+            POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
             NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
@@ -582,9 +624,9 @@ jobs:
       # for `mode=max` took five minutes of every publish. Everything this builds
       # is already in this builder from the build above, so it only writes.
       #
-      # No `no-cache`, even on the schedule: the build above has just made these
-      # layers fresh, and rebuilding them would store an `apt-get upgrade` other
-      # than the one the published image carries.
+      # The same build arguments as the build above, POLARIS_OS_REFRESH included,
+      # so this only writes the layers it has just made: anything else would store
+      # an `apt-get upgrade` other than the one the published image carries.
       - name: Save the layer cache
         if: env.PUBLISH == 'true'
         continue-on-error: true
@@ -595,6 +637,7 @@ jobs:
           target: ci-cache
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
+            POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
             NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
@@ -608,12 +651,12 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           pull: true
-          no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/docker/Dockerfile
           target: app-bundles
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
+            POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
             NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
@@ -632,6 +675,7 @@ jobs:
           target: integrity
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
+            POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
             NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
@@ -734,6 +778,7 @@ jobs:
           target: app-bundles
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
+            POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
             NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
@@ -796,6 +841,7 @@ jobs:
           pull: true
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard/mdns
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           push: ${{ env.PUBLISH == 'true' }}
           tags: ghcr.io/fjrg2007/polaris-mdns:latest
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:mdns
@@ -842,6 +888,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: .
           file: crates/polaris-hostd/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           platforms: ${{ matrix.platform }}
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:hostd-${{ matrix.arch }}
           cache-to: ${{ env.PUBLISH == 'true' && format('type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:hostd-{0},mode=max', matrix.arch) || '' }}
@@ -1051,7 +1098,10 @@ jobs:
         with:
           pull: true
           no-cache: ${{ github.event_name == 'schedule' }}
-          context: dashboard/docker/updater
+          # The folder above the Dockerfile, for the Go tools script beside it.
+          context: dashboard/docker
+          file: dashboard/docker/updater/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           platforms: linux/amd64,linux/arm64
           push: ${{ env.PUBLISH == 'true' }}
           tags: ghcr.io/fjrg2007/polaris-updater:latest
@@ -1293,6 +1343,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/services/dns-blocker/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           platforms: linux/amd64,linux/arm64
           outputs: type=image,name=ghcr.io/fjrg2007/polaris-dashboard,push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
           # No attestation manifests, for the reason given on the relay job.
@@ -1365,6 +1416,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/services/vpn/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           platforms: linux/amd64,linux/arm64
           outputs: type=image,name=ghcr.io/fjrg2007/polaris-dashboard,push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
           # No attestation manifests, for the reason given on the relay job.
