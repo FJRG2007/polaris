@@ -16,9 +16,8 @@
  * nobody else is on); moving it out of an organization other people are in
  * takes it from them, and asks like any other transfer.
  *
- * Every transfer action goes through `withTransferProof` (or
- * `transferProofRefusal`, when there is nothing to hand back); none keeps its
- * own check.
+ * Every transfer action goes through `withTransferProof`; none keeps its own
+ * check.
  */
 
 import { prisma } from "@polaris/db";
@@ -97,20 +96,6 @@ async function refusalFor(
     const expiresAt = await spendProof(user);
     if (expiresAt) return { expiresAt };
     return { refusal: { error: t("errors.confirmFirst"), code: "confirm-first", stepUp: true } };
-}
-
-/**
- * Null when the transfer may go ahead, having spent this session's proof;
- * otherwise the refusal the action returns as is.
- *
- * The proof is spent before the move rather than after, so two transfers sent
- * at once cannot both ride on one proof.
- */
-export async function transferProofRefusal(
-    user: ProofHolder
-): Promise<TransferProofRefusal | null> {
-    const answer = await refusalFor(user);
-    return "refusal" in answer ? answer.refusal : null;
 }
 
 /**

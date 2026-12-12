@@ -253,6 +253,10 @@ function useDirectorySearch<T>(query: string | null, search: Search<T>, after: n
     const [error, setError] = useState<string | null>(null);
     const [searching, setSearching] = useState(false);
     const asked = useRef(0);
+    const latest = useRef(search);
+    useEffect(() => {
+        latest.current = search;
+    }, [search]);
 
     useEffect(() => {
         const mine = ++asked.current;
@@ -265,7 +269,9 @@ function useDirectorySearch<T>(query: string | null, search: Search<T>, after: n
         }
         setSearching(true);
         const timer = setTimeout(async () => {
-            const answer = await search(query).catch((): DirectoryAnswer<T> => ({ error: FAILED }));
+            const answer = await latest
+                .current(query)
+                .catch((): DirectoryAnswer<T> => ({ error: FAILED }));
             if (mine !== asked.current) return;
             setResults(answer.results ?? NONE);
             setWithheld(answer.withheld ?? 0);
@@ -273,7 +279,7 @@ function useDirectorySearch<T>(query: string | null, search: Search<T>, after: n
             setSearching(false);
         }, after);
         return () => clearTimeout(timer);
-    }, [query, search, after]);
+    }, [query, after]);
 
     /** Drop what is on screen and anything still on its way. */
     function reset(): void {

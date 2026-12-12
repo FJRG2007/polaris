@@ -390,7 +390,7 @@ export interface DestinationChoice {
 
 /**
  * The shelves the caller may put one of these on: their own account, and each
- * organization where they may make one, searched by name. The shelf it is on now
+ * organization where they may make one, searched by name or handle. The shelf it is on now
  * is left out.
  */
 export async function listDestinations(
@@ -412,13 +412,21 @@ export async function listDestinations(
         (orgId) => orgId !== subject.orgId
     );
     const term = query.trim();
+    const handle = term.replace(/^@/, "").toLowerCase();
     const rows =
         ids.length === 0
             ? []
             : await prisma.organization.findMany({
                   where: {
                       id: { in: ids },
-                      ...(term ? { name: { contains: term, mode: "insensitive" } } : {})
+                      ...(term
+                          ? {
+                                OR: [
+                                    { name: { contains: term, mode: "insensitive" } },
+                                    { slug: { contains: handle } }
+                                ]
+                            }
+                          : {})
                   },
                   orderBy: { name: "asc" },
                   take: 50,

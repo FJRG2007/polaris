@@ -170,10 +170,11 @@ describe("limits", () => {
     });
 
     it("counts the address separately from the account", async () => {
-        for (let index = 0; index < 60; index++)
-            await look("frienda", hit, { id: `acct-${index}` });
-        for (let index = 0; index < 60; index++)
-            await look("frienda", hit, { id: `other-${index}` });
+        const perAccount = guard.LOOKUP_LIMITS.account[0].limit;
+        const accounts = guard.LOOKUP_LIMITS.ip[0].limit / perAccount;
+        for (let account = 0; account < accounts; account++)
+            for (let index = 0; index < perAccount; index++)
+                await look("frienda", hit, { id: `acct-${account}` });
         await expect(look("frienda", hit, { id: "fresh-account" })).rejects.toBeInstanceOf(
             guard.LookupThrottled
         );
@@ -285,6 +286,12 @@ describe("escalation", () => {
         expect([...state.counters.keys()].filter((key) => key.startsWith("lookup:block:"))).toEqual(
             ["lookup:block:ip:198.51.100.7"]
         );
+        // Whoever on that address looks suspect is refused by it; a colleague
+        // whose own lookups are ordinary is not.
+        await expect(look("frienda", hit, { id: last })).rejects.toBeInstanceOf(
+            guard.LookupThrottled
+        );
+        await expect(look("frienda", hit, { id: "colleague-fixture" })).resolves.toBeTruthy();
         // The same accounts from another address are not blocked.
         state.ip = "203.0.113.9";
         await expect(look("frienda", hit, { id: last })).resolves.toBeTruthy();

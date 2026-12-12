@@ -76,15 +76,17 @@ export class LookupThrottled extends Error {
 }
 
 /** The limits. Typing with a debounce makes a lookup every few hundred
- *  milliseconds at most and stops; a script does not stop. */
+ *  milliseconds at most and stops; a script does not stop. An address is
+ *  shared by everybody behind one office or VPN, so its ceiling is ten
+ *  accounts' worth: it stops a script spread over many accounts, not a team. */
 export const LOOKUP_LIMITS = {
     account: [
         { limit: 60, windowMs: 60_000 },
         { limit: 600, windowMs: 60 * 60_000 }
     ],
     ip: [
-        { limit: 120, windowMs: 60_000 },
-        { limit: 1200, windowMs: 60 * 60_000 }
+        { limit: 600, windowMs: 60_000 },
+        { limit: 6000, windowMs: 60 * 60_000 }
     ]
 } as const;
 
@@ -99,7 +101,9 @@ export const EXACT_FLOOR_MS = 300;
 
 /** How many accounts behind one address have to look suspect on their own
  *  before the address's sweep blocks it: many people typing behind one office
- *  or VPN address add up to a sweep without any of them being one. */
+ *  or VPN address add up to a sweep without any of them being one. A blocked
+ *  address refuses only the accounts on it that look suspect themselves, so
+ *  the colleagues of whoever swept it keep their people fields. */
 export const ADDRESS_SUSPECT_CALLERS = 2;
 
 /** Bounds on the in-memory history. */
@@ -429,7 +433,11 @@ export async function guardedBatch<T>(
     const account = `acct:${caller.id}`;
     const subjects = [account, ...(ip ? [`ip:${ip}`] : [])];
 
-    const blocked = caller.isAdmin ? 0 : await blockedFor(subjects);
+    // How suspicious the caller already is decides how long it waits now, and
+    // whether a block on its address applies to it.
+    const before = assessLookups(recall(account), started);
+    const answerable = before.level === "normal" ? [account] : subjects;
+    const blocked = caller.isAdmin ? 0 : await blockedFor(answerable);
     if (blocked > 0) throw new LookupThrottled(blocked);
 
     const limits = [
@@ -440,8 +448,6 @@ export async function guardedBatch<T>(
     if (retryAfter > 0) throw new LookupThrottled(retryAfter);
     await charge(limits, terms.length);
 
-    // How suspicious the caller already is decides how long it waits now.
-    const before = assessLookups(recall(account), started);
     const wait = caller.isAdmin ? 0 : suspectDelayMs(before);
 
     const value = await run();
@@ -457,7 +463,8 @@ export async function guardedBatch<T>(
         (subject) =>
             assessments.get(subject)!.level === "sweep" &&
             (subject === account ||
-                suspectCallers(recall(subject), started) >= ADDRESS_SUSPECT_CALLERS)
+                (assessments.get(account)!.level !== "normal" &&
+                    suspectCallers(recall(subject), started) >= ADDRESS_SUSPECT_CALLERS))
     );
 
     const floor = request.exact ? EXACT_FLOOR_MS : 0;

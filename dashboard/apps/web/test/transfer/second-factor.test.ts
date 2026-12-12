@@ -58,10 +58,15 @@ function proven(): Date {
     return expiresAt;
 }
 
-describe("transferProofRefusal", () => {
+async function refusalOf(user: typeof me) {
+    const answer = await guard.withTransferProof(user, async () => null);
+    return "refused" in answer ? answer.refused : null;
+}
+
+describe("the proof a transfer spends", () => {
     it("blocks an account with no second factor, with the way to set one up", async () => {
         state.methods = [{ method: "totp", enabled: true, available: false }];
-        expect(await guard.transferProofRefusal(me)).toEqual({
+        expect(await refusalOf(me)).toEqual({
             error: "errors.noSecondFactor",
             code: "no-second-factor"
         });
@@ -69,7 +74,7 @@ describe("transferProofRefusal", () => {
     });
 
     it("asks for a fresh proof when this session has none", async () => {
-        expect(await guard.transferProofRefusal(me)).toEqual({
+        expect(await refusalOf(me)).toEqual({
             error: "errors.confirmFirst",
             code: "confirm-first",
             stepUp: true
@@ -78,7 +83,7 @@ describe("transferProofRefusal", () => {
 
     it("lets a proven transfer through and spends the proof", async () => {
         proven();
-        expect(await guard.transferProofRefusal(me)).toBeNull();
+        expect(await refusalOf(me)).toBeNull();
         expect(grantDelete).toHaveBeenCalledWith({
             where: expect.objectContaining({
                 userId: "user-me",
@@ -92,18 +97,14 @@ describe("transferProofRefusal", () => {
     it("does not spend another account's proof", async () => {
         proven();
         state.grant = { ...state.grant!, userId: "user-other" };
-        expect(await guard.transferProofRefusal(me)).toEqual(
-            expect.objectContaining({ code: "confirm-first" })
-        );
+        expect(await refusalOf(me)).toEqual(expect.objectContaining({ code: "confirm-first" }));
         expect(grantDelete).not.toHaveBeenCalled();
     });
 
     it("refuses when a concurrent transfer spent the proof first", async () => {
         proven();
         state.grants = 0;
-        expect(await guard.transferProofRefusal(me)).toEqual(
-            expect.objectContaining({ code: "confirm-first" })
-        );
+        expect(await refusalOf(me)).toEqual(expect.objectContaining({ code: "confirm-first" }));
     });
 });
 
