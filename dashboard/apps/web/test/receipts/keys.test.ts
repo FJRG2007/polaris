@@ -28,13 +28,21 @@ describe("message receipt keys", () => {
         expect((await keys.currentReceiptKey(now))?.secret.equals(key!.secret)).toBe(true);
     });
 
-    it.skipIf(process.platform === "win32")("writes it where only the owner can read it", async () => {
-        const key = await keys.currentReceiptKey(now);
-        expect((await stat(join(keys.receiptKeyDir(), `${key!.kid}.key`))).mode & 0o077).toBe(0);
-    });
+    it.skipIf(process.platform === "win32")(
+        "writes it where only the owner can read it",
+        async () => {
+            const key = await keys.currentReceiptKey(now);
+            expect((await stat(join(keys.receiptKeyDir(), `${key!.kid}.key`))).mode & 0o077).toBe(
+                0
+            );
+        }
+    );
 
     it("gives two dashboards starting together one key", async () => {
-        const [first, second] = await Promise.all([keys.currentReceiptKey(now), keys.currentReceiptKey(now)]);
+        const [first, second] = await Promise.all([
+            keys.currentReceiptKey(now),
+            keys.currentReceiptKey(now)
+        ]);
         keys.forgetReceiptKeys();
         const third = await keys.currentReceiptKey(now);
         expect(first?.secret.equals(second!.secret)).toBe(true);
@@ -46,12 +54,19 @@ describe("message receipt keys", () => {
         const existing = Buffer.alloc(32, 7).toString("base64url");
         await writeFile(join(keys.receiptKeyDir(), `${kid}.key`), `${existing}\n`);
         expect((await keys.currentReceiptKey(now))?.secret.toString("base64url")).toBe(existing);
-        expect((await readFile(join(keys.receiptKeyDir(), `${kid}.key`), "utf8")).trim()).toBe(existing);
+        expect((await readFile(join(keys.receiptKeyDir(), `${kid}.key`), "utf8")).trim()).toBe(
+            existing
+        );
     });
 
     it("rotates to a new key when a period starts and still opens receipts sealed with the old one", async () => {
         const old = (await keys.currentReceiptKey(now))!;
-        const token = sealReceipt(old, { accountId: "a", channel: "sms", kind: "two-factor", recipient: "+34600112233" });
+        const token = sealReceipt(old, {
+            accountId: "a",
+            channel: "sms",
+            kind: "two-factor",
+            recipient: "+34600112233"
+        });
         const later = new Date(now.getTime() + 31 * DAY);
         const fresh = (await keys.currentReceiptKey(later))!;
         expect(fresh.kid).toBe(old.kid + 1);
@@ -74,8 +89,14 @@ describe("message receipt keys", () => {
     it("deletes keys past those kept when a new one is made", async () => {
         const current = keys.receiptPeriod(now);
         const stale = current - keys.KEPT_PERIODS - 1;
-        await writeFile(join(keys.receiptKeyDir(), `${stale}.key`), `${Buffer.alloc(32, 1).toString("base64url")}\n`);
-        await writeFile(join(keys.receiptKeyDir(), `${current - 1}.key`), `${Buffer.alloc(32, 2).toString("base64url")}\n`);
+        await writeFile(
+            join(keys.receiptKeyDir(), `${stale}.key`),
+            `${Buffer.alloc(32, 1).toString("base64url")}\n`
+        );
+        await writeFile(
+            join(keys.receiptKeyDir(), `${current - 1}.key`),
+            `${Buffer.alloc(32, 2).toString("base64url")}\n`
+        );
         await keys.currentReceiptKey(now);
         // Pruning runs beside the send, not before it.
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -90,7 +111,9 @@ describe("message receipt keys", () => {
         const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
         try {
             expect(await keys.currentReceiptKey(now)).toBeNull();
-            expect(logged).toHaveBeenCalledWith(expect.stringContaining(`message receipt key ${kid} is not a valid key`));
+            expect(logged).toHaveBeenCalledWith(
+                expect.stringContaining(`message receipt key ${kid} is not a valid key`)
+            );
         } finally {
             logged.mockRestore();
         }
@@ -101,7 +124,9 @@ describe("message receipt keys", () => {
         const file = join(keys.receiptKeyDir(), `${kid}.key`);
         const secret = Buffer.alloc(32, 9).toString("base64url");
         await writeFile(file, "");
-        const filled = new Promise((resolve) => setTimeout(resolve, 10)).then(() => writeFile(file, `${secret}\n`));
+        const filled = new Promise((resolve) => setTimeout(resolve, 10)).then(() =>
+            writeFile(file, `${secret}\n`)
+        );
         const key = await keys.currentReceiptKey(now);
         await filled;
         expect(key?.secret.toString("base64url")).toBe(secret);

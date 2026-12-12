@@ -163,7 +163,11 @@ export async function sendTestEmailAction(
         };
     }
 
-    const message = { to: address.data, subject: t("inboxChannels.email.testSubject"), text: t("inboxChannels.email.testBody") };
+    const message = {
+        to: address.data,
+        subject: t("inboxChannels.email.testSubject"),
+        text: t("inboxChannels.email.testBody")
+    };
     const result = await sendThroughChannel(id.data, await stampEmail(message, { kind: "test" }));
     revalidatePath("/admin/integrations/email");
     return result;

@@ -53,7 +53,10 @@ function runtime(): Runtime {
     return holder[RUNTIME_KEY];
 }
 
-async function buildAdapter(request: ConnectRequest, context: AdapterContext): Promise<ChannelAdapter> {
+async function buildAdapter(
+    request: ConnectRequest,
+    context: AdapterContext
+): Promise<ChannelAdapter> {
     switch (request.platform) {
         case "telegram": {
             if (!request.token) throw new Error("Telegram needs a bot token");
@@ -72,7 +75,8 @@ async function buildAdapter(request: ConnectRequest, context: AdapterContext): P
             if (request.provider === "whatsapp-twilio") {
                 const accountSid = request.config?.accountSid;
                 const from = request.config?.from;
-                if (!request.token || !accountSid) throw new Error("Twilio needs an account SID and auth token");
+                if (!request.token || !accountSid)
+                    throw new Error("Twilio needs an account SID and auth token");
                 if (!from) throw new Error("Twilio needs the WhatsApp sender number");
                 const { WhatsAppTwilioAdapter } = await import("./adapters/whatsapp-twilio");
                 return new WhatsAppTwilioAdapter(
@@ -86,7 +90,12 @@ async function buildAdapter(request: ConnectRequest, context: AdapterContext): P
             if (request.provider === "whatsapp-360dialog") {
                 if (!request.token) throw new Error("360dialog needs an API key");
                 const { WhatsApp360DialogAdapter } = await import("./adapters/whatsapp-360dialog");
-                return new WhatsApp360DialogAdapter(request.token, request.config?.from, template, context);
+                return new WhatsApp360DialogAdapter(
+                    request.token,
+                    request.config?.from,
+                    template,
+                    context
+                );
             }
             const { WhatsAppWebAdapter } = await import("./adapters/whatsapp-web");
             return new WhatsAppWebAdapter(request.channelId, context);
@@ -126,7 +135,8 @@ export async function connectLive(
         channelId: request.channelId,
         // Nothing reads replies; adapters that still report them are ignored.
         onInbound: () => undefined,
-        log: (message) => console.info(`[messaging:${request.platform}:${request.channelId}] ${message}`)
+        log: (message) =>
+            console.info(`[messaging:${request.platform}:${request.channelId}] ${message}`)
     };
     const adapter = await buildAdapter(request, context);
     adapters.set(request.channelId, adapter);
@@ -188,7 +198,8 @@ export function connectRequestFor(channel: {
             : undefined;
     let config: Record<string, string> | undefined;
     try {
-        config = (JSON.parse(channel.config) as { providerConfig?: Record<string, string> }).providerConfig;
+        config = (JSON.parse(channel.config) as { providerConfig?: Record<string, string> })
+            .providerConfig;
     } catch {
         config = undefined;
     }
@@ -201,7 +212,8 @@ export function connectRequestFor(channel: {
     };
 }
 
-const NOT_LINKED = "This channel is not linked. Scan its QR code again in Integrations > Messaging.";
+const NOT_LINKED =
+    "This channel is not linked. Scan its QR code again in Integrations > Messaging.";
 
 /** How long a send waits for a WhatsApp Web session to finish restoring. */
 const RESTORE_WAIT_MS = 45_000;
@@ -248,8 +260,10 @@ async function readyAdapter(channelId: string): Promise<ChannelAdapter> {
     const status = adapter.getState?.().status;
     // A WhatsApp Web device that is not linked cannot send; say so rather than
     // letting the browser session fail somewhere deeper.
-    if (status === "qr" || status === "disconnected" || status === "error") throw new Error(NOT_LINKED);
-    if (status === "connecting") throw new Error("This channel is still starting. Try again in a minute.");
+    if (status === "qr" || status === "disconnected" || status === "error")
+        throw new Error(NOT_LINKED);
+    if (status === "connecting")
+        throw new Error("This channel is still starting. Try again in a minute.");
     return adapter;
 }
 
@@ -257,12 +271,24 @@ async function readyAdapter(channelId: string): Promise<ChannelAdapter> {
  * The text with its message receipt, in the channel's own limits. Unchanged for
  * a platform receipts do not name, or when there is no account to seal it for.
  */
-async function withReceipt(channelId: string, peerId: string, text: string, receipt: TextReceipt): Promise<string> {
+async function withReceipt(
+    channelId: string,
+    peerId: string,
+    text: string,
+    receipt: TextReceipt
+): Promise<string> {
     if (!receipt) return text;
-    const row = await prisma.channel.findUnique({ where: { id: channelId }, select: { platform: true } });
+    const row = await prisma.channel.findUnique({
+        where: { id: channelId },
+        select: { platform: true }
+    });
     const platform = row?.platform;
     if (!platform || !(platform in CHANNEL_TEXT_LIMITS)) return text;
-    return stampText(receipt, { channel: platform as keyof typeof CHANNEL_TEXT_LIMITS, recipient: peerId }, text);
+    return stampText(
+        receipt,
+        { channel: platform as keyof typeof CHANNEL_TEXT_LIMITS, recipient: peerId },
+        text
+    );
 }
 
 /**
@@ -276,7 +302,9 @@ export async function sendThroughChannel(
     receipt: TextReceipt
 ): Promise<SendResult> {
     const adapter = await readyAdapter(channelId);
-    const text = message.text ? await withReceipt(channelId, message.peerId, message.text, receipt) : message.text;
+    const text = message.text
+        ? await withReceipt(channelId, message.peerId, message.text, receipt)
+        : message.text;
     return adapter.send({ ...message, text });
 }
 
@@ -294,5 +322,7 @@ export async function sendCodeThroughChannel(
     // An approved template carries the code and nothing else, so the receipt
     // rides only on the text form, which a channel with no template sends.
     const text = await withReceipt(channelId, message.peerId, message.text, receipt);
-    return adapter.sendCode ? adapter.sendCode({ ...message, text }) : adapter.send({ peerId: message.peerId, text });
+    return adapter.sendCode
+        ? adapter.sendCode({ ...message, text })
+        : adapter.send({ peerId: message.peerId, text });
 }

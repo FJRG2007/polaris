@@ -38,9 +38,20 @@ const CANDIDATE_LIMIT = 50;
 async function candidates(accountId: string): Promise<Array<{ address: string; masked: string }>> {
     const [user, emails, phones, telegram, destinations] = await Promise.all([
         prisma.user.findUnique({ where: { id: accountId }, select: { email: true } }),
-        prisma.userEmail.findMany({ where: { userId: accountId }, select: { email: true }, take: CANDIDATE_LIMIT }),
-        prisma.userPhone.findMany({ where: { userId: accountId }, select: { phone: true }, take: CANDIDATE_LIMIT }),
-        prisma.userTelegram.findUnique({ where: { userId: accountId }, select: { chatId: true, username: true } }),
+        prisma.userEmail.findMany({
+            where: { userId: accountId },
+            select: { email: true },
+            take: CANDIDATE_LIMIT
+        }),
+        prisma.userPhone.findMany({
+            where: { userId: accountId },
+            select: { phone: true },
+            take: CANDIDATE_LIMIT
+        }),
+        prisma.userTelegram.findUnique({
+            where: { userId: accountId },
+            select: { chatId: true, username: true }
+        }),
         prisma.notificationDestination.findMany({
             where: { userId: accountId },
             select: { id: true, targetHint: true },
@@ -52,17 +63,32 @@ async function candidates(accountId: string): Promise<Array<{ address: string; m
         ...emails.map((row) => ({ address: row.email, masked: maskEmail(row.email) })),
         ...phones.map((row) => ({ address: row.phone, masked: maskPhone(row.phone) })),
         ...(telegram?.chatId
-            ? [{ address: telegram.chatId, masked: telegram.username ? `@${telegram.username}` : maskPhone(telegram.chatId) }]
+            ? [
+                  {
+                      address: telegram.chatId,
+                      masked: telegram.username
+                          ? `@${telegram.username}`
+                          : maskPhone(telegram.chatId)
+                  }
+              ]
             : []),
-        ...destinations.map((row) => ({ address: seal.destinationRecipient(row.id), masked: row.targetHint })),
+        ...destinations.map((row) => ({
+            address: seal.destinationRecipient(row.id),
+            masked: row.targetHint
+        })),
         { address: seal.PUSH_RECIPIENT, masked: "" }
     ];
 }
 
 /** The masked address a recipient tag stands for, or null when none of the account's matches. */
-async function recipientFor(key: seal.ReceiptKey, accountId: string, tag: Buffer): Promise<string | null> {
+async function recipientFor(
+    key: seal.ReceiptKey,
+    accountId: string,
+    tag: Buffer
+): Promise<string | null> {
     for (const candidate of await candidates(accountId)) {
-        if (timingSafeEqual(seal.recipientTagFor(key, candidate.address), tag)) return candidate.masked;
+        if (timingSafeEqual(seal.recipientTagFor(key, candidate.address), tag))
+            return candidate.masked;
     }
     return null;
 }
@@ -86,7 +112,10 @@ export async function verifyReceipt(accountId: string, pasted: string): Promise<
             ref: opened.ref
         };
     } catch (error) {
-        console.error("polaris: could not check a message receipt:", error instanceof Error ? error.message : error);
+        console.error(
+            "polaris: could not check a message receipt:",
+            error instanceof Error ? error.message : error
+        );
         return INVALID;
     }
 }

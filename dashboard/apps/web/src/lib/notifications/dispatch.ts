@@ -47,7 +47,12 @@ import { recipientShelf } from "@/lib/workspace-scope";
 import { deliveryText } from "./delivery-words";
 import { pushToUser, type PushPayload } from "./web-push";
 import { issueReceipt, receiptLine } from "@/lib/receipts/stamp";
-import { destinationRecipient, PUSH_RECIPIENT, type ReceiptChannel, type ReceiptKind } from "@/lib/receipts/seal";
+import {
+    destinationRecipient,
+    PUSH_RECIPIENT,
+    type ReceiptChannel,
+    type ReceiptKind
+} from "@/lib/receipts/seal";
 
 /** The receipt channel each webhook format is. */
 const WEBHOOK_CHANNELS: Record<string, ReceiptChannel> = {
@@ -65,13 +70,27 @@ async function webhookReceipt(
     ref?: string
 ): Promise<{ token: string; line: string } | undefined> {
     const channel = WEBHOOK_CHANNELS[destination.format ?? ""] ?? "webhook";
-    const token = await issueReceipt({ accountId: userId, channel, kind, recipient: destinationRecipient(destination.id), ref });
+    const token = await issueReceipt({
+        accountId: userId,
+        channel,
+        kind,
+        recipient: destinationRecipient(destination.id),
+        ref
+    });
     return token ? { token, line: await receiptLine(userId, channel, token) } : undefined;
 }
 
 /** A receipt for a push to every device the account subscribed. */
 async function pushReceipt(userId: string, event: string): Promise<string | undefined> {
-    return (await issueReceipt({ accountId: userId, channel: "push", kind: "notification", recipient: PUSH_RECIPIENT, ref: event })) ?? undefined;
+    return (
+        (await issueReceipt({
+            accountId: userId,
+            channel: "push",
+            kind: "notification",
+            recipient: PUSH_RECIPIENT,
+            ref: event
+        })) ?? undefined
+    );
 }
 
 /** One thing worth telling somebody about. */
@@ -346,12 +365,17 @@ async function deliverDestination(
 
     const result =
         destination.kind === "sms"
-            ? await sendSms(input.userId, destination.target, input.body ? `${input.title}\n${input.body}` : input.title, {
-                  accountId: input.userId,
-                  kind: "notification",
-                  ref: input.event,
-                  recipient: destinationRecipient(destination.id)
-              })
+            ? await sendSms(
+                  input.userId,
+                  destination.target,
+                  input.body ? `${input.title}\n${input.body}` : input.title,
+                  {
+                      accountId: input.userId,
+                      kind: "notification",
+                      ref: input.event,
+                      recipient: destinationRecipient(destination.id)
+                  }
+              )
             : await sendWebhook(
                   destination.target,
                   (destination.format ?? "generic") as WebhookFormat,
@@ -365,7 +389,12 @@ async function deliverDestination(
                       body: input.body ?? null,
                       url: await absoluteHref(input.href),
                       at: new Date().toISOString(),
-                      receipt: await webhookReceipt(input.userId, "notification", destination, input.event)
+                      receipt: await webhookReceipt(
+                          input.userId,
+                          "notification",
+                          destination,
+                          input.event
+                      )
                   }
               );
 
@@ -642,7 +671,13 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
     const handedOff: Array<"email" | "destination"> = [];
     if (extras.email) handedOff.push("email");
     if (extras.destinations.length > 0) handedOff.push("destination");
-    const inapp = !rule.inapp ? "off" : unwritten ? "refused" : watching || silenced ? "read" : "sent";
+    const inapp = !rule.inapp
+        ? "off"
+        : unwritten
+          ? "refused"
+          : watching || silenced
+            ? "read"
+            : "sent";
     return handedOff.length > 0 ? { inapp, handedOff } : { inapp };
 }
 

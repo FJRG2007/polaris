@@ -77,7 +77,10 @@ async function phoneEnforced(userId: string): Promise<boolean> {
 }
 
 /** Add a number. The id comes back so the screen can confirm that one. */
-export async function addPhoneFor(userId: string, input: unknown): Promise<ActionResult & { id?: string }> {
+export async function addPhoneFor(
+    userId: string,
+    input: unknown
+): Promise<ActionResult & { id?: string }> {
     const parsed = addPhoneSchema.safeParse(input);
     if (!parsed.success) return firstIssue(parsed.error.issues, "errors.checkForm");
     const result = await addUserPhone(auth, userId, parsed.data.phone, parsed.data.password);
@@ -92,7 +95,9 @@ export async function addPhoneFor(userId: string, input: unknown): Promise<Actio
  * loaded before several numbers existed sends, and removes the primary.
  */
 export async function removePhoneFor(userId: string, input: unknown): Promise<ActionResult> {
-    const parsed = removePhoneSchema.safeParse(typeof input === "string" ? { password: input } : input);
+    const parsed = removePhoneSchema.safeParse(
+        typeof input === "string" ? { password: input } : input
+    );
     if (!parsed.success) return firstIssue(parsed.error.issues, "errors.checkForm");
     const result = await removeUserPhone(auth, userId, parsed.data.password, {
         phoneId: parsed.data.id,
@@ -134,7 +139,9 @@ export async function sendPhoneCodeFor(userId: string, id?: unknown): Promise<Ac
     const t = await getTranslations("accountSecurity");
     const throttle = await rateLimit(`phone-code:${userId}`, CODE_SEND_LIMIT, CODE_SEND_WINDOW_MS);
     if (!throttle.ok) {
-        return { error: t("errors.tooManyCodes", { minutes: Math.ceil(throttle.retryAfterMs / 60000) }) };
+        return {
+            error: t("errors.tooManyCodes", { minutes: Math.ceil(throttle.retryAfterMs / 60000) })
+        };
     }
 
     const route = await phoneCodeRoute(userId);
@@ -142,17 +149,31 @@ export async function sendPhoneCodeFor(userId: string, id?: unknown): Promise<Ac
 
     const issued = await issuePhoneCode(auth, userId, phoneId.data);
     if (issued.error || !issued.code || !issued.phone) {
-        return issued.error ? localized({ error: issued.error }) : { error: t("known.addPhoneFirst") };
+        return issued.error
+            ? localized({ error: issued.error })
+            : { error: t("known.addPhoneFirst") };
     }
-    const perNumber = await rateLimit(`phone-code-number:${issued.phone}`, NUMBER_SEND_LIMIT, CODE_SEND_WINDOW_MS);
+    const perNumber = await rateLimit(
+        `phone-code-number:${issued.phone}`,
+        NUMBER_SEND_LIMIT,
+        CODE_SEND_WINDOW_MS
+    );
     if (!perNumber.ok) {
-        return { error: t("errors.tooManyCodes", { minutes: Math.ceil(perNumber.retryAfterMs / 60000) }) };
+        return {
+            error: t("errors.tooManyCodes", { minutes: Math.ceil(perNumber.retryAfterMs / 60000) })
+        };
     }
 
     // Sent to this same person, so in the language they are reading in.
-    const text = t("phone.confirmationMessage", { code: issued.code, minutes: TWO_FACTOR_CODE_TTL_MINUTES });
+    const text = t("phone.confirmationMessage", {
+        code: issued.code,
+        minutes: TWO_FACTOR_CODE_TTL_MINUTES
+    });
     if (route.platform === "sms") {
-        const sent = await sendSmsThroughChannel(route.channelId, issued.phone, text, { accountId: userId, kind: "verification" });
+        const sent = await sendSmsThroughChannel(route.channelId, issued.phone, text, {
+            accountId: userId,
+            kind: "verification"
+        });
         if (sent.error) return { error: sent.error };
         await recordAudit({ actorId: userId, action: "account.phone.code-sent" });
         return {};
@@ -177,10 +198,18 @@ export async function sendPhoneCodeFor(userId: string, id?: unknown): Promise<Ac
 export async function verifyPhoneFor(userId: string, input: unknown): Promise<ActionResult> {
     const parsed = verifyPhoneSchema.safeParse(typeof input === "string" ? { code: input } : input);
     if (!parsed.success) return firstIssue(parsed.error.issues, "errors.enterCode");
-    const throttle = await rateLimit(`phone-check:${userId}`, CODE_CHECK_LIMIT, CODE_CHECK_WINDOW_MS);
+    const throttle = await rateLimit(
+        `phone-check:${userId}`,
+        CODE_CHECK_LIMIT,
+        CODE_CHECK_WINDOW_MS
+    );
     if (!throttle.ok) {
         const t = await getTranslations("accountSecurity");
-        return { error: t("errors.tooManyAttempts", { minutes: Math.ceil(throttle.retryAfterMs / 60000) }) };
+        return {
+            error: t("errors.tooManyAttempts", {
+                minutes: Math.ceil(throttle.retryAfterMs / 60000)
+            })
+        };
     }
     const phone = await prisma.userPhone.findFirst({
         where: parsed.data.id ? { id: parsed.data.id, userId } : { userId },
@@ -192,12 +221,20 @@ export async function verifyPhoneFor(userId: string, input: unknown): Promise<Ac
     });
     // Read through a local shape so a stale package build cannot fail the type
     // check here; both lists are optional on the answer.
-    const { takenFrom = [], keptBy = [] }: { error?: string; takenFrom?: string[]; keptBy?: string[] } = result;
+    const {
+        takenFrom = [],
+        keptBy = []
+    }: { error?: string; takenFrom?: string[]; keptBy?: string[] } = result;
     const masked = phone ? maskPhone(phone.phone) : "";
     for (const owner of takenFrom) {
         // Recorded against the account that lost it, with no actor: the history
         // of the one that proved the phone must not show that anybody had it.
-        await recordAudit({ actorId: null, action: "account.phone.taken", targetType: "user", targetId: owner });
+        await recordAudit({
+            actorId: null,
+            action: "account.phone.taken",
+            targetType: "user",
+            targetId: owner
+        });
         await notifyPhoneClaimed(owner, masked, "taken").catch((error: unknown) => {
             console.error("polaris: could not tell an account its number moved:", error);
         });
@@ -228,6 +265,12 @@ export async function mayLosePhone(ownerId: string, phone: string): Promise<bool
     });
     if (others > 0) return true;
     if (!(await twoFactorEnabled(ownerId))) return true;
-    const [options, approval] = await Promise.all([challengeOptions(ownerId), phoneCanApprove(ownerId)]);
-    return approval || options.methods.some((entry) => entry.method !== "sms" && entry.method !== "whatsapp");
+    const [options, approval] = await Promise.all([
+        challengeOptions(ownerId),
+        phoneCanApprove(ownerId)
+    ]);
+    return (
+        approval ||
+        options.methods.some((entry) => entry.method !== "sms" && entry.method !== "whatsapp")
+    );
 }

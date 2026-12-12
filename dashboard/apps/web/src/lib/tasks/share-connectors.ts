@@ -99,7 +99,11 @@ export async function sendTaskThroughConnector(
     try {
         // Sent to somebody else on the sender's behalf, carrying the sender's
         // note: the person it reaches has no account here to check a receipt with.
-        await sendThroughChannel(channel.id, { peerId, text: connectorText(input.note, task.name, task.url) }, null);
+        await sendThroughChannel(
+            channel.id,
+            { peerId, text: connectorText(input.note, task.name, task.url) },
+            null
+        );
         return "sent";
     } catch (caught) {
         console.error("polaris: a task was not sent through a messaging app:", caught);

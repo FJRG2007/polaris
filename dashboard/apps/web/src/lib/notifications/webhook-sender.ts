@@ -63,7 +63,9 @@ function discordBody(payload: WebhookPayload): unknown {
                 url: payload.url ?? undefined,
                 color: COLORS[payload.level],
                 timestamp: payload.at,
-                footer: { text: receiptText(payload) ? `Polaris - ${receiptText(payload)}` : "Polaris" }
+                footer: {
+                    text: receiptText(payload) ? `Polaris - ${receiptText(payload)}` : "Polaris"
+                }
             }
         ]
     };
@@ -88,7 +90,8 @@ function slackBody(payload: WebhookPayload): unknown {
         });
     }
     const receipt = receiptText(payload);
-    if (receipt) blocks.push({ type: "context", elements: [{ type: "plain_text", text: receipt }] });
+    if (receipt)
+        blocks.push({ type: "context", elements: [{ type: "plain_text", text: receipt }] });
     return {
         text: payload.title,
         attachments: [{ color: `#${COLORS[payload.level].toString(16).padStart(6, "0")}`, blocks }]
@@ -104,7 +107,15 @@ function teamsBody(payload: WebhookPayload): unknown {
         { type: "TextBlock", text: payload.title, weight: "Bolder", size: "Medium", wrap: true },
         ...(payload.body ? [{ type: "TextBlock", text: payload.body, wrap: true }] : []),
         ...(payload.receipt
-            ? [{ type: "TextBlock", text: payload.receipt.line, size: "Small", isSubtle: true, wrap: true }]
+            ? [
+                  {
+                      type: "TextBlock",
+                      text: payload.receipt.line,
+                      size: "Small",
+                      isSubtle: true,
+                      wrap: true
+                  }
+              ]
             : [])
     ];
     return {

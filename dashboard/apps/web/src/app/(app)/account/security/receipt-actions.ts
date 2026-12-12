@@ -31,7 +31,11 @@ export async function verifyReceiptAction(input: unknown): Promise<ReceiptCheckR
     if (!parsed.success) return { error: t("receipts.errors.empty") };
     const throttle = await rateLimit(`receipt-check:${user.id}`, CHECK_LIMIT, CHECK_WINDOW_MS);
     if (!throttle.ok) {
-        return { error: t("errors.tooManyAttempts", { minutes: Math.ceil(throttle.retryAfterMs / 60000) }) };
+        return {
+            error: t("errors.tooManyAttempts", {
+                minutes: Math.ceil(throttle.retryAfterMs / 60000)
+            })
+        };
     }
     return verifyReceipt(user.id, parsed.data);
 }

@@ -44,7 +44,9 @@ export function ReceiptCard() {
             if (!value.trim()) return;
             setBusy(true);
             setResult(null);
-            const answer = await verifyReceiptAction(value).catch(() => ({ error: t("receipts.errors.failed") }));
+            const answer = await verifyReceiptAction(value).catch(() => ({
+                error: t("receipts.errors.failed")
+            }));
             setBusy(false);
             setResult(answer);
         },
@@ -124,36 +126,80 @@ export function ReceiptCard() {
                         {result && "valid" in result ? (
                             result.valid ? (
                                 <div className="flex min-w-0 flex-col gap-2 rounded-md border border-success/40 bg-success/5 p-3">
-                                    <p className={cn(settingType.body, "font-medium text-success")}>{t("receipts.valid")}</p>
-                                    <dl className={cn(settingType.body, "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1")}>
-                                        <dt className="text-muted-foreground">{t("receipts.kind")}</dt>
-                                        <dd className="min-w-0">{t(`receipts.kinds.${result.kind}`)}</dd>
-                                        <dt className="text-muted-foreground">{t("receipts.channel")}</dt>
-                                        <dd className="min-w-0">{t(`receipts.channels.${result.channel}`)}</dd>
-                                        <dt className="text-muted-foreground">{t("receipts.sent")}</dt>
-                                        <dd className="min-w-0">{format.dateTime(new Date(result.issuedAt))}</dd>
-                                        <dt className="text-muted-foreground">{t("receipts.to")}</dt>
-                                        <dd className="min-w-0 truncate" title={result.recipient || undefined}>
+                                    <p className={cn(settingType.body, "font-medium text-success")}>
+                                        {t("receipts.valid")}
+                                    </p>
+                                    <dl
+                                        className={cn(
+                                            settingType.body,
+                                            "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1"
+                                        )}
+                                    >
+                                        <dt className="text-muted-foreground">
+                                            {t("receipts.kind")}
+                                        </dt>
+                                        <dd className="min-w-0">
+                                            {t(`receipts.kinds.${result.kind}`)}
+                                        </dd>
+                                        <dt className="text-muted-foreground">
+                                            {t("receipts.channel")}
+                                        </dt>
+                                        <dd className="min-w-0">
+                                            {t(`receipts.channels.${result.channel}`)}
+                                        </dd>
+                                        <dt className="text-muted-foreground">
+                                            {t("receipts.sent")}
+                                        </dt>
+                                        <dd className="min-w-0">
+                                            {format.dateTime(new Date(result.issuedAt))}
+                                        </dd>
+                                        <dt className="text-muted-foreground">
+                                            {t("receipts.to")}
+                                        </dt>
+                                        <dd
+                                            className="min-w-0 truncate"
+                                            title={result.recipient || undefined}
+                                        >
                                             {result.channel === "push"
                                                 ? t("receipts.allDevices")
                                                 : result.recipient || t("receipts.noLongerYours")}
                                         </dd>
-                                        <dt className="text-muted-foreground">{t("receipts.ref")}</dt>
+                                        <dt className="text-muted-foreground">
+                                            {t("receipts.ref")}
+                                        </dt>
                                         <dd className="min-w-0 font-mono">{result.ref}</dd>
                                     </dl>
                                 </div>
                             ) : (
                                 <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3">
-                                    <p className={cn(settingType.body, "font-medium text-destructive")}>{t("receipts.invalid")}</p>
-                                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("receipts.invalidHint")}</p>
+                                    <p
+                                        className={cn(
+                                            settingType.body,
+                                            "font-medium text-destructive"
+                                        )}
+                                    >
+                                        {t("receipts.invalid")}
+                                    </p>
+                                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                                        {t("receipts.invalidHint")}
+                                    </p>
                                 </div>
                             )
                         ) : null}
                         <DialogFooter>
-                            <Button type="button" variant="outline" disabled={busy} onClick={() => show(false)}>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => show(false)}
+                            >
                                 {t("receipts.close")}
                             </Button>
-                            <Button type="submit" aria-disabled={busy || !pasted.trim()} disabled={busy}>
+                            <Button
+                                type="submit"
+                                aria-disabled={busy || !pasted.trim()}
+                                disabled={busy}
+                            >
                                 {busy ? t("receipts.checking") : t("receipts.check")}
                             </Button>
                         </DialogFooter>

@@ -73,7 +73,10 @@ export async function gateTwoFactorSend(input: {
     const results = await Promise.all(checks);
     const blocked = results.filter((result) => !result.ok);
     if (blocked.length === 0) return null;
-    const seconds = Math.max(1, Math.ceil(Math.max(...blocked.map((result) => result.retryAfterMs)) / 1000));
+    const seconds = Math.max(
+        1,
+        Math.ceil(Math.max(...blocked.map((result) => result.retryAfterMs)) / 1000)
+    );
     const t = await readerWords("auth");
     return { message: t("twoFactor.waitBeforeAnother", { seconds }), retryAfterSeconds: seconds };
 }
@@ -109,7 +112,10 @@ interface Resolution {
  *  have typed it in. */
 async function emailDestination(userId: string): Promise<Resolution> {
     const [user, alternate, mail] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } }),
+        prisma.user.findUnique({
+            where: { id: userId },
+            select: { email: true, emailVerified: true }
+        }),
         prisma.userEmail.findFirst({
             where: { userId, verifiedAt: { not: null } },
             orderBy: { createdAt: "asc" },
@@ -119,7 +125,8 @@ async function emailDestination(userId: string): Promise<Resolution> {
     ]);
     const address = user?.emailVerified ? user.email : alternate?.email;
     if (!address) return { destination: null, blocker: "No confirmed address on your account." };
-    if (!mail.channelId) return { destination: null, blocker: "Polaris has no email channel to send from." };
+    if (!mail.channelId)
+        return { destination: null, blocker: "Polaris has no email channel to send from." };
     return { destination: { address }, blocker: null };
 }
 
@@ -130,8 +137,12 @@ async function emailDestination(userId: string): Promise<Resolution> {
  * (lib/messaging/code-route.ts).
  */
 async function whatsappDestination(userId: string): Promise<Resolution> {
-    const [phone, route] = await Promise.all([getUserPhone(userId), codeRouteFor("whatsapp", userId)]);
-    if (!phone?.verified) return { destination: null, blocker: "Confirm a phone number on your profile first." };
+    const [phone, route] = await Promise.all([
+        getUserPhone(userId),
+        codeRouteFor("whatsapp", userId)
+    ]);
+    if (!phone?.verified)
+        return { destination: null, blocker: "Confirm a phone number on your profile first." };
     if (route.channelId === null) return { destination: null, blocker: route.blocker };
     return { destination: { address: phone.phone, channelId: route.channelId }, blocker: null };
 }
@@ -144,13 +155,17 @@ async function whatsappDestination(userId: string): Promise<Resolution> {
 async function smsDestination(userId: string): Promise<Resolution> {
     const [phone, route] = await Promise.all([getUserPhone(userId), codeRouteFor("sms", userId)]);
     if (route.channelId === null) return { destination: null, blocker: route.blocker };
-    if (!phone?.verified) return { destination: null, blocker: "Confirm a phone number on your profile first." };
+    if (!phone?.verified)
+        return { destination: null, blocker: "Confirm a phone number on your profile first." };
     return { destination: { address: phone.phone, channelId: route.channelId }, blocker: null };
 }
 
 /** Where a Telegram code goes: the chat the person linked by pressing Start. */
 async function telegramDestination(userId: string): Promise<Resolution> {
-    const [chatId, route] = await Promise.all([telegramChatFor(userId), codeRouteFor("telegram", userId)]);
+    const [chatId, route] = await Promise.all([
+        telegramChatFor(userId),
+        codeRouteFor("telegram", userId)
+    ]);
     if (route.channelId === null) return { destination: null, blocker: route.blocker };
     if (!chatId) return { destination: null, blocker: "Link your Telegram account first." };
     return { destination: { address: chatId, channelId: route.channelId }, blocker: null };
@@ -190,7 +205,9 @@ export async function describeTwoFactorMethods(userId: string): Promise<TwoFacto
         codeSenderReady("sms")
     ]);
     const offered = TWO_FACTOR_DELIVERY_METHODS.filter((method) => method !== "sms" || smsOn);
-    const resolutions = await Promise.all(offered.map((method) => resolveDestination(userId, method)));
+    const resolutions = await Promise.all(
+        offered.map((method) => resolveDestination(userId, method))
+    );
     // An account that met the instance's requirement with an email code has the
     // factor on and no authenticator behind it - better-auth minted the secret and
     // nobody was ever shown it. Offering it here would put a code field in front of
@@ -293,13 +310,24 @@ export async function deliverCode(
     message: CodeMessage & { code?: string }
 ): Promise<{ error?: string }> {
     const { destination, blocker } = await resolveDestination(userId, method);
-    if (!destination) return { error: blocker ?? (await readerWords("api"))("refusals.twoFactor.methodUnusable") };
+    if (!destination)
+        return {
+            error: blocker ?? (await readerWords("api"))("refusals.twoFactor.methodUnusable")
+        };
     return method === "email"
         ? sendAuthEmail(
-              { to: destination.address, subject: message.subject, text: message.text, html: message.html },
+              {
+                  to: destination.address,
+                  subject: message.subject,
+                  text: message.text,
+                  html: message.html
+              },
               { accountId: userId, kind: "two-factor" }
           )
-        : sendByChannel(method, destination, message.text, message.code, { accountId: userId, kind: "two-factor" });
+        : sendByChannel(method, destination, message.text, message.code, {
+              accountId: userId,
+              kind: "two-factor"
+          });
 }
 
 /**
@@ -323,7 +351,8 @@ export async function sendTwoFactorCode(input: {
 }): Promise<{ error?: string }> {
     const { userId, code } = input;
     const throttle = await rateLimit(`2fa-code:${userId}`, SEND_LIMIT, SEND_WINDOW_MS);
-    if (!throttle.ok) return { error: (await readerWords("api"))("refusals.twoFactor.tooManyCodes") };
+    if (!throttle.ok)
+        return { error: (await readerWords("api"))("refusals.twoFactor.tooManyCodes") };
 
     const [settings, statuses, policy] = await Promise.all([
         getUserSecurity(userId),
@@ -335,7 +364,9 @@ export async function sendTwoFactorCode(input: {
         setUp.map((status) => status.method),
         policy.refused
     );
-    const usable = setUp.filter((status) => status.method !== "totp" && accepted.includes(status.method));
+    const usable = setUp.filter(
+        (status) => status.method !== "totp" && accepted.includes(status.method)
+    );
     const asked = usable.find((status) => status.method === input.requested);
     const preferred = usable.find((status) => status.method === settings.twoFactorPreferred);
     const chosen = (asked ?? preferred ?? usable[0])?.method;
@@ -346,14 +377,21 @@ export async function sendTwoFactorCode(input: {
     const { destination } = await resolveDestination(userId, chosen);
     // Re-resolved rather than carried over from the status above, so the send
     // uses the real address instead of the masked one shown on screen.
-    if (!destination) return { error: (await readerWords("api"))("refusals.twoFactor.methodUnusable") };
+    if (!destination)
+        return { error: (await readerWords("api"))("refusals.twoFactor.methodUnusable") };
 
     const purpose = isAddingAccount(input.headers) ? "addAccount" : "signIn";
     const { subject, text, html } = await codeMessageFor(userId, purpose, code, input.headers);
     const result =
         chosen === "email"
-            ? await sendAuthEmail({ to: destination.address, subject, text, html }, { accountId: userId, kind: "two-factor" })
-            : await sendByChannel(chosen, destination, text, code, { accountId: userId, kind: "two-factor" });
+            ? await sendAuthEmail(
+                  { to: destination.address, subject, text, html },
+                  { accountId: userId, kind: "two-factor" }
+              )
+            : await sendByChannel(chosen, destination, text, code, {
+                  accountId: userId,
+                  kind: "two-factor"
+              });
 
     // Which channel carried the code is only known here - the request that checks
     // it carries nothing about where it came from - so a code that actually went
@@ -381,17 +419,28 @@ async function sendByChannel(
     code: string | undefined,
     receipt: TextReceipt
 ): Promise<{ error?: string }> {
-    if (!destination.channelId) return { error: (await readerWords("api"))("refusals.twoFactor.noWhatsApp") };
+    if (!destination.channelId)
+        return { error: (await readerWords("api"))("refusals.twoFactor.noWhatsApp") };
     // A text message goes straight to the provider; it never touches the bridge.
-    if (platform === "sms") return sendSmsThroughChannel(destination.channelId, destination.address, text, receipt);
+    if (platform === "sms")
+        return sendSmsThroughChannel(destination.channelId, destination.address, text, receipt);
     try {
-        await sendCodeThroughChannel(destination.channelId, {
-            peerId: normalizePeerId(platform, destination.address),
-            code: code ?? "",
-            text
-        }, receipt && { ...receipt, recipient: destination.address });
+        await sendCodeThroughChannel(
+            destination.channelId,
+            {
+                peerId: normalizePeerId(platform, destination.address),
+                code: code ?? "",
+                text
+            },
+            receipt && { ...receipt, recipient: destination.address }
+        );
         return {};
     } catch (caught) {
-        return { error: caught instanceof Error ? caught.message : (await readerWords("api"))("refusals.twoFactor.channelRefused") };
+        return {
+            error:
+                caught instanceof Error
+                    ? caught.message
+                    : (await readerWords("api"))("refusals.twoFactor.channelRefused")
+        };
     }
 }

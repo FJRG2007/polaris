@@ -71,7 +71,10 @@ function toView(row: {
         status: row.status,
         error: stored.error ?? null,
         settings: Object.fromEntries(
-            Object.entries(stored.settings ?? {}).map(([key, value]) => [key, value == null ? "" : String(value)])
+            Object.entries(stored.settings ?? {}).map(([key, value]) => [
+                key,
+                value == null ? "" : String(value)
+            ])
         )
     };
 }
@@ -81,7 +84,14 @@ export async function listSmsSenders(ownerId: string): Promise<SmsSenderView[]> 
     const rows = await prisma.channel.findMany({
         where: { ownerId, platform: SMS_PLATFORM },
         orderBy: { createdAt: "asc" },
-        select: { id: true, provider: true, name: true, externalId: true, status: true, config: true }
+        select: {
+            id: true,
+            provider: true,
+            name: true,
+            externalId: true,
+            status: true,
+            config: true
+        }
     });
     return rows.map(toView).filter((view): view is SmsSenderView => view !== null);
 }
@@ -103,7 +113,8 @@ async function activeSender(
     // i18n-ignore stored or handed on, and read in the reader's words through delivery-words
     if (!parsed.ok) return { error: "The SMS sender's settings are no longer valid." };
     // i18n-ignore stored or handed on, and read in the reader's words through delivery-words
-    if (!row.encryptedSecret || !row.secretNonce) return { error: "The SMS sender has no credential stored." };
+    if (!row.encryptedSecret || !row.secretNonce)
+        return { error: "The SMS sender has no credential stored." };
     try {
         const secret = decryptSecret(
             {
@@ -154,7 +165,9 @@ async function sendWithTwilio(
     } catch (caught) {
         const timedOut = caught instanceof Error && caught.name === "TimeoutError";
         // i18n-ignore stored or handed on, and read in the reader's words through delivery-words
-        return { error: timedOut ? "Twilio did not answer in time." : "Twilio could not be reached." };
+        return {
+            error: timedOut ? "Twilio did not answer in time." : "Twilio could not be reached."
+        };
     }
     if (res.ok) return {};
     // Twilio explains itself well - an unverified number or an unreachable
@@ -190,10 +203,20 @@ async function verifySender(config: SmsConfig, secret: string): Promise<string |
 }
 
 /** Send one text through this account's sender. */
-export async function sendSms(ownerId: string, to: string, text: string, receipt: TextReceipt): Promise<{ error?: string }> {
+export async function sendSms(
+    ownerId: string,
+    to: string,
+    text: string,
+    receipt: TextReceipt
+): Promise<{ error?: string }> {
     const sender = await activeSender({ ownerId });
     if ("error" in sender) return { error: sender.error };
-    return sendWithTwilio(sender.config, sender.secret, to, await stampText(receipt, { channel: "sms", recipient: to }, text));
+    return sendWithTwilio(
+        sender.config,
+        sender.secret,
+        to,
+        await stampText(receipt, { channel: "sms", recipient: to }, text)
+    );
 }
 
 /** Send one text through a specific sender - the one picked for verification codes. */
@@ -205,7 +228,12 @@ export async function sendSmsThroughChannel(
 ): Promise<{ error?: string }> {
     const sender = await activeSender({ id: channelId });
     if ("error" in sender) return { error: sender.error };
-    return sendWithTwilio(sender.config, sender.secret, to, await stampText(receipt, { channel: "sms", recipient: to }, text));
+    return sendWithTwilio(
+        sender.config,
+        sender.secret,
+        to,
+        await stampText(receipt, { channel: "sms", recipient: to }, text)
+    );
 }
 
 /**
@@ -224,7 +252,9 @@ export async function saveSmsSender(
     if (!name) return { error: "Give the sender a name." };
 
     const existing = input.id
-        ? await prisma.channel.findFirst({ where: { id: input.id, ownerId, platform: SMS_PLATFORM } })
+        ? await prisma.channel.findFirst({
+              where: { id: input.id, ownerId, platform: SMS_PLATFORM }
+          })
         : null;
     // i18n-ignore stored or handed on, and read in the reader's words through delivery-words
     if (input.id && !existing) return { error: "That sender no longer exists." };

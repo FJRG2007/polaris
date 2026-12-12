@@ -40,7 +40,9 @@ describe("a sealed receipt", () => {
         expect(opened?.issuedAt.toISOString()).toBe("2026-12-01T10:00:00.000Z");
         expect(opened?.ref).toMatch(/^[0-9A-F]{6}$/);
         expect(seal.receiptIsFor(key, opened!, input.accountId)).toBe(true);
-        expect(opened?.recipientTag.equals(seal.recipientTagFor(key, "someone@example.test"))).toBe(true);
+        expect(opened?.recipientTag.equals(seal.recipientTagFor(key, "someone@example.test"))).toBe(
+            true
+        );
     });
 
     it("names neither the account nor the address in its bytes", () => {
@@ -91,7 +93,10 @@ describe("a sealed receipt", () => {
     it("carries every channel and kind", () => {
         for (const channel of seal.RECEIPT_CHANNELS) {
             for (const kind of seal.RECEIPT_KINDS) {
-                const opened = seal.openReceipt(key, seal.sealReceipt(key, { ...input, channel, kind }));
+                const opened = seal.openReceipt(
+                    key,
+                    seal.sealReceipt(key, { ...input, channel, kind })
+                );
                 expect([opened?.channel, opened?.kind]).toEqual([channel, kind]);
             }
         }
@@ -106,7 +111,9 @@ describe("a pasted receipt", () => {
         expect(seal.extractReceipt(`  ${token}\n`)).toBe(token);
         expect(seal.extractReceipt(seal.groupedReceipt(token))).toBe(token);
         expect(seal.extractReceipt(`Receipt: ${seal.groupedReceipt(token)}`)).toBe(token);
-        expect(seal.extractReceipt(`https://polaris.example.test/account/security#receipt=${token}`)).toBe(token);
+        expect(
+            seal.extractReceipt(`https://polaris.example.test/account/security#receipt=${token}`)
+        ).toBe(token);
     });
 
     it("is nothing when it is not a whole token", () => {
@@ -120,13 +127,24 @@ describe("recipient addresses", () => {
     it("match however the address was written", () => {
         expect(seal.normalizeRecipient(" Someone@Example.TEST ")).toBe("someone@example.test");
         expect(seal.normalizeRecipient("+34 600 11-22-33")).toBe("+34600112233");
-        expect(seal.recipientTagFor(key, "+34 600 112 233").equals(seal.recipientTagFor(key, "+34600112233"))).toBe(true);
+        expect(
+            seal
+                .recipientTagFor(key, "+34 600 112 233")
+                .equals(seal.recipientTagFor(key, "+34600112233"))
+        ).toBe(true);
     });
 });
 
 describe("the receipt line in each channel", () => {
     const token = seal.sealReceipt(key, input);
-    const limits = { sms: 1600, whatsapp: 4096, telegram: 4096, discord: 2000, slack: 3000, teams: 4000 };
+    const limits = {
+        sms: 1600,
+        whatsapp: 4096,
+        telegram: 4096,
+        discord: 2000,
+        slack: 3000,
+        teams: 4000
+    };
 
     it("keeps the grouped SMS form in characters every phone sends as plain text", () => {
         const line = `Receipt: ${seal.groupedReceipt(token)}`;
@@ -146,6 +164,8 @@ describe("the receipt line in each channel", () => {
     });
 
     it("leaves a short message whole", () => {
-        expect(seal.withReceiptLine("Your code is 123456", "Receipt: abc", 1600)).toBe("Your code is 123456\n\nReceipt: abc");
+        expect(seal.withReceiptLine("Your code is 123456", "Receipt: abc", 1600)).toBe(
+            "Your code is 123456\n\nReceipt: abc"
+        );
     });
 });

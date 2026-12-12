@@ -14,7 +14,14 @@ import { currentReceiptKey } from "./keys";
 import { appBaseUrl } from "@/lib/domain-service";
 import type { EmailMessage } from "@/lib/mail/types";
 import { wordsFor } from "@/lib/notifications/notice-words";
-import { groupedReceipt, sealReceipt, withReceiptLine, type ReceiptChannel, type ReceiptInput, type ReceiptKind } from "./seal";
+import {
+    groupedReceipt,
+    sealReceipt,
+    withReceiptLine,
+    type ReceiptChannel,
+    type ReceiptInput,
+    type ReceiptKind
+} from "./seal";
 
 /**
  * What a send path knows about the message it is about to send. Null for a mail
@@ -51,7 +58,10 @@ export const RECEIPT_HEADER = "X-Polaris-Receipt";
  * whole and the message's own text is cut to make room, so the receipt is
  * never the part a provider truncates.
  */
-export const CHANNEL_TEXT_LIMITS: Record<Exclude<ReceiptChannel, "email" | "push" | "webhook">, number> = {
+export const CHANNEL_TEXT_LIMITS: Record<
+    Exclude<ReceiptChannel, "email" | "push" | "webhook">,
+    number
+> = {
     // The most a single send takes at the SMS provider, split into segments by it.
     sms: 1600,
     whatsapp: 4096,
@@ -67,13 +77,20 @@ export async function issueReceipt(input: ReceiptInput): Promise<string | null> 
         const key = await currentReceiptKey();
         return key ? sealReceipt(key, input) : null;
     } catch (error) {
-        console.error("polaris: could not seal a message receipt:", error instanceof Error ? error.message : error);
+        console.error(
+            "polaris: could not seal a message receipt:",
+            error instanceof Error ? error.message : error
+        );
         return null;
     }
 }
 
 /** The receipt line in the reader's words. The grouped form on SMS, where it may be read off a screen. */
-export async function receiptLine(accountId: string, channel: ReceiptChannel, token: string): Promise<string> {
+export async function receiptLine(
+    accountId: string,
+    channel: ReceiptChannel,
+    token: string
+): Promise<string> {
     const shown = channel === "sms" ? groupedReceipt(token) : token;
     try {
         return (await wordsFor(accountId, "notices"))("receipt.line", { token: shown });
@@ -93,10 +110,18 @@ export async function stampText(
     text: string
 ): Promise<string> {
     if (!receipt) return text;
-    const request = { ...receipt, channel: target.channel, recipient: receipt.recipient ?? target.recipient };
+    const request = {
+        ...receipt,
+        channel: target.channel,
+        recipient: receipt.recipient ?? target.recipient
+    };
     const token = await issueReceipt(request);
     if (!token) return text;
-    return withReceiptLine(text, await receiptLine(request.accountId, request.channel, token), CHANNEL_TEXT_LIMITS[request.channel]);
+    return withReceiptLine(
+        text,
+        await receiptLine(request.accountId, request.channel, token),
+        CHANNEL_TEXT_LIMITS[request.channel]
+    );
 }
 
 /** The account an address belongs to: its sign-in address or one it added. */
@@ -121,12 +146,21 @@ function escapeHtml(value: string): string {
  * Mail to an address no account holds (an invitation, a guest) goes out
  * unchanged: nobody could sign in to check it.
  */
-export async function stampEmail(message: EmailMessage, request: ReceiptRequest): Promise<EmailMessage> {
+export async function stampEmail(
+    message: EmailMessage,
+    request: ReceiptRequest
+): Promise<EmailMessage> {
     if (!request) return message;
     try {
         const accountId = request.accountId ?? (await accountByAddress(message.to));
         if (!accountId) return message;
-        const token = await issueReceipt({ accountId, channel: "email", kind: request.kind, recipient: message.to, ref: request.ref });
+        const token = await issueReceipt({
+            accountId,
+            channel: "email",
+            kind: request.kind,
+            recipient: message.to,
+            ref: request.ref
+        });
         if (!token) return message;
         const [t, base] = await Promise.all([wordsFor(accountId, "notices"), appBaseUrl()]);
         const url = `${base.replace(/\/+$/, "")}/account/security#receipt=${token}`;
@@ -146,7 +180,10 @@ export async function stampEmail(message: EmailMessage, request: ReceiptRequest)
             headers: { ...message.headers, [RECEIPT_HEADER]: token }
         };
     } catch (error) {
-        console.error("polaris: could not put a receipt on a mail:", error instanceof Error ? error.message : error);
+        console.error(
+            "polaris: could not put a receipt on a mail:",
+            error instanceof Error ? error.message : error
+        );
         return message;
     }
 }

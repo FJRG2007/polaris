@@ -21,9 +21,26 @@
  * Pure: the keys are handed in. Where they live is `keys.ts`.
  */
 
-import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+    createCipheriv,
+    createDecipheriv,
+    createHmac,
+    hkdfSync,
+    randomBytes,
+    timingSafeEqual
+} from "node:crypto";
 
-export const RECEIPT_CHANNELS = ["email", "sms", "whatsapp", "telegram", "discord", "slack", "teams", "push", "webhook"] as const;
+export const RECEIPT_CHANNELS = [
+    "email",
+    "sms",
+    "whatsapp",
+    "telegram",
+    "discord",
+    "slack",
+    "teams",
+    "push",
+    "webhook"
+] as const;
 export type ReceiptChannel = (typeof RECEIPT_CHANNELS)[number];
 
 export const RECEIPT_KINDS = [
@@ -106,14 +123,18 @@ const derivedCache = new WeakMap<Buffer, Derived>();
 function derive(secret: Buffer): Derived {
     const cached = derivedCache.get(secret);
     if (cached) return cached;
-    const one = (info: string) => Buffer.from(hkdfSync("sha512", secret, SALT, Buffer.from(info, "utf8"), 32));
+    const one = (info: string) =>
+        Buffer.from(hkdfSync("sha512", secret, SALT, Buffer.from(info, "utf8"), 32));
     const derived = { enc: one("enc"), commit: one("commit"), id: one("id") };
     derivedCache.set(secret, derived);
     return derived;
 }
 
 function keyedTag(key: Buffer, label: string, value: string, length: number): Buffer {
-    return createHmac("sha512", key).update(`${label}\0${value}`, "utf8").digest().subarray(0, length);
+    return createHmac("sha512", key)
+        .update(`${label}\0${value}`, "utf8")
+        .digest()
+        .subarray(0, length);
 }
 
 /**
@@ -132,11 +153,19 @@ export function accountTagFor(key: ReceiptKey, accountId: string): Buffer {
 }
 
 export function recipientTagFor(key: ReceiptKey, recipient: string): Buffer {
-    return keyedTag(derive(key.secret).id, "recipient", normalizeRecipient(recipient), RECIPIENT_TAG);
+    return keyedTag(
+        derive(key.secret).id,
+        "recipient",
+        normalizeRecipient(recipient),
+        RECIPIENT_TAG
+    );
 }
 
 function commitment(key: ReceiptKey, head: Buffer): Buffer {
-    return createHmac("sha512", derive(key.secret).commit).update(head).digest().subarray(0, COMMIT);
+    return createHmac("sha512", derive(key.secret).commit)
+        .update(head)
+        .digest()
+        .subarray(0, COMMIT);
 }
 
 /** Seal one receipt. */
@@ -157,10 +186,14 @@ export function sealReceipt(key: ReceiptKey, input: ReceiptInput): string {
     body.writeUInt32BE(Math.floor((input.issuedAt ?? new Date()).getTime() / 1000), 1);
     accountTagFor(key, input.accountId).copy(body, 5);
     recipientTagFor(key, input.recipient).copy(body, 5 + ACCOUNT_TAG);
-    const ref = input.ref ? keyedTag(derive(key.secret).id, "ref", input.ref, REF) : randomBytes(REF);
+    const ref = input.ref
+        ? keyedTag(derive(key.secret).id, "ref", input.ref, REF)
+        : randomBytes(REF);
     ref.copy(body, 5 + ACCOUNT_TAG + RECIPIENT_TAG);
 
-    const cipher = createCipheriv("aes-256-gcm", derive(key.secret).enc, head.subarray(HEADER), { authTagLength: TAG });
+    const cipher = createCipheriv("aes-256-gcm", derive(key.secret).enc, head.subarray(HEADER), {
+        authTagLength: TAG
+    });
     cipher.setAAD(Buffer.concat([head, commit]));
     const sealed = Buffer.concat([cipher.update(body), cipher.final()]);
     return Buffer.concat([head, commit, sealed, cipher.getAuthTag()]).toString("base64url");
@@ -202,7 +235,12 @@ export function openReceipt(key: ReceiptKey, token: string): OpenedReceipt | nul
     const sealed = bytes.subarray(HEADER + NONCE + COMMIT, TOTAL - TAG);
     let body: Buffer;
     try {
-        const decipher = createDecipheriv("aes-256-gcm", derive(key.secret).enc, head.subarray(HEADER), { authTagLength: TAG });
+        const decipher = createDecipheriv(
+            "aes-256-gcm",
+            derive(key.secret).enc,
+            head.subarray(HEADER),
+            { authTagLength: TAG }
+        );
         decipher.setAAD(Buffer.concat([head, commit]));
         decipher.setAuthTag(bytes.subarray(TOTAL - TAG));
         body = Buffer.concat([decipher.update(sealed), decipher.final()]);
@@ -219,7 +257,10 @@ export function openReceipt(key: ReceiptKey, token: string): OpenedReceipt | nul
         issuedAt: new Date(body.readUInt32BE(1) * 1000),
         accountTag: body.subarray(5, 5 + ACCOUNT_TAG),
         recipientTag: body.subarray(5 + ACCOUNT_TAG, 5 + ACCOUNT_TAG + RECIPIENT_TAG),
-        ref: body.subarray(5 + ACCOUNT_TAG + RECIPIENT_TAG, BODY).toString("hex").toUpperCase()
+        ref: body
+            .subarray(5 + ACCOUNT_TAG + RECIPIENT_TAG, BODY)
+            .toString("hex")
+            .toUpperCase()
     };
 }
 

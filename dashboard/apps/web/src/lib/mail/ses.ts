@@ -161,7 +161,12 @@ function payloadFor(config: SesConfig, message: EmailMessage): string {
         },
         // SES v2 carries custom headers on a simple message as Name/Value pairs.
         ...(safeHeaders(message)
-            ? { Headers: Object.entries(safeHeaders(message) ?? {}).map(([Name, Value]) => ({ Name, Value })) }
+            ? {
+                  Headers: Object.entries(safeHeaders(message) ?? {}).map(([Name, Value]) => ({
+                      Name,
+                      Value
+                  }))
+              }
             : {})
     };
     return JSON.stringify({

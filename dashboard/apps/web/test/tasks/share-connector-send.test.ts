@@ -67,7 +67,10 @@ describe("sending a task through a messaging app", () => {
         );
         expect(sendThroughChannel).toHaveBeenCalledWith(
             CHANNEL,
-            { peerId: "12345", text: `FYI\n\nAdd backup codes\nhttps://polaris.example/tasks/t/${TASK}` },
+            {
+                peerId: "12345",
+                text: `FYI\n\nAdd backup codes\nhttps://polaris.example/tasks/t/${TASK}`
+            },
             null
         );
     });

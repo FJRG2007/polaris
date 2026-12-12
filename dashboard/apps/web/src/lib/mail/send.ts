@@ -13,7 +13,13 @@
 import { formatFrom, type BrevoConfig, type MailjetConfig, type ResendConfig } from "@polaris/core";
 import { sendWithSes } from "./ses";
 import { sendWithSmtp } from "./smtp";
-import { calendarContentType, INVITE_FILENAME, safeHeaders, type EmailMessage, type MailAccount } from "./types";
+import {
+    calendarContentType,
+    INVITE_FILENAME,
+    safeHeaders,
+    type EmailMessage,
+    type MailAccount
+} from "./types";
 
 /** The invitation's .ics as base64, which is how every API provider here takes a file. */
 function inviteBase64(message: EmailMessage): string | null {

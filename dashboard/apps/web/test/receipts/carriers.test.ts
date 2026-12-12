@@ -27,7 +27,10 @@ describe("a receipt on a webhook", () => {
     });
 
     it("is the bare token for a script", () => {
-        expect(bodyFor("generic", payload)).toMatchObject({ receipt: token, title: "Disk almost full" });
+        expect(bodyFor("generic", payload)).toMatchObject({
+            receipt: token,
+            title: "Disk almost full"
+        });
     });
 
     it("is left out when there is none", () => {
@@ -39,7 +42,9 @@ describe("a receipt on a webhook", () => {
 
 describe("a receipt on a push", () => {
     it("travels with the notification and never in its visible text", () => {
-        const sent = JSON.parse(pushBody({ title: "Disk almost full", body: "92% used", receipt: token }));
+        const sent = JSON.parse(
+            pushBody({ title: "Disk almost full", body: "92% used", receipt: token })
+        );
         expect(sent.receipt).toBe(token);
         expect(sent.body).toBe("92% used");
         expect(JSON.parse(pushBody({ title: "x" }))).not.toHaveProperty("receipt");

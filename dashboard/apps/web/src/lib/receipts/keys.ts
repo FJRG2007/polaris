@@ -61,7 +61,10 @@ function fileFor(dir: string, kid: number): string {
 function parse(kid: number, raw: string): ReceiptKey | null {
     const secret = Buffer.from(raw.trim(), "base64url");
     if (secret.length === 32) return { kid, secret };
-    if (raw.length > 0) console.error(`polaris: message receipt key ${kid} is not a valid key; receipts stay off until it is replaced`);
+    if (raw.length > 0)
+        console.error(
+            `polaris: message receipt key ${kid} is not a valid key; receipts stay off until it is replaced`
+        );
     return null;
 }
 
@@ -70,7 +73,10 @@ async function read(dir: string, kid: number): Promise<ReceiptKey | null> {
         return parse(kid, await readFile(fileFor(dir, kid), "utf8"));
     } catch (error) {
         if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") {
-            console.error("polaris: could not read a message receipt key:", error instanceof Error ? error.message : error);
+            console.error(
+                "polaris: could not read a message receipt key:",
+                error instanceof Error ? error.message : error
+            );
         }
         return null;
     }
@@ -89,7 +95,10 @@ async function mint(dir: string, kid: number): Promise<ReceiptKey | null> {
         void prune(dir, kid);
     } catch (error) {
         if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") {
-            console.error("polaris: could not write a message receipt key:", error instanceof Error ? error.message : error);
+            console.error(
+                "polaris: could not write a message receipt key:",
+                error instanceof Error ? error.message : error
+            );
             return null;
         }
         return (await read(dir, kid)) ?? (await settled(dir, kid));
@@ -111,7 +120,8 @@ async function prune(dir: string, current: number): Promise<void> {
     try {
         for (const name of await readdir(dir)) {
             const match = /^(\d+)\.key$/.exec(name);
-            if (match && Number(match[1]) < current - KEPT_PERIODS) await rm(join(dir, name), { force: true });
+            if (match && Number(match[1]) < current - KEPT_PERIODS)
+                await rm(join(dir, name), { force: true });
         }
     } catch {
         // A key left behind only opens receipts nobody can be told about any more.
@@ -142,7 +152,10 @@ export async function currentReceiptKey(now: Date = new Date()): Promise<Receipt
  * The key a receipt names, for opening it. Only ever an existing one: a kid
  * from the future or past the kept ones is null, the same as a kid nobody made.
  */
-export async function receiptKeyFor(kid: number, now: Date = new Date()): Promise<ReceiptKey | null> {
+export async function receiptKeyFor(
+    kid: number,
+    now: Date = new Date()
+): Promise<ReceiptKey | null> {
     const current = receiptPeriod(now);
     if (kid > current || kid < current - KEPT_PERIODS) return null;
     const dir = receiptKeyDir();
