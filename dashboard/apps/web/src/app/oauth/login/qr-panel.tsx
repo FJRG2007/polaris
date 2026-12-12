@@ -237,7 +237,10 @@ export function QrSignInPanel({
             if (status === null) {
                 pollFailures += 1;
                 setReconnecting(true);
-                timer = window.setTimeout(tick, Math.max(code.pollMs + 500, retryDelayMs(pollFailures)));
+                timer = window.setTimeout(
+                    tick,
+                    Math.max(code.pollMs + 500, retryDelayMs(pollFailures))
+                );
                 return;
             }
             pollFailures = 0;
@@ -292,7 +295,11 @@ export function QrSignInPanel({
                         size={148}
                         bgColor="#ffffff"
                         fgColor="#000000"
-                        className={state === "renewing" ? "opacity-30 transition-opacity" : "transition-opacity"}
+                        className={
+                            state === "renewing"
+                                ? "opacity-30 transition-opacity"
+                                : "transition-opacity"
+                        }
                     />
                 ) : (
                     <Skeleton className="size-[148px]" />
@@ -323,7 +330,9 @@ export function QrSignInPanel({
                         {hint ?? t("qr.hint")}
                     </p>
                     {code ? (
-                        <p className="font-mono text-sm tracking-widest">{grouped(code.userCode)}</p>
+                        <p className="font-mono text-sm tracking-widest">
+                            {grouped(code.userCode)}
+                        </p>
                     ) : null}
                     {reconnecting ? (
                         <p role="status" className="text-xs text-muted-foreground">

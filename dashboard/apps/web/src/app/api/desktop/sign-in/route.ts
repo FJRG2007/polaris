@@ -21,7 +21,12 @@ import { rateLimit } from "@/lib/rate-limit-service";
 import { requestOrigin } from "@/lib/domain-service";
 import { redeemDesktopCode } from "@/lib/desktop-sign-in";
 import { sessionDevice } from "@/lib/session-device";
-import { noteSignIn, noteSignInAuthorizer, signInWithConnection, SSO_REQUIRED_CODE } from "@polaris/auth";
+import {
+    noteSignIn,
+    noteSignInAuthorizer,
+    signInWithConnection,
+    SSO_REQUIRED_CODE
+} from "@polaris/auth";
 import { parseSecondFactor, parseSignInMethod } from "@polaris/core";
 import { setOwnedResponseCookie, stemmedHeaders, transportOf } from "@/lib/host-cookies";
 

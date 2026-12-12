@@ -66,7 +66,13 @@ const prisma = {
             const row = rows.find((entry) => entry.userId === where.userId);
             return row ? { ...row } : null;
         },
-        update: async ({ where, data }: { where: { userId: string }; data: Partial<SecurityRow> }) => {
+        update: async ({
+            where,
+            data
+        }: {
+            where: { userId: string };
+            data: Partial<SecurityRow>;
+        }) => {
             const row = rows.find((entry) => entry.userId === where.userId);
             if (!row) throw new Error("no such account");
             Object.assign(row, data);
@@ -112,12 +118,20 @@ beforeEach(() => {
 describe("a passkey sign-in", () => {
     it("is collected as a passkey by the session its own request issued", async () => {
         await noteSignIn(USER, { method: "passkey", secondFactor: null }, SESSION);
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: "passkey", secondFactor: null, authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: "passkey",
+            secondFactor: null,
+            authorizedBy: null
+        });
     });
 
     it("is never a passkey for another session that collects the note first", async () => {
         await noteSignIn(USER, { method: "passkey", secondFactor: null }, SESSION);
-        expect(await takeSignInRecord(USER, OTHER_SESSION)).toEqual({ method: null, secondFactor: null, authorizedBy: null });
+        expect(await takeSignInRecord(USER, OTHER_SESSION)).toEqual({
+            method: null,
+            secondFactor: null,
+            authorizedBy: null
+        });
     });
 
     it("is not a passkey when no session was named for it", async () => {
@@ -127,7 +141,10 @@ describe("a passkey sign-in", () => {
 
     it("loses its session once a later sign-in's note replaces it", async () => {
         await noteSignIn(USER, { method: "passkey", secondFactor: null }, SESSION);
-        await noteMovedSignIn(USER, { from: { sessionId: PHONE, device: "Phone" }, secondFactor: null });
+        await noteMovedSignIn(USER, {
+            from: { sessionId: PHONE, device: "Phone" },
+            secondFactor: null
+        });
         await noteSignIn(USER, { method: "passkey", secondFactor: null });
         expect((await takeSignInRecord(USER, SESSION)).method).toBeNull();
     });
@@ -136,17 +153,29 @@ describe("a passkey sign-in", () => {
 describe("a sign-in with nothing on top of it", () => {
     it("is collected by the session it opened", async () => {
         await noteSignIn(USER, { method: "password", secondFactor: null });
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: "password", secondFactor: null, authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: "password",
+            secondFactor: null,
+            authorizedBy: null
+        });
     });
 
     it("is spent once, so a second session is not described as the first", async () => {
         await noteSignIn(USER, { method: "passkey", secondFactor: null });
         await takeSignInRecord(USER, SESSION);
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: null, secondFactor: null, authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: null,
+            secondFactor: null,
+            authorizedBy: null
+        });
     });
 
     it("reads as nothing for an account that has never signed in here", async () => {
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: null, secondFactor: null, authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: null,
+            secondFactor: null,
+            authorizedBy: null
+        });
     });
 });
 
@@ -154,13 +183,21 @@ describe("a sign-in that answered a challenge", () => {
     it("keeps the first factor the code request knew nothing about", async () => {
         await noteSignIn(USER, { method: "password", secondFactor: "trusted-device" });
         await noteSecondFactor(USER, "totp");
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: "password", secondFactor: "totp", authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: "password",
+            secondFactor: "totp",
+            authorizedBy: null
+        });
     });
 
     it("records the spare key for what it is", async () => {
         await noteSignIn(USER, { method: "password", secondFactor: "trusted-device" });
         await noteSecondFactor(USER, "backup-code");
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: "password", secondFactor: "backup-code", authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: "password",
+            secondFactor: "backup-code",
+            authorizedBy: null
+        });
     });
 });
 
@@ -169,13 +206,21 @@ describe("a sent code", () => {
         await noteSignIn(USER, { method: "password", secondFactor: "trusted-device" });
         await noteSecondFactor(USER, "whatsapp-code");
         await noteSentCodeAnswered(USER);
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: "password", secondFactor: "whatsapp-code", authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: "password",
+            secondFactor: "whatsapp-code",
+            authorizedBy: null
+        });
     });
 
     it("still says a code was answered when no channel was recorded", async () => {
         await noteSignIn(USER, { method: "password", secondFactor: "trusted-device" });
         await noteSentCodeAnswered(USER);
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: "password", secondFactor: "code", authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: "password",
+            secondFactor: "code",
+            authorizedBy: null
+        });
     });
 });
 
@@ -184,7 +229,11 @@ describe("a sign-in nobody finished", () => {
         await noteSignIn(USER, { method: "email-link", secondFactor: null });
         const row = rows[0];
         if (row) row.pendingSignInAt = new Date(Date.now() - 60 * 60 * 1000);
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: null, secondFactor: null, authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: null,
+            secondFactor: null,
+            authorizedBy: null
+        });
     });
 
     it("is cleared even when it was too old to use, so it cannot be read twice", async () => {
@@ -212,7 +261,10 @@ describe("a scanned code somebody answered", () => {
         await noteSignIn(USER, { method: "qr-code", secondFactor: null });
         const row = rows[0];
         if (row) row.pendingAuthorizerDevice = null;
-        expect((await takeSignInRecord(USER, SESSION)).authorizedBy).toEqual({ sessionId: PHONE, device: "Unknown device" });
+        expect((await takeSignInRecord(USER, SESSION)).authorizedBy).toEqual({
+            sessionId: PHONE,
+            device: "Unknown device"
+        });
     });
 
     // The approval and the sign-in it allows are different requests, so a browser
@@ -240,7 +292,11 @@ describe("a scanned code somebody answered", () => {
 describe("a session being replaced", () => {
     it("hands its record to the one that continues it", async () => {
         await carrySignInRecord(USER, { method: "password", secondFactor: "totp" });
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: "password", secondFactor: "totp", authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: "password",
+            secondFactor: "totp",
+            authorizedBy: null
+        });
     });
 
     it("hands a passkey on to the replacement on the same address", async () => {
@@ -263,7 +319,11 @@ describe("a session being replaced", () => {
     });
 
     it("hands on that a key-signed session let it in", async () => {
-        await carrySignInRecord(USER, { method: "qr-code", secondFactor: null, keyVouched: true }, "203.0.113.7");
+        await carrySignInRecord(
+            USER,
+            { method: "qr-code", secondFactor: null, keyVouched: true },
+            "203.0.113.7"
+        );
         expect(await takeSignInRecord(USER, SESSION, "203.0.113.7")).toEqual({
             method: "qr-code",
             secondFactor: null,
@@ -273,12 +333,20 @@ describe("a session being replaced", () => {
     });
 
     it("does not hand the key's word to a session on another address", async () => {
-        await carrySignInRecord(USER, { method: "qr-code", secondFactor: null, keyVouched: true }, "203.0.113.7");
+        await carrySignInRecord(
+            USER,
+            { method: "qr-code", secondFactor: null, keyVouched: true },
+            "203.0.113.7"
+        );
         expect((await takeSignInRecord(USER, SESSION, "198.51.100.9")).keyVouched).toBeUndefined();
     });
 
     it("is replaced by a sign-in that follows it", async () => {
-        await carrySignInRecord(USER, { method: "passkey", secondFactor: null, keyVouched: true }, "203.0.113.7");
+        await carrySignInRecord(
+            USER,
+            { method: "passkey", secondFactor: null, keyVouched: true },
+            "203.0.113.7"
+        );
         await noteSignIn(USER, { method: "password", secondFactor: null });
         expect(await takeSignInRecord(USER, OTHER_SESSION, "203.0.113.7")).toEqual({
             method: "password",
@@ -298,7 +366,11 @@ describe("a session being replaced", () => {
     it("answers for nobody, so a left-behind approval does not label the replacement", async () => {
         await noteSignInAuthorizer(USER, { sessionId: PHONE, device: "Safari on iOS" });
         await carrySignInRecord(USER, { method: "qr-code", secondFactor: null });
-        expect(await takeSignInRecord(USER, SESSION)).toEqual({ method: "qr-code", secondFactor: null, authorizedBy: null });
+        expect(await takeSignInRecord(USER, SESSION)).toEqual({
+            method: "qr-code",
+            secondFactor: null,
+            authorizedBy: null
+        });
     });
 });
 

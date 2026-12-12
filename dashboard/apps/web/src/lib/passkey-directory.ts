@@ -50,11 +50,17 @@ export type PasskeyKind = "security-key" | "passkey";
  * passkey kept by the device or synced by an account says otherwise on at least
  * one of those, and so does a credential that reported nothing.
  */
-export function passkeyKind(transports: string | null, deviceType: string, backedUp: boolean): PasskeyKind {
+export function passkeyKind(
+    transports: string | null,
+    deviceType: string,
+    backedUp: boolean
+): PasskeyKind {
     const reached = (transports ?? "").split(",").map((entry) => entry.trim());
     const roaming = reached.some((entry) => entry === "usb" || entry === "nfc" || entry === "ble");
     const onDevice = reached.includes("internal") || reached.includes("hybrid");
-    return roaming && !onDevice && deviceType === "singleDevice" && !backedUp ? "security-key" : "passkey";
+    return roaming && !onDevice && deviceType === "singleDevice" && !backedUp
+        ? "security-key"
+        : "passkey";
 }
 
 /**

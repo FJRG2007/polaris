@@ -267,7 +267,9 @@ export function SecurityKeyView({
                                         disabled={busy}
                                         aria-disabled={!backupCode.trim()}
                                     >
-                                        {busy ? t("securityKey.backup.checking") : t("securityKey.backup.submit")}
+                                        {busy
+                                            ? t("securityKey.backup.checking")
+                                            : t("securityKey.backup.submit")}
                                     </Button>
                                 </form>
                             ) : null}

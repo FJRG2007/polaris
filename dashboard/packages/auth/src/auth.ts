@@ -610,7 +610,10 @@ const SIGN_IN_METHOD_BY_PATH: ReadonlyMap<string, SignInMethod> = new Map([
  */
 export function bypassesIdentityProvider(path: string, body: unknown): boolean {
     if (path === CONNECTION_SIGN_IN_PATH) {
-        return (body as { identityProviderProven?: unknown } | undefined)?.identityProviderProven !== true;
+        return (
+            (body as { identityProviderProven?: unknown } | undefined)?.identityProviderProven !==
+            true
+        );
     }
     return SIGN_IN_METHOD_BY_PATH.has(path) && !ASSERTION_PATHS.has(path);
 }
@@ -1455,7 +1458,10 @@ export async function closeKeyRecovery(request: Request, response: Response): Pr
     const id = (created as { id?: unknown } | null)?.id;
     if (typeof id !== "string") return;
     try {
-        const passkey = await prisma.passkey.findUnique({ where: { id }, select: { userId: true } });
+        const passkey = await prisma.passkey.findUnique({
+            where: { id },
+            select: { userId: true }
+        });
         if (!passkey) return;
         await prisma.sessionState.updateMany({
             where: { userId: passkey.userId, keyRecoveryAt: { not: null } },

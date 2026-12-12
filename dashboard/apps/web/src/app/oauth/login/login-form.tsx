@@ -19,7 +19,11 @@ import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { validationMessage } from "@/components/i18n/validation-message";
 import { DesktopBrowserSignIn } from "@/components/desktop-browser-sign-in";
-import { signInWithPasskeys, type PasskeyDescriptor, type PasskeySignInResult } from "@/lib/passkey-sign-in";
+import {
+    signInWithPasskeys,
+    type PasskeyDescriptor,
+    type PasskeySignInResult
+} from "@/lib/passkey-sign-in";
 import * as localPasskeys from "@/lib/local-passkeys";
 import {
     accountHasPasskey,
@@ -285,7 +289,9 @@ export function LoginForm({
      * without PRF changes nothing. With the flag off it is exactly the plain
      * ceremony and never loads the chat key code.
      */
-    async function passkeySignIn(allow: readonly PasskeyDescriptor[]): Promise<PasskeySignInResult> {
+    async function passkeySignIn(
+        allow: readonly PasskeyDescriptor[]
+    ): Promise<PasskeySignInResult> {
         if (!chatKeys) return signInWithPasskeys(allow);
         const prf = await import("@polaris/chat-crypto/passkey-lock");
         const result = await signInWithPasskeys(allow, await prf.prfExtension());
@@ -376,7 +382,10 @@ export function LoginForm({
         setError(null);
         const email = await resolveIdentifier(identifier);
         if (email) {
-            const { error: linkError } = await authClient.signIn.magicLink({ email, callbackURL: postLoginTarget() });
+            const { error: linkError } = await authClient.signIn.magicLink({
+                email,
+                callbackURL: postLoginTarget()
+            });
             if (signInRefusal(linkError) === "captcha") {
                 setPending(false);
                 setError(t("captcha.refused"));
@@ -425,12 +434,17 @@ export function LoginForm({
               ? {
                     data: null as unknown,
                     // The sign-in check refusing is said as such; anything else reads as a wrong password.
-                    error: { code: e2ee?.refusedByCheck() ? CAPTCHA_REFUSED : "INVALID_EMAIL_OR_PASSWORD", status: 401 } as unknown as never
+                    error: {
+                        code: e2ee?.refusedByCheck()
+                            ? CAPTCHA_REFUSED
+                            : "INVALID_EMAIL_OR_PASSWORD",
+                        status: 401
+                    } as unknown as never
                 }
               : await signIn.email({
-                  email,
-                  password: parsed.password
-              });
+                    email,
+                    password: parsed.password
+                });
         // The kill switch never locks anybody out: an account whose password was
         // set over OPAQUE has no usable hash, so a password the old route refused
         // is tried over OPAQUE before the form says it is wrong. Nothing is moved
@@ -443,7 +457,9 @@ export function LoginForm({
             signInRefusal(signInError) === "credentials"
         ) {
             const fallback = await import("@/lib/chat/e2ee/sign-in-client");
-            viaOpaque = await fallback.signInWithOpaque(email, parsed.password, () => setProtecting(true));
+            viaOpaque = await fallback.signInWithOpaque(email, parsed.password, () =>
+                setProtecting(true)
+            );
             if (viaOpaque) {
                 e2ee = fallback;
                 data = { twoFactorRedirect: viaOpaque.challenged };
@@ -467,7 +483,8 @@ export function LoginForm({
         // waited for below before the page moves on; it never fails the
         // sign-in, and an adoption cut short is retried at the next one.
         if (opaqueSignIn && e2ee && !viaOpaque) {
-            const challenged = (data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect === true;
+            const challenged =
+                (data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect === true;
             void e2ee.adoptInBackground(email, parsed.password, !challenged);
         }
         window.localStorage.setItem(LAST_IDENTIFIER_KEY, parsed.identifier);
@@ -541,7 +558,11 @@ export function LoginForm({
                 <CardBody className="grid grid-cols-1 gap-6 sm:grid-cols-2">
                     <div className="min-w-0">
                         {chooser.length > 0 || ended.length > 0 ? (
-                            <AccountChooser accounts={chooser} ended={ended} onSignInAgain={signInAgain} />
+                            <AccountChooser
+                                accounts={chooser}
+                                ended={ended}
+                                onSignInAgain={signInAgain}
+                            />
                         ) : null}
                         {add?.full ? (
                             <p className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -564,7 +585,9 @@ export function LoginForm({
                                     autoComplete="username"
                                     value={values.identifier}
                                     onChange={(event) => update("identifier", event.target.value)}
-                                    onBlur={() => values.identifier.trim() && form.markTouched("identifier")}
+                                    onBlur={() =>
+                                        values.identifier.trim() && form.markTouched("identifier")
+                                    }
                                     aria-invalid={Boolean(form.error("identifier"))}
                                 />
                                 {form.error("identifier") ? (
@@ -601,7 +624,11 @@ export function LoginForm({
                                 className={pending ? "disabled:opacity-100" : undefined}
                             >
                                 {pending ? (
-                                    <SlowSubmitLabel busyLabel={t("login.submitting")} protecting={protecting} securing={securing} />
+                                    <SlowSubmitLabel
+                                        busyLabel={t("login.submitting")}
+                                        protecting={protecting}
+                                        securing={securing}
+                                    />
                                 ) : (
                                     t("login.submit")
                                 )}

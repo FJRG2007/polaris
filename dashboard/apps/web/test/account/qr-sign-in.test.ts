@@ -137,8 +137,13 @@ vi.mock("@/lib/instance-security", () => ({
     }
 }));
 
-const { decideSignInCode, describeSignInCode, listQrSignInAnswers, openSignInCode, redeemSignInCode } =
-    await import("../../src/lib/qr-sign-in-service");
+const {
+    decideSignInCode,
+    describeSignInCode,
+    listQrSignInAnswers,
+    openSignInCode,
+    redeemSignInCode
+} = await import("../../src/lib/qr-sign-in-service");
 
 /** A code waiting on a decision, unclaimed unless a holder is named. */
 function waiting(overrides: Partial<DeviceRow> = {}): DeviceRow {
@@ -213,7 +218,11 @@ describe("what the person answering is shown", () => {
 
 describe("allowing a sign-in", () => {
     it("goes through on the right PIN", async () => {
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "1234" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
         expect(result.error).toBeUndefined();
         // The note comes before the answer: the browser holding the code is
         // polling, so answering it can hand over a session on the very next poll.
@@ -242,21 +251,33 @@ describe("allowing a sign-in", () => {
 
     it("refuses an account that has never set a PIN, and says where to set one", async () => {
         hasPin = false;
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "1234" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
         expect(result.error).toContain("PIN");
         expect(calls).not.toContain("approve");
     });
 
     it("refuses a wrong PIN without answering the code", async () => {
         pinAccepted = false;
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "9999" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "9999"
+        });
         expect(result.error).toBe("That PIN is not right.");
         expect(calls).toEqual(["pin"]);
     });
 
     it("stops guessing once the attempts run out, before the PIN is even checked", async () => {
         throttled = true;
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "1234" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
         expect(result.error).toContain("Too many attempts");
         expect(calls).toEqual([]);
     });
@@ -265,7 +286,11 @@ describe("allowing a sign-in", () => {
     // a key sign-in, so only a session that met the requirement may give it.
     it("refuses an approval from a session that has not signed in with a key", async () => {
         approverOwesKey = true;
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "1234" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
         expect(result.error).toContain("passkey or security key");
         expect(calls).not.toContain("claim");
         expect(calls).not.toContain("approve");
@@ -274,7 +299,11 @@ describe("allowing a sign-in", () => {
 
     it("will not answer a code claimed by another account", async () => {
         rows = [waiting({ userId: STRANGER })];
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: true, pin: "1234" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: true,
+            pin: "1234"
+        });
         expect(result.error).toContain("no longer valid");
         expect(calls).toEqual([]);
     });
@@ -282,7 +311,11 @@ describe("allowing a sign-in", () => {
 
 describe("refusing a sign-in", () => {
     it("costs no PIN - it only ever closes a door", async () => {
-        const result = await decideSignInCode(OWNER, PHONE, { userCode: "ABCD1234", approve: false, pin: "" });
+        const result = await decideSignInCode(OWNER, PHONE, {
+            userCode: "ABCD1234",
+            approve: false,
+            pin: ""
+        });
         expect(result.error).toBeUndefined();
         expect(calls).toEqual(["claim", "deny"]);
     });

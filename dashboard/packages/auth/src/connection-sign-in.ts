@@ -97,10 +97,16 @@ export function connectionSignInPlugin(): BetterAuthPlugin {
                     // The account was read moments ago to match the link, so this is
                     // a deleted account rather than a bad request - and either way
                     // nothing is said about which.
-                    if (!user) throw new APIError("UNAUTHORIZED", { message: "That account is no longer here." });
+                    if (!user)
+                        throw new APIError("UNAUTHORIZED", {
+                            message: "That account is no longer here."
+                        });
 
                     const session = await ctx.context.internalAdapter.createSession(user.id);
-                    if (!session) throw new APIError("INTERNAL_SERVER_ERROR", { message: "Session not created" });
+                    if (!session)
+                        throw new APIError("INTERNAL_SERVER_ERROR", {
+                            message: "Session not created"
+                        });
 
                     ctx.context.setNewSession({ session, user });
                     // Set here rather than in a hook, so the order matches a
@@ -119,7 +125,12 @@ export function connectionSignInPlugin(): BetterAuthPlugin {
  *  which this package cannot name in the declarations it emits. */
 interface ConnectionSignInApi {
     polarisConnectionSignIn(input: {
-        body: { userId: string; provider: string; challenge: boolean; identityProviderProven?: boolean };
+        body: {
+            userId: string;
+            provider: string;
+            challenge: boolean;
+            identityProviderProven?: boolean;
+        };
         headers: Headers;
         returnHeaders: true;
     }): Promise<{ headers: Headers; response?: { sessionId?: string } | null }>;
@@ -151,10 +162,17 @@ const TWO_FACTOR_COOKIE_SUFFIX = "two_factor";
  */
 export async function signInWithConnection(
     auth: Auth,
-    input: { userId: string; provider: string; challenge: boolean; identityProviderProven?: boolean },
+    input: {
+        userId: string;
+        provider: string;
+        challenge: boolean;
+        identityProviderProven?: boolean;
+    },
     headers: Headers
 ): Promise<ConnectionSignInResult> {
-    const { headers: issued, response } = await (auth.api as unknown as ConnectionSignInApi).polarisConnectionSignIn({
+    const { headers: issued, response } = await (
+        auth.api as unknown as ConnectionSignInApi
+    ).polarisConnectionSignIn({
         body: {
             userId: input.userId,
             provider: input.provider,
@@ -167,7 +185,9 @@ export async function signInWithConnection(
     const cookies = readIssuedCookies(issued);
     return {
         cookies,
-        challenged: cookies.some((cookie) => cookie.name.endsWith(TWO_FACTOR_COOKIE_SUFFIX) && cookie.value !== ""),
+        challenged: cookies.some(
+            (cookie) => cookie.name.endsWith(TWO_FACTOR_COOKIE_SUFFIX) && cookie.value !== ""
+        ),
         sessionId: typeof response?.sessionId === "string" ? response.sessionId : null
     };
 }

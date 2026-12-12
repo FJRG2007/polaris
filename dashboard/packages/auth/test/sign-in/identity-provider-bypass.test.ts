@@ -28,6 +28,8 @@ describe("a session that skipped the identity provider", () => {
     });
 
     it("still covers a password, whatever its body says", () => {
-        expect(bypassesIdentityProvider("/sign-in/email", { identityProviderProven: true })).toBe(true);
+        expect(bypassesIdentityProvider("/sign-in/email", { identityProviderProven: true })).toBe(
+            true
+        );
     });
 });

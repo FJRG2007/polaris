@@ -130,7 +130,8 @@ export async function openSignInCode(
 ): Promise<{ code?: QrSignInCode; error?: string }> {
     const ip = await clientIp();
     const throttle = await rateLimit(`qr-signin:${ip ?? "unknown"}`, OPEN_LIMIT, OPEN_WINDOW_MS);
-    if (!throttle.ok) return { error: (await readerWords("api"))("refusals.qrSignIn.tooManyCodes") };
+    if (!throttle.ok)
+        return { error: (await readerWords("api"))("refusals.qrSignIn.tooManyCodes") };
 
     // A code nobody came back for is dead weight the moment it expires, and codes
     // are opened far more often than they are answered. Clearing them here keeps
@@ -190,7 +191,7 @@ export async function redeemSignInCode(deviceCode: string): Promise<QrSignInStat
 export async function redeemSignInCodeWithKeys(
     deviceCode: string
 ): Promise<{ status: QrSignInStatus; keys: QrKeyDelivery | null }> {
-    return redeem(deviceCode, (await sealedChatServed()));
+    return redeem(deviceCode, await sealedChatServed());
 }
 
 async function redeem(
@@ -199,13 +200,17 @@ async function redeem(
 ): Promise<{ status: QrSignInStatus; keys: QrKeyDelivery | null }> {
     // Read before the exchange: it consumes the row, and the pass below has to be
     // left for the right account before the session that spends it exists.
-    const waiting: { userId: string | null; status: string; userCode?: string; e2eeApproval?: string | null } | null =
-        await prisma.deviceCode.findUnique({
-            where: { deviceCode },
-            select: withKeys
-                ? { userId: true, status: true, userCode: true, e2eeApproval: true }
-                : { userId: true, status: true }
-        });
+    const waiting: {
+        userId: string | null;
+        status: string;
+        userCode?: string;
+        e2eeApproval?: string | null;
+    } | null = await prisma.deviceCode.findUnique({
+        where: { deviceCode },
+        select: withKeys
+            ? { userId: true, status: true, userCode: true, e2eeApproval: true }
+            : { userId: true, status: true }
+    });
     if (!waiting) return { status: "expired", keys: null };
     if (waiting.status === "approved" && waiting.userId) {
         await beginSessionRotation(waiting.userId, (await clientIp()) ?? null);
@@ -215,7 +220,8 @@ async function redeem(
     if (exchange.status !== "approved") return { status: exchange.status, keys: null };
 
     // Under the names this request's transport calls for (lib/host-cookies).
-    for (const cookie of exchange.cookies) await setOwnedCookie(cookie.name, cookie.value, cookie.options);
+    for (const cookie of exchange.cookies)
+        await setOwnedCookie(cookie.name, cookie.value, cookie.options);
     return { status: "approved", keys: withKeys ? keyDelivery(waiting) : null };
 }
 
@@ -233,7 +239,9 @@ function keyDelivery(row: {
 }): QrKeyDelivery | null {
     if (!row.userId || !row.userCode || !row.e2eeApproval) return null;
     const parsed = qrKeyTransferSchema.safeParse(readJson(row.e2eeApproval));
-    return parsed.success ? { userId: row.userId, flowId: row.userCode, transfer: parsed.data } : null;
+    return parsed.success
+        ? { userId: row.userId, flowId: row.userCode, transfer: parsed.data }
+        : null;
 }
 
 /**
@@ -242,7 +250,10 @@ function keyDelivery(row: {
  * answered, or claimed by another account - which are one answer on purpose: the
  * code is a short string somebody could have typed at a guess.
  */
-export async function describeSignInCode(userCode: string, userId: string): Promise<QrSignInRequest | null> {
+export async function describeSignInCode(
+    userCode: string,
+    userId: string
+): Promise<QrSignInRequest | null> {
     const served = await sealedChatServed();
     const row = await prisma.deviceCode.findUnique({
         where: { userCode },
@@ -280,7 +291,10 @@ export async function describeSignInCode(userCode: string, userId: string): Prom
     };
 }
 
-function keyOfferOf(row: { e2eeOffer?: Uint8Array | null }, served: boolean): { keyOffer?: string } {
+function keyOfferOf(
+    row: { e2eeOffer?: Uint8Array | null },
+    served: boolean
+): { keyOffer?: string } {
     if (!served || !row.e2eeOffer) return {};
     return { keyOffer: Buffer.from(row.e2eeOffer).toString("base64url") };
 }
@@ -349,7 +363,8 @@ export async function listQrSignInAnswers(
             device: meta.device || "Unknown device",
             origin: meta.origin || null,
             host: meta.host ?? null,
-            scannedOn: meta.scannedOn ?? (row.sessionId ? (labels.get(row.sessionId) ?? null) : null),
+            scannedOn:
+                meta.scannedOn ?? (row.sessionId ? (labels.get(row.sessionId) ?? null) : null),
             here: row.sessionId !== null && row.sessionId === currentSessionId
         };
     });
@@ -384,7 +399,11 @@ export async function decideSignInCode(
     if (!request) return { error: (await readerWords("api"))("refusals.qrSignIn.codeInvalid") };
 
     if (decision.approve) {
-        const throttle = await rateLimit(`qr-approval:${userId}`, APPROVAL_LIMIT, APPROVAL_WINDOW_MS);
+        const throttle = await rateLimit(
+            `qr-approval:${userId}`,
+            APPROVAL_LIMIT,
+            APPROVAL_WINDOW_MS
+        );
         if (!throttle.ok) {
             return {
                 error: (await readerWords("accountSecurity"))("errors.tooManyAttempts", {
@@ -395,7 +414,8 @@ export async function decideSignInCode(
         if (!(await getUserSecurity(userId)).hasPin) {
             return { error: (await readerWords("api"))("refusals.qrSignIn.pinFirst") };
         }
-        if (!(await verifyQuickPin(auth, userId, decision.pin))) return { error: (await readerWords("accountSecurity"))("known.wrongPin") };
+        if (!(await verifyQuickPin(auth, userId, decision.pin)))
+            return { error: (await readerWords("accountSecurity"))("known.wrongPin") };
         // Under an instance that requires a key, what this approval lets in
         // counts as a key sign-in (`keyVouchedBy` in session-guard), so it is only
         // given by a session that meets the requirement itself.
@@ -430,10 +450,12 @@ export async function decideSignInCode(
         await clientUserAgentBrands(),
         await clientUserAgentPlatform()
     );
-    if (decision.approve) await noteSignInAuthorizer(userId, { sessionId: bySessionId, device: scanner });
+    if (decision.approve)
+        await noteSignInAuthorizer(userId, { sessionId: bySessionId, device: scanner });
     // The sealed account key goes on the row before the answer does, for the
     // same reason as the note above: the waiting browser's next poll spends it.
-    if (decision.approve) await storeKeyTransfer(decision.userCode, bySessionId, decision.keyTransfer, request);
+    if (decision.approve)
+        await storeKeyTransfer(decision.userCode, bySessionId, decision.keyTransfer, request);
 
     const result = await decideDeviceCode(auth, decision.userCode, decision.approve, store);
     if (result.error) return result;
@@ -447,7 +469,12 @@ export async function decideSignInCode(
         // The sign-in that was answered, as the person answering it saw it. The
         // scanning device is named too rather than left to the session id, which
         // says nothing once that session has ended.
-        metadata: { device: request.device, origin: request.origin, host: request.host, scannedOn: scanner }
+        metadata: {
+            device: request.device,
+            origin: request.origin,
+            host: request.host,
+            scannedOn: scanner
+        }
     });
     return {};
 }

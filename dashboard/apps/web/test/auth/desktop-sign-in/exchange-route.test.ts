@@ -77,15 +77,23 @@ beforeEach(() => {
 describe("the desktop sign-in exchange", () => {
     it("signs in the way the browser did", async () => {
         expect(await landing()).toBe("/");
-        expect(noteSignIn).toHaveBeenCalledWith(USER, { method: "passkey", secondFactor: null }, DESKTOP);
-        expect(signInWithConnection.mock.calls[0]![1]).toMatchObject({ identityProviderProven: false });
+        expect(noteSignIn).toHaveBeenCalledWith(
+            USER,
+            { method: "passkey", secondFactor: null },
+            DESKTOP
+        );
+        expect(signInWithConnection.mock.calls[0]![1]).toMatchObject({
+            identityProviderProven: false
+        });
         expect(noteSignInAuthorizer).not.toHaveBeenCalled();
     });
 
     it("carries a single sign-on through an enforced domain", async () => {
         approvedBy("sso");
         expect(await landing()).toBe("/");
-        expect(signInWithConnection.mock.calls[0]![1]).toMatchObject({ identityProviderProven: true });
+        expect(signInWithConnection.mock.calls[0]![1]).toMatchObject({
+            identityProviderProven: true
+        });
     });
 
     it("names the approving browser for a sign-in it let in by code", async () => {

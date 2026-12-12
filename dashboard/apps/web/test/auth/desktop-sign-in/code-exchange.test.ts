@@ -39,9 +39,8 @@ vi.mock("@polaris/db", () => ({
     }
 }));
 
-const { challengeOf, mintDesktopCode, redeemDesktopCode, DESKTOP_CODE_TTL_MS } = await import(
-    "@/lib/desktop-sign-in"
-);
+const { challengeOf, mintDesktopCode, redeemDesktopCode, DESKTOP_CODE_TTL_MS } =
+    await import("@/lib/desktop-sign-in");
 
 const USER = "00000000-0000-7000-8000-0000000000a1";
 const SESSION = "00000000-0000-7000-8000-0000000000b1";
@@ -49,7 +48,12 @@ const VERIFIER = "fixture-verifier-0123456789abcdefghijklmnopqrstuvwxyz";
 const NOW = 1_800_000_000_000;
 
 async function mint(now = NOW) {
-    return mintDesktopCode({ userId: USER, sessionId: SESSION, challenge: challengeOf(VERIFIER), now });
+    return mintDesktopCode({
+        userId: USER,
+        sessionId: SESSION,
+        challenge: challengeOf(VERIFIER),
+        now
+    });
 }
 
 beforeEach(() => {

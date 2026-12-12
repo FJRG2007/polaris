@@ -26,15 +26,23 @@ describe("a failed passkey prompt", () => {
             key: "securityKey.notAllowedElsewhere",
             values: { published: PUBLISHED }
         });
-        expect(keyProblem("NotAllowedError", PUBLISHED, PUBLISHED)).toEqual({ key: "securityKey.notAllowed" });
+        expect(keyProblem("NotAllowedError", PUBLISHED, PUBLISHED)).toEqual({
+            key: "securityKey.notAllowed"
+        });
     });
 
     it("says the key is not this account's", () => {
-        expect(keyProblem("InvalidStateError", PUBLISHED, null)).toEqual({ key: "securityKey.notRegistered" });
+        expect(keyProblem("InvalidStateError", PUBLISHED, null)).toEqual({
+            key: "securityKey.notRegistered"
+        });
     });
 
     it("falls back to the general sentence for anything else", () => {
-        expect(keyProblem(undefined, PUBLISHED, PUBLISHED)).toEqual({ key: "securityKey.notCompleted" });
-        expect(keyProblem("AbortError", LAN, PUBLISHED)).toEqual({ key: "securityKey.notCompleted" });
+        expect(keyProblem(undefined, PUBLISHED, PUBLISHED)).toEqual({
+            key: "securityKey.notCompleted"
+        });
+        expect(keyProblem("AbortError", LAN, PUBLISHED)).toEqual({
+            key: "securityKey.notCompleted"
+        });
     });
 });
