@@ -25,6 +25,26 @@ export interface MemberGrantRows {
     readonly roles: readonly { slug: string; permissions: string }[];
 }
 
+/** The overrides of a membership row, the malformed ones dropped. Missing (an
+ *  older caller's select) reads as none. */
+export function overridesOf(row: {
+    permissions?: readonly { permission: string; effect: string }[];
+}): core.OrgPermissionOverride[] {
+    return (row.permissions ?? []).flatMap((one) =>
+        one.effect === "allow" || one.effect === "deny" ? [{ permission: one.permission, effect: one.effect }] : []
+    );
+}
+
+/** What a member holds: nothing while suspended, else their role's grants with
+ *  their own overrides on top (see `core.applyOrgOverrides`). */
+export function memberHolds(
+    rolePermissions: readonly string[],
+    row: { suspendedAt?: Date | null; permissions?: readonly { permission: string; effect: string }[] }
+): readonly string[] {
+    if (row.suspendedAt) return [];
+    return core.applyOrgOverrides(rolePermissions, overridesOf(row), core.knownOrgPermissions());
+}
+
 /** A membership naming a role no row answers for falls back to what that slug
  *  has always meant; a row nobody can read grants nothing. */
 export function orgMemberGrants(org: MemberGrantRows, permission: core.OrgPermission): boolean {
@@ -42,10 +62,5 @@ export function orgMemberGrants(org: MemberGrantRows, permission: core.OrgPermis
             return false;
         }
     }
-    const overrides = (member.permissions ?? []).flatMap((one) =>
-        one.effect === "allow" || one.effect === "deny"
-            ? [{ permission: one.permission, effect: one.effect as core.OrgOverrideEffect }]
-            : []
-    );
-    return core.hasOrgPermission(core.applyOrgOverrides(granted, overrides, core.knownOrgPermissions()), permission);
+    return core.hasOrgPermission(memberHolds(granted, member), permission);
 }

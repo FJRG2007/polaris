@@ -794,9 +794,9 @@ export async function orgMemberDetailAction(
 
 /**
  * Switch one organization permission on or off for one member, on top of their
- * role, or hand it back to the role. Running the roster is what this takes, and
- * what is switched on has to be within the actor's own reach, as a role they
- * hand out does.
+ * role, or hand it back to the role. Running the roster is what this takes,
+ * nobody changes their own, and what is switched on or handed back to the role
+ * has to be within the actor's own reach, as a role they hand out does.
  */
 export async function setOrgMemberOverrideAction(
     orgId: string,
@@ -808,9 +808,12 @@ export async function setOrgMemberOverrideAction(
     const parsed = core.orgOverrideSchema.safeParse(input);
     if (!ids.success || !parsed.success) return invalid(parsed.error?.issues[0]?.message, "errors.checkDetails");
     try {
+        if (ids.data.userId === caller.id) {
+            throw new orgs.OrgError((await getTranslations("accountOrgs"))("errors.overrideSelf"));
+        }
         const access = await orgs.requireOrgPermission(caller, ids.data.orgId, "people.manage");
         await orgs.requireMemberWithinOwn(access, ids.data.orgId, ids.data.userId);
-        if (parsed.data.effect === "allow") orgs.requireWithinOwn(access, [parsed.data.permission]);
+        if (parsed.data.effect !== "deny") orgs.requireWithinOwn(access, [parsed.data.permission]);
         await orgs.setOrgMemberOverride(
             ids.data.orgId,
             ids.data.userId,
