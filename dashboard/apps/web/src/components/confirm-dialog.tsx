@@ -10,7 +10,14 @@
 
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@polaris/ui";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle
+} from "@polaris/ui";
 
 export interface ConfirmOptions {
     title: string;
@@ -47,7 +54,9 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
             <DialogContent className="max-w-sm">
                 <DialogHeader>
                     <DialogTitle>{options?.title}</DialogTitle>
-                    {options?.description ? <DialogDescription>{options.description}</DialogDescription> : null}
+                    {options?.description ? (
+                        <DialogDescription>{options.description}</DialogDescription>
+                    ) : null}
                 </DialogHeader>
                 <div className="flex flex-wrap justify-end gap-2">
                     {options?.alert ? null : (
@@ -55,8 +64,12 @@ export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, Re
                             {options?.cancelLabel ?? tc("actions.cancel")}
                         </Button>
                     )}
-                    <Button variant={options?.danger ? "danger" : "primary"} onClick={() => settle(true)}>
-                        {options?.confirmLabel ?? (options?.alert ? t("actions.ok") : t("actions.confirm"))}
+                    <Button
+                        variant={options?.danger ? "danger" : "primary"}
+                        onClick={() => settle(true)}
+                    >
+                        {options?.confirmLabel ??
+                            (options?.alert ? t("actions.ok") : t("actions.confirm"))}
                     </Button>
                 </div>
             </DialogContent>

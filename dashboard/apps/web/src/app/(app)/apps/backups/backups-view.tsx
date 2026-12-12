@@ -75,7 +75,11 @@ type Tab = "protected" | "plans" | "destinations" | "keys" | "activity";
 /** The tabs, in order; each one's name is `tabs.<id>` in the catalog. */
 const TABS: readonly Tab[] = ["protected", "plans", "destinations", "keys", "activity"];
 
-export function BackupsView({ appKinds = [] }: { appKinds?: readonly { value: string; label: string }[] }) {
+export function BackupsView({
+    appKinds = []
+}: {
+    appKinds?: readonly { value: string; label: string }[];
+}) {
     const t = useTranslations("backups");
     const tc = useTranslations("components");
     const [tab, setTab] = useState<Tab>("protected");

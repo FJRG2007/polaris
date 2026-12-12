@@ -47,7 +47,9 @@ export function DnsDevicesSection() {
 
     return (
         <div className="flex flex-col gap-4">
-            {status?.state === "blocking" ? <DnsNetworkCard onName={(address) => setNaming(address)} /> : null}
+            {status?.state === "blocking" ? (
+                <DnsNetworkCard onName={(address) => setNaming(address)} />
+            ) : null}
             <Card>
                 <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -72,10 +74,16 @@ export function DnsDevicesSection() {
                             <table className="w-full text-sm">
                                 <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
                                     <tr>
-                                        <th scope="col" className="w-1/2 px-3 py-2 text-start font-medium">
+                                        <th
+                                            scope="col"
+                                            className="w-1/2 px-3 py-2 text-start font-medium"
+                                        >
                                             {t("devices.name")}
                                         </th>
-                                        <th scope="col" className="w-1/2 px-3 py-2 text-start font-medium">
+                                        <th
+                                            scope="col"
+                                            className="w-1/2 px-3 py-2 text-start font-medium"
+                                        >
                                             {t("devices.address")}
                                         </th>
                                         <th scope="col" className="px-3 py-2">
@@ -85,14 +93,23 @@ export function DnsDevicesSection() {
                                 </thead>
                                 <tbody>
                                     {devices.map((device, index) => (
-                                        <tr key={`${device.name}-${device.address}-${index}`} className="border-t border-border">
+                                        <tr
+                                            key={`${device.name}-${device.address}-${index}`}
+                                            className="border-t border-border"
+                                        >
                                             <td className="max-w-0 px-3 py-2 align-middle">
-                                                <span className="block truncate font-medium" title={device.name}>
+                                                <span
+                                                    className="block truncate font-medium"
+                                                    title={device.name}
+                                                >
                                                     {device.name}
                                                 </span>
                                             </td>
                                             <td className="max-w-0 px-3 py-2 align-middle">
-                                                <span className="block truncate text-xs text-muted-foreground" title={device.address}>
+                                                <span
+                                                    className="block truncate text-xs text-muted-foreground"
+                                                    title={device.address}
+                                                >
                                                     {device.address}
                                                 </span>
                                             </td>
@@ -104,7 +121,11 @@ export function DnsDevicesSection() {
                                                         aria-label={`${t("devices.remove")}: ${device.name}`}
                                                         title={t("devices.remove")}
                                                         onClick={() =>
-                                                            setDevices((current) => current.filter((_, at) => at !== index))
+                                                            setDevices((current) =>
+                                                                current.filter(
+                                                                    (_, at) => at !== index
+                                                                )
+                                                            )
                                                         }
                                                     >
                                                         <Trash2 className="size-4" />

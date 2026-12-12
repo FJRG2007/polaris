@@ -19,14 +19,7 @@ import { useConnectionsHref } from "@/components/use-connections-href";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { type ConnectionProviderSlug, type StorageProviderKind } from "@polaris/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-    AlertTriangle,
-    ArrowLeft,
-    CheckCircle2,
-    Plus,
-    Radar,
-    XCircle
-} from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Plus, Radar, XCircle } from "lucide-react";
 import {
     createConnectionAction,
     detectNasAction,
@@ -117,7 +110,6 @@ const PROVIDER_NAMES: Partial<Record<ConnectionProviderSlug, string>> = {
     microsoft: "Microsoft",
     dropbox: "Dropbox"
 };
-
 
 /**
  * Pick which linked account a consumer drive is reached through.

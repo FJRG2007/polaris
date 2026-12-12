@@ -148,7 +148,9 @@ export function ActivitySharingCard({
 
                     <label className="flex items-center gap-3 rounded-md border border-border px-3 py-2">
                         <span className="min-w-0 flex-1">
-                            <span className={cn("block", settingType.title)}>{t("activity.share")}</span>
+                            <span className={cn("block", settingType.title)}>
+                                {t("activity.share")}
+                            </span>
                             <span className={cn("block", settingType.hint)}>
                                 {t("activity.shareHint")}
                             </span>
@@ -228,9 +230,7 @@ export function ActivitySharingCard({
                 <CardBody className="flex flex-col gap-3 p-3">
                     <div>
                         <h2 className="text-sm font-medium">{t("activity.registered.title")}</h2>
-                        <p className={settingType.hint}>
-                            {t("activity.registered.description")}
-                        </p>
+                        <p className={settingType.hint}>{t("activity.registered.description")}</p>
                     </div>
 
                     {!off && draft.games ? (
@@ -240,7 +240,12 @@ export function ActivitySharingCard({
                                 gameId={playing?.gameId ?? null}
                             />
                             <span className="min-w-0 flex-1">
-                                <span className={cn(settingType.hint, "block uppercase tracking-[0.04em]")}>
+                                <span
+                                    className={cn(
+                                        settingType.hint,
+                                        "block uppercase tracking-[0.04em]"
+                                    )}
+                                >
                                     {playing
                                         ? playing.kind === "app"
                                             ? t("activity.registered.nowUsing")
@@ -262,7 +267,12 @@ export function ActivitySharingCard({
                             {t("activity.registered.added")}
                         </h3>
                         {games.size === 0 ? (
-                            <p className={cn(settingType.small, "rounded-md border border-dashed border-border px-3 py-3 text-muted-foreground")}>
+                            <p
+                                className={cn(
+                                    settingType.small,
+                                    "rounded-md border border-dashed border-border px-3 py-3 text-muted-foreground"
+                                )}
+                            >
                                 {t("activity.noGames")}
                             </p>
                         ) : (
@@ -276,13 +286,19 @@ export function ActivitySharingCard({
                                             <GameMark name={name} gameId={null} />
                                             <span className="min-w-0 flex-1">
                                                 <span
-                                                    className={cn(settingType.body, "block truncate")}
+                                                    className={cn(
+                                                        settingType.body,
+                                                        "block truncate"
+                                                    )}
                                                     title={name}
                                                 >
                                                     {name}
                                                 </span>
                                                 <span
-                                                    className={cn(settingType.hint, "block truncate")}
+                                                    className={cn(
+                                                        settingType.hint,
+                                                        "block truncate"
+                                                    )}
                                                     title={key}
                                                 >
                                                     {hidden
@@ -463,9 +479,7 @@ function OwnGames({
                     <h3 className="text-[0.6875rem] font-medium uppercase tracking-[0.04em] text-foreground-subtle">
                         {t("ownGames.title")}
                     </h3>
-                    <p className={settingType.hint}>
-                        {t("ownGames.description")}
-                    </p>
+                    <p className={settingType.hint}>{t("ownGames.description")}</p>
                 </div>
                 <Button
                     size="sm"
@@ -506,7 +520,10 @@ function OwnGames({
                                                 key={entry}
                                                 type="button"
                                                 onClick={() => setProgram(entry)}
-                                                className={cn(settingType.small, "max-w-[14rem] truncate rounded-full bg-muted px-2 py-0.5 transition-colors hover:bg-card-hover")}
+                                                className={cn(
+                                                    settingType.small,
+                                                    "max-w-[14rem] truncate rounded-full bg-muted px-2 py-0.5 transition-colors hover:bg-card-hover"
+                                                )}
                                                 title={entry}
                                             >
                                                 {entry}
@@ -522,7 +539,10 @@ function OwnGames({
                                             .then(setRunning)
                                             .catch(() => setRunning([]))
                                     }
-                                    className={cn(settingType.small, "self-start rounded text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground")}
+                                    className={cn(
+                                        settingType.small,
+                                        "self-start rounded text-muted-foreground underline decoration-dotted underline-offset-2 transition-colors hover:text-foreground"
+                                    )}
                                 >
                                     {t("ownGames.chooseRunning")}
                                 </button>

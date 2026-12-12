@@ -109,12 +109,18 @@ export function StoragePolicyCard({
                         onValueChange={(value) => {
                             const [mode, id] = value.split(":") as [StorageMode, string?];
                             setSaved(false);
-                            setDraft({ ...draft, defaultMode: mode, defaultConnectionId: id ?? null });
+                            setDraft({
+                                ...draft,
+                                defaultMode: mode,
+                                defaultConnectionId: id ?? null
+                            });
                         }}
                         aria-label={t("adminSettings.storage.default")}
                         options={options}
                     />
-                    <span className={settingType.hint}>{t("adminSettings.storage.defaultHint")}</span>
+                    <span className={settingType.hint}>
+                        {t("adminSettings.storage.defaultHint")}
+                    </span>
                 </label>
                 {outOfReach.length > 0 ? (
                     <p className={cn(settingType.small, "break-words text-warning-ink")}>
@@ -144,12 +150,16 @@ export function StoragePolicyCard({
                 </div>
                 {nas.length > 0 ? (
                     <fieldset className="flex flex-col gap-2">
-                        <legend className="mb-1 font-medium">{t("adminSettings.storage.allowed")}</legend>
+                        <legend className="mb-1 font-medium">
+                            {t("adminSettings.storage.allowed")}
+                        </legend>
                         {nas.map((location) => (
                             <label key={location.id} className="flex min-w-0 items-center gap-2">
                                 <Checkbox
                                     checked={allowed(location.id)}
-                                    onChange={(event) => toggleAllowed(location.id, event.target.checked)}
+                                    onChange={(event) =>
+                                        toggleAllowed(location.id, event.target.checked)
+                                    }
                                 />
                                 <span className="truncate" title={location.name}>
                                     {location.name}
@@ -160,7 +170,10 @@ export function StoragePolicyCard({
                 ) : (
                     <p className={settingType.hint}>
                         {t("adminSettings.storage.noNas")}{" "}
-                        <Link href="/admin/storage" className="text-foreground underline underline-offset-2">
+                        <Link
+                            href="/admin/storage"
+                            className="text-foreground underline underline-offset-2"
+                        >
                             {t("adminSettings.storage.openStorage")}
                         </Link>
                     </p>
@@ -171,7 +184,9 @@ export function StoragePolicyCard({
                     </p>
                 ) : null}
                 <div className="flex flex-wrap items-center justify-end gap-3">
-                    {saved ? <span className={settingType.hint}>{t("adminSettings.storage.saved")}</span> : null}
+                    {saved ? (
+                        <span className={settingType.hint}>{t("adminSettings.storage.saved")}</span>
+                    ) : null}
                     <Button
                         size="sm"
                         disabled={pending || samePolicy(draft, policy)}

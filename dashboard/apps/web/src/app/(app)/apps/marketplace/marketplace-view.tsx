@@ -183,7 +183,8 @@ export function MarketplaceView({
     const [kind, setKind] = useState<StoreKind>("all");
     const pluginCategory = pluginCategoryOf(picked);
     const showsApps = !withPlugins || (kind !== "plugins" && pluginCategory === null);
-    const showsPlugins = withPlugins && kind !== "apps" && (picked === "all" || pluginCategory !== null);
+    const showsPlugins =
+        withPlugins && kind !== "apps" && (picked === "all" || pluginCategory !== null);
     // A plugin category lists no apps; for the app filters it reads as all of them.
     const category: StoreCategory = pluginCategory === null ? (picked as StoreCategory) : "all";
     const pickKind = (next: StoreKind) => {
@@ -537,7 +538,10 @@ function InstalledSection({
     if (own.length === 0) return null;
 
     return (
-        <section className="flex min-w-0 flex-col gap-3 [container-type:inline-size]" aria-label={t("view.installed")}>
+        <section
+            className="flex min-w-0 flex-col gap-3 [container-type:inline-size]"
+            aria-label={t("view.installed")}
+        >
             <h2 className="text-sm font-medium text-muted-foreground">{t("view.installed")}</h2>
             <div className={cn(STORE_GRID.shelf, "gap-2")}>
                 {own.map((item) => {

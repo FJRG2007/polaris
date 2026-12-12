@@ -213,10 +213,13 @@ export function VariableGroupsManager() {
                                         </span>
                                     )}
                                 </span>
-                                <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("groups.counts", {
+                                <span
+                                    className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground"
+                                    title={t("groups.counts", {
                                         variables: one.variableCount,
                                         services: one.linkCount
-                                    })}>
+                                    })}
+                                >
                                     {t("groups.counts", {
                                         variables: one.variableCount,
                                         services: one.linkCount
@@ -285,7 +288,8 @@ function GroupDetail({
         <div className="flex min-w-0 flex-col gap-4">
             <DialogHeader>
                 <div className="flex min-w-0 items-center gap-2">
-                    <button data-swipe-back
+                    <button
+                        data-swipe-back
                         type="button"
                         onClick={onBack}
                         className={ICON_BUTTON}

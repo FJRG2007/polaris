@@ -102,7 +102,11 @@ export function QueueItem({
                     className="w-full resize-none rounded border border-border bg-field px-2 py-1 text-sm text-foreground"
                 />
                 <div className="flex flex-wrap justify-end gap-2 text-xs">
-                    <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => setDraft(null)}>
+                    <button
+                        type="button"
+                        className="text-muted-foreground hover:text-foreground"
+                        onClick={() => setDraft(null)}
+                    >
                         {labels.cancel}
                     </button>
                     <button
@@ -122,27 +126,59 @@ export function QueueItem({
     return (
         <li className="flex min-w-0 items-start gap-2 rounded-md bg-card px-2 py-1.5">
             <div className="min-w-0 flex-1">
-                <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground" title={value}>
+                <p
+                    className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground"
+                    title={value}
+                >
                     {value}
                 </p>
-                {labels.files ? <p className="text-xs text-foreground-subtle">{labels.files}</p> : null}
+                {labels.files ? (
+                    <p className="text-xs text-foreground-subtle">{labels.files}</p>
+                ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
                 {onSendNow ? (
-                    <button type="button" aria-label={labels.sendNow} title={labels.sendNow} disabled={disabled} onClick={onSendNow} className={icon}>
+                    <button
+                        type="button"
+                        aria-label={labels.sendNow}
+                        title={labels.sendNow}
+                        disabled={disabled}
+                        onClick={onSendNow}
+                        className={icon}
+                    >
                         <Send className="size-4" />
                     </button>
                 ) : null}
-                <button type="button" aria-label={labels.edit} title={labels.edit} disabled={disabled} onClick={() => setDraft(value)} className={icon}>
+                <button
+                    type="button"
+                    aria-label={labels.edit}
+                    title={labels.edit}
+                    disabled={disabled}
+                    onClick={() => setDraft(value)}
+                    className={icon}
+                >
                     <Pencil className="size-4" />
                 </button>
-                <button type="button" aria-label={labels.remove} title={labels.remove} disabled={disabled} onClick={onRemove} className={icon}>
+                <button
+                    type="button"
+                    aria-label={labels.remove}
+                    title={labels.remove}
+                    disabled={disabled}
+                    onClick={onRemove}
+                    className={icon}
+                >
                     <X className="size-4" />
                 </button>
                 {first && last ? null : (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <button type="button" aria-label={labels.menu} title={labels.menu} disabled={disabled} className={icon}>
+                            <button
+                                type="button"
+                                aria-label={labels.menu}
+                                title={labels.menu}
+                                disabled={disabled}
+                                className={icon}
+                            >
                                 <MoreHorizontal className="size-4" />
                             </button>
                         </DropdownMenuTrigger>

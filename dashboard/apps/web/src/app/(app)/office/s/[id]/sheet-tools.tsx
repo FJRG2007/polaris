@@ -84,7 +84,9 @@ export function SheetTools({
                     onClose={() => setOpen(null)}
                     onDone={(moved) =>
                         toast.show({
-                            title: moved ? t("sheetTools.moved", { count: moved }) : t("sheetTools.nothingNeededMoving")
+                            title: moved
+                                ? t("sheetTools.moved", { count: moved })
+                                : t("sheetTools.nothingNeededMoving")
                         })
                     }
                 />
@@ -96,7 +98,9 @@ export function SheetTools({
                     cells={cells}
                     sheetId={sheetId}
                     onClose={() => setOpen(null)}
-                    onDone={(filled, said) => toast.show({ title: said || t("sheetTools.filled", { count: filled }) })}
+                    onDone={(filled, said) =>
+                        toast.show({ title: said || t("sheetTools.filled", { count: filled }) })
+                    }
                 />
             ) : null}
         </>
@@ -129,7 +133,12 @@ function SortDialog({
         setProblem("");
         try {
             const changes = engine.computeSortChanges(
-                { range: range.trim().toUpperCase(), byColumn: column.trim().toUpperCase(), ascending, hasHeader },
+                {
+                    range: range.trim().toUpperCase(),
+                    byColumn: column.trim().toUpperCase(),
+                    ascending,
+                    hasHeader
+                },
                 (address) => {
                     const at = engine.parseAddress(address);
                     return {
@@ -153,7 +162,9 @@ function SortDialog({
             // The engine refuses with a sentence somebody can act on - a column
             // outside the range, a range with one row in it - so it is shown
             // rather than swallowed.
-            setProblem(caught instanceof Error ? caught.message : "That range could not be sorted.");
+            setProblem(
+                caught instanceof Error ? caught.message : "That range could not be sorted."
+            );
         }
     };
 
@@ -162,13 +173,13 @@ function SortDialog({
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle>{t("sheetTools.sortARange")}</DialogTitle>
-                    <DialogDescription>
-                        {t("sheetTools.onlyWhatIsInsideThe")}
-                    </DialogDescription>
+                    <DialogDescription>{t("sheetTools.onlyWhatIsInsideThe")}</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3">
                     <label className="block">
-                        <span className="mb-1 block text-[12px] text-muted-foreground">{t("sheetTools.range")}</span>
+                        <span className="mb-1 block text-[12px] text-muted-foreground">
+                            {t("sheetTools.range")}
+                        </span>
                         <Input
                             value={range}
                             // i18n-ignore: a cell range, the same in every language
@@ -300,9 +311,7 @@ function FillDialog({
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle>{t("sheetTools.fillFromExamples")}</DialogTitle>
-                    <DialogDescription>
-                        {t("sheetTools.typeTheAnswerYouWant")}
-                    </DialogDescription>
+                    <DialogDescription>{t("sheetTools.typeTheAnswerYouWant")}</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3">
                     <label className="block">

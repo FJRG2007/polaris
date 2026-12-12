@@ -151,7 +151,10 @@ export function CustomProvidersCard({ initial }: { initial: CustomProviderView[]
         const previous = rows;
         setRows(rows.filter((one) => one.slug !== row.slug));
         setError(null);
-        const result = await runAction(() => removeCustomProviderAction({ slug: row.slug }), setError);
+        const result = await runAction(
+            () => removeCustomProviderAction({ slug: row.slug }),
+            setError
+        );
         if (!result?.ok) {
             setRows(previous);
             if (result) setError(words(result.reason));
@@ -164,9 +167,7 @@ export function CustomProvidersCard({ initial }: { initial: CustomProviderView[]
                 <div className="flex min-w-0 items-start gap-3">
                     <div className="min-w-0 flex-1">
                         <h2 className="text-sm font-medium">{t("admin.providers.custom.title")}</h2>
-                        <p className={settingType.hint}>
-                            {t("admin.providers.custom.hint")}
-                        </p>
+                        <p className={settingType.hint}>{t("admin.providers.custom.hint")}</p>
                     </div>
                     <Button
                         size="sm"
@@ -194,7 +195,10 @@ export function CustomProvidersCard({ initial }: { initial: CustomProviderView[]
                                     className="size-4 shrink-0"
                                 />
                                 <div className="min-w-0 flex-1">
-                                    <p className={cn(settingType.body, "truncate")} title={row.name}>
+                                    <p
+                                        className={cn(settingType.body, "truncate")}
+                                        title={row.name}
+                                    >
                                         {row.name}
                                     </p>
                                     <p

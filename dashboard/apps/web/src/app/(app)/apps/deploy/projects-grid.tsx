@@ -418,18 +418,14 @@ function ProjectMenu({
                         <ExternalLink className="size-4" /> {t("projects.open")}
                         <MenuShortcut keys="Enter" />
                     </ContextMenuItem>
-                    <ContextMenuItem
-                        onSelect={() => openLink(href)}
-                    >
+                    <ContextMenuItem onSelect={() => openLink(href)}>
                         <SquareArrowOutUpRight className="size-4" /> {t("projects.openNewTab")}
                         <MenuShortcut keys="Mod+Enter" />
                     </ContextMenuItem>
                     <ContextMenuItem onSelect={() => router.push(`${href}/settings`)}>
                         <Settings className="size-4" /> {t("projects.settings")}
                     </ContextMenuItem>
-                    <ContextMenuItem
-                        onSelect={() => void writeClipboardText(project.id)}
-                    >
+                    <ContextMenuItem onSelect={() => void writeClipboardText(project.id)}>
                         <Copy className="size-4" /> {t("projects.copyId")}
                     </ContextMenuItem>
                     {canManage && (
@@ -566,7 +562,10 @@ const ProjectCard = forwardRef<
                 <h3 className="truncate text-sm font-medium" title={project.name}>
                     {project.name}
                 </h3>
-                <span className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground" title={t("projects.services", { count: project.total })}>
+                <span
+                    className="min-w-0 max-w-full shrink-0 truncate text-xs text-muted-foreground"
+                    title={t("projects.services", { count: project.total })}
+                >
                     {t("projects.services", { count: project.total })}
                 </span>
             </div>

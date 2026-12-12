@@ -106,7 +106,8 @@ export function IpRuleDialog({
                             <label
                                 key={option}
                                 className={cn(
-                                    settingType.body, "flex min-w-0 items-start gap-2 rounded-md border border-border p-2.5",
+                                    settingType.body,
+                                    "flex min-w-0 items-start gap-2 rounded-md border border-border p-2.5",
                                     mode === option && "border-primary/60 bg-primary/5",
                                     unavailable && "cursor-not-allowed opacity-60"
                                 )}
@@ -121,7 +122,9 @@ export function IpRuleDialog({
                                 />
                                 <span className="flex min-w-0 flex-col">
                                     <span>{t(`connectedApps.ip.modes.${option}.label`)}</span>
-                                    <span className={cn(settingType.hint, "[overflow-wrap:anywhere]")}>
+                                    <span
+                                        className={cn(settingType.hint, "[overflow-wrap:anywhere]")}
+                                    >
                                         {option === "origin"
                                             ? approvedIp
                                                 ? t("connectedApps.ip.modes.origin.hint", {
@@ -155,9 +158,7 @@ export function IpRuleDialog({
                             onChange={(next) => setDeny(next.slice(0, IP_LIST_MAX))}
                         />
                         {!valid ? (
-                            <p className={settingType.hint}>
-                                {t("connectedApps.ip.listEmpty")}
-                            </p>
+                            <p className={settingType.hint}>{t("connectedApps.ip.listEmpty")}</p>
                         ) : null}
                     </div>
                 ) : null}

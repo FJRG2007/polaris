@@ -244,7 +244,12 @@ export function OwnerDomainsView({
                             </p>
                         )}
                         <div className="flex flex-wrap justify-end gap-2">
-                            <Button type="button" variant="ghost" disabled={busy} onClick={() => setAdding(false)}>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={busy}
+                                onClick={() => setAdding(false)}
+                            >
                                 {t("ownerDomains.cancel")}
                             </Button>
                             <Button

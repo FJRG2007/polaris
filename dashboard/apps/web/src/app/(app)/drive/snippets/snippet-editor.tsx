@@ -352,7 +352,8 @@ export function SnippetEditor({ snippet }: { snippet?: EditorSnippet }) {
                             className="max-w-[12rem]"
                         />
                         <span className="ms-auto text-xs text-muted-foreground">
-                            {used.toLocaleString(numberLocale)} / {MAX_SNIPPET_TOTAL_CHARS.toLocaleString(numberLocale)}
+                            {used.toLocaleString(numberLocale)} /{" "}
+                            {MAX_SNIPPET_TOTAL_CHARS.toLocaleString(numberLocale)}
                         </span>
                     </div>
 

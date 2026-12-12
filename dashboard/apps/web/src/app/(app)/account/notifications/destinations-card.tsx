@@ -105,7 +105,12 @@ export function DestinationsCard({
             </CardHeader>
             <CardBody className="p-0">
                 {destinations.length === 0 ? (
-                    <p className={cn(settingType.body, "px-4 py-6 text-center text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.body,
+                            "px-4 py-6 text-center text-muted-foreground"
+                        )}
+                    >
                         {t("destinations.empty")}
                     </p>
                 ) : (
@@ -120,7 +125,12 @@ export function DestinationsCard({
                                             <Webhook className="size-4 shrink-0 text-muted-foreground" />
                                         )}
                                         <div className="min-w-0">
-                                            <p className={cn(settingType.body, "truncate font-medium")}>
+                                            <p
+                                                className={cn(
+                                                    settingType.body,
+                                                    "truncate font-medium"
+                                                )}
+                                            >
                                                 {destination.name}
                                             </p>
                                             <p className={cn(settingType.hint, "truncate")}>

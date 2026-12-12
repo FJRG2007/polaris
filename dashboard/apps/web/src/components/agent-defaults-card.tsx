@@ -320,7 +320,10 @@ export function AgentDefaultsCard({
                                         ? null
                                         : {
                                               mode: next === "one" ? "one" : "task",
-                                              model: next === "one" ? (tier.enigma.subagentModels?.model ?? "") : ""
+                                              model:
+                                                  next === "one"
+                                                      ? (tier.enigma.subagentModels?.model ?? "")
+                                                      : ""
                                           }
                                 )
                             }

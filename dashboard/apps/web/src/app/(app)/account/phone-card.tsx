@@ -160,7 +160,11 @@ export function PhoneCard({
     const full = phones.length >= PHONE_LIMIT;
     const confirmedCount = phones.filter((entry) => entry.verified).length;
 
-    async function run(key: string, action: () => Promise<Result>, refresh = true): Promise<boolean> {
+    async function run(
+        key: string,
+        action: () => Promise<Result>,
+        refresh = true
+    ): Promise<boolean> {
         setBusy(key);
         setError(null);
         const result = await action().catch(() => ({ error: ts("errors.checkForm") }));
@@ -211,7 +215,8 @@ export function PhoneCard({
         router.refresh();
         // The next thing anybody does with a new number is confirm it.
         const added = result.id;
-        if (canSend && (await run(added, () => actions.sendCode(added), false))) setConfirming(added);
+        if (canSend && (await run(added, () => actions.sendCode(added), false)))
+            setConfirming(added);
     }
 
     return (
@@ -223,7 +228,9 @@ export function PhoneCard({
                         <h2 className="text-sm font-medium">{t("phone.title")}</h2>
                         <p className={settingType.hint}>{t("phone.description")}</p>
                         {enforced ? (
-                            <p className={cn(settingType.hint, "mt-1")}>{t("phone.requiredByAdmin")}</p>
+                            <p className={cn(settingType.hint, "mt-1")}>
+                                {t("phone.requiredByAdmin")}
+                            </p>
                         ) : null}
                     </div>
                     <Button
@@ -252,7 +259,9 @@ export function PhoneCard({
                                 open={confirming === entry.id}
                                 actions={actions}
                                 onSendCode={() => void sendCode(entry)}
-                                onMakePrimary={() => void run(entry.id, () => actions.makePrimary(entry.id))}
+                                onMakePrimary={() =>
+                                    void run(entry.id, () => actions.makePrimary(entry.id))
+                                }
                                 onRemove={() => setRemoving(entry)}
                                 onVerified={() => {
                                     setConfirming(null);
@@ -263,7 +272,9 @@ export function PhoneCard({
                         ))}
                     </ul>
                 ) : (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("phone.empty")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("phone.empty")}
+                    </p>
                 )}
 
                 {full ? <p className={settingType.hint}>{t("phone.limitReached")}</p> : null}
@@ -291,7 +302,9 @@ export function PhoneCard({
                                 disabled={full}
                                 className="min-w-0"
                             />
-                            {duplicate ? <p className={settingType.error}>{t("phone.duplicate")}</p> : null}
+                            {duplicate ? (
+                                <p className={settingType.error}>{t("phone.duplicate")}</p>
+                            ) : null}
                         </div>
                         <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" onClick={() => setAdding(null)}>
@@ -367,9 +380,13 @@ function PhoneRow({
                 <div className="ms-auto flex shrink-0 flex-wrap items-center gap-1.5">
                     {entry.primary ? <Badge variant="primary">{t("phone.primary")}</Badge> : null}
                     {entry.verified ? (
-                        <Badge className="border-success-edge text-success">{t("phone.confirmed")}</Badge>
+                        <Badge className="border-success-edge text-success">
+                            {t("phone.confirmed")}
+                        </Badge>
                     ) : (
-                        <Badge className="border-warning-edge text-warning">{t("phone.unconfirmed")}</Badge>
+                        <Badge className="border-warning-edge text-warning">
+                            {t("phone.unconfirmed")}
+                        </Badge>
                     )}
                     {!askable || open ? null : (
                         <Button
@@ -414,7 +431,11 @@ function PhoneRow({
                                 </DropdownMenuItem>
                             )}
                             {askable ? (
-                                <DropdownMenuItem disabled={!canSend || working} title={sendTitle} onSelect={onSendCode}>
+                                <DropdownMenuItem
+                                    disabled={!canSend || working}
+                                    title={sendTitle}
+                                    onSelect={onSendCode}
+                                >
                                     <Send className="size-3.5" />
                                     {open ? t("phone.resend") : t("phone.sendCode")}
                                 </DropdownMenuItem>
@@ -430,7 +451,9 @@ function PhoneRow({
                                 <span className="flex min-w-0 flex-col">
                                     {t("phone.remove")}
                                     {locked ? (
-                                        <span className={settingType.hint}>{t("phone.lastRequired")}</span>
+                                        <span className={settingType.hint}>
+                                            {t("phone.lastRequired")}
+                                        </span>
                                     ) : null}
                                 </span>
                             </DropdownMenuItem>
@@ -632,7 +655,9 @@ function RemovePhoneDialog({
         const password = String(new FormData(event.currentTarget).get("password") ?? "");
         setBusy(true);
         setError(null);
-        const result = await remove({ id: entry.id, password }).catch(() => ({ error: ts("errors.checkForm") }));
+        const result = await remove({ id: entry.id, password }).catch(() => ({
+            error: ts("errors.checkForm")
+        }));
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -647,13 +672,21 @@ function RemovePhoneDialog({
                 <DialogHeader>
                     <DialogTitle>{t("phone.removeTitle")}</DialogTitle>
                     <DialogDescription>
-                        {t("phone.removeDescription", { phone: entry ? readable(entry.phone) : "" })}
+                        {t("phone.removeDescription", {
+                            phone: entry ? readable(entry.phone) : ""
+                        })}
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
                     <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("emails.currentPassword")}
-                        <Input name="password" type="password" required autoFocus autoComplete="current-password" />
+                        <Input
+                            name="password"
+                            type="password"
+                            required
+                            autoFocus
+                            autoComplete="current-password"
+                        />
                     </label>
                     <Feedback error={error} />
                     <div className="flex flex-wrap justify-end gap-2">

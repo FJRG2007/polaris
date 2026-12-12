@@ -32,7 +32,9 @@ type Parsed<T> = { row: T | null; wrong: 0 | 1 | null; issue: string | null };
 
 /** Runs a two-field schema, and says which field is wrong only once something is typed in it. */
 function parsePair<T>(
-    result: { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } },
+    result:
+        | { success: true; data: T }
+        | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } },
     keys: [string, string],
     values: [string, string]
 ): Parsed<T> {
@@ -68,7 +70,9 @@ export function DnsLocalSection() {
                     )
                 }
                 onAdd={(row) => setRecords((current) => [...current, row])}
-                onRemove={(index) => setRecords((current) => current.filter((_, at) => at !== index))}
+                onRemove={(index) =>
+                    setRecords((current) => current.filter((_, at) => at !== index))
+                }
             />
             <PairCard
                 section="aliases"
@@ -84,7 +88,9 @@ export function DnsLocalSection() {
                     )
                 }
                 onAdd={(row) => setAliases((current) => [...current, row])}
-                onRemove={(index) => setAliases((current) => current.filter((_, at) => at !== index))}
+                onRemove={(index) =>
+                    setAliases((current) => current.filter((_, at) => at !== index))
+                }
                 notice={
                     aliasClash.length > 0 ? (
                         <p className="text-xs text-danger-ink">
@@ -107,10 +113,14 @@ export function DnsLocalSection() {
                     )
                 }
                 issueText={(issue) =>
-                    issue === "invalidName" ? t("validation.invalidDomain") : t("validation.invalidForwardServer")
+                    issue === "invalidName"
+                        ? t("validation.invalidDomain")
+                        : t("validation.invalidForwardServer")
                 }
                 onAdd={(row) => setForwards((current) => [...current, row])}
-                onRemove={(index) => setForwards((current) => current.filter((_, at) => at !== index))}
+                onRemove={(index) =>
+                    setForwards((current) => current.filter((_, at) => at !== index))
+                }
             />
             <DnsSaveBar />
         </div>
@@ -183,7 +193,11 @@ function PairCard<T>({
                             <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
                                 <tr>
                                     {headers.map((header) => (
-                                        <th key={header} scope="col" className="w-1/2 px-3 py-2 text-start font-medium">
+                                        <th
+                                            key={header}
+                                            scope="col"
+                                            className="w-1/2 px-3 py-2 text-start font-medium"
+                                        >
                                             {header}
                                         </th>
                                     ))}
@@ -194,7 +208,10 @@ function PairCard<T>({
                             </thead>
                             <tbody>
                                 {rows.map(([first, second], index) => (
-                                    <tr key={`${first}-${second}-${index}`} className="border-t border-border">
+                                    <tr
+                                        key={`${first}-${second}-${index}`}
+                                        className="border-t border-border"
+                                    >
                                         <td className="max-w-0 px-3 py-2 align-middle">
                                             <span className="block truncate" title={first}>
                                                 {first}
@@ -249,7 +266,9 @@ function PairCard<T>({
                             />
                         ))}
                         {parsed.issue && issueText ? (
-                            <span className="text-xs text-danger-ink">{issueText(parsed.issue)}</span>
+                            <span className="text-xs text-danger-ink">
+                                {issueText(parsed.issue)}
+                            </span>
                         ) : null}
                         <div className="flex flex-wrap justify-end gap-2">
                             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>

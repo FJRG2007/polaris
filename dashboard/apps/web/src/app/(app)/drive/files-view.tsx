@@ -53,7 +53,13 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { matchesStructured, NAME_SEARCH, parseSearch, PATH_SEARCH } from "./search-query";
 import { readSnapshot, writeSnapshot } from "@/lib/snapshot-cache";
 import { UserProfileDialog } from "@/components/user-profile-dialog";
-import { driveByteUrl, FilePreview, isViewable, viewerKind, type ViewerTarget } from "./file-viewer";
+import {
+    driveByteUrl,
+    FilePreview,
+    isViewable,
+    viewerKind,
+    type ViewerTarget
+} from "./file-viewer";
 import { LARGEST as PRELOAD_LARGEST, preloadPicture } from "@/lib/drive/picture-cache";
 import * as targetRules from "./menu-targets";
 import { plainTap } from "@/lib/plain-tap";
@@ -1064,7 +1070,8 @@ export function FilesView({
      *  upload Ctrl+V does with a copied picture. */
     async function pastePictures() {
         const files = await menuPaste.pictures();
-        if (files && abilities.write && !inTrash) onUpload(pastedItems(files, t("filesView.pastedImage"), new Date()));
+        if (files && abilities.write && !inTrash)
+            onUpload(pastedItems(files, t("filesView.pastedImage"), new Date()));
     }
 
     useEffect(() => {
@@ -1606,9 +1613,7 @@ export function FilesView({
                 ) : null}
                 <ContextMenuItem
                     onSelect={() =>
-                        void writeClipboardText(
-                            targets.map((item) => item.path).join("\n")
-                        )
+                        void writeClipboardText(targets.map((item) => item.path).join("\n"))
                     }
                 >
                     <ClipboardCopy className="size-4" />
@@ -1689,7 +1694,10 @@ export function FilesView({
                             </ContextMenuSubTrigger>
                             <ContextMenuSubContent>
                                 {onDelete ? (
-                                    <ContextMenuItem variant="danger" onSelect={() => onDelete(targets)}>
+                                    <ContextMenuItem
+                                        variant="danger"
+                                        onSelect={() => onDelete(targets)}
+                                    >
                                         <Trash2 className="size-4" />
                                         {t("filesView.menu.trash")}
                                         <ShortcutHint id="drive.delete" />
@@ -2740,7 +2748,12 @@ export function FilesView({
                 >
                     {selectedEntries.length > 0 ? (
                         <>
-                            <span className="min-w-0 max-w-full shrink-0 truncate font-medium" title={t("filesView.tally.selected", { count: selectedEntries.length })}>
+                            <span
+                                className="min-w-0 max-w-full shrink-0 truncate font-medium"
+                                title={t("filesView.tally.selected", {
+                                    count: selectedEntries.length
+                                })}
+                            >
                                 {t("filesView.tally.selected", { count: selectedEntries.length })}
                             </span>
                             <div className="ms-auto flex items-center gap-1">
@@ -3687,7 +3700,9 @@ export function FilesView({
                                 // What the paste keys do here with nothing cut or
                                 // copied in the explorer: upload a copied picture.
                                 <ContextMenuItem
-                                    disabled={!abilities.write || uploading || !!menuPaste.blockedHint}
+                                    disabled={
+                                        !abilities.write || uploading || !!menuPaste.blockedHint
+                                    }
                                     onSelect={() => void pastePictures()}
                                 >
                                     <ClipboardPaste className="size-4" />
@@ -4096,7 +4111,9 @@ export function FilesView({
                                     ? sizeLabel(detailsTarget)
                                     : t("filesView.details.bytes", {
                                           size: formatBytes(BigInt(detailsTarget.size)),
-                                          bytes: Number(detailsTarget.size).toLocaleString(format.numberLocale)
+                                          bytes: Number(detailsTarget.size).toLocaleString(
+                                              format.numberLocale
+                                          )
                                       })}
                             </dd>
                             <dt className="text-muted-foreground">

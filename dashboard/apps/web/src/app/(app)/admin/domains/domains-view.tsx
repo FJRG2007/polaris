@@ -217,7 +217,10 @@ export function DomainsView() {
                     type="button"
                     aria-expanded={advanced}
                     onClick={() => setAdvanced((value) => !value)}
-                    className={cn(settingType.small, "inline-flex w-fit items-center gap-1 text-muted-foreground hover:text-foreground")}
+                    className={cn(
+                        settingType.small,
+                        "inline-flex w-fit items-center gap-1 text-muted-foreground hover:text-foreground"
+                    )}
                 >
                     {advanced ? (
                         <ChevronDown className="size-3.5" />
@@ -429,7 +432,10 @@ export function AppDomains({
             </label>
             <p className={settingType.hint}>
                 {t("domains.own.noDomain")}{" "}
-                <Link href="/admin/domains/remote-access#polaris-cloud" className="text-primary hover:underline">
+                <Link
+                    href="/admin/domains/remote-access#polaris-cloud"
+                    className="text-primary hover:underline"
+                >
                     {t("domains.own.getCloudName")}
                 </Link>
             </p>
@@ -449,9 +455,7 @@ export function AppDomains({
                 {!sharingCheck.ok ? (
                     <span className={settingType.error}>{t("domains.own.invalidAddress")}</span>
                 ) : null}
-                <span className={settingType.hint}>
-                    {t("domains.own.sharingDomainHint")}
-                </span>
+                <span className={settingType.hint}>{t("domains.own.sharingDomainHint")}</span>
                 <Suggestion
                     value={sharingDomain.value}
                     suggestion={suggestions.sharing}
@@ -463,7 +467,9 @@ export function AppDomains({
 
             <div className="flex flex-wrap items-center justify-end gap-3">
                 {saved && !changed ? (
-                    <span className={cn(settingType.body, "text-success")}>{t("domains.saved")}</span>
+                    <span className={cn(settingType.body, "text-success")}>
+                        {t("domains.saved")}
+                    </span>
                 ) : null}
                 <Button
                     onClick={save}
@@ -593,12 +599,12 @@ function DashboardDomains({
                             />
                         </label>
                         {draft.trim() !== "" && !valid ? (
-                            <span className={settingType.error}>{t("domains.answers.notADomain")}</span>
+                            <span className={settingType.error}>
+                                {t("domains.answers.notADomain")}
+                            </span>
                         ) : null}
                         {known ? (
-                            <span className={settingType.hint}>
-                                {t("domains.answers.known")}
-                            </span>
+                            <span className={settingType.hint}>{t("domains.answers.known")}</span>
                         ) : null}
                         {error ? <ErrorNote message={error} /> : null}
                         <div className="flex flex-wrap justify-end gap-2">
@@ -648,7 +654,10 @@ function Suggestion({
         <button
             type="button"
             onClick={() => onUse(suggestion)}
-            className={cn(settingType.small, "w-fit text-primary underline-offset-2 hover:underline")}
+            className={cn(
+                settingType.small,
+                "w-fit text-primary underline-offset-2 hover:underline"
+            )}
         >
             {t("domains.own.use", { suggestion })}
         </button>
@@ -662,7 +671,12 @@ function Suggestion({
  */
 function ErrorNote({ message }: { message: string }) {
     return (
-        <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink")}>
+        <p
+            className={cn(
+                settingType.small,
+                "flex items-start gap-2 rounded-md border border-danger-edge bg-danger-soft px-3 py-2 text-danger-ink"
+            )}
+        >
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {message}
         </p>
     );
@@ -679,7 +693,10 @@ export function LocalCertificate({ localName = "polaris.local" }: { localName?: 
             </p>
             <a
                 href="/api/system/local-ca"
-                className={cn(settingType.small, "inline-flex w-fit items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-medium text-foreground transition-colors hover:bg-muted")}
+                className={cn(
+                    settingType.small,
+                    "inline-flex w-fit items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 font-medium text-foreground transition-colors hover:bg-muted"
+                )}
             >
                 <Download className="size-3.5" /> {t("domains.certificate.download")}
             </a>
@@ -825,14 +842,21 @@ export function DuckDns({
                 <button
                     type="button"
                     onClick={clearToken}
-                    className={cn(settingType.small, "self-start text-muted-foreground underline-offset-2 hover:underline")}
+                    className={cn(
+                        settingType.small,
+                        "self-start text-muted-foreground underline-offset-2 hover:underline"
+                    )}
                 >
                     {t("domains.duckdns.removeToken")}
                 </button>
             ) : null}
             {syncResult ? (
                 <p
-                    className={cn(settingType.body, "flex items-center gap-1.5", syncResult.ok ? "text-success" : "text-danger")}
+                    className={cn(
+                        settingType.body,
+                        "flex items-center gap-1.5",
+                        syncResult.ok ? "text-success" : "text-danger"
+                    )}
                 >
                     {syncResult.ok ? (
                         <CheckCircle2 className="size-4" />
@@ -846,7 +870,9 @@ export function DuckDns({
 
             <div className="flex flex-wrap items-center justify-end gap-3">
                 {saved && !changed ? (
-                    <span className={cn(settingType.body, "text-success")}>{t("domains.saved")}</span>
+                    <span className={cn(settingType.body, "text-success")}>
+                        {t("domains.saved")}
+                    </span>
                 ) : null}
                 <Button onClick={save} disabled={saving || !changed || !subCheck.ok}>
                     {saving ? tc("actions.saving") : tc("actions.save")}
@@ -1014,7 +1040,12 @@ function NetworkExposure({ nonce }: { nonce: number }) {
                 </Button>
             }
         >
-            <div className={cn(settingType.small, "grid grid-cols-2 gap-x-6 gap-y-2 rounded-md border border-border/60 p-3")}>
+            <div
+                className={cn(
+                    settingType.small,
+                    "grid grid-cols-2 gap-x-6 gap-y-2 rounded-md border border-border/60 p-3"
+                )}
+            >
                 <StatusRow
                     label={t("domains.network.status.hosting")}
                     value={
@@ -1060,7 +1091,12 @@ function NetworkExposure({ nonce }: { nonce: number }) {
             </div>
 
             {status.natted && status.mode === "auto" && (
-                <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.small,
+                        "flex items-start gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-muted-foreground"
+                    )}
+                >
                     <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" />
                     {t("domains.network.natWarning", { ip: status.subdomainIp ?? "" })}
                 </p>
@@ -1069,7 +1105,12 @@ function NetworkExposure({ nonce }: { nonce: number }) {
             {status.placement === "home" &&
                 !status.duckdns &&
                 status.effectiveMode !== "wildcard" && (
-                    <p className={cn(settingType.small, "flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.small,
+                            "flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-muted-foreground"
+                        )}
+                    >
                         <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-primary" />
                         <span>
                             {t.rich("domains.network.homeAdvice", {
@@ -1125,7 +1166,9 @@ function NetworkExposure({ nonce }: { nonce: number }) {
 
             <div className="flex flex-wrap items-center justify-end gap-3">
                 {saved && !changed ? (
-                    <span className={cn(settingType.body, "text-success")}>{t("domains.saved")}</span>
+                    <span className={cn(settingType.body, "text-success")}>
+                        {t("domains.saved")}
+                    </span>
                 ) : null}
                 <Button onClick={save} disabled={busy || !changed || wildcardBad}>
                     {busy ? tc("actions.saving") : t("domains.network.saveExposure")}

@@ -159,9 +159,7 @@ export function ArchiveDialog({
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle className="truncate">{target?.name}</DialogTitle>
-                    <DialogDescription>
-                        {t("archiveDialog.description")}
-                    </DialogDescription>
+                    <DialogDescription>{t("archiveDialog.description")}</DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     {loading && entries === null && !previewError ? (
@@ -173,9 +171,7 @@ export function ArchiveDialog({
 
                     {previewError && entries === null ? (
                         <div className="flex flex-col gap-2 rounded-md border border-border p-3">
-                            <p className="text-sm">
-                                {t("archiveDialog.unreadable")}
-                            </p>
+                            <p className="text-sm">{t("archiveDialog.unreadable")}</p>
                             <div className="flex gap-2">
                                 <Input
                                     type="password"
@@ -299,7 +295,9 @@ export function ArchiveDialog({
                                 </DialogClose>
                                 <Button type="button" onClick={onExtract} disabled={pending}>
                                     <FolderInput className="size-4" />
-                                    {pending ? t("archiveDialog.extracting") : t("archiveDialog.extract")}
+                                    {pending
+                                        ? t("archiveDialog.extracting")
+                                        : t("archiveDialog.extract")}
                                 </Button>
                             </div>
                         </>

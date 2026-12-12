@@ -133,7 +133,13 @@ export function PeopleView({
         <PlainNames>
             <div className="flex flex-col gap-4">
                 {error && (
-                    <p role="alert" className={cn(settingType.body, "bg-danger-soft text-danger-ink rounded-md px-3 py-2")}>
+                    <p
+                        role="alert"
+                        className={cn(
+                            settingType.body,
+                            "bg-danger-soft text-danger-ink rounded-md px-3 py-2"
+                        )}
+                    >
                         {error}
                     </p>
                 )}
@@ -144,7 +150,10 @@ export function PeopleView({
                             <Users className="size-4 shrink-0" /> {t("people.title")}
                             <span className={cn(settingType.hint, "font-normal")}>
                                 {memberLimit > 0
-                                    ? t("form.ofLimit", { count: members.length, limit: memberLimit })
+                                    ? t("form.ofLimit", {
+                                          count: members.length,
+                                          limit: memberLimit
+                                      })
                                     : members.length}
                             </span>
                         </CardTitle>
@@ -169,16 +178,25 @@ export function PeopleView({
                             search instead of a glance. */}
                         <div className="overflow-x-auto">
                             <table className={cn(settingType.body, "w-full")}>
-                                <thead className={cn(settingType.small, "bg-surface/60 text-muted-foreground text-start")}>
+                                <thead
+                                    className={cn(
+                                        settingType.small,
+                                        "bg-surface/60 text-muted-foreground text-start"
+                                    )}
+                                >
                                     <tr>
-                                        <th className="px-3 py-2 font-medium">{t("people.columns.person")}</th>
+                                        <th className="px-3 py-2 font-medium">
+                                            {t("people.columns.person")}
+                                        </th>
                                         <th className="hidden px-3 py-2 font-medium sm:table-cell">
                                             {t("people.columns.teams")}
                                         </th>
                                         <th className="hidden px-3 py-2 font-medium lg:table-cell">
                                             {t("people.columns.joined")}
                                         </th>
-                                        <th className="px-3 py-2 font-medium">{t("people.columns.role")}</th>
+                                        <th className="px-3 py-2 font-medium">
+                                            {t("people.columns.role")}
+                                        </th>
                                         <th className="w-10 px-3 py-2" />
                                     </tr>
                                 </thead>
@@ -227,7 +245,10 @@ export function PeopleView({
                                                                     </PersonName>
                                                                 </span>
                                                                 <span
-                                                                    className={cn(settingType.hint, "truncate")}
+                                                                    className={cn(
+                                                                        settingType.hint,
+                                                                        "truncate"
+                                                                    )}
                                                                     title={member.contact}
                                                                 >
                                                                     {member.contact}
@@ -236,14 +257,22 @@ export function PeopleView({
                                                         </span>
                                                     </td>
                                                     <td
-                                                        className={cn(settingType.hint, "hidden max-w-0 truncate px-3 py-2 sm:table-cell")}
+                                                        className={cn(
+                                                            settingType.hint,
+                                                            "hidden max-w-0 truncate px-3 py-2 sm:table-cell"
+                                                        )}
                                                         title={member.teams.join(", ")}
                                                     >
                                                         {member.teams.length > 0
                                                             ? member.teams.join(", ")
                                                             : t("people.noTeams")}
                                                     </td>
-                                                    <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
+                                                    <td
+                                                        className={cn(
+                                                            settingType.hint,
+                                                            "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                                        )}
+                                                    >
                                                         {member.joinedAt
                                                             ? format.date(member.joinedAt)
                                                             : ""}
@@ -251,7 +280,9 @@ export function PeopleView({
                                                     <td className="px-3 py-2">
                                                         {owner || !canManage ? (
                                                             <Badge
-                                                                variant={owner ? "primary" : "neutral"}
+                                                                variant={
+                                                                    owner ? "primary" : "neutral"
+                                                                }
                                                             >
                                                                 {member.roleName}
                                                             </Badge>
@@ -259,8 +290,13 @@ export function PeopleView({
                                                             <Select
                                                                 value={member.role}
                                                                 options={options}
-                                                                aria-label={t("form.roleFor", { name: member.name })}
-                                                                className={cn(settingType.body, "h-8 w-32")}
+                                                                aria-label={t("form.roleFor", {
+                                                                    name: member.name
+                                                                })}
+                                                                className={cn(
+                                                                    settingType.body,
+                                                                    "h-8 w-32"
+                                                                )}
                                                                 onValueChange={(next) =>
                                                                     void run(() =>
                                                                         setOrgMemberRoleAction(
@@ -280,18 +316,31 @@ export function PeopleView({
                                                                 aria-label={
                                                                     self
                                                                         ? t("people.leaveOrg")
-                                                                        : t("form.removeName", { name: member.name })
+                                                                        : t("form.removeName", {
+                                                                              name: member.name
+                                                                          })
                                                                 }
-                                                                title={self ? t("form.leave") : t("form.remove")}
+                                                                title={
+                                                                    self
+                                                                        ? t("form.leave")
+                                                                        : t("form.remove")
+                                                                }
                                                                 className="text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
                                                                 onClick={async () => {
                                                                     const ok = await confirm({
                                                                         title: self
                                                                             ? t("people.leaveTitle")
-                                                                            : t("people.removeTitle", { name: member.name }),
+                                                                            : t(
+                                                                                  "people.removeTitle",
+                                                                                  {
+                                                                                      name: member.name
+                                                                                  }
+                                                                              ),
                                                                         description: self
                                                                             ? t("people.leaveBody")
-                                                                            : t("people.removeBody"),
+                                                                            : t(
+                                                                                  "people.removeBody"
+                                                                              ),
                                                                         confirmLabel: self
                                                                             ? t("form.leave")
                                                                             : t("form.remove"),
@@ -345,16 +394,29 @@ export function PeopleView({
                                         <Mail className="size-4 shrink-0" aria-hidden />
                                     </span>
                                     <div className="min-w-0 flex-[1_1_16rem]">
-                                        <p className={cn(settingType.body, "truncate")} title={invite.email}>
+                                        <p
+                                            className={cn(settingType.body, "truncate")}
+                                            title={invite.email}
+                                        >
                                             {invite.email}
                                         </p>
                                         <p className={cn(settingType.hint, "truncate")}>
                                             {invite.sentAt
                                                 ? t("people.emailedBy", { name: invite.invitedBy })
-                                                : t("people.notEmailed", { name: invite.invitedBy })}
+                                                : t("people.notEmailed", {
+                                                      name: invite.invitedBy
+                                                  })}
                                         </p>
                                     </div>
-                                    <span className={cn(settingType.hint, "hidden min-w-0 max-w-full shrink-0 truncate lg:inline")} title={t("people.until", { date: format.date(invite.expiresAt) })}>
+                                    <span
+                                        className={cn(
+                                            settingType.hint,
+                                            "hidden min-w-0 max-w-full shrink-0 truncate lg:inline"
+                                        )}
+                                        title={t("people.until", {
+                                            date: format.date(invite.expiresAt)
+                                        })}
+                                    >
                                         {t("people.until", { date: format.date(invite.expiresAt) })}
                                     </span>
                                     <Badge variant="neutral">{invite.roleName}</Badge>
@@ -363,20 +425,33 @@ export function PeopleView({
                                             <button
                                                 type="button"
                                                 title={t("people.sendAgain")}
-                                                aria-label={t("people.sendAgainLabel", { email: invite.email })}
+                                                aria-label={t("people.sendAgainLabel", {
+                                                    email: invite.email
+                                                })}
                                                 className="ms-auto text-muted-foreground hover:bg-card-hover hover:text-foreground rounded p-1 transition-colors"
                                                 onClick={async () => {
                                                     setError("");
-                                                    const result = await resendOrgEmailInviteAction(orgId, invite.id);
+                                                    const result = await resendOrgEmailInviteAction(
+                                                        orgId,
+                                                        invite.id
+                                                    );
                                                     if (result.error) {
                                                         setError(result.error);
                                                         return;
                                                     }
                                                     if (result.sendError) {
-                                                        setError(t("people.sendAgainFailed", { reason: result.sendError }));
+                                                        setError(
+                                                            t("people.sendAgainFailed", {
+                                                                reason: result.sendError
+                                                            })
+                                                        );
                                                         setLastLink(result.url ?? null);
                                                     } else {
-                                                        toast.show({ title: t("people.sentAgain", { email: invite.email }) });
+                                                        toast.show({
+                                                            title: t("people.sentAgain", {
+                                                                email: invite.email
+                                                            })
+                                                        });
                                                     }
                                                     router.refresh();
                                                 }}
@@ -386,17 +461,23 @@ export function PeopleView({
                                             <button
                                                 type="button"
                                                 title={t("people.withdraw")}
-                                                aria-label={t("people.withdrawLabel", { name: invite.email })}
+                                                aria-label={t("people.withdrawLabel", {
+                                                    name: invite.email
+                                                })}
                                                 className="text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
                                                 onClick={async () => {
                                                     const ok = await confirm({
-                                                        title: t("people.withdrawTitle", { name: invite.email }),
+                                                        title: t("people.withdrawTitle", {
+                                                            name: invite.email
+                                                        }),
                                                         description: t("people.withdrawEmailBody"),
                                                         confirmLabel: t("people.withdraw"),
                                                         danger: true
                                                     });
                                                     if (!ok) return;
-                                                    await run(() => revokeOrgEmailInviteAction(orgId, invite.id));
+                                                    await run(() =>
+                                                        revokeOrgEmailInviteAction(orgId, invite.id)
+                                                    );
                                                 }}
                                             >
                                                 <X className="size-4 shrink-0" />
@@ -416,7 +497,10 @@ export function PeopleView({
                                         size={32}
                                     />
                                     <div className="min-w-0 flex-[1_1_16rem]">
-                                        <p className={cn(settingType.body, "truncate")} title={invitation.name}>
+                                        <p
+                                            className={cn(settingType.body, "truncate")}
+                                            title={invitation.name}
+                                        >
                                             <PersonName
                                                 id={invitation.userId}
                                                 name={invitation.name}
@@ -428,22 +512,38 @@ export function PeopleView({
                                                       name: invitation.invitedBy,
                                                       contact: invitation.contact
                                                   })
-                                                : t("people.invitedBy", { name: invitation.invitedBy })}
+                                                : t("people.invitedBy", {
+                                                      name: invitation.invitedBy
+                                                  })}
                                         </p>
                                     </div>
-                                    <span className={cn(settingType.hint, "hidden min-w-0 max-w-full shrink-0 truncate lg:inline")} title={t("people.until", { date: format.date(invitation.expiresAt) })}>
-                                        {t("people.until", { date: format.date(invitation.expiresAt) })}
+                                    <span
+                                        className={cn(
+                                            settingType.hint,
+                                            "hidden min-w-0 max-w-full shrink-0 truncate lg:inline"
+                                        )}
+                                        title={t("people.until", {
+                                            date: format.date(invitation.expiresAt)
+                                        })}
+                                    >
+                                        {t("people.until", {
+                                            date: format.date(invitation.expiresAt)
+                                        })}
                                     </span>
                                     <Badge variant="neutral">{invitation.roleName}</Badge>
                                     {canManage && (
                                         <button
                                             type="button"
                                             title={t("people.withdraw")}
-                                            aria-label={t("people.withdrawLabel", { name: invitation.name })}
+                                            aria-label={t("people.withdrawLabel", {
+                                                name: invitation.name
+                                            })}
                                             className="ms-auto text-muted-foreground hover:bg-danger-soft hover:text-danger rounded p-1 transition-colors"
                                             onClick={async () => {
                                                 const ok = await confirm({
-                                                    title: t("people.withdrawTitle", { name: invitation.name }),
+                                                    title: t("people.withdrawTitle", {
+                                                        name: invitation.name
+                                                    }),
                                                     description: t("people.withdrawAccountBody"),
                                                     confirmLabel: t("people.withdraw"),
                                                     danger: true
@@ -543,13 +643,15 @@ function InvitePerson({
                 </Button>
             </CardHeader>
             <CardBody className="flex flex-col gap-3">
-
                 {lastLink ? (
                     <div className="border-border flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
                         <span className={cn(settingType.hint, "w-full")}>
                             {t("people.invite.linkHint")}
                         </span>
-                        <code className="min-w-0 flex-[1_1_16rem] truncate text-xs" title={lastLink}>
+                        <code
+                            className="min-w-0 flex-[1_1_16rem] truncate text-xs"
+                            title={lastLink}
+                        >
                             {lastLink}
                         </code>
                         <Button
@@ -559,8 +661,9 @@ function InvitePerson({
                             aria-label={t("people.invite.copyLink")}
                             title={t("people.invite.copyLink")}
                             onClick={() =>
-                                void writeClipboardText(lastLink)
-                                    .then(() => toast.show({ title: t("people.invite.copied") }))
+                                void writeClipboardText(lastLink).then(() =>
+                                    toast.show({ title: t("people.invite.copied") })
+                                )
                             }
                         >
                             <Copy className="size-4 shrink-0" />
@@ -573,14 +676,20 @@ function InvitePerson({
                         picker: (
                             <Select
                                 key="picker"
-                                value={roles.some((entry) => entry.slug === defaultRole) ? defaultRole : initial}
+                                value={
+                                    roles.some((entry) => entry.slug === defaultRole)
+                                        ? defaultRole
+                                        : initial
+                                }
                                 options={options}
                                 aria-label={t("people.invite.defaultRoleLabel")}
                                 className="h-8 w-40"
                                 disabled={savingDefault}
                                 onValueChange={async (next) => {
                                     setSavingDefault(true);
-                                    const done = await onRun(() => setOrgDefaultInviteRoleAction(orgId, next));
+                                    const done = await onRun(() =>
+                                        setOrgDefaultInviteRoleAction(orgId, next)
+                                    );
                                     setSavingDefault(false);
                                     if (done) {
                                         setRole(next);
@@ -605,7 +714,8 @@ function InvitePerson({
                             const typed = identifier.trim();
                             if (!typed) return;
                             onLink(null);
-                            let emailed: { emailed?: boolean; url?: string; sendError?: string } = {};
+                            let emailed: { emailed?: boolean; url?: string; sendError?: string } =
+                                {};
                             const done = await onRun(async () => {
                                 const result = await inviteOrgMemberAction(orgId, typed, role);
                                 emailed = result;
@@ -658,10 +768,16 @@ function InvitePerson({
                                   })}
                         </p>
                         <p className={cn(settingType.hint, "w-full")}>
-                            {canInviteNewPeople ? t("people.invite.newPeople") : t("people.invite.existingOnly")}
+                            {canInviteNewPeople
+                                ? t("people.invite.newPeople")
+                                : t("people.invite.existingOnly")}
                         </p>
                         <div className="flex flex-wrap justify-end gap-2">
-                            <Button type="button" variant="ghost" onClick={() => setInviting(false)}>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => setInviting(false)}
+                            >
                                 {t("people.invite.cancel")}
                             </Button>
                             <Button type="submit" aria-disabled={!identifier.trim() || full}>

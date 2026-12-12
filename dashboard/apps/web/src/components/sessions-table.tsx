@@ -20,7 +20,11 @@
 import Link from "next/link";
 import { Fragment, useState, type ReactNode } from "react";
 import { DeviceGroupRow, GroupRowCells } from "@/components/device-group-row";
-import { deviceMembers, groupByDevice, type DeviceGroup } from "@/lib/device-sessions/device-groups";
+import {
+    deviceMembers,
+    groupByDevice,
+    type DeviceGroup
+} from "@/lib/device-sessions/device-groups";
 import { Badge, Button, cn } from "@polaris/ui";
 import type { DeviceSessionView } from "@/lib/device-sessions/sessions";
 import { RelativeTime } from "@/components/relative-time";
@@ -316,25 +320,28 @@ export function SessionsTable({
     const sessionRows = inUseFirst(sessions, now);
     const extensionRows = inUseFirst(extensions, now);
     const groups = groupByDevice(deviceMembers({ sessions, deviceSessions, extensions }));
-    const machines = machinesOf([
-        ...sessions.map((session) => ({
-            id: session.id,
-            ip: session.ip,
-            os: session.os,
-            current: session.current
-        })),
-        ...extensions.map((extension) => ({
-            id: extension.id,
-            ip: extension.ip,
-            os: extension.os
-        })),
-        ...deviceSessions.map((device) => ({
-            id: device.id,
-            ip: device.lastUsedIp ?? device.signedInIp,
-            os: device.os,
-            hostname: device.hostname
-        }))
-    ], groups);
+    const machines = machinesOf(
+        [
+            ...sessions.map((session) => ({
+                id: session.id,
+                ip: session.ip,
+                os: session.os,
+                current: session.current
+            })),
+            ...extensions.map((extension) => ({
+                id: extension.id,
+                ip: extension.ip,
+                os: extension.os
+            })),
+            ...deviceSessions.map((device) => ({
+                id: device.id,
+                ip: device.lastUsedIp ?? device.signedInIp,
+                os: device.os,
+                hostname: device.hostname
+            }))
+        ],
+        groups
+    );
     const grouped = new Set(groups.flatMap((group) => group.memberIds));
     // Rows on no device of their own. Under the last device group with nothing
     // between them they read as that device's, so they get a header of their own.
@@ -353,273 +360,247 @@ export function SessionsTable({
     }
     function renderExtension(extension: ExtensionSessionView) {
         return (
-                    <tr
-                        key={`extension-${extension.id}`}
-                        className={cn(
-                            "border-t border-border",
-                            busyId === extension.id && "opacity-60"
-                        )}
-                    >
-                        <td className="w-full max-w-0 px-3 py-2">
-                            <div className="flex items-center gap-3">
-                                <BrowserMark browser={extension.browser} />
-                                <div className="min-w-0">
-                                    <p className="flex flex-wrap items-center gap-1.5">
-                                        <span className="min-w-0 truncate font-medium">
-                                            {extension.browser}
-                                        </span>
-                                        <span className="min-w-0 truncate text-muted-foreground">
-                                            {extension.os}
-                                        </span>
-                                        <Badge variant="neutral">
-                                            {t("sessionsTable.extension")}
-                                        </Badge>
-                                        <MachineBadge machine={machines.get(extension.id)} />
-                                        {inUseNow(extension, now) ? <ActiveNowBadge /> : null}
-                                        {(extension.pinToAddress ?? extension.pinnedByRule) ? (
-                                            <Badge
-                                                title={t("sessionsTable.extensionLockedHint")}
-                                            >
-                                                {t("sessionsTable.addressLocked")}
-                                            </Badge>
-                                        ) : null}
-                                    </p>
-                                    <FoldedColumns
-                                        where={t.rich("sessionsTable.whereAndWhen", {
-                                            where:
-                                                extension.ip ??
-                                                t("sessionsTable.addressNotRecorded"),
-                                            time: timeTag(extension.lastSeenAt)
-                                        })}
-                                        host={extension.host}
-                                        compact={compact}
-                                    />
-                                </div>
-                            </div>
+            <tr
+                key={`extension-${extension.id}`}
+                className={cn("border-t border-border", busyId === extension.id && "opacity-60")}
+            >
+                <td className="w-full max-w-0 px-3 py-2">
+                    <div className="flex items-center gap-3">
+                        <BrowserMark browser={extension.browser} />
+                        <div className="min-w-0">
+                            <p className="flex flex-wrap items-center gap-1.5">
+                                <span className="min-w-0 truncate font-medium">
+                                    {extension.browser}
+                                </span>
+                                <span className="min-w-0 truncate text-muted-foreground">
+                                    {extension.os}
+                                </span>
+                                <Badge variant="neutral">{t("sessionsTable.extension")}</Badge>
+                                <MachineBadge machine={machines.get(extension.id)} />
+                                {inUseNow(extension, now) ? <ActiveNowBadge /> : null}
+                                {(extension.pinToAddress ?? extension.pinnedByRule) ? (
+                                    <Badge title={t("sessionsTable.extensionLockedHint")}>
+                                        {t("sessionsTable.addressLocked")}
+                                    </Badge>
+                                ) : null}
+                            </p>
+                            <FoldedColumns
+                                where={t.rich("sessionsTable.whereAndWhen", {
+                                    where: extension.ip ?? t("sessionsTable.addressNotRecorded"),
+                                    time: timeTag(extension.lastSeenAt)
+                                })}
+                                host={extension.host}
+                                compact={compact}
+                            />
+                        </div>
+                    </div>
+                </td>
+                {compact ? null : (
+                    <>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
+                            {t("sessionsTable.extension")}
                         </td>
-                        {compact ? null : (
-                            <>
-                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
-                                    {t("sessionsTable.extension")}
-                                </td>
-                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
-                                    <ClientCell
-                                        mark={<SystemMark os={extension.os} />}
-                                        name={extension.os}
-                                        version={null}
-                                    />
-                                </td>
-                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs lg:table-cell">
-                                    <DeviceAddress
-                                        address={{ ip: extension.ip, publicIp: null }}
-                                    />
-                                </td>
-                                <td className="hidden max-w-[12rem] px-3 py-2 text-xs 2xl:table-cell">
-                                    <HostName host={extension.host} />
-                                </td>
-                                <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
-                                    <LastActive iso={extension.lastSeenAt} />
-                                </td>
-                            </>
-                        )}
-                        <td className="px-3 py-2">
-                            <div className="flex flex-wrap justify-end gap-1">
-                                {activityHref ? (
-                                    <ActivityLink
-                                        href={activityHref(extension)}
-                                        device={t("sessionsTable.extensionNamed", {
-                                            browser: extension.browser
-                                        })}
-                                    />
-                                ) : null}
-                                {onPinExtension ? (
-                                    <PinButton
-                                        label={t("sessionsTable.extensionNamed", {
-                                            browser: extension.browser
-                                        })}
-                                        pinToAddress={extension.pinToAddress}
-                                        pinnedByRule={extension.pinnedByRule}
-                                        busy={busyId !== null}
-                                        onPin={(pinned) => onPinExtension(extension, pinned)}
-                                    />
-                                ) : null}
-                                {onDisconnect ? (
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        title={t("sessionsTable.disconnect")}
-                                        aria-label={t("sessionsTable.disconnectNamed", {
-                                            browser: extension.browser
-                                        })}
-                                        disabled={busyId !== null}
-                                        onClick={() => onDisconnect(extension)}
-                                    >
-                                        <LogOut className="size-4" />
-                                    </Button>
-                                ) : null}
-                            </div>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
+                            <ClientCell
+                                mark={<SystemMark os={extension.os} />}
+                                name={extension.os}
+                                version={null}
+                            />
                         </td>
-                    </tr>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs lg:table-cell">
+                            <DeviceAddress address={{ ip: extension.ip, publicIp: null }} />
+                        </td>
+                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs 2xl:table-cell">
+                            <HostName host={extension.host} />
+                        </td>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
+                            <LastActive iso={extension.lastSeenAt} />
+                        </td>
+                    </>
+                )}
+                <td className="px-3 py-2">
+                    <div className="flex flex-wrap justify-end gap-1">
+                        {activityHref ? (
+                            <ActivityLink
+                                href={activityHref(extension)}
+                                device={t("sessionsTable.extensionNamed", {
+                                    browser: extension.browser
+                                })}
+                            />
+                        ) : null}
+                        {onPinExtension ? (
+                            <PinButton
+                                label={t("sessionsTable.extensionNamed", {
+                                    browser: extension.browser
+                                })}
+                                pinToAddress={extension.pinToAddress}
+                                pinnedByRule={extension.pinnedByRule}
+                                busy={busyId !== null}
+                                onPin={(pinned) => onPinExtension(extension, pinned)}
+                            />
+                        ) : null}
+                        {onDisconnect ? (
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                title={t("sessionsTable.disconnect")}
+                                aria-label={t("sessionsTable.disconnectNamed", {
+                                    browser: extension.browser
+                                })}
+                                disabled={busyId !== null}
+                                onClick={() => onDisconnect(extension)}
+                            >
+                                <LogOut className="size-4" />
+                            </Button>
+                        ) : null}
+                    </div>
+                </td>
+            </tr>
         );
     }
     function renderSession(session: SessionView) {
         return (
-                            <tr
-                                key={session.id}
-                                className={cn(
-                                    "border-t border-border",
-                                    busyId === session.id && "opacity-60"
-                                )}
-                            >
-                                <td className="w-full max-w-0 px-3 py-2">
-                                    <div className="flex items-center gap-3">
-                                        {/* The browser's own mark rather than a
+            <tr
+                key={session.id}
+                className={cn("border-t border-border", busyId === session.id && "opacity-60")}
+            >
+                <td className="w-full max-w-0 px-3 py-2">
+                    <div className="flex items-center gap-3">
+                        {/* The browser's own mark rather than a
                                             generic screen: on a list of six rows it
                                             is what the eye lands on first. */}
-                                        <BrowserMark browser={session.browser} />
-                                        <div className="min-w-0">
-                                            <p className="flex flex-wrap items-center gap-1.5">
-                                                {/* min-w-0: a truncating flex item still refuses to
+                        <BrowserMark browser={session.browser} />
+                        <div className="min-w-0">
+                            <p className="flex flex-wrap items-center gap-1.5">
+                                {/* min-w-0: a truncating flex item still refuses to
                                                     shrink past its text without it, which is what
                                                     widens the row on a phone. */}
-                                                <span
-                                                    data-row-name=""
-                                                    className="min-w-0 truncate font-medium"
-                                                    title={session.name}
-                                                >
-                                                    {session.name}
-                                                </span>
-                                                {/* "Brave on Windows" is the App and System
+                                <span
+                                    data-row-name=""
+                                    className="min-w-0 truncate font-medium"
+                                    title={session.name}
+                                >
+                                    {session.name}
+                                </span>
+                                {/* "Brave on Windows" is the App and System
                                                     columns again; said here only where the
                                                     layout drops them. */}
-                                                <span
-                                                    className={cn(
-                                                        "min-w-0 truncate text-muted-foreground",
-                                                        !compact && "xl:hidden"
-                                                    )}
-                                                >
-                                                    {session.device}
-                                                </span>
-                                                {session.current ? (
-                                                    <Badge variant="primary">
-                                                        {t("sessionsTable.thisDevice")}
-                                                    </Badge>
-                                                ) : null}
-                                                <MachineBadge
-                                                    machine={machines.get(session.id)}
-                                                    current={session.current}
-                                                />
-                                                {inUseNow(session, now) ? <ActiveNowBadge /> : null}
-                                                {session.locked ? (
-                                                    <Badge>{t("sessionsTable.locked")}</Badge>
-                                                ) : null}
-                                                {/* How it got in, beside what it is: the two questions a
+                                <span
+                                    className={cn(
+                                        "min-w-0 truncate text-muted-foreground",
+                                        !compact && "xl:hidden"
+                                    )}
+                                >
+                                    {session.device}
+                                </span>
+                                {session.current ? (
+                                    <Badge variant="primary">{t("sessionsTable.thisDevice")}</Badge>
+                                ) : null}
+                                <MachineBadge
+                                    machine={machines.get(session.id)}
+                                    current={session.current}
+                                />
+                                {inUseNow(session, now) ? <ActiveNowBadge /> : null}
+                                {session.locked ? <Badge>{t("sessionsTable.locked")}</Badge> : null}
+                                {/* How it got in, beside what it is: the two questions a
                                                     person scanning this list is asking at once. */}
-                                                <Badge
-                                                    className="max-w-full"
-                                                    title={signInText(t, session.signIn)}
-                                                >
-                                                    <span className="min-w-0 truncate">
-                                                        {signInText(t, session.signIn)}
-                                                    </span>
-                                                </Badge>
-                                                {/* Only where it is actually on. A
+                                <Badge className="max-w-full" title={signInText(t, session.signIn)}>
+                                    <span className="min-w-0 truncate">
+                                        {signInText(t, session.signIn)}
+                                    </span>
+                                </Badge>
+                                {/* Only where it is actually on. A
                                                     badge on every row saying a session
                                                     is not pinned is a column of "no". */}
-                                                {(session.pinToAddress ?? session.pinnedByRule) ? (
-                                                    <Badge
-                                                        title={t("sessionsTable.sessionLockedHint")}
-                                                    >
-                                                        {t("sessionsTable.addressLocked")}
-                                                    </Badge>
-                                                ) : null}
-                                            </p>
-                                            {/* The columns the narrow layouts drop, folded back in. */}
-                                            <FoldedColumns
-                                                where={sessionOrigin(
-                                                    session,
-                                                    t("sessionsTable.unknownLocation"),
-                                                    t("deviceAddress.via")
-                                                )}
-                                                host={session.host}
-                                                compact={compact}
-                                            />
-                                            {compact ? (
-                                                <p className="truncate text-xs text-muted-foreground">
-                                                    {t.rich("sessionsTable.lastActiveAt", {
-                                                        time: timeTag(session.lastSeenAt)
-                                                    })}
-                                                </p>
-                                            ) : null}
-                                            {/* Whether this reader may open a session's
+                                {(session.pinToAddress ?? session.pinnedByRule) ? (
+                                    <Badge title={t("sessionsTable.sessionLockedHint")}>
+                                        {t("sessionsTable.addressLocked")}
+                                    </Badge>
+                                ) : null}
+                            </p>
+                            {/* The columns the narrow layouts drop, folded back in. */}
+                            <FoldedColumns
+                                where={sessionOrigin(
+                                    session,
+                                    t("sessionsTable.unknownLocation"),
+                                    t("deviceAddress.via")
+                                )}
+                                host={session.host}
+                                compact={compact}
+                            />
+                            {compact ? (
+                                <p className="truncate text-xs text-muted-foreground">
+                                    {t.rich("sessionsTable.lastActiveAt", {
+                                        time: timeTag(session.lastSeenAt)
+                                    })}
+                                </p>
+                            ) : null}
+                            {/* Whether this reader may open a session's
                                                 history is already settled by activityHref;
                                                 the authorizer's link answers to the same. */}
-                                            <AuthorizedBy
-                                                session={session}
-                                                ownHistory={activityHref !== undefined}
-                                            />
-                                        </div>
-                                    </div>
-                                </td>
-                                {compact ? null : (
-                                    <>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
-                                            <ClientCell
-                                                mark={<BrowserMark browser={session.browser} />}
-                                                name={session.browser}
-                                                version={session.browserVersion}
-                                            />
-                                        </td>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
-                                            <ClientCell
-                                                mark={<SystemMark os={session.os} />}
-                                                name={session.os}
-                                                version={session.osVersion}
-                                            />
-                                        </td>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs lg:table-cell">
-                                            <DeviceAddress address={session} />
-                                        </td>
-                                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs 2xl:table-cell">
-                                            <HostName host={session.host} />
-                                        </td>
-                                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
-                                            <LastActive iso={session.lastSeenAt} />
-                                        </td>
-                                    </>
-                                )}
-                                <td className="px-3 py-2">
-                                    <div className="flex flex-wrap justify-end gap-1">
-                                        {activityHref ? (
-                                            <ActivityLink
-                                                href={activityHref(session)}
-                                                device={session.device}
-                                            />
-                                        ) : null}
-                                        {onPin ? (
-                                            <PinButton
-                                                label={session.device}
-                                                pinToAddress={session.pinToAddress}
-                                                pinnedByRule={session.pinnedByRule}
-                                                busy={busyId !== null}
-                                                onPin={(pinned) => onPin(session, pinned)}
-                                            />
-                                        ) : null}
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            title={t("sessionsTable.signOut")}
-                                            aria-label={t("sessionsTable.signOutNamed", {
-                                                device: session.device
-                                            })}
-                                            disabled={busyId !== null}
-                                            onClick={() => onRevoke(session)}
-                                        >
-                                            <LogOut className="size-4" />
-                                        </Button>
-                                    </div>
-                                </td>
-                            </tr>
+                            <AuthorizedBy
+                                session={session}
+                                ownHistory={activityHref !== undefined}
+                            />
+                        </div>
+                    </div>
+                </td>
+                {compact ? null : (
+                    <>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
+                            <ClientCell
+                                mark={<BrowserMark browser={session.browser} />}
+                                name={session.browser}
+                                version={session.browserVersion}
+                            />
+                        </td>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs xl:table-cell">
+                            <ClientCell
+                                mark={<SystemMark os={session.os} />}
+                                name={session.os}
+                                version={session.osVersion}
+                            />
+                        </td>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs lg:table-cell">
+                            <DeviceAddress address={session} />
+                        </td>
+                        <td className="hidden max-w-[12rem] px-3 py-2 text-xs 2xl:table-cell">
+                            <HostName host={session.host} />
+                        </td>
+                        <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
+                            <LastActive iso={session.lastSeenAt} />
+                        </td>
+                    </>
+                )}
+                <td className="px-3 py-2">
+                    <div className="flex flex-wrap justify-end gap-1">
+                        {activityHref ? (
+                            <ActivityLink href={activityHref(session)} device={session.device} />
+                        ) : null}
+                        {onPin ? (
+                            <PinButton
+                                label={session.device}
+                                pinToAddress={session.pinToAddress}
+                                pinnedByRule={session.pinnedByRule}
+                                busy={busyId !== null}
+                                onPin={(pinned) => onPin(session, pinned)}
+                            />
+                        ) : null}
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            title={t("sessionsTable.signOut")}
+                            aria-label={t("sessionsTable.signOutNamed", {
+                                device: session.device
+                            })}
+                            disabled={busyId !== null}
+                            onClick={() => onRevoke(session)}
+                        >
+                            <LogOut className="size-4" />
+                        </Button>
+                    </div>
+                </td>
+            </tr>
         );
     }
     return (
@@ -721,14 +702,19 @@ export function SessionsTable({
                                 );
                             })}
                             {groups.length > 0 && looseCount > 0 ? (
-                                <tr className="border-t border-border bg-surface/40" data-testid="other-sessions">
+                                <tr
+                                    className="border-t border-border bg-surface/40"
+                                    data-testid="other-sessions"
+                                >
                                     <td className="w-full max-w-0 px-3 py-2">
                                         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                                             <span className="min-w-0 truncate font-semibold">
                                                 {t("sessionsTable.otherSessions")}
                                             </span>
                                             <Badge variant="neutral">
-                                                {t("sessionsTable.deviceGroup.count", { count: looseCount })}
+                                                {t("sessionsTable.deviceGroup.count", {
+                                                    count: looseCount
+                                                })}
                                             </Badge>
                                         </span>
                                     </td>
@@ -797,7 +783,10 @@ export function SessionsTable({
                                                 ) : null}
                                                 <Badge
                                                     variant="neutral"
-                                                    className={cn("max-w-full", !compact && "xl:hidden")}
+                                                    className={cn(
+                                                        "max-w-full",
+                                                        !compact && "xl:hidden"
+                                                    )}
                                                     title={kind}
                                                 >
                                                     <span className="min-w-0 truncate">{kind}</span>
@@ -912,7 +901,11 @@ export function MachineBadge({
     return (
         <Badge
             variant={machine.here && !machine.reading ? "primary" : "neutral"}
-            title={machine.reading ? t("sessionsTable.sameNetworkHint") : t("sessionsTable.machineHint")}
+            title={
+                machine.reading
+                    ? t("sessionsTable.sameNetworkHint")
+                    : t("sessionsTable.machineHint")
+            }
             className="min-w-0 max-w-[min(14rem,100%)]"
         >
             <Monitor aria-hidden className="size-3 shrink-0" />
@@ -990,11 +983,7 @@ export function PinButton({
             aria-label={t("sessionsTable.pin.label", { label, says })}
             onClick={() => onPin(next)}
         >
-            {effective ? (
-                <Lock className="size-4 text-primary" />
-            ) : (
-                <LockOpen className="size-4" />
-            )}
+            {effective ? <Lock className="size-4 text-primary" /> : <LockOpen className="size-4" />}
         </Button>
     );
 }

@@ -7,13 +7,7 @@ import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import {
-    Button,
-    Select,
-    Skeleton,
-    Switch,
-    Textarea
-} from "@polaris/ui";
+import { Button, Select, Skeleton, Switch, Textarea } from "@polaris/ui";
 import { CronScheduleField, browserTimeZone } from "@/components/cron-schedule-field";
 import {
     SESSION_SCHEDULE_PROMPT_MAX,
@@ -72,7 +66,13 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
 
     const startNew = () => {
         setTouched(false);
-        setDraft({ cli: agents[0]?.id ?? "", schedule: "0 9 * * 1", timezone: browserTimeZone(), prompt: "", enabled: true });
+        setDraft({
+            cli: agents[0]?.id ?? "",
+            schedule: "0 9 * * 1",
+            timezone: browserTimeZone(),
+            prompt: "",
+            enabled: true
+        });
     };
 
     const save = () => {
@@ -100,7 +100,9 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
 
     const toggle = (row: SessionScheduleView, enabled: boolean) => {
         const before = rows;
-        setRows((list) => list?.map((entry) => (entry.id === row.id ? { ...entry, enabled } : entry)));
+        setRows((list) =>
+            list?.map((entry) => (entry.id === row.id ? { ...entry, enabled } : entry))
+        );
         startTransition(async () => {
             const result = await runAction(
                 () => setSessionScheduleEnabledAction({ repoId, id: row.id, enabled }),
@@ -118,7 +120,10 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
         setRows((list) => list?.filter((entry) => entry.id !== row.id));
         setRemoving(null);
         startTransition(async () => {
-            const result = await runAction(() => deleteSessionScheduleAction({ repoId, id: row.id }), setError);
+            const result = await runAction(
+                () => deleteSessionScheduleAction({ repoId, id: row.id }),
+                setError
+            );
             if (!result || result.error) {
                 setRows(before);
                 setError(result?.error ?? t("repoSchedules.errors.saveFailed"));
@@ -149,7 +154,10 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
             ) : (
                 <ul className="flex min-w-0 flex-col gap-2">
                     {rows.map((row) => (
-                        <li key={row.id} className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2">
+                        <li
+                            key={row.id}
+                            className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2"
+                        >
                             <div className="flex min-w-0 items-center gap-2">
                                 <Switch
                                     checked={row.enabled}
@@ -161,10 +169,19 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                                 </p>
                                 {removing === row.id ? (
                                     <>
-                                        <Button size="sm" variant="ghost" onClick={() => setRemoving(null)}>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => setRemoving(null)}
+                                        >
                                             {t("repoSchedules.keep")}
                                         </Button>
-                                        <Button size="sm" variant="danger" onClick={() => remove(row)} disabled={pending}>
+                                        <Button
+                                            size="sm"
+                                            variant="danger"
+                                            onClick={() => remove(row)}
+                                            disabled={pending}
+                                        >
                                             {t("repoSchedules.confirmRemove")}
                                         </Button>
                                     </>
@@ -187,29 +204,50 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                                         >
                                             {t("repoSchedules.edit")}
                                         </Button>
-                                        <Button size="sm" variant="ghost" onClick={() => setRemoving(row.id)}>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() => setRemoving(row.id)}
+                                        >
                                             {t("repoSchedules.remove")}
                                         </Button>
                                     </>
                                 )}
                             </div>
-                            <p className="truncate text-xs text-muted-foreground" title={row.schedule}>
-                                {t("repoSchedules.summary", { agent: agentLabel(row.cli), when: row.scheduleText, zone: row.timezone })}
+                            <p
+                                className="truncate text-xs text-muted-foreground"
+                                title={row.schedule}
+                            >
+                                {t("repoSchedules.summary", {
+                                    agent: agentLabel(row.cli),
+                                    when: row.scheduleText,
+                                    zone: row.timezone
+                                })}
                                 {row.enabled && row.nextRunAt ? (
                                     <span title={format.dateTime(row.nextRunAt)}>
                                         {" "}
-                                        {t("repoSchedules.next", { when: relativeTime(row.nextRunAt, format) })}
+                                        {t("repoSchedules.next", {
+                                            when: relativeTime(row.nextRunAt, format)
+                                        })}
                                     </span>
                                 ) : null}
                             </p>
                             {row.runs.map((run) => (
-                                <p key={run.id} className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                                <p
+                                    key={run.id}
+                                    className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+                                >
                                     <span className="shrink-0" title={format.dateTime(run.at)}>
                                         {relativeTime(run.at, format)}
                                     </span>
-                                    <span className="shrink-0">{t(`repoSchedules.status.${run.status}`)}</span>
+                                    <span className="shrink-0">
+                                        {t(`repoSchedules.status.${run.status}`)}
+                                    </span>
                                     {run.sessionId ? (
-                                        <Link href={`/polar?session=${run.sessionId}`} className="shrink-0 text-primary hover:underline">
+                                        <Link
+                                            href={`/polar?session=${run.sessionId}`}
+                                            className="shrink-0 text-primary hover:underline"
+                                        >
                                             {t("repoSchedules.openSession")}
                                         </Link>
                                     ) : null}
@@ -237,7 +275,10 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                         <Select
                             value={draft.cli}
                             onValueChange={(cli) => setDraft({ ...draft, cli })}
-                            options={agents.map((agent) => ({ value: agent.id, label: agent.label }))}
+                            options={agents.map((agent) => ({
+                                value: agent.id,
+                                label: agent.label
+                            }))}
                         />
                     </label>
                     <div className="flex flex-col gap-1">
@@ -268,11 +309,20 @@ export function RepoSchedulesSection({ repoId }: { repoId: string }) {
                         <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
                             {t("repoSchedules.cancel")}
                         </Button>
-                        <Button size="sm" onClick={save} disabled={pending} aria-disabled={!parsed?.success}>
+                        <Button
+                            size="sm"
+                            onClick={save}
+                            disabled={pending}
+                            aria-disabled={!parsed?.success}
+                        >
                             {draft.id ? t("repoSchedules.save") : t("repoSchedules.add")}
                         </Button>
                     </div>
-                    {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
+                    {error ? (
+                        <p className="text-sm text-danger" role="alert">
+                            {error}
+                        </p>
+                    ) : null}
                 </div>
             ) : null}
             {error && !draft ? <p className="text-sm text-danger">{error}</p> : null}

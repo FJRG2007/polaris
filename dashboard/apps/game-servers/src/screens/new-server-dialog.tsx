@@ -140,7 +140,12 @@ export function NewServerDialog({ onClose }: { onClose: () => void }) {
     useEffect(() => {
         const mine = setup?.yourAccounts;
         if (!mine) return;
-        const offer = (field: string, value: string | null, empty: boolean, fill: (value: string) => void) => {
+        const offer = (
+            field: string,
+            value: string | null,
+            empty: boolean,
+            fill: (value: string) => void
+        ) => {
             if (!value || !empty || prefilled.current.has(field)) return;
             prefilled.current.add(field);
             fill(value);
@@ -150,7 +155,12 @@ export function NewServerDialog({ onClose }: { onClose: () => void }) {
         } else if (game === "ark") {
             offer("steam", mine.steam, ownerSteamId.length === 0, setOwnerSteamId);
         } else if (game === "fivem") {
-            offer("discord", mine.discord && `discord:${mine.discord}`, ownerIdentifier.length === 0, setOwnerIdentifier);
+            offer(
+                "discord",
+                mine.discord && `discord:${mine.discord}`,
+                ownerIdentifier.length === 0,
+                setOwnerIdentifier
+            );
         }
     }, [setup, game, edition, ownerPlayer, ownerSteamId, ownerIdentifier]);
 

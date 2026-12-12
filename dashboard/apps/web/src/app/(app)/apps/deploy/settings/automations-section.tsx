@@ -425,7 +425,9 @@ export function AutomationsSection({ projectId }: { projectId: string }) {
             ) : data.automations.length === 0 ? (
                 <div className="flex flex-col items-center gap-1 rounded-md border border-border/60 px-3 py-8 text-center">
                     <Workflow className="size-5 text-muted-foreground" />
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("automations.empty")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("automations.empty")}
+                    </p>
                 </div>
             ) : (
                 <rules.RuleList label={t("automations.title")}>
@@ -665,9 +667,7 @@ function RunHistory({
                     expanded={expanded === entry.id}
                     onToggle={() => setExpanded((held) => (held === entry.id ? null : entry.id))}
                 >
-                    {entry.note && (
-                        <p className={settingType.hint}>{t(noteKey(entry.note))}</p>
-                    )}
+                    {entry.note && <p className={settingType.hint}>{t(noteKey(entry.note))}</p>}
                     {entry.steps.length > 0 && (
                         <ol className={cn(settingType.small, "flex flex-col gap-1.5")}>
                             {entry.steps.map((step, index) => (
@@ -942,7 +942,12 @@ export function AutomationEditor({
                                             ))}
                                         </div>
                                         {next && (
-                                            <p className={cn(settingType.hint, "flex items-center gap-1")}>
+                                            <p
+                                                className={cn(
+                                                    settingType.hint,
+                                                    "flex items-center gap-1"
+                                                )}
+                                            >
                                                 <Clock className="size-3.5 shrink-0" />
                                                 {core.describeCron(draft.schedule)}
                                                 {" / "}

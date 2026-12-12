@@ -49,7 +49,14 @@ export function ScanView({
     keyDeviceId?: string | null;
 }) {
     if (request)
-        return <DecideCard request={request} hasPin={hasPin} pinLength={pinLength} keyDeviceId={keyDeviceId} />;
+        return (
+            <DecideCard
+                request={request}
+                hasPin={hasPin}
+                pinLength={pinLength}
+                keyDeviceId={keyDeviceId}
+            />
+        );
     return <ReadCard stale={scanned} />;
 }
 
@@ -154,7 +161,12 @@ function ReadCard({ stale }: { stale: boolean }) {
         <Card>
             <CardBody className="flex flex-col gap-4">
                 {stale ? (
-                    <p className={cn(settingType.small, "rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.small,
+                            "rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground"
+                        )}
+                    >
                         {t("scan.stale")}
                     </p>
                 ) : null}
@@ -287,7 +299,10 @@ function DecideCard({
                     </p>
                     <Link
                         href="/account/scan"
-                        className={cn(settingType.small, "text-muted-foreground underline underline-offset-2 hover:text-foreground")}
+                        className={cn(
+                            settingType.small,
+                            "text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                        )}
                     >
                         {t("scan.another")}
                     </Link>
@@ -320,13 +335,16 @@ function DecideCard({
                     />
                     <div className="min-w-0">
                         <h2 className="text-sm font-medium">{t("scan.decide.title")}</h2>
-                        <p className={settingType.hint}>
-                            {t("scan.decide.description")}
-                        </p>
+                        <p className={settingType.hint}>{t("scan.decide.description")}</p>
                     </div>
                 </div>
 
-                <dl className={cn(settingType.body, "grid gap-2 rounded-md border border-border p-3")}>
+                <dl
+                    className={cn(
+                        settingType.body,
+                        "grid gap-2 rounded-md border border-border p-3"
+                    )}
+                >
                     <Detail label={t("scan.decide.device")} value={request.device} />
                     <Detail label={t("scan.decide.from")} value={request.origin} />
                     {request.host ? (
@@ -359,7 +377,12 @@ function DecideCard({
                         </label>
                     </form>
                 ) : (
-                    <p className={cn(settingType.small, "rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground")}>
+                    <p
+                        className={cn(
+                            settingType.small,
+                            "rounded-md border border-border bg-muted/40 px-3 py-2 text-muted-foreground"
+                        )}
+                    >
                         {t.rich("scan.decide.needsPin", {
                             link: (chunks) => (
                                 <Link

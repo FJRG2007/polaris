@@ -110,7 +110,9 @@ export function Annotations({
                             key={note.id}
                             className="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-warning-edge bg-warning-soft px-2 py-1 text-xs"
                         >
-                            <span className="shrink-0 text-muted-foreground">{format.dateTime(note.at)}</span>
+                            <span className="shrink-0 text-muted-foreground">
+                                {format.dateTime(note.at)}
+                            </span>
                             <span className="min-w-0 truncate" title={note.text}>
                                 {note.text}
                             </span>
@@ -164,10 +166,20 @@ export function Annotations({
                         />
                         {failure ? <p className="text-xs text-danger">{failure}</p> : null}
                         <div className="flex flex-wrap justify-end gap-2">
-                            <Button type="button" variant="ghost" disabled={pending} onClick={() => setAdding(false)}>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={pending}
+                                onClick={() => setAdding(false)}
+                            >
                                 {t("annotations.cancel")}
                             </Button>
-                            <Button type="submit" aria-disabled={!ready} disabled={pending} aria-busy={pending}>
+                            <Button
+                                type="submit"
+                                aria-disabled={!ready}
+                                disabled={pending}
+                                aria-busy={pending}
+                            >
                                 {t("annotations.add")}
                             </Button>
                         </div>

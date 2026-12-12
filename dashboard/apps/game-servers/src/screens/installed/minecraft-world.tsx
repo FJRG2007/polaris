@@ -179,7 +179,9 @@ function PastTrimNotice({
     const [restored, setRestored] = useState(false);
     const run = view ? pastTrimToReview(view.lastTrim) : null;
     if (!view || !run) return null;
-    const before = view.backups.filter((backup) => Date.parse(backup.createdAt) < Date.parse(run.at));
+    const before = view.backups.filter(
+        (backup) => Date.parse(backup.createdAt) < Date.parse(run.at)
+    );
 
     async function restore(name: string): Promise<void> {
         setBusy(name);
@@ -230,7 +232,10 @@ function PastTrimNotice({
                                 key={backup.name}
                                 className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm"
                             >
-                                <span className="min-w-0 truncate" title={format.dateTime(backup.createdAt)}>
+                                <span
+                                    className="min-w-0 truncate"
+                                    title={format.dateTime(backup.createdAt)}
+                                >
                                     {format.dateTime(backup.createdAt)}
                                 </span>
                                 <Button
@@ -252,7 +257,12 @@ function PastTrimNotice({
                 </div>
             )}
             <div className="flex justify-end">
-                <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void allThere()}>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy !== null}
+                    onClick={() => void allThere()}
+                >
                     {busy === "ack" && <Loader2 className="size-4 animate-spin" />}
                     {t("trimNotice.allThere")}
                 </Button>
@@ -531,10 +541,17 @@ function ImportWorldDialog({
                     </DialogTitle>
                 </DialogHeader>
                 <div className="flex flex-col gap-4">
-                    <ArchiveIntake kind="world" value={archive} onChange={setArchive} disabled={pending} />
+                    <ArchiveIntake
+                        kind="world"
+                        value={archive}
+                        onChange={setArchive}
+                        disabled={pending}
+                    />
                     <p className="flex items-start gap-2 rounded-md border border-warning-edge bg-warning-soft px-3 py-2 text-xs">
                         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
-                        <span className="text-muted-foreground">{g("archive.importWorldNote")}</span>
+                        <span className="text-muted-foreground">
+                            {g("archive.importWorldNote")}
+                        </span>
                     </p>
                     {error && <p className="text-sm text-danger">{error}</p>}
                     <div className="flex flex-wrap justify-end gap-2">

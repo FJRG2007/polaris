@@ -176,7 +176,7 @@ two lines. The write-up is
 
 - **A set of options is `SegmentedControl`** from `@polaris/ui`. It is a
   `ScrollRow`: on a wide screen its options share the width (`flex-1
-  basis-auto`) as before; when they do not fit, the track scrolls sideways
+basis-auto`) as before; when they do not fit, the track scrolls sideways
   (wheel, faded ends) and keeps the chosen option in view.
 - **An underline strip or any other hand-drawn tab row is a `ScrollRow`** - or
   at least `overflow-x-auto`, or a row that wraps - and every tab in it is

@@ -736,7 +736,13 @@ export function MinecraftPlayers({
                                     <span className="font-medium">{refusal.player}</span>
                                     <span className="text-muted-foreground">
                                         {from
-                                            ? t("playersTab.arrivedFrom", { address: addressShown(from, (ref) => t("playersTab.addressRef", { ref }), where) })
+                                            ? t("playersTab.arrivedFrom", {
+                                                  address: addressShown(
+                                                      from,
+                                                      (ref) => t("playersTab.addressRef", { ref }),
+                                                      where
+                                                  )
+                                              })
                                             : t("playersTab.arrivedFromAnAddressThe")}
                                         {" - "}
                                         {format.dateTime(refusal.at)}
@@ -1707,7 +1713,9 @@ function StatusCell({
             </span>
             {refused || hasTime ? (
                 <span className="flex items-center gap-1 text-xs">
-                    {refused ? <span className="text-warning">{t("disconnect.refused")}</span> : null}
+                    {refused ? (
+                        <span className="text-warning">{t("disconnect.refused")}</span>
+                    ) : null}
                     {refused && hasTime ? <span className="text-muted-foreground">-</span> : null}
                     {/* Somebody playing gets a line only with the start of the visit they are
                         on: nothing is better than a time that answers another question. */}
@@ -1718,14 +1726,19 @@ function StatusCell({
                             className="text-muted-foreground hover:text-foreground hover:underline"
                             title={t("playersTab.historyOf", { name: player.name })}
                         >
-                            {t(player.presence === "playing" ? "playersTab.since" : "playersTab.lastOn", {
-                                when: relativeTime(
-                                    player.lastSeen,
-                                    format,
-                                    t("players.timeNotLogged"),
-                                    clock
-                                )
-                            })}
+                            {t(
+                                player.presence === "playing"
+                                    ? "playersTab.since"
+                                    : "playersTab.lastOn",
+                                {
+                                    when: relativeTime(
+                                        player.lastSeen,
+                                        format,
+                                        t("players.timeNotLogged"),
+                                        clock
+                                    )
+                                }
+                            )}
                         </button>
                     ) : null}
                 </span>

@@ -29,16 +29,7 @@ import {
     Switch,
     useToast
 } from "@polaris/ui";
-import {
-    Brain,
-    Pause,
-    Play,
-    Plus,
-    RotateCcw,
-    Settings2,
-    SkipForward,
-    Timer
-} from "lucide-react";
+import { Brain, Pause, Play, Plus, RotateCcw, Settings2, SkipForward, Timer } from "lucide-react";
 
 const PRESET_MINUTES = [1, 3, 5, 10, 15, 30, 60] as const;
 
@@ -173,7 +164,10 @@ export function TimersPanel({
                         </Button>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-hidden>
+                    <div
+                        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+                        aria-hidden
+                    >
                         {[0, 1].map((index) => (
                             <Skeleton key={index} className="h-40 w-full" />
                         ))}

@@ -33,7 +33,11 @@ import { useState, type FormEvent } from "react";
 import { passwordToSend } from "@/lib/password-proof-client";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
 import { saveTwoFactorChangesAction } from "./two-factor-actions";
-import { TWO_FACTOR_STRICTNESS, type TwoFactorPolicy, type TwoFactorStrictness } from "@/lib/two-factor-policy";
+import {
+    TWO_FACTOR_STRICTNESS,
+    type TwoFactorPolicy,
+    type TwoFactorStrictness
+} from "@/lib/two-factor-policy";
 import type { TwoFactorMethodStatus } from "@/lib/two-factor-delivery";
 import {
     TWO_FACTOR_DELIVERY_METHODS,
@@ -98,7 +102,9 @@ export function TwoFactorMethodsCard({
     const tc = useTranslations("common");
     // A preferred method this Polaris no longer offers (SMS switched off) is not
     // shown, so the choice starts where a sign-in would actually start.
-    const shownPreferred: TwoFactorMethod = statuses.some((status) => status.method === preferred) ? preferred : "totp";
+    const shownPreferred: TwoFactorMethod = statuses.some((status) => status.method === preferred)
+        ? preferred
+        : "totp";
     const [choice, setChoice] = useState<TwoFactorMethod>(shownPreferred);
     const [approve, setApprove] = useState(approval.enabled);
     const [confirming, setConfirming] = useState(false);
@@ -118,7 +124,10 @@ export function TwoFactorMethodsCard({
     const policyChanged = acceptTotp !== totpAcceptedNow || strictness !== policy.strictness;
     const changed = preferencesChanged || policyChanged || approve !== approval.enabled;
     const nextPolicy: TwoFactorPolicy = {
-        refused: [...policy.refused.filter((method) => method !== "totp"), ...(acceptTotp ? [] : ["totp" as const])],
+        refused: [
+            ...policy.refused.filter((method) => method !== "totp"),
+            ...(acceptTotp ? [] : ["totp" as const])
+        ],
         strictness
     };
 
@@ -142,7 +151,9 @@ export function TwoFactorMethodsCard({
                     {statuses.map((status) => {
                         const label = methodLabel(t, status.method);
                         const isAuthenticator = status.method === "totp";
-                        const on = isAuthenticator || methods.includes(status.method as TwoFactorDeliveryMethod);
+                        const on =
+                            isAuthenticator ||
+                            methods.includes(status.method as TwoFactorDeliveryMethod);
                         return (
                             <div
                                 key={status.method}
@@ -151,10 +162,13 @@ export function TwoFactorMethodsCard({
                                 <div className="min-w-0">
                                     <p className={settingType.body}>{label}</p>
                                     <p className={settingType.hint}>
-                                        {status.target ?? t(`methods.${status.method}.description` as const)}
+                                        {status.target ??
+                                            t(`methods.${status.method}.description` as const)}
                                     </p>
                                     {status.blocker ? (
-                                        <p className={cn(settingType.small, "text-warning")}>{knownMessage(t, tv, status.blocker)}</p>
+                                        <p className={cn(settingType.small, "text-warning")}>
+                                            {knownMessage(t, tv, status.blocker)}
+                                        </p>
                                     ) : null}
                                 </div>
                                 {isAuthenticator && twoFactorEnabled && totpReady ? (
@@ -165,11 +179,23 @@ export function TwoFactorMethodsCard({
                                         onChange={setAcceptTotp}
                                     />
                                 ) : isAuthenticator ? (
-                                    <span className={cn(settingType.hint, "min-w-0 max-w-full shrink-0 truncate")} title={t("methods.alwaysOn")}>{t("methods.alwaysOn")}</span>
+                                    <span
+                                        className={cn(
+                                            settingType.hint,
+                                            "min-w-0 max-w-full shrink-0 truncate"
+                                        )}
+                                        title={t("methods.alwaysOn")}
+                                    >
+                                        {t("methods.alwaysOn")}
+                                    </span>
                                 ) : (
                                     <Switch
                                         checked={on}
-                                        disabled={locked || !twoFactorEnabled || (!status.available && !on)}
+                                        disabled={
+                                            locked ||
+                                            !twoFactorEnabled ||
+                                            (!status.available && !on)
+                                        }
                                         aria-label={t("methods.use", { method: label })}
                                         onChange={(next) =>
                                             toggle(status.method as TwoFactorDeliveryMethod, next)
@@ -188,23 +214,34 @@ export function TwoFactorMethodsCard({
                                 <p className={settingType.hint}>{t("methods.approval.enforced")}</p>
                             ) : null}
                             {twoFactorEnabled ? (
-                                <p className={cn(settingType.small, "text-warning")}>{t("methods.approval.oneOfTwo")}</p>
+                                <p className={cn(settingType.small, "text-warning")}>
+                                    {t("methods.approval.oneOfTwo")}
+                                </p>
                             ) : !approval.hasPin ? (
-                                <p className={cn(settingType.small, "text-warning")}>{t("methods.approval.pinFirst")}</p>
+                                <p className={cn(settingType.small, "text-warning")}>
+                                    {t("methods.approval.pinFirst")}
+                                </p>
                             ) : (
                                 <Link
                                     href="/account/sessions"
-                                    className={cn(settingType.small, "text-muted-foreground underline-offset-2 hover:underline")}
+                                    className={cn(
+                                        settingType.small,
+                                        "text-muted-foreground underline-offset-2 hover:underline"
+                                    )}
                                 >
                                     {approval.otherSessions === 0
                                         ? t("methods.approval.noOtherSession")
-                                        : t("methods.approval.otherSessions", { count: approval.otherSessions })}
+                                        : t("methods.approval.otherSessions", {
+                                              count: approval.otherSessions
+                                          })}
                                 </Link>
                             )}
                         </div>
                         <Switch
                             checked={approve}
-                            disabled={locked || ((twoFactorEnabled || !approval.hasPin) && !approve)}
+                            disabled={
+                                locked || ((twoFactorEnabled || !approval.hasPin) && !approve)
+                            }
                             aria-label={t("methods.approval.label")}
                             onChange={setApprove}
                         />
@@ -246,7 +283,9 @@ export function TwoFactorMethodsCard({
                                     !methods.includes(method as TwoFactorDeliveryMethod);
                                 return {
                                     value: method,
-                                    label: off ? t("methods.off", { method: methodLabel(t, method) }) : methodLabel(t, method),
+                                    label: off
+                                        ? t("methods.off", { method: methodLabel(t, method) })
+                                        : methodLabel(t, method),
                                     disabled: off
                                 };
                             })}
@@ -362,7 +401,12 @@ function ConfirmDialog({
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
                     <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("dialog.currentPassword")}
-                        <Input name="password" type="password" required autoComplete="current-password" />
+                        <Input
+                            name="password"
+                            type="password"
+                            required
+                            autoComplete="current-password"
+                        />
                     </label>
                     <Feedback error={error} />
                     <div className="flex flex-wrap justify-end gap-2">
@@ -371,7 +415,10 @@ function ConfirmDialog({
                         </Button>
                         <Button type="submit" disabled={busy}>
                             {busy ? (
-                                <SlowSubmitLabel busyLabel={tc("actions.saving")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={tc("actions.saving")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 tc("actions.save")
                             )}

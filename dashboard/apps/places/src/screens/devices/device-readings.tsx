@@ -143,9 +143,7 @@ export function DeviceReadings({ device }: { device: DeviceView }) {
                         from={history.from}
                         to={history.to}
                         summary="last"
-                        formatTime={(at) =>
-                            range === "24h" ? format.time(at) : format.date(at)
-                        }
+                        formatTime={(at) => (range === "24h" ? format.time(at) : format.date(at))}
                         format={show}
                     />
                     {history.stats && (
@@ -222,7 +220,11 @@ export function ReadingTracking({
 
     if (asking) {
         return (
-            <div role="alertdialog" aria-labelledby="readings-off-title" className="flex flex-col gap-2 rounded-lg bg-muted p-3">
+            <div
+                role="alertdialog"
+                aria-labelledby="readings-off-title"
+                className="flex flex-col gap-2 rounded-lg bg-muted p-3"
+            >
                 <p id="readings-off-title" className="text-sm font-medium">
                     {t("readings.offTitle", { measure: t(`readings.measures.${asking}`) })}
                 </p>
@@ -255,10 +257,14 @@ export function ReadingTracking({
             </span>
             {measures.map((measure) => (
                 <label key={measure} className="flex min-w-0 items-center justify-between gap-3">
-                    <span className="min-w-0 truncate text-sm">{t(`readings.measures.${measure}`)}</span>
+                    <span className="min-w-0 truncate text-sm">
+                        {t(`readings.measures.${measure}`)}
+                    </span>
                     <Switch
                         checked={!off.includes(measure)}
-                        onChange={(on: boolean) => (on ? void apply(measure, true) : setAsking(measure))}
+                        onChange={(on: boolean) =>
+                            on ? void apply(measure, true) : setAsking(measure)
+                        }
                         aria-label={t("readings.trackName", {
                             measure: t(`readings.measures.${measure}`)
                         })}

@@ -156,14 +156,17 @@ export function InviteDialog({
                         </div>
 
                         <fieldset className="flex flex-col gap-2">
-                            <legend className={cn(settingType.body, "pb-1")}>{t("usersInvite.method")}</legend>
+                            <legend className={cn(settingType.body, "pb-1")}>
+                                {t("usersInvite.method")}
+                            </legend>
                             {METHODS.map((option) => {
                                 const unavailable = option === "magic" && !canSendMail;
                                 return (
                                     <label
                                         key={option}
                                         className={cn(
-                                            settingType.body, "flex cursor-pointer items-start gap-2 rounded-md border p-2 transition-colors",
+                                            settingType.body,
+                                            "flex cursor-pointer items-start gap-2 rounded-md border p-2 transition-colors",
                                             method === option
                                                 ? "border-primary bg-primary/5"
                                                 : "border-border hover:bg-muted",
@@ -198,7 +201,10 @@ export function InviteDialog({
                                 type="button"
                                 onClick={() => setAdvanced((open) => !open)}
                                 aria-expanded={advanced}
-                                className={cn(settingType.body, "flex items-center gap-1 text-start text-muted-foreground hover:text-foreground")}
+                                className={cn(
+                                    settingType.body,
+                                    "flex items-center gap-1 text-start text-muted-foreground hover:text-foreground"
+                                )}
                             >
                                 <ChevronDown
                                     className={cn(
@@ -214,7 +220,9 @@ export function InviteDialog({
                                     <div className="flex flex-col gap-2">
                                         <div className="flex items-center justify-between gap-3">
                                             <div className="min-w-0">
-                                                <p className={settingType.body}>{t("usersInvite.otp.title")}</p>
+                                                <p className={settingType.body}>
+                                                    {t("usersInvite.otp.title")}
+                                                </p>
                                                 <p className={settingType.hint}>
                                                     {t("usersInvite.otp.hint")}
                                                 </p>
@@ -240,7 +248,9 @@ export function InviteDialog({
 
                                     <div className="flex flex-col gap-2">
                                         <div>
-                                            <p className={settingType.body}>{t("usersInvite.where.title")}</p>
+                                            <p className={settingType.body}>
+                                                {t("usersInvite.where.title")}
+                                            </p>
                                             <p className={settingType.hint}>
                                                 {t("usersInvite.where.hint")}
                                             </p>
@@ -327,9 +337,7 @@ function IssuedInvite({ issued, onDone }: { issued: Issued; onDone: () => void }
                     {t("usersInvite.issued.sendError", { error: issued.sendError })}
                 </p>
             ) : null}
-            <p className={settingType.hint}>
-                {t("usersInvite.issued.shownOnce")}
-            </p>
+            <p className={settingType.hint}>{t("usersInvite.issued.shownOnce")}</p>
             <div className="flex justify-end">
                 <Button onClick={onDone}>{t("usersInvite.issued.done")}</Button>
             </div>

@@ -197,7 +197,9 @@ function RoleCard({ role }: { role: RoleView }) {
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
                 {locked ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("roles.locked")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("roles.locked")}
+                    </p>
                 ) : (
                     <>
                         <PermissionGrid
@@ -253,16 +255,18 @@ function PermissionGrid({
     const listed = useContext(Listed);
     const sections = useMemo(
         () =>
-            areas().map(({ area, permissions }) => ({
-                id: area,
-                label: areaLabel(t, area),
-                items: permissions
-                    .filter((permission) => listed.has(permission))
-                    .map((permission) => ({
-                        id: permission,
-                        label: permissionLabel(t, permission)
-                    }))
-            })).filter((section) => section.items.length > 0),
+            areas()
+                .map(({ area, permissions }) => ({
+                    id: area,
+                    label: areaLabel(t, area),
+                    items: permissions
+                        .filter((permission) => listed.has(permission))
+                        .map((permission) => ({
+                            id: permission,
+                            label: permissionLabel(t, permission)
+                        }))
+                }))
+                .filter((section) => section.items.length > 0),
         [t, listed]
     );
 
