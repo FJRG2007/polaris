@@ -13,6 +13,7 @@
  * asking and refuses a query it cannot make sense of.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import { requireUser } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
@@ -47,6 +48,8 @@ export async function searchMentionsAction(
         );
         return { results };
     } catch (caught) {
+        const throttled = await throttledMessage(caught);
+        if (throttled !== null) return { error: throttled };
         console.error(caught);
         return { error: (await getTranslations("common"))("mentions.lookupFailed") };
     }
@@ -76,6 +79,8 @@ export async function searchAccountsAction(
         );
         return { results };
     } catch (caught) {
+        const throttled = await throttledMessage(caught);
+        if (throttled !== null) return { error: throttled };
         console.error(caught);
         return { error: (await getTranslations("common"))("mentions.lookupFailed") };
     }

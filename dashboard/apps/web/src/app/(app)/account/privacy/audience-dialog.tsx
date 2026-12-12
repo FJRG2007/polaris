@@ -19,7 +19,7 @@ import { searchPeopleAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamedPerson } from "./privacy-view";
 import type { PrivacyListView } from "@/lib/privacy-service";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import {
     Button,
     cn,
@@ -106,7 +106,7 @@ export function AudienceDialog({
                     )}
 
                     {source === PICKED_HERE ? (
-                        <PeoplePicker
+                        <DirectoryPicker mode="multiple"
                             label={t("addSomebody")}
                             picked={picked}
                             search={searchPeopleAction}

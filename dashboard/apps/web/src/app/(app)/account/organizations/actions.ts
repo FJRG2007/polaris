@@ -14,12 +14,13 @@
  * replace the whole screen over one refused write.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { anyStepUpProofSchema, proveStepUp } from "@/lib/step-up";
-import { stepUpRefusal } from "@/lib/step-up-gate";
+import { transferProofRefusal } from "@/lib/transfer/second-factor";
 import * as orgs from "@/lib/orgs/org-service";
 import * as roles from "@/lib/orgs/role-service";
 import { recordAudit } from "@/lib/audit-service";
@@ -29,7 +30,6 @@ import { INACTIVE_DEVICE_DAYS, inactiveDeviceDays } from "@/lib/chat/e2ee/mls-de
 import { canCreateOrganization } from "@/lib/orgs/policy";
 import * as invitations from "@/lib/orgs/invitation-service";
 import { findInviteCandidates, type InviteCandidate } from "@/lib/orgs/invite-search";
-import { rateLimit } from "@/lib/rate-limit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { orgValidationMessage } from "./org-validation";
@@ -48,6 +48,8 @@ type OrgsKey = NamespaceKey<"accountOrgs">;
  *  gave one, the fallback otherwise. */
 async function failure(caught: unknown, fallback: OrgsKey): Promise<{ error: string }> {
     if (caught instanceof orgs.OrgError) return { error: caught.message };
+    const throttled = await throttledMessage(caught);
+    if (throttled !== null) return { error: throttled };
     console.error(caught);
     return { error: (await getTranslations("accountOrgs"))(fallback) };
 }
@@ -241,11 +243,11 @@ export async function changeOrgSlugAction(
 export async function transferOrgAction(
     orgId: string,
     toUserId: string
-): Promise<{ error?: string; stepUp?: true }> {
+): Promise<{ error?: string; stepUp?: true; code?: string }> {
     const caller = await actor();
     try {
         await orgs.requireOrgOwner(caller, orgId);
-        const unproved = await stepUpRefusal(await requireUser(), "ownership-transfer");
+        const unproved = await transferProofRefusal(await requireUser());
         if (unproved) return unproved;
         await orgs.transferOrg(orgId, toUserId);
         await record(caller.id, orgId, "org.transfer", { toUserId });
@@ -344,10 +346,6 @@ export async function inviteOrgMemberAction(
     }
 }
 
-/** Lookups one person may run from the invite field in a minute: typing with a
- *  debounce stays well under it, a script walking the directory does not. */
-const INVITE_SEARCHES_PER_MINUTE = 60;
-
 /**
  * The people the invite field suggests for what has been typed so far. Only
  * for somebody who may invite in this organization (`people.manage`), the
@@ -362,8 +360,6 @@ export async function searchOrgInviteesAction(
     if (!parsed.success) return { people: [] };
     try {
         await orgs.requireOrgPermission(caller, String(orgId), "people.manage");
-        const allowed = await rateLimit(`org-invite-search:${caller.id}`, INVITE_SEARCHES_PER_MINUTE, 60_000);
-        if (!allowed.ok) return { error: (await getTranslations("accountOrgs"))("people.invite.searchLimited") };
         return { people: await findInviteCandidates(String(orgId), caller, parsed.data.query) };
     } catch (caught) {
         return failure(caught, "people.invite.searchFailed");
@@ -600,7 +596,7 @@ export async function addTeamMemberAction(
     const caller = await actor();
     try {
         const { orgId } = await orgs.requireTeam(caller, teamId, "manage");
-        const userId = await orgs.addTeamMember(teamId, identifier, role);
+        const userId = await orgs.addTeamMember(teamId, identifier, role, caller);
         await record(caller.id, orgId, "org.team.member.add", { teamId, userId, role });
         refresh();
         return {};

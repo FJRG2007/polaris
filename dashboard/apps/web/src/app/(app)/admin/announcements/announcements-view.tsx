@@ -38,7 +38,7 @@ import {
 import { useLiveRead } from "@/components/use-live-resource";
 import type { HistoryRow } from "@/lib/announcements/service";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import { fillPlaceholders, formatDuration } from "@/lib/announcements/placeholders";
 import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
 import { AnnouncementMarkdown } from "@/components/announcements/announcement-markdown";
@@ -686,7 +686,7 @@ export function AnnouncementsView({
                                     onToggle={(id) => toggle("orgIds", id)}
                                     label={t("admin.compose.orgs")}
                                 />
-                                <PeoplePicker
+                                <DirectoryPicker mode="multiple"
                                     picked={people}
                                     onChange={setPeople}
                                     label={t("admin.compose.peopleLabel")}

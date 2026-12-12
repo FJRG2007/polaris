@@ -13,6 +13,7 @@
  * open - so the sentence comes back and the caller shows it where it happened.
  */
 
+import { unlessThrottled } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { getTranslations } from "@/lib/i18n/request";
@@ -634,10 +635,12 @@ async function readUploads(uploaded: readonly File[]): Promise<core.ImportFile[]
  */
 export async function searchNotePeopleAction(
     query: string
-): Promise<{ results?: { id: string; name: string }[] }> {
+): Promise<{ results?: { id: string; name: string }[]; error?: string }> {
     const user = await requirePermission("notes.use");
-    const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
-    return { results: found.people };
+    return unlessThrottled(async () => {
+        const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
+        return { results: found.people };
+    });
 }
 // ---------------------------------------------------------------------------
 // Publishing a note

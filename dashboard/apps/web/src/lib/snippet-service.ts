@@ -13,6 +13,8 @@
  * encrypted copy so the owner can be shown the link again.
  */
 
+import { normalizeLookupTerm } from "@polaris/core";
+import { guardedBatch } from "@/lib/people/lookup-guard";
 import { prisma } from "@polaris/db";
 import { loadEnv } from "@polaris/config";
 import { sharingBaseUrl } from "@/lib/domain-service";
@@ -130,7 +132,7 @@ export async function createSnippet(
             invites:
                 input.visibility === "invite"
                     ? {
-                          create: (await resolveAccounts(input.inviteUsers)).map((userId) => ({
+                          create: (await resolveAccounts(ownerId, input.inviteUsers)).map((userId) => ({
                               userId
                           }))
                       }
@@ -150,12 +152,20 @@ export async function createSnippet(
  * matches nobody is dropped rather than refused: a list of five colleagues with
  * one typo in it should invite the four, and the dialog shows who it reached.
  */
-async function resolveAccounts(identities: readonly string[]): Promise<string[]> {
+async function resolveAccounts(ownerId: string, identities: readonly string[]): Promise<string[]> {
     if (identities.length === 0) return [];
-    const users = await prisma.user.findMany({
-        where: { OR: [{ username: { in: [...identities] } }, { email: { in: [...identities] } }] },
-        select: { id: true }
-    });
+    const wanted = [...new Set(identities.map((identity) => normalizeLookupTerm(identity).value.toLowerCase()))];
+    const users = await guardedBatch(
+        { id: ownerId },
+        { scope: "share", terms: wanted },
+        () =>
+            prisma.user.findMany({
+                where: { OR: [{ username: { in: wanted } }, { email: { in: wanted } }] },
+                select: { id: true, username: true, email: true }
+            }),
+        (rows) =>
+            new Set(rows.flatMap((row) => [row.username ?? "", row.email.toLowerCase()]).filter(Boolean))
+    );
     return users.map((user) => user.id);
 }
 
@@ -362,7 +372,7 @@ export async function shareSnippet(
 
     // Resolved before the transaction opens: it is a read, and holding one open
     // across it would keep a write lock for the length of a lookup.
-    const invited = input.inviteUsers ? await resolveAccounts(input.inviteUsers) : [];
+    const invited = input.inviteUsers ? await resolveAccounts(ownerId, input.inviteUsers) : [];
 
     await prisma.$transaction(async (tx) => {
         await tx.snippet.update({ where: { id: snippetId }, data });

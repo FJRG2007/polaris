@@ -11,6 +11,7 @@
  * Node runtime for Prisma.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { searchLookupSchema } from "@polaris/core";
 import { apiUser } from "@/lib/api-session";
 import { lookup } from "@/lib/search/lookup-service";
@@ -41,6 +42,8 @@ export async function GET(request: Request): Promise<Response> {
     try {
         return Response.json({ hits: await lookup(user, parsed.data) });
     } catch (caught) {
+        const throttled = await throttledMessage(caught);
+        if (throttled !== null) return Response.json({ error: throttled }, { status: 429 });
         console.error(caught);
         return Response.json(
             { error: (await readerWords("api"))("errors.searchFailed") },

@@ -14,9 +14,8 @@
 
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-    AsyncSelect,
     Button,
     cn,
     Dialog,
@@ -27,19 +26,21 @@ import {
     Input,
     Skeleton,
     useToast,
-    type AsyncLoad,
     withConfirmName
 } from "@polaris/ui";
 import { useStepUpGate } from "@/components/use-step-up-gate";
+import { NO_SECOND_FACTOR, SecondFactorNotice } from "@/components/transfer/second-factor-notice";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TransferKind, TransferTarget } from "@/lib/transfer/kinds";
-import type { DestinationChoice, TransferPreview } from "@/lib/transfer/service";
+import type { TransferPreview } from "@/lib/transfer/service";
+import { DirectoryPicker, type DirectoryChoice } from "@/components/directory-picker";
 import {
     bulkTransferAction,
     previewBulkTransferAction,
     previewTransferAction,
     transferAction,
-    transferDestinationsAction
+    transferDestinationsAction,
+    transferDirectoryAction
 } from "@/app/(app)/transfer-actions";
 
 export interface TransferDialogProps {
@@ -60,14 +61,6 @@ export interface TransferDialogProps {
 }
 
 const SELF = "self";
-const PERSON = "person";
-const ORG_PREFIX = "org:";
-const PERSON_DELAY_MS = 450;
-const MIN_PERSON = 2;
-
-type Choice =
-    | DestinationChoice
-    | { readonly type: typeof PERSON; readonly id: string; readonly name: string };
 
 function hasError(value: unknown): value is { error: string; code?: string } {
     return typeof value === "object" && value !== null && "error" in value;
@@ -86,8 +79,7 @@ export function TransferDialog({
     const toast = useToast();
     const gate = useStepUpGate("ownership-transfer");
     const router = useRouter();
-    const [choice, setChoice] = useState<string | null>(null);
-    const [person, setPerson] = useState("");
+    const [choice, setChoice] = useState<DirectoryChoice | null>(null);
     const [newName, setNewName] = useState("");
     const [typed, setTyped] = useState("");
     const [selfAllowed, setSelfAllowed] = useState(false);
@@ -95,12 +87,10 @@ export function TransferDialog({
     const [problem, setProblem] = useState<{ message: string; code?: string } | null>(null);
     const [checking, setChecking] = useState(false);
     const [pending, setPending] = useState(false);
-    const labels = useRef(new Map<string, string>());
 
     useEffect(() => {
         if (!open) return;
         setChoice(null);
-        setPerson("");
         setNewName("");
         setTyped("");
         setPreview(null);
@@ -115,27 +105,25 @@ export function TransferDialog({
     }, [open, kind, id, ids]);
 
     const target = useMemo<TransferTarget | null>(() => {
-        if (choice === SELF) return { type: "self" };
-        if (choice === PERSON)
-            return person.trim().length >= MIN_PERSON
-                ? { type: "person", identifier: person.trim() }
-                : null;
-        if (choice?.startsWith(ORG_PREFIX))
-            return { type: "org", orgId: choice.slice(ORG_PREFIX.length) };
-        return null;
-    }, [choice, person]);
+        if (!choice) return null;
+        if (choice.kind === SELF) return { type: "self" };
+        if (choice.kind === "org") return { type: "org", orgId: choice.id };
+        // A person picked off the list: by the username the offer has always
+        // named them by, or by id when they have none.
+        return choice.handle
+            ? { type: "person", identifier: choice.handle }
+            : { type: "user", userId: choice.id };
+    }, [choice]);
 
-    // The dry run, repeated when the destination or the new name changes. A
-    // typed person waits for a pause so each keystroke is not a lookup.
+    // The dry run, repeated when the destination or the new name changes.
     useEffect(() => {
         setPreview(null);
         setProblem(null);
         if (!open || !target) return;
         let live = true;
-        const timer = setTimeout(
-            () => {
+        const timer = setTimeout(() => {
                 setChecking(true);
-                (ids && target.type !== "person"
+                (ids && target.type !== "person" && target.type !== "user"
                     ? previewBulkTransferAction({ kind, ids, target })
                     : previewTransferAction({ kind, id, target, newName: newName.trim() || null })
                 )
@@ -146,32 +134,24 @@ export function TransferDialog({
                         else setPreview(answer);
                     })
                     .finally(() => live && setChecking(false));
-            },
-            target.type === "person" ? PERSON_DELAY_MS : 0
-        );
+        }, 0);
         return () => {
             live = false;
             clearTimeout(timer);
         };
     }, [open, kind, id, ids, target, newName]);
 
-    const load = useCallback<AsyncLoad<DestinationChoice>>(
-        async ({ query }) => {
-            const answer = await transferDestinationsAction({ kind, id, ids, query });
-            if (hasError(answer)) return { items: [], next: null };
-            for (const org of answer.orgs) labels.current.set(`${ORG_PREFIX}${org.id}`, org.name);
-            return { items: answer.orgs, next: null };
+    const search = useCallback(
+        async (query: string) => {
+            const answer = await transferDirectoryAction({ kind, id, ids, query });
+            return hasError(answer) ? { error: answer.error } : { results: answer.results };
         },
         [kind, id, ids]
     );
 
-    const fixed = useMemo(
-        () => [
-            ...(selfAllowed ? [{ value: SELF, label: t("self") }] : []),
-            // An offer stands for one thing, so a selection goes only to a shelf.
-            ...(ids ? [] : [{ value: PERSON, label: t("person") }])
-        ],
-        [selfAllowed, ids, t]
+    const fixed = useMemo<DirectoryChoice[]>(
+        () => (selfAllowed ? [{ kind: SELF, id: SELF, name: t("self") }] : []),
+        [selfAllowed, t]
     );
 
     const matches = typed.trim().toLowerCase() === name.trim().toLowerCase();
@@ -181,9 +161,9 @@ export function TransferDialog({
     async function submit() {
         if (!target || !ready) return;
         setPending(true);
-        // A move gives the thing away, so the server asks for a fresh proof first (`ownership-transfer`).
+        // A move gives the thing away, so the server asks for a fresh second factor first (`lib/transfer/second-factor`).
         const answer = await gate.run(() =>
-            ids && target.type !== "person"
+            ids && target.type !== "person" && target.type !== "user"
                 ? bulkTransferAction({ kind, ids, target })
                 : transferAction({ kind, id, target, newName: newName.trim() || null })
         );
@@ -221,54 +201,29 @@ export function TransferDialog({
                 <div className={cn("flex flex-col gap-4", gate.pending && "hidden")}>
                     <div className="flex flex-col gap-1.5">
                         <span className="text-sm font-medium">{t("destination")}</span>
-                        <AsyncSelect<DestinationChoice>
+                        <DirectoryPicker
                             value={choice}
-                            selectedLabel={
-                                choice
-                                    ? (fixed.find((option) => option.value === choice)?.label ??
-                                      labels.current.get(choice))
-                                    : undefined
-                            }
-                            onValueChange={(value) =>
-                                setChoice(
-                                    value === SELF || value === PERSON
-                                        ? value
-                                        : `${ORG_PREFIX}${value}`
-                                )
-                            }
-                            load={load}
-                            cacheKey={`transfer-${kind}-${id}`}
-                            itemValue={(item) => item.id}
-                            itemLabel={(item) => item.name}
+                            onChange={setChoice}
+                            search={search}
                             fixed={fixed}
-                            placeholder={t("destinationPlaceholder")}
-                            searchPlaceholder={t("destinationSearch")}
-                            emptyText={t("destinationEmpty")}
+                            placeholder={
+                                ids ? t("destinationSearch") : t("destinationPlaceholderAll")
+                            }
                             aria-label={t("destination")}
-                            className="h-9 min-w-0"
                         />
-                    </div>
-                    {choice === PERSON ? (
-                        <div className="flex flex-col gap-1.5">
-                            <label htmlFor="transfer-person" className="text-sm font-medium">
-                                {t("personLabel")}
-                            </label>
-                            <Input
-                                id="transfer-person"
-                                value={person}
-                                onChange={(event) => setPerson(event.target.value)}
-                                autoComplete="off"
-                            />
+                        {choice?.kind === "user" ? (
                             <p className="text-xs text-muted-foreground">{t("personHint")}</p>
-                        </div>
-                    ) : null}
+                        ) : null}
+                    </div>
                     {checking ? (
                         <div className="flex flex-col gap-2" aria-label={t("checking")}>
                             <Skeleton className="h-4 w-1/2" />
                             <Skeleton className="h-4 w-2/3" />
                         </div>
                     ) : null}
-                    {problem ? (
+                    {problem?.code === NO_SECOND_FACTOR ? (
+                        <SecondFactorNotice message={problem.message} />
+                    ) : problem ? (
                         <p role="alert" className="min-w-0 break-words text-sm text-danger">
                             {problem.message}
                         </p>
@@ -365,4 +320,4 @@ function Impact({ preview }: { preview: TransferPreview }) {
     );
 }
 
-export type { Choice };
+export type { DirectoryChoice as Choice };

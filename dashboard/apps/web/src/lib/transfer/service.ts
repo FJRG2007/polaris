@@ -22,7 +22,7 @@ import { adapterFor } from "./registry";
 import { TransferError } from "./errors";
 import { recordAudit } from "@/lib/audit-service";
 import { notify } from "@/lib/notifications/dispatch";
-import { resolveNamedAccount } from "@/lib/people-search";
+import { resolveAccountById, resolveNamedAccount } from "@/lib/people-search";
 import { destinationOrgId, isSameOwner } from "./helpers";
 import { wordsFor } from "@/lib/notifications/notice-words";
 import type { TransferAdapter, TransferSubject } from "./adapter";
@@ -86,7 +86,10 @@ async function resolve(actor: OrgActor, input: TransferInput): Promise<Resolved>
     if (input.target.type === "org") destination = { type: "org", orgId: input.target.orgId };
     else if (input.target.type === "self") destination = { type: "user", userId: actor.id };
     else {
-        const found = await resolveNamedAccount(actor, input.target.identifier, { excludeViewer: true });
+        const found =
+            input.target.type === "user"
+                ? await resolveAccountById(actor, input.target.userId, { excludeViewer: true })
+                : await resolveNamedAccount(actor, input.target.identifier, { excludeViewer: true });
         if (!found) throw new TransferError("personNotFound");
         person = { id: found.id, name: found.name || (found.username ? `@${found.username}` : found.id) };
         destination = { type: "user", userId: found.id };

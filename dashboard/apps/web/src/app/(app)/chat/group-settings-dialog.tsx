@@ -18,6 +18,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Avatar } from "@/components/avatar";
 import { runAction } from "@/lib/run-action";
+import { useStepUpGate } from "@/components/use-step-up-gate";
+import { needsSecondFactor, SecondFactorNotice } from "@/components/transfer/second-factor-notice";
 import { PersonName, PersonRow, PlainNames } from "@/components/person-name";
 import type { ChatChannelView, ChatMemberView } from "@/lib/chat/chat-service";
 import { setGroupOptionsAction, transferGroupAction } from "./actions";
@@ -60,6 +62,8 @@ export function GroupSettingsDialog({
     const [members, setMembers] = useState<readonly ChatMemberView[]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const [noFactor, setNoFactor] = useState(false);
+    const gate = useStepUpGate("ownership-transfer");
     const [handingTo, setHandingTo] = useState<string | null>(null);
 
     useEffect(() => {
@@ -112,16 +116,29 @@ export function GroupSettingsDialog({
     const hand = async (userId: string) => {
         setBusy(true);
         setError("");
-        const result = await runAction(() => transferGroupAction(channel.id, userId), setError);
+        setNoFactor(false);
+        // A transfer asks for a fresh second factor first (`lib/transfer/second-factor`).
+        const result = await runAction(() => gate.run(() => transferGroupAction(channel.id, userId)), setError);
         setBusy(false);
-        if (!result || result.error) return;
+        if (!result) return;
+        if (result.error) {
+            setError(result.error);
+            setNoFactor(needsSecondFactor(result));
+            return;
+        }
         setHandingTo(null);
         onChanged();
         onOpenChange(false);
     };
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                if (!next) gate.cancel();
+                onOpenChange(next);
+            }}
+        >
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>{t("groupSettings.groupSettings")}</DialogTitle>
@@ -130,7 +147,8 @@ export function GroupSettingsDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                <div className="flex flex-col gap-4">
+                {gate.pending ? gate.panel : null}
+                <div className={gate.pending ? "hidden" : "flex flex-col gap-4"}>
                     <label className="flex items-start justify-between gap-3">
                         <span className="flex min-w-0 flex-col">
                             <span className="text-sm font-medium">
@@ -310,11 +328,13 @@ export function GroupSettingsDialog({
 
                     {privacy}
 
-                    {error && (
+                    {error && noFactor ? (
+                        <SecondFactorNotice message={error} />
+                    ) : error ? (
                         <p role="alert" className="text-sm text-danger">
                             {error}
                         </p>
-                    )}
+                    ) : null}
                 </div>
 
                 <DialogFooter>

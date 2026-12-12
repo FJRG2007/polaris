@@ -13,6 +13,7 @@
  * wearing one name.
  */
 
+import { guardedLookup } from "@/lib/people/lookup-guard";
 import { follow } from "@/lib/follow/follow";
 import { blockedEitherWay } from "@/lib/blocks";
 import { prisma, VISIBLE_USER } from "@polaris/db";
@@ -361,10 +362,16 @@ export async function requestFriendByUsername(
     const handle = username.trim().replace(/^@/, "").toLowerCase();
     if (!handle) return;
 
-    const other = await prisma.user.findFirst({
-        where: { username: handle, ...VISIBLE_USER },
-        select: { id: true }
-    });
+    const other = await guardedLookup(
+        { id: userId },
+        { scope: "friend", term: handle, exact: true },
+        () =>
+            prisma.user.findFirst({
+                where: { username: handle, ...VISIBLE_USER },
+                select: { id: true }
+            }),
+        (found) => found !== null
+    );
     // Nothing to say and nothing to do. Deliberately indistinguishable from the
     // case below, from the outside.
     if (!other || other.id === userId) return;

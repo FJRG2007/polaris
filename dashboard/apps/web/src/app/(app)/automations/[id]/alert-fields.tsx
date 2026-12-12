@@ -17,7 +17,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AutomationDetail } from "@/lib/automations/service";
 import { alertAddressAction, issueAlertAddressAction } from "../actions";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import { alertAudienceAction, alertPeopleAction, type AlertAudience } from "../alert-actions";
 import {
     Button,
@@ -292,7 +292,7 @@ export function AlertNotifyFields({
                 <p className="text-xs text-muted-foreground">{t("alertNotify.personal")}</p>
             ) : (
                 <>
-                    <PeoplePicker
+                    <DirectoryPicker mode="multiple"
                         picked={people}
                         label={t("alertNotify.people")}
                         max={core.ALERT_LIMITS.recipients}

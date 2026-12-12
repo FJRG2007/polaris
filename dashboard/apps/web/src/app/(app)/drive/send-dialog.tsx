@@ -17,6 +17,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Building2, Send, User, X } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { findTransferPeopleAction, sendTransferAction } from "./transfer-actions";
+import { needsSecondFactor, SecondFactorNotice } from "@/components/transfer/second-factor-notice";
 import { useStepUpGate } from "@/components/use-step-up-gate";
 import {
     Button,
@@ -61,6 +62,7 @@ export function SendDialog({
     const [note, setNote] = useState("");
     const [giveUp, setGiveUp] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [noFactor, setNoFactor] = useState(false);
     const [busy, startTransition] = useTransition();
 
     useEffect(() => {
@@ -130,6 +132,7 @@ export function SendDialog({
                 if (result && "cancelled" in result) return;
                 if (result?.error) {
                     setError(result.error);
+                    setNoFactor(needsSecondFactor(result));
                     return;
                 }
                 onSent?.(result?.sent ?? chosen.length);
@@ -154,7 +157,11 @@ export function SendDialog({
                 </DialogHeader>
                 {gate.pending ? gate.panel : null}
                 <div className={gate.pending ? "hidden" : "space-y-4"}>
-                    {error ? <p className="text-sm text-danger">{error}</p> : null}
+                    {error && noFactor ? (
+                        <SecondFactorNotice message={error} />
+                    ) : error ? (
+                        <p className="text-sm text-danger">{error}</p>
+                    ) : null}
 
                     <Input
                         value={query}

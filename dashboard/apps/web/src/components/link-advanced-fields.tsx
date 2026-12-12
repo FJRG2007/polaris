@@ -17,7 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as core from "@polaris/core";
 import { Lock } from "lucide-react";
 import { Input, Switch, Checkbox, DateInput, cn } from "@polaris/ui";
-import { AccountInput } from "@/components/account-input";
+import { DirectoryPicker } from "@/components/directory-picker";
 import type { LinkGuardsView } from "@/lib/link-guards";
 import { useDisplayFormat } from "@/components/display-format";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
@@ -501,7 +501,7 @@ export function LinkAdvancedFields({
                         <span className="text-xs text-muted-foreground">
                             {t("linkAdvanced.people")}
                         </span>
-                        <AccountInput
+                        <DirectoryPicker mode="text"
                             id={`${idPrefix}-people`}
                             multiple
                             value={peopleText}

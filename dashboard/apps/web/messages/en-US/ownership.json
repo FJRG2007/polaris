@@ -2,11 +2,10 @@
     "action": "Transfer",
     "actionDenied": "Only whoever manages this can transfer it",
     "title": "Transfer {name}",
-    "description": "Hand it to your account, an organization or another person.",
+    "description": "Transfer it to your account, an organization or another person.",
     "destination": "New owner",
-    "destinationPlaceholder": "Choose where it goes",
+    "destinationPlaceholderAll": "Your account, an organization or a person",
     "destinationSearch": "Search organizations",
-    "destinationEmpty": "No organization found",
     "self": "My account",
     "person": "Another person",
     "personLabel": "Username or email",
@@ -69,6 +68,9 @@
         "notYours": "This offer is not for you.",
         "busy": "It changed while you were deciding. Open it again.",
         "unsupported": "This cannot go to that owner. Move it to one of your organizations instead.",
-        "tooMany": "Too many at once. Move some of them first."
+        "tooMany": "Too many at once. Move some of them first.",
+        "noSecondFactor": "Set up two-step sign-in to transfer.",
+        "confirmFirst": "Confirm it is you to transfer.",
+        "setUpSecondFactor": "Set up two-step sign-in"
     }
 }

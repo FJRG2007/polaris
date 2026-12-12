@@ -446,6 +446,16 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: false }
     },
     {
+        id: "security.lookupSweep",
+        group: "security",
+        label: "Somebody is probing for accounts",
+        description:
+            "An account or address looked up many people who are not here, the way a script walking the directory does. It was blocked for a while.",
+        level: "warning",
+        target: "/admin/users/[userId]",
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "security.ssh",
         group: "security",
         label: "A server that takes passwords",

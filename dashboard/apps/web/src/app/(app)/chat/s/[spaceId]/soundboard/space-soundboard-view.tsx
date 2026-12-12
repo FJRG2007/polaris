@@ -18,7 +18,7 @@
 import Link from "next/link";
 import * as rules from "@/lib/chat/soundboard";
 import { useChat } from "@/app/(app)/chat/chat-context";
-import { PeoplePicker } from "@/components/people-picker";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { ChooseFilesDialog } from "@/components/file-picker/choose-files-dialog";
 import { EmojiPicker } from "@/app/(app)/chat/emoji-picker";
 import { SOUND_GLYPH } from "@/app/(app)/chat/call-signals";
@@ -502,7 +502,7 @@ export function SpaceSoundboardView({ spaceId }: { spaceId: string }) {
                                     <span className="text-xs text-muted-foreground">
                                         {t("soundboardSettings.denyPerson")}
                                     </span>
-                                    <PeoplePicker
+                                    <DirectoryPicker mode="multiple"
                                         picked={[]}
                                         exclude={[
                                             ...board.ownerOnlyPeople,

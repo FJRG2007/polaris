@@ -21,7 +21,7 @@ import {
     linkStart,
     type LinkAdvancedValue
 } from "@/components/link-advanced-fields";
-import { AccountInput } from "@/components/account-input";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { DEFAULT_TEXT_REQUEST_MAX_LENGTH } from "@polaris/core";
 import { createTextRequestAction } from "./text-request-actions";
 import { Check, Copy, Loader2, MessageSquarePlus } from "lucide-react";
@@ -211,7 +211,7 @@ export function NewTextDropPointButton() {
                             </label>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("newText.onlyThesePeopleOptional")}
-                                <AccountInput
+                                <DirectoryPicker mode="text"
                                     name="allowedUsers"
                                     multiple
                                     placeholder={t("newText.usernameOrEmailCommaSeparated")}

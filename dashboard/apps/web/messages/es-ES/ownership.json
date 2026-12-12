@@ -2,11 +2,10 @@
     "action": "Transferir",
     "actionDenied": "Solo quien lo gestiona puede transferirlo",
     "title": "Transferir {name}",
-    "description": "Pásalo a tu cuenta, a una organización o a otra persona.",
+    "description": "Transfiérelo a tu cuenta, a una organización o a otra persona.",
     "destination": "Dueño nuevo",
-    "destinationPlaceholder": "Elige adónde va",
+    "destinationPlaceholderAll": "Tu cuenta, una organización o una persona",
     "destinationSearch": "Buscar organizaciones",
-    "destinationEmpty": "Ninguna organización",
     "self": "Mi cuenta",
     "person": "Otra persona",
     "personLabel": "Usuario o correo",
@@ -69,6 +68,9 @@
         "notYours": "Esta oferta no es para ti.",
         "busy": "Cambió mientras decidías. Ábrelo de nuevo.",
         "unsupported": "No puede ir a ese propietario. Muévelo a una de tus organizaciones.",
-        "tooMany": "Demasiados a la vez. Mueve algunos antes."
+        "tooMany": "Demasiados a la vez. Mueve algunos antes.",
+        "noSecondFactor": "Configura el inicio de sesión en dos pasos para transferir.",
+        "confirmFirst": "Confirma que eres tú para transferir.",
+        "setUpSecondFactor": "Activar dos pasos"
     }
 }

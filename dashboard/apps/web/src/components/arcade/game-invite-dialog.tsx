@@ -27,7 +27,7 @@ import {
     Input,
     cn
 } from "@polaris/ui";
-import { AccountInput } from "@/components/account-input";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import {
     gameInviteTargets,
@@ -125,7 +125,7 @@ export function GameInviteDialog({
                 <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain">
                     <div className="flex flex-col gap-1.5">
                         <span className="text-sm font-medium">{t("gameInvite.people")}</span>
-                        <AccountInput
+                        <DirectoryPicker mode="text"
                             value={typed}
                             onValueChange={setTyped}
                             aria-label={t("gameInvite.people")}

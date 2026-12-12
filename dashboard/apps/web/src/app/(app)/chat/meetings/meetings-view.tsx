@@ -34,7 +34,7 @@ import { MeetingDetailsDialog } from "./meeting-details-dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useDebounced } from "@/app/(app)/telemetry/use-debounced";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import { RowActionsMenu, RowContextMenu, type RowAction } from "@/components/row-menu";
 import { EmailInvitesField, useInvitationText, withDraft } from "./meeting-invitation";
 import {
@@ -658,7 +658,7 @@ function NewMeetingDialog({
 
                     <div className="flex flex-col gap-1.5">
                         <span className="text-xs font-medium">{t("meetingInvites.people")}</span>
-                        <PeoplePicker
+                        <DirectoryPicker mode="multiple"
                             picked={picked}
                             onChange={setPicked}
                             search={(query) => searchPeopleAction(query)}

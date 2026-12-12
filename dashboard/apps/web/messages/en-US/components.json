@@ -838,6 +838,17 @@
         "foldSection": "Fold section",
         "unfoldSection": "Unfold section"
     },
+    "directory": {
+        "placeholder": "Name, username or full email",
+        "label": "Choose a person or organization",
+        "looking": "Looking",
+        "nobody": "Nobody found. An email finds somebody only when typed in full.",
+        "failed": "The search did not answer. Try again.",
+        "throttled": "Too many searches, try again in {minutes} min.",
+        "clear": "Change {name}",
+        "org": "Organization",
+        "noIdentity": "No username to send this to"
+    },
     "picker": {
         "remove": "Remove {name}",
         "full": "That is as many as this holds",
@@ -845,7 +856,6 @@
         "label": "Add people",
         "withheld": "{count, plural, one {One account matches but does not have Chat.} other {# accounts match but do not have Chat.}}",
         "withheldHint": "An administrator can turn it on for them under People.",
-        "typeSomething": "Type a friend's name, or somebody's full username.",
         "looking": "Looking",
         "nobody": "Nobody found."
     },

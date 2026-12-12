@@ -11,6 +11,7 @@
  * other function takes ids that have already been cleared.
  */
 
+import { guardedLookup } from "@/lib/people/lookup-guard";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { organizationPolicy } from "./policy";
@@ -1202,7 +1203,9 @@ export async function deleteTeam(teamId: string): Promise<void> {
 export async function addTeamMember(
     teamId: string,
     identifier: string,
-    role: core.TeamRole
+    role: core.TeamRole,
+    /** Who is adding them, for the lookup guard. */
+    caller: { readonly id: string; readonly isAdmin?: boolean }
 ): Promise<string> {
     const team = await prisma.team.findUnique({ where: { id: teamId }, select: { orgId: true } });
     if (!team) throw new OrgError("That team no longer exists");
@@ -1210,7 +1213,10 @@ export async function addTeamMember(
     const needle = identifier.trim().toLowerCase();
     // Looked up on the roster only, with one answer for "no such account" and
     // "not a member": two would say whether an address has an account here.
-    const user = await prisma.user.findFirst({
+    const user = await guardedLookup(
+        caller,
+        { scope: "team", term: core.normalizeLookupTerm(needle).value, exact: true },
+        () => prisma.user.findFirst({
         where: {
             AND: [
                 { OR: [{ email: needle }, { username: needle }] },
@@ -1223,7 +1229,9 @@ export async function addTeamMember(
             ]
         },
         select: { id: true }
-    });
+    }),
+        (found) => found !== null
+    );
     if (!user) {
         throw new OrgError(
             "Nobody in the organization matches that email or username - add them to the organization first"

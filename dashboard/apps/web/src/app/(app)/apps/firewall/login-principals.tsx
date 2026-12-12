@@ -27,7 +27,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Select, Skeleton, DateInput } from "@polaris/ui";
 import { useDisplayFormat } from "@/components/display-format";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import { findWafPeopleAction, listWafPrincipalsAction, type WafPrincipalOption } from "./actions";
 import { wafPrincipalGrantSchema, type WafPrincipalGrant, type WafScopeType } from "@polaris/core";
 import {
@@ -330,7 +330,7 @@ function GrantList({
 
             {disabled ? null : (
                 <div className="max-w-xs">
-                    <PeoplePicker
+                    <DirectoryPicker mode="multiple"
                         picked={[]}
                         exclude={spokenPeople}
                         label={findLabel}

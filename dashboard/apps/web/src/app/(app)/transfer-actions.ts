@@ -13,8 +13,11 @@ import { requireUser } from "@/lib/session";
 import * as bulk from "@/lib/transfer/bulk";
 import * as transfers from "@/lib/transfer/service";
 import { getTranslations } from "@/lib/i18n/request";
-import { stepUpRefusal } from "@/lib/step-up-gate";
+import { transferNeedsProof, transferProofRefusal } from "@/lib/transfer/second-factor";
 import { TransferError } from "@/lib/transfer/errors";
+import { searchDirectory } from "@/lib/people/directory-search";
+import { throttledMessage } from "@/lib/people/lookup-refusal";
+import { directorySearchSchema, type DirectoryEntry } from "@polaris/core";
 import {
     MAX_BULK_TRANSFER,
     transferKindSchema,
@@ -43,7 +46,8 @@ const selection = z.object({
 });
 const offer = z.object({ id: z.string().uuid() });
 
-/** `stepUp`: the move waits for a fresh proof that it is the owner (`useStepUpGate`). */
+/** `stepUp`: the move waits for a fresh second-factor proof (`useStepUpGate`);
+ *  code `no-second-factor`: the account has none to give (`lib/transfer/second-factor`). */
 export type TransferFailure = { error: string; code?: string; stepUp?: true };
 type Failure = TransferFailure;
 
@@ -74,6 +78,8 @@ async function failure(caught: unknown): Promise<Failure> {
             error: t(`errors.${caught.code}`, { value: caught.value ?? "" }),
             code: caught.code
         };
+    const throttled = await throttledMessage(caught);
+    if (throttled !== null) return { error: throttled, code: "throttled" };
     console.error(caught);
     return { error: t("errors.generic") };
 }
@@ -98,6 +104,36 @@ export async function transferDestinationsAction(
     }
 }
 
+const directory = destinations.extend({ query: directorySearchSchema.shape.query });
+
+/**
+ * People and organizations the transfer picker offers for what was typed, in
+ * one list: the organizations this can move to (the same check as
+ * `listDestinations`) and, for a single thing, any person the caller may find.
+ */
+export async function transferDirectoryAction(
+    raw: unknown
+): Promise<Failure | { results: DirectoryEntry[] }> {
+    const parsed = directory.safeParse(raw);
+    if (!parsed.success) return { results: [] };
+    try {
+        const who = await actor();
+        const id = parsed.data.ids
+            ? await bulk.bulkLeader(who, parsed.data.kind, parsed.data.ids)
+            : parsed.data.id;
+        const allowed = await transfers.listDestinations(who, parsed.data.kind, id, parsed.data.query);
+        const results = await searchDirectory(who, parsed.data.query, {
+            scope: "transfer",
+            // An offer stands for one thing, so a selection goes only to a shelf.
+            people: !parsed.data.ids,
+            orgIds: allowed.orgs.map((org) => org.id)
+        });
+        return { results };
+    } catch (caught) {
+        return failure(caught);
+    }
+}
+
 export async function previewTransferAction(
     raw: unknown
 ): Promise<Failure | transfers.TransferPreview> {
@@ -116,9 +152,12 @@ export async function transferAction(
     const parsed = target.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
-        const unproved = await stepUpRefusal(await requireUser(), "ownership-transfer");
-        if (unproved) return unproved;
-        const done = await transfers.requestTransfer(await actor(), parsed.data);
+        const who = await actor();
+        if (await transferNeedsProof(who, parsed.data.kind, [parsed.data.id], parsed.data.target)) {
+            const unproved = await transferProofRefusal(await requireUser());
+            if (unproved) return unproved;
+        }
+        const done = await transfers.requestTransfer(who, parsed.data);
         refresh();
         return {
             status: done.status,
@@ -148,9 +187,12 @@ export async function bulkTransferAction(
     const parsed = selection.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
-        const unproved = await stepUpRefusal(await requireUser(), "ownership-transfer");
-        if (unproved) return unproved;
-        const done = await bulk.requestBulk(await actor(), parsed.data);
+        const who = await actor();
+        if (await transferNeedsProof(who, parsed.data.kind, parsed.data.ids, parsed.data.target)) {
+            const unproved = await transferProofRefusal(await requireUser());
+            if (unproved) return unproved;
+        }
+        const done = await bulk.requestBulk(who, parsed.data);
         refresh();
         return { status: done.status, to: null, impact: done.impact };
     } catch (caught) {
