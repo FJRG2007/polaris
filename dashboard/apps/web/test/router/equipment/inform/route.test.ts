@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/setting-store", () => ({
+    forgetSettingReads: () => undefined,
     getSetting: async () => null,
     setSetting: async () => undefined
 }));
@@ -78,7 +79,10 @@ describe("inform endpoint against other containers", () => {
             new Request("http://web:3000/api/router/unifi/inform", {
                 method: "POST",
                 body: new Uint8Array(0),
-                headers: { "x-real-ip": "192.168.88.20", "x-forwarded-for": "192.168.88.20, 172.20.0.3" }
+                headers: {
+                    "x-real-ip": "192.168.88.20",
+                    "x-forwarded-for": "192.168.88.20, 172.20.0.3"
+                }
             })
         );
         expect(answer.status).toBe(404);

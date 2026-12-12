@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const settings = new Map<string, string>();
 vi.mock("@/lib/setting-store", () => ({
+    forgetSettingReads: () => undefined,
     getSetting: async (key: string) => settings.get(key) ?? null,
     setSetting: async (key: string, value: string | null) => {
         if (value === null) settings.delete(key);
@@ -130,7 +131,9 @@ describe("a device on the factory key", () => {
     });
 
     it("refuses to adopt a device that is not waiting", async () => {
-        await expect(native.adoptWaiting({ mac: MAC, ip: SOURCE })).rejects.toMatchObject({ code: "missing" });
+        await expect(native.adoptWaiting({ mac: MAC, ip: SOURCE })).rejects.toMatchObject({
+            code: "missing"
+        });
     });
 });
 
@@ -217,6 +220,39 @@ describe("adopting by address", () => {
         expect(view.devices[0]).toMatchObject({ mac: MAC, stage: "adopting" });
     });
 
+    it("answers the claim only from the address it was made for, and binds the device there", async () => {
+        const shell = vi.fn(async () => ({ code: 0 }));
+        await native.adoptByAddress({ address: SOURCE, username: "ubnt", password: "ubnt" }, shell);
+        const call = (shell.mock.calls[0] as unknown as [{ command: string }])[0];
+        const key = /([0-9a-f]{32})$/.exec(call.command)![1]!;
+        const elsewhere = "192.168.88.30";
+
+        const claimed = inform({ ...pending, default: false }, key, true);
+        expect((await native.handleInform(claimed, elsewhere)).status).toBe(404);
+        expect((await native.nativeView()).devices).toEqual([]);
+
+        mgmt(reply(await native.handleInform(claimed, SOURCE), key));
+        const factory = inform(pending, DEFAULT_KEY_HEX, false);
+        expect((await native.handleInform(factory, elsewhere)).status).toBe(404);
+        mgmt(reply(await native.handleInform(factory, SOURCE), DEFAULT_KEY_HEX));
+    });
+
+    it("loses no change when two are made at once", async () => {
+        await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
+        const other = "f0:9f:c2:00:00:02";
+        await native.handleInform(
+            inform({ ...pending, mac: other, ip: "192.168.88.21" }, DEFAULT_KEY_HEX, false, other),
+            "192.168.88.21"
+        );
+        await Promise.all([
+            native.adoptWaiting({ mac: MAC, ip: SOURCE }),
+            native.adoptWaiting({ mac: other, ip: "192.168.88.21" })
+        ]);
+        expect((await native.nativeView()).devices.map((one) => one.mac).sort()).toEqual(
+            [MAC, other].sort()
+        );
+    });
+
     it("refuses a public address and says why a failed command failed", async () => {
         const shell = vi.fn(async () => ({ code: 1 }));
         await expect(
@@ -254,14 +290,19 @@ describe("spoofed waiting entries", () => {
         await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
         // The same MAC now claimed from another LAN address after the dialog was shown.
         await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), "192.168.88.66");
-        await expect(native.adoptWaiting({ mac: MAC, ip: SOURCE })).rejects.toMatchObject({ code: "changed" });
+        await expect(native.adoptWaiting({ mac: MAC, ip: SOURCE })).rejects.toMatchObject({
+            code: "changed"
+        });
         expect((await native.nativeView()).devices).toEqual([]);
     });
 
     it("refuses to adopt by an address off this server's segment", async () => {
         const shell = vi.fn(async () => ({ code: 0 }));
         await expect(
-            native.adoptByAddress({ address: "192.168.50.20", username: "ubnt", password: "ubnt" }, shell)
+            native.adoptByAddress(
+                { address: "192.168.50.20", username: "ubnt", password: "ubnt" },
+                shell
+            )
         ).rejects.toMatchObject({ code: "notSameNetwork" });
         expect(shell).not.toHaveBeenCalled();
     });

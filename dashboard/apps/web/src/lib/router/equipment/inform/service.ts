@@ -21,7 +21,7 @@ import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { EquipmentRefusal } from "../service";
 import { getHostLanIp } from "@/lib/host-address";
-import { getSetting, setSetting } from "@/lib/setting-store";
+import { forgetSettingReads, getSetting, setSetting } from "@/lib/setting-store";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
 import {
     DEFAULT_KEY_HEX,
@@ -90,18 +90,22 @@ async function readState(): Promise<NativeState> {
     }
 }
 
-let writing: Promise<unknown> = Promise.resolve();
+/** On the global object, like `memory`: every bundled copy of this module waits on the same one. */
+const lock: { writing: Promise<unknown> } = ((
+    globalThis as { __polarisInformLock?: { writing: Promise<unknown> } }
+).__polarisInformLock ??= { writing: Promise.resolve() });
 
 /** One change to the kept state at a time, each reading what the one before wrote. */
 function changeState<T>(
     change: (state: NativeState) => { next: NativeState | null; result: T }
 ): Promise<T> {
-    const run = writing.then(async () => {
+    const run = lock.writing.then(async () => {
+        forgetSettingReads();
         const { next, result } = change(await readState());
         if (next) await setSetting(NATIVE_KEY, JSON.stringify(next));
         return result;
     });
-    writing = run.catch(() => undefined);
+    lock.writing = run.catch(() => undefined);
     return run;
 }
 
@@ -212,7 +216,9 @@ export async function handleInform(
     const own = device ? opened(device.sealedKey) : null;
     if (own) candidates.push({ key: own, via: "device" });
     if (!device)
-        for (const claim of state.claims.filter((one) => one.until > now)) {
+        for (const claim of state.claims.filter(
+            (one) => one.until > now && one.address === source
+        )) {
             const key = opened(claim.sealedKey);
             if (key) candidates.push({ key, via: "claim", claim });
         }
@@ -265,7 +271,8 @@ export async function handleInform(
                 sealedKey: claim.sealedKey,
                 cfgVersion: claim.cfgVersion,
                 adopted: false,
-                adoptedAt: new Date(now).toISOString()
+                adoptedAt: new Date(now).toISOString(),
+                source: claim.address
             };
             return {
                 next: {
