@@ -2807,12 +2807,13 @@
             "phishingResistant": "Sign in with a passkey or security key"
         },
         "hints": {
-            "secondFactor": "After your password, Polaris asks for a code or a security key.",
-            "trustedDevice": "If you check \"Remember this device\" when signing in, that device skips the second step for this long.",
-            "session": "How long you stay signed in on a device before Polaris asks you to sign in again.",
-            "stepUp": "After you confirm it is you for something sensitive, like changing security settings, Polaris does not ask again for this long.",
-            "reauth": "After you type your password again for an action, it counts for this long.",
-            "phishingResistant": "Signing in needs a passkey or a security key, which a fake sign-in page cannot steal."
+            "secondFactor": "After your password, Polaris asks for a code from your phone or a security key. Someone who learns your password still cannot get in.",
+            "trustedDevice": "When you check \"Remember this device\" while signing in, that device skips the second step for this long. Other devices still ask every time.",
+            "session": "How long you stay signed in on a device before Polaris asks you to sign in again. Shorter means signing in more often, but a lost device stays open for less time.",
+            "stepUp": "Sensitive actions are things like changing your password, removing a passkey or making a transfer. After you confirm it is you for one, Polaris does not ask again for this long.",
+            "reauth": "Some actions ask you to type your password again. After you do, it counts for this long before Polaris asks for it again.",
+            "phishingResistant": "You sign in with a passkey or a security key instead of a code. A fake sign-in page cannot copy it, so a phishing link gets nowhere.",
+            "alwaysAsk": "Every sign-in asks for the second step, even on a device you use every day. \"Remember this device\" is no longer offered."
         },
         "required": "Required",
         "notRequired": "Not required",
@@ -2825,6 +2826,6 @@
         },
         "never": "Never",
         "alwaysAsk": "Always ask for the second step",
-        "explainTitle": "What each line means"
+        "infoLabel": "What \"{row}\" means"
     }
 }

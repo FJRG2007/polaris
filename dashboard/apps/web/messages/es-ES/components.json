@@ -2807,12 +2807,13 @@
             "phishingResistant": "Entrar con llave de acceso o de seguridad"
         },
         "hints": {
-            "secondFactor": "Después de la contraseña, Polaris pide un código o una llave de seguridad.",
-            "trustedDevice": "Si marcas \"Recordar este dispositivo\" al entrar, ese dispositivo se salta el segundo paso durante este tiempo.",
-            "session": "Cuánto tiempo sigues con la sesión iniciada en un dispositivo antes de que Polaris te pida entrar de nuevo.",
-            "stepUp": "Después de confirmar que eres tú para algo delicado, como cambiar la seguridad, Polaris no vuelve a preguntar durante este tiempo.",
-            "reauth": "Después de volver a escribir tu contraseña para una acción, sirve durante este tiempo.",
-            "phishingResistant": "Para entrar hace falta una llave de acceso o de seguridad, que una página de acceso falsa no puede robar."
+            "secondFactor": "Después de la contraseña, Polaris pide un código del móvil o una llave de seguridad. Quien sepa tu contraseña sigue sin poder entrar.",
+            "trustedDevice": "Si marcas \"Recordar este dispositivo\" al entrar, ese dispositivo se salta el segundo paso durante este tiempo. Los demás lo siguen pidiendo siempre.",
+            "session": "Cuánto tiempo sigues con la sesión iniciada en un dispositivo antes de que Polaris te pida entrar de nuevo. Menos tiempo es entrar más a menudo, pero un dispositivo perdido queda abierto menos rato.",
+            "stepUp": "Las acciones delicadas son cosas como cambiar tu contraseña, quitar una llave de acceso o hacer una transferencia. Tras confirmar que eres tú para una, Polaris no vuelve a preguntar durante este tiempo.",
+            "reauth": "Algunas acciones te piden escribir de nuevo tu contraseña. Después, sirve durante este tiempo antes de que Polaris la vuelva a pedir.",
+            "phishingResistant": "Entras con una llave de acceso o de seguridad en lugar de un código. Una página de acceso falsa no puede copiarla, así que un enlace de phishing no consigue nada.",
+            "alwaysAsk": "Cada inicio de sesión pide el segundo paso, incluso en el dispositivo que usas a diario. Ya no se ofrece \"Recordar este dispositivo\"."
         },
         "required": "Obligatoria",
         "notRequired": "No obligatoria",
@@ -2825,6 +2826,6 @@
         },
         "never": "Nunca",
         "alwaysAsk": "Pedir siempre el segundo paso",
-        "explainTitle": "Qué significa cada línea"
+        "infoLabel": "Qué significa \"{row}\""
     }
 }

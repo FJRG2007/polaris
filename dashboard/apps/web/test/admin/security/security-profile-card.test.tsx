@@ -120,13 +120,29 @@ describe("always asking for the second step", () => {
         expect(screen.getByText("Lower the instance's security?")).toBeTruthy();
     });
 
-    it("explains every line of the comparison in plain words", () => {
+    it("explains every line, and the switch, behind an info icon reachable by tap and keyboard", async () => {
         draw();
-        expect(screen.getAllByText("Sign in again after").length).toBe(4);
-        expect(
-            screen.getByText(
-                "How long you stay signed in on a device before Polaris asks you to sign in again."
-            )
-        ).toBeTruthy();
+        // Six lines in each of the three cards, and the switch.
+        expect(screen.getAllByRole("button", { name: /^What ".+" means$/ }).length).toBe(19);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        const session = screen.getAllByRole("button", {
+            name: 'What "Sign in again after" means'
+        })[0]!;
+        fireEvent.click(session);
+        const tip = await screen.findByRole("tooltip");
+        expect(tip.textContent).toContain("How long you stay signed in on a device");
+        // Explaining a line does not pick the card it sits in.
+        expect(save).not.toHaveBeenCalled();
+        expect(option("Basic").getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(session);
+        await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+        fireEvent.click(
+            screen.getAllByRole("button", {
+                name: 'What "Sensitive actions ask again after" means'
+            })[0]!
+        );
+        expect((await screen.findByRole("tooltip")).textContent).toContain(
+            "changing your password"
+        );
     });
 });
