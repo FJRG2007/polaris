@@ -340,7 +340,12 @@ export function ConnectDialog({
         () =>
             shown.map((entry) => ({
                 key: entry.brand,
-                logo: <IntegrationLogo slug={entry.logo} className="size-6 w-8 shrink-0 object-contain" />,
+                logo: (
+                    <IntegrationLogo
+                        slug={entry.logo}
+                        className="size-6 w-8 shrink-0 object-contain"
+                    />
+                ),
                 title: brandWords(entry.brand, t),
                 lines: [kindsOf(entry, t), knownAs(entry, t)].filter(Boolean)
             })),
@@ -721,11 +726,31 @@ export function ConnectDialog({
         settle(result);
     };
 
-    const submit = async () => {
-        if (!connection || !complete || saving) return;
+    /** Whether a unit found on the network is all this connection needs: its
+     *  address is the one field that has to be filled in. */
+    const oneClick =
+        !reconnect &&
+        addressField !== null &&
+        !!connection &&
+        connection.pairing === undefined &&
+        connection.fields.every(
+            (field) => field === addressField || field.optional || field.defaultValue !== undefined
+        );
+
+    const submit = async (picked?: DiscoveredUnit) => {
+        if (!connection || saving) return;
+        if (!picked && !complete) return;
         setSaving(true);
         setError("");
-        const payload = { connection: connection.id, label, fields };
+        const payload =
+            picked && addressField
+                ? {
+                      connection: connection.id,
+                      label: label.trim() || picked.name.slice(0, 60),
+                      fields: { ...fields, [addressField.key]: picked.mac ?? picked.address }
+                  }
+                : { connection: connection.id, label, fields };
+        if (picked) pickUnit(picked);
         const result = await runAction(
             () =>
                 reconnect
@@ -839,7 +864,11 @@ export function ConnectDialog({
                                     title={brandWords(picked.brand, t)}
                                     lines={[kindsOf(picked, t), knownAs(picked, t)].filter(Boolean)}
                                     action={
-                                        <Button variant="ghost" size="sm" onClick={() => pickBrand("")}>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => pickBrand("")}
+                                        >
                                             {t("connect.change")}
                                         </Button>
                                     }
@@ -1234,6 +1263,8 @@ export function ConnectDialog({
                                     connection={connection.id}
                                     picked={fields[addressField.key] ?? ""}
                                     onPick={pickUnit}
+                                    onAdd={oneClick ? (unit) => void submit(unit) : undefined}
+                                    adding={saving}
                                 />
                             )}
 

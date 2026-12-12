@@ -578,7 +578,7 @@
         "tuyaKeys": "Tuya rechazó las claves. Puede que se hayan revocado o que el proyecto no cubra estos dispositivos.",
         "tuyaRefused": "Tuya rechazó la petición.",
         "reconnect": "Hay que volver a conectar {name}",
-        "kindCannot": "A {kind, select, lock {una cerradura} opener {un abridor de puerta} switch {un interruptor} outlet {un enchufe} light {una luz} climate {un aire acondicionado} air {un purificador} appliance {un electrodoméstico} other {un sensor}} no se le puede pedir que {action, select, lock {cierre} unlock {abra el cerrojo} unlatch {abra} turnOn {se encienda} turnOff {se apague} setMode {cambie de modo} setTemperature {cambie de temperatura} setFan {cambie el ventilador} setOption {cambie un ajuste} setHumidity {cambie la humedad} setBrightness {cambie el brillo} setColorTemp {cambie la temperatura de color} setColor {cambie de color} stop {se pare} other {haga eso}}",
+        "kindCannot": "A {kind, select, lock {una cerradura} opener {un abridor de puerta} switch {un interruptor} outlet {un enchufe} light {una luz} climate {un aire acondicionado} air {un purificador} appliance {un electrodoméstico} speaker {un altavoz} other {un sensor}} no se le puede pedir que {action, select, lock {cierre} unlock {abra el cerrojo} unlatch {abra} turnOn {se encienda} turnOff {se apague} setMode {cambie de modo} setTemperature {cambie de temperatura} setFan {cambie el ventilador} setOption {cambie un ajuste} setHumidity {cambie la humedad} setBrightness {cambie el brillo} setColorTemp {cambie la temperatura de color} setColor {cambie de color} stop {se pare} setVolume {cambie el volumen} setMute {se silencie o deje de estarlo} setInput {cambie de entrada} setSound {cambie de modo de sonido} other {haga eso}}",
         "watchOnly": "{name} está configurado para vigilarse, no para manejarse",
         "notConnected": "{name} no está conectado a nada",
         "notAnswering": "{name} no respondía la última vez que se comprobó",
@@ -792,7 +792,14 @@
         "tuyaLapsed": "Tuya ha detenido la suscripción IoT Core del proyecto en la nube, así que rechaza cada orden. Amplíala en la plataforma de desarrolladores de Tuya en Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, y Polaris lo notará en cuanto Tuya la apruebe. La prueba gratuita es limitada, así que hay que ampliarla de nuevo cada vez que termine, o conecta la app Smart Life, que no necesita suscripción.",
         "upsGone": "SAI inexistente",
         "nasGone": "NAS inexistente",
-        "deviceDisconnected": "Ese dispositivo ya no está conectado"
+        "deviceDisconnected": "Ese dispositivo ya no está conectado",
+        "lgPickOrType": "Elige un altavoz de la lista o escribe su dirección",
+        "lgCannot": "Un altavoz no puede hacer eso.",
+        "speakerVolume": "Ese volumen no lo acepta este altavoz",
+        "speakerInput": "Este altavoz no tiene esa entrada",
+        "speakerSound": "Este altavoz no tiene ese modo de sonido",
+        "lgUnreachableAt": "El altavoz en {address} no respondió. Comprueba que está encendido y en la misma red que Polaris.",
+        "lgNotSpeaking": "Algo en {address} aceptó la conexión, pero no respondió como un altavoz LG. Puede ser otro dispositivo o un modelo sin este tipo de control local."
     },
     "connections": {
         "nuki-web": {
@@ -1280,6 +1287,22 @@
                     "placeholder": "192.168.1.40, 192.168.1.41"
                 }
             }
+        },
+        "lg-speaker": {
+            "label": "LG Sound Bar (red local)",
+            "summary": "Barras de sonido y altavoces Wi-Fi de LG, Sound Suite incluido, directamente por tu red. Sin cuenta de LG.",
+            "note": "Polaris los encuentra en tu red y controla el encendido, el volumen, el silencio, la entrada y el modo de sonido. Aún no se ha probado con un Sound Suite real, así que algunos modelos podrían no responder a todos los controles.",
+            "steps": {
+                "s0": "Configura el altavoz en la app de LG, en la misma red que Polaris.",
+                "s1": "Elígelo de la lista o escribe su dirección IP o MAC."
+            },
+            "fields": {
+                "host": {
+                    "label": "Dirección del altavoz",
+                    "hint": "La app de LG o tu router muestran su IP o MAC.",
+                    "placeholder": "192.168.1.50"
+                }
+            }
         }
     },
     "machinePicker": {
@@ -1546,7 +1569,8 @@
             "air": "Purificador",
             "dehumidifier": "Deshumectador",
             "appliance": "Electrodoméstico",
-            "litter": "Arenero"
+            "litter": "Arenero",
+            "speaker": "Altavoz"
         },
         "groups": {
             "lock": "Puertas",
@@ -1559,7 +1583,8 @@
             "air": "Aire",
             "dehumidifier": "Aire",
             "appliance": "Cocina",
-            "litter": "Gatos"
+            "litter": "Gatos",
+            "speaker": "Audio"
         },
         "states": {
             "locked": "Cerrada",
@@ -1605,7 +1630,11 @@
             "pause": "Pausar",
             "resume": "Seguir",
             "dump": "Vaciar arena",
-            "reset-deodorizer": "Ambientador nuevo"
+            "reset-deodorizer": "Ambientador nuevo",
+            "set-volume": "Volumen",
+            "set-mute": "Silenciar",
+            "set-input": "Entrada",
+            "set-sound": "Modo de sonido"
         },
         "via": {
             "polaris": "desde Polaris",
@@ -1645,7 +1674,11 @@
             "bin-full": "Cubo lleno",
             "litter-low": "Queda poca arena",
             "fault": "Parado por un fallo",
-            "moved": "Llegó desde otra conexión"
+            "moved": "Llegó desde otra conexión",
+            "set-volume": "Volumen cambiado",
+            "set-mute": "Silencio cambiado",
+            "set-input": "Entrada cambiada",
+            "set-sound": "Modo de sonido cambiado"
         },
         "event": "{what}{hasActor, select, yes { por {actor}} other {}}{hasHow, select, yes { {how}} other {}}",
         "failedBecause": "{line} - {note}",
@@ -1870,6 +1903,58 @@
                 "hours": "{hours} h",
                 "hoursMinutes": "{hours} h {minutes} min"
             }
+        },
+        "speaker": {
+            "inputs": {
+                "wifi": "Wi-Fi",
+                "bluetooth": "Bluetooth",
+                "portable": "Portátil",
+                "aux": "Aux",
+                "optical": "Óptica",
+                "cp": "CP",
+                "hdmi": "HDMI",
+                "arc": "HDMI ARC",
+                "spotify": "Spotify",
+                "optical2": "Óptica 2",
+                "hdmi2": "HDMI 2",
+                "hdmi3": "HDMI 3",
+                "lg-tv": "TV LG",
+                "mic": "Micrófono",
+                "chromecast": "Chromecast",
+                "optical-arc": "Óptica/HDMI ARC",
+                "lg-optical": "Óptica LG",
+                "fm": "FM",
+                "usb": "USB",
+                "usb2": "USB 2",
+                "earc": "HDMI eARC"
+            },
+            "sounds": {
+                "standard": "Estándar",
+                "bass": "Graves",
+                "flat": "Plano",
+                "boost": "Refuerzo",
+                "treble-bass": "Agudos y graves",
+                "user": "Usuario",
+                "music": "Música",
+                "cinema": "Cine",
+                "night": "Noche",
+                "news": "Noticias",
+                "voice": "Voz",
+                "ai-sound": "AI Sound",
+                "adaptive": "Sonido adaptativo",
+                "movie": "Película",
+                "bass-blast": "Graves potentes",
+                "atmos": "Dolby Atmos",
+                "dts-virtual-x": "DTS Virtual:X",
+                "bass-boost-plus": "Graves plus",
+                "dts-x": "DTS:X",
+                "ai-sound-pro": "AI Sound Pro",
+                "clear-voice": "Voz clara",
+                "sports": "Deportes",
+                "game": "Juego"
+            },
+            "otherInput": "Entrada {number}",
+            "otherSound": "Modo {number}"
         }
     },
     "devicesView": {
@@ -2061,6 +2146,22 @@
             "countdownWhenOn": "Se apaga en",
             "countdownWhenOff": "Se enciende en",
             "left": "Quedan {time}"
+        },
+        "speaker": {
+            "unknown": "Aún no ha dicho qué se le puede ajustar. Lo hará cuando responda a una comprobación.",
+            "volume": "Volumen",
+            "volumeName": "Volumen de {name}",
+            "mute": "Silenciar",
+            "unmute": "Quitar silencio",
+            "muteName": "Silenciar {name}",
+            "unmuteName": "Quitar silencio a {name}",
+            "mutedShort": "Silenciado",
+            "input": "Entrada",
+            "inputName": "Entrada de {name}",
+            "noInput": "Sin entrada",
+            "sound": "Modo de sonido",
+            "soundName": "Modo de sonido de {name}",
+            "noSound": "Sin modo de sonido"
         }
     },
     "roomsDialog": {
@@ -2189,7 +2290,10 @@
             "again": "Buscar otra vez",
             "use": "Usar {name}",
             "noMac": "Sin MAC",
-            "copyMac": "Copiar MAC {mac}"
+            "copyMac": "Copiar MAC {mac}",
+            "silent": "Responde en el puerto de los altavoces LG, pero no como un altavoz LG. Puede ser otro dispositivo o un modelo sin control local.",
+            "add": "Añadir",
+            "addName": "Añadir {name}"
         }
     },
     "discover": {
@@ -2680,7 +2784,8 @@
                 "light": "{count, plural, one {# luz} other {# luces}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensores}}",
                 "appliance": "{count, plural, one {# electrodoméstico} other {# electrodomésticos}}",
-                "litter": "{count, plural, one {# arenero} other {# areneros}}"
+                "litter": "{count, plural, one {# arenero} other {# areneros}}",
+                "speaker": "{count, plural, one {# altavoz} other {# altavoces}}"
             }
         },
         "log": {

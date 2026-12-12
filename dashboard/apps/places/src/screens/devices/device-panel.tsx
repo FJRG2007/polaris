@@ -42,6 +42,7 @@ import { ClimateControls } from "./climate-controls";
 import { LightControls } from "./light-controls";
 import { ApplianceControls } from "./appliance-controls";
 import { LitterControls } from "./litter-controls";
+import { SpeakerControls } from "./speaker-controls";
 import { SwitchSettings } from "./switch-settings";
 import { DeviceReadings, deviceMeasures } from "./device-readings";
 import { deviceSectionOrder } from "../../lib/reading-kinds";
@@ -89,7 +90,12 @@ import {
     Sun,
     Thermometer,
     ToggleRight,
-    Wind
+    Wind,
+    Speaker,
+    Volume2,
+    VolumeX,
+    Cable,
+    AudioLines
 } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
 import { AutoOffShortcut } from "../automations/auto-off-shortcut";
@@ -120,7 +126,12 @@ const ACTION_ICONS: Record<DeviceAction, typeof Lock> = {
     pause: Pause,
     resume: Play,
     dump: Trash2,
-    "reset-deodorizer": RotateCcw
+    "reset-deodorizer": RotateCcw,
+    // Drawn by the speaker's own controls; listed so every action has a glyph.
+    "set-volume": Volume2,
+    "set-mute": VolumeX,
+    "set-input": Cable,
+    "set-sound": AudioLines
 };
 
 /** What each sort of device looks like in a list. A row of doors and a row of
@@ -137,7 +148,8 @@ const KIND_ICONS: Record<kinds.DeviceKind, typeof Lock> = {
     light: Lightbulb,
     sensor: Gauge,
     appliance: CookingPot,
-    litter: Cat
+    litter: Cat,
+    speaker: Speaker
 };
 
 /** The one button that gets the weight. Locking up is what people came to
@@ -233,6 +245,18 @@ export function DeviceControls({
     if (kinds.isAirKind(device.kind)) {
         return (
             <AirControls
+                device={device}
+                canControl={canControl}
+                busy={busy}
+                onAct={onAct}
+                detailed={detailed}
+                className={className}
+            />
+        );
+    }
+    if (kinds.deviceKind(device.kind) === "speaker") {
+        return (
+            <SpeakerControls
                 device={device}
                 canControl={canControl}
                 busy={busy}

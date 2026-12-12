@@ -79,6 +79,7 @@ const DEVICE_FIELDS = {
     appliance: true,
     litter: true,
     switchSettings: true,
+    speaker: true,
     reach: true,
     stateAt: true,
     goneAt: true,
@@ -113,6 +114,7 @@ type DeviceRow = {
     appliance: Prisma.JsonValue | null;
     litter: Prisma.JsonValue | null;
     switchSettings: Prisma.JsonValue | null;
+    speaker: Prisma.JsonValue | null;
     reach: string | null;
     stateAt: Date | null;
     goneAt?: Date | null;
@@ -197,6 +199,18 @@ function switchSettingsColumn(
     return parsed ? (parsed as Prisma.InputJsonValue) : Prisma.DbNull;
 }
 
+/** A speaker's settings, as stored. Null for every other kind. */
+function speakerOf(row: Pick<DeviceRow, "kind" | "speaker">): kinds.SpeakerSettings | null {
+    return kinds.deviceKind(row.kind) === "speaker" ? kinds.speakerSettings(row.speaker) : null;
+}
+
+function speakerColumn(
+    view: kinds.SpeakerSettings | null | undefined
+): Prisma.InputJsonValue | typeof Prisma.DbNull {
+    const parsed = view ? kinds.speakerSettings(view) : null;
+    return parsed ? (parsed as Prisma.InputJsonValue) : Prisma.DbNull;
+}
+
 function climateOf(row: DeviceRow): kinds.ClimateView | null {
     if (kinds.deviceKind(row.kind) !== "climate") return null;
     const settings = kinds.climateSettings(row.climate);
@@ -232,6 +246,7 @@ function toView(row: DeviceRow): kinds.DeviceView {
         appliance: applianceOf(row),
         litter: litterOf(row),
         switchSettings: switchSettingsOf(row),
+        speaker: speakerOf(row),
         reach: kinds.deviceReach(row.reach),
         accountId: row.accountId,
         gone: row.goneAt ? (row.returnedAt ? "back" : "away") : null,
@@ -392,7 +407,8 @@ export async function actOnDevice(
         air: airOf(device),
         light: lightOf(device),
         litter: litterOf(device),
-        switchSettings: switchSettingsOf(device)
+        switchSettings: switchSettingsOf(device),
+        speaker: speakerOf(device)
     };
     if (kinds.needsCommand(action)) {
         if (!command || command.action !== action) throw new HomeError("Say what to set it to");
@@ -466,7 +482,9 @@ export async function actOnDevice(
                 ? { litter: litterColumn(applied.litter) }
                 : "switchSettings" in applied
                   ? { switchSettings: switchSettingsColumn(applied.switchSettings) }
-                  : { air: airColumn(applied.air) }
+                  : "speaker" in applied
+                    ? { speaker: speakerColumn(applied.speaker) }
+                    : { air: airColumn(applied.air) }
         : kinds.needsCommand(action) ||
             action === "stop" ||
             kinds.deviceKind(device.kind) === "litter"
@@ -666,6 +684,7 @@ async function syncAccount(
                 appliance: applianceColumn(snapshot.appliance),
                 litter: litterColumn(snapshot.litter),
                 switchSettings: switchSettingsColumn(snapshot.switchSettings),
+                speaker: speakerColumn(snapshot.speaker),
                 reach: snapshot.reach ?? null,
                 stateAt: new Date()
             };
@@ -754,7 +773,10 @@ async function markReturned(
             externalId: { in: [...listed] },
             goneAt: { not: null },
             returnedAt: null,
-            OR: [{ accountId }, ...(sharing.length > 0 ? [{ account: { connection: { in: sharing } } }] : [])]
+            OR: [
+                { accountId },
+                ...(sharing.length > 0 ? [{ account: { connection: { in: sharing } } }] : [])
+            ]
         },
         orderBy: { goneAt: "desc" },
         select: { id: true, accountId: true, externalId: true }
@@ -762,7 +784,11 @@ async function markReturned(
     const taken = new Set(
         (
             await prisma.placeDevice.findMany({
-                where: { accountId, goneAt: null, externalId: { in: back.map((row) => row.externalId) } },
+                where: {
+                    accountId,
+                    goneAt: null,
+                    externalId: { in: back.map((row) => row.externalId) }
+                },
                 select: { externalId: true }
             })
         ).map((row) => row.externalId)

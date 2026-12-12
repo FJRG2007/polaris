@@ -161,7 +161,9 @@ const WATCHED_STATES: Readonly<Record<DeviceKind, readonly kinds.DeviceState[]>>
     // On while it is cooking, set or paused; off in standby.
     appliance: ["on", "off"],
     // On while it runs a cycle; off while it waits for a cat.
-    litter: ["on", "off"]
+    litter: ["on", "off"],
+    // On while it plays or waits for sound; off in standby.
+    speaker: ["on", "off"]
 };
 
 export function watchedStates(kind: string): readonly kinds.DeviceState[] {
@@ -668,8 +670,29 @@ const airSettingSchema = z.discriminatedUnion(
     ],
     settingError
 );
+const speakerWord = z
+    .string({ required_error: "automations.errors.setting" })
+    .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "automations.errors.setting");
+const speakerSettingSchema = z.discriminatedUnion(
+    "action",
+    [
+        z.object({ action: z.literal("set-volume"), volume: count(0, 1000) }),
+        z.object({ action: z.literal("set-mute"), on: z.boolean(settingError) }),
+        z.object({ action: z.literal("set-input"), input: speakerWord }),
+        z.object({ action: z.literal("set-sound"), sound: speakerWord })
+    ],
+    settingError
+);
 type ClimateSetting = z.infer<typeof climateSettingSchema>;
 type AirSetting = z.infer<typeof airSettingSchema>;
+type SpeakerSetting = z.infer<typeof speakerSettingSchema>;
+
+/** Whether a setting is a speaker's: its action is one only a speaker takes. */
+function speakerShaped(value: unknown): boolean {
+    if (!value || typeof value !== "object") return false;
+    const action = (value as Record<string, unknown>).action;
+    return (kinds.SPEAKER_ACTIONS as readonly unknown[]).includes(action);
+}
 
 /** Whether a setting is shaped as a purifier's: it carries what only a purifier
  *  has. A mode both kinds share reads as an air conditioner's here and is
@@ -691,19 +714,31 @@ function airShaped(value: unknown): boolean {
 
 /** Either kind's setting, checked by the one it is shaped as - so a complaint
  *  is about the field that is wrong rather than "neither kind". */
-const settingSchema = z.unknown().transform((value, context): ClimateSetting | AirSetting => {
-    const parsed = (airShaped(value) ? airSettingSchema : climateSettingSchema).safeParse(value);
-    if (parsed.success) return parsed.data;
-    for (const issue of parsed.error.issues)
-        context.addIssue({ ...issue, message: issue.message } as z.IssueData);
-    return z.NEVER;
-});
+const settingSchema = z
+    .unknown()
+    .transform((value, context): ClimateSetting | AirSetting | SpeakerSetting => {
+        const parsed = (
+            speakerShaped(value)
+                ? speakerSettingSchema
+                : airShaped(value)
+                  ? airSettingSchema
+                  : climateSettingSchema
+        ).safeParse(value);
+        if (parsed.success) return parsed.data;
+        for (const issue of parsed.error.issues)
+            context.addIssue({ ...issue, message: issue.message } as z.IssueData);
+        return z.NEVER;
+    });
 
-export type StepSetting = ClimateSetting | AirSetting;
+export type StepSetting = ClimateSetting | AirSetting | SpeakerSetting;
 
 /** The field of a setting its value is in, which is where a complaint about it
  *  is drawn. */
 export function settingField(setting: StepSetting): string {
+    if ("volume" in setting) return "volume";
+    if ("input" in setting) return "input";
+    if ("sound" in setting) return "sound";
+    if (setting.action === "set-mute") return "on";
     if ("mode" in setting) return "mode";
     if ("fan" in setting) return "fan";
     if ("speed" in setting) return "speed";
@@ -1309,6 +1344,8 @@ export type AutomationDevice = Pick<DeviceView, "id" | "kind" | "name" | "contro
     readonly climate?: kinds.ClimateSettings | null;
     /** What a purifier accepts, where it is known. */
     readonly air?: kinds.AirSettings | null;
+    /** What a speaker accepts, where it is known. */
+    readonly speaker?: kinds.SpeakerSettings | null;
 };
 
 /**
@@ -1473,10 +1510,17 @@ export function deviceIssues(
                 const target = {
                     kind: device.kind,
                     climate: device.climate ?? null,
-                    air: device.air ?? null
+                    air: device.air ?? null,
+                    speaker: device.speaker ?? null
                 };
                 const read = kinds.commandFor(device.kind, step.setting);
-                const known = read && (read.kind === "climate" ? target.climate : target.air);
+                const known =
+                    read &&
+                    (read.kind === "climate"
+                        ? target.climate
+                        : read.kind === "speaker"
+                          ? target.speaker
+                          : target.air);
                 if (!read || (known && kinds.commandIssue(target, step.setting))) {
                     issues.push({
                         path: [...at, "setting", settingField(step.setting)],
@@ -1591,8 +1635,15 @@ export function blankCondition(kind: ConditionKind): Condition {
 export function blankSetting(
     action: StepDeviceAction,
     climate: kinds.ClimateSettings | null | undefined,
-    air?: { readonly kind: string; readonly settings: kinds.AirSettings | null | undefined }
+    air?: {
+        readonly kind: string;
+        readonly settings: kinds.AirSettings | null | undefined;
+        /** A speaker's, for a step on one. */
+        readonly speaker?: kinds.SpeakerSettings | null;
+    }
 ): StepSetting | undefined {
+    if (air && kinds.deviceKind(air.kind) === "speaker")
+        return blankSpeakerSetting(action, air.speaker ?? null);
     if (air && kinds.isAirKind(air.kind)) return blankAirSetting(action, air.settings);
     switch (action) {
         case "set-mode":
@@ -1607,6 +1658,26 @@ export function blankSetting(
                 "swing";
             return { action, option, on: true };
         }
+        default:
+            return undefined;
+    }
+}
+
+/** The same for a speaker: where it is now, so the step starts on a value
+ *  it is known to take. */
+function blankSpeakerSetting(
+    action: StepDeviceAction,
+    speaker: kinds.SpeakerSettings | null
+): StepSetting | undefined {
+    switch (action) {
+        case "set-volume":
+            return { action, volume: speaker?.volume ?? speaker?.min ?? Number.NaN };
+        case "set-mute":
+            return { action, on: true };
+        case "set-input":
+            return { action, input: speaker?.input ?? speaker?.inputs[0] ?? "hdmi" };
+        case "set-sound":
+            return { action, sound: speaker?.sound ?? speaker?.sounds[0] ?? "standard" };
         default:
             return undefined;
     }
@@ -1723,7 +1794,8 @@ export function stepOn(given: Step, device: DeviceView): Step {
             do: action,
             setting: blankSetting(action, device.climate, {
                 kind: device.kind,
-                settings: device.air
+                settings: device.air,
+                speaker: device.speaker
             })
         };
     }
@@ -1769,6 +1841,7 @@ export function autoOffPlan(kind: string): { is: kinds.DeviceState; do: DeviceAc
         which === "outlet" ||
         which === "light" ||
         which === "climate" ||
+        which === "speaker" ||
         kinds.isAirKind(which)
     )
         return { is: "on", do: "turn-off" };

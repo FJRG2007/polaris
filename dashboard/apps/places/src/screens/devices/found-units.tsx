@@ -20,7 +20,7 @@
 import * as actions from "../actions";
 import { useEffect, useState } from "react";
 import { usePlacesT } from "../use-places-t";
-import { Check, RefreshCw } from "lucide-react";
+import { Check, CircleAlert, Plus, RefreshCw } from "lucide-react";
 import { hostUi } from "@polaris/app-host/client";
 import { Button, cn, CopyButton, Skeleton } from "@polaris/ui";
 import type { DiscoveredUnit } from "../../lib/drivers/contract";
@@ -39,12 +39,18 @@ type Scan =
 export function FoundUnits({
     connection,
     picked,
-    onPick
+    onPick,
+    onAdd,
+    adding = false
 }: {
     connection: string;
     /** The MAC or address the form holds now, to mark the row it came from. */
     picked: string;
     onPick: (unit: DiscoveredUnit) => void;
+    /** Connect a unit straight from its row, where its address is all the
+     *  connection needs. Absent, a row only fills the form. */
+    onAdd?: (unit: DiscoveredUnit) => void;
+    adding?: boolean;
 }) {
     const t = usePlacesT();
     const [scan, setScan] = useState<Scan>(() => {
@@ -124,6 +130,29 @@ export function FoundUnits({
             ) : (
                 <ul className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
                     {scan.units.map((unit) => {
+                        if (unit.silent) {
+                            // Something opened the make's port and then said
+                            // nothing it understands: listed, so it is not a
+                            // mystery, and not offered as a working unit.
+                            return (
+                                <li
+                                    key={`silent-${unit.address}`}
+                                    className="flex items-start gap-2 rounded-lg border border-warning-edge bg-warning-soft px-3 py-2 text-warning-ink"
+                                >
+                                    <CircleAlert
+                                        className="mt-0.5 size-4 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    <span className="flex min-w-0 flex-col gap-0.5">
+                                        <span className="truncate font-mono text-[0.6875rem]">
+                                            {unit.mac ? `${unit.mac} - ` : ""}
+                                            {unit.address}
+                                        </span>
+                                        <span className="text-xs">{t("connect.found.silent")}</span>
+                                    </span>
+                                </li>
+                            );
+                        }
                         const selected =
                             chosen !== "" &&
                             (chosen === unit.mac || chosen === unit.address.toUpperCase());
@@ -171,6 +200,18 @@ export function FoundUnits({
                                         value={unit.mac}
                                         label={t("connect.found.copyMac", { mac: unit.mac })}
                                     />
+                                )}
+                                {onAdd && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={adding}
+                                        aria-label={t("connect.found.addName", { name })}
+                                        onClick={() => onAdd(unit)}
+                                    >
+                                        <Plus className="size-3.5" />
+                                        {t("connect.found.add")}
+                                    </Button>
                                 )}
                             </li>
                         );

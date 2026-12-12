@@ -1,0 +1,61 @@
+{
+    "$comment": "LG Wi-Fi speaker frames (TCP 9741). Each `frame` is hex of what the published reference implementation's encrypt_packet produces for `json` (its json.dumps output), computed with an independent AES-256-CBC, not with Polaris' code. The replies' field values are fixtures shaped as that implementation reads them, not recordings from a real unit.",
+    "key": "T^&*J%^7tr~4^%^&I(o%^!jIJ__+a0 k",
+    "iv": "'%^Ur7gy$~t+f)%@",
+    "requests": [
+        {
+            "json": "{\"cmd\": \"get\", \"msg\": \"SPK_LIST_VIEW_INFO\"}",
+            "frame": "10000000303e44007588dd47d48234ff2cb7a30f8ee6e95225aa400568299d1e1de97345670a1699f9c583a3f4540095b67ae72eb4"
+        },
+        {
+            "json": "{\"cmd\": \"get\", \"msg\": \"FUNC_VIEW_INFO\"}",
+            "frame": "10000000303e44007588dd47d48234ff2cb7a30f8ef8fe530a7d45d85d884b58ac0a3ad62c7dc4cb1c229ed88bc9d9b79d31cd5d0e"
+        },
+        {
+            "json": "{\"cmd\": \"get\", \"msg\": \"EQ_VIEW_INFO\"}",
+            "frame": "10000000303e44007588dd47d48234ff2cb7a30f8e6b66fd3cac9240205e2922befebe2c6d901913ddeb4c589ea3080417699f5ebf"
+        },
+        {
+            "json": "{\"cmd\": \"get\", \"msg\": \"PRODUCT_INFO\"}",
+            "frame": "10000000303e44007588dd47d48234ff2cb7a30f8e4d2f05c904dfc2bbb59ac95f67447ba40aa1ba2f41fadad26235aa31c41e9c8e"
+        },
+        {
+            "json": "{\"cmd\": \"set\", \"data\": {\"i_vol\": 12}, \"msg\": \"SPK_LIST_VIEW_INFO\"}",
+            "frame": "1000000050fbdb29fa856e2ffb675f092da2cee21361455751c52b620992bca32317503a5d88f4ad83459fe3d130b01a7bd45d0b6e5c7b52e16acf8bbd3673075057de9f5b30786c40795352c8d07ef17f2ec820c4"
+        },
+        {
+            "json": "{\"cmd\": \"set\", \"data\": {\"b_mute\": true}, \"msg\": \"SPK_LIST_VIEW_INFO\"}",
+            "frame": "1000000050fbdb29fa856e2ffb675f092da2cee2135b78f8abf888117d7091576cf4efbf2e29baa1cd98a2a8f4ce0fb8904ba4f798a794c48936198fd1b848053fe2a3c4b72082d2f1985388ae263964862a139455"
+        },
+        {
+            "json": "{\"cmd\": \"set\", \"data\": {\"b_powerkey\": false}, \"msg\": \"SPK_LIST_VIEW_INFO\"}",
+            "frame": "1000000050fbdb29fa856e2ffb675f092da2cee2132124316bac07c373a5fb6a5c9f2ffb31a437f870c500bb9deeac0585550be6572bfe9abd6f17f2e56441ad13e01978293469d2d5f67902d49298fdb4a43c241b"
+        },
+        {
+            "json": "{\"cmd\": \"set\", \"data\": {\"i_curr_func\": 6}, \"msg\": \"FUNC_VIEW_INFO\"}",
+            "frame": "1000000050fbdb29fa856e2ffb675f092da2cee2135c7ed60370a591aa7230d460b22352b7c284dbca332c12964a4b17eaa039bb1cb35cff241f5058eb160adaa587fb35aef9031e04ca88633e1064318b59b8b6f9"
+        },
+        {
+            "json": "{\"cmd\": \"set\", \"data\": {\"i_curr_eq\": 15}, \"msg\": \"EQ_VIEW_INFO\"}",
+            "frame": "1000000050fbdb29fa856e2ffb675f092da2cee2135c7ed60370a591aa7230d460b22352b72f41abb6f3c29720ec5ef7a2de0be23c90fc75c86b69e82249d10a85486c16bc72fe7a63e733fed587b1b7cbc1bd0350"
+        }
+    ],
+    "replies": [
+        {
+            "json": "{\"msg\": \"SPK_LIST_VIEW_INFO\", \"data\": {\"i_vol\": 9, \"i_vol_min\": 0, \"i_vol_max\": 40, \"b_mute\": false, \"i_curr_func\": 6, \"b_powerstatus\": true, \"s_user_name\": \"Fixture Soundbar\"}}",
+            "frame": "10000000c0d2d7bb991f3d0a9ba67ec8fc855022aab2724f682868e238b310b38557c4c58c4267fb1d39cc3d584f399348cdc5d1fadb74288fcd83f6d9aa94799dae42161da3a358512a3345dfd441fc07b20945b39353232c191ffd6b23b03471c96348e2bb102359dc8fabe9b6e58c2048f1435fe58e5c4059ef5590e349dce7b6019d3e7203c8e655f034e76e861f9e468a1b2d5020d73e501d973028a5d8f1a3a5c1ca1d14e4354579af202c37eb97702e0fb519f54e52af8b7ab418d4bc60a7b0f6a0"
+        },
+        {
+            "json": "{\"msg\": \"FUNC_VIEW_INFO\", \"data\": {\"i_curr_func\": 6, \"ai_func_list\": [0, 1, 4, 6, 7]}}",
+            "frame": "10000000605bb1956054d21d1c273f43683b5f4940977fab211847ae589e6b29e2e7a61184c1c003774ad8186c4c14cf54ed1c700bb49b49a4bdbabb6fe85214977cb0793634b1641c1e3e1442ef21028011648c5ccdc4bb18d0066af1deaf394ac2cbe61a"
+        },
+        {
+            "json": "{\"msg\": \"EQ_VIEW_INFO\", \"data\": {\"i_curr_eq\": 15, \"ai_eq_list\": [0, 6, 7, 8, 15, 19], \"i_bass\": 0, \"i_treble\": 0}}",
+            "frame": "1000000080f09ee6a40b5357bf22e28e43afe04523bfac83ddaff82fc5b7061fbeb65753dc0a0b1ae2755b5a264928453d0c57de83e001908978674bb93feb14b080dc83b19b4e8aadccbcc727199aa28d6d5493a8a7bff7971ffe010af7034fc94bb730bacf3a7baa7878294a7ff6583f26c0b1bbe88bb4b21a51c823af01ee7719851bae"
+        },
+        {
+            "json": "{\"msg\": \"PRODUCT_INFO\", \"data\": {\"s_uuid\": \"fixture-uuid-0001\", \"s_model_name\": \"FIXTURE-MODEL\"}}",
+            "frame": "1000000070d90774035d69d2c8cc9239f0def53ddd344982d76980de32cd7f6747999f54dc464e27744bba69f4fc1c2e28d21b5c51e382592b0383dd0a649c3c085bc18aebc050472fbd076cd38dd4dd8f84c385fa1e2cb56f006246dfaffa3283eb2c77e51fa69729d97232fed413d837d19f74cc"
+        }
+    ]
+}

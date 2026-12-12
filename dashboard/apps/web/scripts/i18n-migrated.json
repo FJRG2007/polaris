@@ -2880,6 +2880,8 @@
         "web/src/app/(app)/router/router-tabs.tsx",
         "web/src/app/(app)/places/network/home-network-view.tsx",
         "web/src/app/(app)/places/network/layout.tsx",
-        "web/src/app/(app)/places/network/page.tsx"
+        "web/src/app/(app)/places/network/page.tsx",
+        "places/src/lib/speaker-kinds.ts",
+        "places/src/screens/devices/speaker-controls.tsx"
     ]
 }

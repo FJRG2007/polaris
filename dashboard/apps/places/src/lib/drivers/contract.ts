@@ -14,6 +14,7 @@
 import type {
     LitterView,
     AirSettings,
+    SpeakerSettings,
     LightSettings,
     ApplianceView,
     ClimateSettings,
@@ -91,6 +92,9 @@ export interface DeviceSnapshot {
     /** A switch's or a socket's settings beside on and off, as far as it
      *  reports them: power-on state, indicator, child lock, timer. */
     readonly switchSettings?: SwitchSettings | null;
+    /** How loud a soundbar or speaker is, whether muted, its input and sound
+     *  mode, with what it can be set to. */
+    readonly speaker?: SpeakerSettings | null;
     /** Whether it was read on this network or through the maker's cloud, for
      *  a make that can be reached both ways. Absent for every other make. */
     readonly reach?: DeviceReach | null;
@@ -306,4 +310,8 @@ export interface DiscoveredUnit {
      *  neighbor table said. */
     readonly mac: string | null;
     readonly address: string;
+    /** Something answered at the make's port and then said nothing the
+     *  protocol reads: another device, or a model without this control. The
+     *  dialog says so rather than offering it as a working unit. */
+    readonly silent?: true;
 }

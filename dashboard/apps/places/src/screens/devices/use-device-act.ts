@@ -52,7 +52,8 @@ export function useDeviceAct({
                       climate: device.climate ?? null,
                       air: device.air ?? null,
                       light: device.light ?? null,
-                      switchSettings: device.switchSettings ?? null
+                      switchSettings: device.switchSettings ?? null,
+                      speaker: device.speaker ?? null
                   },
                   command
               )
@@ -65,10 +66,12 @@ export function useDeviceAct({
         const light = applied && "light" in applied ? applied.light : null;
         const switchSettings =
             applied && "switchSettings" in applied ? applied.switchSettings : null;
+        const speaker = applied && "speaker" in applied ? applied.speaker : null;
         if (climate) settle({ ...device, climate });
         else if (air) settle({ ...device, air });
         else if (light) settle({ ...device, light });
         else if (switchSettings) settle({ ...device, switchSettings });
+        else if (speaker) settle({ ...device, speaker });
         else if (settled) settle({ ...device, state: settled });
         const send = (where?: ReportedLocation) =>
             runAction(
@@ -86,7 +89,7 @@ export function useDeviceAct({
         if (!result || result.error) {
             // Only what this press changed is put back, and only while it is
             // still what this press made it: a later press, or a sync, wins.
-            if (climate || air || light || switchSettings || settled) {
+            if (climate || air || light || switchSettings || speaker || settled) {
                 update((entry) => {
                     if (entry.id !== device.id) return entry;
                     if (climate && entry.climate === climate)
@@ -95,7 +98,9 @@ export function useDeviceAct({
                     if (light && entry.light === light) return { ...entry, light: device.light };
                     if (switchSettings && entry.switchSettings === switchSettings)
                         return { ...entry, switchSettings: device.switchSettings };
-                    const onlyState = !climate && !air && !light && !switchSettings;
+                    if (speaker && entry.speaker === speaker)
+                        return { ...entry, speaker: device.speaker };
+                    const onlyState = !climate && !air && !light && !switchSettings && !speaker;
                     if (onlyState && settled && entry.state === settled)
                         return { ...entry, state: device.state };
                     return entry;

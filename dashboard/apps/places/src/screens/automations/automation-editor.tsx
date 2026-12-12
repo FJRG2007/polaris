@@ -2237,7 +2237,8 @@ export function StepCard({
                                         do: action,
                                         setting: auto.blankSetting(action, device?.climate, {
                                             kind: device?.kind ?? "",
-                                            settings: device?.air
+                                            settings: device?.air,
+                                            speaker: device?.speaker
                                         })
                                     });
                                 }}

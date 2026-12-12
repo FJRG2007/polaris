@@ -578,7 +578,7 @@
         "tuyaKeys": "Tuya refused the keys. They may have been revoked, or the project may not cover these devices.",
         "tuyaRefused": "Tuya refused the request.",
         "reconnect": "{name} has to be connected again",
-        "kindCannot": "A {kind, select, lock {lock} opener {door opener} switch {switch} outlet {socket} light {light} climate {air conditioner} air {air purifier} appliance {kitchen appliance} other {sensor}} cannot be told to {action, select, lock {lock} unlock {unlock} unlatch {open} turnOn {turn on} turnOff {turn off} setMode {change mode} setTemperature {change temperature} setFan {change fan speed} setOption {change a setting} setHumidity {change humidity} setBrightness {change brightness} setColorTemp {change color temperature} setColor {change color} stop {stop} other {do that}}",
+        "kindCannot": "A {kind, select, lock {lock} opener {door opener} switch {switch} outlet {socket} light {light} climate {air conditioner} air {air purifier} appliance {kitchen appliance} speaker {speaker} other {sensor}} cannot be told to {action, select, lock {lock} unlock {unlock} unlatch {open} turnOn {turn on} turnOff {turn off} setMode {change mode} setTemperature {change temperature} setFan {change fan speed} setOption {change a setting} setHumidity {change humidity} setBrightness {change brightness} setColorTemp {change color temperature} setColor {change color} stop {stop} setVolume {change volume} setMute {mute or unmute} setInput {change input} setSound {change sound mode} other {do that}}",
         "watchOnly": "{name} is set to be watched, not operated",
         "notConnected": "{name} is not connected to anything",
         "notAnswering": "{name} was not answering when it was last checked",
@@ -792,7 +792,14 @@
         "tuyaLapsed": "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.",
         "upsGone": "UPS not found",
         "nasGone": "NAS not found",
-        "deviceDisconnected": "That device is no longer connected"
+        "deviceDisconnected": "That device is no longer connected",
+        "lgPickOrType": "Pick a speaker from the list or type its address",
+        "lgCannot": "A speaker cannot do that.",
+        "speakerVolume": "That volume is not one this speaker accepts",
+        "speakerInput": "That input is not one this speaker has",
+        "speakerSound": "That sound mode is not one this speaker has",
+        "lgUnreachableAt": "The speaker at {address} did not answer. Check it is switched on and on the same network as Polaris.",
+        "lgNotSpeaking": "Something at {address} accepted the connection but did not answer as an LG speaker. It may be another device, or a model that does not have this kind of local control."
     },
     "connections": {
         "nuki-web": {
@@ -1280,6 +1287,22 @@
                     "placeholder": "192.168.1.40, 192.168.1.41"
                 }
             }
+        },
+        "lg-speaker": {
+            "label": "LG Sound Bar (local network)",
+            "summary": "LG soundbars and Wi-Fi speakers, Sound Suite included, straight over your network. No LG account.",
+            "note": "Polaris finds them on your network and controls power, volume, mute, input and sound mode. Not yet tried on a real Sound Suite, so some models may not respond to every control.",
+            "steps": {
+                "s0": "Set the speaker up in the LG app, on the same network as Polaris.",
+                "s1": "Pick it from the list, or type its IP or MAC address."
+            },
+            "fields": {
+                "host": {
+                    "label": "Speaker address",
+                    "hint": "The LG app or your router shows its IP or MAC.",
+                    "placeholder": "192.168.1.50"
+                }
+            }
         }
     },
     "machinePicker": {
@@ -1546,7 +1569,8 @@
             "air": "Air purifier",
             "dehumidifier": "Dehumidifier",
             "appliance": "Kitchen appliance",
-            "litter": "Litter box"
+            "litter": "Litter box",
+            "speaker": "Speaker"
         },
         "groups": {
             "lock": "Doors",
@@ -1559,7 +1583,8 @@
             "air": "Air",
             "dehumidifier": "Air",
             "appliance": "Kitchen",
-            "litter": "Cats"
+            "litter": "Cats",
+            "speaker": "Audio"
         },
         "states": {
             "locked": "Locked",
@@ -1596,7 +1621,11 @@
             "pause": "Pause",
             "resume": "Resume",
             "dump": "Empty litter",
-            "reset-deodorizer": "Reset deodorizer"
+            "reset-deodorizer": "Reset deodorizer",
+            "set-volume": "Volume",
+            "set-mute": "Mute",
+            "set-input": "Input",
+            "set-sound": "Sound mode"
         },
         "via": {
             "polaris": "from Polaris",
@@ -1636,7 +1665,11 @@
             "bin-full": "Waste bin full",
             "litter-low": "Litter running low",
             "fault": "Stopped on a fault",
-            "moved": "Moved here from another connection"
+            "moved": "Moved here from another connection",
+            "set-volume": "Volume set",
+            "set-mute": "Mute changed",
+            "set-input": "Input changed",
+            "set-sound": "Sound mode changed"
         },
         "kindStates": {
             "lock": {
@@ -1870,6 +1903,58 @@
                 "hours": "{hours} h",
                 "hoursMinutes": "{hours} h {minutes} min"
             }
+        },
+        "speaker": {
+            "inputs": {
+                "wifi": "Wi-Fi",
+                "bluetooth": "Bluetooth",
+                "portable": "Portable",
+                "aux": "Aux",
+                "optical": "Optical",
+                "cp": "CP",
+                "hdmi": "HDMI",
+                "arc": "HDMI ARC",
+                "spotify": "Spotify",
+                "optical2": "Optical 2",
+                "hdmi2": "HDMI 2",
+                "hdmi3": "HDMI 3",
+                "lg-tv": "LG TV",
+                "mic": "Microphone",
+                "chromecast": "Chromecast",
+                "optical-arc": "Optical/HDMI ARC",
+                "lg-optical": "LG Optical",
+                "fm": "FM",
+                "usb": "USB",
+                "usb2": "USB 2",
+                "earc": "HDMI eARC"
+            },
+            "sounds": {
+                "standard": "Standard",
+                "bass": "Bass",
+                "flat": "Flat",
+                "boost": "Boost",
+                "treble-bass": "Treble and bass",
+                "user": "User",
+                "music": "Music",
+                "cinema": "Cinema",
+                "night": "Night",
+                "news": "News",
+                "voice": "Voice",
+                "ai-sound": "AI Sound",
+                "adaptive": "Adaptive sound",
+                "movie": "Movie",
+                "bass-blast": "Bass blast",
+                "atmos": "Dolby Atmos",
+                "dts-virtual-x": "DTS Virtual:X",
+                "bass-boost-plus": "Bass boost plus",
+                "dts-x": "DTS:X",
+                "ai-sound-pro": "AI Sound Pro",
+                "clear-voice": "Clear voice",
+                "sports": "Sports",
+                "game": "Game"
+            },
+            "otherInput": "Input {number}",
+            "otherSound": "Mode {number}"
         }
     },
     "devicesView": {
@@ -2061,6 +2146,22 @@
             "countdownWhenOn": "Turns off in",
             "countdownWhenOff": "Turns on in",
             "left": "{time} left"
+        },
+        "speaker": {
+            "unknown": "It has not said what it can be set to yet. It will once it answers a check.",
+            "volume": "Volume",
+            "volumeName": "Volume of {name}",
+            "mute": "Mute",
+            "unmute": "Unmute",
+            "muteName": "Mute {name}",
+            "unmuteName": "Unmute {name}",
+            "mutedShort": "Muted",
+            "input": "Input",
+            "inputName": "Input of {name}",
+            "noInput": "No input",
+            "sound": "Sound mode",
+            "soundName": "Sound mode of {name}",
+            "noSound": "No sound mode"
         }
     },
     "roomsDialog": {
@@ -2189,7 +2290,10 @@
             "again": "Search again",
             "use": "Use {name}",
             "noMac": "MAC unknown",
-            "copyMac": "Copy MAC {mac}"
+            "copyMac": "Copy MAC {mac}",
+            "silent": "Answers on the LG speaker port, but not as an LG speaker. It may be another device, or a model without local control.",
+            "add": "Add",
+            "addName": "Add {name}"
         }
     },
     "discover": {
@@ -2680,7 +2784,8 @@
                 "light": "{count, plural, one {# light} other {# lights}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensors}}",
                 "appliance": "{count, plural, one {# kitchen appliance} other {# kitchen appliances}}",
-                "litter": "{count, plural, one {# litter box} other {# litter boxes}}"
+                "litter": "{count, plural, one {# litter box} other {# litter boxes}}",
+                "speaker": "{count, plural, one {# speaker} other {# speakers}}"
             }
         },
         "log": {

@@ -37,6 +37,7 @@ import { PHILIPS_DYNALITE, philipsDynaliteDriver } from "./drivers/philips-dynal
 import { SHELLY_LOCAL, shellyLocalDriver } from "./drivers/shelly-local";
 import { GREE_LOCAL, greeLocalDriver } from "./drivers/gree-local";
 import { MIDEA_LAN, mideaLanDriver } from "./drivers/midea-lan";
+import { LG_SPEAKER, lgSpeakerDriver } from "./drivers/lg-speaker";
 import { PHILIPS_COAP, philipsCoapDriver } from "./drivers/philips-coap";
 import { PHILIPS_CLOUD, philipsCloudDriver } from "./drivers/philips-cloud";
 import { KASA_LOCAL, TAPO_LOCAL, kasaLocalDriver, tapoLocalDriver } from "./drivers/tplink-local";
@@ -74,7 +75,8 @@ const BUILT: Readonly<Record<string, DeviceDriver>> = {
     [MIDEA_LAN]: mideaLanDriver,
     [PHILIPS_COAP]: philipsCoapDriver,
     [PHILIPS_CLOUD]: philipsCloudDriver,
-    [PHILIPS_DYNALITE]: philipsDynaliteDriver
+    [PHILIPS_DYNALITE]: philipsDynaliteDriver,
+    [LG_SPEAKER]: lgSpeakerDriver
 };
 
 /** The drivers as everything here uses them: an address field may hold a MAC,
@@ -254,7 +256,8 @@ export async function listAccounts(installedAppId: string): Promise<DeviceAccoun
             const from = named.get(move.from);
             return move.to === view.id && from ? [{ from, count: move.count }] : [];
         });
-        const out = view.deviceCount === 0 ? moves.find((move) => move.from === view.id) : undefined;
+        const out =
+            view.deviceCount === 0 ? moves.find((move) => move.from === view.id) : undefined;
         const to = out ? named.get(out.to) : undefined;
         return {
             ...view,

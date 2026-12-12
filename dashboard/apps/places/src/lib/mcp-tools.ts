@@ -118,6 +118,9 @@ function deviceRow(
         reading: device.reading,
         climate: device.climate ?? null,
         air: device.air ?? null,
+        /** A soundbar's volume (within min and max), mute, input and sound
+         *  mode, with the inputs and modes it has. */
+        speaker: device.speaker ?? null,
         stateAt: device.stateAt,
         ageSeconds: device.stateAt
             ? Math.max(0, Math.round((now - Date.parse(device.stateAt)) / 1000))
@@ -254,7 +257,7 @@ const devicesTool = () =>
         title: "Devices and their state",
         description:
             // i18n-ignore read by the calling model, not shown to a person
-            "The devices in this account's places - locks, lights, switches, air conditioners, sensors - with their state, how long ago it was read, and the actions each accepts. A lock's state is its bolt (locked or unlocked), never whether the door is open: only a door sensor says that, and \"door sensor: none\" means there is none. Reads an account again first when its devices are older than its usual turn. Read-only.",
+            "The devices in this account's places - locks, lights, switches, air conditioners, speakers, sensors - with their state, how long ago it was read, and the actions each accepts. A lock's state is its bolt (locked or unlocked), never whether the door is open: only a door sensor says that, and \"door sensor: none\" means there is none. Reads an account again first when its devices are older than its usual turn. Read-only.",
         input: devicesInput,
         category: "home",
         scope: "places.read",
@@ -339,7 +342,14 @@ const ACTION_WORDS: Readonly<Record<DeviceAction, { name: string; hint: string }
     "reset-deodorizer": {
         name: "reset-deodorizer",
         hint: "resets a litter box's deodorizer counter after a refill"
-    }
+    },
+    "set-volume": {
+        name: "set-volume",
+        hint: "with volume, on the speaker's own scale between its min and max"
+    },
+    "set-mute": { name: "set-mute", hint: "with on: true mutes a speaker, false unmutes it" },
+    "set-input": { name: "set-input", hint: "with input, one of the speaker's inputs" },
+    "set-sound": { name: "set-sound", hint: "with sound, one of the speaker's sound modes" }
 };
 
 const BY_WORD = new Map<string, DeviceAction>(
@@ -379,7 +389,16 @@ const controlInput = z.object({
         .optional()
         .describe("For set-temperature and set-humidity: the value to reach."),
     option: z.string().trim().max(40).optional().describe("For set-option: which option."),
-    on: z.boolean().optional().describe("For set-option: on or off."),
+    on: z.boolean().optional().describe("For set-option and set-mute: on or off."),
+    volume: z
+        .number()
+        .int()
+        .min(0)
+        .max(1000)
+        .optional()
+        .describe("For set-volume: the volume, between the speaker's min and max."),
+    input: z.string().trim().max(40).optional().describe("For set-input: the input."),
+    sound: z.string().trim().max(40).optional().describe("For set-sound: the sound mode."),
     level: z.number().finite().optional().describe("For set-brightness: the brightness, 1 to 100."),
     kelvin: z
         .number()
@@ -397,7 +416,7 @@ const controlTool = () =>
         title: "Operate a device",
         description:
             // i18n-ignore read by the calling model, not shown to a person
-            "Open, unlock or lock a door, switch something on or off, dim or color a light, or set an air conditioner or purifier. To open a door use action open, not unlock: unlock leaves it shut. Acts in the real world at once: confirm with the person before opening or unlocking a door. Answers with the state the device reports a few seconds later, or says the command was sent and not yet confirmed.",
+            "Open, unlock or lock a door, switch something on or off, dim or color a light, set an air conditioner or purifier, or set a soundbar's volume, mute, input or sound mode. To open a door use action open, not unlock: unlock leaves it shut. Acts in the real world at once: confirm with the person before opening or unlocking a door. Answers with the state the device reports a few seconds later, or says the command was sent and not yet confirmed.",
         input: controlInput,
         category: "home",
         scope: "places.control",
@@ -429,6 +448,10 @@ const controlTool = () =>
                     ...(input.action === "set-option"
                         ? { option: input.option, on: input.on }
                         : {}),
+                    ...(input.action === "set-volume" ? { volume: input.volume } : {}),
+                    ...(input.action === "set-mute" ? { on: input.on } : {}),
+                    ...(input.action === "set-input" ? { input: input.input } : {}),
+                    ...(input.action === "set-sound" ? { sound: input.sound } : {}),
                     ...(input.action === "set-brightness" ? { level: input.level } : {}),
                     ...(input.action === "set-color-temp" ? { kelvin: input.kelvin } : {}),
                     ...(input.action === "set-color"

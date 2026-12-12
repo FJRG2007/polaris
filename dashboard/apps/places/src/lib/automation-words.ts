@@ -166,7 +166,12 @@ function figureOf(
 export function settingText(setting: auto.StepSetting, t: PlacesTranslator): string {
     const switched = (option: string, on: boolean) =>
         on ? t("automations.settingOn", { option }) : t("automations.settingOff", { option });
-    // A purifier's settings first: they are told apart by what they carry.
+    // A speaker's, then a purifier's: they are told apart by what they carry.
+    if ("volume" in setting) return Number.isFinite(setting.volume) ? String(setting.volume) : "?";
+    if ("input" in setting) return kinds.speakerInputText(setting.input, t);
+    if ("sound" in setting) return kinds.speakerSoundText(setting.sound, t);
+    if (setting.action === "set-mute")
+        return t(setting.on ? "devicePanel.speaker.mutedShort" : "devicePanel.speaker.unmute");
     if (setting.action === "set-humidity")
         return Number.isFinite(setting.target) ? `${setting.target}%` : "?";
     if ("speed" in setting) return kinds.airSpeedText(setting.speed, t);

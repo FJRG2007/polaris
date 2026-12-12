@@ -1216,6 +1216,44 @@ export const DEVICE_CONNECTIONS: readonly DeviceConnection[] = [
             "contact sensor",
             "curtain"
         ]
+    },
+    // LG soundbars and Wi-Fi speakers: local only. LG's own developer API has
+    // no audio devices, and the units answer on the network with no account.
+    {
+        id: "lg-speaker",
+        brand: "LG",
+        recommended: true,
+        logo: "lg",
+        apps: ["LG Sound Bar", "LG Wi-Fi Speaker"],
+        label: en("connections.lg-speaker.label"),
+        reach: "same-network",
+        summary: en("connections.lg-speaker.summary"),
+        note: en("connections.lg-speaker.note"),
+        steps: [en("connections.lg-speaker.steps.s0"), en("connections.lg-speaker.steps.s1")],
+        fields: [
+            {
+                key: "host",
+                address: true,
+                label: en("connections.lg-speaker.fields.host.label"),
+                hint: en("connections.lg-speaker.fields.host.hint"),
+                placeholder: en("connections.lg-speaker.fields.host.placeholder"),
+                maxLength: 200
+            }
+        ],
+        kinds: ["speaker"],
+        discovery: true,
+        search: [
+            "lg",
+            "soundbar",
+            "sound bar",
+            "sound suite",
+            "speaker",
+            "wi-fi speaker",
+            "music flow",
+            "xboom",
+            "audio",
+            "local"
+        ]
     }
 ];
 

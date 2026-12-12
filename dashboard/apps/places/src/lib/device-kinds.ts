@@ -52,12 +52,21 @@ import {
     type SwitchCommand,
     type SwitchSettings
 } from "./switch-kinds";
+import {
+    applySpeaker,
+    speakerCommandIssue,
+    speakerCommandSchema,
+    speakerInputText,
+    type SpeakerCommand,
+    type SpeakerSettings
+} from "./speaker-kinds";
 
 export * from "./air-kinds";
 export * from "./appliance-kinds";
 export * from "./litter-kinds";
 export * from "./light-kinds";
 export * from "./switch-kinds";
+export * from "./speaker-kinds";
 
 /** What a device does, which is what decides the buttons it gets. */
 export const DEVICE_KINDS = [
@@ -71,7 +80,8 @@ export const DEVICE_KINDS = [
     "light",
     "sensor",
     "appliance",
-    "litter"
+    "litter",
+    "speaker"
 ] as const;
 
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
@@ -87,7 +97,8 @@ export const DEVICE_KIND_LABELS: Readonly<Record<DeviceKind, string>> = {
     light: en("devices.kinds.light"),
     sensor: en("devices.kinds.sensor"),
     appliance: en("devices.kinds.appliance"),
-    litter: en("devices.kinds.litter")
+    litter: en("devices.kinds.litter"),
+    speaker: en("devices.kinds.speaker")
 };
 
 /** Devices of the same sort, listed together. A place has a handful of doors and
@@ -103,7 +114,8 @@ export const DEVICE_GROUP_LABELS: Readonly<Record<DeviceKind, string>> = {
     light: en("devices.groups.light"),
     sensor: en("devices.groups.sensor"),
     appliance: en("devices.groups.appliance"),
-    litter: en("devices.groups.litter")
+    litter: en("devices.groups.litter"),
+    speaker: en("devices.groups.speaker")
 };
 
 /** Whether a word off a device row is a kind this build knows. A device synced by
@@ -313,7 +325,11 @@ export const DEVICE_ACTIONS = [
     "pause",
     "resume",
     "dump",
-    "reset-deodorizer"
+    "reset-deodorizer",
+    "set-volume",
+    "set-mute",
+    "set-input",
+    "set-sound"
 ] as const;
 
 export type DeviceAction = (typeof DEVICE_ACTIONS)[number];
@@ -356,7 +372,11 @@ export const DEVICE_ACTION_LABELS: Readonly<Record<DeviceAction, string>> = {
     pause: en("devices.actions.pause"),
     resume: en("devices.actions.resume"),
     dump: en("devices.actions.dump"),
-    "reset-deodorizer": en("devices.actions.reset-deodorizer")
+    "reset-deodorizer": en("devices.actions.reset-deodorizer"),
+    "set-volume": en("devices.actions.set-volume"),
+    "set-mute": en("devices.actions.set-mute"),
+    "set-input": en("devices.actions.set-input"),
+    "set-sound": en("devices.actions.set-sound")
 };
 
 /** The same actions as something a sentence can be built out of. The label on a
@@ -381,7 +401,11 @@ export const DEVICE_ACTION_VERBS: Readonly<Record<DeviceAction, string>> = {
     pause: "pause",
     resume: "resume",
     dump: "empty out its litter",
-    "reset-deodorizer": "reset its deodorizer"
+    "reset-deodorizer": "reset its deodorizer",
+    "set-volume": "change volume",
+    "set-mute": "mute or unmute",
+    "set-input": "change input",
+    "set-sound": "change sound mode"
 };
 
 /**
@@ -422,7 +446,11 @@ const KIND_ACTIONS: Readonly<Record<DeviceKind, readonly DeviceAction[]>> = {
     appliance: ["stop"],
     // A litter box runs its cycles when told, and is set the way its app sets
     // it. Which settings a box has is the box's (`litterCommandIssue`).
-    litter: ["clean", "pause", "resume", "dump", "reset-deodorizer", "set-option"]
+    litter: ["clean", "pause", "resume", "dump", "reset-deodorizer", "set-option"],
+    // A soundbar or speaker is switched, then made louder or quieter, muted,
+    // and put on an input or a sound mode. What a unit lacks,
+    // `speakerCommandIssue` refuses.
+    speaker: ["turn-on", "turn-off", "set-volume", "set-mute", "set-input", "set-sound"]
 };
 
 export function actionsFor(kind: string): readonly DeviceAction[] {
@@ -578,7 +606,11 @@ export function needsCommand(action: DeviceAction): boolean {
         action === "set-humidity" ||
         action === "set-brightness" ||
         action === "set-color-temp" ||
-        action === "set-color"
+        action === "set-color" ||
+        action === "set-volume" ||
+        action === "set-mute" ||
+        action === "set-input" ||
+        action === "set-sound"
     );
 }
 
@@ -693,7 +725,7 @@ export function applyClimate(settings: ClimateSettings, command: ClimateCommand)
 /** One change to a device that takes a setting: an air conditioner's or a
  *  purifier's. The two share action words and differ in what they carry. */
 export type DeviceCommand =
-    ClimateCommand | AirCommand | LightCommand | LitterCommand | SwitchCommand;
+    ClimateCommand | AirCommand | LightCommand | LitterCommand | SwitchCommand | SpeakerCommand;
 
 /** The shape of a setting as it arrives from anywhere, either kind's. Which kind
  *  it has to be is the device's to decide: `commandIssue` checks it again
@@ -703,7 +735,8 @@ export const deviceCommandSchema = z.union([
     airCommandSchema,
     lightCommandSchema,
     litterCommandSchema,
-    switchCommandSchema
+    switchCommandSchema,
+    speakerCommandSchema
 ]);
 
 /** What a device holds that a command is checked against. */
@@ -717,6 +750,8 @@ export interface CommandTarget {
     readonly litter?: LitterView | null;
     /** A switch's or a socket's settings; optional like a light's. */
     readonly switchSettings?: SwitchSettings | null;
+    /** A speaker's; optional like a light's. */
+    readonly speaker?: SpeakerSettings | null;
 }
 
 /** The command, read as the device's own kind's, or null when it is not one. */
@@ -729,8 +764,13 @@ export function commandFor(
     | { kind: "light"; command: LightCommand }
     | { kind: "litter"; command: LitterCommand }
     | { kind: "switch"; command: SwitchCommand }
+    | { kind: "speaker"; command: SpeakerCommand }
     | null {
     const which = deviceKind(kind);
+    if (which === "speaker") {
+        const parsed = speakerCommandSchema.safeParse(command);
+        return parsed.success ? { kind: "speaker", command: parsed.data } : null;
+    }
     if (which === "climate") {
         const parsed = climateCommandSchema.safeParse(command);
         return parsed.success ? { kind: "climate", command: parsed.data } : null;
@@ -779,6 +819,7 @@ export function commandIssue(device: CommandTarget, command: DeviceCommand): str
     if (!read) return "That device cannot be told to do that";
     if (read.kind === "light") return lightCommandIssue(device.light ?? null, read.command);
     if (read.kind === "litter") return litterCommandIssue(device.litter ?? null, read.command);
+    if (read.kind === "speaker") return speakerCommandIssue(device.speaker ?? null, read.command);
     if (read.kind === "switch")
         return switchCommandIssue(device.switchSettings ?? null, read.command);
     return read.kind === "climate"
@@ -797,9 +838,12 @@ export function applyCommand(
     | { light: LightSettings }
     | { litter: LitterView }
     | { switchSettings: SwitchSettings }
+    | { speaker: SpeakerSettings }
     | null {
     const read = commandFor(device.kind, command);
     if (!read) return null;
+    if (read.kind === "speaker")
+        return device.speaker ? { speaker: applySpeaker(device.speaker, read.command) } : null;
     if (read.kind === "light")
         return device.light ? { light: applyLight(device.light, read.command) } : null;
     if (read.kind === "litter")
@@ -856,6 +900,10 @@ export function badgeText(device: DeviceView, t: PlacesTranslator = en): string 
     if (kind === "litter" && device.litter) return litterStatusText(device.litter.status, t);
     if (kind === "climate" && device.state === "on" && device.climate?.mode) {
         return climateModeText(device.climate.mode, t);
+    }
+    // A speaker that is on says what it is playing from: "HDMI" rather than "On".
+    if (kind === "speaker" && device.state === "on" && device.speaker?.input) {
+        return speakerInputText(device.speaker.input, t);
     }
     // A purifier that is on says what it is running: "Sleep" rather than "On".
     if (isAirKind(kind) && device.state === "on" && device.air) {
@@ -920,6 +968,9 @@ export interface DeviceView {
     /** A switch's or a socket's settings beside on and off, where it reports
      *  any. Null, or absent, for every other kind. */
     readonly switchSettings?: SwitchSettings | null;
+    /** How loud a soundbar or speaker is, whether muted, its input and sound
+     *  mode. Null, or absent, for every other kind. */
+    readonly speaker?: SpeakerSettings | null;
     /** Whether it answers on this network or only through its maker's cloud.
      *  Null, or absent, where the make has no such choice. */
     readonly reach?: DeviceReach | null;

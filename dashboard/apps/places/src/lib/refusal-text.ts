@@ -498,7 +498,12 @@ const EXACT: ReadonlyMap<string, PlacesKey> = new Map<string, PlacesKey>([
     ],
     ["There is nothing running on it to pause or resume", "refusals.litterNothingRunning"],
     ["This box's deodorizer cannot be reset from here", "refusals.litterNoDeodorizerReset"],
-    ["That device is not on this account", "refusals.notOnAccount"]
+    ["That device is not on this account", "refusals.notOnAccount"],
+    ["Pick a speaker from the list or type its address", "refusals.lgPickOrType"],
+    ["A speaker cannot do that.", "refusals.lgCannot"],
+    ["That volume is not one this speaker accepts", "refusals.speakerVolume"],
+    ["That input is not one this speaker has", "refusals.speakerInput"],
+    ["That sound mode is not one this speaker has", "refusals.speakerSound"]
 ]);
 
 /** The words `devices.actOnDevice` builds its refusal from, back to their ids. */
@@ -522,6 +527,20 @@ const SHAPED: readonly {
     ) => Record<string, string>;
 }[] = [
     { pattern: /^(.+) has to be connected again$/s, key: "refusals.reconnect", params: ["name"] },
+    {
+        // `unreachableAt` in integrations/lg-speaker-link.ts.
+        pattern:
+            /^The speaker at (.+) did not answer\. Check it is switched on and on the same network as Polaris\.$/s,
+        key: "refusals.lgUnreachableAt",
+        params: ["address"]
+    },
+    {
+        // `notSpeakingAt` in integrations/lg-speaker-link.ts.
+        pattern:
+            /^Something at (.+) accepted the connection but did not answer as an LG speaker\. It may be another device, or a model that does not have this kind of local control\.$/s,
+        key: "refusals.lgNotSpeaking",
+        params: ["address"]
+    },
     {
         // `macNotFound` in driver-addresses.ts.
         pattern:

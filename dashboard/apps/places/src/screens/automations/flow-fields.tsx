@@ -1241,6 +1241,22 @@ export function SettingFields({
     const t = usePlacesT();
     const climate = device?.climate ?? null;
     const at = [...path, "setting"];
+    if (
+        "volume" in setting ||
+        "input" in setting ||
+        "sound" in setting ||
+        setting.action === "set-mute"
+    ) {
+        return (
+            <SpeakerSettingFields
+                device={device}
+                setting={setting}
+                onChange={onChange}
+                at={at}
+                disabled={disabled}
+            />
+        );
+    }
     if (device && kinds.isAirKind(device.kind)) {
         return (
             <AirSettingFields
@@ -1357,6 +1373,87 @@ export function SettingFields({
             );
         }
     }
+}
+
+/** What a step sets a speaker to, offered from what it has: a volume on its
+ *  own scale, its inputs and its sound modes. One that has not said yet is
+ *  offered what it was last set to, and the save checks it once it has. */
+function SpeakerSettingFields({
+    device,
+    setting,
+    onChange,
+    at,
+    disabled
+}: {
+    device: DeviceView | undefined;
+    setting: auto.StepSetting;
+    onChange: (setting: auto.StepSetting) => void;
+    at: readonly (string | number)[];
+    disabled?: boolean;
+}) {
+    const t = usePlacesT();
+    const speaker = device?.speaker ?? null;
+    if ("volume" in setting) {
+        return (
+            <NumberField
+                label={t("devicePanel.speaker.volume")}
+                path={at}
+                field="volume"
+                value={setting.volume}
+                min={speaker?.min ?? 0}
+                step={1}
+                suffix={kinds.hasVolume(speaker) ? `/ ${speaker!.max}` : undefined}
+                disabled={disabled}
+                onChange={(volume) => onChange({ ...setting, volume })}
+            />
+        );
+    }
+    if (setting.action === "set-mute") {
+        return (
+            <Field label={t("automations.fields.optionTo")} path={[...at, "on"]}>
+                {(id) => (
+                    <Select
+                        id={id}
+                        value={setting.on ? "on" : "off"}
+                        disabled={disabled}
+                        options={[
+                            { value: "on", label: t("devicePanel.speaker.mute") },
+                            { value: "off", label: t("devicePanel.speaker.unmute") }
+                        ]}
+                        onValueChange={(next) => onChange({ ...setting, on: next === "on" })}
+                    />
+                )}
+            </Field>
+        );
+    }
+    const isInput = "input" in setting;
+    const current = isInput ? setting.input : "sound" in setting ? setting.sound : "";
+    const offered = isInput ? (speaker?.inputs ?? []) : (speaker?.sounds ?? []);
+    const choices = offered.includes(current) || !current ? offered : [current, ...offered];
+    const text = (value: string) =>
+        isInput ? kinds.speakerInputText(value, t) : kinds.speakerSoundText(value, t);
+    return (
+        <Field
+            label={t(isInput ? "devicePanel.speaker.input" : "devicePanel.speaker.sound")}
+            path={[...at, isInput ? "input" : "sound"]}
+            required
+        >
+            {(id, invalid) => (
+                <Select
+                    id={id}
+                    value={current}
+                    disabled={disabled}
+                    className={invalid ? "border-danger-edge" : undefined}
+                    options={choices.map((value) => ({ value, label: text(value) }))}
+                    onValueChange={(next) => {
+                        if (!next) return;
+                        if (isInput) onChange({ action: "set-input", input: next });
+                        else onChange({ action: "set-sound", sound: next });
+                    }}
+                />
+            )}
+        </Field>
+    );
 }
 
 /** What a step sets a purifier to, offered from what it has: its presets and
