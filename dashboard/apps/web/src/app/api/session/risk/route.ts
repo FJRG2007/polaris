@@ -1,0 +1,181 @@
+/**
+ * The browser's half of the session risk engine (lib/session-risk).
+ *
+ * GET hands out a challenge, says which device key the session is bound to (an
+ * id, never a key), carries the DBSC registration header where the session has
+ * none yet, and reports the session's standing for the status popover.
+ *
+ * POST is the proof call the dashboard makes on load and every few minutes: the
+ * device key's signature over the challenge, a new generation of the rotating
+ * token, and the soft signals only a page can see (a private window, the
+ * fingerprint parts, the Polaris extension's statement). A wrong signature, or a
+ * bound session whose browser says it lost its key, ends the session as stolen.
+ */
+
+import { z } from "zod";
+import { prisma } from "@polaris/db";
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { sameOrigin } from "@/lib/same-origin";
+import { revokeStolenSession } from "@/lib/session-guard";
+import { backgroundUser, resolveSession } from "@/lib/session";
+import { clientUserAgentPlatform } from "@/lib/request-context";
+import { attestationValid } from "@/lib/session-risk/extension";
+import { FINGERPRINT_PARTS, type SessionRiskBreach } from "@polaris/core";
+import { requestTransport, rotorCookies } from "@/lib/session-risk/cookies";
+import { DBSC_CHALLENGE_USE, registrationHeader } from "@/lib/session-risk/dbsc";
+import { applyRiskReport, ensureSessionRisk, riskStatusOf } from "@/lib/session-risk/engine";
+import { challengeValid, deviceProofValid, deviceSecret, issueChallenge, newRiskId } from "@/lib/session-risk/keys";
+
+// enigma:allow-unlimited-auth - nothing here is guessable: every call already
+// needs a signed-in session, and what it checks is a challenge MAC under a server
+// key plus a signature by a key the browser holds, not a secret a person typed.
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const NO_STORE = { "cache-control": "no-store" };
+const PROOF_USE = "proof";
+
+/** The session behind the request, guarded, as itself (never a view-as identity). */
+async function caller() {
+    if (!(await backgroundUser())) return null;
+    const session = await resolveSession();
+    return session ? { userId: session.id, sessionId: session.sessionId, createdAt: session.sessionCreatedAt } : null;
+}
+
+async function accountKeyIds(userId: string): Promise<string[]> {
+    const rows = await prisma.sessionRisk.findMany({
+        where: { userId, keyId: { not: null } },
+        select: { keyId: true },
+        orderBy: { updatedAt: "desc" },
+        distinct: ["keyId"],
+        take: 20
+    });
+    return rows.flatMap((row) => (row.keyId ? [row.keyId] : []));
+}
+
+export async function GET(): Promise<Response> {
+    const who = await caller();
+    if (!who) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
+    const risk = await ensureSessionRisk({
+        userId: who.userId,
+        sessionId: who.sessionId,
+        platform: (await clientUserAgentPlatform()) ?? null
+    });
+    const headers = new Headers(NO_STORE);
+    // DBSC is HTTPS-only, like the browsers that offer it; any other browser
+    // ignores the header, and the session is bound only once one registers.
+    if (risk && !risk.dbscId && (await requestTransport()).https)
+        headers.set("Secure-Session-Registration", registrationHeader(issueChallenge(who.sessionId, DBSC_CHALLENGE_USE)));
+    return NextResponse.json(
+        {
+            challenge: issueChallenge(who.sessionId, PROOF_USE),
+            keyId: risk?.keyId ?? null,
+            // Ids, never keys: which of the keys this browser may hold belong to
+            // the account, so an unbound session can be proven by one of them.
+            knownKeyIds: risk && !risk.keyId ? await accountKeyIds(who.userId) : [],
+            status: riskStatusOf(risk)
+        },
+        { headers }
+    );
+}
+
+const KEY_ID = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+const reportSchema = z.object({
+    challenge: z.string().min(1).max(200),
+    proof: z.object({ keyId: KEY_ID, signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/) }).nullable(),
+    /** The session is bound and this browser holds no key for it. */
+    keyMissing: z.boolean(),
+    /** This browser can keep a non-extractable key (WebCrypto, IndexedDB, a secure context). */
+    capable: z.boolean(),
+    privateMode: z.boolean().nullable(),
+    fingerprint: z.object(
+        Object.fromEntries(FINGERPRINT_PARTS.map((part) => [part, z.string().trim().max(512).optional()])) as Record<
+            (typeof FINGERPRINT_PARTS)[number],
+            z.ZodOptional<z.ZodString>
+        >
+    ),
+    extension: z.string().max(200).nullable()
+});
+
+export async function POST(request: Request): Promise<Response> {
+    if (!sameOrigin(request)) return NextResponse.json({ error: "Forbidden" }, { status: 403, headers: NO_STORE });
+    const who = await caller();
+    if (!who) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
+    const text = await request.text().catch(() => "");
+    let json: unknown = null;
+    try {
+        json = text.length <= 16_384 ? JSON.parse(text) : null;
+    } catch {
+        json = null;
+    }
+    const parsed = reportSchema.safeParse(json);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400, headers: NO_STORE });
+    const body = parsed.data;
+    if (!challengeValid(who.sessionId, PROOF_USE, body.challenge))
+        return NextResponse.json({ error: "challenge-expired" }, { status: 409, headers: NO_STORE });
+
+    const risk = await ensureSessionRisk({
+        userId: who.userId,
+        sessionId: who.sessionId,
+        platform: (await clientUserAgentPlatform()) ?? null
+    });
+    if (!risk) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
+
+    const stolen = async (breach: SessionRiskBreach, detail: Record<string, string | null>) => {
+        await revokeStolenSession(who.userId, who.sessionId, { breach, detail });
+        return NextResponse.json({ error: "session-ended", redirect: "/oauth/login?compromised=1" }, { status: 401, headers: NO_STORE });
+    };
+
+    const now = new Date();
+    let enroll: { keyId: string; key: string } | null = null;
+    if (risk.keyId) {
+        // Bound: the key must answer, and answer rightly.
+        if (body.proof) {
+            if (body.proof.keyId !== risk.keyId || !deviceProofValid(who.userId, risk.keyId, body.challenge, body.proof.signature))
+                return stolen("device-key", { presented: body.proof.keyId === risk.keyId ? "bad-signature" : "other-key" });
+            await prisma.sessionRisk.update({
+                where: { sessionId: who.sessionId },
+                data: { provenAt: now, proofOverdueSince: null }
+            });
+        } else if (body.keyMissing) {
+            return stolen("device-unproven", { presented: "no-key" });
+        }
+    } else if (body.proof) {
+        // Unbound: a key this browser was just given, or one it already holds
+        // for this account from an earlier session.
+        const offered = body.proof.keyId === risk.pendingKeyId;
+        const known =
+            offered ||
+            (await prisma.sessionRisk.count({ where: { userId: who.userId, keyId: body.proof.keyId } })) > 0;
+        if (known && deviceProofValid(who.userId, body.proof.keyId, body.challenge, body.proof.signature)) {
+            await prisma.sessionRisk.update({
+                where: { sessionId: who.sessionId },
+                data: { keyId: body.proof.keyId, pendingKeyId: null, provenAt: now, proofOverdueSince: null }
+            });
+        }
+    } else if (body.capable) {
+        const keyId = newRiskId();
+        await prisma.sessionRisk.update({ where: { sessionId: who.sessionId }, data: { pendingKeyId: keyId } });
+        enroll = { keyId, key: deviceSecret(who.userId, keyId).toString("base64url") };
+    }
+
+    // A new generation of the rotating token.
+    const rotated = await prisma.sessionRisk.update({
+        where: { sessionId: who.sessionId },
+        data: { rotorIssued: { increment: 1 } },
+        select: { rotorIssued: true }
+    });
+    const jar = await cookies();
+    for (const wire of rotorCookies(who.sessionId, rotated.rotorIssued, await requestTransport()))
+        jar.set(wire.name, wire.value, wire.options);
+
+    await applyRiskReport(who.sessionId, who.createdAt, {
+        privateMode: body.privateMode,
+        fingerprint: body.fingerprint,
+        extensionAttested: await attestationValid(who.userId, body.extension)
+    });
+    const fresh = await prisma.sessionRisk.findUnique({ where: { sessionId: who.sessionId } });
+    return NextResponse.json({ ok: true, enroll, status: riskStatusOf(fresh) }, { headers: NO_STORE });
+}

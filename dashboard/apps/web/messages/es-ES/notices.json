@@ -8,7 +8,11 @@
         "signedOut": "{reason} Se ha cerrado su sesión.",
         "reasons": {
             "client": "Se usó desde un navegador y un sistema distintos de aquellos con los que se abrió.",
-            "address": "Se usó desde una dirección de red distinta de aquella en la que se abrió."
+            "address": "Se usó desde una dirección de red distinta de aquella en la que se abrió.",
+            "token-reuse": "Se usó una copia antigua de su cookie de sesión después de que el navegador ya tuviera una más nueva, así que la sesión estaba en dos sitios.",
+            "platform": "Se usó desde un sistema operativo distinto al de cuando se abrió.",
+            "device-key": "El navegador que la usaba no pudo demostrar que tenía la clave de este dispositivo.",
+            "device-unproven": "Se siguió usando sin la clave de dispositivo que solo tiene el navegador original."
         },
         "device": "Tu dispositivo",
         "whoever": "Quien la usó:",

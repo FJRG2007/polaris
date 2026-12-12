@@ -20,6 +20,7 @@
 
 import { prisma } from "@polaris/db";
 import { auditIpHash } from "@/lib/audit-service";
+import { riskyAddresses } from "@/lib/session-risk/firewall";
 import { describeDevice, type SignInRecord } from "@polaris/core";
 import {
     sessionApproval,
@@ -139,6 +140,9 @@ export async function addressesSignedIn(ips: readonly string[]): Promise<Set<str
     const found = new Set<string>();
     for (const row of opened) if (row.ipAddress) found.add(row.ipAddress);
     for (const row of moved) if (row.state?.ip) found.add(row.state.ip);
+    // A session the risk engine scores high is probably not its owner's, so it
+    // earns its address no leniency (lib/session-risk/firewall).
+    if (found.size > 0) for (const ip of await riskyAddresses([...found])) found.delete(ip);
     return found;
 }
 
