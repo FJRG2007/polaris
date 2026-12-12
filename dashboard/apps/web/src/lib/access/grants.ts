@@ -104,7 +104,7 @@ export async function principalsOf(userId: string): Promise<GrantPrincipals> {
     const [teamIds, memberships] = await Promise.all([
         teamIdsFor(userId),
         prisma.organizationMember.findMany({
-            where: { userId },
+            where: { userId, suspendedAt: null },
             select: { orgId: true, role: true }
         })
     ]);
@@ -261,6 +261,8 @@ export interface HeldOrgRole {
     readonly userId: string;
     readonly orgId: string;
     readonly role: string;
+    /** A suspended membership reaches nothing through its role. */
+    readonly suspendedAt?: Date | null;
 }
 
 /**
@@ -274,8 +276,9 @@ export async function principalsOfMany(
 ): Promise<GrantPrincipals[]> {
     if (userIds.length === 0) return [];
     const ids = [...new Set(userIds)];
+    const active = memberships.filter((held) => !held.suspendedAt);
     const pairs = [
-        ...new Map(memberships.map((held) => [`${held.orgId}:${held.role}`, held])).values()
+        ...new Map(active.map((held) => [`${held.orgId}:${held.role}`, held])).values()
     ];
     const [teams, roles] = await Promise.all([
         prisma.teamMember.findMany({
@@ -293,7 +296,7 @@ export async function principalsOfMany(
     return ids.map((userId) => ({
         userId,
         teamIds: teams.filter((row) => row.userId === userId).map((row) => row.teamId),
-        roleIds: memberships
+        roleIds: active
             .filter((held) => held.userId === userId)
             .flatMap((held) => roleId.get(`${held.orgId}:${held.role}`) ?? [])
     }));
@@ -379,7 +382,10 @@ export async function grantHolders(
         roles.length === 0
             ? []
             : await prisma.organizationMember.findMany({
-                  where: { OR: roles.map((role) => ({ orgId: role.orgId, role: role.slug })) },
+                  where: {
+                      suspendedAt: null,
+                      OR: roles.map((role) => ({ orgId: role.orgId, role: role.slug }))
+                  },
                   take: limit,
                   select: { userId: true }
               });

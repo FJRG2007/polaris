@@ -192,6 +192,34 @@ describe("resolving a member with overrides", () => {
         const actor = { orgId: "org-1", role: "hr", roleName: "HR", isOwner: false, permissions: ["org.read", "people.manage"] };
         await expect(orgs.requireMemberWithinOwn(actor, "org-1", "someone")).rejects.toThrow();
     });
+
+    it("refuses an actor moving a member whose role reaches past their own, denies or not", async () => {
+        state.roles.lead = { name: "Lead", permissions: '["people.manage","roles.manage"]', restricted: false };
+        state.member = {
+            role: "lead",
+            suspendedAt: null,
+            permissions: [{ permission: "roles.manage", effect: "deny" }]
+        };
+        const actor = { orgId: "org-1", role: "hr", roleName: "HR", isOwner: false, permissions: ["org.read", "people.manage"] };
+        await expect(orgs.requireMemberWithinOwn(actor, "org-1", "someone")).rejects.toThrow();
+    });
+
+    it("refuses restoring a member whose overrides would come back past the actor's reach", async () => {
+        state.member = {
+            role: "restricted",
+            suspendedAt: new Date(),
+            suspendedRole: "member",
+            permissions: [{ permission: "roles.manage", effect: "allow" }]
+        };
+        const actor = { orgId: "org-1", role: "hr", roleName: "HR", isOwner: false, permissions: ["org.read", "people.manage"] };
+        await expect(orgs.requireMemberWithinOwn(actor, "org-1", "someone")).rejects.toThrow();
+    });
+
+    it("lets an actor manage a member within their reach", async () => {
+        state.member = { role: "member", suspendedAt: null, permissions: [{ permission: "people.manage", effect: "allow" }] };
+        const actor = { orgId: "org-1", role: "hr", roleName: "HR", isOwner: false, permissions: ["org.read", "people.manage"] };
+        await expect(orgs.requireMemberWithinOwn(actor, "org-1", "someone")).resolves.toBeUndefined();
+    });
 });
 
 describe("suspending and restoring", () => {

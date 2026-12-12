@@ -21,6 +21,7 @@ import { contactLines } from "@/lib/privacy-service";
 import { discardAvatars } from "@/lib/avatar-service";
 import { isOrgSuccessor } from "@/lib/successor-service";
 import { ensureSystemRoles, roleIsRestricted } from "./role-service";
+import { memberHolds, overridesOf } from "./member-grants";
 import { forgetPrincipal, sweepOrphanGrants } from "@/lib/access/forget";
 
 export { OrgAccessError, OrgError } from "./errors";
@@ -65,26 +66,6 @@ const MEMBER_ACCESS = {
     suspendedRole: true,
     permissions: { select: { permission: true, effect: true } }
 } as const;
-
-/** The overrides of a membership row, the malformed ones dropped. Missing (an
- *  older caller's select) reads as none. */
-function overridesOf(row: {
-    permissions?: readonly { permission: string; effect: string }[];
-}): core.OrgPermissionOverride[] {
-    return (row.permissions ?? []).flatMap((one) =>
-        one.effect === "allow" || one.effect === "deny" ? [{ permission: one.permission, effect: one.effect }] : []
-    );
-}
-
-/** What a member holds: nothing while suspended, else their role's grants with
- *  their own overrides on top (see `core.applyOrgOverrides`). */
-function memberHolds(
-    rolePermissions: readonly string[],
-    row: { suspendedAt?: Date | null; permissions?: readonly { permission: string; effect: string }[] }
-): readonly string[] {
-    if (row.suspendedAt) return [];
-    return core.applyOrgOverrides(rolePermissions, overridesOf(row), core.knownOrgPermissions());
-}
 
 /** What this actor may do across a whole organization, or null when it is not
  *  theirs to see. */
@@ -257,10 +238,15 @@ export async function requireMemberWithinOwn(
         select: MEMBER_ACCESS
     });
     if (!member) return;
-    // What they hold with their own overrides, and the role they go back to
-    // when restored: a member whose reach is beyond the actor's is not theirs.
-    requireWithinOwn(access, memberHolds((await roleFor(orgId, member.role)).permissions, member));
-    if (member.suspendedRole) await requireRoleWithinOwn(access, orgId, member.suspendedRole);
+    // Their role, and the role they go back to when restored, each with their
+    // own overrides on top: a member whose reach is beyond the actor's is not theirs.
+    const roles = [member.role];
+    if (member.suspendedAt) roles.push(member.suspendedRole ?? core.DEFAULT_ORG_ROLE);
+    for (const slug of roles) {
+        const permissions = (await roleFor(orgId, slug)).permissions;
+        requireWithinOwn(access, permissions);
+        requireWithinOwn(access, memberHolds(permissions, { permissions: member.permissions }));
+    }
 }
 
 /** Handing the organization on. Never a permission, so no role anybody writes

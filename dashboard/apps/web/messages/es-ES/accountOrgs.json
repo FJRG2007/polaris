@@ -494,6 +494,7 @@
         "notMember": "Esa persona no está en esta organización",
         "overrideFailed": "No se ha podido cambiar el permiso. Inténtalo de nuevo.",
         "suspendSelf": "No puedes suspenderte a ti mismo.",
+        "overrideSelf": "No puedes cambiar tus propios permisos.",
         "suspendFailed": "No se ha podido suspender. Inténtalo de nuevo.",
         "restoreFailed": "No se ha podido restaurar. Inténtalo de nuevo.",
         "accessFailed": "No se ha podido cargar a qué llega. Inténtalo de nuevo.",

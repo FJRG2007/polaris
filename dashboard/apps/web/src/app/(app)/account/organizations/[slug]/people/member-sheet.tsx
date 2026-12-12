@@ -373,6 +373,7 @@ function MemberBody({
                             {t("people.member.permissions.title")}
                         </h3>
                         <p className={settingType.hint}>{t("people.member.permissions.hint")}</p>
+                        {canManage && self ? <p className={settingType.hint}>{t("errors.overrideSelf")}</p> : null}
                     </div>
                     {detail === null ? (
                         <div className="flex flex-col gap-2" aria-busy="true">
@@ -385,7 +386,7 @@ function MemberBody({
                             sections={sections}
                             storageKey="org.member.permissions"
                             busy={busy}
-                            disabled={!canManage}
+                            disabled={!canManage || self}
                             onSet={(permission, state) => void setOverride(permission, state)}
                             onReset={(section) => void resetSection(section)}
                             words={{

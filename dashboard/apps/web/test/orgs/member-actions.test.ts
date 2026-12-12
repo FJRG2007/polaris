@@ -85,6 +85,18 @@ describe("a member's permissions", () => {
         expect(state.calls).toEqual([]);
     });
 
+    it("refuses handing back to the role something beyond the actor's own reach", async () => {
+        const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, { permission: "roles.manage", effect: "inherit" });
+        expect(result.error).toBeTruthy();
+        expect(state.calls).toEqual([]);
+    });
+
+    it("refuses changing the actor's own permissions", async () => {
+        const result = await actions.setOrgMemberOverrideAction(ORG, state.caller, { permission: "deploy.manage", effect: "deny" });
+        expect(result.error).toBeTruthy();
+        expect(state.calls).toEqual([]);
+    });
+
     it("refuses anybody who does not run the roster", async () => {
         state.mayManage = false;
         const result = await actions.setOrgMemberOverrideAction(ORG, MEMBER, { permission: "deploy.manage", effect: "deny" });

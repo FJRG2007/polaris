@@ -32,19 +32,20 @@ export async function memberGrants(orgId: string, userId: string): Promise<Membe
     const [membership, teams] = await Promise.all([
         prisma.organizationMember.findUnique({
             where: { orgId_userId: { orgId, userId } },
-            select: { role: true }
+            select: { role: true, suspendedAt: true }
         }),
         prisma.teamMember.findMany({
             where: { userId, team: { orgId } },
             select: { team: { select: { id: true, name: true } } }
         })
     ]);
-    const role = membership
-        ? await prisma.orgRole.findUnique({
-              where: { orgId_slug: { orgId, slug: membership.role } },
-              select: { id: true, name: true }
-          })
-        : null;
+    const role =
+        membership && !membership.suspendedAt
+            ? await prisma.orgRole.findUnique({
+                  where: { orgId_slug: { orgId, slug: membership.role } },
+                  select: { id: true, name: true }
+              })
+            : null;
     const teamNames = new Map(teams.map((row) => [row.team.id, row.team.name]));
 
     const now = new Date();
