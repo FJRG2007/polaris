@@ -387,6 +387,8 @@ self.addEventListener("push", (event) => {
         actions: buttons.map((one) => ({ action: one.action, title: one.title })),
         data: {
             href: typeof notice.href === "string" ? notice.href : "/",
+            // The message receipt, kept with the notification (lib/receipts).
+            receipt: typeof notice.receipt === "string" ? notice.receipt.slice(0, 200) : null,
             actions: buttons.map((one) => ({
                 id: one.action,
                 request: one.request || null,

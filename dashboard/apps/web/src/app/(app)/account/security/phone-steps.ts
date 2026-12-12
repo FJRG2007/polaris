@@ -152,17 +152,17 @@ export async function sendPhoneCodeFor(userId: string, id?: unknown): Promise<Ac
     // Sent to this same person, so in the language they are reading in.
     const text = t("phone.confirmationMessage", { code: issued.code, minutes: TWO_FACTOR_CODE_TTL_MINUTES });
     if (route.platform === "sms") {
-        const sent = await sendSmsThroughChannel(route.channelId, issued.phone, text);
+        const sent = await sendSmsThroughChannel(route.channelId, issued.phone, text, { accountId: userId, kind: "verification" });
         if (sent.error) return { error: sent.error };
         await recordAudit({ actorId: userId, action: "account.phone.code-sent" });
         return {};
     }
     try {
-        await sendCodeThroughChannel(route.channelId, {
-            peerId: normalizePeerId("whatsapp", issued.phone),
-            code: issued.code,
-            text
-        });
+        await sendCodeThroughChannel(
+            route.channelId,
+            { peerId: normalizePeerId("whatsapp", issued.phone), code: issued.code, text },
+            { accountId: userId, kind: "verification" }
+        );
     } catch (caught) {
         return { error: caught instanceof Error ? caught.message : t("errors.messageNotSent") };
     }

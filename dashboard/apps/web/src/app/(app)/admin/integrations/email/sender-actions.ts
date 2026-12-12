@@ -12,6 +12,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { stampEmail } from "@/lib/receipts/stamp";
 import { z } from "zod";
 import { emailField } from "@polaris/core";
 import { prisma } from "@polaris/db";
@@ -162,11 +163,8 @@ export async function sendTestEmailAction(
         };
     }
 
-    const result = await sendThroughChannel(id.data, {
-        to: address.data,
-        subject: t("inboxChannels.email.testSubject"),
-        text: t("inboxChannels.email.testBody")
-    });
+    const message = { to: address.data, subject: t("inboxChannels.email.testSubject"), text: t("inboxChannels.email.testBody") };
+    const result = await sendThroughChannel(id.data, await stampEmail(message, { kind: "test" }));
     revalidatePath("/admin/integrations/email");
     return result;
 }

@@ -334,7 +334,7 @@ export async function displayTimeZone(userId: string): Promise<string> {
  * that never left is worth knowing about.
  */
 export async function sendCalendarEmail(message: EmailMessage): Promise<{ error?: string }> {
-    return sendAuthEmail(message);
+    return sendAuthEmail(message, { kind: "calendar" });
 }
 
 /** Whether an account has a text-message sender that works, for a booking page
@@ -350,7 +350,8 @@ export async function sendCalendarSms(
     to: string,
     text: string
 ): Promise<{ error?: string }> {
-    return sendSms(ownerId, to, text);
+    // A booking page's guest, who has no account here to check a receipt with.
+    return sendSms(ownerId, to, text, null);
 }
 
 /** One Tasks task, as the calendar draws it. */

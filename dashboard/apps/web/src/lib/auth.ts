@@ -75,7 +75,7 @@ const requestAuth = createRequestAuth({
     // without a restart.
     sendMail: async (message) => {
         const { sendAuthEmail } = await import("./auth-mail");
-        return sendAuthEmail(message);
+        return sendAuthEmail(message, { kind: "sign-in" });
     },
     // Same reason, and the same per-send resolution: which methods an account
     // accepts, and whether any of them can deliver, is decided at the moment a

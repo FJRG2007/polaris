@@ -94,12 +94,18 @@ describe("SMS second factor", () => {
     it("sends through the picked SMS sender, never the messaging bridge", async () => {
         state.smsOn = true;
         expect(await sendTwoFactorCode({ userId: "user-1", requested: "sms", code: "123456" })).toEqual({});
-        expect(sendSmsThroughChannel).toHaveBeenCalledWith("admin-sms", "+34600111222", "Your code is 123456");
+        expect(sendSmsThroughChannel).toHaveBeenCalledWith("admin-sms", "+34600111222", "Your code is 123456", {
+            accountId: "user-1",
+            kind: "two-factor"
+        });
         expect(sendCodeThroughChannel).not.toHaveBeenCalled();
 
         sendSmsThroughChannel.mockClear();
         await deliverCode("user-1", "sms", { subject: "s", text: "Confirm: 654321", html: "", code: "654321" });
-        expect(sendSmsThroughChannel).toHaveBeenCalledWith("admin-sms", "+34600111222", "Confirm: 654321");
+        expect(sendSmsThroughChannel).toHaveBeenCalledWith("admin-sms", "+34600111222", "Confirm: 654321", {
+            accountId: "user-1",
+            kind: "two-factor"
+        });
     });
 
     it("refuses to send while SMS codes are off", async () => {

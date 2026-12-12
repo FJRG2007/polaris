@@ -46,6 +46,33 @@ import {
 import { recipientShelf } from "@/lib/workspace-scope";
 import { deliveryText } from "./delivery-words";
 import { pushToUser, type PushPayload } from "./web-push";
+import { issueReceipt, receiptLine } from "@/lib/receipts/stamp";
+import { destinationRecipient, PUSH_RECIPIENT, type ReceiptChannel, type ReceiptKind } from "@/lib/receipts/seal";
+
+/** The receipt channel each webhook format is. */
+const WEBHOOK_CHANNELS: Record<string, ReceiptChannel> = {
+    discord: "discord",
+    slack: "slack",
+    teams: "teams",
+    telegram: "telegram"
+};
+
+/** A receipt for one of the account's own destinations, known by its id. */
+async function webhookReceipt(
+    userId: string,
+    kind: ReceiptKind,
+    destination: { id: string; format?: string | null },
+    ref?: string
+): Promise<{ token: string; line: string } | undefined> {
+    const channel = WEBHOOK_CHANNELS[destination.format ?? ""] ?? "webhook";
+    const token = await issueReceipt({ accountId: userId, channel, kind, recipient: destinationRecipient(destination.id), ref });
+    return token ? { token, line: await receiptLine(userId, channel, token) } : undefined;
+}
+
+/** A receipt for a push to every device the account subscribed. */
+async function pushReceipt(userId: string, event: string): Promise<string | undefined> {
+    return (await issueReceipt({ accountId: userId, channel: "push", kind: "notification", recipient: PUSH_RECIPIENT, ref: event })) ?? undefined;
+}
 
 /** One thing worth telling somebody about. */
 export interface NotifyInput {
@@ -268,12 +295,10 @@ async function deliverEmail(
     const link = await absoluteHref(input.href);
     const { text, html } = emailBody(input, link);
     const prefix = level === "danger" ? "[Alert] " : "";
-    const result = await sendAuthEmail({
-        to: address,
-        subject: `${prefix}${input.title}`,
-        text,
-        html
-    });
+    const result = await sendAuthEmail(
+        { to: address, subject: `${prefix}${input.title}`, text, html },
+        { accountId: input.userId, kind: "notification", ref: input.event }
+    );
     const outcome: DeliveryOutcome = {
         status: result.error ? "failed" : "sent",
         detail: result.error ?? null
@@ -321,11 +346,12 @@ async function deliverDestination(
 
     const result =
         destination.kind === "sms"
-            ? await sendSms(
-                  input.userId,
-                  destination.target,
-                  input.body ? `${input.title}\n${input.body}` : input.title
-              )
+            ? await sendSms(input.userId, destination.target, input.body ? `${input.title}\n${input.body}` : input.title, {
+                  accountId: input.userId,
+                  kind: "notification",
+                  ref: input.event,
+                  recipient: destinationRecipient(destination.id)
+              })
             : await sendWebhook(
                   destination.target,
                   (destination.format ?? "generic") as WebhookFormat,
@@ -338,7 +364,8 @@ async function deliverDestination(
                       title: input.title,
                       body: input.body ?? null,
                       url: await absoluteHref(input.href),
-                      at: new Date().toISOString()
+                      at: new Date().toISOString(),
+                      receipt: await webhookReceipt(input.userId, "notification", destination, input.event)
                   }
               );
 
@@ -584,12 +611,14 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
     }
 
     if (pushing && !held && !watching) {
-        void pushToUser(input.userId, {
-            ...input.push,
-            title: input.title,
-            body: input.body ?? null,
-            href: input.href ?? null
-        });
+        void (async () =>
+            pushToUser(input.userId, {
+                ...input.push,
+                title: input.title,
+                body: input.body ?? null,
+                href: input.href ?? null,
+                receipt: await pushReceipt(input.userId, input.event)
+            }))().catch((error) => console.error("polaris: push delivery failed:", error));
     }
 
     void fanOut(input, level, extras, event.critical === true, held).catch((error) => {
@@ -640,7 +669,8 @@ export async function pushNotice(
             ...input.push,
             title: input.title,
             body: input.body ?? null,
-            href: input.href ?? null
+            href: input.href ?? null,
+            receipt: await pushReceipt(input.userId, input.event)
         });
         return sent > 0;
     } catch (error) {
@@ -713,7 +743,11 @@ export async function testDestination(
     const body = t("test.body");
     const result =
         destination.kind === "sms"
-            ? await sendSms(userId, destination.target, `${title}: ${body}`)
+            ? await sendSms(userId, destination.target, `${title}: ${body}`, {
+                  accountId: userId,
+                  kind: "test",
+                  recipient: destinationRecipient(destination.id)
+              })
             : await sendWebhook(
                   destination.target,
                   (destination.format ?? "generic") as WebhookFormat,
@@ -724,7 +758,8 @@ export async function testDestination(
                       title,
                       body,
                       url: await absoluteHref("/account/notifications"),
-                      at: new Date().toISOString()
+                      at: new Date().toISOString(),
+                      receipt: await webhookReceipt(userId, "test", destination)
                   }
               );
 

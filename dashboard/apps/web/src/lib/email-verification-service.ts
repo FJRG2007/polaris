@@ -86,7 +86,10 @@ export async function requestEmailVerification(
     ]);
 
     const { text, html } = messageBody(await verificationUrl(token));
-    const result = await sendAuthEmail({ to: address, subject: "Confirm your address", text, html });
+    const result = await sendAuthEmail(
+        { to: address, subject: "Confirm your address", text, html },
+        { accountId: userId, kind: "verification" }
+    );
     if (result.error) {
         // Nothing was delivered, so leave no live token behind.
         await prisma.emailVerification.deleteMany({ where: { userId, email: address } });

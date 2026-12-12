@@ -222,7 +222,10 @@ describe("reset email", () => {
     it("mails the link to the account's own address when it can", async () => {
         mailChannel = "channel-1";
         expect(await service.mailResetLink("admin-1", "user-1")).toEqual({});
-        expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "ada@example.com" }));
+        expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "ada@example.com" }), {
+            accountId: "user-1",
+            kind: "password"
+        });
         expect(tickets).toHaveLength(1);
     });
 });

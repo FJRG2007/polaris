@@ -41,6 +41,7 @@ import { ChatRecoveryCard } from "./chat-recovery-card";
 import { KeyRotationCard } from "./key-rotation-card";
 import { DeviceTrustCard } from "./device-trust-card";
 import { SessionBindingCard } from "./session-binding-card";
+import { ReceiptCard } from "./receipt-card";
 import type { AccountStanding } from "@/lib/account-lifecycle";
 import { setNewDeviceGraceAction, updateSessionLimitsAction } from "./actions";
 import { ChangePasswordDialog, RecoverPasswordDialog } from "./password-dialogs";
@@ -554,6 +555,7 @@ export function SecurityView({
             {signIn ? <ChatRecoveryCard username={username} /> : null}
             {signIn ? <KeyRotationCard /> : null}
             {signIn ? <DeviceTrustCard /> : null}
+            {signIn ? <ReceiptCard /> : null}
 
             {signIn ? (
                 <div id="advanced" className="scroll-mt-20">

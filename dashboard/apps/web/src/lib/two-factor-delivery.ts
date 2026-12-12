@@ -19,6 +19,7 @@ import { rateLimit } from "@/lib/rate-limit-service";
 import { normalizePeerId } from "@/lib/messaging-service";
 import { sendCodeThroughChannel } from "@/lib/messaging/channel-runtime";
 import { sendSmsThroughChannel } from "@/lib/notifications/sms-service";
+import type { TextReceipt } from "@/lib/receipts/stamp";
 import { codeRouteFor, codeSenderReady } from "@/lib/messaging/code-senders";
 import { telegramChatFor } from "@/lib/messaging/telegram-link";
 import { getAuthMailStatus, sendAuthEmail } from "@/lib/auth-mail";
@@ -294,8 +295,11 @@ export async function deliverCode(
     const { destination, blocker } = await resolveDestination(userId, method);
     if (!destination) return { error: blocker ?? (await readerWords("api"))("refusals.twoFactor.methodUnusable") };
     return method === "email"
-        ? sendAuthEmail({ to: destination.address, subject: message.subject, text: message.text, html: message.html })
-        : sendByChannel(method, destination, message.text, message.code);
+        ? sendAuthEmail(
+              { to: destination.address, subject: message.subject, text: message.text, html: message.html },
+              { accountId: userId, kind: "two-factor" }
+          )
+        : sendByChannel(method, destination, message.text, message.code, { accountId: userId, kind: "two-factor" });
 }
 
 /**
@@ -348,8 +352,8 @@ export async function sendTwoFactorCode(input: {
     const { subject, text, html } = await codeMessageFor(userId, purpose, code, input.headers);
     const result =
         chosen === "email"
-            ? await sendAuthEmail({ to: destination.address, subject, text, html })
-            : await sendByChannel(chosen, destination, text, code);
+            ? await sendAuthEmail({ to: destination.address, subject, text, html }, { accountId: userId, kind: "two-factor" })
+            : await sendByChannel(chosen, destination, text, code, { accountId: userId, kind: "two-factor" });
 
     // Which channel carried the code is only known here - the request that checks
     // it carries nothing about where it came from - so a code that actually went
@@ -374,17 +378,18 @@ async function sendByChannel(
     platform: "whatsapp" | "sms" | "telegram",
     destination: Destination,
     text: string,
-    code?: string
+    code: string | undefined,
+    receipt: TextReceipt
 ): Promise<{ error?: string }> {
     if (!destination.channelId) return { error: (await readerWords("api"))("refusals.twoFactor.noWhatsApp") };
     // A text message goes straight to the provider; it never touches the bridge.
-    if (platform === "sms") return sendSmsThroughChannel(destination.channelId, destination.address, text);
+    if (platform === "sms") return sendSmsThroughChannel(destination.channelId, destination.address, text, receipt);
     try {
         await sendCodeThroughChannel(destination.channelId, {
             peerId: normalizePeerId(platform, destination.address),
             code: code ?? "",
             text
-        });
+        }, receipt);
         return {};
     } catch (caught) {
         return { error: caught instanceof Error ? caught.message : (await readerWords("api"))("refusals.twoFactor.channelRefused") };

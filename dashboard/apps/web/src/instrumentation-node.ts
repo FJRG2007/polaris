@@ -237,6 +237,14 @@ export async function registerNode(): Promise<void> {
         console.error("polaris: could not prepare the remote desktop gateway key:", error)
     );
 
+    // This period's message receipt key, made at boot so the first message after
+    // an update already carries a receipt. A volume that cannot be written only
+    // means messages go out without one.
+    const { currentReceiptKey } = await import("./lib/receipts/keys");
+    void currentReceiptKey().catch((error) =>
+        console.error("polaris: could not prepare the message receipt key:", error)
+    );
+
     // An update recreates the gateway alongside this container, off the sealed
     // network of every tailnet connector; starting each running one again, with
     // the image it already has, puts both back. Once the gateway has had time to

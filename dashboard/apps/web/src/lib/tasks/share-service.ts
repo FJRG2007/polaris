@@ -475,7 +475,7 @@ export async function sendTaskByEmail(
                 url
             });
             for (const address of outsiders) {
-                const result = await sendAuthEmail({ to: address, ...message });
+                const result = await sendAuthEmail({ to: address, ...message }, { kind: "share", ref: input.taskId });
                 if (result.error) failures.push({ recipient: address, reason: result.error });
                 else sent.push(address);
             }

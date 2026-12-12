@@ -243,12 +243,16 @@ async function notifyTransition(
     });
     if (alarm.notifyChannelId && alarm.notifyPeerId) {
         try {
-            await sendThroughChannel(alarm.notifyChannelId, {
-                peerId: alarm.notifyPeerId,
-                text: triggered
-                    ? t("notices.alarmMessage", { name: alarm.name, detail: said })
-                    : t("notices.recoveredMessage", { name: alarm.name, detail: said })
-            });
+            await sendThroughChannel(
+                alarm.notifyChannelId,
+                {
+                    peerId: alarm.notifyPeerId,
+                    text: triggered
+                        ? t("notices.alarmMessage", { name: alarm.name, detail: said })
+                        : t("notices.recoveredMessage", { name: alarm.name, detail: said })
+                },
+                { accountId: alarm.ownerId, kind: "alarm", ref: alarm.id }
+            );
         } catch {
             // The channel may be disconnected; the in-app notification still fired.
         }

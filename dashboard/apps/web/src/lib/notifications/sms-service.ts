@@ -23,6 +23,7 @@ import {
     type SmsConfig,
     type SmsProvider
 } from "@polaris/core";
+import { stampText, type TextReceipt } from "@/lib/receipts/stamp";
 
 /** An SMS sender as the UI sees it. Never carries the token. */
 export interface SmsSenderView {
@@ -189,17 +190,22 @@ async function verifySender(config: SmsConfig, secret: string): Promise<string |
 }
 
 /** Send one text through this account's sender. */
-export async function sendSms(ownerId: string, to: string, text: string): Promise<{ error?: string }> {
+export async function sendSms(ownerId: string, to: string, text: string, receipt: TextReceipt): Promise<{ error?: string }> {
     const sender = await activeSender({ ownerId });
     if ("error" in sender) return { error: sender.error };
-    return sendWithTwilio(sender.config, sender.secret, to, text);
+    return sendWithTwilio(sender.config, sender.secret, to, await stampText(receipt, { channel: "sms", recipient: to }, text));
 }
 
 /** Send one text through a specific sender - the one picked for verification codes. */
-export async function sendSmsThroughChannel(channelId: string, to: string, text: string): Promise<{ error?: string }> {
+export async function sendSmsThroughChannel(
+    channelId: string,
+    to: string,
+    text: string,
+    receipt: TextReceipt
+): Promise<{ error?: string }> {
     const sender = await activeSender({ id: channelId });
     if ("error" in sender) return { error: sender.error };
-    return sendWithTwilio(sender.config, sender.secret, to, text);
+    return sendWithTwilio(sender.config, sender.secret, to, await stampText(receipt, { channel: "sms", recipient: to }, text));
 }
 
 /**

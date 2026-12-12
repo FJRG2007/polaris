@@ -256,7 +256,7 @@ export async function createInvite(
         const message = options.org
             ? orgInviteMessage(url, options.org)
             : { subject: "You have been invited to Polaris", ...inviteMessage(url) };
-        const sent = await sendAuthEmail({ to: email, ...message });
+        const sent = await sendAuthEmail({ to: email, ...message }, { kind: "invitation", ref: invite.id });
         if (sent.error) return { id: invite.id, url, sendError: sent.error };
         await prisma.invite.update({ where: { id: invite.id }, data: { sentAt: new Date() } });
         return { id: invite.id, url };
@@ -646,7 +646,7 @@ export async function resendInvite(
     const message = options.org
         ? orgInviteMessage(url, options.org)
         : { subject: "You have been invited to Polaris", ...inviteMessage(url) };
-    const sent = await sendAuthEmail({ to: invite.email, ...message });
+    const sent = await sendAuthEmail({ to: invite.email, ...message }, { kind: "invitation", ref: invite.id });
     if (sent.error) return { url, sendError: sent.error };
     await prisma.invite.update({ where: { id: invite.id }, data: { sentAt: new Date() } });
     return { url };

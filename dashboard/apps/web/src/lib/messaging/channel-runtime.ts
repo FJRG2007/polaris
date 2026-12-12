@@ -20,6 +20,7 @@ import { decryptSecret } from "@polaris/storage";
 import { capabilitiesFor, isWhatsAppWebProvider } from "@polaris/messaging";
 import { codeTemplateFrom } from "./whatsapp-template";
 import { hasWhatsAppSession } from "./whatsapp-session";
+import { CHANNEL_TEXT_LIMITS, stampText, type TextReceipt } from "@/lib/receipts/stamp";
 import type {
     AdapterContext,
     ChannelAdapter,
@@ -252,12 +253,31 @@ async function readyAdapter(channelId: string): Promise<ChannelAdapter> {
     return adapter;
 }
 
-/** Send through a channel, starting its adapter first when it is not running. */
+/**
+ * The text with its message receipt, in the channel's own limits. Unchanged for
+ * a platform receipts do not name, or when there is no account to seal it for.
+ */
+async function withReceipt(channelId: string, peerId: string, text: string, receipt: TextReceipt): Promise<string> {
+    if (!receipt) return text;
+    const row = await prisma.channel.findUnique({ where: { id: channelId }, select: { platform: true } });
+    const platform = row?.platform;
+    if (!platform || !(platform in CHANNEL_TEXT_LIMITS)) return text;
+    return stampText(receipt, { channel: platform as keyof typeof CHANNEL_TEXT_LIMITS, recipient: peerId }, text);
+}
+
+/**
+ * Send through a channel, starting its adapter first when it is not running.
+ * A message Polaris writes carries a receipt for the account it is for; a
+ * prompt with buttons and no text is sent as it is.
+ */
 export async function sendThroughChannel(
     channelId: string,
-    message: { peerId: string; text?: string; interactive?: InteractivePrompt }
+    message: { peerId: string; text?: string; interactive?: InteractivePrompt },
+    receipt: TextReceipt
 ): Promise<SendResult> {
-    return (await readyAdapter(channelId)).send(message);
+    const adapter = await readyAdapter(channelId);
+    const text = message.text ? await withReceipt(channelId, message.peerId, message.text, receipt) : message.text;
+    return adapter.send({ ...message, text });
 }
 
 /**
@@ -267,8 +287,12 @@ export async function sendThroughChannel(
  */
 export async function sendCodeThroughChannel(
     channelId: string,
-    message: { peerId: string; code: string; text: string }
+    message: { peerId: string; code: string; text: string },
+    receipt: TextReceipt
 ): Promise<SendResult> {
     const adapter = await readyAdapter(channelId);
-    return adapter.sendCode ? adapter.sendCode(message) : adapter.send({ peerId: message.peerId, text: message.text });
+    // An approved template carries the code and nothing else, so the receipt
+    // rides only on the text form, which a channel with no template sends.
+    const text = await withReceipt(channelId, message.peerId, message.text, receipt);
+    return adapter.sendCode ? adapter.sendCode({ ...message, text }) : adapter.send({ peerId: message.peerId, text });
 }

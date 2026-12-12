@@ -161,7 +161,7 @@ export async function mailResetLink(actorId: string, userId: string): Promise<{ 
         to: checked.target.email,
         subject: t("accountAdmin.resetMail.subject"),
         text: t("accountAdmin.resetMail.body", { url, minutes: RESET_LINK_TTL_MINUTES })
-    });
+    }, { accountId: userId, kind: "password" });
     await recordAudit({
         actorId,
         action: sent.error ? "user.password.reset-mail-failed" : "user.password.reset-mail",
@@ -248,7 +248,7 @@ export async function changeAccountEmail(
             to: from,
             subject: t("accountAdmin.emailChanged.title"),
             text: t("accountAdmin.emailChanged.body", { from, to })
-        }).catch(() => undefined);
+        }, { accountId: userId, kind: "security" }).catch(() => undefined);
     }
     await recordAudit({
         actorId,

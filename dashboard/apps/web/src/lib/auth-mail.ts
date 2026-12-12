@@ -18,6 +18,7 @@ import { getSetting, setSetting } from "./setting-store";
 import { sendThroughChannel } from "./mail-service";
 import type { EmailMessage } from "./mail/types";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { stampEmail, type ReceiptRequest } from "@/lib/receipts/stamp";
 
 const CHANNEL_KEY = "auth.mail.channel";
 
@@ -63,9 +64,15 @@ export async function setAuthMailChannel(channelId: string | null): Promise<{ er
  * Send one account message. Returns the reason it could not go rather than
  * throwing, so a caller can decide whether that is fatal - for a verification
  * link it is worth telling the user; for a best-effort notice it is not.
+ *
+ * Every one carries a message receipt when the address belongs to an account,
+ * so its owner can later confirm it came from here (`lib/receipts`).
  */
-export async function sendAuthEmail(message: EmailMessage): Promise<{ error?: string }> {
+export async function sendAuthEmail(
+    message: EmailMessage,
+    receipt: ReceiptRequest
+): Promise<{ error?: string }> {
     const { channelId } = await getAuthMailStatus();
     if (!channelId) return { error: (await readerWords("api"))("refusals.mail.noChannel") };
-    return sendThroughChannel(channelId, message);
+    return sendThroughChannel(channelId, await stampEmail(message, receipt));
 }

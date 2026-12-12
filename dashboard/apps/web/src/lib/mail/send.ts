@@ -13,7 +13,7 @@
 import { formatFrom, type BrevoConfig, type MailjetConfig, type ResendConfig } from "@polaris/core";
 import { sendWithSes } from "./ses";
 import { sendWithSmtp } from "./smtp";
-import { calendarContentType, INVITE_FILENAME, type EmailMessage, type MailAccount } from "./types";
+import { calendarContentType, INVITE_FILENAME, safeHeaders, type EmailMessage, type MailAccount } from "./types";
 
 /** The invitation's .ics as base64, which is how every API provider here takes a file. */
 function inviteBase64(message: EmailMessage): string | null {
@@ -72,6 +72,7 @@ async function sendWithResend(
             subject: message.subject,
             text: message.text,
             ...(message.html ? { html: message.html } : {}),
+            ...(safeHeaders(message) ? { headers: safeHeaders(message) } : {}),
             ...(message.calendar
                 ? {
                       attachments: [
@@ -102,6 +103,7 @@ async function sendWithBrevo(
             subject: message.subject,
             textContent: message.text,
             ...(message.html ? { htmlContent: message.html } : {}),
+            ...(safeHeaders(message) ? { headers: safeHeaders(message) } : {}),
             // Brevo takes no content type for an attachment and derives it from the
             // name, so the METHOD cannot be stated here; the .ics carries its own.
             ...(message.calendar
@@ -133,6 +135,7 @@ async function sendWithMailjet(
                     Subject: message.subject,
                     TextPart: message.text,
                     ...(message.html ? { HTMLPart: message.html } : {}),
+                    ...(safeHeaders(message) ? { Headers: safeHeaders(message) } : {}),
                     ...(message.calendar
                         ? {
                               Attachments: [

@@ -657,5 +657,11 @@
     "memberDeviceLost": {
         "title": "Un miembro de {org} perdió un dispositivo",
         "body": "{member} ha dado un dispositivo por perdido. Revisa las claves y secretos a los que tiene acceso."
+    },
+    "receipt": {
+        "line": "Recibo: {token}",
+        "mailLine": "Recibo del mensaje: {token}",
+        "mailCheck": "Comprueba que lo envió Polaris: {url}",
+        "mailCheckLink": "Comprueba que lo envió Polaris"
     }
 }

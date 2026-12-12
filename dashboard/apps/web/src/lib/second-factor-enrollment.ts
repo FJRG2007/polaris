@@ -73,7 +73,7 @@ export async function sendEnrollmentCode(userId: string): Promise<{ error?: stri
     });
 
     const { subject, text, html } = await codeMessageFor(userId, "enableTwoFactor", code);
-    const result = await sendAuthEmail({ to: user.email, subject, text, html });
+    const result = await sendAuthEmail({ to: user.email, subject, text, html }, { accountId: userId, kind: "two-factor" });
     if (result.error) return { error: result.error };
     return { sentTo: user.email };
 }
