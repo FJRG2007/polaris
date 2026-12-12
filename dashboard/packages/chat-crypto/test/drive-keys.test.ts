@@ -62,6 +62,18 @@ describe("folder, content and share keys", () => {
     });
 });
 
+describe("a wiped key", () => {
+    it("is never sealed under nor sealed, so a key zeroed mid-write cannot publish what it guards", async () => {
+        const wiped = new Uint8Array(32);
+        const binding = { nodeId: "n1", parentId: "root", keyVersion: 1 };
+        await expect(keys.wrapFolderKey(wiped, keys.generateFolderKey(), binding)).rejects.toThrow(RangeError);
+        await expect(keys.wrapFolderKey(keys.generateFolderKey(), wiped, binding)).rejects.toThrow(RangeError);
+        await expect(keys.wrapContentKey(wiped, keys.generateFolderKey(), { nodeId: "n1", versionId: "v1", keyVersion: 1 })).rejects.toThrow(RangeError);
+        await expect(keys.sealMetadata(wiped, "n1", { name: "secret.pdf" })).rejects.toThrow(RangeError);
+        await expect(keys.nameTag(wiped, "secret.pdf")).rejects.toThrow(RangeError);
+    });
+});
+
 describe("names and metadata", () => {
     it("seals a name with its metadata, padded so close lengths look alike", async () => {
         const folder = keys.generateFolderKey();
@@ -101,6 +113,27 @@ describe("signed records", () => {
         expect(await keys.verifyDriveRecord(publicKey, signature, "version", ["n1", "v1", 1001, new Uint8Array(32)])).toBe(false);
         const other = await keys.driveSigningKeyPair(keys.generateDriveKey());
         expect(await keys.verifyDriveRecord(other.publicKey, signature, "version", fields)).toBe(false);
+    });
+});
+
+describe("the root envelope signature", () => {
+    it("verifies only for the account, Drive key version and envelope it was made over, and only under DK's key", async () => {
+        const dk = keys.generateDriveKey();
+        const published = await keys.drivePublicKeys(dk);
+        const { privateKey } = await keys.driveSigningKeyPair(dk);
+        const envelope = await keys.sealFolderKeyTo(published.hpkePublicKey, keys.generateFolderKey(), "root", { nodeId: "root", recipientId: "u1", keyVersion: 1 });
+        const binding = { userId: "u1", dkVersion: 1 };
+        const signature = await keys.signRootEnvelope(privateKey, binding, envelope);
+        expect(await keys.verifyRootEnvelope(published.signPublicKey, signature, binding, envelope)).toBe(true);
+        expect(await keys.verifyRootEnvelope(published.signPublicKey, signature, { ...binding, userId: "u2" }, envelope)).toBe(false);
+        expect(await keys.verifyRootEnvelope(published.signPublicKey, signature, { ...binding, dkVersion: 2 }, envelope)).toBe(false);
+        const other = await keys.sealFolderKeyTo(published.hpkePublicKey, keys.generateFolderKey(), "root", { nodeId: "root", recipientId: "u1", keyVersion: 1 });
+        expect(await keys.verifyRootEnvelope(published.signPublicKey, signature, binding, other)).toBe(false);
+        const stranger = await keys.drivePublicKeys(keys.generateDriveKey());
+        expect(await keys.verifyRootEnvelope(stranger.signPublicKey, signature, binding, envelope)).toBe(false);
+        // A folder record's signature is not a root signature, even over the same bytes.
+        const asFolder = await keys.signDriveRecord(privateKey, "folder", ["u1", 1, envelope]);
+        expect(await keys.verifyRootEnvelope(published.signPublicKey, asFolder, binding, envelope)).toBe(false);
     });
 });
 

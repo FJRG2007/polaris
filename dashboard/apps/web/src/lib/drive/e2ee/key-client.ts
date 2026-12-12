@@ -5,12 +5,15 @@
  *   browser holds: DK sealed under AK, the root folder key sealed to DK, and
  *   DK's public halves published. Publishing a key turns nothing on.
  * - `openDriveKeys` opens DK and the root key on a browser that holds AK, and
- *   only when DK is the key the account published.
+ *   only when DK is the key the account published and the root envelope is
+ *   signed by DK (or, for a root made before that signature was kept, proved
+ *   against the account's own signed tree and signed then).
  * - `approveGrant` seals one item's key to an agent's grant, from this device.
  *
  * Neither key leaves this tab; the server only ever sees envelopes.
  */
 
+import type { NodeView } from "./handler";
 import type { DriveE2eeBody } from "./schemas";
 import * as account from "@polaris/chat-crypto/account-key";
 import { fromText, toText } from "@/lib/chat/e2ee/base64url";
@@ -40,7 +43,38 @@ export interface DriveState {
         readonly hpkePublicKey: string;
         readonly envelope: string;
         readonly rootEnvelope: string;
+        /** DK's signature over the root envelope; null for a root made before it was kept. */
+        readonly rootSignature: string | null;
     } | null;
+}
+
+/** What a folder record's signature covers. */
+export const folderRecord = (node: { id: string; parentId: string; keyVersion: number }, wrappedKey: Uint8Array) => [node.id, node.parentId, node.keyVersion, wrappedKey];
+/** What a file version record's signature covers. */
+export const versionRecord = (node: { id: string; versionId: string }, size: number, manifest: Uint8Array, wrappedKey: Uint8Array) => [
+    node.id,
+    node.versionId,
+    size,
+    manifest,
+    wrappedKey
+];
+
+/** Whether any of `signPublicKeys` signed this record: the current Drive key's, or one a rotation replaced. */
+export async function signedByAny(
+    signPublicKeys: ReadonlyArray<Uint8Array>,
+    signature: Uint8Array,
+    purpose: driveKeys.DriveRecordPurpose,
+    fields: ReadonlyArray<string | number | Uint8Array>
+): Promise<boolean> {
+    for (const key of signPublicKeys) if (await driveKeys.verifyDriveRecord(key, signature, purpose, fields)) return true;
+    return false;
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let index = 0; index < a.length; index++) diff |= a[index]! ^ b[index]!;
+    return diff === 0;
 }
 
 async function post<T>(body: DriveE2eeBody): Promise<{ status: number; data: T | null; error: string | null }> {
@@ -89,10 +123,12 @@ export async function setUpDriveKey(): Promise<SetUpResult> {
     try {
         const binding = { userId: held.userId, dkVersion: FIRST_VERSION, akVersion: held.akVersion };
         const published = await driveKeys.drivePublicKeys(driveKey);
-        const [envelope, rootEnvelope] = await Promise.all([
+        const [envelope, rootEnvelope, { privateKey: signingKey }] = await Promise.all([
             driveKeys.sealDriveKey(held.accountKey, driveKey, binding),
-            driveKeys.sealFolderKeyTo(published.hpkePublicKey, rootKey, "root", { nodeId: ROOT_NODE_ID, recipientId: held.userId, keyVersion: FIRST_VERSION })
+            driveKeys.sealFolderKeyTo(published.hpkePublicKey, rootKey, "root", { nodeId: ROOT_NODE_ID, recipientId: held.userId, keyVersion: FIRST_VERSION }),
+            driveKeys.driveSigningKeyPair(driveKey)
         ]);
+        const rootSignature = await driveKeys.signRootEnvelope(signingKey, { userId: held.userId, dkVersion: FIRST_VERSION }, rootEnvelope);
         const result = await post<{ created: true }>({
             op: "create-drive-key",
             dkVersion: FIRST_VERSION,
@@ -100,7 +136,8 @@ export async function setUpDriveKey(): Promise<SetUpResult> {
             signPublicKey: toText(published.signPublicKey),
             hpkePublicKey: toText(published.hpkePublicKey),
             envelope: toText(envelope),
-            rootEnvelope: toText(rootEnvelope)
+            rootEnvelope: toText(rootEnvelope),
+            rootSignature: toText(rootSignature)
         });
         if (result.data) return "created";
         return result.error === "exists" ? "exists" : "failed";
@@ -117,42 +154,206 @@ export interface OpenDriveKeys {
     readonly userId: string;
     readonly driveKey: Uint8Array;
     readonly rootKey: Uint8Array;
+    /** The signing keys of the Drive key generations a rotation replaced, newest first: records signed before it verify against these. */
+    readonly previousSignPublicKeys: ReadonlyArray<Uint8Array>;
 }
+
+/** Why the keys did not open: not held on this browser, or a root that did not prove out. */
+export type OpenRefusal = "locked" | "unverified";
 
 /**
  * DK and the root key, opened with the account key this browser holds. The
  * opened DK must derive the published public halves, so an envelope swapped by
- * the server (sealed under a key it chose) is refused rather than trusted.
+ * the server (sealed under a key it chose) is refused rather than trusted, and
+ * the root envelope must carry DK's signature: being sealed to DK's public
+ * key alone says nothing about who sealed it.
+ *
+ * A root without a signature is one made before it was kept, or carried over
+ * by a key rotation. It is trusted only once proved: by the signature of the
+ * generation a rotation replaced, over a root envelope that opens to this same
+ * key; or by a folder or file record directly under the root, signed by this
+ * Drive key or one it replaced, whose wrapped key opens under that root key.
+ * Proved, it is signed here and the signature stored. With nothing under the root there is nothing to prove it
+ * by and nothing to lose, so a new root is made and signed instead.
  */
-export async function openDriveKeys(state?: DriveState | null): Promise<OpenDriveKeys | null> {
+export async function openDriveKeysOrWhy(state?: DriveState | null, retried = false): Promise<OpenDriveKeys | OpenRefusal> {
     const current = state ?? (await driveState());
-    if (!current?.key) return null;
+    if (!current?.key) return "locked";
     const held = await heldAccountKey();
-    if (!held) return null;
+    if (!held) return "locked";
+    let driveKey: Uint8Array | null = null;
+    let rootKey: Uint8Array | null = null;
+    let generations: Generation[] = [];
     try {
-        if (held.akVersion !== current.key.akVersion) return null;
-        const driveKey = await driveKeys.openDriveKey(held.accountKey, fromText(current.key.envelope), {
+        if (held.akVersion !== current.key.akVersion) return "locked";
+        const key = current.key;
+        driveKey = await driveKeys.openDriveKey(held.accountKey, fromText(key.envelope), {
             userId: held.userId,
-            dkVersion: current.key.dkVersion,
-            akVersion: current.key.akVersion
+            dkVersion: key.dkVersion,
+            akVersion: key.akVersion
         });
         const derived = await driveKeys.drivePublicKeys(driveKey);
-        const published = { signPublicKey: fromText(current.key.signPublicKey), hpkePublicKey: fromText(current.key.hpkePublicKey) };
-        if (!account.samePublicKeys(derived, published)) {
-            driveKey.fill(0);
-            return null;
-        }
+        const published = { signPublicKey: fromText(key.signPublicKey), hpkePublicKey: fromText(key.hpkePublicKey) };
+        if (!account.samePublicKeys(derived, published)) return "locked";
         const { privateKey } = await driveKeys.driveHpkeKeyPair(driveKey);
-        const rootKey = await driveKeys.openFolderKeyFrom(privateKey, fromText(current.key.rootEnvelope), "root", {
+        const rootEnvelope = fromText(key.rootEnvelope);
+        rootKey = await driveKeys.openFolderKeyFrom(privateKey, rootEnvelope, "root", {
             nodeId: ROOT_NODE_ID,
             recipientId: held.userId,
-            keyVersion: current.key.dkVersion
+            keyVersion: key.dkVersion
         });
-        return { userId: held.userId, driveKey, rootKey };
+        generations = await previousGenerations(held.userId, driveKey, key.dkVersion);
+        const previousSignPublicKeys = generations.map((generation) => generation.signPublicKey);
+        const binding = { userId: held.userId, dkVersion: key.dkVersion };
+        if (key.rootSignature) {
+            if (!(await driveKeys.verifyRootEnvelope(published.signPublicKey, fromText(key.rootSignature), binding, rootEnvelope))) return "unverified";
+        } else {
+            const adopted = await adoptUnsignedRoot({
+                ...binding,
+                driveKey,
+                rootKey,
+                rootEnvelope,
+                hpkePublicKey: published.hpkePublicKey,
+                signPublicKeys: [published.signPublicKey, ...previousSignPublicKeys],
+                generations
+            });
+            if (adopted === "retry") return retried ? "unverified" : await openDriveKeysOrWhy(await driveState(), true);
+            if (adopted === "unverified") return "unverified";
+            if (adopted !== "proved") {
+                rootKey.fill(0);
+                rootKey = adopted;
+            }
+        }
+        const opened: OpenDriveKeys = { userId: held.userId, driveKey, rootKey, previousSignPublicKeys };
+        // Handed to the caller, who zeroes them.
+        driveKey = null;
+        rootKey = null;
+        return opened;
     } catch {
-        return null;
+        return "locked";
     } finally {
+        driveKey?.fill(0);
+        rootKey?.fill(0);
+        for (const generation of generations) generation.driveKey.fill(0);
         held.accountKey.fill(0);
+    }
+}
+
+/** `openDriveKeysOrWhy` for a caller that only needs to know whether the keys opened. */
+export async function openDriveKeys(state?: DriveState | null): Promise<OpenDriveKeys | null> {
+    const opened = await openDriveKeysOrWhy(state);
+    return typeof opened === "string" ? null : opened;
+}
+
+/**
+ * An unsigned root, proved and signed ("proved"), replaced by a new signed
+ * root because nothing is under it (the new key), or neither. "retry" when
+ * the server refused the replacement because the root changed meanwhile.
+ */
+async function adoptUnsignedRoot(input: {
+    userId: string;
+    dkVersion: number;
+    driveKey: Uint8Array;
+    rootKey: Uint8Array;
+    rootEnvelope: Uint8Array;
+    hpkePublicKey: Uint8Array;
+    signPublicKeys: ReadonlyArray<Uint8Array>;
+    generations: ReadonlyArray<Generation>;
+}): Promise<"proved" | "retry" | "unverified" | Uint8Array> {
+    const binding = { userId: input.userId, dkVersion: input.dkVersion };
+    const { privateKey: signingKey } = await driveKeys.driveSigningKeyPair(input.driveKey);
+    const sign = async () => {
+        const rootSignature = await driveKeys.signRootEnvelope(signingKey, binding, input.rootEnvelope);
+        // Best effort: proved here either way, and the next open proves it again if this did not land.
+        await post<{ signed: true }>({ op: "sign-root", dkVersion: input.dkVersion, rootSignature: toText(rootSignature) });
+        return "proved" as const;
+    };
+    // A rotation carries the root over: the generation it replaced signed that same root.
+    if (await carriedOver(input.userId, input.rootKey, input.generations)) return sign();
+    const listed = await post<{ nodes: NodeView[]; next: string | null }>({ op: "nodes", parentId: ROOT_NODE_ID });
+    if (!listed.data) return "unverified";
+    if (listed.data.nodes.length === 0) {
+        const fresh = driveKeys.generateFolderKey();
+        try {
+            const rootEnvelope = await driveKeys.sealFolderKeyTo(input.hpkePublicKey, fresh, "root", {
+                nodeId: ROOT_NODE_ID,
+                recipientId: input.userId,
+                keyVersion: input.dkVersion
+            });
+            const rootSignature = await driveKeys.signRootEnvelope(signingKey, binding, rootEnvelope);
+            const answer = await post<{ replaced: true }>({
+                op: "replace-root",
+                dkVersion: input.dkVersion,
+                rootEnvelope: toText(rootEnvelope),
+                rootSignature: toText(rootSignature)
+            });
+            if (answer.data) return fresh;
+            fresh.fill(0);
+            return answer.status === 409 ? "retry" : "unverified";
+        } catch {
+            fresh.fill(0);
+            return "unverified";
+        }
+    }
+    for (const node of listed.data.nodes) if (await provesRoot(input.rootKey, node, input.signPublicKeys)) return sign();
+    return "unverified";
+}
+
+/**
+ * Whether `rootKey` is the root of a replaced generation whose envelope that
+ * generation signed. The generation's key is reached from the current one
+ * (`previousGenerations`), so its signing key is the account's own.
+ */
+async function carriedOver(userId: string, rootKey: Uint8Array, generations: ReadonlyArray<Generation>): Promise<boolean> {
+    for (const generation of generations) {
+        if (!generation.rootSignature) continue;
+        const binding = { userId, dkVersion: generation.dkVersion };
+        if (!(await driveKeys.verifyRootEnvelope(generation.signPublicKey, generation.rootSignature, binding, generation.rootEnvelope))) continue;
+        try {
+            const { privateKey } = await driveKeys.driveHpkeKeyPair(generation.driveKey);
+            const opened = await driveKeys.openFolderKeyFrom(privateKey, generation.rootEnvelope, "root", {
+                nodeId: ROOT_NODE_ID,
+                recipientId: userId,
+                keyVersion: generation.dkVersion
+            });
+            const same = sameBytes(opened, rootKey);
+            opened.fill(0);
+            if (same) return true;
+        } catch {
+            // Not this generation's; the next older one may be.
+        }
+    }
+    return false;
+}
+
+/**
+ * Whether `node`, directly under the root, proves `rootKey`: its record is
+ * signed by one of the account's Drive signing keys and the key it wraps opens
+ * under `rootKey`. Only the account's own device could have made such a
+ * record, and the signed wrap opens under no other key.
+ */
+async function provesRoot(rootKey: Uint8Array, node: NodeView, signPublicKeys: ReadonlyArray<Uint8Array>): Promise<boolean> {
+    if (node.parentId !== ROOT_NODE_ID) return false;
+    try {
+        const wrapped = fromText(node.wrappedKey);
+        const signature = fromText(node.signature);
+        if (node.kind === "folder") {
+            if (!(await signedByAny(signPublicKeys, signature, "folder", folderRecord(node, wrapped)))) return false;
+            const key = await driveKeys.unwrapFolderKey(rootKey, wrapped, { nodeId: node.id, parentId: ROOT_NODE_ID, keyVersion: node.keyVersion });
+            key.fill(0);
+            return true;
+        }
+        if (!node.versionId) return false;
+        const metadata = await driveKeys.openMetadata(rootKey, node.id, fromText(node.metadata));
+        const manifest = typeof metadata.manifest === "string" ? fromText(metadata.manifest) : null;
+        if (!manifest || manifest.length !== 32 || typeof metadata.size !== "number") return false;
+        const version = versionRecord({ id: node.id, versionId: node.versionId }, metadata.size, manifest, wrapped);
+        if (!(await signedByAny(signPublicKeys, signature, "version", version))) return false;
+        const key = await driveKeys.unwrapContentKey(rootKey, wrapped, { nodeId: node.id, versionId: node.versionId, keyVersion: node.keyVersion });
+        key.fill(0);
+        return true;
+    } catch {
+        return false;
     }
 }
 
@@ -213,36 +414,58 @@ export async function nextDriveGeneration(
 export interface PreviousDriveKey {
     readonly dkVersion: number;
     readonly driveKey: Uint8Array;
-    readonly rootKey: Uint8Array;
+    /**
+     * The generation's root key, only when it is the current, authenticated
+     * root (a rotation carries the root over); null otherwise, since an older
+     * root envelope carries no signature of its own to trust it by.
+     */
+    readonly rootKey: Uint8Array | null;
     readonly signPublicKey: Uint8Array;
 }
 
+/** A replaced generation as the walk opens it. */
+interface Generation {
+    readonly dkVersion: number;
+    readonly driveKey: Uint8Array;
+    readonly signPublicKey: Uint8Array;
+    readonly hpkePublicKey: Uint8Array;
+    readonly rootEnvelope: Uint8Array;
+    readonly rootSignature: Uint8Array | null;
+}
+
 /**
- * Every Drive key generation before the current one, newest first, each
- * opened from the one after it and checked against the public halves the
- * server lists for it. The walk stops at the first that does not prove out.
- * The caller zeroes `driveKey` and `rootKey` of each.
+ * The generations before `dkVersion`, newest first, each opened from the one
+ * after it and checked against the public halves the server lists for it.
+ * The walk stops at the first that does not prove out. The caller zeroes each
+ * `driveKey`.
  */
-export async function previousDriveKeys(current: OpenDriveKeys, dkVersion: number): Promise<PreviousDriveKey[]> {
+async function previousGenerations(
+    userId: string,
+    driveKey: Uint8Array,
+    dkVersion: number
+): Promise<Generation[]> {
     if (dkVersion <= FIRST_VERSION) return [];
-    const rows = (await servedGenerations())?.drive ?? [];
-    const found: PreviousDriveKey[] = [];
-    let next = current.driveKey;
+    const rows = (await servedGenerations().catch(() => null))?.drive ?? [];
+    const found: Generation[] = [];
+    let next = driveKey;
     for (let version = dkVersion - 1; version >= FIRST_VERSION; version--) {
         const row = rows.find((entry) => entry.dkVersion === version);
         if (!row) break;
         try {
-            const driveKey = await driveKeys.unwrapKey(next, fromText(row.sealedUnderNext), "drive-key", previousBinding(current.userId, version));
-            const derived = await driveKeys.drivePublicKeys(driveKey);
+            const opened = await driveKeys.unwrapKey(next, fromText(row.sealedUnderNext), "drive-key", previousBinding(userId, version));
             const listed = { signPublicKey: fromText(row.signPublicKey), hpkePublicKey: fromText(row.hpkePublicKey) };
-            if (driveKey.length !== driveKeys.DRIVE_KEY_BYTES || !account.samePublicKeys(derived, listed)) {
-                driveKey.fill(0);
+            if (opened.length !== driveKeys.DRIVE_KEY_BYTES || !account.samePublicKeys(await driveKeys.drivePublicKeys(opened), listed)) {
+                opened.fill(0);
                 break;
             }
-            const { privateKey } = await driveKeys.driveHpkeKeyPair(driveKey);
-            const rootKey = await driveKeys.openFolderKeyFrom(privateKey, fromText(row.rootEnvelope), "root", { nodeId: ROOT_NODE_ID, recipientId: current.userId, keyVersion: version });
-            found.push({ dkVersion: version, driveKey, rootKey, signPublicKey: listed.signPublicKey });
-            next = driveKey;
+            found.push({
+                dkVersion: version,
+                driveKey: opened,
+                ...listed,
+                rootEnvelope: fromText(row.rootEnvelope),
+                rootSignature: row.rootSignature ? fromText(row.rootSignature) : null
+            });
+            next = opened;
         } catch {
             break;
         }
@@ -250,13 +473,39 @@ export async function previousDriveKeys(current: OpenDriveKeys, dkVersion: numbe
     return found;
 }
 
-export type SwitchResult = "ok" | "unavailable" | "held" | "no-drive-key" | "no-recovery-kit" | "already-on" | "not-on" | "purged" | "failed";
+/**
+ * Every Drive key generation before the current one, newest first (see
+ * `previousGenerations`). The caller zeroes `driveKey` and `rootKey` of each.
+ */
+export async function previousDriveKeys(current: OpenDriveKeys, dkVersion: number): Promise<PreviousDriveKey[]> {
+    const generations = await previousGenerations(current.userId, current.driveKey, dkVersion);
+    const found: PreviousDriveKey[] = [];
+    for (const generation of generations) {
+        let rootKey: Uint8Array | null = null;
+        try {
+            const { privateKey } = await driveKeys.driveHpkeKeyPair(generation.driveKey);
+            const opened = await driveKeys.openFolderKeyFrom(privateKey, generation.rootEnvelope, "root", {
+                nodeId: ROOT_NODE_ID,
+                recipientId: current.userId,
+                keyVersion: generation.dkVersion
+            });
+            if (sameBytes(opened, current.rootKey)) rootKey = opened;
+            else opened.fill(0);
+        } catch {
+            rootKey = null;
+        }
+        found.push({ dkVersion: generation.dkVersion, driveKey: generation.driveKey, rootKey, signPublicKey: generation.signPublicKey });
+    }
+    return found;
+}
 
-/** Turn encryption on (refused without a saved recovery kit) or off (refused once anything was purged). */
+export type SwitchResult = "ok" | "unavailable" | "held" | "no-drive-key" | "no-recovery-kit" | "already-on" | "not-on" | "purged" | "has-files" | "failed";
+
+/** Turn encryption on (refused without a saved recovery kit) or off (refused once anything was purged, or while encrypted files remain). */
 export async function setEncryption(on: boolean): Promise<SwitchResult> {
     const result = await post<{ state: string }>({ op: on ? "turn-on" : "turn-off" });
     if (result.data) return "ok";
-    const known: ReadonlyArray<SwitchResult> = ["unavailable", "held", "no-drive-key", "no-recovery-kit", "already-on", "not-on", "purged"];
+    const known: ReadonlyArray<SwitchResult> = ["unavailable", "held", "no-drive-key", "no-recovery-kit", "already-on", "not-on", "purged", "has-files"];
     return known.includes(result.error as SwitchResult) ? (result.error as SwitchResult) : "failed";
 }
 

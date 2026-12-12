@@ -39,6 +39,10 @@ import { useChat } from "./chat-context";
 import { useChatStream } from "./use-chat-stream";
 import { sendWithFiles } from "./send-with-files";
 import { useOpenedSealed } from "./opened-sealed";
+import { refusalWords } from "./refusal-words";
+import { refusalOf } from "@/lib/chat/e2ee/sealed-refusals";
+import { INSECURE_ORIGIN_REASON } from "@/lib/chat/e2ee/secure-origin";
+import { newClientKey } from "@/lib/offline/outbox";
 import { hasSealedTitle, openedPost } from "./sealed-forum";
 import * as sealedChat from "@/lib/chat/e2ee/sealed-chat";
 import type { SealedFileRef } from "@/lib/chat/e2ee/sealed-chat";
@@ -114,7 +118,8 @@ async function sendSealedPost(input: Parameters<typeof sendForumPost>[0]): Promi
             files: input.files,
             forum,
             notUploaded: () => "",
-            notSent: ""
+            notSent: "",
+            cannotSeal: INSECURE_ORIGIN_REASON
         });
         return sent === "sent" ? {} : { error: sent.error ?? "" };
     }
@@ -122,14 +127,15 @@ async function sendSealedPost(input: Parameters<typeof sendForumPost>[0]): Promi
         const id = await sealedChat.sendSealedMessage({
             channelId: input.channelId,
             body: input.body,
-            clientKey: crypto.randomUUID(),
+            clientKey: newClientKey(),
             title: input.title,
             forumTags: input.tagIds
         });
         return { id };
     } catch (caught) {
         console.warn("polaris: a sealed forum post was not sent:", caught);
-        return { error: "" };
+        // The server's words (slow mode, a mute) or this page's mark, said by `refusalWords` where it is shown.
+        return { error: refusalOf(caught) };
     }
 }
 
@@ -800,7 +806,7 @@ function NewPostDialog({
         const result = await sendForumPost({ channelId, ...draft });
         onSettled(draft.title);
         if (result.error !== undefined) {
-            setError(result.error || t("forum.notPosted"));
+            setError(refusalWords(result.error, t) || t("forum.notPosted"));
             onOpenChange(true);
             return;
         }

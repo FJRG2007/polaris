@@ -40,6 +40,7 @@ import {
     DEFAULT_SCROLLBACK_BYTES,
     attachServerShell,
     sendPaced,
+    viewerFlow,
     createSessionRegistry,
     endedAccounts,
     positiveInt,
@@ -319,7 +320,8 @@ wss.on("connection", async (ws, req) => {
     }
     liveTerminals.set(ws, ticket.userId);
 
-    session.stream.on("data", (chunk) => sendPaced(ws, session.stream, chunk));
+    const flow = viewerFlow(ws, session.stream);
+    session.stream.on("data", (chunk) => sendPaced(ws, session.stream, chunk, flow.held));
     session.stream.on("close", () => ws.close());
     session.stream.on("error", () => ws.close());
 
@@ -333,6 +335,7 @@ wss.on("connection", async (ws, req) => {
                     return;
                 }
                 if (msg && msg.ping) return;
+                if (flow.control(msg)) return;
             } catch {
                 // Not JSON: fall through and treat as input bytes.
             }
@@ -435,6 +438,17 @@ const ATTACH_TO_AGENT = [
         // set if there is one, then the two a terminal emulator would ask for,
         // then the one tmux uses for its own panes, then the last-resort entry
         // that every ncurses install has.
+        // The mouse, on this session rather than the server, before attaching.
+        // tmux starts with it off, and an attached client is drawn on the
+        // alternate screen - where xterm.js, finding no mouse tracking, turns
+        // every turn of the wheel into up and down arrows and types them at
+        // the agent. Scrolling back through what it said was impossible, and
+        // each try was a burst of keystrokes into a prompt that was busy
+        // already. With it on, the wheel scrolls tmux's history, or reaches
+        // an agent that asked for the mouse itself. At every attach, so a
+        // session already running gets it too. Text is selected with Shift
+        // held (Option on a Mac).
+        "tmux set-option -t polaris-agent mouse on >/dev/null 2>&1;",
         'u=; for t in "$TERM" xterm-256color screen xterm ansi; do',
         // `dumb` is a terminal with no cursor addressing, so tmux refuses it
         // like a missing one - and it is what a stripped environment leaves

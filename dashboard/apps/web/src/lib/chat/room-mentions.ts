@@ -84,6 +84,16 @@ export async function refuseRoomMention(
 ): Promise<void> {
     if (access.kind !== "group" && !access.spaceId) return;
     if (!body.includes("@") || channelMentions(body).size === 0) return;
+    await refuseRoomNamed(actor, access);
+}
+
+/**
+ * The same rule for a message already known to name the room - a sealed one,
+ * whose device said so beside the seal (`sealed-mentions.ts`), where there is
+ * no body to read it from.
+ */
+export async function refuseRoomNamed(actor: ChatActor, access: ChannelAccess): Promise<void> {
+    if (access.kind !== "group" && !access.spaceId) return;
     const channel = await prisma.chatChannel.findUnique({
         where: { id: access.channelId },
         select: {
@@ -128,6 +138,23 @@ export async function announceRoomMention(
     // name nobody, and this runs on every one of them.
     const named = channelMentions(body);
     if (named.size === 0) return;
+    await announceRoomNamed(channelId, authorId, named, messageId, plainExcerpt(body, 140));
+}
+
+/**
+ * Tell the room a message named it, from what names it rather than its text:
+ * a sealed message's device said "everyone" or "here" beside the seal, and the
+ * server holds no words to quote, so `excerpt` is null and the notice says
+ * only who named the room and where.
+ */
+export async function announceRoomNamed(
+    channelId: string,
+    authorId: string,
+    named: ReadonlySet<string>,
+    messageId: string,
+    excerpt: string | null
+): Promise<void> {
+    if (!named.has("everyone") && !named.has("here")) return;
 
     const channel = await prisma.chatChannel.findUnique({
         where: { id: channelId },
@@ -192,7 +219,7 @@ export async function announceRoomMention(
                           mention: label,
                           where
                       }),
-                body: locked.has(userId) ? null : plainExcerpt(body, 140),
+                body: locked.has(userId) ? null : excerpt,
                 href: `/chat/c/${channelId}/${messageId}`,
                 level: "info",
                 // Addressed to the room, and drawn as that: the conversation

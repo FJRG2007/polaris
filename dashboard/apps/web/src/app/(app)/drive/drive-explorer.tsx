@@ -227,6 +227,10 @@ export function DriveExplorer({
     /** The encrypted location: listed, sealed and opened in this tab, never by the routes below. */
     const sealedSource = connectionId === ENCRYPTED_SOURCE;
     const encryptedOn = useEncryptedLocation();
+    // The encrypted view writes its open folder with replaceState, which the
+    // page's `path` never sees, so a click on the location can land on the
+    // same `path` it already had; the count is what changes.
+    const [encryptedVisit, setEncryptedVisit] = useState(0);
     /** Why the listing did not arrive, as the panel draws it: the sentence, what
      *  to do about it, and - for somebody who administers this connection - what
      *  the device actually said. */
@@ -1107,6 +1111,7 @@ export function DriveExplorer({
                     {encryptedOn || sealedSource ? (
                         <Link
                             href={href(ENCRYPTED_SOURCE, "")}
+                            onClick={() => setEncryptedVisit((visit) => visit + 1)}
                             className={cn(
                                 "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted",
                                 sealedSource && "bg-muted font-medium"
@@ -1132,6 +1137,7 @@ export function DriveExplorer({
                     <EncryptedView
                         write={abilities.write}
                         path={path}
+                        visit={encryptedVisit}
                         // The open folder by id, for a reload; no history entry,
                         // and no request: the folder is already open here.
                         onPathChange={(next) =>

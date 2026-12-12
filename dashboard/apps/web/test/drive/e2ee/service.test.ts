@@ -1,7 +1,8 @@
 /**
  * The server half of encrypted Drive (`lib/drive/e2ee/service.ts`) over a fake
- * database. Pinned: nothing is served while sealed chat's account keys are
- * not; turning encryption on is refused without a recovery kit for the current
+ * database. Pinned: served by its own flag, not by sealed chat's rollout, and
+ * held rather than off while anything is sealed; the account keys are served
+ * whenever it is; turning encryption on is refused without a recovery kit for the current
  * account key; approving a grant from the device that asked is refused; a
  * grant's keys are destroyed when it ends; and a grant opens only its own item.
  */
@@ -14,6 +15,9 @@ const db = vi.hoisted(() => ({
     chatKey: { akVersion: 2 } as null | { akVersion: number },
     kit: { akVersion: 2 } as null | { akVersion: number },
     items: [] as Array<{ state: string; _count: { _all: number } }>,
+    nodes: 0,
+    anyNode: null as null | { id: string },
+    anyOn: null as null | { userId: string },
     grants: new Map<string, Record<string, unknown>>()
 }));
 
@@ -23,6 +27,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         driveE2eeAccount: {
             findUnique: async () => db.account,
+            findFirst: async () => db.anyOn,
             updateMany: async ({ where, data }: { where: { state?: { in: string[] } }; data: { state?: string } }) => {
                 if (!db.account || (where.state && !where.state.in.includes(db.account.state))) return { count: 0 };
                 Object.assign(db.account, data);
@@ -32,6 +37,7 @@ vi.mock("@polaris/db", () => ({
         chatAccountKey: { findUnique: async () => db.chatKey },
         chatAccountKeyLock: { findFirst: async () => db.kit },
         driveE2eeItem: { groupBy: async () => db.items },
+        driveE2eeNode: { count: async () => db.nodes, findFirst: async () => db.anyNode },
         driveE2eeGrant: {
             count: async () => [...db.grants.values()].filter((grant) => grant.status === "pending").length,
             create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -62,19 +68,39 @@ beforeEach(() => {
     db.chatKey = { akVersion: 2 };
     db.kit = { akVersion: 2 };
     db.items = [];
+    db.nodes = 0;
+    db.anyNode = null;
+    db.anyOn = null;
     db.grants.clear();
+    service.forgetDriveSealed();
 });
 
 describe("turning encryption on", () => {
-    it("is unavailable while sealed chat's account keys are not served, whatever the flag says", async () => {
+    it("follows its own flag whatever sealed chat's rollout is, and serves the account keys with it", async () => {
+        db.served = false;
+        expect(await service.driveE2eeServed()).toBe("on");
+        expect(await service.accountKeysServed()).toBe(true);
+        expect(await service.turnOn("u1")).toBeNull();
+    });
+
+    it("is off with the flag unset and nothing sealed, as on every install today", async () => {
+        delete process.env.POLARIS_INTERNAL_DRIVE_E2EE;
         db.served = false;
         expect(await service.driveE2eeServed()).toBe("off");
+        expect(await service.accountKeysServed()).toBe(false);
         expect(await service.turnOn("u1")).toBe("unavailable");
     });
 
-    it("is off with the flag unset, as on every install today", async () => {
+    it("is held, not off, with the flag unset while a sealed node or a switched-on account exists", async () => {
         delete process.env.POLARIS_INTERNAL_DRIVE_E2EE;
-        expect(await service.driveE2eeServed()).toBe("off");
+        db.served = false;
+        db.anyNode = { id: "n1" };
+        expect(await service.driveE2eeServed()).toBe("held");
+        expect(await service.accountKeysServed()).toBe(true);
+        service.forgetDriveSealed();
+        db.anyNode = null;
+        db.anyOn = { userId: "u1" };
+        expect(await service.driveE2eeServed()).toBe("held");
     });
 
     it("refuses without a recovery kit, or with one saved for an older account key", async () => {
@@ -85,17 +111,37 @@ describe("turning encryption on", () => {
         expect(db.account?.state).toBe("off");
         db.kit = { akVersion: 2 };
         expect(await service.turnOn("u1")).toBeNull();
-        expect(db.account?.state).toBe("migrating");
+        // Nothing migrates the plain Drive, so the switch is on rather than migrating forever.
+        expect(db.account?.state).toBe("on");
         expect(await service.turnOn("u1")).toBe("already-on");
     });
 
-    it("turns off only while nothing was purged", async () => {
+    it("turns off only while nothing was purged, reverting only when migrated items are there to bring back", async () => {
         expect(await service.turnOn("u1")).toBeNull();
         db.items = [{ state: "purged", _count: { _all: 1 } }];
-        expect(await service.turnOff("u1")).toBe("purged");
+        expect(await service.turnOff("u1")).toEqual({ refusal: "purged" });
         db.items = [{ state: "verified", _count: { _all: 3 } }];
-        expect(await service.turnOff("u1")).toBeNull();
+        expect(await service.turnOff("u1")).toEqual({ state: "reverting" });
         expect(db.account?.state).toBe("reverting");
+    });
+
+    it("refuses to turn off while the encrypted explorer still holds files or folders", async () => {
+        expect(await service.turnOn("u1")).toBeNull();
+        db.nodes = 2;
+        expect(await service.turnOff("u1")).toEqual({ refusal: "has-files" });
+        expect(db.account?.state).toBe("on");
+        db.nodes = 0;
+        expect(await service.turnOff("u1")).toEqual({ state: "off" });
+        expect(db.account?.state).toBe("off");
+    });
+
+    it("reads a switch left migrating or reverting with an empty ledger as on or off, never as progress", async () => {
+        db.account!.state = "migrating";
+        expect((await service.accountState("u1")).state).toBe("on");
+        db.account!.state = "reverting";
+        expect((await service.accountState("u1")).state).toBe("off");
+        db.items = [{ state: "plain", _count: { _all: 2 } }];
+        expect((await service.accountState("u1")).state).toBe("reverting");
     });
 });
 

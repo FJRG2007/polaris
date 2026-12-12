@@ -24,6 +24,8 @@ import { canKeepForLater, undelivered } from "@/lib/offline/try-now";
 import { newClientKey, type QueueSendResult } from "@/lib/offline/outbox";
 import { openAtRest, restKey, sealAtRest, type SealedAtRest } from "@/lib/offline/at-rest";
 import { createWriteQueue, useQueueFlusher } from "@/lib/offline/write-queue";
+// What a refused sealed send or edit is kept with: the server's words, or a mark the screen says (`refusal-words.ts`).
+import { refusalOf } from "@/lib/chat/e2ee/sealed-refusals";
 import {
     isChatChange,
     outboxEvent,
@@ -201,14 +203,15 @@ export async function deliver(entry: Sendable, again = true): Promise<OutboxSend
             const id = await sealedChat.sendSealedMessage({
                 channelId: entry.channelId,
                 body: entry.body,
-                clientKey: entry.key ?? crypto.randomUUID(),
+                // Not `crypto.randomUUID`: a plain http page has none, and must be refused below rather than throw here.
+                clientKey: entry.key ?? newClientKey(),
                 parentId: entry.parentId ?? null,
                 replyToId: entry.replyToId,
                 ...(entry.translation ? { translation: entry.translation } : {})
             });
             return { sent: id };
         } catch (caught) {
-            if (sealedChat.sealedSendFailure(caught) === "refused") return { refused: "" };
+            if (sealedChat.sealedSendFailure(caught) === "refused") return { refused: refusalOf(caught) };
             console.warn("polaris: a sealed message was not sent yet:", caught);
             return "unreachable";
         }
@@ -268,8 +271,7 @@ async function sendChange(change: ChangeRequest): Promise<ChangeAnswer | { refus
         } catch (caught) {
             // Not answered (or not by the server): sent again later, never in the clear.
             if (isNetworkFailure(caught) || sealedChat.sealedSendFailure(caught) === "unreachable") throw caught;
-            const text = (caught as { text?: unknown; } | null)?.text;
-            return { refused: typeof text === "string" ? text : "" };
+            return { refused: refusalOf(caught) };
         }
     }
     if (change.op === "edit") {

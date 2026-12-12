@@ -77,3 +77,44 @@ describe("sealed ballots", () => {
         expect(() => content.encodeBallot([1.5])).toThrow(RangeError);
     });
 });
+
+/** What `sealBallot` and `sealReactions` wrote before the per-seal salt: an empty HKDF salt, version 1. */
+async function legacySeal(historyKey: Uint8Array, info: Uint8Array, plaintext: Uint8Array): Promise<Uint8Array> {
+    const base = await crypto.subtle.importKey("raw", new Uint8Array(historyKey), "HKDF", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: new Uint8Array(info) }, base, 44 * 8));
+    const key = await crypto.subtle.importKey("raw", bits.slice(0, 32), "AES-GCM", false, ["encrypt"]);
+    const version = Uint8Array.of(1);
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: bits.slice(32), additionalData: new Uint8Array([...version, ...info]) }, key, new Uint8Array(plaintext)));
+    return new Uint8Array([...version, ...sealed]);
+}
+
+describe("ballots and reaction sets stored before the per-seal salt", () => {
+    const LABEL = "polaris/chat-e2ee/content/v1";
+
+    it("a stored ballot still opens, and both sizes are taken", async () => {
+        const { canonical } = await import("../src/bytes");
+        const info = canonical(LABEL, "ballot", BINDING.conversationId, "7", BINDING.pollId, BINDING.ballotId, BINDING.voter);
+        const stored = await legacySeal(HK, info, content.encodeBallot([4, 5]));
+        expect(stored).toHaveLength(content.LEGACY_SEALED_BALLOT_BYTES);
+        expect(content.isSealedBallotSize(stored.length)).toBe(true);
+        expect(content.isSealedBallotSize(content.SEALED_BALLOT_BYTES)).toBe(true);
+        expect(content.isSealedBallotSize(content.SEALED_BALLOT_BYTES + 1)).toBe(false);
+        expect(content.decodeBallot(await content.openBallot(HK, BINDING, stored))).toEqual([4, 5]);
+        await expect(content.openBallot(HK, { ...BINDING, voter: null }, stored)).rejects.toBeInstanceOf(content.MessageOpenError);
+    });
+
+    it("a stored reaction set still opens, and its size is one a set comes in", async () => {
+        const { canonical } = await import("../src/bytes");
+        const binding = { conversationId: BINDING.conversationId, epoch: 7n, messageId: BINDING.pollId, setId: BINDING.ballotId, reactor: BINDING.voter };
+        const info = canonical(LABEL, "reactions", binding.conversationId, "7", binding.messageId, binding.setId, binding.reactor);
+        const stored = await legacySeal(HK, info, content.encodeReactions(["👍", "🎉"]));
+        expect(content.isSealedReactionsSize(stored.length)).toBe(true);
+        expect(content.decodeReactions(await content.openReactions(HK, binding, stored))).toEqual(["👍", "🎉"]);
+        const fresh = await content.sealReactions(HK, binding, content.encodeReactions(["👍"]));
+        expect(fresh).toHaveLength(content.SEALED_REACTIONS_BYTES);
+        expect(content.decodeReactions(await content.openReactions(HK, binding, fresh))).toEqual(["👍"]);
+        // Two seals of one set id never share a salt.
+        const again = await content.sealReactions(HK, binding, content.encodeReactions(["👍"]));
+        expect(hex(again.subarray(0, 17))).not.toBe(hex(fresh.subarray(0, 17)));
+    });
+});

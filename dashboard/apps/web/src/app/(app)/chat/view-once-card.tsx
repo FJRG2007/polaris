@@ -76,7 +76,12 @@ export function ViewOnceCard({
     const { openedCount, gone } = file.viewOnce;
     // Only what it is, the way WhatsApp draws it: how it was taken and how long
     // it stays up are for the screen that shows it, not a hint before it opens.
-    const what = viewOnceText(file.contentType)
+    // A sealed one whose message has not opened here carries no type yet: named as what it is
+    // (view once), never guessed a photo when it may be a text.
+    const locked = Boolean(file.sealed) && ref === undefined;
+    const what = locked
+        ? t("viewOnce.label")
+        : viewOnceText(file.contentType)
         ? t("viewOnce.message")
         : file.contentType.startsWith("video/")
           ? t("viewOnce.video")
@@ -102,12 +107,14 @@ export function ViewOnceCard({
                 : t("viewOnce.openedBy", { count: openedCount })
             : null
         : opened
-          ? null
+          ? failure || null
           : gone
             ? t("viewOnce.gone")
             : outdated
               ? t("viewOnce.updateApp")
-              : failure
+              : locked
+                ? t("sealedHere.viewOnceLocked")
+                : failure
                 ? failure
                 : busy
                   ? t("viewOnce.opening")
@@ -119,18 +126,33 @@ export function ViewOnceCard({
         if (busy) return;
         setBusy(true);
         setFailure("");
-        const answer = await openOnceHere(file.id, ref);
-        setBusy(false);
-        if ("error" in answer) {
-            if (answer.spent) setSpentHere(true);
-            else setFailure(answer.error || t("viewOnce.notOpened"));
-            return;
+        try {
+            const answer = await openOnceHere(file.id, ref);
+            if ("error" in answer) {
+                if (answer.spent) setSpentHere(true);
+                // Spent on the server and never shown: said, rather than "Opened".
+                if (answer.lost) setFailure(t("viewOnce.notShown"));
+                else if (!answer.spent) setFailure(answer.error || t("viewOnce.notOpened"));
+                return;
+            }
+            setSpentHere(true);
+            setViewing(answer);
+        } catch (caught) {
+            console.warn("polaris: a view-once file did not open:", caught);
+            setFailure(t("viewOnce.notOpened"));
+        } finally {
+            // Never left on "Opening..." whatever went wrong on the way.
+            setBusy(false);
         }
-        setSpentHere(true);
-        setViewing(answer);
     };
     const open = () => {
-        if (phone) return void (ref ? openViewOnceSealed(file.id, ref) : openViewOnce(file.id));
+        if (phone) {
+            // The app's own screen opens it; when the app turned it down (an older bridge, a
+            // screen it could not show), said on the card rather than a press that did nothing.
+            const handed = ref ? openViewOnceSealed(file.id, ref) : openViewOnce(file.id);
+            if (!handed) setFailure(t("viewOnce.notOpened"));
+            return;
+        }
         void openHere();
     };
 

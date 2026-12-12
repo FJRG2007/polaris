@@ -41,15 +41,16 @@ export type DriveE2eeServed = "on" | "held" | "off";
  * new is sealed, and everything already sealed keeps opening, since a sealed
  * file has no plain copy to fall back to after its purge). Otherwise the
  * release default. Any other value is the default, so a typo never flips it.
- * Encrypted Drive needs the account key infrastructure of sealed chat, so it
- * is off while that is.
+ * Off with something already sealed is held instead, so a file that exists
+ * only sealed never stops opening. It does not depend on sealed chat: the
+ * account keys it needs are served whenever it is.
  */
-export function driveE2eeStateFrom(value: string | undefined, defaultOn: boolean, accountKeysServed: boolean): DriveE2eeServed {
-    if (!accountKeysServed) return "off";
+export function driveE2eeStateFrom(value: string | undefined, defaultOn: boolean, sealedAlready: boolean): DriveE2eeServed {
     const set = value?.trim();
     if (set === "1") return "on";
     if (set === "0") return "held";
-    return defaultOn ? "on" : "off";
+    if (defaultOn) return "on";
+    return sealedAlready ? "held" : "off";
 }
 
 /** An account's own state: `off` until the person turns it on. */
@@ -58,6 +59,19 @@ export const ACCOUNT_STATES: ReadonlyArray<AccountState> = ["off", "migrating", 
 
 export function accountStateFrom(stored: string | null | undefined): AccountState {
     return ACCOUNT_STATES.includes(stored as AccountState) ? (stored as AccountState) : "off";
+}
+
+/**
+ * The state as the account sees it. `migrating` and `reverting` mean work on
+ * migration items; with none in the ledger (nothing migrates the plain Drive
+ * yet) there is no work, so a switch left in either reads as where it was
+ * going rather than as progress that never moves.
+ */
+export function effectiveAccountState(state: AccountState, items: Readonly<Record<ItemState, number>>): AccountState {
+    const open = items.plain + items.sealed + items.verified;
+    if (state === "migrating" && open === 0) return "on";
+    if (state === "reverting" && open === 0) return "off";
+    return state;
 }
 
 export type MigrationRefusal = "unavailable" | "held" | "no-drive-key" | "no-recovery-kit" | "already-on";
@@ -77,10 +91,18 @@ export function migrationRefusal(input: {
     return null;
 }
 
-/** Whether "Turn encryption off" can still bring every file back: only while nothing has been purged. */
-export function revertRefusal(input: { state: AccountState; purged: number }): "not-on" | "purged" | null {
+export type RevertRefusal = "not-on" | "purged" | "has-files";
+
+/**
+ * Whether "Turn encryption off" can still bring every file back: only while
+ * nothing has been purged, and while the encrypted tree is empty. A file put
+ * there exists only sealed, and with encryption off nothing can open it or
+ * delete it, so it has to be saved or deleted first.
+ */
+export function revertRefusal(input: { state: AccountState; purged: number; nodes: number }): RevertRefusal | null {
     if (input.state !== "migrating" && input.state !== "on") return "not-on";
     if (input.purged > 0) return "purged";
+    if (input.nodes > 0) return "has-files";
     return null;
 }
 

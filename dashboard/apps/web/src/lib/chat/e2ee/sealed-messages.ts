@@ -95,7 +95,7 @@ export type SealedSeal = Pick<SealedSend, "channelId" | "device" | "clientKey" |
 
 /**
  * The device is `userId`'s own, the conversation's group exists and is at
- * least at the seal's epoch, and the signature verifies under the key the
+ * exactly the seal's epoch, and the signature verifies under the key the
  * server holds for the device. Answers that key and the group's epoch.
  */
 export async function verifySeal(userId: string, input: SealedSeal): Promise<{ signatureKey: Uint8Array; groupEpoch: bigint }> {
@@ -106,6 +106,9 @@ export async function verifySeal(userId: string, input: SealedSeal): Promise<{ s
     if (!device) throw new SealedRefusal("unknownDevice");
     if (!group) throw new SealedRefusal("unknownGroup");
     if (input.epoch > group.epoch) throw new SealedRefusal("futureEpoch");
+    // Only under the group's current epoch: a key the group has left may be held by somebody removed since.
+    // The sending device seals again over the newer group when told so.
+    if (input.epoch < group.epoch) throw new SealedRefusal("olderEpoch");
     const binding = { conversationId: input.channelId, epoch: input.epoch, messageId: input.clientKey, senderLeaf: input.senderLeaf };
     const signatureKey = new Uint8Array(device.signatureKey);
     if (!(await content.verifyMessageSignature(signatureKey, binding, input.ciphertext, input.signature))) throw new SealedRefusal("badSignature");
@@ -293,8 +296,8 @@ export async function editSealed(userId: string, input: SealedEdit): Promise<Dat
     if (!device) throw new SealedRefusal("unknownDevice");
     if (!group) throw new SealedRefusal("unknownGroup");
     if (input.epoch > group.epoch) throw new SealedRefusal("futureEpoch");
-    // Never under a key older than the one it replaces: a member removed since could read that one.
-    if (input.epoch < stored.e2eeEpoch) throw new SealedRefusal("olderEpoch");
+    // Never under a key older than the group's current one, nor than the one it replaces: a member removed since could read that one.
+    if (input.epoch < group.epoch || input.epoch < stored.e2eeEpoch) throw new SealedRefusal("olderEpoch");
     // Exactly the next version: an older one would replace a newer, a skipped one leaves a gap nobody signed.
     const replaced = stored.e2eeRevision ?? null;
     if (input.revision !== (replaced ?? 0) + 1) throw new SealedRefusal("staleRevision");

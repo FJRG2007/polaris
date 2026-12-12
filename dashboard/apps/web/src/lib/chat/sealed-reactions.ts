@@ -47,8 +47,8 @@ export const putReactionsSchema = z.object({
         .object({
             setId: z.string().uuid(),
             epoch: z.string().regex(/^\d{1,19}$/),
-            // base64url of the largest set taken (`PUT_PLAINTEXT_MAX` and its 17 bytes of version and tag).
-            sealed: z.string().regex(/^[A-Za-z0-9_-]+$/).max(Math.ceil(((PUT_PLAINTEXT_MAX + 17) * 4) / 3))
+            // base64url of the largest set taken (`PUT_PLAINTEXT_MAX` and its 33 bytes of version, salt and tag).
+            sealed: z.string().regex(/^[A-Za-z0-9_-]+$/).max(Math.ceil(((PUT_PLAINTEXT_MAX + 33) * 4) / 3))
         })
         .nullable()
 });

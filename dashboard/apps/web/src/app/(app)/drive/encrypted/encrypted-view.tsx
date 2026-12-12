@@ -21,6 +21,8 @@ import { ROOT_NODE_ID } from "@/lib/drive/e2ee/key-client";
 import { normalizeName } from "@polaris/chat-crypto/drive-keys";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { extensionOf } from "../file-categories";
+import type { ViewerKind } from "../viewer/types";
 import { FileViewer, viewerKind, type ViewerTarget } from "../file-viewer";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import {
@@ -31,6 +33,7 @@ import {
     FolderPlus,
     Lock,
     MoreHorizontal,
+    Square,
     Upload
 } from "lucide-react";
 import {
@@ -76,12 +79,89 @@ type NameDialog =
     { readonly mode: "folder" } | { readonly mode: "rename"; readonly entry: tree.SealedEntry };
 
 /**
- * Whether the Drive viewer can draw a file from its bytes alone. Slides are
- * rendered by the server, which holds no key, so they are downloaded instead.
+ * The largest clear size each viewer is handed from a decrypted file: the
+ * whole file is held in this tab's memory to be drawn, so past this it is
+ * downloaded instead.
  */
-export function previewable(name: string): boolean {
+const MB = 1024 * 1024;
+const PREVIEW_MAX_BYTES: Partial<Record<ViewerKind, number>> = {
+    image: 50 * MB,
+    pdf: 100 * MB,
+    video: 256 * MB,
+    audio: 256 * MB,
+    sheet: 25 * MB,
+    doc: 25 * MB,
+    markdown: 5 * MB,
+    code: 5 * MB,
+    text: 5 * MB
+};
+/** Extensions the plain-text viewer is offered for; anything else without a viewer of its own is downloaded. */
+const PLAIN_TEXT = new Set([
+    "txt",
+    "text",
+    "log",
+    "json",
+    "xml",
+    "yaml",
+    "yml",
+    "ini",
+    "cfg",
+    "conf",
+    "toml",
+    "env",
+    "srt",
+    "vtt"
+]);
+
+/**
+ * Whether the Drive viewer can draw a file from its bytes alone. Slides are
+ * rendered by the server, which holds no key, so they are downloaded instead;
+ * so is a file only the plain-text fallback would take (a binary of no known
+ * kind), and one past its viewer's size ceiling.
+ */
+export function previewable(name: string, size?: number | null, mimeType?: string | null): boolean {
     const kind = viewerKind(name);
-    return kind !== "none" && kind !== "slides";
+    if (kind === "none" || kind === "slides") return false;
+    if (kind === "text" && !PLAIN_TEXT.has(extensionOf(name)) && !mimeType?.startsWith("text/"))
+        return false;
+    const ceiling = PREVIEW_MAX_BYTES[kind];
+    return ceiling === undefined || size === null || size === undefined || size <= ceiling;
+}
+
+/** Writes that leave nothing for the next file of a batch to do differently: the batch stops there. */
+const BATCH_ENDS: ReadonlyArray<tree.WriteError | "stopped"> = [
+    "held",
+    "not-on",
+    "locked",
+    "stopped"
+];
+
+/**
+ * The files of a drop, and how many folders it held. A folder dropped from
+ * the desktop arrives as an entry of no size and no type, which no upload
+ * could read; it is counted, never sent.
+ */
+export function droppedFiles(transfer: DataTransfer): { files: File[]; folders: number } {
+    const items = [...(transfer.items ?? [])].filter((item) => item.kind === "file");
+    if (items.length > 0 && items.every((item) => typeof item.webkitGetAsEntry === "function")) {
+        const files: File[] = [];
+        let folders = 0;
+        for (const item of items) {
+            const entry = item.webkitGetAsEntry();
+            if (entry?.isDirectory) {
+                folders++;
+                continue;
+            }
+            const file = item.getAsFile();
+            if (file) files.push(file);
+        }
+        return { files, folders };
+    }
+    const all = [...transfer.files];
+    const files = all.filter(
+        (file) => file.size > 0 || file.type !== "" || /\.[^.]+$/.test(file.name)
+    );
+    return { files, folders: all.length - files.length };
 }
 
 /** Names the server would refuse, and the ones a file system cannot hold. */
@@ -109,10 +189,13 @@ export function pathIds(path: string): string[] {
 export function EncryptedView({
     write,
     path = "",
+    visit = 0,
     onPathChange
 }: {
     write: boolean;
     path?: string;
+    /** Counts clicks on the location itself, which always lands on its top folder. */
+    visit?: number;
     onPathChange?: (path: string) => void;
 }) {
     const t = useTranslations("drive");
@@ -125,7 +208,14 @@ export function EncryptedView({
     const [failed, setFailed] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
+    /** Stops the file being decrypted, while one is. */
+    const [stopOpening, setStopOpening] = useState<(() => void) | null>(null);
+    /** Folders whose listing stopped at `tree.LIST_MAX`. */
+    const truncated = useRef(new Set<string>());
+    const [cut, setCut] = useState(false);
     const uploading = useRef(false);
+    /** The upload's own status line, put back when a shorter step ends during it. */
+    const uploadBusy = useRef<string | null>(null);
     const [dialog, setDialog] = useState<NameDialog | null>(null);
     const [draft, setDraft] = useState("");
     const [moving, setMoving] = useState<tree.SealedEntry | null>(null);
@@ -134,27 +224,77 @@ export function EncryptedView({
     const [viewing, setViewing] = useState<{ url: string; target: ViewerTarget } | null>(null);
     const [chooseFiles, chooser] = useChooseFiles();
     const here = trail[trail.length - 1]!;
-    const initialPath = useRef(path);
+    const latestPath = useRef(path);
+    latestPath.current = path;
     const pathChanged = useRef(onPathChange);
     pathChanged.current = onPathChange;
+    /** The folder on screen; a listing that comes back for any other is kept in memory, never painted. */
+    const shown = useRef<string>(ROOT_NODE_ID);
+    const trailNow = useRef(trail);
+    trailNow.current = trail;
+    const previewUrl = useRef<string | null>(null);
+    const idle = () => setBusy(uploadBusy.current);
+    // Read through a ref so a language switch does not count as a new `load`
+    // and close the session under a running upload.
+    const words = useRef(t);
+    words.current = t;
 
-    const load = useCallback(
-        async (folderId: string) => {
+    const load = useCallback(async (folderId: string) => {
+        const open = session.current;
+        if (!open) return;
+        const showing = () => shown.current === folderId && session.current === open;
+        const remembered = memory.current.get(folderId);
+        if (showing()) {
+            setFailed(false);
+            setEntries(remembered ?? null);
+            setCut(truncated.current.has(folderId));
+        }
+        const result = await tree.listFolder(open, folderId);
+        if ("error" in result) {
+            if (!showing()) return;
+            if (!remembered) setFailed(true);
+            else setNotice(words.current("encrypted.errors.offline"));
+            return;
+        }
+        memory.current.set(folderId, result.entries);
+        if (result.truncated) truncated.current.add(folderId);
+        else truncated.current.delete(folderId);
+        if (showing()) {
+            setEntries(result.entries);
+            setCut(result.truncated);
+        }
+    }, []);
+
+    const go = useCallback(
+        (crumbs: Crumb[]) => {
+            const folderId = crumbs[crumbs.length - 1]!.id;
+            shown.current = folderId;
+            setTrail(crumbs);
+            setNotice(null);
+            pathChanged.current?.(
+                crumbs
+                    .slice(1)
+                    .map((crumb) => crumb.id)
+                    .join("/")
+            );
+            void load(folderId);
+        },
+        [load]
+    );
+
+    /** Open the folder an address names, unless it is the one on screen. */
+    const openTo = useCallback(
+        async (target: string) => {
             const open = session.current;
             if (!open) return;
-            setFailed(false);
-            const remembered = memory.current.get(folderId);
-            setEntries(remembered ?? null);
-            const result = await tree.listFolder(open, folderId);
-            if ("error" in result) {
-                if (!remembered) setFailed(true);
-                else setNotice(t("encrypted.errors.offline"));
-                return;
-            }
-            memory.current.set(folderId, result.entries);
-            setEntries(result.entries);
+            const ids = pathIds(target);
+            const now = trailNow.current.slice(1).map((crumb) => crumb.id);
+            if (ids.join("/") === now.join("/")) return;
+            const restored = ids.length > 0 ? await tree.openPath(open, ids) : [];
+            if (session.current !== open) return;
+            go([{ id: ROOT_NODE_ID, name: "" }, ...restored]);
         },
-        [t]
+        [go]
     );
 
     useEffect(() => {
@@ -169,13 +309,24 @@ export function EncryptedView({
                 setRefusal(opened);
                 return;
             }
+            // Not on `session` until the restore is done, so an address that
+            // changes meanwhile is read here rather than raced by `openTo`.
+            let target: string;
+            let restored: { id: string; name: string }[] = [];
+            do {
+                target = latestPath.current;
+                const ids = pathIds(target);
+                restored = ids.length > 0 ? await tree.openPath(opened, ids) : [];
+            } while (!gone && latestPath.current !== target);
+            if (gone) {
+                tree.closeSession(opened);
+                return;
+            }
             session.current = opened;
-            const ids = pathIds(initialPath.current);
-            const restored = ids.length > 0 ? await tree.openPath(opened, ids) : [];
-            if (gone) return;
             const crumbs = [{ id: ROOT_NODE_ID, name: "" }, ...restored];
+            shown.current = crumbs[crumbs.length - 1]!.id;
             setTrail(crumbs);
-            await load(crumbs[crumbs.length - 1]!.id);
+            await load(shown.current);
         })();
         return () => {
             gone = true;
@@ -184,17 +335,23 @@ export function EncryptedView({
         };
     }, [load]);
 
-    const go = (crumbs: Crumb[]) => {
-        setTrail(crumbs);
-        setNotice(null);
-        pathChanged.current?.(
-            crumbs
-                .slice(1)
-                .map((crumb) => crumb.id)
-                .join("/")
-        );
-        void load(crumbs[crumbs.length - 1]!.id);
-    };
+    // A link or the back button changed the address under the open view.
+    useEffect(() => {
+        void openTo(path);
+    }, [path, openTo]);
+
+    const firstVisit = useRef(visit);
+    useEffect(() => {
+        if (visit !== firstVisit.current) void openTo("");
+    }, [visit, openTo]);
+
+    useEffect(
+        () => () => {
+            if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+            previewUrl.current = null;
+        },
+        []
+    );
 
     const enter = async (entry: tree.SealedEntry) => {
         const open = session.current;
@@ -211,17 +368,22 @@ export function EncryptedView({
             ? t("encrypted.errors.nameTaken", { name: name ?? "" })
             : t(`encrypted.errors.${WRITE_MESSAGES[error]}`);
 
-    const upload = async (files: readonly File[]) => {
+    /** Upload `files` one after another; `said` is a notice that stays up through it (a refused folder of the same drop). */
+    const upload = async (files: readonly File[], said: string | null = null) => {
         const open = session.current;
         if (!open || files.length === 0 || uploading.current) return;
         uploading.current = true;
         const folderId = here.id;
         try {
-            setNotice(null);
+            setNotice(said);
             // The names this folder already holds answer the clash before any request.
             const taken = new Set(
                 (entries ?? []).flatMap((entry) => (entry.name ? [normalizeName(entry.name)] : []))
             );
+            // Every file is tried; what did not go up is counted and said once at the end.
+            let failedCount = 0;
+            let lastError: tree.WriteError | null = null;
+            let lastName = "";
             for (const file of files) {
                 const name = tree.freeName(file.name, taken);
                 if (name !== file.name) {
@@ -233,30 +395,47 @@ export function EncryptedView({
                     if (!keep) continue;
                 }
                 taken.add(normalizeName(name));
-                setBusy(t("encrypted.sealing", { name }));
+                uploadBusy.current = t("encrypted.sealing", { name });
+                setBusy(uploadBusy.current);
                 const result = await tree.uploadFile(open, folderId, file, { name });
                 if ("error" in result) {
-                    if (result.error !== "stopped") setNotice(writeMessage(result.error, name));
-                    break;
+                    if (result.error === "stopped") break;
+                    failedCount++;
+                    lastError = result.error;
+                    lastName = name;
+                    if (BATCH_ENDS.includes(result.error)) {
+                        failedCount += files.length - files.indexOf(file) - 1;
+                        break;
+                    }
                 }
             }
+            if (lastError && files.length === 1) setNotice(writeMessage(lastError, lastName));
+            else if (lastError)
+                setNotice(
+                    `${t("encrypted.errors.uploadsFailed", { failed: failedCount, total: files.length })} ${writeMessage(lastError, lastName)}`
+                );
         } finally {
+            uploadBusy.current = null;
             setBusy(null);
             uploading.current = false;
         }
         await load(folderId);
     };
 
-    /** The file's clear bytes, opened in this tab, or null with the reason on screen. */
+    /** The file's clear bytes, opened in this tab, or null with the reason on screen. Stop ends it without a word. */
     const decrypt = async (entry: tree.SealedEntry): Promise<Blob | null> => {
         const open = session.current;
         if (!open || !entry.name) return null;
         setNotice(null);
+        const stop = new AbortController();
+        setStopOpening(() => () => stop.abort());
         setBusy(t("encrypted.opening", { name: entry.name }));
-        const opened = await tree.openFile(open, entry);
-        setBusy(null);
+        const opened = await tree.openFile(open, entry, { signal: stop.signal });
+        setStopOpening(null);
+        if (session.current !== open) return null;
+        idle();
         if ("error" in opened) {
-            setNotice(t(`encrypted.errors.${opened.error}`));
+            if (opened.error !== "stopped") setNotice(t(`encrypted.errors.${opened.error}`));
             return null;
         }
         return opened;
@@ -279,24 +458,29 @@ export function EncryptedView({
 
     /** Open a file in the Drive viewer from its decrypted bytes; one the viewers cannot draw in the browser is downloaded. */
     const preview = async (entry: tree.SealedEntry) => {
-        if (!entry.name || !previewable(entry.name)) return download(entry);
+        if (!entry.name || !previewable(entry.name, entry.size, entry.mimeType))
+            return download(entry);
+        // The folder's names, read before the wait: the path is the node id, which says nothing.
+        const location = [rootName, ...trail.slice(1).map((crumb) => crumb.name)].join("/");
         const opened = await decrypt(entry);
         if (!opened) return;
+        if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+        previewUrl.current = URL.createObjectURL(opened);
         setViewing({
-            url: URL.createObjectURL(opened),
+            url: previewUrl.current,
             target: {
                 path: entry.id,
                 name: entry.name,
-                size: entry.size === null ? undefined : String(entry.size)
+                size: entry.size === null ? undefined : String(entry.size),
+                locationLabel: location
             }
         });
     };
 
     const closePreview = () => {
-        setViewing((current) => {
-            if (current) URL.revokeObjectURL(current.url);
-            return null;
-        });
+        if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+        previewUrl.current = null;
+        setViewing(null);
     };
 
     const remove = async (entry: tree.SealedEntry) => {
@@ -315,16 +499,23 @@ export function EncryptedView({
         });
         if (!ok) return;
         const before = entries;
+        const folderId = here.id;
         // Gone at once; put back if the server refuses.
         setEntries((list) => list?.filter((item) => item.id !== entry.id) ?? list);
         const result = await tree.deleteNode(open, entry);
         if (result !== true) {
+            if (shown.current !== folderId) return;
             setEntries(before);
-            setNotice(writeMessage(result.error));
+            setNotice(
+                // Too big here is the folder's item count, not a file's size.
+                result.error === "too-big" && entry.kind === "folder"
+                    ? t("encrypted.errors.deleteTooBig")
+                    : writeMessage(result.error)
+            );
             return;
         }
         memory.current.delete(entry.id);
-        await load(here.id);
+        await load(folderId);
     };
 
     /**
@@ -340,6 +531,7 @@ export function EncryptedView({
         if (!open || !entry.name || targetId === entry.parentId) return false;
         setNotice(null);
         const before = entries;
+        const folderId = here.id;
         // Gone from this folder at once; put back if the move is refused.
         if (entry.parentId === here.id)
             setEntries((list) => list?.filter((item) => item.id !== entry.id) ?? list);
@@ -355,7 +547,7 @@ export function EncryptedView({
                     : []
             );
             const name = tree.freeName(entry.name, taken);
-            setBusy(null);
+            idle();
             const keep = await confirm({
                 title: t("encrypted.clashTitle", { name: entry.name }),
                 description: t("encrypted.clashHint", { name }),
@@ -366,15 +558,16 @@ export function EncryptedView({
                 result = await tree.moveNode(open, entry, targetId, { name });
             }
         }
-        setBusy(null);
+        idle();
         memory.current.delete(targetId);
         if ("error" in result) {
+            if (shown.current !== folderId) return false;
             setEntries(before);
             if (result.error !== "name-taken") setNotice(writeMessage(result.error, entry.name));
             return false;
         }
         memory.current.delete(entry.parentId);
-        await load(here.id);
+        await load(folderId);
         return true;
     };
 
@@ -403,7 +596,7 @@ export function EncryptedView({
             dialog.mode === "folder"
                 ? await tree.createFolder(open, here.id, name)
                 : await tree.renameNode(open, dialog.entry, name);
-        setBusy(null);
+        idle();
         if ("error" in result) {
             setNotice(writeMessage(result.error, name));
             return;
@@ -416,6 +609,8 @@ export function EncryptedView({
     const rootName = t("encrypted.title");
     const ready = session.current !== null && busy === null;
     const canDrop = write && !refusal && ready;
+    /** A drop is taken (not left to the browser, which would open the file) whenever this view could ever accept one. */
+    const takesDrops = write && !refusal;
 
     return (
         <section
@@ -425,19 +620,26 @@ export function EncryptedView({
                 dropping && "outline-2 outline-dashed outline-primary"
             )}
             onDragOver={(event) => {
-                if (!canDrop || !event.dataTransfer.types.includes("Files")) return;
+                if (!takesDrops || !event.dataTransfer.types.includes("Files")) return;
                 event.preventDefault();
-                setDropping(true);
+                setDropping(canDrop);
             }}
             onDragLeave={(event) => {
                 if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
                 setDropping(false);
             }}
             onDrop={(event) => {
-                if (!canDrop || !event.dataTransfer.types.includes("Files")) return;
+                if (!takesDrops || !event.dataTransfer.types.includes("Files")) return;
                 event.preventDefault();
                 setDropping(false);
-                void upload([...event.dataTransfer.files]);
+                if (!canDrop) {
+                    setNotice(t("encrypted.errors.busy"));
+                    return;
+                }
+                const { files, folders } = droppedFiles(event.dataTransfer);
+                const refused = folders > 0 ? t("encrypted.errors.folderDropped") : null;
+                if (files.length > 0) void upload(files, refused);
+                else if (refused) setNotice(refused);
             }}
         >
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -491,7 +693,15 @@ export function EncryptedView({
                         `encrypted.refusals.${refusal === "no-drive-key" ? "noDriveKey" : refusal === "not-on" ? "notOn" : refusal}.hint`
                     )}
                     action={
-                        refusal === "unavailable" ? undefined : (
+                        refusal === "unavailable" ? undefined : refusal === "unverified" ? (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => window.location.reload()}
+                            >
+                                {t("encrypted.retry")}
+                            </Button>
+                        ) : (
                             <Button asChild size="sm" variant="secondary">
                                 <Link
                                     href={
@@ -550,9 +760,17 @@ export function EncryptedView({
                         })}
                     </nav>
                     {busy ? (
-                        <p role="status" className="text-sm text-muted-foreground">
-                            {busy}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <p role="status" className="min-w-0 text-sm text-muted-foreground">
+                                {busy}
+                            </p>
+                            {stopOpening ? (
+                                <Button size="sm" variant="ghost" onClick={stopOpening}>
+                                    <Square aria-hidden />
+                                    {t("encrypted.stop")}
+                                </Button>
+                            ) : null}
+                        </div>
                     ) : null}
                     {notice ? (
                         <p role="alert" className="text-sm text-danger">
@@ -579,47 +797,54 @@ export function EncryptedView({
                                 <Skeleton key={row} className="h-10 w-full" />
                             ))}
                         </div>
-                    ) : entries.length === 0 ? (
+                    ) : entries.length === 0 && !cut ? (
                         <EmptyState
                             icon={<Folder aria-hidden />}
                             title={t("encrypted.empty")}
                             description={write ? t("encrypted.emptyHint") : undefined}
                         />
                     ) : (
-                        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
-                            {entries.map((entry) => (
-                                <EntryRow
-                                    key={entry.id}
-                                    entry={entry}
-                                    write={write}
-                                    target={dropOn === entry.id}
-                                    onOpen={() =>
-                                        void (entry.kind === "folder"
-                                            ? enter(entry)
-                                            : preview(entry))
-                                    }
-                                    onDownload={() => void download(entry)}
-                                    onRename={() => {
-                                        setDraft(entry.name ?? "");
-                                        setDialog({ mode: "rename", entry });
-                                    }}
-                                    onMove={() => setMoving(entry)}
-                                    onDelete={() => void remove(entry)}
-                                    onDragTarget={(over) =>
-                                        setDropOn(
-                                            over
-                                                ? entry.id
-                                                : (current) =>
-                                                      current === entry.id ? null : current
-                                        )
-                                    }
-                                    onDropNode={(draggedId) => {
-                                        setDropOn(null);
-                                        void dropOnFolder(entry, draggedId);
-                                    }}
-                                />
-                            ))}
-                        </ul>
+                        <>
+                            {cut ? (
+                                <p className="text-sm text-muted-foreground">
+                                    {t("encrypted.truncated", { count: tree.LIST_MAX })}
+                                </p>
+                            ) : null}
+                            <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+                                {entries.map((entry) => (
+                                    <EntryRow
+                                        key={entry.id}
+                                        entry={entry}
+                                        write={write}
+                                        target={dropOn === entry.id}
+                                        onOpen={() =>
+                                            void (entry.kind === "folder"
+                                                ? enter(entry)
+                                                : preview(entry))
+                                        }
+                                        onDownload={() => void download(entry)}
+                                        onRename={() => {
+                                            setDraft(entry.name ?? "");
+                                            setDialog({ mode: "rename", entry });
+                                        }}
+                                        onMove={() => setMoving(entry)}
+                                        onDelete={() => void remove(entry)}
+                                        onDragTarget={(over) =>
+                                            setDropOn(
+                                                over
+                                                    ? entry.id
+                                                    : (current) =>
+                                                          current === entry.id ? null : current
+                                            )
+                                        }
+                                        onDropNode={(draggedId) => {
+                                            setDropOn(null);
+                                            void dropOnFolder(entry, draggedId);
+                                        }}
+                                    />
+                                ))}
+                            </ul>
+                        </>
                     )}
                 </>
             )}

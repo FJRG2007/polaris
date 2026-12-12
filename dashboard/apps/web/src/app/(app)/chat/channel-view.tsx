@@ -59,7 +59,7 @@ import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar"
 import { ChatKeyNotice } from "./chat-key-notice";
 import { SealedNotice } from "./sealed-notice";
 import { useSealedChatActive } from "./sealed-active";
-import { handSealed, joinSealedOnOpen, onSealedOpened, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { handSealed, joinSealedOnOpen, onSealedOpened, onSealingChanged, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
@@ -141,6 +141,7 @@ import * as chatCache from "@/lib/chat/offline/chat-cache";
 import * as reads from "./message-reads";
 import * as signals from "./chat-signals";
 import * as outbox from "./outbox";
+import { refusalWords } from "./refusal-words";
 import { reactedByMe } from "./sealed-reactions";
 import * as readMarks from "@/lib/chat/read-marks";
 import { prefetchMedia } from "./media-download";
@@ -2164,7 +2165,8 @@ export function ChannelView({
                 sendAt,
                 fields: answering ? { replyToId: answering } : {},
                 notUploaded,
-                notSent: t("errors.notSent")
+                notSent: t("errors.notSent"),
+                cannotSeal: t("sealedHere.insecureNotSent")
             });
             if (answered !== "sent") return { error: answered.error ?? t("errors.notSent") };
         } else if (files.length > 0) {
@@ -2302,6 +2304,7 @@ export function ChannelView({
                 fields: replyingTo ? { replyToId: replyingTo.id } : {},
                 notUploaded,
                 notSent: t("errors.notSent"),
+                cannotSeal: t("sealedHere.insecureNotSent"),
                 beforePost: () => setReplyingTo(null)
             });
             if (answered !== "sent") return answered;
@@ -2309,7 +2312,7 @@ export function ChannelView({
             refresh();
             return;
         }
-        await sendText(body, translation);
+        return sendText(body, translation);
     };
 
     /**
@@ -2337,7 +2340,8 @@ export function ChannelView({
         return answering;
     };
 
-    const sendText = async (body: string, translation?: core.ChatSentTranslation) => {
+    /** Answers `{ error }` when it was refused, so the box puts the words back with why (never lost with it). */
+    const sendText = async (body: string, translation?: core.ChatSentTranslation): Promise<SendOutcome> => {
         const key = newClientKey();
         const draft = draftMessage({
             id: !replyingTo && carried ? `pending:${++drafts.current}` : `outbox:${key}`,
@@ -2379,7 +2383,9 @@ export function ChannelView({
             );
             if (direct?.error || !direct?.id) {
                 setPending((current) => current.filter((entry) => entry.id !== draft.id));
-                return;
+                // A sealed refusal answers an empty sentence: still not sent, and said - by the box,
+                // which keeps the words. One that threw was said already by `runAction`.
+                return { error: direct ? refusalWords(direct.error || t("errors.notSent"), t) : "" };
             }
             sent.current.set(draft.id, direct.id);
             settle(held.current);
@@ -2405,7 +2411,7 @@ export function ChannelView({
         );
         if (result?.error || !result?.id) {
             setPending((current) => current.filter((entry) => entry.id !== draft.id));
-            return;
+            return { error: result?.error ?? "" };
         }
         sent.current.set(draft.id, result.id);
         // The message may be on screen already: the stream brings it the moment
@@ -2687,23 +2693,42 @@ export function ChannelView({
     // Sealed here: what is said never reaches the server in words, so Polar
     // and app commands are off, as with advanced chat privacy - the rule the
     // server refuses by (`lib/chat/apps-off.ts`). Not knowing counts as sealed.
-    const [sealedHere, setSealedHere] = useState(false);
+    // Null until it is asked: what a sealed conversation cannot send (a place, a
+    // GIF, a saved picture, a game command) is not offered until the answer is in,
+    // so it never shows for a moment and goes again.
+    const [sealedAnswer, setSealedHere] = useState<boolean | null>(null);
+    const sealedHere = sealedAnswer === true;
+    const plainHere = sealedAnswer === false;
     // Read as a store: sealed chat is switched on after this screen first renders (BUG-0295), and asked
     // again once it is: mounted with the chat provider, this effect ran before the provider's and was
     // answered "not sealed" for good, with no missing-key line and no join (BUG-0232).
     const sealedActive = useSealedChatActive();
     useEffect(() => {
         let live = true;
-        sealsSendsIn(channelId).then(
-            (sealed) => {
-                if (live) setSealedHere(sealed);
-                // A device new to the conversation joins it now, not at its first send (BUG-0232).
-                if (sealed) void joinSealedOnOpen(channelId);
-            },
-            () => live && setSealedHere(true)
-        );
+        let asked = 0;
+        setSealedHere(null);
+        const ask = () => {
+            const ticket = ++asked;
+            sealsSendsIn(channelId).then(
+                (sealed) => {
+                    if (live && ticket === asked) setSealedHere(sealed);
+                    // A device new to the conversation joins it now, not at its first send (BUG-0232).
+                    if (sealed) void joinSealedOnOpen(channelId);
+                },
+                () => live && ticket === asked && setSealedHere(true)
+            );
+        };
+        ask();
+        // Sealed while it is open (the switch here, a send refused as sealed, a
+        // sealed message arriving): asked again, so Polar, app commands and the
+        // pickers that cannot seal follow it rather than the answer at opening.
+        const again = (changed: string) => changed === channelId && ask();
+        const stopSealing = onSealingChanged(again);
+        const stopOpened = onSealedOpened(again);
         return () => {
             live = false;
+            stopSealing();
+            stopOpened();
         };
     }, [channelId, sealedActive]);
     const appsOff = sealedHere
@@ -3031,8 +3056,14 @@ export function ChannelView({
             {sealedActive && <KeyLogNotice viewerId={viewerId} />}
             {sealedActive && <ChatKeyNotice channelId={channel.id} sealed={sealedHere} />}
             {error && (
-                <p role="alert" className="px-4 pb-1 text-xs text-danger">
-                    {error}
+                <p role="alert" className="flex flex-wrap items-center gap-x-2 px-4 pb-1 text-xs text-danger">
+                    <span className="min-w-0">{error}</span>
+                    {/* Sealed since this page loaded: the apps have no reload of their own, so the button is here. */}
+                    {error === t("errors.sealedOnlyReload") && (
+                        <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
+                            {t("sealedHere.reload")}
+                        </Button>
+                    )}
                 </p>
             )}
 
@@ -3085,18 +3116,28 @@ export function ChannelView({
                             {[...unsent, ...changes.filter((change) => change.state === "failed")].map((entry: ChatQueued) => (
                                 <div key={entry.key} className="flex min-w-0 items-center gap-2">
                                     <AlertCircle className="size-3.5 shrink-0 text-danger" />
-                                    <span
-                                        className="min-w-0 flex-1 truncate"
-                                        title={entry.reason || ("body" in entry ? entry.body : undefined)}
-                                    >
-                                        {!isChatChange(entry)
-                                            ? t("outbox.notSent", { excerpt: entry.body })
-                                            : entry.op === "edit"
-                                              ? t("outbox.editNotSent", { excerpt: entry.body })
-                                              : entry.op === "react"
-                                                ? t("outbox.reactionNotSent", { emoji: entry.emoji })
-                                                : t("outbox.deleteNotSent")}
+                                    <span className="flex min-w-0 flex-1 flex-col">
+                                        <span className="truncate" title={"body" in entry ? entry.body : undefined}>
+                                            {!isChatChange(entry)
+                                                ? t("outbox.notSent", { excerpt: entry.body })
+                                                : entry.op === "edit"
+                                                  ? t("outbox.editNotSent", { excerpt: entry.body })
+                                                  : entry.op === "react"
+                                                    ? t("outbox.reactionNotSent", { emoji: entry.emoji })
+                                                    : t("outbox.deleteNotSent")}
+                                        </span>
+                                        {/* Why, in the server's words (slow mode, a mute, a file limit) - or this page's, when it cannot seal. */}
+                                        {entry.reason ? (
+                                            <span className="truncate text-muted-foreground" title={refusalWords(entry.reason, t)}>
+                                                {refusalWords(entry.reason, t)}
+                                            </span>
+                                        ) : null}
                                     </span>
+                                    {entry.reason === t("errors.sealedOnlyReload") && (
+                                        <Button size="sm" variant="ghost" onClick={() => window.location.reload()}>
+                                            {t("sealedHere.reload")}
+                                        </Button>
+                                    )}
                                     <Button
                                         size="sm"
                                         variant="ghost"
@@ -3132,7 +3173,9 @@ export function ChannelView({
                         // `/polar`, `/task`, and `/online` and the rest where a game server is linked.
                         // Neither `/polar` nor `/task` nor `@polar` where apps are off.
                         appsOff={appsOff}
-                        commands={[...(appsOff ? [] : appCommands), ...channel.gameLinks.flatMap((link) => link.commands)]
+                        // A game server's commands only where they can be answered: a sealed message
+                        // is never read by the relay (`game-links.ts`), so they are not offered there.
+                        commands={[...(appsOff ? [] : appCommands), ...(plainHere ? channel.gameLinks.flatMap((link) => link.commands) : [])]
                             .filter(
                                 (command, at, all) =>
                                     all.findIndex((one) => one.name === command.name) === at
@@ -3166,12 +3209,16 @@ export function ChannelView({
                         onCancelEdit={() => setEditing(null)}
                         onSend={send}
                         translateOutgoing={channel.translation?.outgoing ?? null}
+                        sealed={sealedHere}
                         canShareFromDrive
                         canViewOnce
                         onSchedule={scheduleMessage}
                         onPoll={createPoll}
-                        onLocation={() => setLocating(true)}
-                        onMedia={async (address) => {
+                        // A place, a GIF, a sticker or a saved picture is stored by the
+                        // server in the clear, which a sealed conversation refuses: none
+                        // of them is offered there.
+                        onLocation={!plainHere ? undefined : () => setLocating(true)}
+                        onMedia={!plainHere ? undefined : async (address) => {
                             following.current = true;
                             // The picture answers whatever the bar was pointing at, and
                             // the bar comes down as it is sent - the same two halves a
@@ -3189,7 +3236,7 @@ export function ChannelView({
                                 refresh();
                             }
                         }}
-                        onSaved={async (savedId) => {
+                        onSaved={!plainHere ? undefined : async (savedId) => {
                             following.current = true;
                             const answering = takeReply();
                             const result = await runAction(
@@ -3767,6 +3814,8 @@ export function ChannelView({
                     canModerate={canModerate}
                     roomMentions={channel.mayMentionRoom}
                     translation={channel.translation}
+                    sealed={sealedHere}
+                    appsOff={appsOff}
                     highlightId={threadHighlight}
                     onClose={() => setThread(null)}
                     onChanged={() => void catchUp()}

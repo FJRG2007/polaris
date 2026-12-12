@@ -11757,6 +11757,13 @@ model ChatMessage {
     e2eeSignature    Bytes?
     e2eeSignatureKey Bytes?
     e2eeRevision     Int?
+    // Who a sealed message names, said beside the seal by the sending device
+    // (`lib/chat/e2ee/sealed-mentions.ts`): account ids only, each a member of
+    // the conversation when it was noted, and "everyone" or "here" for the
+    // room. What the server reads "this names me" from where `body` is empty;
+    // never any of the words.
+    e2eeMentions     String[]  @default([]) @db.Uuid
+    e2eeRoomMention  String?
     createdAt   DateTime  @default(now())
 
     channel     ChatChannel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
@@ -22536,6 +22543,10 @@ model DriveE2eeAccount {
     hpkePublicKey Bytes
     envelope      Bytes
     rootEnvelope  Bytes
+    // DK's Ed25519 signature over (userId, dkVersion, rootEnvelope). Null for a
+    // root made before it was kept, or one carried over by a key rotation,
+    // until a device that proves the root against the signed tree signs it.
+    rootSignature Bytes?
     // "off" | "migrating" | "on" | "reverting". Off until the person turns it on.
     state         String    @default("off")
     // Padme size padding (proposal 3.10); on by default.
@@ -22556,6 +22567,9 @@ model DriveE2eeKeyGeneration {
     signPublicKey   Bytes
     hpkePublicKey   Bytes
     rootEnvelope    Bytes
+    // The generation's own signature over its root envelope, when it had one:
+    // what proves the root a rotation carried over to the next generation.
+    rootSignature   Bytes?
     sealedUnderNext Bytes
     createdAt       DateTime @default(now())
 
@@ -22659,6 +22673,10 @@ model DriveE2eeNode {
 
     @@unique([userId, parentId, nameTag])
     @@index([userId, parentId])
+    // Not unique: rows written before commits were serialized per blob may
+    // repeat one, so the one-node-per-blob rule is kept by the commit itself
+    // (`createFile`, under a transaction lock on the blob id).
+    @@index([blobId])
 }
 
 // A client profile of Polar's gateway (lib/polar/gateway/profiles.ts): what a

@@ -27,6 +27,7 @@ import { isUnreachable, StorageRefused } from "@/lib/storage-target";
 import { cappedStream, wasTooLarge } from "@/lib/stream-cap";
 import { ChatAccessError, requirePostable } from "@/lib/chat/access";
 import { discardUpload, stageUpload, UploadRefused } from "@/lib/chat/uploads";
+import { sealedFileSize } from "@polaris/chat-crypto/file-content";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -80,7 +81,11 @@ export async function PUT(
             { status: 400 }
         );
 
-    const biggest = rules.maxAttachmentMib * 1024 * 1024;
+    // A sealed file arrives as its seal, a few bytes per 64 KiB bigger than the file the
+    // sender picked (`sealedFileSize`): allowed that much, so a file right at the limit
+    // goes sealed as it would in the clear.
+    const sealed = url.searchParams.get("sealed") === "1";
+    const biggest = sealed ? sealedFileSize(rules.maxAttachmentMib * 1024 * 1024) : rules.maxAttachmentMib * 1024 * 1024;
     // What the browser says it weighs. Refused here when it is already over the
     // limit, which saves sending the whole file to be told; never trusted as the
     // size, which is why the stream is capped as well.
@@ -96,7 +101,7 @@ export async function PUT(
             name,
             contentType: request.headers.get("content-type") ?? "application/octet-stream",
             spoiler: url.searchParams.get("spoiler") === "1",
-            sealed: url.searchParams.get("sealed") === "1",
+            sealed,
             body: cappedStream(request.body, biggest),
             declared: Number.isFinite(declared) && declared > 0 ? declared : undefined
         });

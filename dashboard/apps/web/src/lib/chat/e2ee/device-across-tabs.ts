@@ -27,9 +27,12 @@ const GENERATION = "polaris-mls/generation/";
 
 /**
  * The calls that take no lock: two answer at once from the shared notes, and
- * reading sealed messages touches no group state (only the delivery route and
- * the history keys kept in their own store), so a page's first messages never
- * wait behind another tab's send. The search segments' three are synchronous
+ * reading sealed messages reads no more than the delivery route and the history
+ * keys kept in their own store, so a page's first messages never wait behind
+ * another tab's send. The one part of a read that moves group state - catching
+ * the group up for the key of an epoch it has not reached - is handed back to
+ * the lock (`useLockedCatchUp`) and runs as one more operation in turn. The
+ * search segments' three are synchronous
  * (`search-segments-client.ts` uses what they return, never a promise of it)
  * and only read this tab's copy: its epoch, a member's key, or a signature by
  * the device's key, which never changes.
@@ -102,6 +105,8 @@ export async function deviceAcrossTabs(
                 if (!current || generation !== seen) {
                     current = await open(tracked);
                     if (adopted) current.adoptAccount(adopted);
+                    // A read outside the lock that has to catch the group up does it here, in turn, on the newest copy (a stand-in may have no such hook).
+                    current.useLockedCatchUp?.((channelId, epoch) => turn((opened) => opened.keyFromLogHeld(channelId, epoch)));
                     seen = generation;
                 }
                 return await work(current);

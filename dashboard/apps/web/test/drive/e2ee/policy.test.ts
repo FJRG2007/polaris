@@ -14,14 +14,23 @@ import { driveE2eeBody } from "@/lib/drive/e2ee/schemas";
 const NOW = new Date("2026-11-29T12:00:00Z");
 
 describe("whether encrypted Drive is served", () => {
-    it("is off by default, and off whenever the account key infrastructure is", () => {
+    it("is off by default, and held rather than off while anything is sealed", () => {
         expect(policy.DRIVE_E2EE_DEFAULT_ON).toBe(false);
-        expect(policy.driveE2eeStateFrom(undefined, false, true)).toBe("off");
-        expect(policy.driveE2eeStateFrom("1", false, false)).toBe("off");
-        expect(policy.driveE2eeStateFrom("1", false, true)).toBe("on");
-        expect(policy.driveE2eeStateFrom("0", true, true)).toBe("held");
-        expect(policy.driveE2eeStateFrom("yes", false, true)).toBe("off");
-        expect(policy.driveE2eeStateFrom(undefined, true, true)).toBe("on");
+        expect(policy.driveE2eeStateFrom(undefined, false, false)).toBe("off");
+        expect(policy.driveE2eeStateFrom(undefined, false, true)).toBe("held");
+        expect(policy.driveE2eeStateFrom("1", false, false)).toBe("on");
+        expect(policy.driveE2eeStateFrom("0", true, false)).toBe("held");
+        expect(policy.driveE2eeStateFrom("yes", false, false)).toBe("off");
+        expect(policy.driveE2eeStateFrom(undefined, true, false)).toBe("on");
+    });
+
+    it("reads migrating and reverting with no migration work as where the switch was going", () => {
+        const none = { plain: 0, sealed: 0, verified: 0, purged: 0 };
+        expect(policy.effectiveAccountState("migrating", none)).toBe("on");
+        expect(policy.effectiveAccountState("reverting", none)).toBe("off");
+        expect(policy.effectiveAccountState("reverting", { ...none, purged: 4 })).toBe("off");
+        expect(policy.effectiveAccountState("migrating", { ...none, plain: 1 })).toBe("migrating");
+        expect(policy.effectiveAccountState("on", none)).toBe("on");
     });
 
     it("reads an unknown stored account state as off", () => {
@@ -47,10 +56,12 @@ describe("turning encryption on and off", () => {
     });
 
     it("lets encryption be turned off only while every plain original is still held", () => {
-        expect(policy.revertRefusal({ state: "migrating", purged: 0 })).toBeNull();
-        expect(policy.revertRefusal({ state: "on", purged: 0 })).toBeNull();
-        expect(policy.revertRefusal({ state: "on", purged: 1 })).toBe("purged");
-        expect(policy.revertRefusal({ state: "off", purged: 0 })).toBe("not-on");
+        expect(policy.revertRefusal({ state: "migrating", purged: 0, nodes: 0 })).toBeNull();
+        expect(policy.revertRefusal({ state: "on", purged: 0, nodes: 0 })).toBeNull();
+        expect(policy.revertRefusal({ state: "on", purged: 1, nodes: 0 })).toBe("purged");
+        expect(policy.revertRefusal({ state: "off", purged: 0, nodes: 0 })).toBe("not-on");
+        // A file kept only sealed would be left unreadable and undeletable.
+        expect(policy.revertRefusal({ state: "on", purged: 0, nodes: 1 })).toBe("has-files");
     });
 });
 

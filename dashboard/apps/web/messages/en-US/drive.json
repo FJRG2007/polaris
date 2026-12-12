@@ -1212,7 +1212,7 @@
         "trashKeepChoice": "{days, plural, =0 {Until I empty it} =1 {After a day} other {After # days}}",
         "encryption": {
             "title": "End-to-end encryption",
-            "hint": "Only your own devices can read your files and their names. Not Polaris, not an administrator, not anyone with the disk.",
+            "hint": "Files you keep in Encrypted files can be read only on your own devices. Not Polaris, not an administrator, not anyone with the disk.",
             "kitFirst": "Save your recovery kit first. If you lose your password and every device, the kit is the only way back to your files.",
             "saveKit": "Save recovery kit",
             "setUpHint": "Create your Drive key on this device to turn encryption on.",
@@ -1221,13 +1221,15 @@
             "reverting": "Turning encryption off. Your files are being restored as they were.",
             "held": "Encryption is paused on this server. Files already encrypted still open.",
             "errors": {
-                "noAccountKey": "Unlock your encrypted chats on this device first, then try again.",
+                "noAccountKey": "Unlock your account's encryption key on this device first, then try again.",
                 "noRecoveryKit": "Save your recovery kit before turning encryption on.",
                 "purged": "Encryption can no longer be turned off: some unencrypted copies are already gone.",
                 "held": "Encryption is paused on this server. Try again later.",
-                "failed": "Could not save that. Try again."
+                "failed": "Could not save that. Try again.",
+                "hasFiles": "Encryption cannot be turned off while files are still in Encrypted files: they exist only encrypted, and nothing could open them afterwards. Download what you want to keep, then delete them there."
             },
-            "openFiles": "Open encrypted files"
+            "openFiles": "Open encrypted files",
+            "scope": "Only files in Encrypted files are end-to-end encrypted. Your other Drive files stay as they are."
         }
     },
     "disposable": {
@@ -1357,7 +1359,11 @@
             "tooDeep": "Folders cannot be nested any deeper here.",
             "listFailed": "This folder could not be loaded.",
             "cycle": "A folder cannot go inside itself.",
-            "listFailedHint": "Check your connection, then try again."
+            "listFailedHint": "Check your connection, then try again.",
+            "deleteTooBig": "This folder holds too many items to delete at once. Delete some of what is inside first, then try again.",
+            "uploadsFailed": "{failed, plural, one {# file} other {# files}} of {total, number} could not be uploaded.",
+            "folderDropped": "Folders cannot be uploaded here. Create or open the folder, then drop the files inside it.",
+            "busy": "Wait for the current step to finish, then drop the files again."
         },
         "refusals": {
             "unavailable": {
@@ -1374,8 +1380,12 @@
             },
             "locked": {
                 "title": "Locked on this device",
-                "hint": "Unlock your encrypted chats on this device to open your encrypted files.",
+                "hint": "Unlock your account's encryption key on this device to open your encrypted files.",
                 "action": "Open security settings"
+            },
+            "unverified": {
+                "title": "Encrypted files could not be verified",
+                "hint": "The key to your encrypted files did not pass its integrity check on this device, so nothing was opened. Try again; if this keeps happening, tell your administrator."
             }
         },
         "clashTitle": "{name} is already in this folder",
@@ -1388,6 +1398,8 @@
         "moving": "Moving {name} to {folder}...",
         "noFolders": "No folders here.",
         "moveIntoItself": "A folder cannot go inside itself.",
-        "moveSameFolder": "It is already in this folder."
+        "moveSameFolder": "It is already in this folder.",
+        "stop": "Stop",
+        "truncated": "Only the first {count, number} items in this folder are shown."
     }
 }
