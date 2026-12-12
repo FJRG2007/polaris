@@ -20,7 +20,9 @@ FROM alexxit/go2rtc:1.9.15 AS go2rtc
 # the entrypoint, and tini. Alpine is pinned to its minor, and `apk upgrade`
 # picks up that branch's fixes on every rebuild.
 FROM alpine:3.24
-RUN apk upgrade --no-cache && apk add --no-cache tini ffmpeg bash
+ARG POLARIS_OS_REFRESH=""
+RUN echo "packages as of ${POLARIS_OS_REFRESH:-this build}" \
+    && apk upgrade --no-cache && apk add --no-cache tini ffmpeg bash
 COPY --from=go2rtc /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 
 COPY services/camera-relay/entrypoint.sh /entrypoint.sh

@@ -1138,6 +1138,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/services/edge-guard/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:guard
           cache-to: ${{ env.PUBLISH == 'true' && 'type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:guard,mode=max' || '' }}
           outputs: type=image,name=ghcr.io/fjrg2007/polaris-edge-guard,push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
@@ -1181,6 +1182,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/services/hytale/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           cache-from: type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:hytale
           cache-to: ${{ env.PUBLISH == 'true' && 'type=registry,ref=ghcr.io/fjrg2007/polaris-buildcache:hytale,mode=max' || '' }}
           outputs: type=image,name=ghcr.io/fjrg2007/polaris-hytale,push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
@@ -1217,6 +1219,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/services/camera-relay/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           # A camera can be on an arm board at the far end of the house, so the
           # relay follows the servers people actually have.
           platforms: linux/amd64,linux/arm64
@@ -1260,6 +1263,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/services/matter-bridge/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           # The bridge runs beside the relay, so it follows the same machines.
           platforms: linux/amd64,linux/arm64
           outputs: type=image,name=ghcr.io/fjrg2007/polaris-matter-bridge,push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
@@ -1302,6 +1306,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/services/mqtt-broker/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           platforms: linux/amd64,linux/arm64
           outputs: type=image,name=ghcr.io/fjrg2007/polaris-mqtt-broker,push-by-digest=true,name-canonical=true,push=${{ env.PUBLISH }}
           # No attestation manifests, for the reason given on the relay job.
@@ -1452,6 +1457,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/services/vision/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           # Detection is the work most likely to be sent to a small board in a
           # cupboard, so it follows the servers people actually have.
           platforms: linux/amd64,linux/arm64
@@ -1497,6 +1503,7 @@ jobs:
           no-cache: ${{ github.event_name == 'schedule' }}
           context: dashboard
           file: dashboard/services/face/Dockerfile
+          build-args: POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
           # Same reach as the worker: this is the other half of the same job, and
           # a house that runs detection on a small board will want to run
           # recognition beside it rather than send frames across the network.

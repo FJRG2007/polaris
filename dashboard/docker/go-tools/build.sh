@@ -140,6 +140,12 @@ build_tool() {
     esac
     (cd "$src" && CGO_ENABLED=0 GOOS=linux GOARCH="$TARGETARCH" \
         go build -mod=mod -modfile="$alt.mod" -trimpath -ldflags "$ldflags" -o "$OUT/$name" "$pkg")
+    if [ "$name" = headscale ]; then
+        stamped=$(go version -m "$OUT/$name" | awk '$1 == "mod" { print $3 }')
+        modified=$(go version -m "$OUT/$name" | awk '$1 == "build" && $2 ~ /^vcs\.modified=/ { sub(/^vcs\.modified=/, "", $2); print $2 }')
+        [ "$stamped" = "$tag" ] || die "headscale is stamped ${stamped:-without a version}, expected $tag"
+        [ "$modified" = false ] || die "headscale was built from a modified checkout"
+    fi
     echo "go-tools: built $name $tag with $(go env GOVERSION) for linux/$TARGETARCH"
 }
 

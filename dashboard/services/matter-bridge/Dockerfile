@@ -12,7 +12,9 @@ WORKDIR /app
 
 COPY services/matter-bridge/deps/package.json services/matter-bridge/deps/package-lock.json ./
 
+ARG POLARIS_OS_REFRESH=""
 RUN set -eux \
+    && echo "packages as of ${POLARIS_OS_REFRESH:-this build}" \
     && apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends tini iputils-ping \

@@ -55,7 +55,9 @@ COPY --from=builder /build/services/edge-guard/dist/index.js ./index.js
 # container mounts it first: if that is this one and the mountpoint is root-owned,
 # the control plane can never write the list this guard reads. Created node-owned
 # in both images so the order stops mattering.
-RUN apk upgrade --no-cache \
+ARG POLARIS_OS_REFRESH=""
+RUN echo "packages as of ${POLARIS_OS_REFRESH:-this build}" \
+    && apk upgrade --no-cache \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
         /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
         /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
