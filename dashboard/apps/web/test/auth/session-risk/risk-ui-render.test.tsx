@@ -17,12 +17,17 @@ import { act, render, screen } from "@testing-library/react";
 
 const EVIDENCE_DIR =
     process.env.ENIGMA_EVIDENCE_DIR ??
-    join("C:\\Users\\admin\\AppData\\Local\\Temp\\enigma-gate-evidence", "01M9NRNBX0QE6EXE60HS4AZDF3");
+    join(
+        "C:\\Users\\admin\\AppData\\Local\\Temp\\enigma-gate-evidence",
+        "01M9NRNBX0QE6EXE60HS4AZDF3"
+    );
 
 vi.mock("@/lib/i18n/request", () => ({
     getTranslations: async (namespace: string) => translatorFor("en-US", namespace as never)
 }));
-vi.mock("@/lib/display-prefs-service", () => ({ getDisplayFormat: async () => DEFAULT_DISPLAY_FORMAT }));
+vi.mock("@/lib/display-prefs-service", () => ({
+    getDisplayFormat: async () => DEFAULT_DISPLAY_FORMAT
+}));
 
 function saveArtifact(name: string, body: string) {
     const page = `<!doctype html><html lang="en-US"><head><meta charset="utf-8"><title>${name}</title>
@@ -45,7 +50,8 @@ h2{margin:0 0 .25rem}
 
 describe("session-risk UI render evidence", () => {
     it("renders the Account > Security sign-in risk card with real decisions and strings", async () => {
-        const { SignInRiskCard } = await import("../../../src/app/(app)/account/security/sign-in-risk-card");
+        const { SignInRiskCard } =
+            await import("../../../src/app/(app)/account/security/sign-in-risk-card");
         const decisions = [
             {
                 id: "dec-1",
@@ -106,14 +112,21 @@ describe("session-risk UI render evidence", () => {
             deviceKeyCapable: () => true,
             passkeyCapable: async () => false
         }));
-        vi.doMock("@/lib/session-risk/private-mode", () => ({ detectPrivateMode: async () => false }));
+        vi.doMock("@/lib/session-risk/private-mode", () => ({
+            detectPrivateMode: async () => false
+        }));
 
         const { RiskStatus } = await import("../../../src/components/session-risk/risk-status");
         await act(async () => {
             render(
                 <RiskStatus
                     defaultOpen
-                    status={{ deviceState: "flagged", sessionMinutes: 24 * 60, policyReasons: ["flagged-device"], level: "high" }}
+                    status={{
+                        deviceState: "flagged",
+                        sessionMinutes: 24 * 60,
+                        policyReasons: ["flagged-device"],
+                        level: "high"
+                    }}
                 />
             );
         });

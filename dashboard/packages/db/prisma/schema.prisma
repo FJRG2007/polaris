@@ -2330,9 +2330,9 @@ model SessionRisk {
     // The per-device key: its id (an HMAC key the browser holds non-extractable
     // in IndexedDB), one offered and not yet proven, the last proof, and when the
     // session started being used without one.
-    keyId            String?
-    pendingKeyId     String?
-    provenAt         DateTime?
+    keyId             String?
+    pendingKeyId      String?
+    provenAt          DateTime?
     proofOverdueSince DateTime?
     // Device Bound Session Credentials, where the browser offers them: the
     // session id given to the browser and the public key it registered (JWK).

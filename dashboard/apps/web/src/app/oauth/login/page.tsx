@@ -36,11 +36,10 @@ export const dynamic = "force-dynamic";
  */
 async function signInProviders(): Promise<SignInProvider[]> {
     const offered = await Promise.all(
-        CONNECTION_PROVIDERS.map(
-            async (provider): Promise<SignInProvider | null> =>
-                (await connectionSignInOffered(provider.slug))
-                    ? { slug: provider.slug, name: provider.name }
-                    : null
+        CONNECTION_PROVIDERS.map(async (provider): Promise<SignInProvider | null> =>
+            (await connectionSignInOffered(provider.slug))
+                ? { slug: provider.slug, name: provider.name }
+                : null
         )
     );
     return offered.filter((provider): provider is SignInProvider => provider !== null);
@@ -56,14 +55,18 @@ async function signedInHere(accounts: readonly DeviceAccount[]): Promise<SignedI
     if (accounts.length === 0) return [];
     const phones = await prisma.userPhone
         .findMany({
-            where: { userId: { in: accounts.map((account) => account.userId) }, verifiedAt: { not: null } },
+            where: {
+                userId: { in: accounts.map((account) => account.userId) },
+                verifiedAt: { not: null }
+            },
             select: { userId: true, phone: true, primary: true },
             orderBy: [{ primary: "desc" }, { createdAt: "asc" }],
             take: accounts.length * 10
         })
         .catch(() => []);
     const phonesOf = new Map<string, string[]>();
-    for (const row of phones) phonesOf.set(row.userId, [...(phonesOf.get(row.userId) ?? []), row.phone]);
+    for (const row of phones)
+        phonesOf.set(row.userId, [...(phonesOf.get(row.userId) ?? []), row.phone]);
     return accounts.map((account) => ({
         id: account.sessionId,
         userId: account.userId,
@@ -87,7 +90,10 @@ async function signedInHere(accounts: readonly DeviceAccount[]): Promise<SignedI
 async function signedOutHere(onDevice: readonly DeviceAccount[]): Promise<EndedAccount[]> {
     try {
         const sessionCookie = (await auth.$context).authCookies.sessionToken.name;
-        const presented = presentedDigests(stemmedHeaders(await headers()).get("cookie"), sessionCookie);
+        const presented = presentedDigests(
+            stemmedHeaders(await headers()).get("cookie"),
+            sessionCookie
+        );
         return await endedAccounts(
             presented,
             onDevice.map((account) => account.userId)
@@ -171,7 +177,7 @@ export default async function LoginPage({
             signedIn={signedIn}
             phoneCountry={phoneCountry}
             opaqueSignIn={passwordLockEnabled()}
-            chatKeys={(await sealedChatServed())}
+            chatKeys={await sealedChatServed()}
             riskStatus={
                 <Messages namespaces={["accountSecurity"]}>
                     <RiskStatus ceilingMinutes={await signInCeilingMinutes()} />

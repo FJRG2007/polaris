@@ -37,7 +37,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <ProvideAppHostUi />
             {/* Apps published after this image: what the held catalog lists, never waiting on it. */}
             {/* And how each installed app plugs into the shared surfaces (`polaris.integrations`). */}
-            <RuntimeAppsRegistrar apps={heldRuntimeAppViews(locale)} integrations={integrationViewsOf(loadedBundles(), locale)} />
+            <RuntimeAppsRegistrar
+                apps={heldRuntimeAppViews(locale)}
+                integrations={integrationViewsOf(loadedBundles(), locale)}
+            />
             <SessionKeeper />
             {/* The session's device proof and rotating token (lib/session-risk). */}
             {user.viewingAs ? null : <SessionRiskKeeper />}

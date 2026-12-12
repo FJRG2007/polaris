@@ -19,7 +19,12 @@ import { headers } from "next/headers";
 import { loadEnv } from "@polaris/config";
 import { riskMac, sameText } from "./keys";
 import { heldOwnCookie } from "@/lib/device-sessions/browser-mark";
-import { cookieTransport, wireCookies, type CookieTransport, type WireCookie } from "@polaris/core/host-cookies";
+import {
+    cookieTransport,
+    wireCookies,
+    type CookieTransport,
+    type WireCookie
+} from "@polaris/core/host-cookies";
 
 export const ROTOR_COOKIE = "polaris.session_rotor";
 export const DBSC_COOKIE = "polaris.dbsc";
@@ -59,7 +64,12 @@ export function readRotorValue(sessionId: string, value: string | null | undefin
 export async function requestRotor(sessionId: string): Promise<number | null> {
     try {
         const sent = await headers();
-        const held = heldOwnCookie(sent.get("cookie"), ROTOR_COOKIE, await requestTransport(), (value) => value);
+        const held = heldOwnCookie(
+            sent.get("cookie"),
+            ROTOR_COOKIE,
+            await requestTransport(),
+            (value) => value
+        );
         return readRotorValue(sessionId, held);
     } catch {
         return null;
@@ -67,7 +77,11 @@ export async function requestRotor(sessionId: string): Promise<number | null> {
 }
 
 /** The cookies that hand the browser a generation. */
-export function rotorCookies(sessionId: string, generation: number, transport: CookieTransport): WireCookie[] {
+export function rotorCookies(
+    sessionId: string,
+    generation: number,
+    transport: CookieTransport
+): WireCookie[] {
     return wireCookies(
         {
             name: ROTOR_COOKIE,
@@ -104,7 +118,12 @@ export function readDbscValue(
 export async function requestDbscCookie(): Promise<string | null> {
     try {
         const sent = await headers();
-        return heldOwnCookie(sent.get("cookie"), DBSC_COOKIE, await requestTransport(), (value) => value);
+        return heldOwnCookie(
+            sent.get("cookie"),
+            DBSC_COOKIE,
+            await requestTransport(),
+            (value) => value
+        );
     } catch {
         return null;
     }

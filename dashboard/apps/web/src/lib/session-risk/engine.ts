@@ -83,16 +83,23 @@ function storedTrail(value: unknown): AddressSighting[] {
 }
 
 function storedStrings(value: unknown): string[] {
-    return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+    return Array.isArray(value)
+        ? value.filter((entry): entry is string => typeof entry === "string")
+        : [];
 }
 
 /** The mark a session's device is dated by: its browser, else its computer. */
-export function deviceMarkOf(marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined) {
+export function deviceMarkOf(
+    marks: { browserMark?: string | null; machineMark?: string | null } | null | undefined
+) {
     return marks?.browserMark ?? marks?.machineMark ?? null;
 }
 
 async function accountLimit(userId: string): Promise<number> {
-    const row = await prisma.userSecurity.findUnique({ where: { userId }, select: { sessionMaxMinutes: true } });
+    const row = await prisma.userSecurity.findUnique({
+        where: { userId },
+        select: { sessionMaxMinutes: true }
+    });
     return row?.sessionMaxMinutes ?? 0;
 }
 
@@ -111,7 +118,10 @@ async function decide(input: {
     /** How old the session is: a ceiling tightened mid-session never ends it on the spot. */
     ageMinutes: number;
 }) {
-    const [profile, limit] = await Promise.all([securityProfileOf(input.userId), accountLimit(input.userId)]);
+    const [profile, limit] = await Promise.all([
+        securityProfileOf(input.userId),
+        accountLimit(input.userId)
+    ]);
     const decision = decideSessionRisk(null, input.reasons);
     const policy = riskSessionPolicy({
         profile,
@@ -120,7 +130,11 @@ async function decide(input: {
         device: input.device,
         level: decision.level
     });
-    const ceiling = tightenedCeiling(policyCeiling(policy), input.previousCeiling, input.ageMinutes);
+    const ceiling = tightenedCeiling(
+        policyCeiling(policy),
+        input.previousCeiling,
+        input.ageMinutes
+    );
     return { decision, policy, ceiling: ceiling > 0 ? ceiling : null };
 }
 
@@ -147,7 +161,11 @@ async function heldPass(userId: string) {
  * otherwise cut to the policy's duration. A pass older than the session is a
  * device the account remembered before and is left to its own rules.
  */
-async function holdPassToPolicy(userId: string, since: Date, rememberMs: number): Promise<"spent" | "shortened" | null> {
+async function holdPassToPolicy(
+    userId: string,
+    since: Date,
+    rememberMs: number
+): Promise<"spent" | "shortened" | null> {
     const pass = await heldPass(userId);
     if (!pass) return null;
     if (rememberMs <= 0) {
@@ -169,7 +187,11 @@ async function holdPassToPolicy(userId: string, since: Date, rememberMs: number)
  * before the engine kept one - the sessions that already carry its mark, so an
  * existing install does not read every browser as new on its first sign-in.
  */
-async function deviceHistory(userId: string, sessionId: string | null, mark: string): Promise<DeviceHistory | null> {
+async function deviceHistory(
+    userId: string,
+    sessionId: string | null,
+    mark: string
+): Promise<DeviceHistory | null> {
     const own = await prisma.riskDevice.findUnique({
         where: { userId_mark: { userId, mark } },
         select: { firstSeenAt: true, sessions: true, flaggedAt: true }
@@ -181,14 +203,21 @@ async function deviceHistory(userId: string, sessionId: string | null, mark: str
         OR: [{ browserMark: mark }, { machineMark: mark }]
     };
     const [first, sessions] = await Promise.all([
-        prisma.sessionState.findFirst({ where, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+        prisma.sessionState.findFirst({
+            where,
+            orderBy: { createdAt: "asc" },
+            select: { createdAt: true }
+        }),
         prisma.sessionState.count({ where })
     ]);
     return first ? { firstSeenAt: first.createdAt, sessions, flaggedAt: null } : null;
 }
 
 /** Pure: whether a sign-in's country differs from the account's previous one. */
-export function countryJump(previous: string | null | undefined, now: string | null | undefined): boolean {
+export function countryJump(
+    previous: string | null | undefined,
+    now: string | null | undefined
+): boolean {
     return Boolean(previous && now && previous !== now);
 }
 
@@ -223,7 +252,11 @@ export async function openSessionRisk(input: {
             });
         }
         const previous = await prisma.sessionState.findFirst({
-            where: { userId: input.userId, sessionId: { not: input.sessionId }, country: { not: null } },
+            where: {
+                userId: input.userId,
+                sessionId: { not: input.sessionId },
+                country: { not: null }
+            },
             orderBy: { createdAt: "desc" },
             select: { country: true }
         });
@@ -255,7 +288,11 @@ export async function openSessionRisk(input: {
             },
             update: {}
         });
-        const pass = await holdPassToPolicy(input.userId, input.sessionCreatedAt, policy.rememberMs);
+        const pass = await holdPassToPolicy(
+            input.userId,
+            input.sessionCreatedAt,
+            policy.rememberMs
+        );
         await recordAudit({
             actorId: input.userId,
             action: "account.session.risk",
@@ -309,12 +346,21 @@ export async function deviceKeyLost(
                 ? { dbscId: null, dbscKey: Prisma.DbNull, dbscOverdueSince: null }
                 : { keyId: null, pendingKeyId: null, provenAt: null, proofOverdueSince: null };
         const reasons = storedReasons(risk.reasons);
-        const { rememberMs: _rememberMs, ...columns } = reasons.some((reason) => reason.code === "device-key-lost")
+        const { rememberMs: _rememberMs, ...columns } = reasons.some(
+            (reason) => reason.code === "device-key-lost"
+        )
             ? { rememberMs: 0 }
-            : await rescored(risk, [...reasons, riskReason("device-key-lost")], risk.privateMode === true, sessionCreatedAt);
+            : await rescored(
+                  risk,
+                  [...reasons, riskReason("device-key-lost")],
+                  risk.privateMode === true,
+                  sessionCreatedAt
+              );
         // Only the binding that was read: two calls racing unbind once.
         const where: Prisma.SessionRiskWhereInput =
-            via === "dbsc" ? { sessionId: risk.sessionId, dbscId: risk.dbscId } : { sessionId: risk.sessionId, keyId: risk.keyId };
+            via === "dbsc"
+                ? { sessionId: risk.sessionId, dbscId: risk.dbscId }
+                : { sessionId: risk.sessionId, keyId: risk.keyId };
         const { count } = await prisma.sessionRisk.updateMany({
             where,
             data: { ...unbind, ...(columns as Prisma.SessionRiskUpdateManyMutationInput) }
@@ -355,7 +401,10 @@ export async function judgeSessionRisk(input: {
         const now = new Date();
         // (b) The hinted system.
         if (input.bindClient && platformBreach(risk.issuedPlatform, input.platform)) {
-            return { breach: "platform", detail: { issued: risk.issuedPlatform, now: input.platform } };
+            return {
+                breach: "platform",
+                detail: { issued: risk.issuedPlatform, now: input.platform }
+            };
         }
         // (a) The rotating token.
         const presented = await requestRotor(input.sessionId);
@@ -365,7 +414,10 @@ export async function judgeSessionRisk(input: {
             now
         );
         if (rotor === "reuse") {
-            return { breach: "token-reuse", detail: { presented, newest: risk.rotorSeen, issued: risk.rotorIssued } };
+            return {
+                breach: "token-reuse",
+                detail: { presented, newest: risk.rotorSeen, issued: risk.rotorIssued }
+            };
         }
         const data: Prisma.SessionRiskUpdateInput = {};
         if (rotor === "advance" && presented !== null) {
@@ -380,17 +432,40 @@ export async function judgeSessionRisk(input: {
             now
         });
         if (proof === "lapsed") {
-            const lost = await deviceKeyLost(risk, "device-key", { provenAt: risk.provenAt?.toISOString() ?? null }, input.sessionCreatedAt);
+            const lost = await deviceKeyLost(
+                risk,
+                "device-key",
+                { provenAt: risk.provenAt?.toISOString() ?? null },
+                input.sessionCreatedAt
+            );
             return lost === "asked" ? "ask-again" : null;
         }
         if (proof === "start-overdue") data.proofOverdueSince = now;
         if (risk.dbscId) {
-            const held = readDbscValue(input.sessionId, risk.dbscId, await requestDbscCookie(), now.getTime());
+            const held = readDbscValue(
+                input.sessionId,
+                risk.dbscId,
+                await requestDbscCookie(),
+                now.getTime()
+            );
             if (held === "invalid") return { breach: "device-key", detail: { via: "dbsc" } };
             if (held === "valid" && risk.dbscOverdueSince) data.dbscOverdueSince = null;
             if (held === "missing") {
-                const dbsc = proofVerdict({ bound: true, provenAt: null, overdueSince: risk.dbscOverdueSince, now });
-                if (dbsc === "lapsed") return (await deviceKeyLost(risk, "dbsc", { presented: "no-cookie" }, input.sessionCreatedAt)) === "asked" ? "ask-again" : null;
+                const dbsc = proofVerdict({
+                    bound: true,
+                    provenAt: null,
+                    overdueSince: risk.dbscOverdueSince,
+                    now
+                });
+                if (dbsc === "lapsed")
+                    return (await deviceKeyLost(
+                        risk,
+                        "dbsc",
+                        { presented: "no-cookie" },
+                        input.sessionCreatedAt
+                    )) === "asked"
+                        ? "ask-again"
+                        : null;
                 if (dbsc === "start-overdue") data.dbscOverdueSince = now;
             }
         }
@@ -400,10 +475,14 @@ export async function judgeSessionRisk(input: {
         if (input.ip) {
             const trail = storedTrail(risk.addressTrail);
             const next = followAddress(trail, input.ip, now.getTime());
-            if (next.length !== trail.length || next.some((entry, index) => entry.ip !== trail[index]?.ip)) {
+            if (
+                next.length !== trail.length ||
+                next.some((entry, index) => entry.ip !== trail[index]?.ip)
+            ) {
                 data.addressTrail = next as unknown as Prisma.InputJsonValue;
                 if (concurrentUse(next, now.getTime())) soft.push("concurrent-use");
-                if (trail.length > 0 && trail[trail.length - 1]?.ip !== input.ip) soft.push("network-jump");
+                if (trail.length > 0 && trail[trail.length - 1]?.ip !== input.ip)
+                    soft.push("network-jump");
             }
         }
         const reasons = storedReasons(risk.reasons);
@@ -418,7 +497,10 @@ export async function judgeSessionRisk(input: {
             Object.assign(data, columns);
         }
         if (Object.keys(data).length > 0) {
-            await prisma.sessionRisk.updateMany({ where: { sessionId: input.sessionId }, data: data as Prisma.SessionRiskUpdateManyMutationInput });
+            await prisma.sessionRisk.updateMany({
+                where: { sessionId: input.sessionId },
+                data: data as Prisma.SessionRiskUpdateManyMutationInput
+            });
         }
         return null;
     } catch (error) {
@@ -428,7 +510,12 @@ export async function judgeSessionRisk(input: {
 }
 
 /** The columns a new set of soft signals rewrites. Only tightens. */
-async function rescored(risk: SessionRiskRow, reasons: SessionRiskReason[], privateMode: boolean, sessionCreatedAt: Date) {
+async function rescored(
+    risk: SessionRiskRow,
+    reasons: SessionRiskReason[],
+    privateMode: boolean,
+    sessionCreatedAt: Date
+) {
     const device = (risk.deviceState ?? "known") as DeviceTrustState;
     const { decision, policy, ceiling } = await decide({
         userId: risk.userId,
@@ -446,13 +533,18 @@ async function rescored(risk: SessionRiskRow, reasons: SessionRiskReason[], priv
         level: decision.level,
         ceilingMinutes: ceiling,
         stepUpFactor,
-        policyReasons: orderReasons(policyReasons, policy.reasons[0]) as unknown as Prisma.InputJsonValue,
+        policyReasons: orderReasons(
+            policyReasons,
+            policy.reasons[0]
+        ) as unknown as Prisma.InputJsonValue,
         rememberMs: policy.rememberMs
     };
 }
 
 function orderReasons(reasons: string[], first: string | undefined): string[] {
-    return first ? [first, ...reasons.filter((reason) => reason !== first && reason !== "default")] : reasons;
+    return first
+        ? [first, ...reasons.filter((reason) => reason !== first && reason !== "default")]
+        : reasons;
 }
 
 /** What the browser's proof call reports, already validated by the route. */
@@ -477,13 +569,22 @@ export async function applyRiskReport(
         const hashed: Partial<Record<FingerprintPart, string>> = {};
         for (const part of FINGERPRINT_PARTS) {
             const value = report.fingerprint[part];
-            if (value) hashed[part] = keyedHash("fingerprint", `${risk.userId}\u0000${part}\u0000${value}`);
+            if (value)
+                hashed[part] = keyedHash(
+                    "fingerprint",
+                    `${risk.userId}\u0000${part}\u0000${value}`
+                );
         }
-        const issued = (risk.fingerprint ?? null) as Partial<Record<FingerprintPart, string>> | null;
+        const issued = (risk.fingerprint ?? null) as Partial<
+            Record<FingerprintPart, string>
+        > | null;
         const moved = fingerprintDrift(issued, hashed);
-        const reasons = storedReasons(risk.reasons).filter((reason) => reason.code !== "extension-attested");
+        const reasons = storedReasons(risk.reasons).filter(
+            (reason) => reason.code !== "extension-attested"
+        );
         const add = (code: SessionRiskSignal, parts?: number) => {
-            if (!reasons.some((reason) => reason.code === code)) reasons.push(riskReason(code, parts));
+            if (!reasons.some((reason) => reason.code === code))
+                reasons.push(riskReason(code, parts));
         };
         const privateMode = risk.privateMode === true || report.privateMode === true;
         if (privateMode) add("private-mode");
@@ -554,7 +655,12 @@ export async function afterStolenSession(input: {
         if (input.mark) {
             await prisma.riskDevice.upsert({
                 where: { userId_mark: { userId: input.userId, mark: input.mark } },
-                create: { userId: input.userId, mark: input.mark, flaggedAt: new Date(), flaggedReason: input.breach },
+                create: {
+                    userId: input.userId,
+                    mark: input.mark,
+                    flaggedAt: new Date(),
+                    flaggedReason: input.breach
+                },
                 update: { flaggedAt: new Date(), flaggedReason: input.breach }
             });
         }
@@ -573,7 +679,16 @@ export async function afterStolenSession(input: {
 /** Recent decisions for Account > Security: each with its reasons. */
 export async function recentRiskDecisions(userId: string, take = 10) {
     const rows = await prisma.auditLog.findMany({
-        where: { actorId: userId, action: { in: ["account.session.risk", "account.session.compromised", "account.session.reconfirm"] } },
+        where: {
+            actorId: userId,
+            action: {
+                in: [
+                    "account.session.risk",
+                    "account.session.compromised",
+                    "account.session.reconfirm"
+                ]
+            }
+        },
         orderBy: { at: "desc" },
         take,
         select: { id: true, action: true, at: true, metadata: true }

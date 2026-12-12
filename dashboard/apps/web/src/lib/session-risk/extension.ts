@@ -29,7 +29,11 @@ export function issueAttestation(userId: string, connectionId: string, now = Dat
 }
 
 /** Whether a statement is this account's live extension's, issued here. */
-export async function attestationValid(userId: string, token: string | null | undefined, now = Date.now()): Promise<boolean> {
+export async function attestationValid(
+    userId: string,
+    token: string | null | undefined,
+    now = Date.now()
+): Promise<boolean> {
     const match = token ? PATTERN.exec(token) : null;
     if (!match) return false;
     const [, connectionId, expiry, given] = match as unknown as [string, string, string, string];

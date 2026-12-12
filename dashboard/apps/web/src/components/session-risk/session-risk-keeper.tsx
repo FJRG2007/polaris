@@ -37,7 +37,8 @@ export function SessionRiskKeeper() {
         void run();
         const timer = window.setInterval(() => void run(), ROTOR_INTERVAL_MS);
         const onVisible = () => {
-            if (document.visibilityState === "visible" && Date.now() - last > RETURN_GAP_MS) void run();
+            if (document.visibilityState === "visible" && Date.now() - last > RETURN_GAP_MS)
+                void run();
         };
         document.addEventListener("visibilitychange", onVisible);
         return () => {

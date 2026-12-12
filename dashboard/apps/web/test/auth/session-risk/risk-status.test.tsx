@@ -19,9 +19,12 @@ vi.mock("@/lib/session-risk/client", () => ({
     deviceKeyCapable: () => true,
     passkeyCapable: async () => false
 }));
-vi.mock("@/lib/session-risk/private-mode", () => ({ detectPrivateMode: async () => local.privateMode }));
+vi.mock("@/lib/session-risk/private-mode", () => ({
+    detectPrivateMode: async () => local.privateMode
+}));
 
-const { RiskStatus, expectedSignIn } = await import("../../../src/components/session-risk/risk-status");
+const { RiskStatus, expectedSignIn } =
+    await import("../../../src/components/session-risk/risk-status");
 
 async function open(element: React.ReactElement) {
     await act(async () => {
@@ -35,7 +38,12 @@ describe("RiskStatus", () => {
         const panel = await open(
             <RiskStatus
                 defaultOpen
-                status={{ deviceState: "known", sessionMinutes: 7 * 24 * 60, policyReasons: ["new-device"], level: "low" }}
+                status={{
+                    deviceState: "known",
+                    sessionMinutes: 7 * 24 * 60,
+                    policyReasons: ["new-device"],
+                    level: "low"
+                }}
             />
         );
         const text = panel.textContent ?? "";

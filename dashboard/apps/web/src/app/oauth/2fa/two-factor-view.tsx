@@ -147,8 +147,14 @@ export function TwoFactorView({
         const { error: verifyError } = backup
             ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() })
             : method === "totp"
-              ? await authClient.twoFactor.verifyTotp({ code, trustDevice: trustDevice && canRemember })
-              : await authClient.twoFactor.verifyOtp({ code, trustDevice: trustDevice && canRemember });
+              ? await authClient.twoFactor.verifyTotp({
+                    code,
+                    trustDevice: trustDevice && canRemember
+                })
+              : await authClient.twoFactor.verifyOtp({
+                    code,
+                    trustDevice: trustDevice && canRemember
+                });
         setPending(false);
         if (verifyError) {
             setError(backup ? t("twoFactor.backupInvalid") : t("twoFactor.codeInvalid"));

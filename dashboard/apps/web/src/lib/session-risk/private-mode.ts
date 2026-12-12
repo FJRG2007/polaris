@@ -69,7 +69,10 @@ export async function privateModeFor(
                 await storage.getDirectory();
                 return false;
             } catch (error) {
-                const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+                const message =
+                    error instanceof Error
+                        ? error.message.toLowerCase()
+                        : String(error).toLowerCase();
                 return message.includes("security") || message.includes("unknown transient reason");
             }
         }
@@ -82,6 +85,7 @@ export async function privateModeFor(
 /** The answer for the page this runs in. */
 export async function detectPrivateMode(): Promise<boolean | null> {
     if (typeof navigator === "undefined") return null;
-    const heap = (performance as Performance & { memory?: { jsHeapSizeLimit?: number } }).memory?.jsHeapSizeLimit;
+    const heap = (performance as Performance & { memory?: { jsHeapSizeLimit?: number } }).memory
+        ?.jsHeapSizeLimit;
     return privateModeFor(detectEngine(), navigator.storage as StorageLike | undefined, heap);
 }

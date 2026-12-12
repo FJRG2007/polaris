@@ -113,7 +113,10 @@ export async function notifySessionCompromised(input: {
             body,
             // A risk-engine revocation is explained, with its reasons and a way
             // to sign in again, on Account > Security.
-            href: report.breach === "client" || report.breach === "address" ? SESSIONS_HREF : RISK_HREF,
+            href:
+                report.breach === "client" || report.breach === "address"
+                    ? SESSIONS_HREF
+                    : RISK_HREF,
             actionRequired: true,
             metadata: {
                 breach: report.breach,

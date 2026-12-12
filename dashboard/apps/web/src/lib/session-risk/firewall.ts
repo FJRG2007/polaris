@@ -21,7 +21,10 @@ import { publishWafIntel, recordWafBan } from "@/lib/waf-intel-service";
 /** How long the browser check stands. */
 export const STOLEN_ADDRESS_MS = 60 * 60_000;
 
-export async function reportStolenAddress(ip: string | null, breach: SessionRiskBreach): Promise<void> {
+export async function reportStolenAddress(
+    ip: string | null,
+    breach: SessionRiskBreach
+): Promise<void> {
     if (!ip) return;
     try {
         await recordWafBan({

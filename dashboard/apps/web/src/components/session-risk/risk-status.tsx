@@ -16,8 +16,18 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { detectPrivateMode } from "@/lib/session-risk/private-mode";
 import { Popover, PopoverContent, PopoverTrigger } from "@polaris/ui";
 import { ShieldAlert, ShieldCheck, ShieldQuestion } from "lucide-react";
-import { browserName, detectAdBlocker, deviceKeyCapable, passkeyCapable } from "@/lib/session-risk/client";
-import { PRIVATE_SESSION_MINUTES, RISK_SESSION_MINUTES, type DeviceTrustState, type SessionPolicyReason } from "@polaris/core";
+import {
+    browserName,
+    detectAdBlocker,
+    deviceKeyCapable,
+    passkeyCapable
+} from "@/lib/session-risk/client";
+import {
+    PRIVATE_SESSION_MINUTES,
+    RISK_SESSION_MINUTES,
+    type DeviceTrustState,
+    type SessionPolicyReason
+} from "@polaris/core";
 
 export interface RiskStatusView {
     readonly deviceState: DeviceTrustState | null;
@@ -44,27 +54,51 @@ export interface RiskStatusProps {
 }
 
 /** What the sign-in screen expects this browser to get. */
-export function expectedSignIn(privateMode: boolean | null, ceilingMinutes: number): { minutes: number; reason: SessionPolicyReason } {
-    const base = privateMode ? { minutes: PRIVATE_SESSION_MINUTES, reason: "private-mode" as const } : { minutes: RISK_SESSION_MINUTES, reason: "default" as const };
-    return ceilingMinutes > 0 && ceilingMinutes < base.minutes ? { minutes: ceilingMinutes, reason: "profile" } : base;
+export function expectedSignIn(
+    privateMode: boolean | null,
+    ceilingMinutes: number
+): { minutes: number; reason: SessionPolicyReason } {
+    const base = privateMode
+        ? { minutes: PRIVATE_SESSION_MINUTES, reason: "private-mode" as const }
+        : { minutes: RISK_SESSION_MINUTES, reason: "default" as const };
+    return ceilingMinutes > 0 && ceilingMinutes < base.minutes
+        ? { minutes: ceilingMinutes, reason: "profile" }
+        : base;
 }
 
-export function RiskStatus({ status = null, ceilingMinutes = 0, defaultOpen = false }: RiskStatusProps) {
+export function RiskStatus({
+    status = null,
+    ceilingMinutes = 0,
+    defaultOpen = false
+}: RiskStatusProps) {
     const t = useTranslations("accountSecurity");
     const [local, setLocal] = useState<Local | null>(null);
 
     useEffect(() => {
         let live = true;
-        void Promise.all([detectAdBlocker(), detectPrivateMode(), passkeyCapable()]).then(([adBlocker, privateMode, passkey]) => {
-            if (live) setLocal({ browser: browserName(), adBlocker, privateMode, deviceKey: deviceKeyCapable(), passkey });
-        });
+        void Promise.all([detectAdBlocker(), detectPrivateMode(), passkeyCapable()]).then(
+            ([adBlocker, privateMode, passkey]) => {
+                if (live)
+                    setLocal({
+                        browser: browserName(),
+                        adBlocker,
+                        privateMode,
+                        deviceKey: deviceKeyCapable(),
+                        passkey
+                    });
+            }
+        );
         return () => {
             live = false;
         };
     }, []);
 
     const yesNo = (value: boolean | null | undefined) =>
-        value === null || value === undefined ? t("sessionRisk.unknown") : value ? t("sessionRisk.yes") : t("sessionRisk.no");
+        value === null || value === undefined
+            ? t("sessionRisk.unknown")
+            : value
+              ? t("sessionRisk.yes")
+              : t("sessionRisk.no");
     const duration = (minutes: number) =>
         minutes > 24 * 60 && minutes % (24 * 60) === 0
             ? t("sessionRisk.days", { count: minutes / (24 * 60) })
@@ -75,7 +109,9 @@ export function RiskStatus({ status = null, ceilingMinutes = 0, defaultOpen = fa
     const signedIn = status !== null;
     const expected = expectedSignIn(local?.privateMode ?? null, ceilingMinutes);
     const minutes = signedIn ? (status.sessionMinutes ?? RISK_SESSION_MINUTES) : expected.minutes;
-    const reason: SessionPolicyReason = signedIn ? (status.policyReasons[0] ?? "default") : expected.reason;
+    const reason: SessionPolicyReason = signedIn
+        ? (status.policyReasons[0] ?? "default")
+        : expected.reason;
     const support = !local
         ? t("sessionRisk.unknown")
         : local.deviceKey && local.passkey
@@ -85,8 +121,16 @@ export function RiskStatus({ status = null, ceilingMinutes = 0, defaultOpen = fa
             : local.passkey
               ? t("sessionRisk.support.passkey")
               : t("sessionRisk.support.none");
-    const trust = signedIn && status.deviceState ? t(`sessionRisk.trust.${status.deviceState}`) : t("sessionRisk.trust.signedOut");
-    const Icon = signedIn && (status.level === "high" || status.deviceState === "flagged") ? ShieldAlert : signedIn ? ShieldCheck : ShieldQuestion;
+    const trust =
+        signedIn && status.deviceState
+            ? t(`sessionRisk.trust.${status.deviceState}`)
+            : t("sessionRisk.trust.signedOut");
+    const Icon =
+        signedIn && (status.level === "high" || status.deviceState === "flagged")
+            ? ShieldAlert
+            : signedIn
+              ? ShieldCheck
+              : ShieldQuestion;
 
     const rows: [string, string][] = [
         [t("sessionRisk.browser"), local?.browser ?? t("sessionRisk.unknown")],

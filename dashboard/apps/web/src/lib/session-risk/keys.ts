@@ -14,7 +14,8 @@
 import { loadEnv } from "@polaris/config";
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
-export type RiskKeyPurpose = "rotor" | "fingerprint" | "device-key" | "challenge" | "dbsc-cookie" | "extension";
+export type RiskKeyPurpose =
+    "rotor" | "fingerprint" | "device-key" | "challenge" | "dbsc-cookie" | "extension";
 
 const SALT = "polaris/session-risk/v1";
 const cache = new Map<string, Buffer>();
@@ -61,7 +62,9 @@ export function keyedHash(purpose: RiskKeyPurpose, value: string): string {
  * any key, and a key id is useless to anybody who is not this server.
  */
 export function deviceSecret(userId: string, keyId: string): Buffer {
-    return Buffer.from(hkdfSync("sha512", riskKey("device-key"), keyId, `polaris:device-key:${userId}`, 32));
+    return Buffer.from(
+        hkdfSync("sha512", riskKey("device-key"), keyId, `polaris:device-key:${userId}`, 32)
+    );
 }
 
 /** What the browser signs to prove it holds the key. */
@@ -70,8 +73,15 @@ export function proofMessage(challenge: string): string {
 }
 
 /** Whether `signature` (base64url) is the device key's HMAC-SHA-512 over the challenge. */
-export function deviceProofValid(userId: string, keyId: string, challenge: string, signature: string): boolean {
-    const expected = createHmac("sha512", deviceSecret(userId, keyId)).update(proofMessage(challenge), "utf8").digest();
+export function deviceProofValid(
+    userId: string,
+    keyId: string,
+    challenge: string,
+    signature: string
+): boolean {
+    const expected = createHmac("sha512", deviceSecret(userId, keyId))
+        .update(proofMessage(challenge), "utf8")
+        .digest();
     let given: Buffer;
     try {
         given = Buffer.from(signature, "base64url");
@@ -99,7 +109,12 @@ export function issueChallenge(sessionId: string, use: string, now = Date.now())
 }
 
 /** Whether a challenge was issued here, for this session and use, and is still live. */
-export function challengeValid(sessionId: string, use: string, challenge: string, now = Date.now()): boolean {
+export function challengeValid(
+    sessionId: string,
+    use: string,
+    challenge: string,
+    now = Date.now()
+): boolean {
     const parts = challenge.split(".");
     if (parts.length !== 3) return false;
     const [expiry, nonce, mac] = parts as [string, string, string];

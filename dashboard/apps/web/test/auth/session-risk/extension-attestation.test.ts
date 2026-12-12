@@ -8,7 +8,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris/config", () => ({
-    loadEnv: () => ({ POLARIS_AUTH_SECRET: "test-secret-test-secret-test-secret", POLARIS_SECURE_COOKIES: false })
+    loadEnv: () => ({
+        POLARIS_AUTH_SECRET: "test-secret-test-secret-test-secret",
+        POLARIS_SECURE_COOKIES: false
+    })
 }));
 
 interface Connection {
@@ -19,12 +22,14 @@ const connections = new Map<string, Connection>();
 vi.mock("@polaris/db", () => ({
     prisma: {
         extensionSession: {
-            findUnique: async ({ where }: { where: { id: string } }) => connections.get(where.id) ?? null
+            findUnique: async ({ where }: { where: { id: string } }) =>
+                connections.get(where.id) ?? null
         }
     }
 }));
 
-const { issueAttestation, attestationValid, ATTESTATION_TTL_MS } = await import("../../../src/lib/session-risk/extension");
+const { issueAttestation, attestationValid, ATTESTATION_TTL_MS } =
+    await import("../../../src/lib/session-risk/extension");
 
 const CONN_A = "11111111-1111-1111-1111-111111111111";
 const CONN_B = "22222222-2222-2222-2222-222222222222";

@@ -38,7 +38,13 @@ export async function POST(request: Request): Promise<Response> {
     });
     const claimed = sfString(request.headers.get("sec-secure-session-id"));
     const key = parseStoredJwk(risk?.dbscKey);
-    if (!risk?.dbscId || !key || risk.userId !== session.id || !claimed || !sameText(claimed, risk.dbscId))
+    if (
+        !risk?.dbscId ||
+        !key ||
+        risk.userId !== session.id ||
+        !claimed ||
+        !sameText(claimed, risk.dbscId)
+    )
         return new Response(null, { status: 401, headers: HEADERS });
     const proof = verifyDbscProof(sfString(request.headers.get("secure-session-response")), key);
     if (!proof || !challengeValid(session.sessionId, DBSC_CHALLENGE_USE, proof.challenge)) {

@@ -69,7 +69,10 @@ export interface SessionRiskReason {
 /** A soft signal with its weight; drift is weighed per part that moved. */
 export function riskReason(code: SessionRiskSignal, parts = 1): SessionRiskReason {
     const base = SESSION_RISK_WEIGHTS[code];
-    const weight = code === "fingerprint-drift" ? Math.min(FINGERPRINT_DRIFT_CAP, base * Math.max(1, parts)) : base;
+    const weight =
+        code === "fingerprint-drift"
+            ? Math.min(FINGERPRINT_DRIFT_CAP, base * Math.max(1, parts))
+            : base;
     return { code, weight };
 }
 
@@ -80,7 +83,10 @@ export function riskLevel(score: number): SessionRiskLevel {
 }
 
 /** The score of a set of soft signals, 0 to 100, and its level. */
-export function scoreRisk(reasons: readonly SessionRiskReason[]): { score: number; level: SessionRiskLevel } {
+export function scoreRisk(reasons: readonly SessionRiskReason[]): {
+    score: number;
+    level: SessionRiskLevel;
+} {
     const seen = new Set<SessionRiskSignal>();
     let total = 0;
     for (const reason of reasons) {
@@ -108,7 +114,13 @@ export function decideSessionRisk(
     reasons: readonly SessionRiskReason[]
 ): SessionRiskDecision {
     const { score, level } = scoreRisk(reasons);
-    return { revoke: breach !== null, breach, score: breach ? 100 : score, level: breach ? "high" : level, reasons };
+    return {
+        revoke: breach !== null,
+        breach,
+        score: breach ? 100 : score,
+        level: breach ? "high" : level,
+        reasons
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -160,7 +172,11 @@ export function rotorVerdict(state: RotorState, presented: number | null, now: D
     if (presented > state.issued) return "missing";
     if (presented > state.seen) return "advance";
     if (presented === state.seen) return "ok";
-    if (presented === state.seen - 1 && state.seenAt && now.getTime() - state.seenAt.getTime() <= ROTOR_GRACE_MS)
+    if (
+        presented === state.seen - 1 &&
+        state.seenAt &&
+        now.getTime() - state.seenAt.getTime() <= ROTOR_GRACE_MS
+    )
         return "ok";
     return "reuse";
 }
@@ -201,12 +217,16 @@ export function normalizePlatform(value: string | null | undefined): string | nu
  * nothing stolen: a computer emulating a phone in its developer tools, and an
  * Android phone asking for the desktop site, which can then name Linux.
  */
-export function platformBreach(issued: string | null | undefined, now: string | null | undefined): boolean {
+export function platformBreach(
+    issued: string | null | undefined,
+    now: string | null | undefined
+): boolean {
     const was = normalizePlatform(issued);
     const is = normalizePlatform(now);
     if (!was || !is || was === is) return false;
     if (DESKTOP.has(was) && MOBILE.has(is)) return false;
-    if ((was === "android" && is === "linux") || (was === "linux" && is === "android")) return false;
+    if ((was === "android" && is === "linux") || (was === "linux" && is === "android"))
+        return false;
     return DESKTOP.has(was) || MOBILE.has(was) ? DESKTOP.has(is) || MOBILE.has(is) : false;
 }
 
@@ -248,7 +268,14 @@ export function proofVerdict(input: {
 // Soft signals.
 
 /** Fingerprint parts the browser reports. Each is hashed with a server key. */
-export const FINGERPRINT_PARTS = ["canvas", "webgl", "fonts", "screen", "timezone", "hints"] as const;
+export const FINGERPRINT_PARTS = [
+    "canvas",
+    "webgl",
+    "fonts",
+    "screen",
+    "timezone",
+    "hints"
+] as const;
 export type FingerprintPart = (typeof FINGERPRINT_PARTS)[number];
 
 /** How many parts present on both sides differ. */
@@ -320,8 +347,13 @@ export interface DeviceHistory {
     readonly flaggedAt: Date | null;
 }
 
-export function deviceTrustState(history: DeviceHistory | null, now: Date, rememberedPass = false): DeviceTrustState {
-    if (history?.flaggedAt && now.getTime() - history.flaggedAt.getTime() < FLAG_MS) return "flagged";
+export function deviceTrustState(
+    history: DeviceHistory | null,
+    now: Date,
+    rememberedPass = false
+): DeviceTrustState {
+    if (history?.flaggedAt && now.getTime() - history.flaggedAt.getTime() < FLAG_MS)
+        return "flagged";
     if (!history) return "new";
     if (rememberedPass) return "trusted";
     const age = now.getTime() - history.firstSeenAt.getTime();
@@ -408,15 +440,22 @@ export function riskSessionPolicy(input: SessionPolicyInput): SessionPolicy {
         noRemember();
         stepUpFactor = Math.min(stepUpFactor, 0.25);
     }
-    if (input.accountMaxMinutes > 0) limits.push({ minutes: input.accountMaxMinutes, reason: "account-limit" });
+    if (input.accountMaxMinutes > 0)
+        limits.push({ minutes: input.accountMaxMinutes, reason: "account-limit" });
     if (input.profile) {
         const rules = SECURITY_PROFILE_RULES[input.profile.level];
-        if (rules.sessionMaxMinutes > 0) limits.push({ minutes: rules.sessionMaxMinutes, reason: "profile" });
+        if (rules.sessionMaxMinutes > 0)
+            limits.push({ minutes: rules.sessionMaxMinutes, reason: "profile" });
         rememberMs = Math.min(rememberMs, rules.trustedDeviceMs);
     }
     // Stable: on a tie the earlier (more specific) reason names the length.
     const binding = limits.reduce((best, next) => (next.minutes < best.minutes ? next : best));
-    const reasons = [binding.reason, ...limits.map((limit) => limit.reason).filter((reason) => reason !== binding.reason && reason !== "default")];
+    const reasons = [
+        binding.reason,
+        ...limits
+            .map((limit) => limit.reason)
+            .filter((reason) => reason !== binding.reason && reason !== "default")
+    ];
     return {
         sessionMinutes: binding.minutes,
         remember: rememberMs > 0,
@@ -452,7 +491,11 @@ export function policyCeiling(policy: Pick<SessionPolicy, "sessionMinutes" | "re
  * of the new limit and `PRIVATE_SESSION_MINUTES` from now, and never lengthens
  * a ceiling it already had.
  */
-export function tightenedCeiling(limitMinutes: number, previous: number | null | undefined, ageMinutes: number): number {
+export function tightenedCeiling(
+    limitMinutes: number,
+    previous: number | null | undefined,
+    ageMinutes: number
+): number {
     const before = typeof previous === "number" && previous > 0 ? previous : 0;
     const next = shorterCeiling(limitMinutes, before);
     if (next <= 0 || (before > 0 && next >= before)) return next;

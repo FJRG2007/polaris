@@ -15,7 +15,10 @@ import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@polaris/config", () => ({
-    loadEnv: () => ({ POLARIS_AUTH_SECRET: "test-secret-test-secret-test-secret", POLARIS_SECURE_COOKIES: false })
+    loadEnv: () => ({
+        POLARIS_AUTH_SECRET: "test-secret-test-secret-test-secret",
+        POLARIS_SECURE_COOKIES: false
+    })
 }));
 
 const request = { cookie: "", platform: "Windows" as string | null };
@@ -56,25 +59,42 @@ const rows = new Map<string, Row>();
 const updates: unknown[] = [];
 const prisma = {
     sessionRisk: {
-        findUnique: async ({ where }: { where: { sessionId: string } }) => rows.get(where.sessionId) ?? null,
+        findUnique: async ({ where }: { where: { sessionId: string } }) =>
+            rows.get(where.sessionId) ?? null,
         create: async ({ data }: { data: Row }) => data,
         count: async () => 0,
         findMany: async () => [],
-        update: async ({ where, data }: { where: { sessionId: string }; data: Record<string, unknown> }) => {
+        update: async ({
+            where,
+            data
+        }: {
+            where: { sessionId: string };
+            data: Record<string, unknown>;
+        }) => {
             const row = rows.get(where.sessionId) as Row;
             updates.push(data);
             for (const [key, value] of Object.entries(data)) {
                 if (value && typeof value === "object" && "increment" in (value as object))
-                    (row as unknown as Record<string, number>)[key] += (value as { increment: number }).increment;
+                    (row as unknown as Record<string, number>)[key] += (
+                        value as { increment: number }
+                    ).increment;
                 else (row as unknown as Record<string, unknown>)[key] = value;
             }
             return row;
         },
-        updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        updateMany: async ({
+            where,
+            data
+        }: {
+            where: Record<string, unknown>;
+            data: Record<string, unknown>;
+        }) => {
             updates.push(data);
             const row = rows.get(where.sessionId as string);
             if (!row) return { count: 1 };
-            const matches = Object.entries(where).every(([key, value]) => (row as unknown as Record<string, unknown>)[key] === value);
+            const matches = Object.entries(where).every(
+                ([key, value]) => (row as unknown as Record<string, unknown>)[key] === value
+            );
             if (!matches) return { count: 0 };
             Object.assign(row, data);
             return { count: 1 };
@@ -91,11 +111,16 @@ vi.mock("@/lib/two-factor-policy-service", () => ({
         return true;
     }
 }));
-vi.mock("@polaris/auth", () => ({ TRUST_DEVICE_COOKIE_NAMES: [], currentTrustedDevice: () => null }));
+vi.mock("@polaris/auth", () => ({
+    TRUST_DEVICE_COOKIE_NAMES: [],
+    currentTrustedDevice: () => null
+}));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
 vi.mock("@/lib/security-profile", () => ({ securityProfileOf: async () => null }));
 vi.mock("@/lib/device-trust", () => ({ requestFromTrustedDevice: async () => false }));
-vi.mock("@/lib/device-sessions/device-key", () => ({ requestDeviceMarks: async () => ({ browserMark: null, machineMark: null }) }));
+vi.mock("@/lib/device-sessions/device-key", () => ({
+    requestDeviceMarks: async () => ({ browserMark: null, machineMark: null })
+}));
 
 const revoked: { breach: string }[] = [];
 vi.mock("@/lib/session-guard", () => ({
@@ -105,7 +130,11 @@ vi.mock("@/lib/session-guard", () => ({
 }));
 vi.mock("@/lib/session", () => ({
     backgroundUser: async () => ({ id: "user-a" }),
-    resolveSession: async () => ({ id: "user-a", sessionId: "session-a", sessionCreatedAt: new Date() })
+    resolveSession: async () => ({
+        id: "user-a",
+        sessionId: "session-a",
+        sessionCreatedAt: new Date()
+    })
 }));
 vi.mock("@/lib/same-origin", () => ({ sameOrigin: () => true }));
 vi.mock("@/lib/request-context", () => ({ clientUserAgentPlatform: async () => request.platform }));
@@ -144,8 +173,20 @@ function row(overrides: Partial<Row> = {}): Row {
     };
 }
 
-const judge = (risk: Row, platform: string | null = "Windows", ip = "10.0.0.1", sessionCreatedAt = new Date()) =>
-    judgeSessionRisk({ sessionId: "session-a", sessionCreatedAt, risk: risk as never, ip, platform, bindClient: true });
+const judge = (
+    risk: Row,
+    platform: string | null = "Windows",
+    ip = "10.0.0.1",
+    sessionCreatedAt = new Date()
+) =>
+    judgeSessionRisk({
+        sessionId: "session-a",
+        sessionCreatedAt,
+        risk: risk as never,
+        ip,
+        platform,
+        bindClient: true
+    });
 
 beforeEach(() => {
     rows.clear();
@@ -161,23 +202,31 @@ beforeEach(() => {
 describe("judgeSessionRisk", () => {
     it("ends a session presented with an old rotor generation after a newer one was used", async () => {
         request.cookie = `polaris.session_rotor=${rotorValue("session-a", 2)}`;
-        const verdict = await judge(row({ rotorIssued: 5, rotorSeen: 5, rotorSeenAt: new Date(Date.now() - 10 * 60_000) }));
+        const verdict = await judge(
+            row({ rotorIssued: 5, rotorSeen: 5, rotorSeenAt: new Date(Date.now() - 10 * 60_000) })
+        );
         expect(verdict).toEqual(expect.objectContaining({ breach: "token-reuse" }));
     });
 
     it("lets the newest generation through and records a newer one", async () => {
         request.cookie = `polaris.session_rotor=${rotorValue("session-a", 6)}`;
-        expect(await judge(row({ rotorIssued: 6, rotorSeen: 5, rotorSeenAt: new Date() }))).toBeNull();
+        expect(
+            await judge(row({ rotorIssued: 6, rotorSeen: 5, rotorSeenAt: new Date() }))
+        ).toBeNull();
         expect(updates.some((data) => (data as { rotorSeen?: number }).rotorSeen === 6)).toBe(true);
     });
 
     it("does not count a rotor made for another session", async () => {
         request.cookie = `polaris.session_rotor=${rotorValue("session-b", 1)}`;
-        expect(await judge(row({ rotorIssued: 5, rotorSeen: 5, rotorSeenAt: new Date() }))).toBeNull();
+        expect(
+            await judge(row({ rotorIssued: 5, rotorSeen: 5, rotorSeenAt: new Date() }))
+        ).toBeNull();
     });
 
     it("ends a session whose hinted system changed from the one it was issued on", async () => {
-        expect(await judge(row(), "macOS")).toEqual(expect.objectContaining({ breach: "platform" }));
+        expect(await judge(row(), "macOS")).toEqual(
+            expect.objectContaining({ breach: "platform" })
+        );
         expect(await judge(row(), "Android")).toBeNull();
         expect(
             await judgeSessionRisk({
@@ -229,14 +278,21 @@ describe("judgeSessionRisk", () => {
         });
         rows.set("session-a", risk);
         expect(await judge(risk, "Windows", "10.0.0.1", opened)).toBeNull();
-        const written = updates.find((data) => "ceilingMinutes" in (data as object)) as { ceilingMinutes: number; level: string };
+        const written = updates.find((data) => "ceilingMinutes" in (data as object)) as {
+            ceilingMinutes: number;
+            level: string;
+        };
         expect(written.level).toBe("high");
         expect(written.ceilingMinutes).toBeGreaterThan(10 * day);
         expect(written.ceilingMinutes).toBeLessThanOrEqual(11 * day + 1);
     });
 
     const lapsed = () =>
-        row({ keyId: "k", provenAt: new Date(Date.now() - 3 * 60 * 60_000), proofOverdueSince: new Date(Date.now() - 20 * 60_000) });
+        row({
+            keyId: "k",
+            provenAt: new Date(Date.now() - 3 * 60 * 60_000),
+            proofOverdueSince: new Date(Date.now() - 20 * 60_000)
+        });
 
     it("asks a bound session that keeps being used without its device key for the second step, never ends it", async () => {
         const risk = lapsed();
@@ -280,13 +336,18 @@ describe("POST /api/session/risk", () => {
             })
         });
     const signatureBy = (key: string, challenge: string, user = "user-a") =>
-        createHmac("sha512", keys.deviceSecret(user, key)).update(keys.proofMessage(challenge)).digest("base64url");
+        createHmac("sha512", keys.deviceSecret(user, key))
+            .update(keys.proofMessage(challenge))
+            .digest("base64url");
 
     it("ends the session when the bound device key answers wrongly", async () => {
         rows.set("session-a", row({ keyId }));
         const challenge = keys.issueChallenge("session-a", "proof");
         const response = await route.POST(
-            proofRequest({ challenge, proof: { keyId, signature: signatureBy("B".repeat(43), challenge) } })
+            proofRequest({
+                challenge,
+                proof: { keyId, signature: signatureBy("B".repeat(43), challenge) }
+            })
         );
         expect(response.status).toBe(401);
         expect(revoked).toEqual([expect.objectContaining({ breach: "device-key" })]);
@@ -296,14 +357,22 @@ describe("POST /api/session/risk", () => {
         rows.set("session-a", row({ keyId }));
         const challenge = keys.issueChallenge("session-a", "proof");
         const other = "C".repeat(43);
-        await route.POST(proofRequest({ challenge, proof: { keyId: other, signature: signatureBy(other, challenge) } }));
+        await route.POST(
+            proofRequest({
+                challenge,
+                proof: { keyId: other, signature: signatureBy(other, challenge) }
+            })
+        );
         expect(revoked[0]?.breach).toBe("device-key");
     });
 
     it("never ends a session whose key the browser wiped: asks the second step, then enrolls a new key", async () => {
         // Seven days unused: the browser cleared the script storage holding the
         // key, the HttpOnly session cookie survived.
-        rows.set("session-a", row({ keyId, provenAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) }));
+        rows.set(
+            "session-a",
+            row({ keyId, provenAt: new Date(Date.now() - 8 * 24 * 60 * 60_000) })
+        );
         const challenge = keys.issueChallenge("session-a", "proof");
         const response = await route.POST(proofRequest({ challenge, keyMissing: true }));
         expect(response.status).toBe(200);
@@ -324,7 +393,9 @@ describe("POST /api/session/risk", () => {
         const signature = createHmac("sha512", Buffer.from(offered.enroll.key, "base64url"))
             .update(keys.proofMessage(next))
             .digest("base64url");
-        await route.POST(proofRequest({ challenge: next, proof: { keyId: offered.enroll.keyId, signature } }));
+        await route.POST(
+            proofRequest({ challenge: next, proof: { keyId: offered.enroll.keyId, signature } })
+        );
         expect(rows.get("session-a")?.keyId).toBe(offered.enroll.keyId);
         expect(revoked).toEqual([]);
     });
@@ -333,7 +404,9 @@ describe("POST /api/session/risk", () => {
         stepUp.possible = false;
         rows.set("session-a", row({ keyId }));
         const challenge = keys.issueChallenge("session-a", "proof");
-        const answer = (await (await route.POST(proofRequest({ challenge, keyMissing: true }))).json()) as {
+        const answer = (await (
+            await route.POST(proofRequest({ challenge, keyMissing: true }))
+        ).json()) as {
             askAgain: boolean;
             enroll: { keyId: string } | null;
         };
@@ -343,9 +416,19 @@ describe("POST /api/session/risk", () => {
     });
 
     it("proves the session with the right key and hands out a new rotor generation", async () => {
-        rows.set("session-a", row({ keyId, rotorIssued: 1, rotorSeen: 1, rotorSeenAt: new Date(Date.now() - 10 * 60_000) }));
+        rows.set(
+            "session-a",
+            row({
+                keyId,
+                rotorIssued: 1,
+                rotorSeen: 1,
+                rotorSeenAt: new Date(Date.now() - 10 * 60_000)
+            })
+        );
         const challenge = keys.issueChallenge("session-a", "proof");
-        const response = await route.POST(proofRequest({ challenge, proof: { keyId, signature: signatureBy(keyId, challenge) } }));
+        const response = await route.POST(
+            proofRequest({ challenge, proof: { keyId, signature: signatureBy(keyId, challenge) } })
+        );
         expect(response.status).toBe(200);
         expect(revoked).toEqual([]);
         expect(rows.get("session-a")?.provenAt).toBeInstanceOf(Date);
@@ -356,30 +439,49 @@ describe("POST /api/session/risk", () => {
     it("offers an unbound session a key, and binds it only once the browser proves it holds it", async () => {
         rows.set("session-a", row());
         const challenge = keys.issueChallenge("session-a", "proof");
-        const first = (await (await route.POST(proofRequest({ challenge }))).json()) as { enroll: { keyId: string; key: string } };
+        const first = (await (await route.POST(proofRequest({ challenge }))).json()) as {
+            enroll: { keyId: string; key: string };
+        };
         expect(first.enroll.keyId).toMatch(/^[A-Za-z0-9_-]{43}$/);
         expect(rows.get("session-a")?.keyId).toBeNull();
         const signature = createHmac("sha512", Buffer.from(first.enroll.key, "base64url"))
             .update(keys.proofMessage(challenge))
             .digest("base64url");
-        await route.POST(proofRequest({ challenge, proof: { keyId: first.enroll.keyId, signature } }));
+        await route.POST(
+            proofRequest({ challenge, proof: { keyId: first.enroll.keyId, signature } })
+        );
         expect(rows.get("session-a")?.keyId).toBe(first.enroll.keyId);
     });
 
     it("hands tabs proving together the same rotor generation", async () => {
-        rows.set("session-a", row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date(Date.now() - 10 * 60_000) }));
+        rows.set(
+            "session-a",
+            row({ rotorIssued: 4, rotorSeen: 4, rotorSeenAt: new Date(Date.now() - 10 * 60_000) })
+        );
         const first = keys.issueChallenge("session-a", "proof");
         await route.POST(proofRequest({ challenge: first, capable: false }));
         expect(jar.get("polaris.session_rotor")).toBe(rotorValue("session-a", 5));
         jar.clear();
-        await route.POST(proofRequest({ challenge: keys.issueChallenge("session-a", "proof"), capable: false }));
+        await route.POST(
+            proofRequest({ challenge: keys.issueChallenge("session-a", "proof"), capable: false })
+        );
         expect(jar.get("polaris.session_rotor")).toBe(rotorValue("session-a", 5));
         expect(rows.get("session-a")?.rotorIssued).toBe(5);
     });
 
     it("gives a bound session no new rotor generation from a call its key did not answer", async () => {
-        rows.set("session-a", row({ keyId, rotorIssued: 2, rotorSeen: 2, rotorSeenAt: new Date(Date.now() - 10 * 60_000) }));
-        const response = await route.POST(proofRequest({ challenge: keys.issueChallenge("session-a", "proof") }));
+        rows.set(
+            "session-a",
+            row({
+                keyId,
+                rotorIssued: 2,
+                rotorSeen: 2,
+                rotorSeenAt: new Date(Date.now() - 10 * 60_000)
+            })
+        );
+        const response = await route.POST(
+            proofRequest({ challenge: keys.issueChallenge("session-a", "proof") })
+        );
         expect(response.status).toBe(200);
         expect(rows.get("session-a")?.rotorIssued).toBe(2);
         expect(jar.get("polaris.session_rotor")).toBeUndefined();
@@ -387,13 +489,17 @@ describe("POST /api/session/risk", () => {
 
     it("gives a session opened before the engine no absolute ceiling", async () => {
         rows.set("session-a", row());
-        await route.POST(proofRequest({ challenge: keys.issueChallenge("session-a", "proof"), capable: false }));
+        await route.POST(
+            proofRequest({ challenge: keys.issueChallenge("session-a", "proof"), capable: false })
+        );
         expect(rows.get("session-a")?.ceilingMinutes).toBeNull();
     });
 
     it("refuses a challenge from another session", async () => {
         rows.set("session-a", row({ keyId }));
-        const response = await route.POST(proofRequest({ challenge: keys.issueChallenge("session-b", "proof"), keyMissing: true }));
+        const response = await route.POST(
+            proofRequest({ challenge: keys.issueChallenge("session-b", "proof"), keyMissing: true })
+        );
         expect(response.status).toBe(409);
         expect(revoked).toEqual([]);
     });

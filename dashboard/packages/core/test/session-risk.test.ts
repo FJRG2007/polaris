@@ -13,12 +13,21 @@ const ago = (ms: number) => new Date(now.getTime() - ms);
 describe("rotor issuing", () => {
     it("hands out the newest generation again until it has been presented", () => {
         expect(risk.rotorShouldAdvance({ issued: 0, seen: 0, seenAt: null }, now)).toBe(true);
-        expect(risk.rotorShouldAdvance({ issued: 5, seen: 4, seenAt: ago(60 * 60_000) }, now)).toBe(false);
+        expect(risk.rotorShouldAdvance({ issued: 5, seen: 4, seenAt: ago(60 * 60_000) }, now)).toBe(
+            false
+        );
     });
 
     it("advances at most once per gap, however many tabs ask", () => {
-        expect(risk.rotorShouldAdvance({ issued: 5, seen: 5, seenAt: ago(risk.ROTOR_MIN_GAP_MS - 1) }, now)).toBe(false);
-        expect(risk.rotorShouldAdvance({ issued: 5, seen: 5, seenAt: ago(risk.ROTOR_MIN_GAP_MS) }, now)).toBe(true);
+        expect(
+            risk.rotorShouldAdvance(
+                { issued: 5, seen: 5, seenAt: ago(risk.ROTOR_MIN_GAP_MS - 1) },
+                now
+            )
+        ).toBe(false);
+        expect(
+            risk.rotorShouldAdvance({ issued: 5, seen: 5, seenAt: ago(risk.ROTOR_MIN_GAP_MS) }, now)
+        ).toBe(true);
     });
 });
 
@@ -26,9 +35,21 @@ describe("session ceilings", () => {
     const day = 24 * 60;
 
     it("sets no absolute ceiling when only the default binds", () => {
-        const policy = risk.riskSessionPolicy({ profile: null, accountMaxMinutes: 0, privateMode: false, device: "known", level: "low" });
+        const policy = risk.riskSessionPolicy({
+            profile: null,
+            accountMaxMinutes: 0,
+            privateMode: false,
+            device: "known",
+            level: "low"
+        });
         expect(risk.policyCeiling(policy)).toBe(0);
-        const shortened = risk.riskSessionPolicy({ profile: null, accountMaxMinutes: 0, privateMode: true, device: "known", level: "low" });
+        const shortened = risk.riskSessionPolicy({
+            profile: null,
+            accountMaxMinutes: 0,
+            privateMode: true,
+            device: "known",
+            level: "low"
+        });
         expect(risk.policyCeiling(shortened)).toBe(risk.PRIVATE_SESSION_MINUTES);
     });
 
@@ -54,12 +75,18 @@ describe("session ceilings", () => {
 describe("rotating session token", () => {
     it("accepts the newest generation and records a newer one", () => {
         expect(risk.rotorVerdict({ issued: 3, seen: 3, seenAt: ago(60_000) }, 3, now)).toBe("ok");
-        expect(risk.rotorVerdict({ issued: 4, seen: 3, seenAt: ago(60_000) }, 4, now)).toBe("advance");
+        expect(risk.rotorVerdict({ issued: 4, seen: 3, seenAt: ago(60_000) }, 4, now)).toBe(
+            "advance"
+        );
     });
 
     it("accepts the one before the newest only inside the grace", () => {
-        expect(risk.rotorVerdict({ issued: 4, seen: 4, seenAt: ago(risk.ROTOR_GRACE_MS - 1) }, 3, now)).toBe("ok");
-        expect(risk.rotorVerdict({ issued: 4, seen: 4, seenAt: ago(risk.ROTOR_GRACE_MS + 1) }, 3, now)).toBe("reuse");
+        expect(
+            risk.rotorVerdict({ issued: 4, seen: 4, seenAt: ago(risk.ROTOR_GRACE_MS - 1) }, 3, now)
+        ).toBe("ok");
+        expect(
+            risk.rotorVerdict({ issued: 4, seen: 4, seenAt: ago(risk.ROTOR_GRACE_MS + 1) }, 3, now)
+        ).toBe("reuse");
     });
 
     it("calls an old copy presented after rotation reuse", () => {
@@ -69,7 +96,9 @@ describe("rotating session token", () => {
 
     it("never calls a generation the browser never received reuse", () => {
         // Issued 5 but the response was lost: the browser still holds 4, the newest presented.
-        expect(risk.rotorVerdict({ issued: 5, seen: 4, seenAt: ago(60 * 60_000) }, 4, now)).toBe("ok");
+        expect(risk.rotorVerdict({ issued: 5, seen: 4, seenAt: ago(60 * 60_000) }, 4, now)).toBe(
+            "ok"
+        );
     });
 
     it("reads a missing rotor as missing (soft), and a session without one as nothing", () => {
@@ -106,27 +135,58 @@ describe("platform change", () => {
 
 describe("device key", () => {
     it("is nothing to a session without one", () => {
-        expect(risk.proofVerdict({ bound: false, provenAt: null, overdueSince: null, now })).toBe("ok");
+        expect(risk.proofVerdict({ bound: false, provenAt: null, overdueSince: null, now })).toBe(
+            "ok"
+        );
     });
 
     it("stands while the last proof is fresh", () => {
-        expect(risk.proofVerdict({ bound: true, provenAt: ago(risk.PROOF_TTL_MS - 1), overdueSince: null, now })).toBe("ok");
+        expect(
+            risk.proofVerdict({
+                bound: true,
+                provenAt: ago(risk.PROOF_TTL_MS - 1),
+                overdueSince: null,
+                now
+            })
+        ).toBe("ok");
     });
 
     it("starts counting when the proof lapses and lapses only after continued use without one", () => {
-        expect(risk.proofVerdict({ bound: true, provenAt: ago(risk.PROOF_TTL_MS + 1), overdueSince: null, now })).toBe("start-overdue");
-        expect(risk.proofVerdict({ bound: true, provenAt: ago(risk.PROOF_TTL_MS + 1), overdueSince: ago(60_000), now })).toBe("overdue");
-        expect(risk.proofVerdict({ bound: true, provenAt: ago(risk.PROOF_TTL_MS * 4), overdueSince: ago(risk.PROOF_OVERDUE_MS + 1), now })).toBe("lapsed");
+        expect(
+            risk.proofVerdict({
+                bound: true,
+                provenAt: ago(risk.PROOF_TTL_MS + 1),
+                overdueSince: null,
+                now
+            })
+        ).toBe("start-overdue");
+        expect(
+            risk.proofVerdict({
+                bound: true,
+                provenAt: ago(risk.PROOF_TTL_MS + 1),
+                overdueSince: ago(60_000),
+                now
+            })
+        ).toBe("overdue");
+        expect(
+            risk.proofVerdict({
+                bound: true,
+                provenAt: ago(risk.PROOF_TTL_MS * 4),
+                overdueSince: ago(risk.PROOF_OVERDUE_MS + 1),
+                now
+            })
+        ).toBe("lapsed");
     });
 });
 
 describe("soft signals", () => {
-    const every: risk.SessionRiskReason[] = risk.SESSION_RISK_SIGNALS.filter((code) => code !== "extension-attested").map((code) =>
-        risk.riskReason(code, 6)
-    );
+    const every: risk.SessionRiskReason[] = risk.SESSION_RISK_SIGNALS.filter(
+        (code) => code !== "extension-attested"
+    ).map((code) => risk.riskReason(code, 6));
 
     it("never revoke alone, nor all together", () => {
-        for (const reason of every) expect(risk.decideSessionRisk(null, [reason]).revoke).toBe(false);
+        for (const reason of every)
+            expect(risk.decideSessionRisk(null, [reason]).revoke).toBe(false);
         const all = risk.decideSessionRisk(null, every);
         expect(all.revoke).toBe(false);
         expect(all.level).toBe("high");
@@ -141,13 +201,21 @@ describe("soft signals", () => {
     it("weighs fingerprint drift per part, capped", () => {
         expect(risk.riskReason("fingerprint-drift", 1).weight).toBe(10);
         expect(risk.riskReason("fingerprint-drift", 6).weight).toBe(30);
-        expect(risk.fingerprintDrift({ canvas: "a", screen: "b" }, { canvas: "a", screen: "c", fonts: "x" })).toBe(1);
+        expect(
+            risk.fingerprintDrift(
+                { canvas: "a", screen: "b" },
+                { canvas: "a", screen: "c", fonts: "x" }
+            )
+        ).toBe(1);
         expect(risk.fingerprintDrift(null, { canvas: "a" })).toBe(0);
     });
 
     it("lets the extension lower the score", () => {
         const plain = risk.decideSessionRisk(null, [risk.riskReason("new-device")]);
-        const vouched = risk.decideSessionRisk(null, [risk.riskReason("new-device"), risk.riskReason("extension-attested")]);
+        const vouched = risk.decideSessionRisk(null, [
+            risk.riskReason("new-device"),
+            risk.riskReason("extension-attested")
+        ]);
         expect(vouched.score).toBeLessThan(plain.score);
     });
 
@@ -164,10 +232,28 @@ describe("soft signals", () => {
 describe("device trust", () => {
     it("names the four states", () => {
         expect(risk.deviceTrustState(null, now)).toBe("new");
-        expect(risk.deviceTrustState({ firstSeenAt: ago(60_000), sessions: 1, flaggedAt: null }, now)).toBe("known");
-        expect(risk.deviceTrustState({ firstSeenAt: ago(30 * 86_400_000), sessions: 5, flaggedAt: null }, now)).toBe("trusted");
-        expect(risk.deviceTrustState({ firstSeenAt: ago(60_000), sessions: 1, flaggedAt: null }, now, true)).toBe("trusted");
-        expect(risk.deviceTrustState({ firstSeenAt: ago(90 * 86_400_000), sessions: 9, flaggedAt: ago(86_400_000) }, now)).toBe("flagged");
+        expect(
+            risk.deviceTrustState({ firstSeenAt: ago(60_000), sessions: 1, flaggedAt: null }, now)
+        ).toBe("known");
+        expect(
+            risk.deviceTrustState(
+                { firstSeenAt: ago(30 * 86_400_000), sessions: 5, flaggedAt: null },
+                now
+            )
+        ).toBe("trusted");
+        expect(
+            risk.deviceTrustState(
+                { firstSeenAt: ago(60_000), sessions: 1, flaggedAt: null },
+                now,
+                true
+            )
+        ).toBe("trusted");
+        expect(
+            risk.deviceTrustState(
+                { firstSeenAt: ago(90 * 86_400_000), sessions: 9, flaggedAt: ago(86_400_000) },
+                now
+            )
+        ).toBe("flagged");
     });
 
     it("never trusts a device it has no history of, even with a pass", () => {
@@ -176,7 +262,13 @@ describe("device trust", () => {
 });
 
 describe("adaptive policy", () => {
-    const base = { profile: null, accountMaxMinutes: 0, privateMode: false, device: "known" as const, level: "low" as const };
+    const base = {
+        profile: null,
+        accountMaxMinutes: 0,
+        privateMode: false,
+        device: "known" as const,
+        level: "low" as const
+    };
 
     it("gives a private-window sign-in 24 hours and never remembers it", () => {
         const policy = risk.riskSessionPolicy({ ...base, privateMode: true });
@@ -212,7 +304,11 @@ describe("adaptive policy", () => {
         expect(maximum.sessionMinutes).toBe(12 * 60);
         expect(maximum.rememberMs).toBeLessThanOrEqual(12 * 60 * 60_000);
         expect(maximum.reasons[0]).toBe("profile");
-        const reinforced = risk.riskSessionPolicy({ ...base, profile: { level: "reinforced", since }, privateMode: true });
+        const reinforced = risk.riskSessionPolicy({
+            ...base,
+            profile: { level: "reinforced", since },
+            privateMode: true
+        });
         expect(reinforced.sessionMinutes).toBe(24 * 60);
         expect(risk.riskSessionPolicy({ ...base, accountMaxMinutes: 60 }).sessionMinutes).toBe(60);
     });

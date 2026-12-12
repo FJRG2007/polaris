@@ -596,7 +596,14 @@ export async function guardSession({
         });
         if (stolen === "ask-again") return { ok: false, redirect: STEP_UP_PATH };
         if (stolen) {
-            await endStolenSession({ userId, sessionId, state, verdict: stolen, ip: ip ?? null, asked });
+            await endStolenSession({
+                userId,
+                sessionId,
+                state,
+                verdict: stolen,
+                ip: ip ?? null,
+                asked
+            });
             return { ok: false, redirect: "/oauth/login?compromised=1" };
         }
     }
@@ -813,7 +820,13 @@ export async function guardSession({
 async function endStolenSession(input: {
     userId: string;
     sessionId: string;
-    state: { userAgent: string | null; userAgentBrands: string | null; userAgentPlatform: string | null; browserMark: string | null; machineMark: string | null };
+    state: {
+        userAgent: string | null;
+        userAgentBrands: string | null;
+        userAgentPlatform: string | null;
+        browserMark: string | null;
+        machineMark: string | null;
+    };
     verdict: RiskVerdict;
     ip: string | null;
     asked: { userAgent: string | null; brands: string | null; platform: string | null };
@@ -862,7 +875,11 @@ async function endStolenSession(input: {
  * End a session as stolen from outside the guard: the browser's own proof call
  * found a device key that answered wrongly, or a session that lost its key.
  */
-export async function revokeStolenSession(userId: string, sessionId: string, verdict: RiskVerdict): Promise<void> {
+export async function revokeStolenSession(
+    userId: string,
+    sessionId: string,
+    verdict: RiskVerdict
+): Promise<void> {
     const state = await prisma.sessionState.findUnique({
         where: { sessionId },
         select: {

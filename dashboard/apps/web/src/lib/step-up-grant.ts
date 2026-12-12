@@ -72,7 +72,10 @@ export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
  *  An unreadable answer is no change: the profile's window stands. */
 async function riskStepUpFactor(sessionId: string): Promise<number | null> {
     try {
-        const risk = await prisma.sessionRisk.findUnique({ where: { sessionId }, select: { stepUpFactor: true } });
+        const risk = await prisma.sessionRisk.findUnique({
+            where: { sessionId },
+            select: { stepUpFactor: true }
+        });
         return risk?.stepUpFactor ?? null;
     } catch {
         return null;

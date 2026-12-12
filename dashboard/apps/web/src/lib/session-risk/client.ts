@@ -24,7 +24,11 @@ const DB_NAME = "polaris-device-keys";
 const STORE = "keys";
 
 function secure(): boolean {
-    return typeof window !== "undefined" && window.isSecureContext && Boolean(globalThis.crypto?.subtle);
+    return (
+        typeof window !== "undefined" &&
+        window.isSecureContext &&
+        Boolean(globalThis.crypto?.subtle)
+    );
 }
 
 /** Whether this browser can hold a non-extractable device key. */
@@ -35,8 +39,13 @@ export function deviceKeyCapable(): boolean {
 /** Whether this browser can hold a passkey on this device. */
 export async function passkeyCapable(): Promise<boolean> {
     try {
-        const credential = (window as { PublicKeyCredential?: { isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean> } })
-            .PublicKeyCredential;
+        const credential = (
+            window as {
+                PublicKeyCredential?: {
+                    isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean>;
+                };
+            }
+        ).PublicKeyCredential;
         return typeof credential?.isUserVerifyingPlatformAuthenticatorAvailable === "function"
             ? await credential.isUserVerifyingPlatformAuthenticatorAvailable()
             : false;
@@ -54,7 +63,10 @@ function openStore(): Promise<IDBDatabase> {
     });
 }
 
-async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function withStore<T>(
+    mode: IDBTransactionMode,
+    run: (store: IDBObjectStore) => IDBRequest<T>
+): Promise<T> {
     const db = await openStore();
     try {
         return await new Promise<T>((resolve, reject) => {
@@ -103,7 +115,13 @@ function toBase64Url(bytes: ArrayBuffer): string {
  *  raw bytes are dropped as soon as this returns. */
 export async function storeDeviceKey(keyId: string, raw: string): Promise<CryptoKey> {
     const bytes = fromBase64Url(raw);
-    const key = await crypto.subtle.importKey("raw", bytes, { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
+    const key = await crypto.subtle.importKey(
+        "raw",
+        bytes,
+        { name: "HMAC", hash: "SHA-512" },
+        false,
+        ["sign"]
+    );
     bytes.fill(0);
     await withStore("readwrite", (store) => store.put(key, keyId));
     return key;
@@ -119,7 +137,24 @@ async function digest(value: string): Promise<string> {
     return toBase64Url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
 
-const FONTS = ["Arial", "Calibri", "Cambria", "Consolas", "Courier New", "Georgia", "Helvetica", "Menlo", "Monaco", "Roboto", "Segoe UI", "SF Pro Text", "Tahoma", "Times New Roman", "Ubuntu", "Verdana"];
+const FONTS = [
+    "Arial",
+    "Calibri",
+    "Cambria",
+    "Consolas",
+    "Courier New",
+    "Georgia",
+    "Helvetica",
+    "Menlo",
+    "Monaco",
+    "Roboto",
+    "Segoe UI",
+    "SF Pro Text",
+    "Tahoma",
+    "Times New Roman",
+    "Ubuntu",
+    "Verdana"
+];
 
 function canvasPart(): string {
     const canvas = document.createElement("canvas");
@@ -142,7 +177,9 @@ function webglPart(): string {
     if (!gl) return "";
     const info = gl.getExtension("WEBGL_debug_renderer_info");
     const vendor = info ? gl.getParameter(info.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
-    const renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    const renderer = info
+        ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL)
+        : gl.getParameter(gl.RENDERER);
     return `${String(vendor)}|${String(renderer)}`;
 }
 
@@ -160,7 +197,9 @@ function fontsPart(): string {
 }
 
 function hintsPart(): string {
-    const data = (navigator as Navigator & { userAgentData?: { platform?: string; mobile?: boolean } }).userAgentData;
+    const data = (
+        navigator as Navigator & { userAgentData?: { platform?: string; mobile?: boolean } }
+    ).userAgentData;
     return data ? `${data.platform ?? ""}|${data.mobile ? 1 : 0}` : "";
 }
 
@@ -170,7 +209,8 @@ export async function collectFingerprint(): Promise<Partial<Record<FingerprintPa
         canvas: canvasPart,
         webgl: webglPart,
         fonts: fontsPart,
-        screen: () => `${screen.width}x${screen.height}x${screen.colorDepth}@${window.devicePixelRatio}`,
+        screen: () =>
+            `${screen.width}x${screen.height}x${screen.colorDepth}@${window.devicePixelRatio}`,
         timezone: () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "",
         hints: hintsPart
     };
@@ -201,15 +241,19 @@ export async function detectAdBlocker(): Promise<boolean | null> {
     document.body.appendChild(bait);
     await new Promise((resolve) => setTimeout(resolve, 120));
     const style = getComputedStyle(bait);
-    const hidden = bait.offsetHeight === 0 || style.display === "none" || style.visibility === "hidden";
+    const hidden =
+        bait.offsetHeight === 0 || style.display === "none" || style.visibility === "hidden";
     bait.remove();
     return hidden;
 }
 
 /** The browser's name, from what it reports about itself. */
 export function browserName(): string {
-    const data = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } }).userAgentData;
-    const brand = data?.brands?.map((entry) => entry.brand).find((name) => !/not.?a.?brand|chromium/i.test(name));
+    const data = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } })
+        .userAgentData;
+    const brand = data?.brands
+        ?.map((entry) => entry.brand)
+        .find((name) => !/not.?a.?brand|chromium/i.test(name));
     if (brand) return brand.replace(/^Google /, "");
     const agent = navigator.userAgent;
     if (/Edg\//.test(agent)) return "Edge";
@@ -231,7 +275,8 @@ export function extensionStatement(timeoutMs = 800): Promise<string | null> {
         const listen = (event: MessageEvent) => {
             if (event.source !== window || event.origin !== window.location.origin) return;
             const data = event.data as { type?: unknown; attestation?: unknown } | null;
-            if (data?.type === "polaris:attest" && typeof data.attestation === "string") done(data.attestation.slice(0, 200));
+            if (data?.type === "polaris:attest" && typeof data.attestation === "string")
+                done(data.attestation.slice(0, 200));
         };
         window.addEventListener("message", listen);
         window.postMessage({ type: "polaris:attest-request" }, window.location.origin);
@@ -304,7 +349,11 @@ export async function proveSession(): Promise<ProofResult> {
     let answer = await post(report);
     if (answer.status === 401) return { ended: await endedAsStolen(answer), status: null };
     if (!answer.ok) return { ended: false, status: null };
-    let body = (await answer.json()) as { enroll: { keyId: string; key: string } | null; status: unknown; askAgain?: boolean };
+    let body = (await answer.json()) as {
+        enroll: { keyId: string; key: string } | null;
+        status: unknown;
+        askAgain?: boolean;
+    };
     if (body.askAgain === true) return { ended: false, status: body.status, askAgain: true };
     if (body.enroll && capable) {
         try {

@@ -154,7 +154,11 @@ async function liveSessionRows(userId: string) {
             expiresAt: true,
             ipAddress: true,
             userAgent: true,
-            state: { include: { risk: { select: { level: true, score: true, reasons: true, deviceState: true } } } }
+            state: {
+                include: {
+                    risk: { select: { level: true, score: true, reasons: true, deviceState: true } }
+                }
+            }
         }
     });
 }
