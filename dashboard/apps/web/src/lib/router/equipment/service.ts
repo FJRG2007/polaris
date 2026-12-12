@@ -71,7 +71,11 @@ export type EquipmentRefusalCode =
     | "daemonAway"
     | "noAvx"
     | "portTaken"
-    | "controllerRunning";
+    | "controllerRunning"
+    | "adoptFailed"
+    | "noLanAddress"
+    | "notSameNetwork"
+    | "changed";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {
