@@ -5,6 +5,7 @@
  * and the service checks the actor again, so neither check alone is the guard.
  */
 
+import { unlessThrottled } from "@/lib/people/lookup-refusal";
 import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { findPeople } from "@/lib/people-search";
@@ -108,8 +109,10 @@ export async function revokeBadgeAction(id: unknown, userId: unknown): Promise<A
 /** Anybody on the instance may be given a badge, so the search is not narrowed. */
 export async function searchBadgePeopleAction(
     query: string
-): Promise<{ results?: { id: string; name: string }[] }> {
+): Promise<{ results?: { id: string; name: string }[]; error?: string }> {
     const user = await requireAdmin();
-    const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
-    return { results: found.people };
+    return unlessThrottled(async () => {
+        const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
+        return { results: found.people };
+    });
 }

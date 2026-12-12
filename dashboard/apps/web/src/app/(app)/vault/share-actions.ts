@@ -21,6 +21,7 @@
  *    actually read, and no permission grants it.
  */
 
+import { unlessThrottled } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -405,12 +406,15 @@ export async function inviteVaultMemberAction(
         core.ORG_ROLE_MANAGER,
         core.ORG_ROLE_USER
     ];
-    const invited = await vaultOrgs.inviteMember(
-        gate.vaultId,
-        parsed.data,
-        roles.includes(type) ? type : core.ORG_ROLE_USER,
-        { id: gate.userId }
+    const invited = await unlessThrottled(() =>
+        vaultOrgs.inviteMember(
+            gate.vaultId,
+            parsed.data,
+            roles.includes(type) ? type : core.ORG_ROLE_USER,
+            { id: gate.userId }
+        )
     );
+    if ("error" in invited) return invited;
     if (!invited.ok) return { error: await vaultRefusal("errors.isOwner") };
     revalidatePath("/vault/vaults");
     return {};

@@ -18,6 +18,7 @@
  * quietly do it is how the real owner finds out too late.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { revalidatePath } from "next/cache";
@@ -97,6 +98,8 @@ export async function setOrgSuccessorAction(input: unknown): Promise<ActionResul
         return {};
     } catch (caught) {
         if (caught instanceof SuccessorError) return { error: caught.message };
+        const throttled = await throttledMessage(caught);
+        if (throttled !== null) return { error: throttled };
         console.error("successor: could not name one for an organization:", caught);
         return { error: (await getTranslations("accountOrgs"))("errors.nameSuccessor") };
     }

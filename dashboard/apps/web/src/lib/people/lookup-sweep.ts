@@ -23,6 +23,9 @@ export interface LookupRecord {
     readonly term: string;
     readonly hit: boolean;
     readonly at: number;
+    /** Who asked, when one history holds several callers (an address shared by
+     *  many accounts): typing is folded within one caller's lookups only. */
+    readonly by?: string;
 }
 
 export type SweepLevel = "normal" | "suspect" | "sweep";
@@ -81,12 +84,23 @@ export function assessLookups(
     now: number = Date.now()
 ): SweepAssessment {
     const recent = history.filter((record) => now - record.at <= SWEEP_WINDOW_MS);
-    const settled = settledMisses(recent);
-    const distinctMisses = new Set(settled).size;
-    let sequentialPairs = 0;
-    for (let index = 1; index < settled.length; index++) {
-        if (isSequentialStep(settled[index - 1]!, settled[index]!)) sequentialPairs += 1;
+    const streams = new Map<string, LookupRecord[]>();
+    for (const record of recent) {
+        const key = record.by ?? "";
+        const stream = streams.get(key);
+        if (stream) stream.push(record);
+        else streams.set(key, [record]);
     }
+    const missed = new Set<string>();
+    let sequentialPairs = 0;
+    for (const stream of streams.values()) {
+        const settled = settledMisses(stream);
+        for (const term of settled) missed.add(term);
+        for (let index = 1; index < settled.length; index++) {
+            if (isSequentialStep(settled[index - 1]!, settled[index]!)) sequentialPairs += 1;
+        }
+    }
+    const distinctMisses = missed.size;
     const total = recent.length;
     const misses = recent.filter((record) => !record.hit).length;
     const missRatio = total === 0 ? 0 : misses / total;

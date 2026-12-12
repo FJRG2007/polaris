@@ -6,6 +6,7 @@
  * own page, or the panel on a single service.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import { prisma, type Prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -60,6 +61,8 @@ async function say(key: FirewallKey): Promise<string> {
 /** What went wrong, for the reader: a service's own sentence passes through, and
  *  anything that is not an Error reads as `fallback`. */
 async function failure(caught: unknown, fallback: FirewallKey): Promise<string> {
+    const throttled = await throttledMessage(caught);
+    if (throttled !== null) return throttled;
     return caught instanceof Error ? caught.message : say(fallback);
 }
 

@@ -187,4 +187,15 @@ describe("shareSnippet", () => {
             data: [{ snippetId: SNIPPET, userId: "user-1" }]
         });
     });
+    it("finds a username typed in another case", async () => {
+        findFirst.mockResolvedValueOnce({ visibility: "link", tokenHash: null, revokedAt: null });
+        findMany.mockResolvedValueOnce([{ id: "user-1", username: "ana", email: "ana@example.test" }]);
+        await shareSnippet(OWNER, SNIPPET, { visibility: "invite", inviteUsers: ["Ana", " ANA "] });
+        const where = (findMany.mock.calls.at(-1) as unknown as [{ where: { OR: { username: { in: string[] } }[] } }])[0]
+            .where;
+        expect(where.OR[0]!.username.in).toEqual(["ana"]);
+        expect(inviteCreate).toHaveBeenCalledWith({
+            data: [{ snippetId: SNIPPET, userId: "user-1" }]
+        });
+    });
 });

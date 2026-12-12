@@ -14,6 +14,7 @@
  * replace the whole screen over one refused write.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
@@ -48,6 +49,8 @@ type OrgsKey = NamespaceKey<"accountOrgs">;
  *  gave one, the fallback otherwise. */
 async function failure(caught: unknown, fallback: OrgsKey): Promise<{ error: string }> {
     if (caught instanceof orgs.OrgError) return { error: caught.message };
+    const throttled = await throttledMessage(caught);
+    if (throttled !== null) return { error: throttled };
     console.error(caught);
     return { error: (await getTranslations("accountOrgs"))(fallback) };
 }

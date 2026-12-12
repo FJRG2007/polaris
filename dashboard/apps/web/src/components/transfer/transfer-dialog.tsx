@@ -317,4 +317,4 @@ function Impact({ preview }: { preview: TransferPreview }) {
     );
 }
 
-export type { Choice };
+export type { DirectoryChoice as Choice };

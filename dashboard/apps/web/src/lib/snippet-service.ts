@@ -154,7 +154,7 @@ export async function createSnippet(
  */
 async function resolveAccounts(ownerId: string, identities: readonly string[]): Promise<string[]> {
     if (identities.length === 0) return [];
-    const wanted = identities.map((identity) => normalizeLookupTerm(identity).value);
+    const wanted = [...new Set(identities.map((identity) => normalizeLookupTerm(identity).value.toLowerCase()))];
     const users = await guardedBatch(
         { id: ownerId },
         { scope: "share", terms: wanted },

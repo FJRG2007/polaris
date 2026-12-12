@@ -14,6 +14,7 @@
  * same shape so a screen never has to know the difference.
  */
 
+import { unlessThrottled } from "@/lib/people/lookup-refusal";
 import { guardChat } from "@/lib/chat/chat-guard";
 import { z } from "zod";
 import { can } from "@polaris/auth";
@@ -261,12 +262,14 @@ export async function searchPeopleAction(
     query: string
 ): Promise<{ results?: { id: string; name: string }[]; withheld?: number; error?: string }> {
     const me = await actor();
-    const found = await searchForConversation(me, String(query ?? ""));
-    // The count of who was left out travels with the results: "no results" for
-    // somebody whose name has just been typed reads as a broken search rather
-    // than as an account that cannot receive a message. A number and nothing
-    // else - naming them would say more than the search was asked.
-    return { results: found.people, withheld: found.withheld };
+    return unlessThrottled(async () => {
+        const found = await searchForConversation(me, String(query ?? ""));
+        // The count of who was left out travels with the results: "no results" for
+        // somebody whose name has just been typed reads as a broken search rather
+        // than as an account that cannot receive a message. A number and nothing
+        // else - naming them would say more than the search was asked.
+        return { results: found.people, withheld: found.withheld };
+    });
 }
 
 /**
@@ -278,14 +281,16 @@ export async function searchDirectPeopleAction(
     query: string
 ): Promise<{ results?: { id: string; name: string }[]; withheld?: number; error?: string }> {
     const me = await actor();
-    const term = String(query ?? "");
-    const [found, self] = await Promise.all([
-        searchForConversation(me, term),
-        selfMatching(me, term)
-    ]);
-    if (!self) return { results: found.people, withheld: found.withheld };
-    const name = (await getTranslations("chat"))("sidebar.selfName", { name: self.name });
-    return { results: [{ id: self.id, name }, ...found.people], withheld: found.withheld };
+    return unlessThrottled(async () => {
+        const term = String(query ?? "");
+        const [found, self] = await Promise.all([
+            searchForConversation(me, term),
+            selfMatching(me, term)
+        ]);
+        if (!self) return { results: found.people, withheld: found.withheld };
+        const name = (await getTranslations("chat"))("sidebar.selfName", { name: self.name });
+        return { results: [{ id: self.id, name }, ...found.people], withheld: found.withheld };
+    });
 }
 
 /** Somebody the group picker found, and why they cannot be added when they
@@ -315,50 +320,52 @@ export async function searchGroupPeopleAction(
     invitesInstead?: boolean
 ): Promise<{ results?: GroupCandidate[]; withheld?: number; error?: string }> {
     const me = await actor();
-    const call = z.string().uuid().optional().safeParse(meetingId);
-    const [found, inside] = await Promise.all([
-        searchForConversation(me, String(query ?? "")),
-        call.success && call.data
-            ? callConversationMembers(me, call.data).catch(() => new Set<string>())
-            : new Set<string>()
-    ]);
-    const ids = found.people.map((person) => person.id);
-    const standings = await groupStandings(
-        me.id,
-        ids.filter((id) => !inside.has(id))
-    );
-    const strangers = ids.filter((id) => standings.get(id) === "stranger");
-    // Each person's own "who can add me to groups" decides, the same check the
-    // add itself runs - so the picker never offers somebody the server refuses.
-    const [askable, addable] = await Promise.all([
-        strangers.length > 0
-            ? allowedBy({ id: me.id, isAdmin: false }, "friendRequests", strangers)
-            : new Set<string>(),
-        groupAddable(me.id, standings)
-    ]);
-    const t = await getTranslations("chat");
-    const reason = {
-        pending: t("groupPicker.pending"),
-        stranger: t("groupPicker.stranger"),
-        blocked: t("groupPicker.blocked")
-    } as const;
+    return unlessThrottled(async () => {
+        const call = z.string().uuid().optional().safeParse(meetingId);
+        const [found, inside] = await Promise.all([
+            searchForConversation(me, String(query ?? "")),
+            call.success && call.data
+                ? callConversationMembers(me, call.data).catch(() => new Set<string>())
+                : new Set<string>()
+        ]);
+        const ids = found.people.map((person) => person.id);
+        const standings = await groupStandings(
+            me.id,
+            ids.filter((id) => !inside.has(id))
+        );
+        const strangers = ids.filter((id) => standings.get(id) === "stranger");
+        // Each person's own "who can add me to groups" decides, the same check the
+        // add itself runs - so the picker never offers somebody the server refuses.
+        const [askable, addable] = await Promise.all([
+            strangers.length > 0
+                ? allowedBy({ id: me.id, isAdmin: false }, "friendRequests", strangers)
+                : new Set<string>(),
+            groupAddable(me.id, standings)
+        ]);
+        const t = await getTranslations("chat");
+        const reason = {
+            pending: t("groupPicker.pending"),
+            stranger: t("groupPicker.stranger"),
+            blocked: t("groupPicker.blocked")
+        } as const;
 
-    const results: GroupCandidate[] = found.people.map((person) => {
-        const standing = standings.get(person.id) ?? "stranger";
-        if (inside.has(person.id) || addable.has(person.id)) return person;
-        if (invitesInstead === true && standing !== "blocked") return person;
-        return {
-            ...person,
-            // A friend or colleague who shut their group adds reads as
-            // somebody who cannot be added, never as which setting it was.
-            unavailable: mayJoinGroup(standing)
-                ? t("groupPicker.closed")
-                : reason[standing as keyof typeof reason],
-            requestable: standing === "stranger" && askable.has(person.id)
-        };
+        const results: GroupCandidate[] = found.people.map((person) => {
+            const standing = standings.get(person.id) ?? "stranger";
+            if (inside.has(person.id) || addable.has(person.id)) return person;
+            if (invitesInstead === true && standing !== "blocked") return person;
+            return {
+                ...person,
+                // A friend or colleague who shut their group adds reads as
+                // somebody who cannot be added, never as which setting it was.
+                unavailable: mayJoinGroup(standing)
+                    ? t("groupPicker.closed")
+                    : reason[standing as keyof typeof reason],
+                requestable: standing === "stranger" && askable.has(person.id)
+            };
+        });
+        results.sort((left, right) => Number(!!left.unavailable) - Number(!!right.unavailable));
+        return { results, withheld: found.withheld };
     });
-    results.sort((left, right) => Number(!!left.unavailable) - Number(!!right.unavailable));
-    return { results, withheld: found.withheld };
 }
 
 /**

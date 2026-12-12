@@ -174,9 +174,9 @@ function SuccessorDialog({
     const search = useCallback(
         async (query: string) => {
             try {
-                const { results } = await searchSuccessorsAction(query);
+                const { results, error } = await searchSuccessorsAction(query);
                 for (const one of results) foundBy.current.set(one.id, query);
-                setError("");
+                setError(error ?? "");
                 return { results };
             } catch {
                 setError(t("successor.lookup.failed"));
