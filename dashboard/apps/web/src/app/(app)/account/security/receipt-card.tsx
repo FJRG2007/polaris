@@ -10,7 +10,7 @@
  */
 
 import { Info } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Feedback, SettingCard } from "./setting-card";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -39,26 +39,29 @@ export function ReceiptCard() {
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<ReceiptCheckResult | null>(null);
 
-    const check = async (value: string) => {
-        if (!value.trim()) return;
-        setBusy(true);
-        setResult(null);
-        const answer = await verifyReceiptAction(value).catch(() => ({ error: t("receipts.errors.failed") }));
-        setBusy(false);
-        setResult(answer);
-    };
+    const check = useCallback(
+        async (value: string) => {
+            if (!value.trim()) return;
+            setBusy(true);
+            setResult(null);
+            const answer = await verifyReceiptAction(value).catch(() => ({ error: t("receipts.errors.failed") }));
+            setBusy(false);
+            setResult(answer);
+        },
+        [t]
+    );
 
-    // A link from a mail: open on its token, check it, and clear the address bar.
+    // A link from a mail: open on its token, check it, and clear the address bar,
+    // so this runs once - the hash is gone after it.
     useEffect(() => {
         if (!window.location.hash.startsWith(HASH_PREFIX)) return;
-        const token = decodeURIComponent(window.location.hash.slice(HASH_PREFIX.length));
+        // base64url never needs escaping; anything percent-encoded is not a token.
+        const token = window.location.hash.slice(HASH_PREFIX.length);
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
         setPasted(token);
         setOpen(true);
         void check(token);
-        // Once, on arrival: the hash is gone after this.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [check]);
 
     const show = (next: boolean) => {
         setOpen(next);
