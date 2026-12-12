@@ -4494,6 +4494,7 @@
             "manageLink": "Abrir Drive"
         },
         "form": {
+            "taken": "Ya está en tu lista como {name}.",
             "title": "Añadir recurso NAS",
             "description": "Polaris lo monta en el servidor que ejecuta cada servicio. La contraseña se guarda cifrada.",
             "protocol": "Protocolo",

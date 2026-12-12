@@ -17,6 +17,12 @@
  */
 
 import { useEffect, useState, type FormEvent } from "react";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed
+} from "@/components/already-listed";
 import { useRouter } from "next/navigation";
 import { LifeBuoy, Mail, MoreHorizontal, Plus, Send, Star, Trash2 } from "lucide-react";
 import type { UserEmailView } from "@polaris/auth";
@@ -218,7 +224,11 @@ function EmailRow({
     // The primary is what signs in: it can only be verified from here.
     const hasMenu = !entry.primary || !entry.verified;
     return (
-        <tr className="border-t border-border">
+        <tr
+            id={listedRowId("account-email", entry.email.toLowerCase())}
+            tabIndex={-1}
+            className={cn("border-t border-border", LISTED_ROW_FOCUS)}
+        >
             <td className="max-w-0 px-3 py-2 align-middle">
                 <span className="flex min-w-0 items-center gap-2">
                     <Mail className="size-4 shrink-0 text-muted-foreground" />
@@ -330,6 +340,7 @@ function AddEmailDialog({
     const candidate = emailField.safeParse(draft);
     const known = new Set(emails.map((entry) => entry.email.toLowerCase()));
     const duplicate = candidate.success && known.has(candidate.data.toLowerCase());
+    const { reveal, onCloseAutoFocus } = useRevealListed();
     // An empty field is incomplete, not wrong: the message waits for something typed.
     const invalid = touched && draft.trim().length > 0 && !candidate.success;
     const ready = candidate.success && !duplicate && !busy;
@@ -353,7 +364,7 @@ function AddEmailDialog({
 
     return (
         <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-            <DialogContent className="max-w-sm">
+            <DialogContent className="max-w-sm" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{t("emails.addTitle")}</DialogTitle>
                     <DialogDescription>{t("emails.recoveryHint")}</DialogDescription>
@@ -372,7 +383,20 @@ function AddEmailDialog({
                             onBlur={() => draft && setTouched(true)}
                         />
                         {duplicate ? (
-                            <span className={settingType.error}>{t("emails.duplicate")}</span>
+                            <AlreadyListed
+                                name={candidate.success ? candidate.data : draft}
+                                message={t("emails.duplicate")}
+                                onShow={() => {
+                                    if (candidate.success)
+                                        reveal(
+                                            listedRowId(
+                                                "account-email",
+                                                candidate.data.toLowerCase()
+                                            )
+                                        );
+                                    onOpenChange(false);
+                                }}
+                            />
                         ) : invalid ? (
                             <span className={settingType.error}>{t("emails.invalid")}</span>
                         ) : null}

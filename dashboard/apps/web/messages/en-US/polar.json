@@ -4531,6 +4531,7 @@
             "models": "{count, plural, one {# model} other {# models}}",
             "lanLabel": "Also look on these network addresses",
             "lanHint": "Private addresses only, such as 192.168.1.20. Nothing else on your network is reached.",
+            "full": "That is the most addresses Polaris looks on. Remove one to add another.",
             "add": "Add",
             "remove": "Remove {host}",
             "invalid": "Enter a private IP address, such as 192.168.1.20.",

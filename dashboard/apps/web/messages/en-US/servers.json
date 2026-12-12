@@ -387,6 +387,7 @@
         "noteDelete": "Could not delete the note",
         "change": "Could not change that",
         "invalidHost": "Invalid host",
+        "hostTaken": "Already on your list as {name}.",
         "connect": "Could not connect to the host",
         "invalidEnvironment": "Invalid server environment",
         "notFound": "Server not found",

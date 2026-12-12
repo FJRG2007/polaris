@@ -16,6 +16,13 @@
 import { RowSkeletons } from "@/components/row-skeletons";
 import Link from "next/link";
 import { useEffect, useState, useTransition, type FormEvent } from "react";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed,
+    useServerListed
+} from "@/components/already-listed";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { deliveryText } from "@/lib/notifications/delivery-words";
@@ -57,6 +64,7 @@ import {
     createProjectWebhookAction,
     deleteProjectWebhookAction,
     listProjectWebhooksAction,
+    projectWebhookTakenAction,
     setProjectWebhookEnabledAction,
     testProjectWebhookAction
 } from "@/app/(app)/apps/deploy/project-actions";
@@ -148,7 +156,9 @@ export function ProjectWebhooks({
                     hooks.map((hook) => (
                         <div
                             key={hook.id}
-                            className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0"
+                            id={listedRowId("project-webhook", hook.id)}
+                            tabIndex={-1}
+                            className={`flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2.5 last:border-0 ${LISTED_ROW_FOCUS}`}
                         >
                             <div className="min-w-0 flex-[1_1_16rem]">
                                 <p className="flex items-center gap-2 truncate text-sm font-medium">
@@ -287,7 +297,14 @@ function AddWebhookForm({
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
 
-    const ready = name.trim() !== "" && url.trim() !== "";
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // The URL is the credential and is stored encrypted, so the server compares it
+    // as it is typed; adding refuses the same URL again (`projectWebhookWithUrl`).
+    const typedUrl = url.trim();
+    const listed = useServerListed(/^https?:\/\/\S+$/i.test(typedUrl) ? typedUrl : null, () =>
+        projectWebhookTakenAction({ projectId, url: typedUrl })
+    );
+    const ready = name.trim() !== "" && typedUrl !== "" && listed === null;
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -317,7 +334,7 @@ function AddWebhookForm({
 
     return (
         <Dialog open onOpenChange={(open) => !open && !pending && onCancel()}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{t("webhooks.addTitle")}</DialogTitle>
                     <DialogDescription>{t("webhooks.addDescription")}</DialogDescription>
@@ -363,10 +380,21 @@ function AddWebhookForm({
                             onChange={(event) => setUrl(event.target.value)}
                             placeholder="https://discord.com/api/webhooks/..." // i18n-ignore an example address
                             className="font-mono text-xs"
+                            aria-invalid={listed ? true : undefined}
                         />
-                        <span className="text-xs text-muted-foreground">
-                            {t("webhooks.urlHint")}
-                        </span>
+                        {listed ? (
+                            <AlreadyListed
+                                name={listed.name}
+                                onShow={() => {
+                                    reveal(listedRowId("project-webhook", listed.id));
+                                    onCancel();
+                                }}
+                            />
+                        ) : (
+                            <span className="text-xs text-muted-foreground">
+                                {t("webhooks.urlHint")}
+                            </span>
+                        )}
                     </label>
                     <fieldset className="flex flex-col gap-1.5">
                         <legend className="text-xs font-medium text-muted-foreground">

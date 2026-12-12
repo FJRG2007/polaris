@@ -12,7 +12,9 @@
 import * as ui from "@polaris/ui";
 import * as actions from "./actions";
 import { Field } from "../router-field";
+import { AlreadyListed, listedRowId, useRevealListed } from "@/components/already-listed";
 import { useMemo, useState } from "react";
+import { findListed } from "@/lib/list-entry";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
 import {
@@ -58,9 +60,12 @@ const untouched = (value: string, key: "suggestedName" | "suggestedUsername") =>
     value.trim() === "" || EQUIPMENT_PROVIDERS.some((one) => one[key] === value);
 
 export function AddEquipmentDialog({
+    existing,
     onClose,
     onAdded
 }: {
+    /** What is already on the list, so the same device is named before the server is asked. */
+    existing: readonly EquipmentSummary[];
     onClose: () => void;
     onAdded: (item: EquipmentSummary) => void;
 }) {
@@ -129,7 +134,15 @@ export function AddEquipmentDialog({
     const plainBlocked =
         scheme === "http" && host.trim() !== "" && !plainAllowed(normalizeHost(host));
     const effectivePort = portNumber ?? defaultPort(input.kind, scheme);
-    const ready = kind !== null && parsed.success;
+    // The server refuses the same host and port too (`addEquipment`); this says so as it is typed.
+    const listed = findListed(
+        existing.filter((one) => one.port === effectivePort),
+        host,
+        (one) => one.host,
+        normalizeHost
+    );
+    const ready = kind !== null && parsed.success && !listed;
+    const { reveal, onCloseAutoFocus } = useRevealListed();
 
     function edited<T>(set: (value: T) => void) {
         return (value: T) => {
@@ -173,7 +186,7 @@ export function AddEquipmentDialog({
     const provider = kind === null ? null : providerOf(kind);
     return (
         <ui.Dialog open onOpenChange={(open) => !open && onClose()}>
-            <ui.DialogContent>
+            <ui.DialogContent onCloseAutoFocus={onCloseAutoFocus}>
                 <ui.DialogHeader>
                     <ui.DialogTitle>{t("equipment.addTitle")}</ui.DialogTitle>
                     {provider ? (
@@ -246,7 +259,22 @@ export function AddEquipmentDialog({
                         <Field
                             id="equipment-host"
                             label={`${t("equipment.host")} *`}
-                            error={issueOf("host")}
+                            error={
+                                listed ? (
+                                    <AlreadyListed
+                                        name={listed.name}
+                                        message={t("equipment.errors.listed", {
+                                            name: listed.name
+                                        })}
+                                        onShow={() => {
+                                            reveal(listedRowId("equipment", listed.id));
+                                            onClose();
+                                        }}
+                                    />
+                                ) : (
+                                    issueOf("host")
+                                )
+                            }
                             hint={t(`equipment.providerCopy.${provider.kind}.hostHint`)}
                         >
                             <ui.Input

@@ -9,6 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { AlreadyListed, LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
 import { Cpu, Laptop, X } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { LocalModelServer } from "@polaris/core";
@@ -175,6 +176,9 @@ function LocalModelsDialog({
         !hosts.includes(normalized) &&
         hosts.length < LAN_HOSTS_MAX;
     const draftError = normalized.length > 0 && !draftOk ? t("computers.local.invalid") : null;
+    // Add stays off for these too, and says why rather than doing nothing.
+    const draftListed = draftOk && hosts.includes(normalized);
+    const draftFull = draftOk && !draftListed && hosts.length >= LAN_HOSTS_MAX;
     const changed = hosts.join(",") !== local.lanHosts.join(",");
 
     const add = () => {
@@ -274,13 +278,33 @@ function LocalModelsDialog({
                                 </Button>
                             </div>
                         </label>
-                        {draftError ? <p className={settingType.error}>{draftError}</p> : null}
+                        {draftError ? (
+                            <p className={settingType.error}>{draftError}</p>
+                        ) : draftListed ? (
+                            <AlreadyListed
+                                name={normalized}
+                                onShow={() =>
+                                    document
+                                        .getElementById(listedRowId("lan-host", normalized))
+                                        ?.focus()
+                                }
+                            />
+                        ) : draftFull ? (
+                            <p className={settingType.error}>
+                                {t("computers.local.full", { max: LAN_HOSTS_MAX })}
+                            </p>
+                        ) : null}
                         <p className={settingType.hint}>{t("computers.local.lanHint")}</p>
                     </form>
                     {hosts.length > 0 ? (
                         <div className="flex min-w-0 flex-wrap gap-1">
                             {hosts.map((host) => (
-                                <Badge key={host} className="max-w-full gap-1">
+                                <Badge
+                                    key={host}
+                                    id={listedRowId("lan-host", host)}
+                                    tabIndex={-1}
+                                    className={cn("max-w-full gap-1", LISTED_ROW_FOCUS)}
+                                >
                                     <span className="min-w-0 truncate">{host}</span>
                                     <button
                                         type="button"

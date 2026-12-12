@@ -19,10 +19,28 @@ const { AddEquipmentDialog } = await import("@/app/(app)/router/equipment/add-eq
 
 afterEach(() => cleanup());
 
-function open() {
-    render(<AddEquipmentDialog onClose={() => {}} onAdded={() => {}} />, {
-        wrapper: MessagesWrapper
-    });
+const CORE = {
+    id: "fixture-1",
+    kind: "routeros",
+    name: "Core router",
+    host: "192.0.2.1",
+    port: 443,
+    scheme: "https",
+    username: "admin",
+    site: "default",
+    fingerprint: null,
+    unifiOs: false,
+    managed: false,
+    addedAt: "2026-01-01T00:00:00.000Z"
+} as const;
+
+function open(existing: readonly (typeof CORE)[] = [], onClose: () => void = () => {}) {
+    render(
+        <AddEquipmentDialog existing={existing as never} onClose={onClose} onAdded={() => {}} />,
+        {
+            wrapper: MessagesWrapper
+        }
+    );
     return screen.getByRole("dialog");
 }
 
@@ -86,5 +104,32 @@ describe("AddEquipmentDialog", () => {
         expect((within(dialog).getByLabelText("Name *") as HTMLInputElement).value).toBe(
             "Office router"
         );
+    });
+    it("names a device already on the list as its address is typed, and does not offer to add it", () => {
+        const dialog = open([CORE]);
+        fireEvent.click(within(dialog).getByRole("button", { name: /MikroTik/ }));
+        fireEvent.change(within(dialog).getByLabelText("Address *"), {
+            target: { value: " 192.0.2.1 " }
+        });
+        expect(within(dialog).getByText("Already added as Core router.")).toBeTruthy();
+        expect(
+            within(dialog)
+                .getByRole("button", { name: "Read certificate" })
+                .getAttribute("aria-disabled")
+        ).toBe("true");
+        expect(within(dialog).getByRole("button", { name: "Show it" })).toBeTruthy();
+        // Another port is another device.
+        fireEvent.change(within(dialog).getByLabelText("Port"), { target: { value: "8443" } });
+        expect(within(dialog).queryByText("Already added as Core router.")).toBeNull();
+    });
+    it("closes on the device already listed when Show it is pressed", () => {
+        const onClose = vi.fn();
+        const dialog = open([CORE], onClose);
+        fireEvent.click(within(dialog).getByRole("button", { name: /MikroTik/ }));
+        fireEvent.change(within(dialog).getByLabelText("Address *"), {
+            target: { value: "192.0.2.1" }
+        });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Show it" }));
+        expect(onClose).toHaveBeenCalled();
     });
 });

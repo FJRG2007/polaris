@@ -13,6 +13,13 @@
 
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/copy-button";
+import { findListed } from "@/lib/list-entry";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed
+} from "@/components/already-listed";
 import { Globe, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useDisplayFormat } from "@/components/display-format";
 import { Field, forgetPanelData, Mono, PanelError, usePanelData, VerdictBadge } from "../ui-bits";
@@ -141,7 +148,9 @@ export function DnsTab({ serverId }: { serverId: string }) {
                 return (
                     <section
                         key={domain.id}
-                        className="flex flex-col gap-3 rounded-lg border border-border p-4"
+                        id={listedRowId("mail-domain", domain.id)}
+                        tabIndex={-1}
+                        className={`flex flex-col gap-3 rounded-lg border border-border p-4 ${LISTED_ROW_FOCUS}`}
                     >
                         <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-sm font-semibold text-foreground">{domain.name}</h3>
@@ -183,6 +192,7 @@ export function DnsTab({ serverId }: { serverId: string }) {
             })}
             <AddDomainDialog
                 serverId={serverId}
+                domains={list}
                 open={adding}
                 onOpenChange={setAdding}
                 onAdded={() => void domains.reload()}
@@ -285,11 +295,14 @@ function RecordTable({ domain, report }: { domain: Domain; report: Reports[numbe
 
 function AddDomainDialog({
     serverId,
+    domains,
     open,
     onOpenChange,
     onAdded
 }: {
     serverId: string;
+    /** The domains already listed, so a repeat is refused as it is typed. */
+    domains: readonly Domain[];
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onAdded: () => void;
@@ -303,12 +316,23 @@ function AddDomainDialog({
         setName("");
         setError(null);
     });
+    const { reveal, onCloseAutoFocus } = useRevealListed();
     const parsed = mailDomainSchema.safeParse({ serverId, name });
-    const fieldError =
-        !parsed.success && name.trim() ? mailSchemaText(t, parsed.error.issues[0]?.message) : null;
+    const listed = findListed(domains, name, (domain) => domain.name);
+    const fieldError = listed ? (
+        <AlreadyListed
+            name={listed.name}
+            onShow={() => {
+                reveal(listedRowId("mail-domain", listed.id));
+                onOpenChange(false);
+            }}
+        />
+    ) : !parsed.success && name.trim() ? (
+        mailSchemaText(t, parsed.error.issues[0]?.message)
+    ) : null;
 
     async function submit(): Promise<void> {
-        if (!parsed.success || pending) return;
+        if (!parsed.success || listed || pending) return;
         setPending(true);
         setError(null);
         const answer = await addDomainAction(parsed.data);
@@ -324,7 +348,10 @@ function AddDomainDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="w-[min(28rem,95vw)] max-w-[min(28rem,95vw)]">
+            <DialogContent
+                className="w-[min(28rem,95vw)] max-w-[min(28rem,95vw)]"
+                onCloseAutoFocus={onCloseAutoFocus}
+            >
                 <DialogHeader>
                     <DialogTitle>{t("dns.addTitle")}</DialogTitle>
                     <DialogDescription>{t("dns.addBody")}</DialogDescription>
@@ -351,7 +378,10 @@ function AddDomainDialog({
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tcommon("actions.cancel")}
                         </Button>
-                        <Button type="submit" disabled={!parsed.success || pending}>
+                        <Button
+                            type="submit"
+                            disabled={!parsed.success || listed !== null || pending}
+                        >
                             {pending ? t("dns.adding") : t("dns.add")}
                         </Button>
                     </DialogFooter>

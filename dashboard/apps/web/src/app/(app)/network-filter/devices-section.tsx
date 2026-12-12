@@ -7,7 +7,14 @@
  */
 
 import { Plus, Trash2, X } from "lucide-react";
+import { findListed } from "@/lib/list-entry";
 import { useState, type FormEvent } from "react";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed
+} from "@/components/already-listed";
 import {
     Button,
     Card,
@@ -95,7 +102,9 @@ export function DnsDevicesSection() {
                                     {devices.map((device, index) => (
                                         <tr
                                             key={`${device.name}-${device.address}-${index}`}
-                                            className="border-t border-border"
+                                            id={listedRowId("dns-device", device.address)}
+                                            tabIndex={-1}
+                                            className={`border-t border-border ${LISTED_ROW_FOCUS}`}
                                         >
                                             <td className="max-w-0 px-3 py-2 align-middle">
                                                 <span
@@ -205,6 +214,7 @@ export function DnsDevicesSection() {
                 </CardBody>
             </Card>
             <DeviceDialog
+                devices={devices}
                 address={naming}
                 onClose={() => setNaming(null)}
                 onAdd={(device) => setDevices((current) => [...current, device])}
@@ -221,10 +231,13 @@ export function DnsDevicesSection() {
 
 /** Names one device; `address` is what it opens with (from the network card), null while closed. */
 function DeviceDialog({
+    devices,
     address,
     onClose,
     onAdd
 }: {
+    /** The devices already named: the same address again is refused as it is typed. */
+    devices: readonly dns.DnsDevice[];
     address: string | null;
     onClose: () => void;
     onAdd: (device: dns.DnsDevice) => void;
@@ -241,6 +254,9 @@ function DeviceDialog({
         }
     }
     const newDevice = dns.dnsDeviceSchema.safeParse({ name: deviceName, address: deviceAddress });
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // Saving refuses a repeated address too (`addsRepeatedDevice`); this says so as it is typed.
+    const listed = findListed(devices, deviceAddress, (device) => device.address);
     const deviceIssue = newDevice.success
         ? null
         : (newDevice.error.issues.find((issue) =>
@@ -249,14 +265,14 @@ function DeviceDialog({
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        if (!newDevice.success) return;
+        if (!newDevice.success || listed) return;
         onAdd(newDevice.data);
         onClose();
     };
 
     return (
         <Dialog open={address !== null} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-w-md">
+            <DialogContent className="max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{t("devices.addTitle")}</DialogTitle>
                     <DialogDescription>{t("devices.intro")}</DialogDescription>
@@ -274,10 +290,18 @@ function DeviceDialog({
                         value={deviceAddress}
                         placeholder="192.168.1.20"
                         aria-label={t("devices.address")}
-                        aria-invalid={deviceIssue === "invalidDeviceAddress"}
+                        aria-invalid={deviceIssue === "invalidDeviceAddress" || listed !== null}
                         onChange={(event) => setDeviceAddress(event.target.value)}
                     />
-                    {deviceIssue ? (
+                    {listed ? (
+                        <AlreadyListed
+                            name={listed.name}
+                            onShow={() => {
+                                reveal(listedRowId("dns-device", listed.address));
+                                onClose();
+                            }}
+                        />
+                    ) : deviceIssue ? (
                         <span className="text-xs text-danger-ink">
                             {deviceIssue === "invalidDeviceName"
                                 ? t("validation.invalidDeviceName")
@@ -288,7 +312,7 @@ function DeviceDialog({
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {t("devices.cancel")}
                         </Button>
-                        <Button type="submit" disabled={!newDevice.success}>
+                        <Button type="submit" disabled={!newDevice.success || listed !== null}>
                             {t("devices.add")}
                         </Button>
                     </div>

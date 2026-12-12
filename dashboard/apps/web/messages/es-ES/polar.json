@@ -4531,6 +4531,7 @@
             "models": "{count, plural, one {# modelo} other {# modelos}}",
             "lanLabel": "Buscar también en estas direcciones de red",
             "lanHint": "Solo direcciones privadas, como 192.168.1.20. No se accede a nada más de tu red.",
+            "full": "Es el máximo de direcciones que Polaris revisa. Quita una para añadir otra.",
             "add": "Añadir",
             "remove": "Quitar {host}",
             "invalid": "Escribe una IP privada, como 192.168.1.20.",

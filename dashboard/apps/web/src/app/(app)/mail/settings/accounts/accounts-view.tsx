@@ -27,11 +27,12 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { SendCheck } from "./send-check";
+import { LISTED_ROW_FOCUS, listedRowId } from "@/components/already-listed";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useBusy } from "@/app/(app)/mail/use-busy";
 import { refusalOf } from "@/app/(app)/mail/refusal";
-import { MAIL_TRASH_KEEP_CHOICES } from "@polaris/core";
+import { MAIL_TRASH_KEEP_CHOICES, sameAddress } from "@polaris/core";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { mailRefusalText } from "@/lib/mailbox/refusal-text";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -172,14 +173,24 @@ export function AccountsView({
     return (
         <div className="space-y-4">
             {outcome === "linked" ? (
-                <p className={cn(settingType.body, "rounded-md border border-border bg-card px-3 py-2 text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-border bg-card px-3 py-2 text-muted-foreground"
+                    )}
+                >
                     {t("accounts.linked", {
                         provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google"
                     })}
                 </p>
             ) : null}
             {outcome === "not_public" ? (
-                <p className={cn(settingType.body, "rounded-md border border-danger-edge bg-card px-3 py-2 text-danger")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-danger-edge bg-card px-3 py-2 text-danger"
+                    )}
+                >
                     {t("accounts.notPublic", {
                         provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google"
                     })}{" "}
@@ -192,13 +203,23 @@ export function AccountsView({
                     )}
                 </p>
             ) : outcome === "wrong_account" ? (
-                <p className={cn(settingType.body, "rounded-md border border-warning-edge bg-warning-soft px-3 py-2")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-warning-edge bg-warning-soft px-3 py-2"
+                    )}
+                >
                     {t("accounts.wrongAccount", {
                         provider: outcomeProvider === "microsoft" ? "Microsoft" : "Google"
                     })}
                 </p>
             ) : outcome && outcome !== "linked" ? (
-                <p className={cn(settingType.body, "rounded-md border border-danger-edge bg-card px-3 py-2 text-danger")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-danger-edge bg-card px-3 py-2 text-danger"
+                    )}
+                >
                     {t("accounts.unfinished")}
                 </p>
             ) : null}
@@ -208,7 +229,9 @@ export function AccountsView({
                     <h2 className="text-[15px] font-semibold tracking-tight">
                         {t("accounts.title")}
                     </h2>
-                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("accounts.lead")}</p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("accounts.lead")}
+                    </p>
                 </div>
                 <Button onClick={() => setAdding(true)}>
                     <Plus className="size-4 shrink-0" aria-hidden />
@@ -219,7 +242,9 @@ export function AccountsView({
             {accounts.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border px-4 py-8 text-center">
                     <Mail className="mx-auto size-5 shrink-0 text-foreground-subtle" aria-hidden />
-                    <p className={cn(settingType.body, "mt-2 font-medium")}>{t("noMailboxes.title")}</p>
+                    <p className={cn(settingType.body, "mt-2 font-medium")}>
+                        {t("noMailboxes.title")}
+                    </p>
                     <p className={cn(settingType.body, "mt-1 text-muted-foreground")}>
                         {t("accounts.emptyBody")}
                     </p>
@@ -281,6 +306,12 @@ export function AccountsView({
                     // "you already have that one" while it is being typed
                     // rather than after a lookup and a password.
                     taken={accounts.map((account) => account.address)}
+                    takenRowId={(address) => {
+                        const held = accounts.find((account) =>
+                            sameAddress(account.address, address)
+                        );
+                        return held ? listedRowId("mail-account", held.id) : null;
+                    }}
                     onClose={() => setAdding(false)}
                 />
             ) : null}
@@ -334,7 +365,11 @@ function AccountRow({
     const broken = refused || account.state === "unreachable";
 
     return (
-        <li className="rounded-md border border-border bg-card px-3 py-2.5">
+        <li
+            id={listedRowId("mail-account", account.id)}
+            tabIndex={-1}
+            className={`rounded-md border border-border bg-card px-3 py-2.5 ${LISTED_ROW_FOCUS}`}
+        >
             <div className="flex flex-wrap items-center gap-3">
                 {/* A basis, so the switches wrap onto their own line before the
                     address and its state are squeezed to a few letters. */}
@@ -351,25 +386,34 @@ function AccountRow({
                             {account.label || account.address}
                         </span>
                         {account.serviceName ? (
-                            <span className={cn(settingType.small, "shrink-0 rounded bg-surface px-1.5 py-0.5 text-muted-foreground")}>
+                            <span
+                                className={cn(
+                                    settingType.small,
+                                    "shrink-0 rounded bg-surface px-1.5 py-0.5 text-muted-foreground"
+                                )}
+                            >
                                 {account.serviceName}
                             </span>
                         ) : null}
                         {account.auth === "oauth" ? (
-                            <span className={cn(settingType.small, "min-w-0 max-w-full shrink-0 truncate rounded bg-surface px-1.5 py-0.5 text-muted-foreground")} title={t("accounts.authorized")}>
+                            <span
+                                className={cn(
+                                    settingType.small,
+                                    "min-w-0 max-w-full shrink-0 truncate rounded bg-surface px-1.5 py-0.5 text-muted-foreground"
+                                )}
+                                title={t("accounts.authorized")}
+                            >
                                 {t("accounts.authorized")}
                             </span>
                         ) : null}
                     </p>
-                    <p
-                        className={cn(settingType.hint, "truncate")}
-                        title={account.address}
-                    >
+                    <p className={cn(settingType.hint, "truncate")} title={account.address}>
                         {account.address}
                     </p>
                     <p
                         className={cn(
-                            settingType.small, "mt-0.5 flex items-center gap-1.5",
+                            settingType.small,
+                            "mt-0.5 flex items-center gap-1.5",
                             broken ? "text-danger" : "text-foreground-subtle"
                         )}
                     >
