@@ -17,7 +17,10 @@ import { Loader2, Plus, RefreshCw, Wifi } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ControllerView } from "@/lib/router/equipment/controller-service";
 import type { NativeDeviceView, NativeView } from "@/lib/router/equipment/inform/service";
-import { adoptAddressSchema, normalizeAddressInput } from "@/lib/router/equipment/inform/adopt-input";
+import {
+    adoptAddressSchema,
+    normalizeAddressInput
+} from "@/lib/router/equipment/inform/adopt-input";
 
 type Translate = ReturnType<typeof useTranslations>;
 type Check = "ok" | "unreachable" | "noAddress";
@@ -73,11 +76,16 @@ export function AccessPointsPanel({
     async function forget(device: NativeDeviceView) {
         const yes = await confirm({
             title: t("equipment.native.forgetTitle"),
-            description: device.online ? t("equipment.native.forgetBody") : t("equipment.native.forgetOfflineBody"),
+            description: device.online
+                ? t("equipment.native.forgetBody")
+                : t("equipment.native.forgetOfflineBody"),
             confirmLabel: t("equipment.native.forget"),
             danger: true
         });
-        if (yes) await act(device.mac, () => actions.deviceCommandAction({ mac: device.mac, command: "forget" }));
+        if (yes)
+            await act(device.mac, () =>
+                actions.deviceCommandAction({ mac: device.mac, command: "forget" })
+            );
     }
 
     async function stopController() {
@@ -90,25 +98,42 @@ export function AccessPointsPanel({
         if (yes) await act("controller", actions.stopControllerAction, onControllerStopped);
     }
 
-    const containerRunning = controller !== null && controller.phase !== "off" && controller.phase !== "failed";
-    const empty = view !== null && view.devices.length === 0 && view.waiting.length === 0 && view.claims.length === 0;
+    const containerRunning =
+        controller !== null && controller.phase !== "off" && controller.phase !== "failed";
+    const empty =
+        view !== null &&
+        view.devices.length === 0 &&
+        view.waiting.length === 0 &&
+        view.claims.length === 0;
 
     return (
         <ui.Card>
             <ui.CardHeader className="flex min-w-0 flex-row flex-wrap items-center gap-2">
                 <Wifi className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <ui.CardTitle className="min-w-0 flex-1 truncate">{t("equipment.native.title")}</ui.CardTitle>
+                <ui.CardTitle className="min-w-0 flex-1 truncate">
+                    {t("equipment.native.title")}
+                </ui.CardTitle>
                 <ui.Button size="sm" variant="outline" onClick={() => setAdopting(true)}>
                     <Plus className="size-4" aria-hidden />
                     {t("equipment.native.adoptByAddress")}
                 </ui.Button>
             </ui.CardHeader>
             <ui.CardBody className="flex min-w-0 flex-col gap-3">
-                <p className="min-w-0 text-sm text-muted-foreground">{t("equipment.native.intro")}</p>
-                <InformStatus check={check} checking={checking} view={view} onRetry={() => void runCheck()} t={t} />
+                <p className="min-w-0 text-sm text-muted-foreground">
+                    {t("equipment.native.intro")}
+                </p>
+                <InformStatus
+                    check={check}
+                    checking={checking}
+                    view={view}
+                    onRetry={() => void runCheck()}
+                    t={t}
+                />
                 {containerRunning ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border p-3">
-                        <p className="min-w-0 flex-1 basis-64 text-sm">{t("equipment.native.containerNotice")}</p>
+                        <p className="min-w-0 flex-1 basis-64 text-sm">
+                            {t("equipment.native.containerNotice")}
+                        </p>
                         <ui.Button
                             size="sm"
                             variant="outline"
@@ -121,7 +146,9 @@ export function AccessPointsPanel({
                 ) : null}
                 <ReadFailure error={read.error} onRetry={read.reload} />
                 {view === null ? (
-                    read.error ? null : <ui.Skeleton className="h-16 w-full" />
+                    read.error ? null : (
+                        <ui.Skeleton className="h-16 w-full" />
+                    )
                 ) : empty ? (
                     <p className="text-sm text-muted-foreground">{t("equipment.native.empty")}</p>
                 ) : (
@@ -133,7 +160,9 @@ export function AccessPointsPanel({
                                 busy={busy === device.mac}
                                 t={t}
                                 onCommand={(command) =>
-                                    void act(device.mac, () => actions.deviceCommandAction({ mac: device.mac, command }))
+                                    void act(device.mac, () =>
+                                        actions.deviceCommandAction({ mac: device.mac, command })
+                                    )
                                 }
                                 onForget={() => void forget(device)}
                             />
@@ -143,12 +172,19 @@ export function AccessPointsPanel({
                                 key={one.reading.mac}
                                 className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-dashed border-border p-2 text-sm"
                             >
-                                <span className="min-w-0 truncate font-medium" title={one.reading.model || one.reading.mac}>
+                                <span
+                                    className="min-w-0 truncate font-medium"
+                                    title={one.reading.model || one.reading.mac}
+                                >
                                     {one.reading.name || one.reading.model || one.reading.mac}
                                 </span>
-                                <span className="font-mono text-xs text-muted-foreground">{one.reading.ip ?? one.reading.mac}</span>
+                                <span className="font-mono text-xs text-muted-foreground">
+                                    {one.reading.ip ?? one.reading.mac}
+                                </span>
                                 <ui.Badge variant="warning">
-                                    {one.reset ? t("equipment.native.wasReset") : t("equipment.native.waiting")}
+                                    {one.reset
+                                        ? t("equipment.native.wasReset")
+                                        : t("equipment.native.waiting")}
                                 </ui.Badge>
                                 <ui.Button
                                     size="sm"
@@ -156,7 +192,9 @@ export function AccessPointsPanel({
                                     aria-disabled={busy === one.reading.mac}
                                     onClick={() =>
                                         busy !== one.reading.mac &&
-                                        void act(one.reading.mac, () => actions.adoptWaitingAction({ mac: one.reading.mac }))
+                                        void act(one.reading.mac, () =>
+                                            actions.adoptWaitingAction({ mac: one.reading.mac })
+                                        )
                                     }
                                 >
                                     {t("equipment.native.adopt")}
@@ -164,14 +202,21 @@ export function AccessPointsPanel({
                             </li>
                         ))}
                         {view.claims.map((address) => (
-                            <li key={address} className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                            <li
+                                key={address}
+                                className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"
+                            >
                                 <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
-                                <span className="min-w-0">{t("equipment.native.claimWaiting", { address })}</span>
+                                <span className="min-w-0">
+                                    {t("equipment.native.claimWaiting", { address })}
+                                </span>
                             </li>
                         ))}
                     </ul>
                 )}
-                <p className="min-w-0 text-xs text-muted-foreground">{t("equipment.native.wifiNote")}</p>
+                <p className="min-w-0 text-xs text-muted-foreground">
+                    {t("equipment.native.wifiNote")}
+                </p>
             </ui.CardBody>
             {adopting ? (
                 <AdoptDialog
@@ -212,11 +257,21 @@ function InformStatus({
             </p>
         ) : null;
     return (
-        <div role="alert" className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-warning p-3">
+        <div
+            role="alert"
+            className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-warning p-3"
+        >
             <p className="min-w-0 flex-1 basis-64 text-sm">
-                {check === "noAddress" ? t("equipment.native.noAddress") : t("equipment.native.informUnreachable")}
+                {check === "noAddress"
+                    ? t("equipment.native.noAddress")
+                    : t("equipment.native.informUnreachable")}
             </p>
-            <ui.Button size="sm" variant="outline" aria-disabled={checking} onClick={() => !checking && onRetry()}>
+            <ui.Button
+                size="sm"
+                variant="outline"
+                aria-disabled={checking}
+                onClick={() => !checking && onRetry()}
+            >
                 <RefreshCw className={ui.cn("size-4", checking && "animate-spin")} aria-hidden />
                 {t("tryAgain")}
             </ui.Button>
@@ -261,14 +316,24 @@ function DeviceRow({
                     {device.mac}
                     <ui.CopyButton value={device.mac} label={t("equipment.native.mac")} />
                 </span>
-                <ui.Badge variant={device.stage === "adopting" ? "warning" : device.online ? "success" : "danger"}>
+                <ui.Badge
+                    variant={
+                        device.stage === "adopting"
+                            ? "warning"
+                            : device.online
+                              ? "success"
+                              : "danger"
+                    }
+                >
                     {device.stage === "adopting"
                         ? t("equipment.native.adopting")
                         : device.online
                           ? t("equipment.apStates.connected")
                           : t("equipment.apStates.offline")}
                 </ui.Badge>
-                {device.pending ? <ui.Badge>{t(`equipment.native.pending.${device.pending}`)}</ui.Badge> : null}
+                {device.pending ? (
+                    <ui.Badge>{t(`equipment.native.pending.${device.pending}`)}</ui.Badge>
+                ) : null}
             </div>
             {reading ? (
                 <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-5">
@@ -292,7 +357,12 @@ function DeviceRow({
                         {t(`equipment.native.commands.${command}`)}
                     </ui.Button>
                 ))}
-                <ui.Button size="sm" variant="ghost" aria-disabled={busy} onClick={() => !busy && onForget()}>
+                <ui.Button
+                    size="sm"
+                    variant="ghost"
+                    aria-disabled={busy}
+                    onClick={() => !busy && onForget()}
+                >
                     {t("equipment.native.forget")}
                 </ui.Button>
             </div>
@@ -328,14 +398,18 @@ function AdoptDialog({ onClose, onAdopted }: { onClose: () => void; onAdopted: (
         if (input[field] === "") return null;
         const issue = issues.find((one) => one.path[0] === field);
         if (!issue) return null;
-        return t(`equipment.native.problems.${PROBLEMS.find((one) => one === issue.message) ?? "badText"}`);
+        return t(
+            `equipment.native.problems.${PROBLEMS.find((one) => one === issue.message) ?? "badText"}`
+        );
     };
 
     async function submit() {
         if (!parsed.success || sending) return;
         setSending(true);
         setError(null);
-        const answer = await actions.adoptByAddressAction(parsed.data).catch(() => ({ error: t("errors.generic") }));
+        const answer = await actions
+            .adoptByAddressAction(parsed.data)
+            .catch(() => ({ error: t("errors.generic") }));
         setSending(false);
         if (answer.error !== undefined) setError(answer.error);
         else onAdopted();
@@ -371,7 +445,11 @@ function AdoptDialog({ onClose, onAdopted }: { onClose: () => void; onAdopted: (
                             onChange={(event) => setAddress(event.target.value)}
                         />
                     </Field>
-                    <Field id="ap-username" label={`${t("equipment.username")} *`} error={issueOf("username")}>
+                    <Field
+                        id="ap-username"
+                        label={`${t("equipment.username")} *`}
+                        error={issueOf("username")}
+                    >
                         <ui.Input
                             id="ap-username"
                             autoComplete="off"
@@ -403,7 +481,9 @@ function AdoptDialog({ onClose, onAdopted }: { onClose: () => void; onAdopted: (
                             {t("cancel")}
                         </ui.Button>
                         <ui.Button type="submit" aria-disabled={!parsed.success || sending}>
-                            {sending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                            {sending ? (
+                                <Loader2 className="size-4 animate-spin" aria-hidden />
+                            ) : null}
                             {t("equipment.native.adopt")}
                         </ui.Button>
                     </ui.DialogFooter>

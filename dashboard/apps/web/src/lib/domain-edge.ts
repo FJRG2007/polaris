@@ -99,7 +99,11 @@ function guardUrl(): string {
  * own, and sending its visitors round the guard's cross-domain handoff to reach it
  * would be a redirect loop, not a second factor.
  */
-export function renderDashboardConfig(hosts: readonly string[], waf?: DashboardWaf, options: { keepPublicIp?: boolean } = {}): string {
+export function renderDashboardConfig(
+    hosts: readonly string[],
+    waf?: DashboardWaf,
+    options: { keepPublicIp?: boolean } = {}
+): string {
     if (hosts.length === 0) return NO_ROUTES_FILE;
     const rule = hosts.map((host) => `Host(\`${host}\`)`).join(" || ");
     const allow = waf?.allow ?? [];
@@ -310,12 +314,14 @@ export async function syncDashboardRoute(): Promise<boolean> {
         // The public address's own routes (the apps' header, an open or rules
         // policy), republished on the same occasions so a domain that closes the
         // address closes them too. Best-effort: it is not this route's failure.
-        await access.syncPublicIpRoute(hosts.length > 0).catch((error: unknown) =>
-            console.error(
-                "polaris: publishing the public address route failed:",
-                error instanceof Error ? error.message : error
-            )
-        );
+        await access
+            .syncPublicIpRoute(hosts.length > 0)
+            .catch((error: unknown) =>
+                console.error(
+                    "polaris: publishing the public address route failed:",
+                    error instanceof Error ? error.message : error
+                )
+            );
         // The call server's path rides on these same hostnames and carries the same
         // allowlist, so it is rewritten here rather than at each of the half-dozen
         // places a domain or a firewall rule changes - one of which would eventually

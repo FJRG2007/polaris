@@ -18,7 +18,17 @@ describe("inform source", () => {
     });
 
     it("refuses public, loopback, IPv6, malformed and missing sources", () => {
-        for (const source of ["8.8.8.8", "127.0.0.1", "fd00::1", "fe80::1", "::1", "nope", "", null, undefined])
+        for (const source of [
+            "8.8.8.8",
+            "127.0.0.1",
+            "fd00::1",
+            "fe80::1",
+            "::1",
+            "nope",
+            "",
+            null,
+            undefined
+        ])
             expect(lanSource(source, BRIDGES)).toBeNull();
     });
 

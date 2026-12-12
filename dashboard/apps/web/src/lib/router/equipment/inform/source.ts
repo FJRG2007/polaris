@@ -20,7 +20,10 @@ export function ownSubnets(): string[] {
         .map((entry) => entry.cidr as string);
 }
 
-export function lanSource(raw: string | null | undefined, bridges: readonly string[] = ownSubnets()): string | null {
+export function lanSource(
+    raw: string | null | undefined,
+    bridges: readonly string[] = ownSubnets()
+): string | null {
     const source = raw?.trim() ?? "";
     if (isIP(source) !== 4 || !isPrivateIp(source) || ipInCidr(source, "127.0.0.0/8")) return null;
     return bridges.some((cidr) => ipInCidr(source, cidr)) ? null : source;
