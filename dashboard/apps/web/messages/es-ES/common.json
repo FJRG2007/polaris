@@ -82,6 +82,11 @@
             "reference": "Referencia: {digest}",
             "reload": "Recargar",
             "tryAgain": "Reintentar"
+        },
+        "restart": {
+            "updatingTitle": "Polaris se está actualizando",
+            "reconnectingTitle": "Reconectando con Polaris",
+            "body": "Esta página se recarga sola en cuanto Polaris vuelva a responder."
         }
     },
     "share": {

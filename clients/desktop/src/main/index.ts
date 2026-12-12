@@ -578,12 +578,18 @@ function openMain(url: string): void {
     // succeeded. That is the address not answering, so the same Polaris is looked
     // for elsewhere first; failing that the window stays for its Try again, and the
     // servers window is the way to the others.
+    // The main frame's HTTP status: a gateway error from the edge while the
+    // dashboard restarts is a finished load, but not a Polaris.
+    let mainStatus = 0;
+    window.webContents.on("did-navigate", (_event, _url, httpResponseCode) => {
+        mainStatus = httpResponseCode;
+    });
     window.webContents.on("did-finish-load", () => {
         // The app's own settings page, loaded out of sight now that this one is
         // in, so opening it from here (offline included) draws at once.
         warmLocalSheet(window, "connect");
         if (!current) return;
-        const load = finishedLoad(window.webContents.getTitle(), offline);
+        const load = finishedLoad(window.webContents.getTitle(), offline, mainStatus);
         offline = load === "offline";
         if (load === "recovered") loadError = null;
         // A Polaris page on the usual address: whatever said it was not

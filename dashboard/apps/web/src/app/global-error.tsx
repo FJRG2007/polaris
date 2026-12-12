@@ -18,6 +18,8 @@ import { Button, Card, CardBody } from "@polaris/ui";
 import { reloadNow } from "@/lib/reload-safety";
 import { useStaleRecovery } from "@/lib/use-stale-recovery";
 import { resetNetworkStreak, useNetworkRetry } from "@/lib/network-retry";
+import { useRestartRecovery } from "@/lib/use-restart-recovery";
+import { RestartNotice } from "@/components/restart-notice";
 import { reportClientError } from "@/lib/client-error";
 import {
     createTranslator,
@@ -82,6 +84,8 @@ export default function GlobalError({
     // card below speaks only once that ran out, and then about the connection.
     const retried = useNetworkRetry(error, reset);
     const network = ordinary ? retried : "other";
+    // Polaris restarting under the page (an update): wait for it and reload.
+    const restart = useRestartRecovery(error);
     const offline = network === "offline";
     const locale = useReaderLocale();
     // A language with only some of `common` reads English for the rest.
@@ -97,8 +101,8 @@ export default function GlobalError({
 
     // An old tab moving to the new build is not a fault worth reporting.
     useEffect(() => {
-        if (ordinary) reportClientError(error, "global");
-    }, [error, ordinary]);
+        if (ordinary && restart.state === "none") reportClientError(error, "global");
+    }, [error, ordinary, restart.state]);
 
     // Still checking, reloading, or retrying a blip: nothing to say yet.
     const quiet = recovery === "checking" || recovery === "reloading" || network === "retrying";
@@ -107,7 +111,13 @@ export default function GlobalError({
         <html lang="en" dir="ltr" className={FONT_CLASSES} suppressHydrationWarning>
             <body>
                 <div className="flex min-h-dvh items-center justify-center safe-p-6">
-                    {quiet ? null : (
+                    {restart.state !== "none" ? (
+                        <RestartNotice
+                            className="w-full max-w-md"
+                            title={restart.updating ? t("pages.restart.updatingTitle") : t("pages.restart.reconnectingTitle")}
+                            body={t("pages.restart.body")}
+                        />
+                    ) : quiet ? null : (
                         <Card className="w-full max-w-md">
                             <CardBody className="flex flex-col gap-4">
                                 <div className="flex flex-col gap-1">

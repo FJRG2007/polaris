@@ -41,6 +41,8 @@ import { useStaleRecovery } from "@/lib/use-stale-recovery";
 import { reportClientError } from "@/lib/client-error";
 import { RouteSkeleton } from "@/components/route-skeleton";
 import { resetNetworkStreak, useNetworkRetry } from "@/lib/network-retry";
+import { useRestartRecovery } from "@/lib/use-restart-recovery";
+import { RestartNotice } from "@/components/restart-notice";
 
 export default function AppError({
     error,
@@ -59,6 +61,8 @@ export default function AppError({
     // Settled as an ordinary failure: not stale-looking, or a blip on the same build.
     const ordinary = recovery === "none" || recovery === "transient";
     const network = useNetworkRetry(error, retry);
+    // Polaris restarting under the page (an update): wait for it and reload.
+    const restart = useRestartRecovery(error);
 
     useEffect(() => {
         console.error(error);
@@ -69,8 +73,8 @@ export default function AppError({
     }, [error]);
 
     useEffect(() => {
-        if (ordinary) reportClientError(error, "app");
-    }, [error, ordinary]);
+        if (ordinary && restart.state === "none") reportClientError(error, "app");
+    }, [error, ordinary, restart.state]);
 
     /** Ask the server for this route again, then re-render the subtree against the
      *  answer. Only `reset()` and the same payload comes back. */
@@ -90,6 +94,16 @@ export default function AppError({
     // Still finding out, or already reloading: the page keeps its shape. So does
     // a blip, which the retries answer rather than a card.
     if (recovery === "checking" || recovery === "reloading") return <RouteSkeleton />;
+    if (restart.state !== "none") {
+        return (
+            <div className="mx-auto flex max-w-lg flex-col gap-4 py-10">
+                <RestartNotice
+                    title={restart.updating ? t("pages.restart.updatingTitle") : t("pages.restart.reconnectingTitle")}
+                    body={t("pages.restart.body")}
+                />
+            </div>
+        );
+    }
     if (network === "retrying" && ordinary) return <RouteSkeleton />;
 
     if (network === "offline" && ordinary) {
