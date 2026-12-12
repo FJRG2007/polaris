@@ -1485,7 +1485,6 @@ export async function removeTeamMember(teamId: string, userId: string): Promise<
     await prisma.teamMember.deleteMany({ where: { teamId, userId } });
 }
 
-
 /** The teams one member is on in one organization, by name. */
 export async function listMemberTeams(
     orgId: string,

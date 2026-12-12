@@ -15,9 +15,42 @@ export const BASE_URL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:3000";
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
 
 export interface Seed {
-    readonly users: Record<"javier" | "demo" | "nova" | "iris" | "ada" | "ben" | "cleo" | "dax" | "eli" | "fay" | "gus" | "hana" | "ivo" | "june" | "kim" | "leo" | "kai" | "lea", string>;
+    readonly users: Record<
+        | "javier"
+        | "demo"
+        | "nova"
+        | "iris"
+        | "ada"
+        | "ben"
+        | "cleo"
+        | "dax"
+        | "eli"
+        | "fay"
+        | "gus"
+        | "hana"
+        | "ivo"
+        | "june"
+        | "kim"
+        | "leo"
+        | "kai"
+        | "lea",
+        string
+    >;
     readonly channels: Record<
-        "sealed" | "late" | "receipts" | "plain" | "switched" | "sealedGroup" | "keyLater" | "oldSession" | "together" | "convenient" | "strict" | "offline" | "receiptsSealed" | "receiptsPlain",
+        | "sealed"
+        | "late"
+        | "receipts"
+        | "plain"
+        | "switched"
+        | "sealedGroup"
+        | "keyLater"
+        | "oldSession"
+        | "together"
+        | "convenient"
+        | "strict"
+        | "offline"
+        | "receiptsSealed"
+        | "receiptsPlain",
         string
     >;
 }
@@ -30,7 +63,12 @@ export function readSeed(): Seed {
 
 type Messages = Record<string, unknown>;
 const messageFile = (namespace: string) =>
-    JSON.parse(readFileSync(fileURLToPath(new URL(`../../../../messages/en-US/${namespace}.json`, import.meta.url)), "utf8")) as Messages;
+    JSON.parse(
+        readFileSync(
+            fileURLToPath(new URL(`../../../../messages/en-US/${namespace}.json`, import.meta.url)),
+            "utf8"
+        )
+    ) as Messages;
 const chatMessages = messageFile("chat");
 const securityMessages = messageFile("accountSecurity");
 const noticeMessages = messageFile("notices");
@@ -99,7 +137,11 @@ export const STRINGS = {
 
 /** A browser context of its own: its own cookies, storage and keys, as a second device would have. */
 export async function personContext(browser: Browser): Promise<BrowserContext> {
-    return browser.newContext({ baseURL: BASE_URL, locale: "en-US", viewport: { width: 1440, height: 900 } });
+    return browser.newContext({
+        baseURL: BASE_URL,
+        locale: "en-US",
+        viewport: { width: 1440, height: 900 }
+    });
 }
 
 /**
@@ -120,7 +162,10 @@ export async function phoneContext(browser: Browser): Promise<BrowserContext> {
  * page left on about:blank: the session is kept, and the next `openChat` is
  * the first time this browser runs the dashboard with its key routes open.
  */
-export async function signInWithoutChatKey(context: BrowserContext, username: string): Promise<Page> {
+export async function signInWithoutChatKey(
+    context: BrowserContext,
+    username: string
+): Promise<Page> {
     const refuse = (route: import("playwright").Route) => route.abort("failed");
     await context.route("**/api/e2ee/sign-in", refuse);
     await context.route("**/api/e2ee/keys", refuse);
@@ -158,7 +203,9 @@ export async function refuseHandover(context: BrowserContext): Promise<void> {
  * before keys were made on opening chat did (BUG-0232: the sender's browser
  * sealed its first messages with no account key). Answers the undo.
  */
-export async function refuseAccountKeyCreation(context: BrowserContext): Promise<() => Promise<void>> {
+export async function refuseAccountKeyCreation(
+    context: BrowserContext
+): Promise<() => Promise<void>> {
     const handler = async (route: import("playwright").Route) => {
         let op: unknown;
         try {
@@ -166,7 +213,12 @@ export async function refuseAccountKeyCreation(context: BrowserContext): Promise
         } catch {
             op = undefined;
         }
-        if (op === "create-account-key") return route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' });
+        if (op === "create-account-key")
+            return route.fulfill({
+                status: 503,
+                contentType: "application/json",
+                body: '{"error":"unavailable"}'
+            });
         return route.continue();
     };
     await context.route("**/api/e2ee/keys", handler);
@@ -197,7 +249,10 @@ export async function signIn(context: BrowserContext, username: string): Promise
         await page.waitForFunction(
             () => {
                 const button = document.querySelector('form button[type="submit"]');
-                return button !== null && Object.keys(button).some((key) => key.startsWith("__reactProps$"));
+                return (
+                    button !== null &&
+                    Object.keys(button).some((key) => key.startsWith("__reactProps$"))
+                );
             },
             undefined,
             { timeout: 60_000 }
@@ -210,7 +265,12 @@ export async function signIn(context: BrowserContext, username: string): Promise
         // each of two people - is the fourth refused, which no real person sharing an address with
         // nine browsers would meet. Refused, it waits as long as the answer says and signs in again.
         const limited = page
-            .waitForResponse((answer) => answer.status() === 429 && new URL(answer.url()).pathname.startsWith("/api/auth/sign-in/"), { timeout: 60_000 })
+            .waitForResponse(
+                (answer) =>
+                    answer.status() === 429 &&
+                    new URL(answer.url()).pathname.startsWith("/api/auth/sign-in/"),
+                { timeout: 60_000 }
+            )
             .catch(() => new Promise<never>(() => undefined));
         const submit = page.locator('form button[type="submit"]').first();
         await submit.click();
@@ -228,27 +288,39 @@ export async function signIn(context: BrowserContext, username: string): Promise
                     () => true,
                     () => false
                 ),
-            page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: SUBMIT_START_MS }).then(
-                () => true,
-                () => false
-            ),
+            page
+                .waitForURL((url) => !url.pathname.startsWith("/oauth/login"), {
+                    timeout: SUBMIT_START_MS
+                })
+                .then(
+                    () => true,
+                    () => false
+                ),
             limited.then(() => true)
         ]);
         if (!started) {
-            if (attempt >= SIGN_IN_ATTEMPTS) throw new Error(`${username}'s sign-in never started after ${attempt} submits`);
+            if (attempt >= SIGN_IN_ATTEMPTS)
+                throw new Error(`${username}'s sign-in never started after ${attempt} submits`);
             continue;
         }
         const refused = await Promise.race([
             limited,
-            page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 }).then(() => null)
+            page
+                .waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 })
+                .then(() => null)
         ]);
         if (!refused) break;
-        if (attempt >= SIGN_IN_ATTEMPTS) throw new Error(`${username} was refused sign-in ${attempt} times in a row for too many attempts`);
+        if (attempt >= SIGN_IN_ATTEMPTS)
+            throw new Error(
+                `${username} was refused sign-in ${attempt} times in a row for too many attempts`
+            );
         const seconds = Number(refused.headers()["x-retry-after"] ?? "10");
         await page.waitForTimeout((Number.isFinite(seconds) ? seconds + 1 : 11) * 1_000);
     }
     if (new URL(page.url()).pathname.startsWith("/oauth/")) {
-        throw new Error(`${username} signed in but was sent to ${page.url()} instead of the dashboard`);
+        throw new Error(
+            `${username} signed in but was sent to ${page.url()} instead of the dashboard`
+        );
     }
     return page;
 }
@@ -270,7 +342,8 @@ export async function switchChat(page: Page, channelId: string, shown: string): 
     if (new URL(page.url()).pathname !== path) {
         // A phone shows the list or a conversation, never both: back to the list first, as a person does.
         const link = page.locator(`a[href="${path}"]`).first();
-        if (!(await link.isVisible())) await page.locator('a[data-swipe-back][href="/chat"]').first().click();
+        if (!(await link.isVisible()))
+            await page.locator('a[data-swipe-back][href="/chat"]').first().click();
         await link.click();
         await page.waitForURL((url) => url.pathname === path, { timeout: 30_000 });
     }
@@ -342,7 +415,12 @@ export async function watchFor(page: Page, body: string): Promise<void> {
 
 /** When `watchFor` saw `body` appear in this page. */
 export async function watched(page: Page, body: string, timeout: number): Promise<number> {
-    const handle = await page.waitForFunction((text) => (window as unknown as { __seenAt?: Record<string, number> }).__seenAt?.[text] ?? 0, body, { timeout, polling: 100 });
+    const handle = await page.waitForFunction(
+        (text) =>
+            (window as unknown as { __seenAt?: Record<string, number> }).__seenAt?.[text] ?? 0,
+        body,
+        { timeout, polling: 100 }
+    );
     return Number(await handle.jsonValue());
 }
 
@@ -390,7 +468,12 @@ export function traceRequests(page: Page): (from: number, to: number) => string[
     const open = new Map<object, Traced>();
     page.on("request", (request) => {
         const url = new URL(request.url());
-        if (url.pathname.startsWith("/_next/static") || request.resourceType() === "image" || request.resourceType() === "font") return;
+        if (
+            url.pathname.startsWith("/_next/static") ||
+            request.resourceType() === "image" ||
+            request.resourceType() === "font"
+        )
+            return;
         let what = `${request.method()} ${url.pathname}`;
         if (url.pathname === "/api/e2ee/mls") {
             const op = (request.postDataJSON() as { op?: unknown } | null)?.op;
@@ -411,7 +494,10 @@ export function traceRequests(page: Page): (from: number, to: number) => string[
     return (from, to) =>
         traced
             .filter((entry) => entry.start >= from && entry.start <= to)
-            .map((entry) => `${entry.what} ${entry.start - from}-${entry.end === null ? "?" : entry.end - from}`);
+            .map(
+                (entry) =>
+                    `${entry.what} ${entry.start - from}-${entry.end === null ? "?" : entry.end - from}`
+            );
 }
 
 /**
@@ -458,7 +544,9 @@ export function bellRows(menu: Locator, title: string): Locator {
  */
 export async function confirmItIsYou(page: Page, asked: Locator): Promise<boolean> {
     if (!PASSWORD) throw new Error("E2E_PASSWORD is not set");
-    const proof = page.getByRole("dialog", { name: componentText("stepUp.gate.deviceSecurity.title") });
+    const proof = page.getByRole("dialog", {
+        name: componentText("stepUp.gate.deviceSecurity.title")
+    });
     // Whichever comes first; the other one's wait is settled too, so it never rejects unheard.
     const shown = await Promise.race([
         proof.waitFor({ state: "visible", timeout: 30_000 }).then(
@@ -472,7 +560,9 @@ export async function confirmItIsYou(page: Page, asked: Locator): Promise<boolea
     ]);
     if (!shown) return false;
     await proof.locator('input[autocomplete="current-password"]').fill(PASSWORD);
-    await proof.getByRole("button", { name: componentText("actions.confirm"), exact: true }).click();
+    await proof
+        .getByRole("button", { name: componentText("actions.confirm"), exact: true })
+        .click();
     await proof.waitFor({ state: "hidden", timeout: 30_000 });
     return true;
 }
