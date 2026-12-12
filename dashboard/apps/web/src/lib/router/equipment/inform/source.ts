@@ -52,7 +52,8 @@ export function lanSource(
 ): string | null {
     const source = raw?.trim() ?? "";
     if (isIP(source) !== 4 || !isPrivateIp(source) || ipInCidr(source, "127.0.0.0/8")) return null;
-    if (ipInCidr(source, RELAY_NETWORK) || bridges.some((cidr) => ipInCidr(source, cidr))) return null;
+    if (ipInCidr(source, RELAY_NETWORK) || bridges.some((cidr) => ipInCidr(source, cidr)))
+        return null;
     return allowed.some((cidr) => ipInCidr(source, cidr)) ? source : null;
 }
 

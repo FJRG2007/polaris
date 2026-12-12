@@ -100,7 +100,9 @@ export function AccessPointsPanel({
             confirmLabel: t("equipment.native.adopt")
         });
         if (yes)
-            await act(one.reading.mac, () => actions.adoptWaitingAction({ mac: one.reading.mac, ip: one.source }));
+            await act(one.reading.mac, () =>
+                actions.adoptWaitingAction({ mac: one.reading.mac, ip: one.source })
+            );
     }
 
     async function stopController() {
@@ -205,7 +207,9 @@ export function AccessPointsPanel({
                                     size="sm"
                                     className="ms-auto"
                                     aria-disabled={busy === one.reading.mac}
-                                    onClick={() => busy !== one.reading.mac && void adoptWaiting(one)}
+                                    onClick={() =>
+                                        busy !== one.reading.mac && void adoptWaiting(one)
+                                    }
                                 >
                                     {t("equipment.native.adopt")}
                                 </ui.Button>

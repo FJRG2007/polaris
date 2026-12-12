@@ -23,7 +23,15 @@ describe("inform source", () => {
     });
 
     it("refuses the dashboard's own networks, the relay, loopback, another segment and IPv6", () => {
-        for (const source of ["172.18.0.1", "10.213.254.5", "127.0.0.1", "192.168.89.20", "fd00::1", "8.8.8.8", ""])
+        for (const source of [
+            "172.18.0.1",
+            "10.213.254.5",
+            "127.0.0.1",
+            "192.168.89.20",
+            "fd00::1",
+            "8.8.8.8",
+            ""
+        ])
             expect(lanSource(source, allowed, bridges)).toBeNull();
     });
 
