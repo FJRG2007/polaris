@@ -1,11 +1,13 @@
 "use client";
 
 /**
- * The router and the access points' controller, each with its live state: the
- * router's ports (SFP cages marked), its internet lines and which one carries
- * traffic now; the controller's devices with their state and clients, and
- * its Wi-Fi networks. The list paints from the last answer at once; each
- * device's state fills in on its own, and is read again while the tab is open.
+ * The router, the access points and switches it manages natively, and the
+ * UniFi controller when the operator still runs one - each with its live
+ * state: the router's ports (SFP cages marked), its internet lines and which
+ * one carries traffic now; the natively managed devices' adoption and clients;
+ * the controller's devices with their state and clients, and its Wi-Fi
+ * networks. The list paints from the last answer at once; each device's state
+ * fills in on its own, and is read again while the tab is open.
  */
 
 import * as ui from "@polaris/ui";

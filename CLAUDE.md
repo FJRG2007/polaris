@@ -104,7 +104,8 @@ developer API's own hostname (`api-host-edge.ts`: above the host-less prefixes s
 they do not answer on it, which its one-host rule keeps from reaching any other
 name), 102 the desktop-gateway service's `/api/deploy/ws/desktop` (present only
 while that container is healthy, so desktop sessions fall back to the 100 below
-when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`), 60 the tailnet app paths
+when it is not), 100 path prefixes with no host of their own (`/api/deploy/ws`, `/livekit`,
+the router app's `/inform` for an access point or switch it manages natively), 60 the tailnet app paths
 (`/.polaris-ts/<port>/` on the machine's ts.net name), 50 the dashboard's public hostnames and an
 installed app's own custom-domain routes, 10 the compose-label catch-all.
 
@@ -142,6 +143,12 @@ the edge and the relay's house end join it (`docker-compose.yml` and
 trust a shared bridge's range: a public IPv6 visitor reaches a published port
 from that bridge's gateway and could forge any address, and so could every
 deployed app on `polaris-proxy`.
+
+**The `/inform` router's own IP allowlist is not enough**, for the same reason:
+a sibling container on `polaris-proxy` can also source from a private address.
+`lanSource()` (`lib/router/equipment/inform/source.ts`) refuses an address that
+is merely private if it also falls inside one of this container's own interface
+subnets (`ownSubnets()`), so only a real device on the operator's LAN clears it.
 
 ## The browser bundle never carries this machine's paths
 
