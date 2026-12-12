@@ -160,9 +160,7 @@ export function ReceiptCard() {
                                             className="min-w-0 truncate"
                                             title={result.recipient || undefined}
                                         >
-                                            {result.channel === "push"
-                                                ? t("receipts.allDevices")
-                                                : result.recipient || t("receipts.noLongerYours")}
+                                            {result.recipient || t("receipts.noLongerYours")}
                                         </dd>
                                         <dt className="text-muted-foreground">
                                             {t("receipts.ref")}

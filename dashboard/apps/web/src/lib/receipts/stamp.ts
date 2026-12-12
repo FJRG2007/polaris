@@ -59,7 +59,7 @@ export const RECEIPT_HEADER = "X-Polaris-Receipt";
  * never the part a provider truncates.
  */
 export const CHANNEL_TEXT_LIMITS: Record<
-    Exclude<ReceiptChannel, "email" | "push" | "webhook">,
+    Exclude<ReceiptChannel, "email" | "webhook">,
     number
 > = {
     // The most a single send takes at the SMS provider, split into segments by it.

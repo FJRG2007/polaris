@@ -47,12 +47,7 @@ import { recipientShelf } from "@/lib/workspace-scope";
 import { deliveryText } from "./delivery-words";
 import { pushToUser, type PushPayload } from "./web-push";
 import { issueReceipt, receiptLine } from "@/lib/receipts/stamp";
-import {
-    destinationRecipient,
-    PUSH_RECIPIENT,
-    type ReceiptChannel,
-    type ReceiptKind
-} from "@/lib/receipts/seal";
+import { destinationRecipient, type ReceiptChannel, type ReceiptKind } from "@/lib/receipts/seal";
 
 /** The receipt channel each webhook format is. */
 const WEBHOOK_CHANNELS: Record<string, ReceiptChannel> = {
@@ -80,17 +75,14 @@ async function webhookReceipt(
     return token ? { token, line: await receiptLine(userId, channel, token) } : undefined;
 }
 
-/** A receipt for a push to every device the account subscribed. */
-async function pushReceipt(userId: string, event: string): Promise<string | undefined> {
-    return (
-        (await issueReceipt({
-            accountId: userId,
-            channel: "push",
-            kind: "notification",
-            recipient: PUSH_RECIPIENT,
-            ref: event
-        })) ?? undefined
-    );
+/**
+ * Whether Polaris can vouch for an alert's words with a receipt. Not for one
+ * that carries what a person wrote - a mention, a comment, a reminder's
+ * excerpt, marked by a `null` dedupKey - because a receipt on it would say
+ * "sent by Polaris" about somebody else's link or request.
+ */
+function vouches(input: NotifyInput): boolean {
+    return input.dedupKey !== null;
 }
 
 /** One thing worth telling somebody about. */
@@ -316,7 +308,7 @@ async function deliverEmail(
     const prefix = level === "danger" ? "[Alert] " : "";
     const result = await sendAuthEmail(
         { to: address, subject: `${prefix}${input.title}`, text, html },
-        { accountId: input.userId, kind: "notification", ref: input.event }
+        vouches(input) ? { accountId: input.userId, kind: "notification", ref: input.event } : null
     );
     const outcome: DeliveryOutcome = {
         status: result.error ? "failed" : "sent",
@@ -369,12 +361,14 @@ async function deliverDestination(
                   input.userId,
                   destination.target,
                   input.body ? `${input.title}\n${input.body}` : input.title,
-                  {
-                      accountId: input.userId,
-                      kind: "notification",
-                      ref: input.event,
-                      recipient: destinationRecipient(destination.id)
-                  }
+                  vouches(input)
+                      ? {
+                            accountId: input.userId,
+                            kind: "notification",
+                            ref: input.event,
+                            recipient: destinationRecipient(destination.id)
+                        }
+                      : null
               )
             : await sendWebhook(
                   destination.target,
@@ -389,12 +383,9 @@ async function deliverDestination(
                       body: input.body ?? null,
                       url: await absoluteHref(input.href),
                       at: new Date().toISOString(),
-                      receipt: await webhookReceipt(
-                          input.userId,
-                          "notification",
-                          destination,
-                          input.event
-                      )
+                      receipt: vouches(input)
+                          ? await webhookReceipt(input.userId, "notification", destination, input.event)
+                          : undefined
                   }
               );
 
@@ -640,14 +631,12 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
     }
 
     if (pushing && !held && !watching) {
-        void (async () =>
-            pushToUser(input.userId, {
-                ...input.push,
-                title: input.title,
-                body: input.body ?? null,
-                href: input.href ?? null,
-                receipt: await pushReceipt(input.userId, input.event)
-            }))().catch((error) => console.error("polaris: push delivery failed:", error));
+        void pushToUser(input.userId, {
+            ...input.push,
+            title: input.title,
+            body: input.body ?? null,
+            href: input.href ?? null
+        });
     }
 
     void fanOut(input, level, extras, event.critical === true, held).catch((error) => {
@@ -704,8 +693,7 @@ export async function pushNotice(
             ...input.push,
             title: input.title,
             body: input.body ?? null,
-            href: input.href ?? null,
-            receipt: await pushReceipt(input.userId, input.event)
+            href: input.href ?? null
         });
         return sent > 0;
     } catch (error) {

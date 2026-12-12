@@ -133,8 +133,6 @@ export interface PushPayload {
     readonly tag?: string;
     readonly actions?: readonly PushAction[];
     readonly requireInteraction?: boolean;
-    /** The message receipt, kept on the notification for the account to check. */
-    readonly receipt?: string;
 }
 
 /** As much text as belongs in a notification. */
@@ -150,8 +148,7 @@ export function pushBody(payload: PushPayload): string {
         href: payload.href ?? "/",
         tag: payload.tag ?? null,
         actions: (payload.actions ?? []).slice(0, 3),
-        requireInteraction: payload.requireInteraction === true,
-        ...(payload.receipt ? { receipt: payload.receipt } : {})
+        requireInteraction: payload.requireInteraction === true
     });
 }
 

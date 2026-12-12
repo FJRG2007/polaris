@@ -906,7 +906,7 @@
     "receipts": {
         "title": "Verify a message",
         "description": "Check that an email or text really came from Polaris.",
-        "info": "Every message Polaris sends you ends with a receipt. Paste it here to confirm Polaris sent it to you. Nothing is saved.",
+        "info": "Messages Polaris sends to your account end with a receipt. Paste it here to confirm Polaris sent it to you. Nothing is saved.",
         "open": "Verify",
         "dialogIntro": "Paste the receipt from the end of the message.",
         "field": "Receipt",
@@ -921,7 +921,6 @@
         "sent": "Sent",
         "to": "To",
         "ref": "Reference",
-        "allDevices": "All your devices",
         "noLongerYours": "Not an address saved on your account",
         "kinds": {
             "notification": "Notification",
@@ -942,7 +941,6 @@
             "discord": "Discord",
             "slack": "Slack",
             "teams": "Microsoft Teams",
-            "push": "Push notification",
             "webhook": "Webhook"
         },
         "errors": {

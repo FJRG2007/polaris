@@ -75,8 +75,7 @@ async function candidates(accountId: string): Promise<Array<{ address: string; m
         ...destinations.map((row) => ({
             address: seal.destinationRecipient(row.id),
             masked: row.targetHint
-        })),
-        { address: seal.PUSH_RECIPIENT, masked: "" }
+        }))
     ];
 }
 

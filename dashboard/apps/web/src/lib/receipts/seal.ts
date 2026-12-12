@@ -38,7 +38,6 @@ export const RECEIPT_CHANNELS = [
     "discord",
     "slack",
     "teams",
-    "push",
     "webhook"
 ] as const;
 export type ReceiptChannel = (typeof RECEIPT_CHANNELS)[number];
@@ -55,9 +54,6 @@ export const RECEIPT_KINDS = [
     "test"
 ] as const;
 export type ReceiptKind = (typeof RECEIPT_KINDS)[number];
-
-/** The recipient a push carries: every device of the account, not one of them. */
-export const PUSH_RECIPIENT = "push:devices";
 
 /** The recipient of one of the account's notification destinations, known by its id. */
 export function destinationRecipient(id: string): string {

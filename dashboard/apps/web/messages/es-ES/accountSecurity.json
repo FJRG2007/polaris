@@ -906,7 +906,7 @@
     "receipts": {
         "title": "Verificar un mensaje",
         "description": "Comprueba que un correo o un SMS lo envió Polaris de verdad.",
-        "info": "Cada mensaje que Polaris te envía termina con un recibo. Pégalo aquí para confirmar que te lo envió Polaris. No se guarda nada.",
+        "info": "Los mensajes que Polaris envía a tu cuenta terminan con un recibo. Pégalo aquí para confirmar que te lo envió Polaris. No se guarda nada.",
         "open": "Verificar",
         "dialogIntro": "Pega el recibo del final del mensaje.",
         "field": "Recibo",
@@ -921,7 +921,6 @@
         "sent": "Enviado",
         "to": "Para",
         "ref": "Referencia",
-        "allDevices": "Tus dispositivos",
         "noLongerYours": "No es una dirección guardada en tu cuenta",
         "kinds": {
             "notification": "Notificación",
@@ -942,7 +941,6 @@
             "discord": "Discord",
             "slack": "Slack",
             "teams": "Microsoft Teams",
-            "push": "Notificación push",
             "webhook": "Webhook"
         },
         "errors": {
