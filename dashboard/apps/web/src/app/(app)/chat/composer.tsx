@@ -28,6 +28,7 @@ import { AiRewriting } from "@/components/polar/ai-rewriting";
 import { FillInBar } from "@/components/polar/fill-in-bar";
 import { ImproveButton } from "@/components/polar/improve-button";
 import { usePolarAllowed } from "@/components/polar/polar-allowed";
+import { sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import type { CustomEmojiEntry } from "@/components/rich-text/custom-emoji";
 import { asFiles, type KeptPick } from "@/components/file-picker/as-files";
 import type { PickedFile } from "@/components/file-picker/picked-file";
@@ -174,6 +175,7 @@ export function Composer({
     emoji = null,
     divided = true,
     translateOutgoing = null,
+    sealed = false,
     outgoingInConversation = false
 }: {
     /**
@@ -327,6 +329,13 @@ export function Composer({
      */
     translateOutgoing?: string | null;
     /**
+     * Whether this conversation seals what is sent into it, as the caller last
+     * asked. Its words are then translated on this device only, never on the
+     * server; the send asks again at the moment it goes, so a conversation
+     * sealed since is covered too.
+     */
+    sealed?: boolean;
+    /**
      * The same message, at an hour that has not happened yet.
      *
      * Absent where sending later makes no sense - a task's comment box, an edit -
@@ -401,7 +410,9 @@ export function Composer({
     const [body, setBody] = useState("");
     // "Improve" on the message: whether Polar is this account's, whether it is
     // rewriting the box now, and the field to fill last picked.
-    const canImprove = usePolarAllowed();
+    // Off where apps are (sealed, or advanced chat privacy): Improve sends the
+    // draft to Polar on the server, which is exactly what those refuse.
+    const canImprove = usePolarAllowed() && !appsOff;
     const [rewriting, setRewriting] = useState(false);
     const [reveal, setReveal] = useState<{ token: number; label: string } | null>(null);
     /** What is in the box now, for a send that resolves after an await: the
@@ -999,8 +1010,14 @@ export function Composer({
                 if (shown?.phase === "failed") return;
                 const asked: OutgoingPreview = { source: text, to: outgoingTo, phase: "working" };
                 setPreview(asked);
+                // A sealed conversation's words never reach the server in the
+                // clear, translation included: translated on this device or not
+                // at all. Not knowing whether it seals counts as sealed.
+                const deviceOnly =
+                    sealed ||
+                    (channelId !== null && (await sealsSendsIn(channelId).catch(() => true)));
                 const outcome = await translateMarkdown(text, (words) =>
-                    translator.translate(words, outgoingTo)
+                    translator.translate(words, outgoingTo, { deviceOnly })
                 );
                 setPreview((now) => {
                     if (now !== asked) return now;

@@ -102,7 +102,7 @@ export function ViewOnceCard({
                 : t("viewOnce.openedBy", { count: openedCount })
             : null
         : opened
-          ? null
+          ? failure || null
           : gone
             ? t("viewOnce.gone")
             : outdated
@@ -119,15 +119,24 @@ export function ViewOnceCard({
         if (busy) return;
         setBusy(true);
         setFailure("");
-        const answer = await openOnceHere(file.id, ref);
-        setBusy(false);
-        if ("error" in answer) {
-            if (answer.spent) setSpentHere(true);
-            else setFailure(answer.error || t("viewOnce.notOpened"));
-            return;
+        try {
+            const answer = await openOnceHere(file.id, ref);
+            if ("error" in answer) {
+                if (answer.spent) setSpentHere(true);
+                // Spent on the server and never shown: said, rather than "Opened".
+                if (answer.lost) setFailure(t("viewOnce.notShown"));
+                else if (!answer.spent) setFailure(answer.error || t("viewOnce.notOpened"));
+                return;
+            }
+            setSpentHere(true);
+            setViewing(answer);
+        } catch (caught) {
+            console.warn("polaris: a view-once file did not open:", caught);
+            setFailure(t("viewOnce.notOpened"));
+        } finally {
+            // Never left on "Opening..." whatever went wrong on the way.
+            setBusy(false);
         }
-        setSpentHere(true);
-        setViewing(answer);
     };
     const open = () => {
         if (phone) return void (ref ? openViewOnceSealed(file.id, ref) : openViewOnce(file.id));

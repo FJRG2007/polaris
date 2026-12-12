@@ -41,10 +41,25 @@ export function phoneTabBadges(channels: readonly ChatChannelView[]): {
     return { chats, servers };
 }
 
+/** What became of a sealed message on this device: opened, or tried and not opened. */
+export type SealedOpening = "opened" | "failed";
+
 /** What a list row or a peek says a message was. Empty for a system line. */
 export function previewText(
-    last: { readonly deleted: boolean; readonly kind: string; readonly body: string; readonly sealed?: boolean; readonly sealedId?: string },
-    t: (key: "listView.deleted" | "listView.call" | "listView.poll" | "listView.location" | "listView.attachment") => string
+    last: {
+        readonly deleted: boolean;
+        readonly kind: string;
+        readonly body: string;
+        readonly sealed?: boolean;
+        readonly sealedId?: string;
+        /** Set by the list once it tried to open a sealed last line here (`useOpenedLast`). */
+        readonly sealedOpen?: SealedOpening;
+        /** A sealed message of a conversation that was tried and did not open (`withOpened`). */
+        readonly sealedUnopened?: boolean;
+    },
+    t: (
+        key: "listView.deleted" | "listView.call" | "listView.poll" | "listView.location" | "listView.attachment" | "listView.notOpened"
+    ) => string
 ): string {
     if (last.deleted) return t("listView.deleted");
     if (last.kind === "call") return t("listView.call");
@@ -52,8 +67,14 @@ export function previewText(
     if (last.kind === "location") return last.body.replace(/\s+/g, " ").trim() || t("listView.location");
     if (last.kind === "system") return "";
     const text = last.body.replace(/\s+/g, " ").trim();
-    // A sealed message not opened (yet) on this device says nothing, rather than claim to be a file.
-    if (!text && (last.sealed || last.sealedId)) return "";
+    if (!text && (last.sealed || last.sealedId)) {
+        // Tried and not opened here: said, rather than a blank line.
+        if (last.sealedOpen === "failed" || last.sealedUnopened) return t("listView.notOpened");
+        // Opened, and only files: what an unsealed one with no words says.
+        if (last.sealedOpen === "opened") return t("listView.attachment");
+        // Not opened (yet) on this device: nothing, rather than claim to be a file.
+        return "";
+    }
     return text || t("listView.attachment");
 }
 

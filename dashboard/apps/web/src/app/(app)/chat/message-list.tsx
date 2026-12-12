@@ -1628,7 +1628,8 @@ const Message = memo(function Message({
                                     // right-click was on it - see `messageTarget`.
                                     <li
                                         key={landed?.files[at]?.key ?? file.id}
-                                        data-attachment={sending ? undefined : file.id}
+                                        // Not a seen-once file: it has no download to offer.
+                                        data-attachment={sending || file.viewOnce ? undefined : file.id}
                                     >
                                         {file.viewOnce ? (
                                             sending ? (

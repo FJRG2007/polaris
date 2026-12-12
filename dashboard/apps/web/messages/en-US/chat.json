@@ -2610,7 +2610,8 @@
         "delivered": "Delivered",
         "sent": "Sent",
         "muted": "Muted",
-        "location": "Location"
+        "location": "Location",
+        "notOpened": "Couldn't be opened"
     },
     "lock": {
         "lock": "Lock chat",
@@ -2908,6 +2909,7 @@
         "closesIn": "Closes in {seconds} s",
         "hiddenInBackground": "Hidden while this window is in the background",
         "notOpened": "It could not be opened. Try again.",
+        "notShown": "Opened, but it could not be shown here.",
         "opening": "Opening..."
     },
     "appCommands": {

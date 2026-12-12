@@ -25,7 +25,7 @@
 import { send } from "./messages";
 import { prisma } from "@polaris/db";
 import { ChatAccessError, requireChannel, requirePostable, type ChatActor } from "./access";
-import { readAttachment, storeAttachment, type StoredAttachment } from "./attachments";
+import { readAttachment, removeStoredFiles, storeAttachment, type StoredAttachment } from "./attachments";
 
 /** The prefix that says a source is already stored here. */
 const ATTACHMENT = "attachment:";
@@ -143,9 +143,24 @@ export async function sendSavedMedia(
     });
     // A body of one space: the schema refuses an empty one, and what this
     // message says is said by the picture under it.
-    return {
-        messageId: await send(actor, { channelId, body: " ", parentId: null }, [stored], quote)
-    };
+    // A send refused after the copy was written (a conversation that takes only
+    // sealed writes, say) takes the copy with it: nothing else points at it.
+    try {
+        return {
+            messageId: await send(actor, { channelId, body: " ", parentId: null }, [stored], quote)
+        };
+    } catch (caught) {
+        await discardStored(stored);
+        throw caught;
+    }
+}
+
+/** A stored copy no message ended up holding, taken off the storage with its still. */
+export async function discardStored(stored: StoredAttachment): Promise<void> {
+    await removeStoredFiles([
+        { connectionId: stored.connectionId, path: stored.path },
+        ...(stored.posterPath ? [{ connectionId: stored.posterConnectionId, path: stored.posterPath }] : [])
+    ]).catch(() => undefined);
 }
 
 /** Whether a saved thing is one already stored here. */

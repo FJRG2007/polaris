@@ -19,6 +19,7 @@ import { isInlineImage } from "@/lib/mime";
 import { plainExcerpt } from "@/components/rich-text/excerpt";
 import { sealedStill, stillTried, takeSealedStill, wantsStill } from "./sealed-stills";
 import * as sealedReactions from "./sealed-reactions";
+import type { SealedOpening } from "./phone-chat";
 
 /** As much of an opened body as a list row shows (as `last-messages.ts` cuts a plain one). */
 const PREVIEW_CHARS = 160;
@@ -298,15 +299,19 @@ export function useOpenedWithin<T extends { readonly message: ChatMessageView }>
 
 /**
  * A conversation's last line with a sealed message opened on this device and
- * cut to one row; empty until it opens, and if it does not.
+ * cut to one row; empty until it opens. `sealedOpen` says what became of it
+ * here - opened (a line of only files then reads as an attachment), or tried
+ * and not opened - so the row never sits blank once it is known.
  */
 export function useOpenedLast<T extends { readonly body: string; readonly sealedId?: string; readonly sealedEditedAt?: string }>(
     channelId: string,
     last: T | null
-): T | null {
+): (T & { readonly sealedOpen?: SealedOpening }) | null {
     const id = last?.sealedId;
     const editedAt = last?.sealedEditedAt;
     const [version, setVersion] = useState(0);
+    /** The version whose opening threw here (the device would not start, a read refused). */
+    const [failed, setFailed] = useState<string | null>(null);
     const active = useSealedChatActive();
     useEffect(() => {
         if (!id || !active || sealedChat.openedContent(id, editedAt) !== undefined) return;
@@ -316,7 +321,10 @@ export function useOpenedLast<T extends { readonly body: string; readonly sealed
             .then(() => {
                 if (live) setVersion((current) => current + 1);
             })
-            .catch((caught: unknown) => console.warn("polaris: a sealed message could not be opened here:", caught));
+            .catch((caught: unknown) => {
+                console.warn("polaris: a sealed message could not be opened here:", caught);
+                if (live) setFailed(`${id}@${editedAt ?? ""}`);
+            });
         return () => {
             live = false;
         };
@@ -324,6 +332,9 @@ export function useOpenedLast<T extends { readonly body: string; readonly sealed
     return useMemo(() => {
         if (!last || !id) return last;
         const content = sealedChat.openedContent(id, editedAt);
-        return content ? { ...last, body: plainExcerpt(content.body, PREVIEW_CHARS) } : last;
-    }, [last, id, editedAt, version]);
+        if (content) return { ...last, body: plainExcerpt(content.body, PREVIEW_CHARS), sealedOpen: "opened" as const };
+        // Null is tried and did not open; undefined is not tried yet, or waiting for its key.
+        if (content === null || failed === `${id}@${editedAt ?? ""}`) return { ...last, sealedOpen: "failed" as const };
+        return last;
+    }, [last, id, editedAt, version, failed]);
 }

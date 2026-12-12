@@ -119,6 +119,7 @@ const sealedContent = z
          */
         forwarded: z.literal(true).optional()
     })
+    // i18n-ignore: a decode refusal no screen shows (`decodeSealedContent` answers null)
     .refine((content) => content.body !== "" || (content.files?.length ?? 0) > 0, { message: "a sealed message says something or carries a file" });
 
 /** What a sealed message carries inside its seal. */
@@ -261,7 +262,13 @@ function sealingIn(channelId: string): Promise<Sealing> {
     const entry: { at: number; answer: Promise<Sealing>; settled?: Sealing } = { at: Date.now(), answer: import("./mls-client").then((client) => client.askSealing(channelId)), ...(kept?.settled ? { settled: kept.settled } : {}) };
     sealing.set(channelId, entry);
     entry.answer.then(
-        (answer) => void (sealing.get(channelId) === entry && (entry.settled = answer)),
+        (answer) => {
+            if (sealing.get(channelId) !== entry) return;
+            const was = entry.settled;
+            entry.settled = answer;
+            // A conversation sealed (or opened) since this page last asked: what a screen drew from the old answer is asked again.
+            if (was && sealsBy(was) !== sealsBy(answer)) sealingChanged(channelId);
+        },
         // A question that could not be answered is asked again next time, never kept.
         () => void (sealing.get(channelId) === entry && sealing.delete(channelId))
     );
@@ -279,6 +286,25 @@ function sealingIn(channelId: string): Promise<Sealing> {
  */
 export function forgetSealing(channelId: string): void {
     sealing.delete(channelId);
+    sealingChanged(channelId);
+}
+
+const sealingListeners = new Set<(channelId: string) => void>();
+
+function sealingChanged(channelId: string): void {
+    for (const listener of sealingListeners) listener(channelId);
+}
+
+/**
+ * Told when what `sealsSendsIn` answers for a conversation may have changed
+ * while a screen is open on it - sealed by the switch here, by a plain send
+ * the server refused as sealed, or found sealed when asked again - so what a
+ * screen drew from the old answer (Polar, app commands) is asked again.
+ * Answers the unsubscribe.
+ */
+export function onSealingChanged(listener: (channelId: string) => void): () => void {
+    sealingListeners.add(listener);
+    return () => void sealingListeners.delete(listener);
 }
 
 /** Switches of a conversation's sealing this page sent and the server has not answered yet. */
@@ -297,6 +323,7 @@ export function sealingChanging(channelId: string, change: Promise<unknown>): vo
     ).finally(() => {
         if (changing.get(channelId) === settled) changing.delete(channelId);
         sealing.delete(channelId);
+        sealingChanged(channelId);
     });
     changing.set(channelId, settled);
 }

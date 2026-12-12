@@ -2610,7 +2610,8 @@
         "delivered": "Entregado",
         "sent": "Enviado",
         "muted": "Silenciado",
-        "location": "Ubicación"
+        "location": "Ubicación",
+        "notOpened": "No se pudo abrir"
     },
     "lock": {
         "lock": "Bloquear",
@@ -2908,6 +2909,7 @@
         "closesIn": "Se cierra en {seconds} s",
         "hiddenInBackground": "Oculto mientras la ventana está en segundo plano",
         "notOpened": "No se pudo abrir. Inténtalo de nuevo.",
+        "notShown": "Abierto, pero no se pudo mostrar aquí.",
         "opening": "Abriendo..."
     },
     "appCommands": {

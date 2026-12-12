@@ -365,10 +365,11 @@ function MessageMenuBody({
      * items, which is a menu about the files when the press was about the
      * words. A picture and a clip already carry their own save in the sections
      * above, so this is for the kinds that have none: a recording, which needs
-     * a format, and a document, which needs a link.
+     * a format, and a document, which needs a link. A file sent to be seen once
+     * is never one of them: it opens in its own viewer, once, and is not kept.
      */
     const pointedFile = at.attachment
-        ? (message.attachments.find((file) => file.id === at.attachment) ?? null)
+        ? (message.attachments.find((file) => file.id === at.attachment && !file.viewOnce) ?? null)
         : null;
     const recording = pointedFile && isPlayable(pointedFile.contentType) ? pointedFile : null;
     const loose = pointedFile && !recording && !picture && !clip ? pointedFile : null;

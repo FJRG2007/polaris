@@ -59,7 +59,7 @@ import { GroupKeyChangeBar, KeyChangeBar, KeyLogNotice } from "./key-change-bar"
 import { ChatKeyNotice } from "./chat-key-notice";
 import { SealedNotice } from "./sealed-notice";
 import { useSealedChatActive } from "./sealed-active";
-import { handSealed, joinSealedOnOpen, onSealedOpened, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
+import { handSealed, joinSealedOnOpen, onSealedOpened, onSealingChanged, sealedChatActive, sealedUnreadHere, sealsSendsIn } from "@/lib/chat/e2ee/sealed-chat";
 import { readableUpTo, unreadSealed } from "./sealed-receipts";
 import { openedScheduled, resealDue } from "./sealed-scheduled";
 import { ChannelHeader, PanelSearch } from "./channel-header";
@@ -2379,6 +2379,8 @@ export function ChannelView({
             );
             if (direct?.error || !direct?.id) {
                 setPending((current) => current.filter((entry) => entry.id !== draft.id));
+                // A sealed refusal answers an empty sentence: still not sent, and said.
+                if (direct) setError(direct.error || t("errors.notSent"));
                 return;
             }
             sent.current.set(draft.id, direct.id);
@@ -2694,16 +2696,29 @@ export function ChannelView({
     const sealedActive = useSealedChatActive();
     useEffect(() => {
         let live = true;
-        sealsSendsIn(channelId).then(
-            (sealed) => {
-                if (live) setSealedHere(sealed);
-                // A device new to the conversation joins it now, not at its first send (BUG-0232).
-                if (sealed) void joinSealedOnOpen(channelId);
-            },
-            () => live && setSealedHere(true)
-        );
+        let asked = 0;
+        const ask = () => {
+            const ticket = ++asked;
+            sealsSendsIn(channelId).then(
+                (sealed) => {
+                    if (live && ticket === asked) setSealedHere(sealed);
+                    // A device new to the conversation joins it now, not at its first send (BUG-0232).
+                    if (sealed) void joinSealedOnOpen(channelId);
+                },
+                () => live && ticket === asked && setSealedHere(true)
+            );
+        };
+        ask();
+        // Sealed while it is open (the switch here, a send refused as sealed, a
+        // sealed message arriving): asked again, so Polar, app commands and the
+        // pickers that cannot seal follow it rather than the answer at opening.
+        const again = (changed: string) => changed === channelId && ask();
+        const stopSealing = onSealingChanged(again);
+        const stopOpened = onSealedOpened(again);
         return () => {
             live = false;
+            stopSealing();
+            stopOpened();
         };
     }, [channelId, sealedActive]);
     const appsOff = sealedHere
@@ -3166,12 +3181,16 @@ export function ChannelView({
                         onCancelEdit={() => setEditing(null)}
                         onSend={send}
                         translateOutgoing={channel.translation?.outgoing ?? null}
+                        sealed={sealedHere}
                         canShareFromDrive
                         canViewOnce
                         onSchedule={scheduleMessage}
                         onPoll={createPoll}
-                        onLocation={() => setLocating(true)}
-                        onMedia={async (address) => {
+                        // A place, a GIF, a sticker or a saved picture is stored by the
+                        // server in the clear, which a sealed conversation refuses: none
+                        // of them is offered there.
+                        onLocation={sealedHere ? undefined : () => setLocating(true)}
+                        onMedia={sealedHere ? undefined : async (address) => {
                             following.current = true;
                             // The picture answers whatever the bar was pointing at, and
                             // the bar comes down as it is sent - the same two halves a
@@ -3189,7 +3208,7 @@ export function ChannelView({
                                 refresh();
                             }
                         }}
-                        onSaved={async (savedId) => {
+                        onSaved={sealedHere ? undefined : async (savedId) => {
                             following.current = true;
                             const answering = takeReply();
                             const result = await runAction(
@@ -3767,6 +3786,8 @@ export function ChannelView({
                     canModerate={canModerate}
                     roomMentions={channel.mayMentionRoom}
                     translation={channel.translation}
+                    sealed={sealedHere}
+                    appsOff={appsOff}
                     highlightId={threadHighlight}
                     onClose={() => setThread(null)}
                     onChanged={() => void catchUp()}
