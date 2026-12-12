@@ -91,7 +91,8 @@ describe("WEB_IMAGE_PATHS", () => {
         expect(text).toMatch(/npm_lock && web=true/);
         const gates = text.split("\n").filter((line) => /&& out (guard|vision) true/.test(line));
         expect(gates).toHaveLength(2);
-        for (const gate of gates) expect(gate).toMatch(/\|\| npm_lock; \}/);
+        // Still rebuilt when the published image is over a week old (`stale`).
+        for (const gate of gates) expect(gate).toMatch(/\|\| npm_lock( \|\| stale \S+)?; \}/);
     });
 });
 
