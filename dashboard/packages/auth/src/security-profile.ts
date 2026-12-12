@@ -7,6 +7,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { revokeTrustedDevices } from "./two-factor.js";
 import {
     accountSecurityProfile,
     ALWAYS_ASK_SECOND_STEP_SETTING_KEY,
@@ -78,13 +79,17 @@ export async function alwaysAskSecondStepFor(userId: string): Promise<boolean> {
     return instance || account;
 }
 
-/** Turn the account's own "always ask" on or off. */
+/**
+ * Turn the account's own "always ask" on or off. Turning it on ends the passes
+ * the account already holds, so none is left listed as remembered.
+ */
 export async function setAccountAlwaysAsk(userId: string, on: boolean): Promise<void> {
     await prisma.userSecurity.upsert({
         where: { userId },
         create: { userId, alwaysAskSecondStep: on },
         update: { alwaysAskSecondStep: on }
     });
+    if (on) await revokeTrustedDevices(userId);
 }
 
 /**

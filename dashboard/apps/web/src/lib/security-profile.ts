@@ -8,7 +8,7 @@
  */
 
 import { cache } from "react";
-import { readAccountSecurityProfile } from "@polaris/auth";
+import { readAccountSecurityProfile, revokeEveryTrustedDevice } from "@polaris/auth";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import {
     ALWAYS_ASK_SECOND_STEP_SETTING_KEY,
@@ -59,4 +59,5 @@ export const getInstanceAlwaysAsk = cache(async (): Promise<boolean> =>
 /** Turn the instance's "always ask" on or off. Off clears the row. */
 export async function setInstanceAlwaysAsk(on: boolean): Promise<void> {
     await setSetting(ALWAYS_ASK_SECOND_STEP_SETTING_KEY, on ? "true" : null);
+    if (on) await revokeEveryTrustedDevice();
 }

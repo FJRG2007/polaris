@@ -301,6 +301,15 @@ export async function revokeTrustedDevices(userId: string): Promise<number> {
     return count;
 }
 
+/** End every account's remembered-browser passes at once. */
+export async function revokeEveryTrustedDevice(): Promise<number> {
+    const [{ count }] = await prisma.$transaction([
+        prisma.verification.deleteMany({ where: { identifier: { startsWith: TRUST_PREFIX } } }),
+        prisma.trustedDevice.deleteMany({})
+    ]);
+    return count;
+}
+
 /**
  * Stop remembering every browser of every account, for when the instance starts
  * asking for the second step on each sign-in: a pass left in place would still
