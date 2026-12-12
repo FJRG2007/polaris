@@ -248,9 +248,14 @@ export {
 } from "./policies.js";
 export { PROVEN_PASSWORD_LIFETIME_MS, withProvenPassword } from "./proven-password.js";
 export {
+    alwaysAskSecondStepFor,
+    readAccountAlwaysAsk,
     readAccountSecurityProfile,
+    readInstanceAlwaysAsk,
     readInstanceSecurityProfile,
+    refusesRememberedDevice,
     securityProfileFor,
+    setAccountAlwaysAsk,
     setAccountSecurityProfile,
     spendOutlivedTrustedPass
 } from "./security-profile.js";

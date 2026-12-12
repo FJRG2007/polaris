@@ -2794,17 +2794,25 @@
             "maximum": "Maximum"
         },
         "summaries": {
-            "basic": "Two-step verification for every sign-in, with the usual time limits.",
-            "reinforced": "Shorter sessions, and remembered devices ask again sooner.",
+            "basic": "Asks for a second step at every sign-in, with the usual time limits.",
+            "reinforced": "You sign in again more often, and remembered devices ask for the code sooner.",
             "maximum": "Sign in with a passkey or security key, with the shortest time limits."
         },
         "rows": {
-            "secondFactor": "Two-step verification",
+            "secondFactor": "Second step at sign-in",
             "trustedDevice": "Remembered device skips the second step for",
             "session": "Sign in again after",
-            "stepUp": "Confirmation for sensitive actions lasts",
-            "reauth": "Re-entered password lasts",
-            "phishingResistant": "Passkey or security key to sign in"
+            "stepUp": "Sensitive actions ask again after",
+            "reauth": "Password asked again after",
+            "phishingResistant": "Sign in with a passkey or security key"
+        },
+        "hints": {
+            "secondFactor": "After your password, Polaris asks for a code or a security key.",
+            "trustedDevice": "If you check \"Remember this device\" when signing in, that device skips the second step for this long.",
+            "session": "How long you stay signed in on a device before Polaris asks you to sign in again.",
+            "stepUp": "After you confirm it is you for something sensitive, like changing security settings, Polaris does not ask again for this long.",
+            "reauth": "After you type your password again for an action, it counts for this long.",
+            "phishingResistant": "Signing in needs a passkey or a security key, which a fake sign-in page cannot steal."
         },
         "required": "Required",
         "notRequired": "Not required",
@@ -2814,6 +2822,9 @@
             "hours": "{count, plural, one {# hour} other {# hours}}",
             "minutes": "{count, plural, one {# minute} other {# minutes}}",
             "seconds": "{count, plural, one {# second} other {# seconds}}"
-        }
+        },
+        "never": "Never",
+        "alwaysAsk": "Always ask for the second step",
+        "explainTitle": "What each line means"
     }
 }

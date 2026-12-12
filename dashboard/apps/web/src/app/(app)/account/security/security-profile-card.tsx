@@ -38,14 +38,27 @@ export interface SecurityProfileState {
     sessionPredates: boolean;
     hasTwoFactor: boolean;
     hasPasskey: boolean;
+    /** The instance asks for the second step on every sign-in: the account cannot turn it off. */
+    instanceAlwaysAsk: boolean;
+    /** The account asks for it on every sign-in of its own. */
+    ownAlwaysAsk: boolean;
 }
 
-export function SecurityProfileCard({ state, lock }: { state: SecurityProfileState; lock?: SettingLock }) {
+export function SecurityProfileCard({
+    state,
+    lock
+}: {
+    state: SecurityProfileState;
+    lock?: SettingLock;
+}) {
     const t = useTranslations("accountSecurity");
     const tc = useTranslations("common");
     const tp = useTranslations("components");
     const router = useRouter();
     const [choice, setChoice] = useState<SecurityProfileChoice>(state.effective);
+    const savedAlwaysAsk = state.instanceAlwaysAsk || state.ownAlwaysAsk;
+    const [alwaysAsk, setAlwaysAsk] = useState(savedAlwaysAsk);
+    const changed = choice !== state.effective || alwaysAsk !== savedAlwaysAsk;
     const lowering = useStepUpGate("account-profile");
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<{ error?: string; ok?: string } | null>(null);
@@ -56,7 +69,9 @@ export function SecurityProfileCard({ state, lock }: { state: SecurityProfileSta
     function unavailable(option: SecurityProfileChoice): string | null {
         if (lock) return lock.reason;
         if (securityProfileRank(option) < floor) {
-            return t("profile.instanceFloor", { level: tp(`securityProfile.levels.${state.instance}`) });
+            return t("profile.instanceFloor", {
+                level: tp(`securityProfile.levels.${state.instance}`)
+            });
         }
         if (securityProfileRank(option) <= securityProfileRank(state.effective)) return null;
         if (!state.hasTwoFactor) return t("profile.needsSecondFactor");
@@ -68,7 +83,7 @@ export function SecurityProfileCard({ state, lock }: { state: SecurityProfileSta
         setBusy(true);
         setResult(null);
         const response: { error?: string; ok?: string } | null = await lowering.run(() =>
-            setOwnSecurityProfileAction({ level: choice }).catch(
+            setOwnSecurityProfileAction({ level: choice, alwaysAsk }).catch(
                 (): { error?: string; ok?: string } => ({ error: t("errors.unreadable") })
             )
         );
@@ -81,14 +96,22 @@ export function SecurityProfileCard({ state, lock }: { state: SecurityProfileSta
         <Card>
             <CardBody className="flex flex-col gap-3">
                 <div className="flex min-w-0 items-start gap-2">
-                    <ShieldCheck className="mt-0.5 size-4 shrink-0 text-foreground-subtle" aria-hidden />
+                    <ShieldCheck
+                        className="mt-0.5 size-4 shrink-0 text-foreground-subtle"
+                        aria-hidden
+                    />
                     <div className="min-w-0">
                         <h2 className="text-sm font-medium">{t("profile.title")}</h2>
                         <p className={settingType.hint}>
                             {active
-                                ? t(state.fromInstance ? "profile.heldByInstance" : "profile.heldByYou", {
-                                      level: tp(`securityProfile.levels.${active}`)
-                                  })
+                                ? t(
+                                      state.fromInstance
+                                          ? "profile.heldByInstance"
+                                          : "profile.heldByYou",
+                                      {
+                                          level: tp(`securityProfile.levels.${active}`)
+                                      }
+                                  )
                                 : t("profile.none")}
                         </p>
                     </div>
@@ -98,10 +121,18 @@ export function SecurityProfileCard({ state, lock }: { state: SecurityProfileSta
                     <p className={settingType.hint}>{t("profile.nextSignIn")}</p>
                 ) : null}
                 {active && !state.hasTwoFactor ? (
-                    <Notice text={t("profile.owesSecondFactor")} action={t("profile.setUpSecondFactor")} href={TWO_FACTOR_PATH} />
+                    <Notice
+                        text={t("profile.owesSecondFactor")}
+                        action={t("profile.setUpSecondFactor")}
+                        href={TWO_FACTOR_PATH}
+                    />
                 ) : null}
                 {active && SECURITY_PROFILE_RULES[active].phishingResistant && !state.hasPasskey ? (
-                    <Notice text={t("profile.owesKey")} action={t("profile.addKey")} href={PASSKEYS_PATH} />
+                    <Notice
+                        text={t("profile.owesKey")}
+                        action={t("profile.addKey")}
+                        href={PASSKEYS_PATH}
+                    />
                 ) : null}
 
                 <SecurityProfilePicker
@@ -112,9 +143,25 @@ export function SecurityProfileCard({ state, lock }: { state: SecurityProfileSta
                         setChoice(next);
                     }}
                     unavailable={unavailable}
+                    alwaysAsk={{
+                        value: alwaysAsk,
+                        onChange: (next) => {
+                            setResult(null);
+                            setAlwaysAsk(next);
+                        },
+                        hint: t("profile.alwaysAskHint"),
+                        locked: lock
+                            ? lock.reason
+                            : state.instanceAlwaysAsk
+                              ? t("profile.alwaysAskByInstance")
+                              : null
+                    }}
                 />
                 <div className="flex flex-wrap items-center gap-3">
-                    <Button onClick={() => void save()} disabled={choice === state.effective || busy || lock !== undefined}>
+                    <Button
+                        onClick={() => void save()}
+                        disabled={!changed || busy || lock !== undefined}
+                    >
                         {busy ? tc("actions.saving") : tc("actions.save")}
                     </Button>
                     <Feedback error={result?.error} ok={result?.ok} />
