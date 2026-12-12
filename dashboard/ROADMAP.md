@@ -677,3 +677,16 @@ Telemetry (what breaks):
   postcss is pinned to a patched version via an npm override; npm cannot rewrite
   Next's internal copy, and the only "fix" npm offers is an absurd next@9
   downgrade. Re-evaluate when Next bumps its bundled postcss.
+- Message receipts are stateless: the token carries everything a check needs -
+  channel, kind, when, and the account and recipient as keyed HMAC tags, never
+  the address itself - sealed with AES-256-GCM under a key derived with
+  HKDF-SHA-512 and a key-commitment tag, so nothing is written when one is
+  issued and opening it needs only the key its id names (`lib/receipts/seal.ts`).
+  That key lives on the data volume rather than `.env`, minted at boot and
+  rotated by the calendar - a new one per 30-day period, kept for 13 of them
+  (~1 year) before an old receipt reads the same as a forged one
+  (`lib/receipts/keys.ts`). Checking one (Account > Security > Verify a
+  message) answers every token that is not this account's own - forged,
+  tampered, somebody else's, under a key long gone - the same way, and is rate
+  limited per account, since the check is the one way anybody could probe a
+  token.
