@@ -67,7 +67,8 @@ export const SUBJECT_TABLES = {
     "task.task": "Task",
     "place.place": "Place",
     "mail.mailbox": "MailAccount",
-    "place.panel": "PlacePanel"
+    "place.panel": "PlacePanel",
+    "mail.filter": "MailRule"
 } as const satisfies Record<core.CoreGrantSubject, string | readonly string[] | null>;
 
 /** The table each kind of principal names. A link has no row behind it. */

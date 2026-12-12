@@ -1015,6 +1015,202 @@ export const mailFilterSchema = z.object({
 export type MailFilterInput = z.infer<typeof mailFilterSchema>;
 
 /* -------------------------------------------------------------------------- */
+/* Which mailboxes a filter applies to, and whose it is                        */
+/* -------------------------------------------------------------------------- */
+
+/** How many mailboxes one filter can name. */
+export const MAIL_FILTER_SCOPE_MAILBOXES = 200;
+
+/** How many filters one person, or one organization, can keep. Every one that
+ *  applies to a mailbox is read for each message that arrives in it. */
+export const MAIL_FILTER_OWNER_LIMIT = 500;
+
+/** The steps an organization's filter may not take: they point at one
+ *  person's folders or labels, or send their mail somewhere else. */
+export const MAIL_FILTER_PERSONAL_STEPS = ["move", "label", "forward"] as const;
+
+/** Every mailbox of the filter's owner, or the ones named. */
+export const mailFilterScopeSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("all") }),
+    z.object({
+        kind: z.literal("selected"),
+        mailboxes: z
+            .array(z.string().uuid("Choose at least one mailbox"))
+            .min(1, "Choose at least one mailbox")
+            .max(MAIL_FILTER_SCOPE_MAILBOXES, "That is more mailboxes than one filter can name")
+            .transform((ids) => [...new Set(ids)])
+    })
+]);
+
+export type MailFilterScope = z.infer<typeof mailFilterScopeSchema>;
+
+/** The person saving it, or an organization whose mail they run. */
+export const mailFilterOwnerSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("me") }),
+    z.object({ kind: z.literal("org"), orgId: z.string().uuid() })
+]);
+
+export type MailFilterOwner = z.infer<typeof mailFilterOwnerSchema>;
+
+/**
+ * A filter as the filters table saves it: the editor's filter, which mailboxes
+ * it applies to, and whose it is.
+ *
+ * The rules between them are declared here, on the object, so the form and the
+ * server refuse the same thing in the same words: a folder belongs to one
+ * mailbox, so a filter that moves mail applies to exactly one; and an
+ * organization's filter runs on mailboxes its people hold, so it never files
+ * into their folders, labels their mail or sends it anywhere.
+ */
+export const mailFilterSaveSchema = z
+    .object({
+        filter: mailFilterSchema,
+        scope: mailFilterScopeSchema,
+        owner: mailFilterOwnerSchema.default({ kind: "me" })
+    })
+    .superRefine((input, context) => {
+        const kinds = input.filter.definition.actions.map((step) => step.kind);
+        if (input.owner.kind === "org") {
+            if (kinds.some((kind) => (MAIL_FILTER_PERSONAL_STEPS as readonly string[]).includes(kind))) {
+                context.addIssue({
+                    code: "custom",
+                    path: ["filter", "definition", "actions"],
+                    message: "An organization's filter cannot move, label or forward mail"
+                });
+            }
+            if (input.filter.applyToExisting) {
+                context.addIssue({
+                    code: "custom",
+                    path: ["filter", "applyToExisting"],
+                    message: "An organization's filter only runs on mail as it arrives"
+                });
+            }
+            return;
+        }
+        if (kinds.includes("move") && (input.scope.kind !== "selected" || input.scope.mailboxes.length !== 1)) {
+            context.addIssue({
+                code: "custom",
+                path: ["scope"],
+                message: "A filter that moves mail to a folder applies to one mailbox"
+            });
+        }
+    });
+
+export type MailFilterSaveInput = z.infer<typeof mailFilterSaveSchema>;
+
+/* -------------------------------------------------------------------------- */
+/* Filters as a file: export, import, and the copy a share hands over          */
+/* -------------------------------------------------------------------------- */
+
+/** What a filters file says it is, and the version of that shape. */
+export const MAIL_FILTER_FILE_FORMAT = "polaris.mail-filters";
+export const MAIL_FILTER_FILE_VERSION = 1;
+/** The largest filters file read, in bytes. */
+export const MAIL_FILTER_FILE_BYTES = 1_000_000;
+
+/** No control characters in a name a file brings: it ends up on an IMAP
+ *  command line or in a label list. */
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+const portableFolderName = z
+    .string()
+    .trim()
+    .min(1, "Choose a folder")
+    .max(200, "That name is too long.")
+    .refine((name) => !CONTROL.test(name), "That name is too long.");
+const portableLabelName = z
+    .string()
+    .trim()
+    .min(1, "Choose a label")
+    .max(80, "That name is too long.")
+    .refine((name) => !CONTROL.test(name), "That name is too long.");
+
+/** One step with what it points at named rather than numbered: a folder or a
+ *  label by its name, since an id means nothing in another account. */
+export const mailFilterPortableStepSchema = z.discriminatedUnion("kind", [
+    z.object({ id: filterNodeId, kind: z.literal("move"), folderName: portableFolderName }),
+    z.object({ id: filterNodeId, kind: z.literal("label"), labelName: portableLabelName }),
+    starAction.extend({ id: filterNodeId }),
+    readAction.extend({ id: filterNodeId }),
+    archiveAction.extend({ id: filterNodeId }),
+    trashAction.extend({ id: filterNodeId }),
+    junkAction.extend({ id: filterNodeId }),
+    pinAction.extend({ id: filterNodeId }),
+    muteAction.extend({ id: filterNodeId }),
+    importantAction.extend({ id: filterNodeId }),
+    neverSpamAction.extend({ id: filterNodeId }),
+    forwardAction.extend({ id: filterNodeId }),
+    z.object({ id: filterNodeId, kind: z.literal("stop") })
+]);
+
+export type MailFilterPortableStep = z.infer<typeof mailFilterPortableStepSchema>;
+
+/** A filter as a file holds it. The conditions are the editor's own; only the
+ *  steps differ, by naming what they point at. */
+export const mailFilterPortableSchema = z.object({
+    name: mailFilterSchema.shape.name,
+    enabled: z.boolean().default(true),
+    definition: z.object({
+        triggers: z
+            .array(z.object({ id: filterNodeId, kind: z.literal("arrival") }))
+            .length(1, "That filter is damaged. Open it again"),
+        conditions: z.object({
+            match: filterMatch,
+            groups: z
+                .array(mailFilterGroupSchema)
+                .min(1, "Add something to match on")
+                .max(MAIL_FILTER_LIMITS.groups, "That is more groups than one filter can hold")
+        }),
+        actions: z
+            .array(mailFilterPortableStepSchema)
+            .min(1, "Say what should happen")
+            .max(MAIL_FILTER_LIMITS.steps, "That is more steps than one filter can hold")
+    })
+});
+
+export type MailFilterPortable = z.infer<typeof mailFilterPortableSchema>;
+
+/** A filters file: what it is, which version of the shape, and the filters. */
+export const mailFilterFileSchema = z.object({
+    format: z.literal(MAIL_FILTER_FILE_FORMAT, {
+        errorMap: () => ({ message: "That is not a Polaris filters file" })
+    }),
+    version: z
+        .number({ invalid_type_error: "That is not a Polaris filters file" })
+        .int("That is not a Polaris filters file")
+        .min(1, "That is not a Polaris filters file")
+        .max(MAIL_FILTER_FILE_VERSION, "That file is from a newer Polaris"),
+    filters: z
+        .array(mailFilterPortableSchema)
+        .min(1, "That file has no filters in it")
+        .max(MAIL_FILTER_LIMITS.filters, "That file has more filters than can be imported at once")
+});
+
+export type MailFilterFile = z.infer<typeof mailFilterFileSchema>;
+
+/** What one folder or label name a file mentions becomes on import: one that
+ *  exists, a new one by that name, or the step left out. */
+export const mailFilterImportTargetSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("existing"), id: z.string().uuid() }),
+    z.object({ kind: z.literal("create") }),
+    z.object({ kind: z.literal("skip") })
+]);
+
+export type MailFilterImportTarget = z.infer<typeof mailFilterImportTargetSchema>;
+
+/** An import, confirmed: the filters, which mailboxes they apply to, and what
+ *  each folder and label name they mention becomes (by the name folded to
+ *  lower case). */
+export const mailFilterImportSchema = z.object({
+    file: mailFilterFileSchema,
+    scope: mailFilterScopeSchema,
+    folders: z.record(z.string().max(200), mailFilterImportTargetSchema).default({}),
+    labels: z.record(z.string().max(80), mailFilterImportTargetSchema).default({})
+});
+
+export type MailFilterImportInput = z.infer<typeof mailFilterImportSchema>;
+
+/* -------------------------------------------------------------------------- */
 /* Reading and searching                                                       */
 /* -------------------------------------------------------------------------- */
 

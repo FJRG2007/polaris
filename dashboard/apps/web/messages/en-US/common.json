@@ -118,11 +118,13 @@
             "agents.session": "an agent session",
             "terminal.instance": "a terminal",
             "agents.artifact": "a session file",
+            "mail.filter": "a mail filter",
             "polar.project": "a Polar project",
             "task.task": "one task",
             "place.place": "a place",
             "mail.mailbox": "a mailbox"
-        }
+        },
+        "mailFilterNotShareable": "This filter depends on your own addresses or forwards, so it cannot be shared"
     },
     "mentions": {
         "unreadable": "That search could not be read",

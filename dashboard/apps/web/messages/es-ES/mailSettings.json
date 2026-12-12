@@ -594,7 +594,8 @@
             "savedRunning": "Filtro guardado. Aplicándolo al correo que ya está en la bandeja de entrada.",
             "notForwarded": "El correo que ya está aquí no se reenvía.",
             "unverified": "No se reenvía: {to} no es una dirección verificada de tu cuenta.",
-            "unreachable": "No se ha podido conectar con Polaris. Inténtalo de nuevo."
+            "unreachable": "No se ha podido conectar con Polaris. Inténtalo de nuevo.",
+            "more": "Solo se muestran tus primeros {count} filtros. Borra algunos para ver el resto."
         },
         "fieldParts": {
             "name": "{field} (solo el nombre)",
@@ -648,6 +649,91 @@
             "confirmBody": "Sus pasos se aplican ahora a cada uno, hasta los 5.000 más recientes.",
             "confirm": "Aplicar",
             "nothing": "Nada en Recibidos coincide con {name}."
+        },
+        "tableTitle": "Filtros",
+        "scope": {
+            "title": "Se aplica a",
+            "chosen": "Buzones elegidos",
+            "search": "Buscar buzones",
+            "none": "No hay buzones para elegir.",
+            "noMatch": "Ningún buzón coincide con la búsqueda.",
+            "count": "{count, plural, =0 {Ninguno elegido} one {# elegido} other {# elegidos}}",
+            "allMine": "Todos mis buzones",
+            "allOf": "Todos los buzones de {org}",
+            "unknown": "un buzón que no puedes ver",
+            "pickOne": "Elige al menos un buzón",
+            "more": "{count, plural, one {# buzón más} other {# buzones más}}: búscalo."
+        },
+        "table": {
+            "search": "Buscar filtros",
+            "ownerLabel": "De quién",
+            "mailboxLabel": "Buzón",
+            "enabledLabel": "Estado",
+            "anyOwner": "Todos",
+            "mine": "Míos",
+            "anyMailbox": "Todos los buzones",
+            "anyState": "Todos",
+            "filteredNote": "Se muestra parte de la lista. Quita la búsqueda y los filtros para ordenar arrastrando.",
+            "showOrder": "Ver el orden completo",
+            "filter": "Filtro",
+            "appliesTo": "Se aplica a",
+            "matched": "Aciertos",
+            "actions": "Acciones",
+            "noMatch": "Ningún filtro coincide con la búsqueda.",
+            "stops": "Detiene el resto"
+        },
+        "bulk": {
+            "label": "Filtros elegidos",
+            "selectAll": "Elegir todos",
+            "selectNamed": "Elegir {name}",
+            "deleteTitle": "¿Eliminar {count, plural, one {# filtro} other {# filtros}}?",
+            "turnOn": "Activar",
+            "turnOff": "Desactivar"
+        },
+        "org": {
+            "forMe": "Para mis buzones",
+            "forOrg": "Para {org}",
+            "badge": "De tu organización, {org}",
+            "readOnly": "Solo quien gestiona el correo de {org} puede cambiar este filtro."
+        },
+        "shared": {
+            "title": "Compartidos contigo",
+            "from": "De {from}:",
+            "accept": "Añadir a mis filtros",
+            "dismiss": "Descartar"
+        },
+        "share": {
+            "button": "Compartir copia",
+            "notice": "Recibe una copia para añadirla a sus propios filtros, sin tus carpetas, etiquetas, reenvíos ni direcciones."
+        },
+        "export": {
+            "button": "Exportar",
+            "one": "Exportar",
+            "done": "{count, plural, one {# filtro exportado.} other {# filtros exportados.}}"
+        },
+        "import": {
+            "button": "Importar",
+            "pick": "Elige un archivo de filtros",
+            "title": "Importar {count, plural, one {# filtro} other {# filtros}}",
+            "acceptTitle": "Añadir una copia de {name}",
+            "hint": "Revisa lo que se va a crear antes de crearlo.",
+            "acceptHint": "Compartido por {from}. Pasa a ser un filtro tuyo, en los buzones que elijas.",
+            "labels": "Etiquetas",
+            "folders": "Carpetas",
+            "labelFor": "Etiqueta para {name}",
+            "folderFor": "Carpeta para {name}",
+            "createLabel": "Crear la etiqueta {name}",
+            "createFolder": "Crear la carpeta {name}",
+            "useExisting": "Usar {name}",
+            "skip": "Omitir este paso",
+            "foldersNeedOne": "Mover a {names} se omite: una carpeta pertenece a un solo buzón. Elige un único buzón para conservarlo.",
+            "cancel": "Cancelar",
+            "confirm": "Importar {count, plural, one {# filtro} other {# filtros}}",
+            "acceptConfirm": "Añadir a mis filtros",
+            "done": "{count, plural, =0 {No se importó ningún filtro.} one {# filtro importado.} other {# filtros importados.}}",
+            "tooBig": "Ese archivo es demasiado grande para ser un archivo de filtros.",
+            "notJson": "Ese archivo no se pudo leer como archivo de filtros.",
+            "invalid": "Ese archivo no se puede importar."
         }
     }
 }

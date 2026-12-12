@@ -87,6 +87,7 @@ export * from "./mailbox-delivery.js";
 export * from "./mailbox-brands.js";
 export * from "./mailbox-unsubscribe.js";
 export * from "./mailbox.js";
+export * from "./mail-filter-portable.js";
 export * from "./automation-nodes.js";
 export * from "./automation-list-filter.js";
 export * from "./automation-schema.js";

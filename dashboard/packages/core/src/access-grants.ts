@@ -94,7 +94,8 @@ export const GRANT_SUBJECTS = [
     "place.place",
     "mail.mailbox",
     "place.panel",
-    "terminal.instance"
+    "terminal.instance",
+    "mail.filter"
 ] as const;
 
 /** A subject Polaris itself owns: the rows of the lists in this file. */
@@ -237,7 +238,9 @@ export const GRANT_SUBJECT_PRINCIPALS: Partial<Record<CoreGrantSubject, readonly
     "note.note": ["user"],
     "task.task": ["user"],
     "agents.session": ["user"],
-    "agents.artifact": ["user"]
+    "agents.artifact": ["user"],
+    // A copy is offered to a person, who accepts it into their own filters.
+    "mail.filter": ["user"]
 };
 
 /** The principals a grant on this subject may be to. */
@@ -334,6 +337,7 @@ export const GRANT_CAPABILITIES = {
     // One file a session's agent delivered: read it, at any of its versions.
     // The session itself, its conversation and its other files stay unshared.
     "agents.artifact": ["view"],
+    "mail.filter": ["view"],
     // One Polar project: its name and its instructions, to read and to copy into a
     // project of one's own. Its chats stay private; a chat is shared on its own.
     "polar.project": ["view"],
@@ -412,6 +416,7 @@ export const GRANT_ACTIONS = {
     "dns.filter": [],
     "agents.session": [],
     "agents.artifact": [],
+    "mail.filter": [],
     "polar.project": [],
     "task.task": [],
     "place.place": ["watch", "open", "close", "operate"],
