@@ -27,7 +27,7 @@ import { useShelfScope } from "@/components/shelf-scope";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { SECTIONS, sectionFor } from "./project-sections";
 import { RelativeTime } from "@/components/relative-time";
-import type { PickedPerson } from "@/components/people-picker";
+import type { PickedPerson } from "@/components/directory-picker";
 import { AssignDialog, CreateTaskDialog } from "./issue-dialogs";
 import { EventStream, EventView, ReleaseList } from "./event-stream";
 import { PerformanceList, RouteView } from "./performance";

@@ -21,7 +21,7 @@ import { IssueSearchBar } from "./issue-search-bar";
 import { useEffect, useMemo, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { RelativeTime } from "@/components/relative-time";
-import type { PickedPerson } from "@/components/people-picker";
+import type { PickedPerson } from "@/components/directory-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { IssueListRow } from "@/lib/telemetry/workflow-service";
 import { AssignDialog, CreateTaskDialog, issueHref, type TaskSource } from "./issue-dialogs";

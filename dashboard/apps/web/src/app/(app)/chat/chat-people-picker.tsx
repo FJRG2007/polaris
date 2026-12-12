@@ -13,12 +13,11 @@
 
 import { useCallback } from "react";
 import { AskFriendButton } from "./ask-friend-button";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import {
     searchPeopleAction,
     searchGroupPeopleAction,
-    searchDirectPeopleAction,
-    type GroupCandidate
+    searchDirectPeopleAction
 } from "./actions";
 
 export function ChatPeoplePicker({
@@ -53,7 +52,7 @@ export function ChatPeoplePicker({
     );
     if (!forGroup) {
         return (
-            <PeoplePicker
+            <DirectoryPicker mode="multiple"
                 picked={picked}
                 onChange={onChange}
                 exclude={exclude}
@@ -63,7 +62,7 @@ export function ChatPeoplePicker({
         );
     }
     return (
-        <PeoplePicker<GroupCandidate>
+        <DirectoryPicker mode="multiple"
             picked={picked}
             onChange={onChange}
             exclude={exclude}

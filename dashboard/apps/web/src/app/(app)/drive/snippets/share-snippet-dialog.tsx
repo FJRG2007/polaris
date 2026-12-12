@@ -20,7 +20,7 @@ import {
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { shareSnippetAction } from "./snippet-actions";
-import { AccountInput } from "@/components/account-input";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { Check, Copy, Link2, Loader2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -192,7 +192,7 @@ export function ShareSnippetDialog({
                         {visibility === "invite" ? (
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("snippetShare.people")}
-                                <AccountInput
+                                <DirectoryPicker mode="text"
                                     name="inviteUsers"
                                     multiple
                                     placeholder={t("snippetShare.usernameOrEmailCommaSeparated")}

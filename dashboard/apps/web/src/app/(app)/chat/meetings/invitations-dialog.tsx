@@ -14,7 +14,7 @@ import { runAction } from "@/lib/run-action";
 import type { MeetingSummary } from "@/lib/chat/meetings";
 import { searchPeopleAction } from "@/app/(app)/chat/actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { EmailInvitesField, InvitedPeople, JoinCodeBadge, withDraft } from "./meeting-invitation";
 import {
@@ -234,7 +234,7 @@ export function InvitationsDialog({
                         <p className="text-[0.6875rem] text-muted-foreground">
                             {t("meetingInvites.addPeopleHint")}
                         </p>
-                        <PeoplePicker
+                        <DirectoryPicker mode="multiple"
                             picked={picked}
                             onChange={setPicked}
                             exclude={[viewerId, ...meeting.invited.map((person) => person.id)]}

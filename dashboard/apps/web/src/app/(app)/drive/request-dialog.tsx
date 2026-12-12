@@ -21,7 +21,7 @@ import {
     linkSchedule,
     type LinkAdvancedValue
 } from "@/components/link-advanced-fields";
-import { AccountInput } from "@/components/account-input";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { ExpirySelect } from "@/components/expiry-select";
 import { createFileRequestAction } from "./request-actions";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -488,7 +488,7 @@ export function RequestDialog({
                             </div>
                             <label className="flex flex-col gap-1 text-sm">
                                 {t("form.users")}
-                                <AccountInput
+                                <DirectoryPicker mode="text"
                                     multiple
                                     name="allowedUsers"
                                     defaultValue={initial?.allowedUsers}

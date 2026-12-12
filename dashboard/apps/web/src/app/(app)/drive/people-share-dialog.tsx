@@ -25,7 +25,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ExpirySelect } from "@/components/expiry-select";
 import { useDisplayFormat } from "@/components/display-format";
 import type { DriveShareRole, SharePerson } from "@/lib/drive-sharing";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import { findSharePeopleAction, shareItemAction, stopSharingAction } from "./sharing-actions";
 import {
     Badge,
@@ -179,7 +179,7 @@ export function PeopleShareDialog({
                 </DialogHeader>
 
                 <div className="flex flex-col gap-3">
-                    <PeoplePicker
+                    <DirectoryPicker mode="multiple"
                         picked={picked}
                         onChange={setPicked}
                         exclude={alreadyHeld}

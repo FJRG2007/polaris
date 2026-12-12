@@ -40,7 +40,7 @@ import {
     useToast
 } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import type {
     OwnedPolarShare,
     PolarShareLink,
@@ -355,7 +355,7 @@ export function PolarShareDialog({
                                 {t("sharing.peopleHint")}
                             </p>
                         </div>
-                        <PeoplePicker
+                        <DirectoryPicker mode="multiple"
                             picked={picked}
                             onChange={setPicked}
                             exclude={(people ?? []).map((person) => person.userId)}

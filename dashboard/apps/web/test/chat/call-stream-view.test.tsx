@@ -41,7 +41,7 @@ vi.mock("@/app/(app)/chat/speaker-device", () => ({
 }));
 vi.mock("@/lib/call-sounds", () => ({ playCallSound: () => undefined }));
 vi.mock("@/components/avatar", () => ({ Avatar: () => <span /> }));
-vi.mock("@/components/people-picker", () => ({ PeoplePicker: () => null }));
+vi.mock("@/components/directory-picker", () => ({ DirectoryPicker: () => null }));
 
 const { CallRoom } = await import("@/app/(app)/chat/call-room");
 const { PersonMenu } = await import("@/app/(app)/chat/call-menus");

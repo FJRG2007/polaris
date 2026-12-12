@@ -19,7 +19,7 @@ import { BellRing, Pencil, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { AlertFireRow, AlertRuleView } from "@/lib/telemetry/alerts";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import { ALERT_TRIGGERS, alertRuleSchema, MAX_RECIPIENTS, type AlertTrigger } from "@/lib/telemetry/alert-schema";
 import {
     Badge,
@@ -457,7 +457,7 @@ function RuleDialog({
                             />
                             {t("alerts.form.members")}
                         </label>
-                        <PeoplePicker
+                        <DirectoryPicker mode="multiple"
                             picked={draft.people}
                             onChange={(people) => set({ people })}
                             max={MAX_RECIPIENTS}

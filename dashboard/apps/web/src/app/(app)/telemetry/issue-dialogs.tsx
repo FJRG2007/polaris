@@ -16,7 +16,7 @@ import { useAppUrl } from "@/components/app-url";
 import { issueTaskDraft } from "@/lib/telemetry/issue-query";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { TaskListOption } from "@/lib/telemetry/workflow-service";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import {
     Button,
     Checkbox,
@@ -65,7 +65,7 @@ export function AssignDialog({
                     <DialogDescription>{t("assign.hint")}</DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
-                    <PeoplePicker
+                    <DirectoryPicker mode="multiple"
                         picked={picked}
                         onChange={setPicked}
                         max={1}

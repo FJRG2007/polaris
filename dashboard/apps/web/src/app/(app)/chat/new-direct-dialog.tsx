@@ -28,7 +28,7 @@ import { MAX_CHAT_CHANNEL_NAME } from "@polaris/core";
 import { openDirectAction } from "./actions";
 import { ChatPeoplePicker } from "./chat-people-picker";
 import { ImagePlus, Loader2, MessageSquare, Users } from "lucide-react";
-import type { PickedPerson } from "@/components/people-picker";
+import type { PickedPerson } from "@/components/directory-picker";
 import { CROP_ACCEPTED, FACE_CROP, ImageCropDialog } from "@/components/image-cropper";
 import {
     Button,

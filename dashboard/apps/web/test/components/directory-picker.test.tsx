@@ -87,3 +87,84 @@ describe("DirectoryPicker", () => {
         await waitFor(() => expect(screen.getByText("Too many lookups.")).toBeTruthy());
     });
 });
+
+describe("DirectoryPicker, several people", () => {
+    function mountMany(search = vi.fn(async () => ({ results: [{ id: "user-fixture", name: "Fixture Person", username: "fixture" }], withheld: 0 }))) {
+        const changes: (readonly { id: string; name: string }[])[] = [];
+        const view = render(
+            withMessages(
+                <DirectoryPicker
+                    mode="multiple"
+                    picked={[{ id: "user-kept", name: "Kept Person" }]}
+                    onChange={(next) => changes.push(next)}
+                    exclude={["user-excluded"]}
+                    label="Add people"
+                    search={search}
+                />
+            )
+        );
+        return { search, changes, view, field: screen.getByRole("combobox", { name: "Add people" }) };
+    }
+
+    it("adds a person to the ones already picked, drawn as chips", async () => {
+        const { changes, field } = mountMany();
+        expect(screen.getByText("Kept Person")).toBeTruthy();
+        fireEvent.change(field, { target: { value: "fix" } });
+        fireEvent.mouseDown(await screen.findByRole("option", { name: /Fixture Person/ }));
+        expect(changes).toEqual([[{ id: "user-kept", name: "Kept Person" }, { id: "user-fixture", name: "Fixture Person" }]]);
+    });
+
+    it("does not offer the excluded or the already picked", async () => {
+        const search = vi.fn(async () => ({
+            results: [
+                { id: "user-excluded", name: "Excluded Person" },
+                { id: "user-kept", name: "Kept Person" },
+                { id: "user-new", name: "New Person" }
+            ]
+        }));
+        const { field } = mountMany(search);
+        fireEvent.change(field, { target: { value: "per" } });
+        expect(await screen.findByRole("option", { name: /New Person/ })).toBeTruthy();
+        expect(screen.queryByRole("option", { name: /Excluded Person/ })).toBeNull();
+        expect(screen.queryByRole("option", { name: /Kept Person/ })).toBeNull();
+    });
+
+    it("removes a chip", () => {
+        const { changes } = mountMany();
+        fireEvent.click(screen.getByRole("button", { name: /Kept Person/ }));
+        expect(changes).toEqual([[]]);
+    });
+
+    it("shows a throttled search's sentence", async () => {
+        const { field } = mountMany(vi.fn(async () => ({ error: "Too many searches, try again in 5 min." })));
+        fireEvent.change(field, { target: { value: "fix" } });
+        await waitFor(() => expect(screen.getByText("Too many searches, try again in 5 min.")).toBeTruthy());
+    });
+});
+
+describe("DirectoryPicker, as a text field", () => {
+    it("writes the picked account's identity into the slot under the caret", async () => {
+        const search = vi.fn(async () => ({
+            results: [{ id: "user-fixture", name: "Fixture Person", username: null, email: "fixture@example.test", image: null }]
+        }));
+        const picks: string[] = [];
+        render(
+            withMessages(
+                <DirectoryPicker
+                    mode="text"
+                    multiple
+                    name="accounts"
+                    onPick={(account) => picks.push(account.id)}
+                    search={search}
+                    aria-label="Accounts"
+                />
+            )
+        );
+        const field = screen.getByRole("combobox", { name: "Accounts" }) as HTMLInputElement;
+        fireEvent.change(field, { target: { value: "first, fix" } });
+        await waitFor(() => expect(search).toHaveBeenCalledWith("fix"));
+        fireEvent.mouseDown(await screen.findByRole("option", { name: /Fixture Person/ }));
+        expect(field.value).toBe("first, fixture@example.test, ");
+        expect(picks).toEqual(["user-fixture"]);
+    });
+});

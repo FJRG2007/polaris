@@ -27,7 +27,7 @@ import { PersonName, PersonRow } from "@/components/person-name";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useMemo, useState, useTransition, type FormEvent, type UIEvent } from "react";
 import type { Page } from "@/lib/pagination/cursor";
-import { PeoplePicker } from "@/components/people-picker";
+import { DirectoryPicker } from "@/components/directory-picker";
 import { usePagedList } from "@/components/paged-list/use-paged-list";
 import {
     addGroupMemberAction,
@@ -446,7 +446,7 @@ function GroupDialog({
                 <div className="mt-3 flex items-center gap-2">
                     <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
-                        <PeoplePicker
+                        <DirectoryPicker mode="multiple"
                             picked={[]}
                             label={t("groups.dialog.addLabel")}
                             search={(query) => findGroupCandidatesAction(group.id, query)}

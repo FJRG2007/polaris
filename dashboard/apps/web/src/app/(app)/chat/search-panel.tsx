@@ -21,7 +21,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChat } from "./chat-context";
 import { PersonName } from "@/components/person-name";
 import { PersonPressable } from "@/components/person-press";
-import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
+import { DirectoryPicker, type PickedPerson } from "@/components/directory-picker";
 import { searchPeopleAction } from "./actions";
 import { searchChat, stillMatches } from "./sealed-search";
 import { unlockProofFor } from "./lock-session";
@@ -191,7 +191,7 @@ export function SearchPanel({
 
                 {/* One person at most: "from either of these two" is a
                     question nobody asks a chat search. */}
-                <PeoplePicker
+                <DirectoryPicker mode="multiple"
                     label={t("search.fromSomebodyInParticular")}
                     max={1}
                     picked={author ? [author] : []}

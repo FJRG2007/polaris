@@ -48,7 +48,7 @@ import {
 } from "@polaris/ui";
 import { ChatPeoplePicker } from "./chat-people-picker";
 import { ChannelGroupPicker, type PickedGroup } from "./channel-group-picker";
-import type { PickedPerson } from "@/components/people-picker";
+import type { PickedPerson } from "@/components/directory-picker";
 
 /** Each type's icon, shared by its card and the name field. */
 const TYPE_ICONS: Record<core.ChatChannelCreateType, LucideIcon> = {

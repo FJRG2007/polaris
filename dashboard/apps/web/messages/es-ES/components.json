@@ -844,9 +844,10 @@
         "looking": "Buscando",
         "nobody": "No se encontró a nadie. Un correo solo encuentra a alguien si se escribe completo.",
         "failed": "La búsqueda no respondió. Inténtalo de nuevo.",
-        "throttled": "Demasiadas búsquedas. Inténtalo de nuevo en {minutes, plural, one {un minuto} other {# minutos}}.",
+        "throttled": "Demasiadas búsquedas, inténtalo de nuevo en {minutes} min.",
         "clear": "Cambiar {name}",
-        "org": "Organización"
+        "org": "Organización",
+        "noIdentity": "Sin nombre de usuario al que enviarlo"
     },
     "picker": {
         "remove": "Quitar a {name}",
