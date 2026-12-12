@@ -4,6 +4,7 @@
  *  and each person's limits. Who has the VPN is `vpn.use`, set under Management >
  *  Users; every limit is decided in the service, never on the screen. */
 
+import { refuseThrottled, throttledMessage } from "@/lib/people/lookup-refusal";
 import { guardedLookup } from "@/lib/people/lookup-guard";
 import { z } from "zod";
 import { serverOptionsWhere } from "@/lib/server-options";
@@ -25,6 +26,8 @@ async function failed(error: unknown): Promise<{ error: string }> {
     if (error instanceof service.WireGuardRefusal)
         return { error: t(`connect.errors.${error.code}`) };
     if (error instanceof z.ZodError) return { error: t("connect.errors.invalid") };
+    const throttled = await throttledMessage(error);
+    if (throttled !== null) return { error: throttled };
     console.error("polaris: a VPN action failed:", error);
     return { error: t("errors.generic") };
 }
@@ -313,7 +316,8 @@ export async function grantVpnAccessAction(input: unknown): Promise<Result> {
         { scope: "vpn", term: email, exact: true },
         () => prisma.user.findUnique({ where: { email }, select: { id: true, isAdmin: true } }),
         (found) => found !== null
-    );
+    ).catch(refuseThrottled);
+    if (person && "error" in person) return person;
     if (!person) return failed(new service.WireGuardRefusal("noSuchPerson"));
     if (!person.isAdmin && (await service.vpnPermission(person.id)) !== "allow")
         return failed(new service.WireGuardRefusal("noVpnPermission"));

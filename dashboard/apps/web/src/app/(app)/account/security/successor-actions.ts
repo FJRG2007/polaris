@@ -12,6 +12,7 @@
  * real one finds out too late.
  */
 
+import { refuseThrottled } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
@@ -49,11 +50,15 @@ const nameSuccessorSchema = accountSuccessorSchema.extend({
 /** Who the picker may offer for what has been typed. Never the holder. */
 export async function searchSuccessorsAction(
     query: unknown
-): Promise<{ results: SuccessorCandidate[] }> {
+): Promise<{ results: SuccessorCandidate[]; error?: string }> {
     const user = await requireUser();
     const parsed = accountSuccessorSchema.safeParse({ identifier: query });
     if (!parsed.success) return { results: [] };
-    return { results: await searchSuccessors(user.id, parsed.data.identifier) };
+    try {
+        return { results: await searchSuccessors(user.id, parsed.data.identifier) };
+    } catch (caught) {
+        return { results: [], ...(await refuseThrottled(caught)) };
+    }
 }
 
 export async function setSuccessorAction(input: unknown): Promise<ActionResult> {
@@ -68,7 +73,12 @@ export async function setSuccessorAction(input: unknown): Promise<ActionResult> 
     // without spending a code, and the caller's own id is refused whichever
     // text led to it.
     if (parsed.data.userId === user.id) return localized({ error: refusalFor("self") });
-    const offered = await searchSuccessors(user.id, parsed.data.identifier);
+    let offered: SuccessorCandidate[];
+    try {
+        offered = await searchSuccessors(user.id, parsed.data.identifier);
+    } catch (caught) {
+        return refuseThrottled(caught);
+    }
     if (!offered.some((person) => person.id === parsed.data.userId))
         return localized({ error: refusalFor("none") });
 

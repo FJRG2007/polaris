@@ -188,40 +188,42 @@ async function blockedFor(subjects: readonly string[]): Promise<number> {
     }
 }
 
-/** Block the subjects and say how long for. A second block inside a day lasts
- *  longer than the first. */
+/** Block the subjects and say how long for. A second block of the same subject
+ *  inside a day lasts longer than the first. */
 async function block(subjects: readonly string[]): Promise<{ ms: number; repeat: boolean }> {
     const now = lookupClock.now();
-    let repeat = false;
-    try {
-        const strikeKey = `lookup:strikes:${subjects[0]}`;
-        const strike = await prisma.rateLimitCounter.findUnique({ where: { key: strikeKey } });
-        repeat = strike !== null && (strike.expiresAt?.getTime() ?? 0) > now;
-        await prisma.rateLimitCounter.upsert({
-            where: { key: strikeKey },
-            create: { key: strikeKey, count: 1, windowStart: new Date(now), expiresAt: new Date(now + STRIKE_WINDOW_MS) },
-            update: { count: { increment: 1 }, expiresAt: new Date(now + STRIKE_WINDOW_MS) }
-        });
-        const ms = repeat ? REPEAT_BLOCK_MS : BLOCK_MS;
-        const window = { count: 1, windowStart: new Date(now), expiresAt: new Date(now + ms) };
-        for (const subject of subjects) {
+    let longest = { ms: BLOCK_MS, repeat: false };
+    for (const subject of subjects) {
+        let repeat = false;
+        try {
+            const strikeKey = `lookup:strikes:${subject}`;
+            const strike = await prisma.rateLimitCounter.findUnique({ where: { key: strikeKey } });
+            repeat = strike !== null && (strike.expiresAt?.getTime() ?? 0) > now;
+            await prisma.rateLimitCounter.upsert({
+                where: { key: strikeKey },
+                create: { key: strikeKey, count: 1, windowStart: new Date(now), expiresAt: new Date(now + STRIKE_WINDOW_MS) },
+                update: { count: { increment: 1 }, expiresAt: new Date(now + STRIKE_WINDOW_MS) }
+            });
+            const ms = repeat ? REPEAT_BLOCK_MS : BLOCK_MS;
+            const window = { count: 1, windowStart: new Date(now), expiresAt: new Date(now + ms) };
             await prisma.rateLimitCounter.upsert({
                 where: { key: blockKey(subject) },
                 create: { key: blockKey(subject), ...window },
                 update: window
             });
+        } catch {
+            continue;
         }
-        return { ms, repeat };
-    } catch {
-        return { ms: BLOCK_MS, repeat };
+        if (repeat) longest = { ms: REPEAT_BLOCK_MS, repeat: true };
     }
+    return longest;
 }
 
 /** Write the audit entry and tell the administrators. Never throws: reporting a
  *  sweep is not worth failing the request over. No term is written - the
  *  entry says how the caller behaved, not who they looked for. */
 async function report(
-    caller: LookupCaller,
+    accountId: string | null,
     scope: LookupScope,
     assessment: SweepAssessment,
     blocked: { ms: number; repeat: boolean }
@@ -235,10 +237,9 @@ async function report(
             import("@/lib/notifications/notice-words")
         ]);
         await recordAudit({
-            actorId: caller.id,
+            actorId: accountId,
             action: "security.lookup_sweep",
-            targetType: "user",
-            targetId: caller.id,
+            ...(accountId ? { targetType: "user", targetId: accountId } : { targetType: "address" }),
             metadata: {
                 scope,
                 distinctMisses: assessment.distinctMisses,
@@ -262,10 +263,12 @@ async function report(
                     userId: admin.id,
                     event: "security.lookupSweep",
                     title: t("lookupSweep.title"),
-                    body: t("lookupSweep.body", { minutes: Math.round(blocked.ms / 60_000) }),
+                    body: t(accountId ? "lookupSweep.body" : "lookupSweep.addressBody", {
+                        minutes: Math.round(blocked.ms / 60_000)
+                    }),
                     audience: "admins",
-                    href: `/admin/users/${encodeURIComponent(caller.id)}`,
-                    dedupKey: `lookup-sweep:${caller.id}:${block}`
+                    href: accountId ? `/admin/users/${encodeURIComponent(accountId)}` : "/admin/activity",
+                    dedupKey: `lookup-sweep:${accountId ?? "address"}:${block}`
                 });
             })
         );
@@ -320,7 +323,8 @@ export async function guardedBatch<T>(
     if (terms.length === 0) return run();
     const started = lookupClock.now();
     const ip = await callerAddress();
-    const subjects = [`acct:${caller.id}`, ...(ip ? [`ip:${ip}`] : [])];
+    const account = `acct:${caller.id}`;
+    const subjects = [account, ...(ip ? [`ip:${ip}`] : [])];
 
     const blocked = caller.isAdmin ? 0 : await blockedFor(subjects);
     if (blocked > 0) throw new LookupThrottled(blocked);
@@ -336,24 +340,26 @@ export async function guardedBatch<T>(
     }
 
     // How suspicious the caller already is decides how long it waits now.
-    const before = assessLookups(recall(subjects[0]!), started);
+    const before = assessLookups(recall(account), started);
     const wait = caller.isAdmin ? 0 : suspectDelayMs(before);
 
     const value = await run();
     const found = hits(value);
-    let assessments: SweepAssessment[] = [];
     for (const term of terms) {
-        const record: LookupRecord = { term, hit: found.has(term), at: started };
-        assessments = subjects.map((subject) => assessLookups(remember(subject, record), started));
+        const record: LookupRecord = { term, hit: found.has(term), at: started, by: caller.id };
+        for (const subject of caller.isAdmin ? [account] : subjects) remember(subject, record);
     }
-    const worst = assessments.find((one) => one.level === "sweep");
+    const assessments = new Map(subjects.map((subject) => [subject, assessLookups(recall(subject), started)]));
+    const sweeping = subjects.filter((subject) => assessments.get(subject)!.level === "sweep");
 
     const floor = request.exact ? EXACT_FLOOR_MS : 0;
     await lookupClock.sleep(Math.max(wait, floor - (lookupClock.now() - started)));
 
-    if (worst && !caller.isAdmin) {
-        const blockedNow = await block(subjects);
-        await report(caller, request.scope, worst, blockedNow);
+    if (sweeping.length > 0 && !caller.isAdmin) {
+        const blockedNow = await block(sweeping);
+        const own = assessments.get(account)!;
+        if (own.level === "sweep") await report(caller.id, request.scope, own, blockedNow);
+        else await report(null, request.scope, assessments.get(sweeping[0]!)!, blockedNow);
         throw new LookupThrottled(blockedNow.ms);
     }
     return value;

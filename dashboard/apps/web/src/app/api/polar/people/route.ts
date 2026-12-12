@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { polarCaller, polarUsersAmong } from "@/lib/polar/access";
 import { findPeople } from "@/lib/people-search";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { LookupThrottled } from "@/lib/people/lookup-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,17 @@ export async function GET(request: Request): Promise<Response> {
     // Reachable means able to open Polar, not the chat: somebody with the chat
     // switched off can still be sent a Polar conversation, somebody barred from
     // Polar cannot, and the send refuses them.
-    const found = await findPeople({ id: user.id }, query.data, {
-        reachableOnly: true,
-        reachable: polarUsersAmong
-    });
-    return NextResponse.json({ results: found.people, withheld: found.withheld });
+    try {
+        const found = await findPeople({ id: user.id }, query.data, {
+            reachableOnly: true,
+            reachable: polarUsersAmong
+        });
+        return NextResponse.json({ results: found.people, withheld: found.withheld });
+    } catch (caught) {
+        if (!(caught instanceof LookupThrottled)) throw caught;
+        return NextResponse.json(
+            { error: "rate_limited" },
+            { status: 429, headers: { "Retry-After": String(Math.ceil(caught.retryAfterMs / 1000)) } }
+        );
+    }
 }

@@ -18,6 +18,7 @@
  * would take the setting away from exactly the people who cannot answer back.
  */
 
+import { refuseThrottled, unlessThrottled } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { isVanishDuration } from "@/lib/chat/vanish-rules";
@@ -71,7 +72,7 @@ async function guard(run: () => Promise<void>): Promise<{ error?: string }> {
             return { error: caught.message };
         }
         if (caught instanceof BlockError) return { error: caught.message };
-        throw caught;
+        return refuseThrottled(caught);
     }
 }
 
@@ -138,10 +139,12 @@ export async function deletePrivacyListAction(listId: string): Promise<{ error?:
  */
 export async function searchPeopleAction(
     query: string
-): Promise<{ results?: { id: string; name: string }[]; withheld?: number }> {
+): Promise<{ results?: { id: string; name: string }[]; withheld?: number; error?: string }> {
     const user = await requireUser();
-    const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
-    return { results: found.people, withheld: 0 };
+    return unlessThrottled(async () => {
+        const found = await findPeople(user, String(query ?? ""), { reachableOnly: false });
+        return { results: found.people, withheld: 0 };
+    });
 }
 
 /** The note, or the sentence that says it is too long. */

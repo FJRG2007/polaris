@@ -14,6 +14,7 @@
  * be a way of editing a grant on something else.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
@@ -55,6 +56,8 @@ type ShareFailure =
     "share.unreadable" | "share.notWritten" | "share.nobodyFound" | "share.notTakenBack";
 
 async function refusal(caught: unknown, key: ShareFailure): Promise<{ error: string }> {
+    const throttled = await throttledMessage(caught);
+    if (throttled !== null) return { error: throttled };
     if (caught instanceof GrantError) return { error: caught.message };
     if (caught instanceof Error && caught.name.endsWith("AccessError")) {
         return { error: caught.message };

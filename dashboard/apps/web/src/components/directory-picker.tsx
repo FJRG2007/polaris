@@ -110,7 +110,7 @@ export function DirectoryPicker({
         const timer = setTimeout(async () => {
             const answer = await search(asking).catch(() => ({ error: FAILED }));
             if (mine !== asked.current) return;
-            setResults(answer.results ?? []);
+            setResults("results" in answer ? (answer.results ?? []) : []);
             setError(answer.error ?? null);
             setActive(0);
             setSearching(false);

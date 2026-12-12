@@ -18,6 +18,7 @@
  * stay with its owner, and making a project still needs `deploy.manage`.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
@@ -581,7 +582,7 @@ export async function assignIssuesAction(input: unknown): Promise<{ error?: stri
 export async function searchAssigneesAction(
     projectId: string,
     query: string
-): Promise<{ results?: { id: string; name: string; unavailable?: string }[] }> {
+): Promise<{ results?: { id: string; name: string; unavailable?: string }[]; error?: string }> {
     const parsed = q.projectRefSchema.safeParse({ projectId });
     if (!parsed.success) return { results: [] };
     const { actor: caller, lent } = await requireTelemetryReader();
@@ -606,6 +607,8 @@ export async function searchAssigneesAction(
         );
         return { results };
     } catch (caught) {
+        const throttled = await throttledMessage(caught);
+        if (throttled !== null) return { error: throttled };
         console.error("polaris: a telemetry assignee search failed:", caught);
         return { results: [] };
     }

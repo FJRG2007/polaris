@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
     counters: new Map<string, { count: number; expiresAt: Date | null }>(),
-    audits: [] as { action: string; metadata?: Record<string, unknown> }[],
+    audits: [] as { action: string; actorId?: string | null; targetType?: string; metadata?: Record<string, unknown> }[],
     alerts: [] as { userId: string; event: string; dedupKey?: string | null }[],
     ip: "198.51.100.7" as string | undefined
 }));
@@ -49,7 +49,7 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@/lib/request-context", () => ({ clientIp: async () => state.ip }));
 vi.mock("@/lib/audit-service", () => ({
-    recordAudit: async (event: { action: string; metadata?: Record<string, unknown> }) => {
+    recordAudit: async (event: { action: string; actorId?: string | null; metadata?: Record<string, unknown> }) => {
         state.audits.push(event);
     }
 }));
@@ -173,6 +173,7 @@ describe("escalation", () => {
         expect((caught as InstanceType<typeof guard.LookupThrottled>).retryAfterMs).toBe(guard.BLOCK_MS);
         expect(state.audits).toHaveLength(1);
         expect(state.audits[0]!.action).toBe("security.lookup_sweep");
+        expect(state.audits[0]!.actorId).toBe("user-fixture");
         expect(JSON.stringify(state.audits[0]!.metadata)).not.toContain("member");
         expect(state.alerts).toEqual([
             expect.objectContaining({ userId: "admin-fixture", event: "security.lookupSweep" })
@@ -186,6 +187,39 @@ describe("escalation", () => {
         // The block ends.
         now += guard.BLOCK_MS + 1000;
         await expect(look("frienda", hit)).resolves.toBeTruthy();
+    });
+
+    it("blocks a shared address without naming or blocking the accounts behind it", async () => {
+        const words = ["alpha", "bravo", "delta", "omega", "sigma", "kappa", "theta", "gamma"];
+        let caught: unknown = null;
+        let last = "";
+        for (let person = 0; person < 30 && !caught; person++) {
+            last = `office-${person}`;
+            for (let index = 0; index < 2 && !caught; index++) {
+                await look(`${words[(person + index) % 8]}-${person * 13 + index}q`, miss, { id: last }).catch(
+                    (error) => (caught = error)
+                );
+            }
+        }
+        expect(caught).toBeInstanceOf(guard.LookupThrottled);
+        expect(state.audits).toHaveLength(1);
+        expect(state.audits[0]!.actorId).toBeNull();
+        expect(state.audits[0]!.targetType).toBe("address");
+        expect([...state.counters.keys()].filter((key) => key.startsWith("lookup:block:"))).toEqual([
+            "lookup:block:ip:198.51.100.7"
+        ]);
+        // The same accounts from another address are not blocked.
+        state.ip = "203.0.113.9";
+        await expect(look("frienda", hit, { id: last })).resolves.toBeTruthy();
+    });
+
+    it("folds typing within each account when one address is shared", () => {
+        const typing = (by: string, terms: string[]) =>
+            terms.map((term, index) => ({ term, hit: false, at: 1000 + index, by }));
+        const john = typing("a", ["jo", "joh", "john"]);
+        const anna = typing("b", ["an", "ann", "anna"]);
+        const interleaved = john.flatMap((record, index) => [record, anna[index]!]);
+        expect(sweep.assessLookups(interleaved, 2000).distinctMisses).toBe(2);
     });
 
     it("never blocks or reports an administrator", async () => {

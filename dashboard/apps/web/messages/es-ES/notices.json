@@ -306,7 +306,8 @@
     },
     "lookupSweep": {
         "title": "Alguien está sondeando cuentas",
-        "body": "Una cuenta buscó a muchas personas que no están aquí, como haría un script que recorre el directorio. Sus búsquedas quedan bloqueadas {minutes} minutos."
+        "body": "Una cuenta buscó a muchas personas que no están aquí, como haría un script que recorre el directorio. Sus búsquedas quedan bloqueadas {minutes} minutos.",
+        "addressBody": "Varias cuentas desde una misma dirección buscaron a personas que no están aquí, como haría un script que recorre el directorio. Las búsquedas desde esa dirección quedan bloqueadas {minutes} minutos."
     },
     "disk": {
         "fullTitle": "El disco de este servidor está al {percent}%",

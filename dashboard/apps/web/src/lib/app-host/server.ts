@@ -196,6 +196,7 @@ const load = {
     geoip: once(() => import("@/lib/analytics-geoip")),
     serverMetricsService: once(() => import("@/lib/server-metrics-service")),
     peopleSearch: once(() => import("@/lib/people-search")),
+    lookupRefusal: once(() => import("@/lib/people/lookup-refusal")),
     session: once(() => import("@/lib/session")),
     sessionDirectory: once(() => import("@/lib/session-directory")),
     settingStore: once(() => import("@/lib/setting-store")),
@@ -746,7 +747,8 @@ export const serverHost = {
     // Naming one account by what was typed, under the same rule as every
     // people search - so no app's "add by email" is an account-existence oracle.
     peopleSearch: {
-        resolveNamedAccount: later(load.peopleSearch, "resolveNamedAccount")
+        resolveNamedAccount: later(load.peopleSearch, "resolveNamedAccount"),
+        throttledMessage: later(load.lookupRefusal, "throttledMessage")
     },
     // The country an address is in, for a screen that shows a reference to an
     // address instead of the address.

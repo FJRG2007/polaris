@@ -22,6 +22,7 @@
  */
 
 import { guardedLookup } from "@/lib/people/lookup-guard";
+import { refuseThrottled } from "@/lib/people/lookup-refusal";
 import { resolveNamedAccount } from "@/lib/people-search";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -332,7 +333,8 @@ export async function invitePlayer(input: InvitePlayerInput): Promise<InvitePlay
         { scope: "games", term: email, exact: true },
         () => prisma.user.findFirst({ where: { email }, select: { id: true } }),
         (found) => found !== null
-    );
+    ).catch(refuseThrottled);
+    if (existing && "error" in existing) return existing;
     if (existing) return { userId: existing.id };
 
     const [rights, policy] = await Promise.all([

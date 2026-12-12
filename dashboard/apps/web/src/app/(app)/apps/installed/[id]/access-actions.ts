@@ -8,6 +8,7 @@
  * hand it over.
  */
 
+import { throttledMessage } from "@/lib/people/lookup-refusal";
 import { z } from "zod";
 import { PERMISSIONS, permissionSchema } from "@polaris/core";
 import { getTranslations } from "@/lib/i18n/request";
@@ -44,6 +45,8 @@ export async function shareInstallAction(
     try {
         return await shareInstall(parsed.data);
     } catch (caught) {
+        const throttled = await throttledMessage(caught);
+        if (throttled !== null) return { error: throttled };
         return { error: caught instanceof Error ? caught.message : (await getTranslations("installed"))("errors.give") };
     }
 }

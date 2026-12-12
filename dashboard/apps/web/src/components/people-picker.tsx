@@ -76,7 +76,7 @@ export function PeoplePicker<P extends FoundPerson = FoundPerson>({
     /** Who may be offered. Chat passes its own, which leaves out anybody whose
      *  chat is switched off - they have no screen a message could arrive on -
      *  and says how many it left out, so the list can explain itself. */
-    search: (query: string) => Promise<{ results?: P[]; withheld?: number }>;
+    search: (query: string) => Promise<{ results?: P[]; withheld?: number; error?: string }>;
     /** What to offer beside somebody who cannot be picked - the way to change
      *  that, when there is one. */
     unavailableAction?: (person: P) => ReactNode;
@@ -86,6 +86,7 @@ export function PeoplePicker<P extends FoundPerson = FoundPerson>({
     const [results, setResults] = useState<readonly P[]>([]);
     const [withheld, setWithheld] = useState(0);
     const [searching, setSearching] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     // Answers can come back out of order; only the newest one may win.
     const asked = useRef(0);
 
@@ -99,19 +100,21 @@ export function PeoplePicker<P extends FoundPerson = FoundPerson>({
         if (term.length < SHORTEST) {
             setResults([]);
             setWithheld(0);
+            setError(null);
             setSearching(false);
             return;
         }
         setSearching(true);
         const timer = setTimeout(async () => {
-            const result = await search(term);
+            const result = await search(term).catch(() => ({ error: t("directory.failed") }) as const);
             if (mine !== asked.current) return;
-            setResults(result.results ?? []);
-            setWithheld(result.withheld ?? 0);
+            setResults("results" in result ? (result.results ?? []) : []);
+            setWithheld("withheld" in result ? (result.withheld ?? 0) : 0);
+            setError(result.error ?? null);
             setSearching(false);
         }, SEARCH_AFTER);
         return () => clearTimeout(timer);
-    }, [query, search]);
+    }, [query, search, t]);
 
     const taken = new Set([...exclude, ...picked.map((person) => person.id)]);
     const offered = results.filter((person) => !taken.has(person.id));
@@ -187,7 +190,7 @@ export function PeoplePicker<P extends FoundPerson = FoundPerson>({
                                 ? t("picker.typeSomething")
                                 : searching
                                   ? t("picker.looking")
-                                  : t("picker.nobody")}
+                                  : (error ?? t("picker.nobody"))}
                         </li>
                     ) : (
                         offered.map((person) =>

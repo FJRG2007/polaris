@@ -11,6 +11,7 @@
  * credential, and there is no session to resolve.
  */
 
+import { unlessThrottled } from "@/lib/people/lookup-refusal";
 import { logOrigin, visitOrigin } from "@/lib/visitor-privacy";
 import { cookies } from "next/headers";
 import { getTranslations } from "@/lib/i18n/request";
@@ -63,7 +64,9 @@ export async function createSnippetAction(
                 (await getTranslations("drive"))("errors.invalidSnippet")
         };
 
-    const { id, token } = await snippetService.createSnippet(user.id, parsed.data);
+    const created = await unlessThrottled(() => snippetService.createSnippet(user.id, parsed.data));
+    if ("error" in created) return created;
+    const { id, token } = created;
     await recordAudit({
         actorId: user.id,
         action: "snippet.create",
@@ -127,7 +130,9 @@ export async function shareSnippetAction(
                 (await getTranslations("drive"))("errors.invalidSharing")
         };
 
-    const result = await snippetService.shareSnippet(user.id, snippetId, parsed.data);
+    const shared = await unlessThrottled(() => snippetService.shareSnippet(user.id, snippetId, parsed.data));
+    if ("error" in shared) return shared;
+    const result = shared;
     if (!result.ok) return { error: (await getTranslations("drive"))("errors.snippetNotYours") };
     await recordAudit({
         actorId: user.id,

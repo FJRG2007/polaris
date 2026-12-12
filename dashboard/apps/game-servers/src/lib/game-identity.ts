@@ -68,7 +68,10 @@ export async function findGameIdentity(
     // cannot disagree about who a name refers to.
     const identifier = query.trim().toLowerCase();
     if (!identifier) return null;
-    const person = await host.peopleSearch.resolveNamedAccount(viewer, identifier);
+    const person = await host.peopleSearch.resolveNamedAccount(viewer, identifier).catch(async (caught: unknown) => {
+        const throttled = await host.peopleSearch.throttledMessage(caught);
+        throw throttled === null ? caught : new Error(throttled);
+    });
     if (!person) return null;
 
     const name = person.name || person.username || identifier;
