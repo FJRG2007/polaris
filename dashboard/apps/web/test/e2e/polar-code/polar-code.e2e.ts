@@ -228,7 +228,7 @@ describe("Polar Code end to end", () => {
             const prompt = s.longPrompt(marker, 19_000);
             expect(Buffer.byteLength(prompt, "utf8"), "the prompt is past 16 KiB").toBeGreaterThan(16 * 1024);
             await s.reply(page, prompt);
-            await s.stubReceived(`${marker}-END`, TURN_MS).catch(async () => {
+            const received = await s.stubReceived(`${marker}-END`, TURN_MS).catch(async () => {
                 const partial = await s.stubReceived(marker, 1_000).catch(() => "");
                 const from = partial.indexOf(marker);
                 throw new Error(
@@ -237,28 +237,9 @@ describe("Polar Code end to end", () => {
                         : "the model never got the long prompt"
                 );
             });
-            // Claude Code also sends the session's text in a side request of
-            // its own (the title), with every newline folded into a space and
-            // often ahead of the turn. That copy is the agent's summary, not
-            // what Polaris delivered: the turn has to carry the prompt. Claude
-            // Code's input box also turns a pasted tab into spaces, so a tab
-            // and a run of spaces count as the same; every other byte,
-            // newlines included, has to match.
-            const loose = (value: string) => value.replace(/[\t ]+/g, " ");
-            const expected = loose(prompt);
-            await s
-                .eventually("a request carrying the prompt exactly", TURN_MS, async () =>
-                    s.userTexts(await s.stubRequests()).some((value) => loose(value).includes(expected)) ? true : null
-                )
-                .catch(async () => {
-                    const copies = s.userTexts(await s.stubRequests()).filter((value) => value.includes(marker));
-                    const differences = copies.map((value) => {
-                        const copy = loose(value);
-                        const from = copy.indexOf(marker);
-                        return s.firstDifference(expected, copy.slice(from, from + expected.length));
-                    });
-                    throw new Error(`no request carried the prompt exactly: ${differences.join("; ")}`);
-                });
+            const from = received.indexOf(marker);
+            const copy = received.slice(from, from + prompt.length);
+            expect(copy === prompt, s.firstDifference(prompt, copy)).toBe(true);
             await page.getByText(`E2E-ACK ${marker} `, { exact: false }).last().waitFor({ state: "visible", timeout: TURN_MS });
             // The session is still there for the next one.
             const after = `E2E-AFTER-LONG-${Date.now().toString(36)}`;
