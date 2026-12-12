@@ -85,4 +85,25 @@ describe("the hook that holds a remembered device to the security profile", () =
             expect(held("/sign-out")).toBe(false);
         }
     });
+
+    it('turns off "remember this device" before every way a challenge is answered', () => {
+        const plugins = (authModule.createAuth().options.plugins ?? []) as {
+            id: string;
+            hooks?: {
+                before?: { matcher: (context: { path: string; body?: unknown }) => boolean }[];
+            };
+        }[];
+        const hooks = plugins.find((entry) => entry.id === "two-factor")?.hooks?.before ?? [];
+        const guarded = (path: string, body: unknown) =>
+            hooks.some((hook) => hook.matcher({ path, body }));
+        for (const path of [
+            "/two-factor/verify-totp",
+            "/two-factor/verify-otp",
+            "/two-factor/verify-backup-code"
+        ]) {
+            expect(guarded(path, { code: "123456", trustDevice: true })).toBe(true);
+            // Nothing to turn off when nobody asked to be remembered.
+            expect(guarded(path, { code: "123456" })).toBe(false);
+        }
+    });
 });

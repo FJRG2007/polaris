@@ -862,9 +862,9 @@
     },
     "profile": {
         "title": "Security profile",
-        "none": "Your account is not held to a profile. Pick one to tighten how sign-in works for you.",
-        "heldByInstance": "This instance holds your account to {level}.",
-        "heldByYou": "You hold your account to {level}.",
+        "none": "No profile is set for your account. Pick one to make signing in safer.",
+        "heldByInstance": "This instance sets your account to {level}.",
+        "heldByYou": "You set your account to {level}.",
         "nextSignIn": "This session started before it, so it follows these rules from your next sign-in. You stay signed in here.",
         "owesSecondFactor": "Your next sign-in asks you to set up two-step verification.",
         "setUpSecondFactor": "Set it up now",
@@ -874,6 +874,8 @@
         "needsSecondFactor": "Turn on two-step verification first.",
         "needsKey": "Add a passkey or security key first.",
         "belowInstance": "This instance requires a stricter profile.",
-        "saved": "Saved. It applies from your next sign-in."
+        "saved": "Saved. It applies from your next sign-in.",
+        "alwaysAskHint": "No device is remembered: you get the second step every time you sign in. Devices already remembered ask again next time. You stay signed in here.",
+        "alwaysAskByInstance": "This instance asks for the second step at every sign-in, so it stays on."
     }
 }

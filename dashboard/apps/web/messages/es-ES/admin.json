@@ -3658,7 +3658,8 @@
             "needOwnKey": "Añade antes una llave de acceso o de seguridad a tu propia cuenta, para poder seguir iniciando sesión.",
             "addKey": "Añadir llave",
             "applies": "Cada persona recibe las nuevas reglas en su próximo inicio de sesión. Nadie pierde su sesión.",
-            "keepsSecondFactor": "El perfil de seguridad lo sigue pidiendo en cada nuevo inicio de sesión."
+            "keepsSecondFactor": "El perfil de seguridad lo sigue pidiendo en cada nuevo inicio de sesión.",
+            "alwaysAskHint": "Ningún dispositivo se recuerda: todos reciben el segundo paso en cada inicio de sesión. Los dispositivos ya recordados lo piden en su próximo inicio de sesión."
         }
     },
     "uploads": {

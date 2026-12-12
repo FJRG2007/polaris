@@ -25,10 +25,14 @@ afterEach(() => {
     save.mockClear();
 });
 
-function draw(current: "off" | "basic" | "reinforced" | "maximum" = "off", ownKey = true) {
+function draw(
+    current: "off" | "basic" | "reinforced" | "maximum" = "off",
+    ownKey = true,
+    alwaysAsk = false
+) {
     return render(
         <MessagesWrapper>
-            <SecurityProfileCard current={current} ownKey={ownKey} />
+            <SecurityProfileCard current={current} ownKey={ownKey} alwaysAsk={alwaysAsk} />
         </MessagesWrapper>
     );
 }
@@ -54,7 +58,11 @@ describe("saving", () => {
         fireEvent.click(option("Reinforced"));
         fireEvent.click(screen.getByRole("button", { name: "Save" }));
         await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-        expect(save.mock.calls[0]![0]).toEqual({ level: "reinforced", acceptRisk: false });
+        expect(save.mock.calls[0]![0]).toEqual({
+            level: "reinforced",
+            alwaysAsk: false,
+            acceptRisk: false
+        });
     });
 
     it("asks for the risk before a lowering", async () => {
@@ -67,7 +75,9 @@ describe("saving", () => {
 
     it("keeps Save off until something changes", () => {
         draw("basic");
-        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(
+            true
+        );
     });
 });
 
@@ -79,6 +89,60 @@ describe("an administrator with no key", () => {
         expect(option("Maximum").getAttribute("aria-checked")).toBe("false");
         expect(screen.getByRole("link", { name: "Add a passkey" }).getAttribute("href")).toBe(
             "/account/security/passkeys"
+        );
+    });
+});
+
+describe("always asking for the second step", () => {
+    const toggle = () => screen.getByRole("switch", { name: "Always ask for the second step" });
+
+    it("is saved on its own, and every card then says remembered devices never skip it", async () => {
+        draw("basic");
+        expect(screen.getByText("30 days")).toBeTruthy();
+        fireEvent.click(toggle());
+        expect(screen.getAllByText("Never").length).toBe(3);
+        expect(screen.queryByText("30 days")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+        expect(save.mock.calls[0]![0]).toEqual({
+            level: "basic",
+            alwaysAsk: true,
+            acceptRisk: false
+        });
+    });
+
+    it("asks for the risk before turning it off", () => {
+        draw("basic", true, true);
+        expect(toggle().getAttribute("aria-checked")).toBe("true");
+        fireEvent.click(toggle());
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        expect(save).not.toHaveBeenCalled();
+        expect(screen.getByText("Lower the instance's security?")).toBeTruthy();
+    });
+
+    it("explains every line, and the switch, behind an info icon reachable by tap and keyboard", async () => {
+        draw();
+        // Six lines in each of the three cards, and the switch.
+        expect(screen.getAllByRole("button", { name: /^What ".+" means$/ }).length).toBe(19);
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        const session = screen.getAllByRole("button", {
+            name: 'What "Sign in again after" means'
+        })[0]!;
+        fireEvent.click(session);
+        const tip = await screen.findByRole("tooltip");
+        expect(tip.textContent).toContain("How long you stay signed in on a device");
+        // Explaining a line does not pick the card it sits in.
+        expect(save).not.toHaveBeenCalled();
+        expect(option("Basic").getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(session);
+        await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+        fireEvent.click(
+            screen.getAllByRole("button", {
+                name: 'What "Sensitive actions ask again after" means'
+            })[0]!
+        );
+        expect((await screen.findByRole("tooltip")).textContent).toContain(
+            "changing your password"
         );
     });
 });

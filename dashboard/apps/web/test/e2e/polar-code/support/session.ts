@@ -29,7 +29,10 @@ export function readSeed(): Seed {
 
 type Messages = Record<string, unknown>;
 const polarMessages = JSON.parse(
-    readFileSync(fileURLToPath(new URL("../../../../messages/en-US/polar.json", import.meta.url)), "utf8")
+    readFileSync(
+        fileURLToPath(new URL("../../../../messages/en-US/polar.json", import.meta.url)),
+        "utf8"
+    )
 ) as Messages;
 
 /** One en-US Polar string by its dotted key. */
@@ -69,7 +72,11 @@ export function browserArgs(): string[] {
 }
 
 export async function personContext(browser: Browser): Promise<BrowserContext> {
-    return browser.newContext({ baseURL: BASE_URL, locale: "en-US", viewport: { width: 1440, height: 900 } });
+    return browser.newContext({
+        baseURL: BASE_URL,
+        locale: "en-US",
+        viewport: { width: 1440, height: 900 }
+    });
 }
 
 /** Start a session through the public sessions API, as `plr run` and the MCP tool do. */
@@ -80,11 +87,17 @@ export async function startSession(prompt: string): Promise<string> {
         headers: { authorization: `Bearer ${seed.cliToken}`, "content-type": "application/json" },
         body: JSON.stringify({ prompt, agent: AGENT })
     });
-    const body = (await response.json().catch(() => null)) as { session?: { id?: string }; queuedAt?: number | null } | null;
+    const body = (await response.json().catch(() => null)) as {
+        session?: { id?: string };
+        queuedAt?: number | null;
+    } | null;
     if (response.status !== 201 || !body?.session?.id) {
-        throw new Error(`starting a session answered ${response.status}: ${JSON.stringify(body).slice(0, 500)}`);
+        throw new Error(
+            `starting a session answered ${response.status}: ${JSON.stringify(body).slice(0, 500)}`
+        );
     }
-    if (body.queuedAt !== null && body.queuedAt !== undefined) throw new Error(`the session was queued at ${body.queuedAt}`);
+    if (body.queuedAt !== null && body.queuedAt !== undefined)
+        throw new Error(`the session was queued at ${body.queuedAt}`);
     return body.session.id;
 }
 
@@ -98,7 +111,9 @@ export async function signIn(context: BrowserContext, username: string): Promise
     await page.locator('form button[type="submit"]').first().click();
     await page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 });
     if (new URL(page.url()).pathname.startsWith("/oauth/")) {
-        throw new Error(`${username} signed in but was sent to ${page.url()} instead of the dashboard`);
+        throw new Error(
+            `${username} signed in but was sent to ${page.url()} instead of the dashboard`
+        );
     }
     return page;
 }
@@ -119,7 +134,11 @@ export async function reply(page: Page, body: string): Promise<void> {
 export interface StubRequest {
     readonly at: number;
     readonly path: string;
-    readonly body: { messages?: { role: string; content: unknown }[]; tools?: unknown[]; stream?: boolean };
+    readonly body: {
+        messages?: { role: string; content: unknown }[];
+        tools?: unknown[];
+        stream?: boolean;
+    };
 }
 
 export interface StubAbort {
@@ -156,19 +175,32 @@ export function textOf(content: unknown): string {
     if (typeof content === "string") return content;
     if (!Array.isArray(content)) return "";
     return content
-        .map((part) => (part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string" ? (part as { text: string }).text : ""))
+        .map((part) =>
+            part &&
+            typeof part === "object" &&
+            typeof (part as { text?: unknown }).text === "string"
+                ? (part as { text: string }).text
+                : ""
+        )
         .join("");
 }
 
 /** Every user text the stub was sent, newest request last. */
 export function userTexts(requests: readonly StubRequest[]): string[] {
     return requests.flatMap((request) =>
-        (request.body.messages ?? []).filter((message) => message.role === "user").map((message) => textOf(message.content))
+        (request.body.messages ?? [])
+            .filter((message) => message.role === "user")
+            .map((message) => textOf(message.content))
     );
 }
 
 /** Poll `check` until it answers something other than null, or fail with `what`. */
-export async function eventually<T>(what: string, timeout: number, check: () => Promise<T | null>, everyMs = 250): Promise<T> {
+export async function eventually<T>(
+    what: string,
+    timeout: number,
+    check: () => Promise<T | null>,
+    everyMs = 250
+): Promise<T> {
     const until = Date.now() + timeout;
     let last: unknown = null;
     while (Date.now() < until) {
@@ -180,7 +212,9 @@ export async function eventually<T>(what: string, timeout: number, check: () => 
         }
         await new Promise((resolve) => setTimeout(resolve, everyMs));
     }
-    throw new Error(`${what} did not happen within ${timeout} ms${last ? ` (last error: ${String(last)})` : ""}`);
+    throw new Error(
+        `${what} did not happen within ${timeout} ms${last ? ` (last error: ${String(last)})` : ""}`
+    );
 }
 
 /**
@@ -190,13 +224,17 @@ export async function eventually<T>(what: string, timeout: number, check: () => 
  * stub first and are not what the agent was sent.
  */
 export function agentTurns(requests: readonly StubRequest[]): StubRequest[] {
-    return requests.filter((request) => Array.isArray(request.body.tools) && request.body.tools.length > 0);
+    return requests.filter(
+        (request) => Array.isArray(request.body.tools) && request.body.tools.length > 0
+    );
 }
 
 /** Wait until the agent's turn has been sent a user text containing `marker`. */
 export function stubReceived(marker: string, timeout: number): Promise<string> {
     return eventually(`the model being sent "${marker.slice(0, 40)}"`, timeout, async () => {
-        const found = userTexts(agentTurns(await stubRequests())).find((value) => value.includes(marker));
+        const found = userTexts(agentTurns(await stubRequests())).find((value) =>
+            value.includes(marker)
+        );
         return found ?? null;
     });
 }

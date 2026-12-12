@@ -3,12 +3,13 @@
 /**
  * The browsers your account has stopped asking for a code.
  *
- * Ticking "remember this device" at the challenge buys that browser thirty days
- * of signing in on the password alone, and until now the account could only be
- * told how many such passes existed and offered to end every one of them. That
- * is the wrong control for the case it exists for: the phone that was left in a
- * taxi is one device, and ending its pass should not mean answering a code on
- * the laptop for the next month.
+ * Ticking "remember this device" at the challenge buys that browser a run of
+ * signing in on the password alone - as long as the account's security profile
+ * keeps, none while it always asks for the second step - and until now the
+ * account could only be told how many such passes existed and offered to end
+ * every one of them. That is the wrong control for the case it exists for: the
+ * phone that was left in a taxi is one device, and ending its pass should not
+ * mean answering a code on the laptop for the next month.
  *
  * So each pass is a row that can be ended on its own. The device labels come
  * from the user-agent the browser sent, exactly as in the session table above -

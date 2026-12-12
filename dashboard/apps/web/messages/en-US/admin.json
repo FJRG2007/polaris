@@ -3658,7 +3658,8 @@
             "needOwnKey": "Add a passkey or security key to your own account first, so you can still sign in.",
             "addKey": "Add a passkey",
             "applies": "Each person meets the new rules at their next sign-in. Nobody is signed out.",
-            "keepsSecondFactor": "The security profile still asks for it at every new sign-in."
+            "keepsSecondFactor": "The security profile still asks for it at every new sign-in.",
+            "alwaysAskHint": "No device is remembered: everyone gets the second step at every sign-in. Devices already remembered ask again at their next sign-in."
         }
     },
     "uploads": {
