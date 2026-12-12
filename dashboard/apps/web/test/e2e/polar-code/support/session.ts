@@ -183,10 +183,20 @@ export async function eventually<T>(what: string, timeout: number, check: () => 
     throw new Error(`${what} did not happen within ${timeout} ms${last ? ` (last error: ${String(last)})` : ""}`);
 }
 
-/** Wait until the stub has been sent a user text containing `marker`. */
+/**
+ * The requests that are turns of the conversation. Claude Code also sends side
+ * requests of its own with no tools - a summary of the session that quotes the
+ * prompt with its whitespace folded to single spaces - and one of those can
+ * reach the stub before the turn itself does.
+ */
+export function conversationTurns(requests: readonly StubRequest[]): StubRequest[] {
+    return requests.filter((request) => Array.isArray(request.body.tools) && request.body.tools.length > 0);
+}
+
+/** Wait until a turn of the conversation has sent the stub a user text containing `marker`. */
 export function stubReceived(marker: string, timeout: number): Promise<string> {
     return eventually(`the model being sent "${marker.slice(0, 40)}"`, timeout, async () => {
-        const found = userTexts(await stubRequests()).find((value) => value.includes(marker));
+        const found = userTexts(conversationTurns(await stubRequests())).find((value) => value.includes(marker));
         return found ?? null;
     });
 }

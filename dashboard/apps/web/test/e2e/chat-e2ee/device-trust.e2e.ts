@@ -253,6 +253,12 @@ describe("a new device of an account gets its key from the others", () => {
             await session.send(desk, body);
             await session.seen(desk, body, 30_000);
         }
+        // Stored before the next computer opens the conversation: the rows show at once, while the
+        // sends still wait on the group the first one makes, so the laptop could otherwise load a
+        // history the last one has not reached yet.
+        await expect
+            .poll(() => server.messagesBy(channel, seed.users.gus), { timeout: 30_000, message: "Gus's messages stored on the server" })
+            .toBeGreaterThanOrEqual(history.length);
 
         // A second computer of the account, holding the key too, on a page before the phone signs in.
         const laptopContext = await newContext(false);
