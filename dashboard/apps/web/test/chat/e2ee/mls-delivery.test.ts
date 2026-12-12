@@ -1810,8 +1810,12 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(orkEpochs()).toEqual([]);
         expect((await call({ op: "recovery-keys", channelId: CHANNEL })).body).toEqual({ recoveryKeys: [] });
 
-        // An older tab's `ork:` envelope is dropped; the members' copies beside it are kept.
-        const put = await call({
+        // An older tab's `ork:` envelope is dropped, never stored.
+        const alone = await call({ op: "put-history-keys", channelId: CHANNEL, epoch: "9", envelopes: [{ recipient, envelope: blob(5, 64) }] });
+        expect(alone.status).toBe(200);
+        expect(orkEpochs()).toEqual([]);
+        // Beside it, a member's copy that no device of the caller's signed is refused, and neither is stored.
+        const unsigned = await call({
             op: "put-history-keys",
             channelId: CHANNEL,
             epoch: "9",
@@ -1820,9 +1824,9 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
                 { recipient: ALICE, envelope: blob(6, 64) }
             ]
         });
-        expect(put.status).toBe(200);
+        expect(unsigned.status).toBe(409);
         expect(orkEpochs()).toEqual([]);
-        expect((state.tables.chatHistoryKey ?? []).some((r) => r.recipient === ALICE && r.epoch === 9n)).toBe(true);
+        expect((state.tables.chatHistoryKey ?? []).some((r) => r.recipient === ALICE && r.epoch === 9n)).toBe(false);
     });
 
     it("names who is missing each key the server sealed and forgot, to a holder only, a page of epochs at a time", async () => {
