@@ -113,7 +113,8 @@
         "rules": "Those ignore rules are not valid.",
         "tooMany": "This site has too many saved reports.",
         "siteInput": "Give it a name and an address like example.com.",
-        "tooManySites": "You have reached the limit of websites for one account."
+        "tooManySites": "You have reached the limit of websites for one account.",
+        "siteTaken": "You already measure this address as {name}."
     },
     "tabs": {
         "overview": "Overview",

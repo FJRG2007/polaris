@@ -58,9 +58,12 @@ const untouched = (value: string, key: "suggestedName" | "suggestedUsername") =>
     value.trim() === "" || EQUIPMENT_PROVIDERS.some((one) => one[key] === value);
 
 export function AddEquipmentDialog({
+    existing,
     onClose,
     onAdded
 }: {
+    /** What is already on the list, so the same device is named before the server is asked. */
+    existing: readonly EquipmentSummary[];
     onClose: () => void;
     onAdded: (item: EquipmentSummary) => void;
 }) {
@@ -129,7 +132,10 @@ export function AddEquipmentDialog({
     const plainBlocked =
         scheme === "http" && host.trim() !== "" && !plainAllowed(normalizeHost(host));
     const effectivePort = portNumber ?? defaultPort(input.kind, scheme);
-    const ready = kind !== null && parsed.success;
+    // The server refuses the same host and port too (`addEquipment`); this says so as it is typed.
+    const typedHost = host.trim() === "" ? "" : normalizeHost(host);
+    const listed = typedHost ? (existing.find((one) => one.host === typedHost && one.port === effectivePort) ?? null) : null;
+    const ready = kind !== null && parsed.success && !listed;
 
     function edited<T>(set: (value: T) => void) {
         return (value: T) => {
@@ -246,7 +252,7 @@ export function AddEquipmentDialog({
                         <Field
                             id="equipment-host"
                             label={`${t("equipment.host")} *`}
-                            error={issueOf("host")}
+                            error={listed ? t("equipment.errors.listed", { name: listed.name }) : issueOf("host")}
                             hint={t(`equipment.providerCopy.${provider.kind}.hostHint`)}
                         >
                             <ui.Input

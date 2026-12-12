@@ -41,6 +41,7 @@ import * as rejections from "@/lib/analytics-rejections";
 import { externalSiteSchema } from "./site-input";
 import {
     createExternalSite,
+    externalSiteWithHost,
     deleteExternalSite,
     externalSiteOwner,
     firstRecorded,
@@ -52,8 +53,8 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 
 /** A reply in the reader's language. */
-async function say(key: NamespaceKey<"analytics">): Promise<string> {
-    return (await getTranslations("analytics"))(key);
+async function say(key: NamespaceKey<"analytics">, values?: Record<string, string>): Promise<string> {
+    return (await getTranslations("analytics"))(key, values);
 }
 
 const ANALYTICS_PATH = "/analytics";
@@ -335,6 +336,8 @@ export async function createExternalSiteAction(
     if (lent) return { error: await say("errors.notYoursToChange") };
     const parsed = externalSiteSchema.safeParse(input);
     if (!parsed.success) return { error: await say("errors.siteInput") };
+    const taken = await externalSiteWithHost(user.id, parsed.data.hostname);
+    if (taken !== null) return { error: await say("errors.siteTaken", { name: taken }) };
     const site = await createExternalSite(user.id, parsed.data.name, parsed.data.hostname);
     if (!site) return { error: await say("errors.tooManySites") };
     await recordAudit({

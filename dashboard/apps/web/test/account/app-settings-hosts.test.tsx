@@ -48,7 +48,7 @@ vi.mock("@/app/(app)/account/preferences/actions", () => ({
 }));
 
 const { AppSettingsView } = await import("../../src/app/(app)/account/app/[category]/app-settings-view");
-const { forgetHostsSnapshot, normalizeHostName } = await import("../../src/components/this-app/hosts-manager");
+const { forgetHostsSnapshot, hostKey, normalizeHostName } = await import("../../src/components/this-app/hosts-manager");
 const { DesktopAppSettingsListener } = await import("../../src/components/desktop-app-settings-listener");
 const { AccountMenu } = await import("../../src/components/account-menu");
 
@@ -292,6 +292,58 @@ describe("adding a host", () => {
         expect(dialog.getByRole("alert").textContent).toBe("That is not a Polaris.");
         await user.click(dialog.getByRole("button", { name: "Add" }));
         expect(hosts.add).not.toHaveBeenCalled();
+    });
+
+    it("says an address already listed is there as it is typed, without asking the app, and points at its row", async () => {
+        const hosts = fakeHosts();
+        install(hosts);
+        await draw();
+        const user = userEvent.setup();
+        const dialog = await openAdd(user);
+        // Scheme, case, trailing slash and the default port do not make it another host.
+        await user.type(dialog.getByLabelText("Address *"), " HTTPS://Polaris.Example.Test:443/ ");
+        expect(dialog.getByRole("alert").textContent).toContain("Already on your list as Home.");
+        expect(dialog.getByRole("button", { name: "Add" }).getAttribute("aria-disabled")).toBe(
+            "true"
+        );
+        await afterTyping();
+        expect(hosts.check).not.toHaveBeenCalled();
+        await user.click(dialog.getByRole("button", { name: "Add" }));
+        expect(hosts.add).not.toHaveBeenCalled();
+
+        await user.click(dialog.getByRole("button", { name: "Show it" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        const trigger = screen.getByRole("button", { name: "Actions for Home" });
+        await waitFor(() => expect(document.activeElement).toBe(trigger));
+        expect(trigger.closest("tr")?.getAttribute("aria-current")).toBe("true");
+    });
+
+    it("refuses moving a host onto another listed one, but not onto itself", async () => {
+        const hosts = fakeHosts();
+        install(hosts);
+        await draw();
+        const user = userEvent.setup();
+        await fromMenu(user, "Home", "Edit");
+        const dialog = within(await screen.findByRole("dialog"));
+        const address = dialog.getByLabelText("Address *");
+        await user.clear(address);
+        await user.type(address, "lab.example.test");
+        expect(dialog.getByRole("alert").textContent).toContain(
+            "Already on your list as lab.example.test."
+        );
+        expect(dialog.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe(
+            "true"
+        );
+        await user.clear(address);
+        await user.type(address, "POLARIS.example.test");
+        expect(dialog.queryByText(/Already on your list/)).toBeNull();
+    });
+
+    it("reads two spellings of one host as the same", () => {
+        expect(hostKey("https://X.example.test/")).toBe(hostKey("x.example.test"));
+        expect(hostKey("http://x.example.test:80")).toBe("x.example.test");
+        expect(hostKey("x.example.test:8443")).not.toBe(hostKey("x.example.test"));
+        expect(hostKey("   ")).toBeNull();
     });
 
     it("refuses a name longer than the app keeps", async () => {
