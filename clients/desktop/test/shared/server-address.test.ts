@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { normalizeServerInput, readServerAddress, serverAddressSchema } from "@/shared/server-address";
+import { normalizeServerInput, readServerAddress, sameHost, serverAddressSchema } from "@/shared/server-address";
 
 function refusal(input: string): string | undefined {
     const parsed = serverAddressSchema.safeParse(input);
@@ -116,4 +116,21 @@ describe("readServerAddress", () => {
         expect(readServerAddress(42)).toBeNull();
         expect(readServerAddress(null)).toBeNull();
     });
+});
+
+describe("sameHost", () => {
+  it("matches one host whatever the scheme, and only that host", () => {
+    expect(
+      sameHost("https://polaris.example.com", "http://polaris.example.com"),
+    ).toBe(true);
+    expect(
+      sameHost(
+        "https://polaris.example.com",
+        "https://polaris.example.com:8443",
+      ),
+    ).toBe(false);
+    expect(
+      sameHost("https://polaris.example.com", "https://lab.example.com"),
+    ).toBe(false);
+  });
 });

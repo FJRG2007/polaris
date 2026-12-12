@@ -255,6 +255,38 @@ export async function createExternalSite(
     return toSiteView(created);
 }
 
+/**
+ * The name of the owner's external site that already measures this hostname, or
+ * null. Hostnames sit in a JSON list, so no index can refuse a second one; the
+ * owner's sites are capped (`EXTERNAL_SITE_CAP`), so reading them all is bounded.
+ */
+export async function externalSiteWithHost(
+    ownerId: string,
+    hostname: string
+): Promise<string | null> {
+    const wanted = hostname.trim().toLowerCase();
+    if (!wanted) return null;
+    const sites = await prisma.analyticsSite.findMany({
+        where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } },
+        select: { name: true, hostnames: true },
+        take: EXTERNAL_SITE_CAP
+    });
+    for (const site of sites) {
+        let hosts: unknown;
+        try {
+            hosts = JSON.parse(site.hostnames);
+        } catch {
+            continue;
+        }
+        if (
+            Array.isArray(hosts) &&
+            hosts.some((one) => typeof one === "string" && one.toLowerCase() === wanted)
+        )
+            return site.name;
+    }
+    return null;
+}
+
 /** An external site by its scope id, or null. Never creates one. */
 /**
  * The record Polaris's own numbers live under, or null until somebody first

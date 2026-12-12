@@ -72,6 +72,33 @@ export function normalizeHostAddress(value: string): string {
     return value.trim();
 }
 
+/**
+ * What makes two addresses the same host, as the app reads one (`URL.host`, with
+ * https assumed when no scheme is typed): case, scheme, a trailing slash and the
+ * scheme's default port do not count, so `https://X/` and `x` are one host. Null
+ * for text that is not an address yet.
+ */
+export function hostKey(value: string): string | null {
+    const text = normalizeHostAddress(value);
+    if (!text) return null;
+    try {
+        return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`).host || null;
+    } catch {
+        return null;
+    }
+}
+
+/** The listed host a typed address already is, other than the one being edited. */
+export function listedHost(
+    rows: readonly bridge.DesktopHostRow[],
+    value: string,
+    except: string | null = null
+): bridge.DesktopHostRow | null {
+    const key = hostKey(value);
+    if (!key) return null;
+    return rows.find((row) => row.origin !== except && hostKey(row.origin) === key) ?? null;
+}
+
 /** The name as the app keeps it: surrounding space trimmed and inner runs collapsed; empty shows the host. */
 export function normalizeHostName(value: string): string {
     return value.trim().replace(/\s+/g, " ");
@@ -84,27 +111,32 @@ function shownName(row: Pick<bridge.DesktopHostRow, "name" | "host" | "origin">)
 type AddressState =
     | { readonly kind: "empty" }
     | { readonly kind: "same" }
+    | { readonly kind: "taken"; readonly row: bridge.DesktopHostRow }
     | { readonly kind: "checking" }
     | { readonly kind: "ok"; readonly message: string | null }
     | { readonly kind: "bad"; readonly message: string | null };
 
 /**
  * The app's verdict on a typed address, asked once typing pauses. An empty field
- * is incomplete, not wrong; the address a row already has needs no asking.
+ * is incomplete, not wrong; the address a row already has needs no asking, and one
+ * already on the list is answered from the list as it is typed, before the app.
  */
 function useAddressCheck(
     hosts: bridge.DesktopHosts,
     value: string,
+    rows: readonly bridge.DesktopHostRow[],
     current: string | null = null
 ): AddressState {
     const address = normalizeHostAddress(value);
     const [state, setState] = useState<AddressState>({ kind: "empty" });
     const asked = useRef(0);
+    const taken = current !== null && address === current ? null : listedHost(rows, address, current);
 
     useEffect(() => {
         const ask = ++asked.current;
         if (!address) return setState({ kind: "empty" });
         if (current !== null && address === current) return setState({ kind: "same" });
+        if (taken) return;
         setState({ kind: "checking" });
         const timer = window.setTimeout(() => {
             void hosts
@@ -123,14 +155,24 @@ function useAddressCheck(
                 });
         }, CHECK_DELAY_MS);
         return () => window.clearTimeout(timer);
-    }, [hosts, address, current]);
+    }, [hosts, address, current, taken]);
 
-    return state;
+    return taken ? { kind: "taken", row: taken } : state;
 }
 
-function AddressLine({ state }: { state: AddressState }) {
+function AddressLine({ state, onShow }: { state: AddressState; onShow: (row: bridge.DesktopHostRow) => void; }) {
     const t = useTranslations("appSettings");
     if (state.kind === "empty" || state.kind === "same") return null;
+    if (state.kind === "taken") {
+        return (
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-danger-ink" role="alert">
+                <span className="min-w-0">{t("hosts.taken", { name: shownName(state.row) })}</span>
+                <button type="button" className="font-medium underline underline-offset-2" onClick={() => onShow(state.row)}>
+                    {t("hosts.showTaken")}
+                </button>
+            </p>
+        );
+    }
     if (state.kind === "checking") {
         return (
             <p className="text-xs text-muted-foreground" aria-live="polite">
@@ -162,6 +204,7 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts }) {
     const [editing, setEditing] = useState<bridge.DesktopHostRow | null>(null);
     const [removing, setRemoving] = useState<bridge.DesktopHostRow | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
+    const [shown, setShown] = useState<string | null>(null);
 
     const askStatus = useCallback(
         (rows: readonly bridge.DesktopHostRow[]) => {
@@ -225,6 +268,13 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts }) {
     };
 
     const servers = snapshot?.servers ?? [];
+
+    /** "Show it" on an address already listed: the dialog closes on the row that has it. */
+    const showRow = (row: bridge.DesktopHostRow) => {
+        setAdding(false);
+        setEditing(null);
+        setShown(row.origin);
+    };
 
     return (
         <div className="flex flex-col gap-4">
@@ -293,6 +343,8 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts }) {
                                             row={row}
                                             status={status.get(row.origin) ?? null}
                                             busy={busy === row.origin}
+                                            shown={shown === row.origin}
+                                            onShown={() => setShown(null)}
                                             onSwitch={() => void switchTo(row)}
                                             onEdit={() => setEditing(row)}
                                             onCopy={() => void copyAddress(row)}
@@ -308,6 +360,8 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts }) {
             <HostTransfer hosts={hosts} count={servers.length} onImported={() => void refresh()} />
             <HostAddDialog
                 hosts={hosts}
+                rows={servers}
+                onShow={showRow}
                 open={adding}
                 onOpenChange={setAdding}
                 onAdded={() => {
@@ -317,6 +371,8 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts }) {
             />
             <HostEditDialog
                 hosts={hosts}
+                rows={servers}
+                onShow={showRow}
                 row={editing}
                 onDone={(changed) => {
                     setEditing(null);
@@ -374,6 +430,8 @@ function HostRow({
     row,
     status,
     busy,
+    shown,
+    onShown,
     onSwitch,
     onEdit,
     onCopy,
@@ -382,6 +440,8 @@ function HostRow({
     row: bridge.DesktopHostRow;
     status: bridge.DesktopHostStatus | null;
     busy: boolean;
+    shown: boolean;
+    onShown: () => void;
     onSwitch: () => void;
     onEdit: () => void;
     onCopy: () => void;
@@ -389,8 +449,15 @@ function HostRow({
 }) {
     const t = useTranslations("appSettings");
     const name = shownName(row);
+    const trigger = useRef<HTMLButtonElement>(null);
+    // Pointed at from a dialog: brought into view with its menu focused, marked until focus moves on.
+    useEffect(() => {
+        if (!shown) return;
+        trigger.current?.scrollIntoView?.({ block: "nearest" });
+        trigger.current?.focus();
+    }, [shown]);
     return (
-        <tr className="border-t border-border hover:bg-card-hover">
+        <tr className={`border-t border-border hover:bg-card-hover ${shown ? "bg-card-hover" : ""}`} aria-current={shown || undefined}>
             <td className="max-w-0 px-3 py-2 align-middle">
                 <span className="block truncate font-medium" title={name}>
                     {name}
@@ -410,8 +477,10 @@ function HostRow({
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
+                                ref={trigger}
                                 size="icon"
                                 variant="ghost"
+                                onBlur={shown ? onShown : undefined}
                                 aria-label={t("hosts.menuFor", { name })}
                                 title={t("hosts.more")}
                                 aria-busy={busy || undefined}
@@ -454,6 +523,7 @@ function HostFields({
     onAddress,
     onName,
     check,
+    onShow,
     idPrefix
 }: {
     address: string;
@@ -461,6 +531,7 @@ function HostFields({
     onAddress: (value: string) => void;
     onName: (value: string) => void;
     check: AddressState;
+    onShow: (row: bridge.DesktopHostRow) => void;
     idPrefix: string;
 }) {
     const t = useTranslations("appSettings");
@@ -480,9 +551,9 @@ function HostFields({
                     autoComplete="off"
                     spellCheck={false}
                     maxLength={2048}
-                    aria-invalid={check.kind === "bad" || undefined}
+                    aria-invalid={check.kind === "bad" || check.kind === "taken" || undefined}
                 />
-                <AddressLine state={check} />
+                <AddressLine state={check} onShow={onShow} />
             </div>
             <div className="flex min-w-0 flex-col gap-1">
                 <label htmlFor={`${idPrefix}-name`} className="text-xs text-muted-foreground">
@@ -509,11 +580,15 @@ function HostFields({
 
 function HostAddDialog({
     hosts,
+    rows,
+    onShow,
     open,
     onOpenChange,
     onAdded
 }: {
     hosts: bridge.DesktopHosts;
+    rows: readonly bridge.DesktopHostRow[];
+    onShow: (row: bridge.DesktopHostRow) => void;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onAdded: () => void;
@@ -523,7 +598,7 @@ function HostAddDialog({
     const [name, setName] = useState("");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const check = useAddressCheck(hosts, address);
+    const check = useAddressCheck(hosts, address, rows);
     const ready =
         check.kind === "ok" && normalizeHostName(name).length <= HOST_NAME_MAX && !pending;
 
@@ -561,6 +636,7 @@ function HostAddDialog({
                         }}
                         onName={setName}
                         check={check}
+                        onShow={onShow}
                         idPrefix="host-add"
                     />
                     {error && (
@@ -594,10 +670,14 @@ function HostAddDialog({
 
 function HostEditDialog({
     hosts,
+    rows,
+    onShow,
     row,
     onDone
 }: {
     hosts: bridge.DesktopHosts;
+    rows: readonly bridge.DesktopHostRow[];
+    onShow: (row: bridge.DesktopHostRow) => void;
     row: bridge.DesktopHostRow | null;
     onDone: (changed: boolean) => void;
 }) {
@@ -610,7 +690,7 @@ function HostEditDialog({
                     <DialogDescription>{row ? shownName(row) : ""}</DialogDescription>
                 </DialogHeader>
                 {/* Keyed by the row so a second host opens on its own values. */}
-                {row ? <HostEdit key={row.origin} hosts={hosts} row={row} onDone={onDone} /> : null}
+                {row ? <HostEdit key={row.origin} hosts={hosts} rows={rows} onShow={onShow} row={row} onDone={onDone} /> : null}
             </DialogContent>
         </Dialog>
     );
@@ -618,10 +698,14 @@ function HostEditDialog({
 
 function HostEdit({
     hosts,
+    rows,
+    onShow,
     row,
     onDone
 }: {
     hosts: bridge.DesktopHosts;
+    rows: readonly bridge.DesktopHostRow[];
+    onShow: (row: bridge.DesktopHostRow) => void;
     row: bridge.DesktopHostRow;
     onDone: (changed: boolean) => void;
 }) {
@@ -630,7 +714,7 @@ function HostEdit({
     const [name, setName] = useState(row.name ?? "");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const check = useAddressCheck(hosts, address, row.origin);
+    const check = useAddressCheck(hosts, address, rows, row.origin);
     const changed =
         normalizeHostAddress(address) !== row.origin ||
         normalizeHostName(name) !== (row.name ?? "");
@@ -664,6 +748,7 @@ function HostEdit({
                 }}
                 onName={setName}
                 check={check}
+                onShow={onShow}
                 idPrefix={`host-edit-${row.host}`}
             />
             {error && (

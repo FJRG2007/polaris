@@ -163,6 +163,7 @@ export function EquipmentSection() {
             )}
             {adding ? (
                 <AddEquipmentDialog
+                    existing={items ?? []}
                     onClose={() => setAdding(false)}
                     onAdded={(item) => {
                         setAdding(false);

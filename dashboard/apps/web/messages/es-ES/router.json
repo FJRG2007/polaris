@@ -315,6 +315,7 @@
             "unexpected": "El equipo respondió de una forma que Polaris no entiende.",
             "limit": "Es el máximo de equipos que guarda Polaris.",
             "duplicate": "Ese equipo ya está añadido.",
+            "listed": "Ya está añadido como {name}.",
             "missing": "Ese equipo ya no está añadido. Recarga la página.",
             "locked": "Otro cambio en este equipo sigue en curso. Vuelve a intentarlo en un momento.",
             "unconfirmed": "Polaris no pudo llegar al router tras el cambio. El router lo deshace por sí solo en dos minutos.",
