@@ -54,7 +54,12 @@ export function CheckButton({ which }: { which: StorageCheck }) {
                 </Button>
             </div>
             {said && (
-                <p className={cn(settingType.small, said.ok ? "text-muted-foreground" : "text-danger")}>
+                <p
+                    className={cn(
+                        settingType.small,
+                        said.ok ? "text-muted-foreground" : "text-danger"
+                    )}
+                >
                     {said.where
                         ? t("uploads.check.result", { where: said.where, detail: said.detail })
                         : said.detail}
@@ -90,9 +95,7 @@ export function SaveRow({
                     {saving && <Loader2 className="size-4 animate-spin" />}
                     {tc("actions.save")}
                 </Button>
-                {saved && !dirty && (
-                    <span className={settingType.hint}>{t("uploads.saved")}</span>
-                )}
+                {saved && !dirty && <span className={settingType.hint}>{t("uploads.saved")}</span>}
             </div>
         </>
     );

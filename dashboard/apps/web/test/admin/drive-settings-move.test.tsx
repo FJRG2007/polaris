@@ -13,12 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const { refresh, requireAdmin, setPersonalDriveTargetAction, setOrganizationDriveTargetAction } = vi.hoisted(() => ({
-    refresh: vi.fn(),
-    requireAdmin: vi.fn(async () => ({ id: "admin", isAdmin: true })),
-    setPersonalDriveTargetAction: vi.fn(async (_input: unknown): Promise<{ error?: string }> => ({})),
-    setOrganizationDriveTargetAction: vi.fn(async (_input: unknown) => ({}))
-}));
+const { refresh, requireAdmin, setPersonalDriveTargetAction, setOrganizationDriveTargetAction } =
+    vi.hoisted(() => ({
+        refresh: vi.fn(),
+        requireAdmin: vi.fn(async () => ({ id: "admin", isAdmin: true })),
+        setPersonalDriveTargetAction: vi.fn(
+            async (_input: unknown): Promise<{ error?: string }> => ({})
+        ),
+        setOrganizationDriveTargetAction: vi.fn(async (_input: unknown) => ({}))
+    }));
 
 const target = { id: "local", name: "this server", automatic: true };
 const nas = { id: "nas-1", name: "Fixture NAS", kind: "smb" };
@@ -31,12 +34,18 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/session", () => ({ requireAdmin }));
 vi.mock("@/lib/app-bundles/serve-page", () => ({ renderAppSettings: async () => null }));
-vi.mock("@/app/(app)/admin/apps/[appId]/settings/loader", () => ({ AppSettingsLoader: () => null }));
+vi.mock("@/app/(app)/admin/apps/[appId]/settings/loader", () => ({
+    AppSettingsLoader: () => null
+}));
 vi.mock("@/components/app-bundles/app-updates-card", () => ({ AppUpdatesCard: () => null }));
 vi.mock("@/app/(app)/vpn/vpn-admin-settings", () => ({ VpnAdminSettings: () => null }));
 vi.mock("@/lib/i18n/request", () => ({ getTranslations: async () => (key: string) => key }));
-vi.mock("@/app/(app)/admin/apps/[appId]/settings/_chat/chat-screen", () => ({ ChatSettingsPage: () => null }));
-vi.mock("@/app/(app)/admin/apps/[appId]/settings/_mail/mail-screen", () => ({ MailSettingsPage: () => null }));
+vi.mock("@/app/(app)/admin/apps/[appId]/settings/_chat/chat-screen", () => ({
+    ChatSettingsPage: () => null
+}));
+vi.mock("@/app/(app)/admin/apps/[appId]/settings/_mail/mail-screen", () => ({
+    MailSettingsPage: () => null
+}));
 vi.mock("@/app/(app)/admin/apps/[appId]/settings/_polar/polar-settings", () => ({
     PolarAdminSettings: () => null,
     PolarAgentSettings: () => null,
@@ -51,13 +60,26 @@ vi.mock("@/lib/personal-drive", () => ({
     })
 }));
 vi.mock("@/lib/organization-drive", () => ({
-    organizationDriveSettings: async () => ({ choice: "auto", resolved: target, options: [nas], existing: [] })
+    organizationDriveSettings: async () => ({
+        choice: "auto",
+        resolved: target,
+        options: [nas],
+        existing: []
+    })
 }));
 // The design-system dropdown is a Radix listbox jsdom cannot open; a native
 // select stands in for it so a choice can be made.
 vi.mock("@/app/(app)/admin/uploads/target-picker", () => ({
     ResolvedTarget: () => null,
-    TargetPicker: ({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) => (
+    TargetPicker: ({
+        label,
+        value,
+        onChange
+    }: {
+        label: string;
+        value: string;
+        onChange: (v: string) => void;
+    }) => (
         <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
             <option value="auto">auto</option>
             <option value="nas-1">nas</option>
@@ -106,7 +128,9 @@ async function drawDriveSettings() {
         (element) => typeof element.type === "function" && element.type.name.endsWith("Section")
     );
     expect(sections).toHaveLength(2);
-    const drawn = await Promise.all(sections.map((section) => (section.type as () => Promise<ReactNode>)()));
+    const drawn = await Promise.all(
+        sections.map((section) => (section.type as () => Promise<ReactNode>)())
+    );
     return render(<>{drawn}</>, { wrapper: MessagesWrapper });
 }
 
@@ -150,12 +174,16 @@ describe("Drive settings under Polaris apps", () => {
         const pickers = screen.getAllByRole("combobox");
         fireEvent.change(pickers[0], { target: { value: "nas-1" } });
         fireEvent.click(saves[0]);
-        await waitFor(() => expect(setPersonalDriveTargetAction).toHaveBeenCalledWith({ target: "nas-1" }));
+        await waitFor(() =>
+            expect(setPersonalDriveTargetAction).toHaveBeenCalledWith({ target: "nas-1" })
+        );
         expect(setOrganizationDriveTargetAction).not.toHaveBeenCalled();
 
         fireEvent.change(pickers[1], { target: { value: "nas-1" } });
         fireEvent.click(saves[1]);
-        await waitFor(() => expect(setOrganizationDriveTargetAction).toHaveBeenCalledWith({ target: "nas-1" }));
+        await waitFor(() =>
+            expect(setOrganizationDriveTargetAction).toHaveBeenCalledWith({ target: "nas-1" })
+        );
     });
 
     it("says it saved and has nothing left to save once the choice is kept", async () => {
@@ -185,7 +213,13 @@ describe("the uploads screen", () => {
     it("links to Drive's settings instead of drawing the drive cards", () => {
         render(
             <UploadsView
-                uploads={{ choice: "auto", resolved: target, options: [], maxBytes: 25 * 1024 * 1024, allowPreviews: true }}
+                uploads={{
+                    choice: "auto",
+                    resolved: target,
+                    options: [],
+                    maxBytes: 25 * 1024 * 1024,
+                    allowPreviews: true
+                }}
                 avatars={{ choice: "auto", resolved: target, options: [] }}
                 chat={{ choice: "auto", resolved: target, options: [] }}
                 footage={null}

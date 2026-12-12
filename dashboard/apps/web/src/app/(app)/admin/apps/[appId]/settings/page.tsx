@@ -50,9 +50,13 @@ export default async function PolarisAppSettingsPage({
     return (
         <Messages namespaces={["vpn"]}>
             <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href={`/admin/apps/${app.id}`}
-                    className={cn(settingType.body, "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1")}
+                    className={cn(
+                        settingType.body,
+                        "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1"
+                    )}
                 >
                     <ArrowLeft className="size-4" />
                     {app.name}
@@ -114,9 +118,13 @@ async function PolarSettings() {
     return (
         <Messages namespaces={["polar", "agents"]}>
             <div className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-4">
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href="/admin/apps"
-                    className={cn(settingType.body, "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1")}
+                    className={cn(
+                        settingType.body,
+                        "text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1"
+                    )}
                 >
                     <ArrowLeft className="size-4" />
                     {t("polaris.title")}
@@ -132,7 +140,11 @@ async function PolarSettings() {
                     <p>
                         {polar.rich("admin.links.access", {
                             link: (chunks) => (
-                                <Link key="roles" href="/admin/roles" className="text-primary hover:underline">
+                                <Link
+                                    key="roles"
+                                    href="/admin/roles"
+                                    className="text-primary hover:underline"
+                                >
                                     {chunks}
                                 </Link>
                             )
@@ -141,7 +153,11 @@ async function PolarSettings() {
                     <p>
                         {polar.rich("admin.links.shared", {
                             link: (chunks) => (
-                                <Link key="providers" href={`${appSettingsPath("polar")}/providers`} className="text-primary hover:underline">
+                                <Link
+                                    key="providers"
+                                    href={`${appSettingsPath("polar")}/providers`}
+                                    className="text-primary hover:underline"
+                                >
                                     {chunks}
                                 </Link>
                             )
@@ -150,7 +166,11 @@ async function PolarSettings() {
                     <p>
                         {polar.rich("admin.links.marketplace", {
                             link: (chunks) => (
-                                <Link key="marketplace" href={`${appSettingsPath("polar")}/marketplace`} className="text-primary hover:underline">
+                                <Link
+                                    key="marketplace"
+                                    href={`${appSettingsPath("polar")}/marketplace`}
+                                    className="text-primary hover:underline"
+                                >
                                     {chunks}
                                 </Link>
                             )

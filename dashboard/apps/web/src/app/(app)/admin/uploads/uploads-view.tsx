@@ -25,7 +25,16 @@ import type { WhereaboutsView } from "@/lib/storage-whereabouts/follow";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ChatStorageSettings } from "@/lib/chat/attachments";
 import type { UploadSettings } from "@/lib/tasks/attachment-service";
-import { Button, Card, CardBody, ConfirmDeleteDialog, SizeField, Switch, cn, settingType } from "@polaris/ui";
+import {
+    Button,
+    Card,
+    CardBody,
+    ConfirmDeleteDialog,
+    SizeField,
+    Switch,
+    cn,
+    settingType
+} from "@polaris/ui";
 import {
     setAvatarSettingsAction,
     setChatStorageTargetAction,
@@ -104,7 +113,12 @@ function TidyButton() {
                 </Button>
             </div>
             {said && (
-                <p className={cn(settingType.small, said.failed ? "text-danger" : "text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.small,
+                        said.failed ? "text-danger" : "text-muted-foreground"
+                    )}
+                >
                     {said.detail}
                 </p>
             )}
@@ -126,11 +140,13 @@ function TidyButton() {
     );
 }
 
-
 function AttachmentsCard({ settings }: { settings: UploadSettings }) {
     const t = useTranslations("admin");
     const router = useRouter();
-    const [baseline, setBaseline] = useState({ target: settings.choice, megabytes: toMegabytes(settings.maxBytes) });
+    const [baseline, setBaseline] = useState({
+        target: settings.choice,
+        megabytes: toMegabytes(settings.maxBytes)
+    });
     const [target, setTarget] = useState(settings.choice);
     const [megabytes, setMegabytes] = useState(String(toMegabytes(settings.maxBytes)));
     const [saving, setSaving] = useState(false);
@@ -147,7 +163,11 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
         setSaving(true);
         setError("");
         const result = await runAction(
-            () => setUploadSettingsAction({ target: chosen.target, maxBytes: chosen.megabytes * 1024 * 1024 }),
+            () =>
+                setUploadSettingsAction({
+                    target: chosen.target,
+                    maxBytes: chosen.megabytes * 1024 * 1024
+                }),
             setError
         );
         setSaving(false);
@@ -166,9 +186,7 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
             <CardBody className="flex flex-col gap-4 p-4">
                 <div>
                     <h2 className="text-sm font-medium">{t("uploads.attachments.title")}</h2>
-                    <p className={settingType.hint}>
-                        {t("uploads.attachments.intro")}
-                    </p>
+                    <p className={settingType.hint}>{t("uploads.attachments.intro")}</p>
                 </div>
 
                 <ResolvedTarget
@@ -189,7 +207,9 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
                 />
 
                 <label className="flex flex-col gap-1.5">
-                    <span className={cn(settingType.body, "font-medium")}>{t("uploads.attachments.biggest")}</span>
+                    <span className={cn(settingType.body, "font-medium")}>
+                        {t("uploads.attachments.biggest")}
+                    </span>
                     <SizeField
                         value={Number(megabytes) || 0}
                         stored="MB"
@@ -202,9 +222,7 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
                         }}
                     />
                     {!limitValid && (
-                        <span className={settingType.error}>
-                            {t("uploads.attachments.range")}
-                        </span>
+                        <span className={settingType.error}>{t("uploads.attachments.range")}</span>
                     )}
                 </label>
 
@@ -225,7 +243,10 @@ function AttachmentsCard({ settings }: { settings: UploadSettings }) {
 function PhotosCard({ settings }: { settings: AvatarSettings }) {
     const t = useTranslations("admin");
     const router = useRouter();
-    const [baseline, setBaseline] = useState({ target: settings.choice, gravatar: settings.gravatar });
+    const [baseline, setBaseline] = useState({
+        target: settings.choice,
+        gravatar: settings.gravatar
+    });
     const [target, setTarget] = useState(settings.choice);
     const [gravatar, setGravatar] = useState(settings.gravatar);
     const [saving, setSaving] = useState(false);
@@ -278,10 +299,10 @@ function PhotosCard({ settings }: { settings: AvatarSettings }) {
 
                 <label className="flex items-start justify-between gap-4">
                     <span className="flex flex-col gap-0.5">
-                        <span className={cn(settingType.body, "font-medium")}>{t("uploads.photos.gravatar")}</span>
-                        <span className={settingType.hint}>
-                            {t("uploads.photos.gravatarHint")}
+                        <span className={cn(settingType.body, "font-medium")}>
+                            {t("uploads.photos.gravatar")}
                         </span>
+                        <span className={settingType.hint}>{t("uploads.photos.gravatarHint")}</span>
                     </span>
                     <Switch
                         checked={gravatar}
@@ -323,7 +344,10 @@ function ChatCard({ settings }: { settings: ChatStorageSettings }) {
         const chosen = target;
         setSaving(true);
         setError("");
-        const result = await runAction(() => setChatStorageTargetAction({ target: chosen }), setError);
+        const result = await runAction(
+            () => setChatStorageTargetAction({ target: chosen }),
+            setError
+        );
         setSaving(false);
         if (!result) return;
         if (result.error) {
@@ -467,7 +491,10 @@ function DriveStorageMoved() {
                 <p className={settingType.hint}>
                     {t.rich("uploads.driveMoved.body", {
                         link: (chunks) => (
-                            <Link href={appSettingsPath("drive")} className="text-primary hover:underline">
+                            <Link
+                                href={appSettingsPath("drive")}
+                                className="text-primary hover:underline"
+                            >
                                 {chunks}
                             </Link>
                         )

@@ -97,14 +97,21 @@ describe("saving where uploads are kept", () => {
         draw();
         fireEvent.click(screen.getByRole("switch", { name: "Use Gravatar" }));
         const saves = screen.getAllByRole("button", { name: "Save" });
-        const save = saves.find((button) => !button.hasAttribute("disabled") && button.getAttribute("aria-disabled") !== "true");
+        const save = saves.find(
+            (button) =>
+                !button.hasAttribute("disabled") && button.getAttribute("aria-disabled") !== "true"
+        );
         expect(save).toBeTruthy();
         fireEvent.click(save!);
         expect(await screen.findByText("Saved.")).toBeTruthy();
         expect(refresh).toHaveBeenCalled();
         const enabled = screen
             .getAllByRole("button", { name: "Save" })
-            .filter((button) => !button.hasAttribute("disabled") && button.getAttribute("aria-disabled") !== "true");
+            .filter(
+                (button) =>
+                    !button.hasAttribute("disabled") &&
+                    button.getAttribute("aria-disabled") !== "true"
+            );
         expect(enabled).toHaveLength(0);
     });
 });

@@ -13,7 +13,10 @@ import { cn, PageHeader, settingType, Skeleton } from "@polaris/ui";
 import { DrivesCard, OrganizationDrivesCard } from "./drive-storage-cards";
 
 export async function DriveSettingsPage() {
-    const [t, admin] = await Promise.all([getTranslations("marketplace"), getTranslations("admin")]);
+    const [t, admin] = await Promise.all([
+        getTranslations("marketplace"),
+        getTranslations("admin")
+    ]);
     return (
         <div className="mx-auto flex w-full min-w-0 max-w-2xl flex-col gap-4">
             <Link
@@ -27,7 +30,10 @@ export async function DriveSettingsPage() {
                 <ArrowLeft className="size-4" />
                 {t("polaris.title")}
             </Link>
-            <PageHeader title={admin("driveApp.page.title")} description={admin("driveApp.page.description")} />
+            <PageHeader
+                title={admin("driveApp.page.title")}
+                description={admin("driveApp.page.description")}
+            />
             <Suspense fallback={<Skeleton className="h-64 w-full max-w-2xl rounded-lg" />}>
                 <DrivesSection />
             </Suspense>

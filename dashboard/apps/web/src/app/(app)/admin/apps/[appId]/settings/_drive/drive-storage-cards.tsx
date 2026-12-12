@@ -14,7 +14,10 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { OrganizationDriveSettings } from "@/lib/organization-drive";
 import { CheckButton, SaveRow } from "@/app/(app)/admin/uploads/storage-controls";
 import { ResolvedTarget, TargetPicker } from "@/app/(app)/admin/uploads/target-picker";
-import { setOrganizationDriveTargetAction, setPersonalDriveTargetAction } from "@/app/(app)/admin/uploads/actions";
+import {
+    setOrganizationDriveTargetAction,
+    setPersonalDriveTargetAction
+} from "@/app/(app)/admin/uploads/actions";
 
 /**
  * Where people's own drives are kept.
