@@ -241,6 +241,7 @@ test("the standalone apps run only for changes that reach them (BUG-0384)", () =
         "dashboard/packages/config/eslint.js",
         "dashboard/package.json",
         "dashboard/tsconfig.base.json",
+        "dashboard/patches/wxt+0.0.0.patch",
         ".github/workflows/dashboard-ci.yml",
         ".github/scripts/affected-tests.mjs"
     ]) {

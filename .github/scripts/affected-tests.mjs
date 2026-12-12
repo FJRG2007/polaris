@@ -934,7 +934,7 @@ export function scopes(changed) {
 export const STANDALONE_APPS = ["@polaris/extension", "@polaris/companion", "@polaris/streamdeck", "@polaris/site"];
 
 /** Files at the dashboard's root every workspace's install, typecheck or lint reads. */
-const DASHBOARD_ROOT_INPUTS = /^dashboard\/(package\.json|\.npmrc|tsconfig[^/]*\.json|eslint[^/]*|\.prettierrc[^/]*|prettier[^/]*)$/;
+const DASHBOARD_ROOT_INPUTS = /^dashboard\/(package\.json|\.npmrc|tsconfig[^/]*\.json|eslint[^/]*|\.prettierrc[^/]*|prettier[^/]*|patches\/.*)$/;
 
 /**
  * The workspace folders the standalone apps reach: their own, and every @polaris/*
@@ -1034,7 +1034,7 @@ function main() {
             const dirs = standaloneDirs(readWorkspaces(root));
             const lockReaches = () => {
                 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "npm-lock-reaches.mjs");
-                const workspaces = dirs.map((dir) => dir.replace(/^dashboard\//, ""));
+                const workspaces = ["", ...dirs.map((dir) => dir.replace(/^dashboard\//, ""))];
                 return child.execFileSync(process.execPath, [script, base, head, ...workspaces], { cwd: root, encoding: "utf8" }).trim() !== "false";
             };
             standalone = dirs.length === 0 || reachesStandalone(changed, dirs, lockReaches);
