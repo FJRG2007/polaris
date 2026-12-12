@@ -315,6 +315,7 @@
             "unexpected": "The device answered in a way Polaris does not understand.",
             "limit": "That is the most equipment Polaris keeps.",
             "duplicate": "That device is already added.",
+            "listed": "Already added as {name}.",
             "missing": "That device is no longer added. Refresh the page.",
             "locked": "Another change to this device is still running. Try again in a moment.",
             "unconfirmed": "Polaris could not reach the router after the change. The router undoes it by itself within two minutes.",

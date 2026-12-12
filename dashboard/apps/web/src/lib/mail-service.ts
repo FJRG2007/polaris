@@ -156,6 +156,14 @@ export async function createEmailChannel(
     const name = input.name.trim();
     if (!name) return { error: (await readerWords("api"))("refusals.mailChannels.nameIt") };
 
+    const taken = await takenSender(
+        ownerId,
+        parsed.value.provider,
+        parsed.value.settings.from,
+        null
+    );
+    if (taken) return { error: taken };
+
     const blob = encryptSecret(secret, loadEnv().POLARIS_MASTER_KEY);
     const failure = await checkAccount({ config: parsed.value, secret });
     const row = await prisma.channel.create({
@@ -176,6 +184,34 @@ export async function createEmailChannel(
     return view
         ? { channel: view }
         : { error: (await readerWords("api"))("refusals.mailChannels.storeFailed") };
+}
+
+/**
+ * Why a sender cannot be saved because the owner already has one on the same
+ * provider sending as the same address, or null. Compared case-insensitively, as
+ * the dialog compares it; `except` is the channel being edited.
+ */
+async function takenSender(
+    ownerId: string,
+    provider: string,
+    from: string,
+    except: string | null
+): Promise<string | null> {
+    const address = from.trim();
+    if (!address) return null;
+    const listed = await prisma.channel.findFirst({
+        where: {
+            ownerId,
+            platform: EMAIL_PLATFORM,
+            provider,
+            externalId: { equals: address, mode: "insensitive" },
+            ...(except ? { id: { not: except } } : {})
+        },
+        select: { name: true }
+    });
+    return listed
+        ? (await readerWords("api"))("refusals.mailChannels.taken", { name: listed.name })
+        : null;
 }
 
 /** Verify credentials, returning the reason they failed or null when they work. */
@@ -205,6 +241,13 @@ export async function updateEmailChannel(
     if (!parsed.ok) return { error: parsed.error };
     const name = input.name.trim();
     if (!name) return { error: (await readerWords("api"))("refusals.mailChannels.nameIt") };
+    const taken = await takenSender(
+        existing.ownerId,
+        parsed.value.provider,
+        parsed.value.settings.from,
+        channelId
+    );
+    if (taken) return { error: taken };
 
     const replacement = input.secret?.trim();
     const blob = replacement ? encryptSecret(replacement, loadEnv().POLARIS_MASTER_KEY) : null;

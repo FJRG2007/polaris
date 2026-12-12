@@ -60,7 +60,7 @@ import { closeOnceShown } from "./window-front";
 import { installScreenShare, sharedSource } from "./screen-share";
 import { installTray } from "./tray";
 import { appItems, hideMenuBar, installMenu, type MenuActions, type MenuUpdate } from "./menu";
-import { serverAddressSchema } from "@/shared/server-address";
+import { sameHost, serverAddressSchema } from "@/shared/server-address";
 import { describeServer, listServers, normalizeServerName, renameServer, replaceServer, sameInstanceWords, SERVER_NAME_MAX, withoutServer, withServer } from "@/shared/servers";
 import { setOpenAtLogin, startedAtLogin } from "./login-item";
 import { restoredPlace } from "@/shared/window-place";
@@ -991,7 +991,7 @@ async function addServer(typed: unknown, typedName = ""): Promise<Outcome> {
     const name = normalizeServerName(typedName);
     if (name && name.length > SERVER_NAME_MAX) return { ok: false, error: `Use at most ${SERVER_NAME_MAX} characters.` };
     const origin = parsed.data;
-    const taken = servers().find((server) => server.origin === origin);
+    const taken = servers().find((server) => sameHost(server.origin, origin));
     if (taken) return { ok: false, error: `Already on your list as ${describeServer(taken)}.` };
     const problem = await probe(origin);
     if (problem) return { ok: false, error: problem };
@@ -1126,7 +1126,7 @@ async function editServer(origin: string, typed: string, typedName: string): Pro
     if (next === origin) return nameServer(origin, typedName);
     const name = normalizeServerName(typedName);
     if (name && name.length > SERVER_NAME_MAX) return { ok: false, error: `Use at most ${SERVER_NAME_MAX} characters.` };
-    const taken = servers().find((server) => server.origin === next);
+    const taken = servers().find((server) => server.origin !== origin && sameHost(server.origin, next));
     if (taken) return { ok: false, error: `Already on your list as ${describeServer(taken)}.` };
     const problem = await probe(next);
     if (problem) return { ok: false, error: problem };

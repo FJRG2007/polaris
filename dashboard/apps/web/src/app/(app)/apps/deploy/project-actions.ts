@@ -468,6 +468,11 @@ export async function createProjectWebhookAction(input: ProjectWebhookInput): Pr
         const parsed = projectWebhookInputSchema.safeParse(input);
         if (!parsed.success) return { error: await firstIssue(parsed.error, "common.checkForm") };
         await requireProjectAccess(parsed.data.projectId, user.id, "project.settings");
+        const taken = await projectService.projectWebhookWithUrl(
+            parsed.data.projectId,
+            parsed.data.url
+        );
+        if (taken !== null) return { error: await reply("webhooks.taken", { name: taken }) };
         await projectService.createProjectWebhook(parsed.data);
         await recordDeployAudit({
             actorId: user.id,

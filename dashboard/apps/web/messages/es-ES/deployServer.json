@@ -236,6 +236,7 @@
         "addFailed": "No se pudo añadir el webhook",
         "updateFailed": "No se pudo actualizar el webhook",
         "removeFailed": "No se pudo quitar el webhook",
+        "taken": "Ya está en tu lista como {name}.",
         "unreachable": "No se contactó con el endpoint"
     },
     "usage": {

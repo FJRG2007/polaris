@@ -16,7 +16,9 @@
  * whole path.
  */
 
-import { useMemo, useState, useTransition } from "react";
+import { emailEntryKey } from "@/lib/list-entry";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { AlreadyListed, listedRowId, useRevealListed } from "@/components/already-listed";
 import { Loader2, Send, Trash2 } from "lucide-react";
 import { MAIL_PROVIDER_INFO, type MailProvider, type MailProviderField } from "@polaris/core";
 import {
@@ -59,8 +61,12 @@ function initialSettings(
     );
 }
 
+/** The DOM id of a sender's card, so the dialog can point at it. */
+export const senderRowId = (id: string) => listedRowId("email-sender", id);
+
 export function EmailChannelDialog({
     channel,
+    senders = [],
     initialProvider,
     onClose,
     onSaved,
@@ -69,6 +75,8 @@ export function EmailChannelDialog({
 }: {
     /** The channel being edited, or null when adding one. */
     channel: EmailChannelView | null;
+    /** The senders already listed: the same provider sending as the same address is refused as it is typed. */
+    senders?: readonly EmailChannelView[];
     /** Which provider a new sender starts on, when it was picked before the dialog. */
     initialProvider?: MailProvider;
     onClose: () => void;
@@ -98,6 +106,18 @@ export function EmailChannelDialog({
     const [removing, startRemove] = useTransition();
 
     const info = MAIL_PROVIDER_INFO[provider];
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // The server refuses the same provider and From address too (`createEmailChannel`).
+    const from = emailEntryKey(settings.from ?? "");
+    const listed =
+        own || !from
+            ? null
+            : (senders.find(
+                  (other) =>
+                      other.id !== channel?.id &&
+                      other.provider === provider &&
+                      emailEntryKey(other.from) === from
+              ) ?? null);
     const options = useMemo(() => providerOptions(t, { withPolarisMail: !editing }), [editing, t]);
     const busy = saving || testing || removing;
 
@@ -186,7 +206,7 @@ export function EmailChannelDialog({
 
     return (
         <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>
                         {editing
@@ -194,7 +214,9 @@ export function EmailChannelDialog({
                             : t("inboxChannels.email.addTitle")}
                     </DialogTitle>
                     <DialogDescription>
-                        {own ? t("email.providers.polarisMail.summary") : providerSummary(t, provider)}
+                        {own
+                            ? t("email.providers.polarisMail.summary")
+                            : providerSummary(t, provider)}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -248,6 +270,17 @@ export function EmailChannelDialog({
                                     onChange={(value) =>
                                         setSettings((prev) => ({ ...prev, [field.name]: value }))
                                     }
+                                    listed={
+                                        field.name === "from" && listed ? (
+                                            <AlreadyListed
+                                                name={listed.name}
+                                                onShow={() => {
+                                                    reveal(senderRowId(listed.id));
+                                                    onClose();
+                                                }}
+                                            />
+                                        ) : null
+                                    }
                                 />
                             ))}
 
@@ -258,7 +291,9 @@ export function EmailChannelDialog({
                                     autoComplete="off"
                                     value={secret}
                                     onChange={(event) => setSecret(event.target.value)}
-                                    placeholder={editing ? t("inboxChannels.email.secretPlaceholder") : ""}
+                                    placeholder={
+                                        editing ? t("inboxChannels.email.secretPlaceholder") : ""
+                                    }
                                 />
                                 <span className={settingType.hint}>{info.secretHint}</span>
                             </label>
@@ -299,7 +334,9 @@ export function EmailChannelDialog({
                     )}
 
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    {notice ? <p className={cn(settingType.body, "text-success")}>{notice}</p> : null}
+                    {notice ? (
+                        <p className={cn(settingType.body, "text-success")}>{notice}</p>
+                    ) : null}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
@@ -328,7 +365,7 @@ export function EmailChannelDialog({
                             <Button
                                 type="button"
                                 onClick={save}
-                                disabled={busy || missing || unchanged}
+                                disabled={busy || missing || unchanged || listed !== null}
                             >
                                 {saving && <Loader2 className="size-4 animate-spin" />}
                                 {editing ? tc("actions.save") : t("inboxChannels.email.add")}
@@ -345,11 +382,14 @@ export function EmailChannelDialog({
 function SettingField({
     field,
     value,
-    onChange
+    onChange,
+    listed
 }: {
     field: MailProviderField;
     value: string;
     onChange: (value: string) => void;
+    /** "Already on your list", for the field a repeat is keyed by. */
+    listed?: ReactNode;
 }) {
     const t = useTranslations("admin");
     return (
@@ -373,9 +413,12 @@ function SettingField({
                 }
                 value={value}
                 placeholder={field.placeholder}
+                aria-invalid={listed ? true : undefined}
                 onChange={(event) => onChange(event.target.value)}
             />
-            {field.hint ? (
+            {listed ? (
+                listed
+            ) : field.hint ? (
                 <span className={settingType.hint}>{field.hint}</span>
             ) : null}
         </label>

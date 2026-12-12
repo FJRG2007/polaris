@@ -336,5 +336,9 @@
     "listFilter": {
         "search": "Search this list",
         "noMatch": "Nothing matches \"{query}\"."
+    },
+    "alreadyListed": {
+        "named": "Already on your list as {name}.",
+        "show": "Show it"
     }
 }

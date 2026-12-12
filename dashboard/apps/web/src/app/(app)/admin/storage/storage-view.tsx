@@ -16,10 +16,18 @@ import { ArrowRight, HardDrive, Loader2, Network, PlugZap, Plus, Server } from "
 import {
     locationError,
     locationInputSchema,
+    locationKey,
     normalizeLocationInput
 } from "@/lib/storage-moves/location-input";
+import {
+    AlreadyListed,
+    LISTED_ROW_FOCUS,
+    listedRowId,
+    useRevealListed
+} from "@/components/already-listed";
 import type {
     LocationsView,
+    NasLocationView,
     MoveError,
     MoveView,
     SpaceResult,
@@ -138,7 +146,8 @@ function NasSpace({ id, t, version }: { id: string; t: T; version: number }) {
                 ) : null}
                 <p
                     className={cn(
-                        settingType.small, "mt-1 truncate",
+                        settingType.small,
+                        "mt-1 truncate",
                         failed ? "text-danger-ink" : "text-muted-foreground"
                     )}
                     title={text}
@@ -179,11 +188,14 @@ type FieldErrors = Partial<
 >;
 
 function AddLocationDialog({
+    nas,
     open,
     onOpenChange,
     onAdded,
     t
 }: {
+    /** The shares already listed: the same one is refused as it is typed. */
+    nas: readonly NasLocationView[];
     open: boolean;
     onOpenChange: (open: boolean) => void;
     onAdded: () => void;
@@ -213,6 +225,16 @@ function AddLocationDialog({
             if (!errors[field] && form[field]?.trim()) errors[field] = issue.message;
         }
     }
+    const { reveal, onCloseAutoFocus } = useRevealListed();
+    // The server refuses the same share too (`locationWithKey`); this says so as it is typed.
+    const typed = normalizeLocationInput(form) as {
+        protocol: "smb" | "nfs";
+        host: string;
+        path: string;
+    };
+    const typedKey =
+        typed.host && typed.path ? locationKey(typed.protocol, typed.host, typed.path) : null;
+    const listed = typedKey ? (nas.find((share) => share.key === typedKey) ?? null) : null;
     const message = (code: string | undefined) =>
         code ? t(`storage.form.errors.${locationError(code)}`) : undefined;
     const set = (key: keyof typeof EMPTY_FORM, value: string) => {
@@ -221,7 +243,7 @@ function AddLocationDialog({
     };
 
     const submit = async () => {
-        if (!parsed.success) return;
+        if (!parsed.success || listed) return;
         setPending(true);
         setError(null);
         const result = await runAction(() => actions.addLocationAction(form), setError);
@@ -257,14 +279,16 @@ function AddLocationDialog({
                     aria-invalid={shown ? true : undefined}
                     onChange={(event) => set(key, event.target.value)}
                 />
-                {shown ? <span className={cn(settingType.small, "text-danger-ink")}>{shown}</span> : null}
+                {shown ? (
+                    <span className={cn(settingType.small, "text-danger-ink")}>{shown}</span>
+                ) : null}
             </label>
         );
     };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{t("storage.form.title")}</DialogTitle>
                     <DialogDescription>{t("storage.form.description")}</DialogDescription>
@@ -318,6 +342,15 @@ function AddLocationDialog({
                         <p className={settingType.hint}>{t("storage.form.nfsHint")}</p>
                     )}
                     {form.protocol === "smb" ? field("domain", t("storage.form.domain")) : null}
+                    {listed ? (
+                        <AlreadyListed
+                            name={listed.name}
+                            onShow={() => {
+                                reveal(listedRowId("nas", listed.id));
+                                onOpenChange(false);
+                            }}
+                        />
+                    ) : null}
                     {error ? (
                         <p role="alert" className={cn(settingType.body, "text-danger-ink")}>
                             {error}
@@ -637,7 +670,9 @@ function MoveRow({
                         : t("storage.moves.keptDone", { origin: serverName(move.originLabel) })}
                 </p>
             ) : null}
-            {error && !confirming ? <p className={cn(settingType.small, "text-danger-ink")}>{error}</p> : null}
+            {error && !confirming ? (
+                <p className={cn(settingType.small, "text-danger-ink")}>{error}</p>
+            ) : null}
             <ConfirmDeleteDialog
                 open={confirming}
                 onOpenChange={setConfirming}
@@ -711,7 +746,9 @@ export function StorageView() {
                             <Skeleton className="h-10 w-full" />
                         </div>
                     ) : locations.error ? (
-                        <p className={cn(settingType.body, "py-2 text-danger-ink")}>{t("storage.loadFailed")}</p>
+                        <p className={cn(settingType.body, "py-2 text-danger-ink")}>
+                            {t("storage.loadFailed")}
+                        </p>
                     ) : (
                         <>
                             {(locations.data?.servers ?? []).map((server) => (
@@ -750,13 +787,26 @@ export function StorageView() {
                                 </div>
                             ))}
                             {(locations.data?.nas ?? []).map((nas) => (
-                                <div key={nas.id} className="flex items-center gap-3 py-3">
+                                <div
+                                    key={nas.id}
+                                    id={listedRowId("nas", nas.id)}
+                                    tabIndex={-1}
+                                    className={cn(
+                                        "flex items-center gap-3 rounded-sm py-3",
+                                        LISTED_ROW_FOCUS
+                                    )}
+                                >
                                     <Network
                                         className="size-4 shrink-0 text-muted-foreground"
                                         aria-hidden
                                     />
                                     <div className="min-w-0 flex-1">
-                                        <p className={cn(settingType.body, "flex min-w-0 items-center gap-2 font-medium")}>
+                                        <p
+                                            className={cn(
+                                                settingType.body,
+                                                "flex min-w-0 items-center gap-2 font-medium"
+                                            )}
+                                        >
                                             <span className="truncate" title={nas.name}>
                                                 {nas.name}
                                             </span>
@@ -804,9 +854,13 @@ export function StorageView() {
                     {moves.loading ? (
                         <Skeleton className="h-12 w-full" />
                     ) : moves.error ? (
-                        <p className={cn(settingType.body, "text-danger-ink")}>{t("storage.loadFailed")}</p>
+                        <p className={cn(settingType.body, "text-danger-ink")}>
+                            {t("storage.loadFailed")}
+                        </p>
                     ) : (moves.data ?? []).length === 0 ? (
-                        <p className={cn(settingType.body, "text-muted-foreground")}>{t("storage.moves.empty")}</p>
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
+                            {t("storage.moves.empty")}
+                        </p>
                     ) : (
                         <ul className="flex flex-col divide-y divide-border">
                             {(moves.data ?? []).map((move) => (
@@ -838,7 +892,9 @@ export function StorageView() {
                             <Skeleton className="h-10 w-full" />
                         </div>
                     ) : volumes.error ? (
-                        <p className={cn(settingType.body, "text-danger-ink")}>{t("storage.loadFailed")}</p>
+                        <p className={cn(settingType.body, "text-danger-ink")}>
+                            {t("storage.loadFailed")}
+                        </p>
                     ) : (volumes.data ?? []).length === 0 ? (
                         <EmptyState
                             icon={<HardDrive className="size-5" aria-hidden />}
@@ -862,7 +918,12 @@ export function StorageView() {
                                         className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3"
                                     >
                                         <div className="min-w-0 flex-[1_1_16rem]">
-                                            <p className={cn(settingType.body, "flex min-w-0 items-center gap-2 font-medium")}>
+                                            <p
+                                                className={cn(
+                                                    settingType.body,
+                                                    "flex min-w-0 items-center gap-2 font-medium"
+                                                )}
+                                            >
                                                 <Link
                                                     href={`/apps/deploy/${volume.projectId}?service=${encodeURIComponent(volume.applicationId)}`}
                                                     className="truncate hover:underline"
@@ -887,7 +948,10 @@ export function StorageView() {
                                             </p>
                                         </div>
                                         <span
-                                            className={cn(settingType.body, "min-w-0 max-w-full truncate text-muted-foreground sm:max-w-[14rem]")}
+                                            className={cn(
+                                                settingType.body,
+                                                "min-w-0 max-w-full truncate text-muted-foreground sm:max-w-[14rem]"
+                                            )}
                                             title={serverName(volume.locationLabel)}
                                         >
                                             {serverName(volume.locationLabel)}
@@ -916,6 +980,7 @@ export function StorageView() {
             </Card>
 
             <AddLocationDialog
+                nas={locations.data?.nas ?? []}
                 open={adding}
                 onOpenChange={setAdding}
                 onAdded={() => {

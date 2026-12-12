@@ -52,8 +52,11 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 
 /** A reply in the reader's language. */
-async function say(key: NamespaceKey<"analytics">): Promise<string> {
-    return (await getTranslations("analytics"))(key);
+async function say(
+    key: NamespaceKey<"analytics">,
+    values?: Record<string, string>
+): Promise<string> {
+    return (await getTranslations("analytics"))(key, values);
 }
 
 const ANALYTICS_PATH = "/analytics";
@@ -127,9 +130,7 @@ export async function listAnalyticsSitesAction(): Promise<{ sites: SiteOption[] 
         }
     }
     const external = await externalSiteOptions(user.id, held);
-    const extra = [...held]
-        .filter((id) => !seen.has(id))
-        .slice(0, 500);
+    const extra = [...held].filter((id) => !seen.has(id)).slice(0, 500);
     if (extra.length) {
         const rows = await prisma.application.findMany({
             where: { id: { in: extra } },
@@ -142,19 +143,30 @@ export async function listAnalyticsSitesAction(): Promise<{ sites: SiteOption[] 
 }
 
 /** The sites run elsewhere this account owns, and the ones shared with it. */
-async function externalSiteOptions(userId: string, held: ReadonlySet<string>): Promise<SiteOption[]> {
+async function externalSiteOptions(
+    userId: string,
+    held: ReadonlySet<string>
+): Promise<SiteOption[]> {
     const owned = await ownedExternalSites(userId);
     const ownedIds = new Set(owned.map((site) => site.scopeId));
     // Shared under the site record's id, which a service id never matches.
     const lentIds = [...held].slice(0, 500);
     const lent = lentIds.length
         ? await prisma.analyticsSite.findMany({
-              where: { scopeType: "external", id: { in: lentIds }, scopeId: { notIn: [...ownedIds] } },
+              where: {
+                  scopeType: "external",
+                  id: { in: lentIds },
+                  scopeId: { notIn: [...ownedIds] }
+              },
               orderBy: { name: "asc" },
               select: { scopeId: true, name: true }
           })
         : [];
-    return [...owned, ...lent].map((site) => ({ id: site.scopeId, label: site.name, scope: "external" as const }));
+    return [...owned, ...lent].map((site) => ({
+        id: site.scopeId,
+        label: site.name,
+        scope: "external" as const
+    }));
 }
 
 const sitePageSchema = z.object({
@@ -180,7 +192,10 @@ export async function pageAnalyticsSitesAction(
     }));
     const isOperator = await userHasManage(user, "system.manage");
     const seesPolaris =
-        isOperator || (await holdsPolarisSite(new Set((await grantedSubjects(user.id, "analytics.site")).keys())));
+        isOperator ||
+        (await holdsPolarisSite(
+            new Set((await grantedSubjects(user.id, "analytics.site")).keys())
+        ));
     // i18n-ignore the product's name
     if (seesPolaris) rows.push({ id: "", label: "Polaris", scope: "polaris" });
     const page = lists.pageSites(rows, { cursor: parsed.data.cursor, query: parsed.data.query });
@@ -213,7 +228,9 @@ async function siteTableRows(
     const or = [
         ...(services.length ? [{ scopeType: "application", scopeId: { in: services } }] : []),
         ...(external.length ? [{ scopeType: "external", scopeId: { in: external } }] : []),
-        ...(page.some((row) => row.scope === "polaris") ? [{ scopeType: "polaris", scopeId: "" }] : [])
+        ...(page.some((row) => row.scope === "polaris")
+            ? [{ scopeType: "polaris", scopeId: "" }]
+            : [])
     ];
     const [records, domains, configurable] = await Promise.all([
         or.length
@@ -250,7 +267,10 @@ async function siteTableRows(
     const seen = records.length
         ? await prisma.analyticsSession.groupBy({
               by: ["siteId"],
-              where: { siteId: { in: records.map((record) => record.id) }, lastSeenAt: { gte: since } },
+              where: {
+                  siteId: { in: records.map((record) => record.id) },
+                  lastSeenAt: { gte: since }
+              },
               _count: { _all: true }
           })
         : [];
@@ -258,15 +278,20 @@ async function siteTableRows(
     const owners = new Set(configurable.filter((id): id is string => id !== null));
     return page.map((row) => {
         const record = records.find(
-            (one) => one.scopeType === row.scope && one.scopeId === (row.scope === "polaris" ? "" : row.id)
+            (one) =>
+                one.scopeType === row.scope &&
+                one.scopeId === (row.scope === "polaris" ? "" : row.id)
         );
         const stored = record ? storedHostnames(record.hostnames) : [];
         const hostnames =
             row.scope === "application"
-                ? domains.filter((domain) => domain.applicationId === row.id).map((domain) => domain.hostname)
+                ? domains
+                      .filter((domain) => domain.applicationId === row.id)
+                      .map((domain) => domain.hostname)
                 : stored;
         const ownsExternal =
-            row.scope === "external" && (isOperator || externalSiteOwner(row.id) === userId.toLowerCase());
+            row.scope === "external" &&
+            (isOperator || externalSiteOwner(row.id) === userId.toLowerCase());
         return {
             ...row,
             hostnames,
@@ -321,7 +346,9 @@ export async function pageHostedServicesAction(
         rows: page.rows.map((row) => ({
             id: row.id,
             label: row.label,
-            domains: domains.filter((domain) => domain.applicationId === row.id).map((domain) => domain.hostname)
+            domains: domains
+                .filter((domain) => domain.applicationId === row.id)
+                .map((domain) => domain.hostname)
         }))
     };
 }
@@ -329,14 +356,23 @@ export async function pageHostedServicesAction(
 /** Add a site that is not served from here, measured by the tracker. */
 export async function createExternalSiteAction(
     input: unknown
-): Promise<{ error: string } | { scopeId: string; publicKey: string; name: string; hostname: string }> {
+): Promise<
+    { error: string } | { scopeId: string; publicKey: string; name: string; hostname: string }
+> {
     const { user, lent } = await requireAnalyticsReader();
     // Somebody who only reads what was shared with them adds nothing of their own.
     if (lent) return { error: await say("errors.notYoursToChange") };
     const parsed = externalSiteSchema.safeParse(input);
     if (!parsed.success) return { error: await say("errors.siteInput") };
-    const site = await createExternalSite(user.id, parsed.data.name, parsed.data.hostname);
-    if (!site) return { error: await say("errors.tooManySites") };
+    const result = await createExternalSite(user.id, parsed.data.name, parsed.data.hostname);
+    if ("refused" in result)
+        return {
+            error:
+                result.refused === "taken"
+                    ? await say("errors.siteTaken", { name: result.name })
+                    : await say("errors.tooManySites")
+        };
+    const { site } = result;
     await recordAudit({
         actorId: user.id,
         action: "analytics.site.create",
@@ -344,7 +380,12 @@ export async function createExternalSiteAction(
         targetId: site.id
     });
     revalidatePath(ANALYTICS_PATH);
-    return { scopeId: site.scopeId, publicKey: site.publicKey, name: site.name, hostname: parsed.data.hostname };
+    return {
+        scopeId: site.scopeId,
+        publicKey: site.publicKey,
+        name: site.name,
+        hostname: parsed.data.hostname
+    };
 }
 
 /** Rename a site run elsewhere, or move it to another address. */
@@ -355,10 +396,17 @@ export async function updateExternalSiteAction(input: {
 }): Promise<{ error?: string }> {
     const reached = await reach(input, "own");
     if ("error" in reached) return reached;
-    if (reached.access.site.scopeType !== "external") return { error: await say("errors.notYoursToChange") };
+    if (reached.access.site.scopeType !== "external")
+        return { error: await say("errors.notYoursToChange") };
     const parsed = externalSiteSchema.safeParse(input.site);
     if (!parsed.success) return { error: await say("errors.siteInput") };
-    await updateExternalSite(reached.access.site.id, parsed.data.name, parsed.data.hostname);
+    const taken = await updateExternalSite(
+        reached.access.site.id,
+        parsed.data.name,
+        parsed.data.hostname,
+        reached.access.site.scopeId
+    );
+    if (taken !== null) return { error: await say("errors.siteTaken", { name: taken }) };
     await recordAudit({
         actorId: reached.userId,
         action: "analytics.site.update",
@@ -376,7 +424,8 @@ export async function deleteExternalSiteAction(input: {
 }): Promise<{ error?: string }> {
     const reached = await reach(input, "own");
     if ("error" in reached) return reached;
-    if (reached.access.site.scopeType !== "external") return { error: await say("errors.notYoursToChange") };
+    if (reached.access.site.scopeType !== "external")
+        return { error: await say("errors.notYoursToChange") };
     await deleteExternalSite(reached.access.site.id);
     await recordAudit({
         actorId: reached.userId,
@@ -395,10 +444,16 @@ export async function deleteExternalSiteAction(input: {
 export async function checkInstallationAction(input: {
     scopeType: string;
     scopeId: string;
-}): Promise<{ error: string } | { trackerEnabled: boolean; first: Awaited<ReturnType<typeof firstRecorded>> }> {
+}): Promise<
+    | { error: string }
+    | { trackerEnabled: boolean; first: Awaited<ReturnType<typeof firstRecorded>> }
+> {
     const reached = await reach(input, "view");
     if ("error" in reached) return reached;
-    return { trackerEnabled: reached.access.site.trackerEnabled, first: await firstRecorded(reached.access.site.id) };
+    return {
+        trackerEnabled: reached.access.site.trackerEnabled,
+        first: await firstRecorded(reached.access.site.id)
+    };
 }
 
 export async function getAnalyticsOverviewAction(input: {
@@ -463,7 +518,10 @@ const reportRequestSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("session"), id: z.string().trim().min(8).max(128) }),
     z.object({ kind: z.literal("sessionPage"), cursor: z.string().max(512).nullish() }),
     z.object({ kind: z.literal("sessionStats") }),
-    z.object({ kind: z.literal("sessionProperties"), key: z.string().trim().min(1).max(120).optional() }),
+    z.object({
+        kind: z.literal("sessionProperties"),
+        key: z.string().trim().min(1).max(120).optional()
+    }),
     z.object({
         kind: z.literal("breakdown"),
         dimension: z.enum(core.VISIT_DIMENSIONS),
@@ -483,10 +541,17 @@ export type AnalyticsReportAnswer =
     | { kind: "revenue"; report: reports.RevenueReport }
     | { kind: "funnel"; steps: reports.FunnelStep[] }
     | { kind: "journey"; rows: reports.JourneyRow[] }
-    | { kind: "goals"; total: number; results: (reports.GoalResult & { name: string; goal: core.GoalDefinition })[] }
+    | {
+          kind: "goals";
+          total: number;
+          results: (reports.GoalResult & { name: string; goal: core.GoalDefinition })[];
+      }
     | { kind: "retention"; cells: reports.RetentionCell[] }
     | { kind: "sessions"; rows: Awaited<ReturnType<typeof recentVisits>>; more: boolean }
-    | { kind: "session"; session: NonNullable<Awaited<ReturnType<typeof reports.sessionJourney>>> | null }
+    | {
+          kind: "session";
+          session: NonNullable<Awaited<ReturnType<typeof reports.sessionJourney>>> | null;
+      }
     | { kind: "sessionPage"; rows: reports.SessionListRow[]; next: string | null }
     | { kind: "sessionStats"; stats: reports.SessionStats }
     | { kind: "sessionProperties"; key: string | null; rows: reports.SessionPropertyRow[] }
@@ -532,7 +597,11 @@ export async function runAnalyticsReportAction(input: {
         case "events":
             return { kind: "events", rows: await reports.eventNames(window) };
         case "properties":
-            return { kind: "properties", name: ask.name, rows: await reports.eventProperties(window, ask.name) };
+            return {
+                kind: "properties",
+                name: ask.name,
+                rows: await reports.eventProperties(window, ask.name)
+            };
         case "revenue":
             return { kind: "revenue", report: await reports.revenue(window) };
         case "vitals":
@@ -546,8 +615,13 @@ export async function runAnalyticsReportAction(input: {
         case "journey":
             return { kind: "journey", rows: await reports.journeys(window, ask.definition) };
         case "goals": {
-            const saved = (await reports.listReports(siteId)).filter((report) => report.kind === "goal");
-            const list = saved.map((report) => ({ id: report.id, goal: report.definition as core.GoalDefinition }));
+            const saved = (await reports.listReports(siteId)).filter(
+                (report) => report.kind === "goal"
+            );
+            const list = saved.map((report) => ({
+                id: report.id,
+                goal: report.definition as core.GoalDefinition
+            }));
             const answer = await reports.goals(window, list);
             return {
                 kind: "goals",
@@ -566,7 +640,11 @@ export async function runAnalyticsReportAction(input: {
                 filters: window.filters,
                 before: ask.before ? new Date(ask.before) : null
             });
-            return { kind: "sessions", rows: rows.slice(0, SESSIONS_PAGE), more: rows.length > SESSIONS_PAGE };
+            return {
+                kind: "sessions",
+                rows: rows.slice(0, SESSIONS_PAGE),
+                more: rows.length > SESSIONS_PAGE
+            };
         }
         case "session":
             return { kind: "session", session: await reports.sessionJourney(siteId, ask.id) };
@@ -587,7 +665,10 @@ export async function runAnalyticsReportAction(input: {
                 ...(await lists.rankedPage(window, ask.dimension, ask.cursor, ask.limit))
             };
         case "realtime":
-            return { kind: "realtime", ...(await lists.realtimeSnapshot(siteId, window.filters, to)) };
+            return {
+                kind: "realtime",
+                ...(await lists.realtimeSnapshot(siteId, window.filters, to))
+            };
     }
 }
 
@@ -691,7 +772,10 @@ export async function setSiteRulesAction(input: {
 }
 
 /** Wipe a site's recorded history. Its key, settings and reports stay. */
-export async function resetSiteDataAction(input: { scopeType: string; scopeId: string }): Promise<{ error?: string }> {
+export async function resetSiteDataAction(input: {
+    scopeType: string;
+    scopeId: string;
+}): Promise<{ error?: string }> {
     const reached = await reach(input, "edit");
     if ("error" in reached) return reached;
     await reports.resetSiteData(reached.access.site.id);
@@ -795,10 +879,17 @@ export async function getLabAction(input: {
 }
 
 /** Queue an audit of the site's home page now. Answers at once; the panel polls. */
-export async function runLabCheckAction(input: { scopeType: string; scopeId: string }): Promise<{ error?: string }> {
+export async function runLabCheckAction(input: {
+    scopeType: string;
+    scopeId: string;
+}): Promise<{ error?: string }> {
     const reached = await reach(input, "edit");
     if ("error" in reached) return reached;
-    const queued = await lab.queueLabCheck(reached.access.site.id, reached.access.site.hostnames, "manual");
+    const queued = await lab.queueLabCheck(
+        reached.access.site.id,
+        reached.access.site.hostnames,
+        "manual"
+    );
     if ("refused" in queued) return { error: await say(`lab.${queued.refused}`) };
     return {};
 }
@@ -841,7 +932,11 @@ export async function createShareLinkAction(input: {
     if ("error" in reached) return reached;
     const parsed = shareLinks.shareLinkInputSchema.safeParse(input.link);
     if (!parsed.success) return { error: await say("share.invalid") };
-    const link = await shareLinks.createShareLink(reached.access.site.id, reached.userId, parsed.data);
+    const link = await shareLinks.createShareLink(
+        reached.access.site.id,
+        reached.userId,
+        parsed.data
+    );
     if (!link) return { error: await say("share.tooMany") };
     await recordAudit({
         actorId: reached.userId,
@@ -884,7 +979,11 @@ export async function createAnnotationAction(input: {
     if ("error" in reached) return reached;
     const parsed = annotations.annotationInputSchema.safeParse(input.annotation);
     if (!parsed.success) return { error: await say("annotations.invalid") };
-    const annotation = await annotations.createAnnotation(reached.access.site.id, reached.userId, parsed.data);
+    const annotation = await annotations.createAnnotation(
+        reached.access.site.id,
+        reached.userId,
+        parsed.data
+    );
     if (!annotation) return { error: await say("annotations.tooMany") };
     await recordAudit({
         actorId: reached.userId,

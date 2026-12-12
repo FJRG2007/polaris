@@ -336,5 +336,9 @@
     "listFilter": {
         "search": "Buscar en la lista",
         "noMatch": "Nada coincide con \"{query}\"."
+    },
+    "alreadyListed": {
+        "named": "Ya está en tu lista como {name}.",
+        "show": "Mostrarlo"
     }
 }
