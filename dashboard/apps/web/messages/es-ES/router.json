@@ -407,7 +407,7 @@
         "homeNeedsTrunk": "Elige antes el puerto donde está conectado tu punto de acceso, o este Wi-Fi no da direcciones.",
         "choosePort": "Elegir puerto",
         "controller": {
-            "run": "Ejecutar controlador completo",
+            "run": "Controlador completo",
             "title": "Controlador UniFi en Polaris",
             "startTitle": "¿Ejecutar el controlador UniFi completo en este servidor?",
             "startBody": "Solo hace falta para enviar las redes Wi-Fi de tu plan a los puntos de acceso. Polaris lo descarga (unos 600 MB) y lo mantiene en marcha mientras esté en esta lista; usa hasta 2,5 GB de memoria. Adoptar y vigilar puntos de acceso funciona sin él.",
@@ -447,15 +447,15 @@
         "native": {
             "title": "Puntos de acceso",
             "intro": "Polaris adopta y vigila puntos de acceso y switches UniFi por sí mismo, sin nada extra en marcha.",
-            "adoptByAddress": "Adoptar por dirección",
+            "adoptByAddress": "Adoptar por IP",
             "adopt": "Adoptar",
             "adopting": "Adoptando",
             "waiting": "Esperando adopción",
-            "wasReset": "Se restableció",
+            "wasReset": "Restablecido",
             "claimWaiting": "Esperando a que el dispositivo en {address} se reporte.",
             "empty": "Aún no hay puntos de acceso. Adopta uno por su dirección.",
-            "informOk": "Los dispositivos informan a",
-            "informAddress": "Dirección de informe",
+            "informOk": "Los equipos informan a",
+            "informAddress": "Destino de informe",
             "informUnreachable": "Los dispositivos aún no llegan a Polaris por el puerto 80 de este servidor. Si acabas de actualizar, espera un minuto y reintenta; si sigue igual, comprueba que nada en tu red bloquee el puerto 80 hacia este servidor.",
             "noAddress": "Polaris aún no conoce su propia dirección en tu red. Vuelve a intentarlo en un minuto.",
             "containerNotice": "El controlador completo está en marcha en este servidor. Adopta aquí tus puntos de acceso y luego detenlo para liberar su memoria. Los dispositivos que adoptó deben adoptarse de nuevo aquí: restablécelos o usa la contraseña de dispositivo de los ajustes del controlador.",
@@ -472,16 +472,16 @@
             "uptimeValue": "{days} d {hours} h {minutes} min",
             "commands": {
                 "locate": "Localizar",
-                "unlocate": "Dejar de localizar",
+                "unlocate": "Dejar de ubicar",
                 "reboot": "Reiniciar"
             },
             "pending": {
-                "locate": "Localizando en breve",
-                "unlocate": "Dejando de localizar",
-                "reboot": "Reiniciando en breve",
-                "forget": "Restableciendo en breve"
+                "locate": "Se localizará",
+                "unlocate": "Dejando de ubicar",
+                "reboot": "Se reiniciará",
+                "forget": "Se restablecerá"
             },
-            "adoptTitle": "Adoptar un dispositivo por su dirección",
+            "adoptTitle": "Adoptar un equipo por su dirección",
             "adoptBody": "Polaris accede una vez al dispositivo y le indica que informe aquí con una clave propia.",
             "addressHint": "Su dirección en tu red, visible en la lista de clientes del router.",
             "passwordHint": "Un dispositivo restablecido de fábrica usa ubnt en ambos.",
