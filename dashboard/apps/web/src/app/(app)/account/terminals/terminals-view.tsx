@@ -60,6 +60,18 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
 
     const display = (terminal: TerminalView) => terminal.name ?? t("terminals.list.unnamed");
 
+    // Signed in but not connected says why: an account without terminal
+    // access, a sign-in that cannot hold the relay, one that never connected,
+    // or one that was here before.
+    const offlineHint = (terminal: TerminalView) =>
+        terminal.controlWithheld
+            ? t("terminals.list.controlWithheldHint")
+            : !terminal.reachable
+              ? t("terminals.list.unreachableHint")
+              : terminal.lastSeenAt
+                ? t("terminals.list.offlineHint")
+                : t("terminals.list.neverConnectedHint");
+
     const revoke = async (terminal: TerminalView) => {
         const ok = await confirm({
             title: t("terminals.revoke.title", { name: display(terminal) }),
@@ -69,8 +81,13 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
         });
         if (!ok) return;
         const before = lists;
-        setLists((current) => ({ ...current, owned: current.owned.filter((item) => item.id !== terminal.id) }));
-        const result = await revokeTerminalAction(terminal.id).catch(() => ({ error: t("terminals.errors.gone") }));
+        setLists((current) => ({
+            ...current,
+            owned: current.owned.filter((item) => item.id !== terminal.id)
+        }));
+        const result = await revokeTerminalAction(terminal.id).catch(() => ({
+            error: t("terminals.errors.gone")
+        }));
         if (result.error) {
             setLists(before);
             setError(result.error);
@@ -95,17 +112,32 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
                         {terminal.online ? t("terminals.list.online") : t("terminals.list.offline")}
                     </Badge>
                     {terminal.access !== "owner" ? (
-                        <Badge>{terminal.access === "control" ? t("terminals.list.canControl") : t("terminals.list.canView")}</Badge>
+                        <Badge>
+                            {terminal.access === "control"
+                                ? t("terminals.list.canControl")
+                                : t("terminals.list.canView")}
+                        </Badge>
                     ) : null}
                 </div>
                 <div className={cn(settingType.hint, "flex min-w-0 flex-wrap gap-x-3 gap-y-0.5")}>
-                    {terminal.ownerName ? <span className="truncate">{t("terminals.list.owner", { name: terminal.ownerName })}</span> : null}
-                    {terminal.os ? <span className="truncate" title={terminal.os}>{terminal.os}</span> : null}
-                    {terminal.version ? <span>{t("terminals.list.version", { version: terminal.version })}</span> : null}
+                    {terminal.ownerName ? (
+                        <span className="truncate">
+                            {t("terminals.list.owner", { name: terminal.ownerName })}
+                        </span>
+                    ) : null}
+                    {terminal.os ? (
+                        <span className="truncate" title={terminal.os}>
+                            {terminal.os}
+                        </span>
+                    ) : null}
+                    {terminal.version ? (
+                        <span>{t("terminals.list.version", { version: terminal.version })}</span>
+                    ) : null}
                     {!terminal.online ? (
                         terminal.lastSeenAt ? (
                             <span>
-                                {t("terminals.list.lastSeen")} <RelativeTime iso={terminal.lastSeenAt} />
+                                {t("terminals.list.lastSeen")}{" "}
+                                <RelativeTime iso={terminal.lastSeenAt} />
                             </span>
                         ) : (
                             <span>{t("terminals.list.neverSeen")}</span>
@@ -115,7 +147,7 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
                 {!terminal.online ? (
                     <p className={settingType.hint}>
                         {terminal.access === "owner"
-                            ? t("terminals.list.offlineHint")
+                            ? offlineHint(terminal)
                             : terminal.ownerName
                               ? t("terminals.list.sharedOfflineHint", { name: terminal.ownerName })
                               : t("terminals.list.sharedOfflineHintNoName")}
@@ -124,12 +156,19 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
             </div>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={t("terminals.list.actions", { name: display(terminal) })}>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("terminals.list.actions", { name: display(terminal) })}
+                    >
                         <MoreHorizontal className="size-4" aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem disabled={!terminal.online} onSelect={() => setOpened(terminal)}>
+                    <DropdownMenuItem
+                        disabled={!terminal.online}
+                        onSelect={() => setOpened(terminal)}
+                    >
                         <Eye className="size-4" aria-hidden />
                         {terminal.online ? t("terminals.open.button") : t("terminals.open.offline")}
                     </DropdownMenuItem>
@@ -143,7 +182,10 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
                                 <Share2 className="size-4" aria-hidden />
                                 {t("terminals.share")}
                             </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => void revoke(terminal)} className="text-danger">
+                            <DropdownMenuItem
+                                onSelect={() => void revoke(terminal)}
+                                className="text-danger"
+                            >
                                 <Trash2 className="size-4" aria-hidden />
                                 {t("terminals.revoke.confirm")}
                             </DropdownMenuItem>
@@ -162,7 +204,12 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
                 </p>
             ) : null}
             {lists.owned.length === 0 ? (
-                <p className={cn(settingType.body, "rounded-md border border-dashed border-border px-3 py-6 text-center text-muted-foreground")}>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "rounded-md border border-dashed border-border px-3 py-6 text-center text-muted-foreground"
+                    )}
+                >
                     {t("terminals.list.empty")}
                 </p>
             ) : (
@@ -203,7 +250,9 @@ export function TerminalsView({ initial, openId }: { initial: Lists; openId: str
                     onRenamed={(name) => {
                         setLists((current) => ({
                             ...current,
-                            owned: current.owned.map((item) => (item.id === renaming.id ? { ...item, name } : item))
+                            owned: current.owned.map((item) =>
+                                item.id === renaming.id ? { ...item, name } : item
+                            )
                         }));
                         setRenaming(null);
                     }}
@@ -236,7 +285,9 @@ function RenameDialog({
     const save = async () => {
         if (!valid || unchanged || busy) return;
         setBusy(true);
-        const result = await renameTerminalAction(terminal.id, normalized).catch(() => ({ error: t("terminals.errors.gone") }));
+        const result = await renameTerminalAction(terminal.id, normalized).catch(() => ({
+            error: t("terminals.errors.gone")
+        }));
         setBusy(false);
         if (result.error) setError(result.error);
         else onRenamed(normalized);
@@ -276,7 +327,11 @@ function RenameDialog({
                         <Button type="button" variant="ghost" onClick={onClose}>
                             {t("terminals.rename.cancel")}
                         </Button>
-                        <Button type="submit" aria-disabled={!valid || unchanged || busy} disabled={busy}>
+                        <Button
+                            type="submit"
+                            aria-disabled={!valid || unchanged || busy}
+                            disabled={busy}
+                        >
                             {t("terminals.rename.save")}
                         </Button>
                     </div>
