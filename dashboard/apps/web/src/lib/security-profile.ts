@@ -59,5 +59,6 @@ export const getInstanceAlwaysAsk = cache(async (): Promise<boolean> =>
 /** Turn the instance's "always ask" on or off. Off clears the row. */
 export async function setInstanceAlwaysAsk(on: boolean): Promise<void> {
     await setSetting(ALWAYS_ASK_SECOND_STEP_SETTING_KEY, on ? "true" : null);
+    // Every account asks from now on, so no browser stays listed as remembered.
     if (on) await revokeEveryTrustedDevice();
 }

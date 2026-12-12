@@ -30,7 +30,6 @@ import {
 import {
     readAccountAlwaysAsk,
     readAccountSecurityProfile,
-    revokeTrustedDevices,
     setAccountAlwaysAsk,
     setAccountSecurityProfile,
     twoFactorEnabled
@@ -97,8 +96,6 @@ export async function setOwnSecurityProfileAction(
 
     if (profileChanged) await setAccountSecurityProfile(user.id, stored);
     if (alwaysAskChanged) await setAccountAlwaysAsk(user.id, nextAlwaysAsk);
-    // Nothing is remembered from here on, so the browsers remembered before stop being listed as such.
-    if (alwaysAskChanged && nextAlwaysAsk) await revokeTrustedDevices(user.id);
     await recordAudit({
         actorId: user.id,
         action: "account.security-profile.updated",

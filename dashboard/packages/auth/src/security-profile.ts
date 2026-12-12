@@ -89,6 +89,7 @@ export async function setAccountAlwaysAsk(userId: string, on: boolean): Promise<
         create: { userId, alwaysAskSecondStep: on },
         update: { alwaysAskSecondStep: on }
     });
+    // Nothing is remembered from here on, so none of the account's passes stays listed as remembered.
     if (on) await revokeTrustedDevices(userId);
 }
 

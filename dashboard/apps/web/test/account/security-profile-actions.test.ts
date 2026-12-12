@@ -17,8 +17,7 @@ const state = vi.hoisted(() => ({
     instanceAlwaysAsk: null as string | null,
     ownAlwaysAsk: false,
     set: vi.fn(async (_userId: string, _level: string | null) => {}),
-    setAlwaysAsk: vi.fn(async (_userId: string, _on: boolean) => {}),
-    revokeTrusted: vi.fn(async (_userId: string) => 0)
+    setAlwaysAsk: vi.fn(async (_userId: string, _on: boolean) => {})
 }));
 
 vi.mock("@/lib/session", () => ({ requireUser: async () => ({ id: "user-1", sessionId: "s1" }) }));
@@ -45,7 +44,6 @@ vi.mock("@polaris/auth", () => ({
     setAccountSecurityProfile: state.set,
     readAccountAlwaysAsk: async () => state.ownAlwaysAsk,
     setAccountAlwaysAsk: state.setAlwaysAsk,
-    revokeTrustedDevices: state.revokeTrusted,
     twoFactorEnabled: async () => state.twoFactor
 }));
 
@@ -62,7 +60,6 @@ beforeEach(() => {
     state.ownAlwaysAsk = false;
     state.set.mockClear();
     state.setAlwaysAsk.mockClear();
-    state.revokeTrusted.mockClear();
 });
 
 describe("raising one's own profile", () => {
@@ -128,8 +125,6 @@ describe("always asking for the second step on one's own account", () => {
         });
         expect(state.setAlwaysAsk).toHaveBeenCalledWith("user-1", true);
         expect(state.set).not.toHaveBeenCalled();
-        // Nothing stays listed as remembered once every sign-in asks.
-        expect(state.revokeTrusted).toHaveBeenCalledWith("user-1");
     });
 
     it("asks for a fresh proof to turn it off", async () => {
