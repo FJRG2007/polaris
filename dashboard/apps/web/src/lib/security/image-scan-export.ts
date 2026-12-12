@@ -241,11 +241,10 @@ export function exportFileName(
             .replace(/^-+|-+$/g, "")
             .slice(0, 80);
     const parts = [
-        "security-scans",
         scope ? slug(scope) || "image" : "all",
         exportedAt.toISOString().slice(0, 10),
         ...(filters.fixedOnly ? ["has-fix"] : []),
         ...keptSeverities(filters)
     ];
-    return `${parts.join("-")}.${extension}`;
+    return `security-scans-${parts.join("-")}.${extension}`;
 }
