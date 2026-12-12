@@ -154,7 +154,7 @@ own buttons' width on top of it. The write-up is
 `docs/bugs/BUG-0380-dialog-footer-buttons-spill.md`.
 
 - An end-aligned row of buttons (`justify-end`) or a spread footer ruled off
-  with `border-t` that opens with a button, a button group or a labelled
+  with `border-t` that opens with a button, a button group or a labeled
   switch carries `flex-wrap`. `DialogFooter` already does.
 - A group of buttons inside such a row does not also carry `min-w-0` - that
   lets it shrink under its own content instead of letting the row wrap.

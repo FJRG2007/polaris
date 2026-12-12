@@ -359,7 +359,7 @@ group's own `min-w-0` let it shrink below its buttons' width on top of it
 
 - **Every row of buttons wraps.** An end-aligned row whose first child is a
   button, or a spread footer ruled off with `border-t` that opens with a
-  button, a button group or a labelled switch, gets `flex-wrap`. A group of
+  button, a button group or a labeled switch, gets `flex-wrap`. A group of
   buttons inside such a row does not also get `min-w-0` - that lets it shrink
   under its own content instead of wrapping the row.
 - `dashboard/apps/web/test/design/action-rows-wrap.test.ts` scans every app
@@ -479,7 +479,7 @@ it off did nothing.
   grants nothing: whoever holds the permission and has no row gets the app's
   defaults, and its screen offers the row only for people who hold it.
 - A new permission is also listed in every table typed over `Permission` (API
-  key scopes, MCP categories, the minors presets) and labelled in both locales.
+  key scopes, MCP categories, the minors presets) and labeled in both locales.
 - `apps/web/test/access/app-route-guards.test.ts` fails for an app closed per
   person whose permission is missing or never read.
 - A surface outside the dashboard (the browser extension, desktop, TV) offers

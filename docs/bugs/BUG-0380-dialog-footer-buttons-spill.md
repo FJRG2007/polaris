@@ -50,7 +50,7 @@ the whole dialog by itself, which no wrapping can answer.
 
 `dashboard/apps/web/test/design/action-rows-wrap.test.ts`: fails on any
 end-aligned row that opens with a button, or spread footer ruled off with
-`border-t` that opens with a button, a button group or a labelled switch,
+`border-t` that opens with a button, a button group or a labeled switch,
 without `flex-wrap`, in every app and package; and on the share dialog's
 footer group losing `flex-wrap` or gaining `min-w-0`. Checked to fail with the
 share dialog's old classes put back.

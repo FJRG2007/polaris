@@ -10,7 +10,7 @@
  *
  * Checked across every app and package: an end-aligned row (`justify-end`)
  * whose first child is a button, and a spread footer (`justify-between`, ruled
- * off with `border-t`) that opens with a button, a group of them or a labelled
+ * off with `border-t`) that opens with a button, a group of them or a labeled
  * switch, must carry `flex-wrap`. A tile's strip that opens with a truncating
  * name (`min-w-0`) is left to truncate. `DialogFooter`
  * itself wraps (`packages/ui/src/components/dialog.tsx`).
