@@ -134,7 +134,9 @@ export function AddEquipmentDialog({
     const effectivePort = portNumber ?? defaultPort(input.kind, scheme);
     // The server refuses the same host and port too (`addEquipment`); this says so as it is typed.
     const typedHost = host.trim() === "" ? "" : normalizeHost(host);
-    const listed = typedHost ? (existing.find((one) => one.host === typedHost && one.port === effectivePort) ?? null) : null;
+    const listed = typedHost
+        ? (existing.find((one) => one.host === typedHost && one.port === effectivePort) ?? null)
+        : null;
     const ready = kind !== null && parsed.success && !listed;
 
     function edited<T>(set: (value: T) => void) {
@@ -252,7 +254,11 @@ export function AddEquipmentDialog({
                         <Field
                             id="equipment-host"
                             label={`${t("equipment.host")} *`}
-                            error={listed ? t("equipment.errors.listed", { name: listed.name }) : issueOf("host")}
+                            error={
+                                listed
+                                    ? t("equipment.errors.listed", { name: listed.name })
+                                    : issueOf("host")
+                            }
                             hint={t(`equipment.providerCopy.${provider.kind}.hostHint`)}
                         >
                             <ui.Input

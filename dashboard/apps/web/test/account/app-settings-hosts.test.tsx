@@ -37,23 +37,46 @@ vi.mock("@/app/(app)/snippet-actions", () => ({
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: () => undefined }) }));
-vi.mock("@enigmax/primitives/react/network", () => ({ useNetworkState: () => ({ online: true, recovered: 0 }) }));
+vi.mock("@enigmax/primitives/react/network", () => ({
+    useNetworkState: () => ({ online: true, recovered: 0 })
+}));
 vi.mock("@/lib/auth-client", () => ({ signOut: async () => undefined }));
-vi.mock("@/components/presence-store", () => ({ usePresenceRefresh: () => () => undefined, usePresence: () => null }));
+vi.mock("@/components/presence-store", () => ({
+    usePresenceRefresh: () => () => undefined,
+    usePresence: () => null
+}));
 vi.mock("@/components/device-accounts", () => ({ AccountSwitcherDialog: () => null }));
 vi.mock("@/app/(app)/account/preferences/actions", () => ({
-    presenceNowAction: async () => ({ held: { choice: "auto", until: null, scheduled: false, nextChangeAt: null }, status: { text: "", until: null } }),
-    setPresenceAction: async () => ({ held: { choice: "auto", until: null, scheduled: false, nextChangeAt: null } }),
+    presenceNowAction: async () => ({
+        held: { choice: "auto", until: null, scheduled: false, nextChangeAt: null },
+        status: { text: "", until: null }
+    }),
+    setPresenceAction: async () => ({
+        held: { choice: "auto", until: null, scheduled: false, nextChangeAt: null }
+    }),
     setStatusAction: async () => ({ status: { text: "", until: null } })
 }));
 
-const { AppSettingsView } = await import("../../src/app/(app)/account/app/[category]/app-settings-view");
-const { forgetHostsSnapshot, hostKey, normalizeHostName } = await import("../../src/components/this-app/hosts-manager");
-const { DesktopAppSettingsListener } = await import("../../src/components/desktop-app-settings-listener");
+const { AppSettingsView } =
+    await import("../../src/app/(app)/account/app/[category]/app-settings-view");
+const { forgetHostsSnapshot, hostKey, normalizeHostName } =
+    await import("../../src/components/this-app/hosts-manager");
+const { DesktopAppSettingsListener } =
+    await import("../../src/components/desktop-app-settings-listener");
 const { AccountMenu } = await import("../../src/components/account-menu");
 
-const HOME = { origin: "https://polaris.example.test", name: "Home", host: "polaris.example.test", active: true };
-const LAB = { origin: "https://lab.example.test", name: null, host: "lab.example.test", active: false };
+const HOME = {
+    origin: "https://polaris.example.test",
+    name: "Home",
+    host: "polaris.example.test",
+    active: true
+};
+const LAB = {
+    origin: "https://lab.example.test",
+    name: null,
+    host: "lab.example.test",
+    active: false
+};
 const LIST = { servers: [HOME, LAB], error: null };
 
 function fakeHosts(overrides: Record<string, unknown> = {}) {
@@ -169,7 +192,9 @@ describe("the hosts list", () => {
         // A host with no name is shown by its address.
         const lab = screen.getAllByText("lab.example.test")[0].closest("tr") as HTMLElement;
         expect(within(lab).getAllByText("Not answering").length).toBeGreaterThan(0);
-        expect(within(lab).getByRole("button", { name: "Actions for lab.example.test" })).toBeTruthy();
+        expect(
+            within(lab).getByRole("button", { name: "Actions for lab.example.test" })
+        ).toBeTruthy();
     });
 
     it("adds through one header button, never an inline form under the list", async () => {
@@ -182,7 +207,12 @@ describe("the hosts list", () => {
 
     it("draws the list this device saw last before the app answers", async () => {
         window.localStorage.setItem("polaris.this-app.hosts", JSON.stringify(LIST));
-        install(fakeHosts({ list: vi.fn(() => new Promise(() => undefined)), status: vi.fn(() => new Promise(() => undefined)) }));
+        install(
+            fakeHosts({
+                list: vi.fn(() => new Promise(() => undefined)),
+                status: vi.fn(() => new Promise(() => undefined))
+            })
+        );
         await draw();
         expect(screen.getAllByText("Home").length).toBeGreaterThan(0);
         // Each row draws its state twice - the phone line and the column - one of them hidden by width.
@@ -212,7 +242,9 @@ describe("the hosts list", () => {
 
     it("removes a host only after asking, and puts it back when the app refuses", async () => {
         let answer: (value: unknown) => void = () => undefined;
-        const hosts = fakeHosts({ remove: vi.fn(() => new Promise((resolve) => (answer = resolve))) });
+        const hosts = fakeHosts({
+            remove: vi.fn(() => new Promise((resolve) => (answer = resolve)))
+        });
         install(hosts);
         await draw();
         const user = userEvent.setup();
@@ -282,7 +314,9 @@ describe("adding a host", () => {
     });
 
     it("says what the app found wrong and does not add it", async () => {
-        const hosts = fakeHosts({ check: vi.fn(async () => ({ ok: false, message: "That is not a Polaris." })) });
+        const hosts = fakeHosts({
+            check: vi.fn(async () => ({ ok: false, message: "That is not a Polaris." }))
+        });
         install(hosts);
         await draw();
         const user = userEvent.setup();
@@ -355,7 +389,9 @@ describe("adding a host", () => {
         await afterTyping();
         await user.type(dialog.getByLabelText("Name"), "x".repeat(41));
         expect(dialog.getByText("Use at most 40 characters.")).toBeTruthy();
-        expect(dialog.getByRole("button", { name: "Add" }).getAttribute("aria-disabled")).toBe("true");
+        expect(dialog.getByRole("button", { name: "Add" }).getAttribute("aria-disabled")).toBe(
+            "true"
+        );
         expect(normalizeHostName("  a   b ")).toBe("a b");
     });
 });
@@ -384,7 +420,9 @@ describe("sending and taking in the list", () => {
         await user.type(screen.getByLabelText("Code"), "  polaris://hosts?list=fixture ");
         await user.click(screen.getByRole("button", { name: "Import" }));
         expect(hosts.importText).toHaveBeenCalledWith("polaris://hosts?list=fixture");
-        await waitFor(() => expect((screen.getByLabelText("Code") as HTMLTextAreaElement).value).toBe(""));
+        await waitFor(() =>
+            expect((screen.getByLabelText("Code") as HTMLTextAreaElement).value).toBe("")
+        );
         await user.click(screen.getByRole("button", { name: "Open a file" }));
         expect(hosts.importFile).toHaveBeenCalled();
     });

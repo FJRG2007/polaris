@@ -82,7 +82,9 @@ export function hostKey(value: string): string | null {
     const text = normalizeHostAddress(value);
     if (!text) return null;
     try {
-        return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`).host || null;
+        return (
+            new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`).host || null
+        );
     } catch {
         return null;
     }
@@ -130,7 +132,8 @@ function useAddressCheck(
     const address = normalizeHostAddress(value);
     const [state, setState] = useState<AddressState>({ kind: "empty" });
     const asked = useRef(0);
-    const taken = current !== null && address === current ? null : listedHost(rows, address, current);
+    const taken =
+        current !== null && address === current ? null : listedHost(rows, address, current);
 
     useEffect(() => {
         const ask = ++asked.current;
@@ -160,14 +163,24 @@ function useAddressCheck(
     return taken ? { kind: "taken", row: taken } : state;
 }
 
-function AddressLine({ state, onShow }: { state: AddressState; onShow: (row: bridge.DesktopHostRow) => void; }) {
+function AddressLine({
+    state,
+    onShow
+}: {
+    state: AddressState;
+    onShow: (row: bridge.DesktopHostRow) => void;
+}) {
     const t = useTranslations("appSettings");
     if (state.kind === "empty" || state.kind === "same") return null;
     if (state.kind === "taken") {
         return (
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-danger-ink" role="alert">
                 <span className="min-w-0">{t("hosts.taken", { name: shownName(state.row) })}</span>
-                <button type="button" className="font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center" onClick={() => onShow(state.row)}>
+                <button
+                    type="button"
+                    className="font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
+                    onClick={() => onShow(state.row)}
+                >
                     {t("hosts.showTaken")}
                 </button>
             </p>
@@ -457,7 +470,10 @@ function HostRow({
         trigger.current?.focus();
     }, [shown]);
     return (
-        <tr className={`border-t border-border hover:bg-card-hover ${shown ? "bg-card-hover" : ""}`} aria-current={shown || undefined}>
+        <tr
+            className={`border-t border-border hover:bg-card-hover ${shown ? "bg-card-hover" : ""}`}
+            aria-current={shown || undefined}
+        >
             <td className="max-w-0 px-3 py-2 align-middle">
                 <span className="block truncate font-medium" title={name}>
                     {name}
@@ -690,7 +706,16 @@ function HostEditDialog({
                     <DialogDescription>{row ? shownName(row) : ""}</DialogDescription>
                 </DialogHeader>
                 {/* Keyed by the row so a second host opens on its own values. */}
-                {row ? <HostEdit key={row.origin} hosts={hosts} rows={rows} onShow={onShow} row={row} onDone={onDone} /> : null}
+                {row ? (
+                    <HostEdit
+                        key={row.origin}
+                        hosts={hosts}
+                        rows={rows}
+                        onShow={onShow}
+                        row={row}
+                        onDone={onDone}
+                    />
+                ) : null}
             </DialogContent>
         </Dialog>
     );

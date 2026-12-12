@@ -35,9 +35,12 @@ const CORE = {
 } as const;
 
 function open(existing: readonly (typeof CORE)[] = []) {
-    render(<AddEquipmentDialog existing={existing as never} onClose={() => {}} onAdded={() => {}} />, {
-        wrapper: MessagesWrapper
-    });
+    render(
+        <AddEquipmentDialog existing={existing as never} onClose={() => {}} onAdded={() => {}} />,
+        {
+            wrapper: MessagesWrapper
+        }
+    );
     return screen.getByRole("dialog");
 }
 
