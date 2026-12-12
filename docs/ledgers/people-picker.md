@@ -103,13 +103,18 @@ One sentence for every throttled or blocked lookup, `components.directory.thrott
 
 ## Transfers: a fresh second factor every time
 
-`lib/transfer/second-factor.ts` `transferProofRefusal` is the one guard. No
-second factor: refused with "Set up two-step sign-in to transfer." and a button
-to `/account/security/two-factor` (`components/transfer/second-factor-notice.tsx`).
-Otherwise it needs a proof for `ownership-transfer` this session gave a moment
-ago, and spends it: the next transfer asks again. `transferNeedsProof`: a move
-to your own account skips it only when the thing is already yours or sits in an
-organization you alone own with nobody else on its roster.
+`lib/transfer/second-factor.ts` `withTransferProof` is the one guard every
+caller runs the move through (`transferProofRefusal` stays for a caller with
+nothing to hand back). No second factor: refused with "Set up two-step sign-in
+to transfer." and a button to `/account/security/two-factor`
+(`components/transfer/second-factor-notice.tsx`). Otherwise it needs a proof
+for `ownership-transfer` this session gave a moment ago, and spends it before
+the move runs: the next transfer asks again. A move that throws, or whose
+answer counts as failed, gives the spent proof back for what was left of its
+window, so a transfer refused for another reason does not also cost a new
+code. `transferNeedsProof`: a move to your own account skips it only when the
+thing is already yours or sits in an organization you alone own with nobody
+else on its roster.
 
 | Site | Status | Verified by |
 | --- | --- | --- |
