@@ -715,7 +715,8 @@ export async function sweepOrphanBlobs(driver: StorageDriver, userId: string): P
             ? []
             : (
                   await prisma.driveE2eeNode.findMany({
-                      where: { blobId: { in: ids } },
+                      // Both spellings: a node stored before ids were lowercased may name its blob in capitals.
+                      where: { blobId: { in: [...ids, ...ids.map((id) => id.toUpperCase())] } },
                       select: { blobId: true }
                   })
               ).flatMap((row) => (row.blobId ? [row.blobId.toLowerCase()] : []))

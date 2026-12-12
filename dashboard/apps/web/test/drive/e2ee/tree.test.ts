@@ -841,6 +841,18 @@ describe("encrypted Drive tree", () => {
         expect(await tree.openFile(session, still!)).toBeInstanceOf(Blob);
     });
 
+    it("never sweeps a day-old blob whose node names it in capitals", async () => {
+        const blobId = "0193B1D2-0000-7000-8000-0000000000E1";
+        const nodeId = "0193b1d2-0000-7000-8000-0000000000e2";
+        fake.nodes.set(nodeId, { id: nodeId, userId: USER, blobId });
+        const path = nodes.blobPath(blobId);
+        fake.blobs.set(path, new Uint8Array(100));
+        fake.times.set(path, new Date(Date.now() - nodes.ORPHAN_KEPT_MS - 60_000));
+        const { personalDriveDriver } = await import("@/lib/personal-drive");
+        expect(await nodes.sweepOrphanBlobs(await personalDriveDriver(USER), USER)).toBe(0);
+        expect(fake.blobs.has(path)).toBe(true);
+    });
+
     it("joins the blocks again over a blob a cut-short join left at the wrong size, and leaves no temporary name", async () => {
         const content = await import("@polaris/chat-crypto/drive-content");
         const size = content.sealedContentSize(content.paddedSize(5 * 1024 * 1024, false));
