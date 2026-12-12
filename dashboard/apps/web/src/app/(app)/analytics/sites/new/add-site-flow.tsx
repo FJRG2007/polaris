@@ -21,9 +21,31 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { CodeView } from "@/components/json-view";
 import { AnalyticsGuideLink } from "@/app/(app)/analytics/guide-link";
 import { Check, CheckCircle2, Copy, Globe, Loader2, Server } from "lucide-react";
-import { createExternalSiteAction, setTrackerEnabledAction, type HostedService } from "@/app/(app)/analytics/actions";
-import { TRACKER_FRAMEWORKS, TRACKER_LANGUAGE, externalSiteSchema, trackerSnippet, type TrackerFramework } from "@/app/(app)/analytics/site-input";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, Select, Skeleton, Switch, cn } from "@polaris/ui";
+import {
+    createExternalSiteAction,
+    setTrackerEnabledAction,
+    type HostedService
+} from "@/app/(app)/analytics/actions";
+import {
+    TRACKER_FRAMEWORKS,
+    TRACKER_LANGUAGE,
+    externalSiteSchema,
+    trackerSnippet,
+    type TrackerFramework
+} from "@/app/(app)/analytics/site-input";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    CardHeader,
+    CardTitle,
+    Input,
+    Select,
+    Skeleton,
+    Switch,
+    cn
+} from "@polaris/ui";
 import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type Road = "hosted" | "external";
@@ -48,7 +70,11 @@ export function AddSiteFlow({ owned }: { owned: readonly OwnedSite[] }) {
     const [road, setRoad] = useState<Road | null>(null);
     const [site, setSite] = useState<Created | null>(null);
     const step = road === null ? 0 : site === null ? 1 : 2;
-    const labels = [t("add.stepKind"), road === "hosted" ? t("add.stepPick") : t("add.stepDetails"), t("add.stepInstall")];
+    const labels = [
+        t("add.stepKind"),
+        road === "hosted" ? t("add.stepPick") : t("add.stepDetails"),
+        t("add.stepInstall")
+    ];
 
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
@@ -71,8 +97,18 @@ export function AddSiteFlow({ owned }: { owned: readonly OwnedSite[] }) {
                         >
                             {index < step ? <Check className="size-3" /> : index + 1}
                         </span>
-                        <span className={cn("truncate", index === step ? "font-medium" : "text-muted-foreground")} title={label}>{label}</span>
-                        {index < labels.length - 1 ? <span className="text-muted-foreground/40">/</span> : null}
+                        <span
+                            className={cn(
+                                "truncate",
+                                index === step ? "font-medium" : "text-muted-foreground"
+                            )}
+                            title={label}
+                        >
+                            {label}
+                        </span>
+                        {index < labels.length - 1 ? (
+                            <span className="text-muted-foreground/40">/</span>
+                        ) : null}
                     </li>
                 ))}
             </ol>
@@ -81,8 +117,18 @@ export function AddSiteFlow({ owned }: { owned: readonly OwnedSite[] }) {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {(
                         [
-                            { value: "hosted", icon: Server, title: t("add.hostedTitle"), body: t("add.hostedBody") },
-                            { value: "external", icon: Globe, title: t("add.externalTitle"), body: t("add.externalBody") }
+                            {
+                                value: "hosted",
+                                icon: Server,
+                                title: t("add.hostedTitle"),
+                                body: t("add.hostedBody")
+                            },
+                            {
+                                value: "external",
+                                icon: Globe,
+                                title: t("add.externalTitle"),
+                                body: t("add.externalBody")
+                            }
                         ] as const
                     ).map((choice) => (
                         <button
@@ -99,14 +145,24 @@ export function AddSiteFlow({ owned }: { owned: readonly OwnedSite[] }) {
                 </div>
             ) : null}
 
-            {step === 1 && road === "hosted" ? <PickService onPicked={setSite} onBack={() => setRoad(null)} /> : null}
-            {step === 1 && road === "external" ? <ExternalForm owned={owned} onCreated={setSite} onBack={() => setRoad(null)} /> : null}
+            {step === 1 && road === "hosted" ? (
+                <PickService onPicked={setSite} onBack={() => setRoad(null)} />
+            ) : null}
+            {step === 1 && road === "external" ? (
+                <ExternalForm owned={owned} onCreated={setSite} onBack={() => setRoad(null)} />
+            ) : null}
             {step === 2 && site ? <Install site={site} onChange={setSite} /> : null}
         </div>
     );
 }
 
-function PickService({ onPicked, onBack }: { onPicked: (site: Created) => void; onBack: () => void }) {
+function PickService({
+    onPicked,
+    onBack
+}: {
+    onPicked: (site: Created) => void;
+    onBack: () => void;
+}) {
     const t = useTranslations("analytics");
     const [query, setQuery] = useState("");
     const [rows, setRows] = useState<HostedService[] | null>(null);
@@ -114,23 +170,23 @@ function PickService({ onPicked, onBack }: { onPicked: (site: Created) => void; 
     const [loading, setLoading] = useState(false);
     const sentinel = useRef<HTMLDivElement | null>(null);
 
-    const load = useCallback(
-        (cursor: string | null, search: string, signal?: AbortSignal) => {
-            setLoading(true);
-            polls
-                .analyticsHosted({ ...(cursor ? { cursor } : {}), ...(search ? { query: search } : {}) }, signal)
-                .then((result) => {
-                    if (signal?.aborted || "error" in result) return;
-                    setNext(result.next);
-                    setRows((current) => (cursor ? [...(current ?? []), ...result.rows] : result.rows));
-                })
-                .catch(() => setRows((current) => current ?? []))
-                .finally(() => {
-                    if (!signal?.aborted) setLoading(false);
-                });
-        },
-        []
-    );
+    const load = useCallback((cursor: string | null, search: string, signal?: AbortSignal) => {
+        setLoading(true);
+        polls
+            .analyticsHosted(
+                { ...(cursor ? { cursor } : {}), ...(search ? { query: search } : {}) },
+                signal
+            )
+            .then((result) => {
+                if (signal?.aborted || "error" in result) return;
+                setNext(result.next);
+                setRows((current) => (cursor ? [...(current ?? []), ...result.rows] : result.rows));
+            })
+            .catch(() => setRows((current) => current ?? []))
+            .finally(() => {
+                if (!signal?.aborted) setLoading(false);
+            });
+    }, []);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -171,7 +227,9 @@ function PickService({ onPicked, onBack }: { onPicked: (site: Created) => void; 
                         ))}
                     </div>
                 ) : rows.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-muted-foreground">{t("add.noServices")}</p>
+                    <p className="py-6 text-center text-sm text-muted-foreground">
+                        {t("add.noServices")}
+                    </p>
                 ) : (
                     <ul className="flex max-h-[26rem] flex-col divide-y divide-border overflow-y-auto overscroll-contain rounded-md border border-border">
                         {rows.map((service) => (
@@ -194,10 +252,16 @@ function PickService({ onPicked, onBack }: { onPicked: (site: Created) => void; 
                                     </span>
                                     <span className="flex min-w-0 flex-wrap gap-1">
                                         {service.domains.length === 0 ? (
-                                            <span className="text-xs text-muted-foreground">{t("add.noDomain")}</span>
+                                            <span className="text-xs text-muted-foreground">
+                                                {t("add.noDomain")}
+                                            </span>
                                         ) : (
                                             service.domains.slice(0, 4).map((domain) => (
-                                                <Badge key={domain} variant="neutral" className="max-w-full truncate">
+                                                <Badge
+                                                    key={domain}
+                                                    variant="neutral"
+                                                    className="max-w-full truncate"
+                                                >
                                                     {domain}
                                                 </Badge>
                                             ))
@@ -236,9 +300,12 @@ function ExternalForm({
     const parsed = externalSiteSchema.safeParse({ name, hostname });
     // Empty is unfinished, not wrong: only a typed value that cannot be used is flagged.
     const nameBad = name.trim() !== "" && !externalSiteSchema.shape.name.safeParse(name).success;
-    const hostBad = hostname.trim() !== "" && !externalSiteSchema.shape.hostname.safeParse(hostname).success;
+    const hostBad =
+        hostname.trim() !== "" && !externalSiteSchema.shape.hostname.safeParse(hostname).success;
     // The server refuses a hostname already measured too (`externalSiteWithHost`); this says so as it is typed.
-    const taken = parsed.success ? (owned.find((one) => one.hostnames.includes(parsed.data.hostname)) ?? null) : null;
+    const taken = parsed.success
+        ? (owned.find((one) => one.hostnames.includes(parsed.data.hostname)) ?? null)
+        : null;
     const ready = parsed.success && !taken;
 
     return (
@@ -300,7 +367,12 @@ function ExternalForm({
                         <Button type="button" variant="ghost" size="sm" onClick={onBack}>
                             {t("add.back")}
                         </Button>
-                        <Button type="submit" size="sm" aria-disabled={!ready || saving} disabled={saving}>
+                        <Button
+                            type="submit"
+                            size="sm"
+                            aria-disabled={!ready || saving}
+                            disabled={saving}
+                        >
                             {saving ? <Loader2 className="size-4 animate-spin" /> : null}
                             {t("add.create")}
                         </Button>
@@ -323,7 +395,9 @@ function HostnameLine({ taken, bad }: { taken: OwnedSite | null; bad: boolean })
     }
     return (
         <span className="flex flex-wrap items-center gap-x-2 text-xs text-danger-ink" role="alert">
-            <span className="min-w-0 break-words">{t("errors.siteTaken", { name: taken.name })}</span>
+            <span className="min-w-0 break-words">
+                {t("errors.siteTaken", { name: taken.name })}
+            </span>
             <Link
                 href={`/analytics?scope=external&id=${encodeURIComponent(taken.scopeId)}`}
                 className="font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
@@ -351,7 +425,12 @@ function Install({ site, onChange }: { site: Created; onChange: (site: Created) 
     useEffect(() => {
         if (key) return;
         void polls
-            .analyticsOverview({ scopeType: site.scope, scopeId: site.id, range: "24h", filters: "" })
+            .analyticsOverview({
+                scopeType: site.scope,
+                scopeId: site.id,
+                range: "24h",
+                filters: ""
+            })
             .then((result) => {
                 if ("error" in result) setFailure(result.error);
                 else {
@@ -368,7 +447,10 @@ function Install({ site, onChange }: { site: Created; onChange: (site: Created) 
         const controller = new AbortController();
         const ask = () =>
             polls
-                .analyticsInstallation({ scopeType: site.scope, scopeId: site.id }, controller.signal)
+                .analyticsInstallation(
+                    { scopeType: site.scope, scopeId: site.id },
+                    controller.signal
+                )
                 .then((result) => {
                     if (controller.signal.aborted) return;
                     setChecking(false);
@@ -400,19 +482,23 @@ function Install({ site, onChange }: { site: Created; onChange: (site: Created) 
                                 onChange={(checked) => {
                                     const previous = site;
                                     onChange({ ...site, trackerEnabled: checked });
-                                    void setTrackerEnabledAction({ scopeType: site.scope, scopeId: site.id, enabled: checked }).then(
-                                        (result) => {
-                                            if (result.error) {
-                                                setFailure(result.error);
-                                                onChange(previous);
-                                            }
+                                    void setTrackerEnabledAction({
+                                        scopeType: site.scope,
+                                        scopeId: site.id,
+                                        enabled: checked
+                                    }).then((result) => {
+                                        if (result.error) {
+                                            setFailure(result.error);
+                                            onChange(previous);
                                         }
-                                    );
+                                    });
                                 }}
                             />
                             <span className="flex flex-col gap-0.5">
                                 <span className="text-sm font-medium">{t("tracker.accept")}</span>
-                                <span className="text-xs text-muted-foreground">{t("add.trackerOptional")}</span>
+                                <span className="text-xs text-muted-foreground">
+                                    {t("add.trackerOptional")}
+                                </span>
                             </span>
                         </label>
                     </CardBody>
@@ -440,7 +526,13 @@ function Install({ site, onChange }: { site: Created; onChange: (site: Created) 
                         </p>
                         <AnalyticsGuideLink />
                         {snippet ? (
-                            <CodeView value={snippet} language={TRACKER_LANGUAGE[framework]} label={t("add.snippetTitle")} copyable={false} className="max-w-full" />
+                            <CodeView
+                                value={snippet}
+                                language={TRACKER_LANGUAGE[framework]}
+                                label={t("add.snippetTitle")}
+                                copyable={false}
+                                className="max-w-full"
+                            />
                         ) : (
                             <Skeleton className="h-16 w-full" />
                         )}
@@ -457,7 +549,11 @@ function Install({ site, onChange }: { site: Created; onChange: (site: Created) 
                                     });
                                 }}
                             >
-                                {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                                {copied ? (
+                                    <Check className="size-4" />
+                                ) : (
+                                    <Copy className="size-4" />
+                                )}
                                 {copied ? t("tracker.copied") : t("tracker.copy")}
                             </Button>
                         </div>
@@ -475,13 +571,19 @@ function Install({ site, onChange }: { site: Created; onChange: (site: Created) 
                         <p className="flex items-start gap-2 text-sm text-success-ink">
                             <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
                             <span className="min-w-0 break-words">
-                                {first.tracker ? t("add.arrivedTracker", { path: first.path }) : t("add.arrived", { path: first.path })}
+                                {first.tracker
+                                    ? t("add.arrivedTracker", { path: first.path })
+                                    : t("add.arrived", { path: first.path })}
                             </span>
                         </p>
                     ) : (
                         <p className="flex items-center gap-2 text-sm text-muted-foreground">
                             <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
-                            {checking ? t("add.checking") : site.scope === "external" ? t("add.waitingTracker") : t("add.waitingEdge")}
+                            {checking
+                                ? t("add.checking")
+                                : site.scope === "external"
+                                  ? t("add.waitingTracker")
+                                  : t("add.waitingEdge")}
                         </p>
                     )}
                     <div className="flex flex-wrap gap-2">

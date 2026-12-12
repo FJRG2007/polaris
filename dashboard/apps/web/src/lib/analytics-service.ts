@@ -111,7 +111,9 @@ export async function ensureAnalyticsSite(
     name: string,
     hostnames: readonly string[] = []
 ): Promise<AnalyticsSiteView> {
-    const existing = await prisma.analyticsSite.findUnique({ where: { scopeType_scopeId: { scopeType, scopeId } } });
+    const existing = await prisma.analyticsSite.findUnique({
+        where: { scopeType_scopeId: { scopeType, scopeId } }
+    });
     if (existing) {
         // The name and the domains are facts about the service, not about analytics -
         // so they follow a rename or a new domain instead of freezing at whatever they
@@ -160,7 +162,9 @@ async function siteRules(siteId: string): Promise<AnalyticsSiteSettings> {
     return rules;
 }
 
-function readRules(site: { excludedPaths: string; ignoredIps: string } | null): AnalyticsSiteSettings {
+function readRules(
+    site: { excludedPaths: string; ignoredIps: string } | null
+): AnalyticsSiteSettings {
     const parsed = analyticsSiteSettingsSchema.safeParse({
         excludedPaths: safeJson(site?.excludedPaths ?? "[]"),
         ignoredIps: safeJson(site?.ignoredIps ?? "[]")
@@ -171,7 +175,10 @@ function readRules(site: { excludedPaths: string; ignoredIps: string } | null): 
 export async function setSiteRules(siteId: string, rules: AnalyticsSiteSettings): Promise<void> {
     await prisma.analyticsSite.update({
         where: { id: siteId },
-        data: { excludedPaths: JSON.stringify(rules.excludedPaths), ignoredIps: JSON.stringify(rules.ignoredIps) }
+        data: {
+            excludedPaths: JSON.stringify(rules.excludedPaths),
+            ignoredIps: JSON.stringify(rules.ignoredIps)
+        }
     });
     rulesCache.delete(siteId);
 }
@@ -202,13 +209,23 @@ function toSiteView(site: {
     const hostnames = safeJson(site.hostnames);
     return {
         id: site.id,
-        scopeType: site.scopeType === "polaris" ? "polaris" : site.scopeType === "external" ? "external" : "application",
+        scopeType:
+            site.scopeType === "polaris"
+                ? "polaris"
+                : site.scopeType === "external"
+                  ? "external"
+                  : "application",
         scopeId: site.scopeId,
         name: site.name,
-        hostnames: Array.isArray(hostnames) ? hostnames.filter((entry): entry is string => typeof entry === "string") : [],
+        hostnames: Array.isArray(hostnames)
+            ? hostnames.filter((entry): entry is string => typeof entry === "string")
+            : [],
         publicKey: site.publicKey,
         trackerEnabled: site.trackerEnabled,
-        rules: readRules({ excludedPaths: site.excludedPaths ?? "[]", ignoredIps: site.ignoredIps ?? "[]" })
+        rules: readRules({
+            excludedPaths: site.excludedPaths ?? "[]",
+            ignoredIps: site.ignoredIps ?? "[]"
+        })
     };
 }
 
@@ -263,7 +280,11 @@ function storedHosts(raw: string): string[] {
     } catch {
         return [];
     }
-    return Array.isArray(hosts) ? hosts.filter((one): one is string => typeof one === "string").map((one) => one.toLowerCase()) : [];
+    return Array.isArray(hosts)
+        ? hosts
+              .filter((one): one is string => typeof one === "string")
+              .map((one) => one.toLowerCase())
+        : [];
 }
 
 /**
@@ -280,7 +301,11 @@ export async function ownedExternalHosts(
         select: { scopeId: true, name: true, hostnames: true },
         take: EXTERNAL_SITE_CAP
     });
-    return sites.map((site) => ({ scopeId: site.scopeId, name: site.name, hostnames: storedHosts(site.hostnames) }));
+    return sites.map((site) => ({
+        scopeId: site.scopeId,
+        name: site.name,
+        hostnames: storedHosts(site.hostnames)
+    }));
 }
 
 /**
@@ -295,7 +320,9 @@ export async function externalSiteWithHost(
     const wanted = hostname.trim().toLowerCase();
     if (!wanted) return null;
     const sites = await ownedExternalHosts(ownerId);
-    const taken = sites.find((site) => site.scopeId !== exceptScopeId && site.hostnames.includes(wanted));
+    const taken = sites.find(
+        (site) => site.scopeId !== exceptScopeId && site.hostnames.includes(wanted)
+    );
     return taken ? taken.name : null;
 }
 
@@ -334,7 +361,11 @@ export async function findExternalSite(scopeId: string): Promise<AnalyticsSiteVi
 }
 
 /** Rename an external site or change its address. Services follow their own. */
-export async function updateExternalSite(siteId: string, name: string, hostname: string): Promise<void> {
+export async function updateExternalSite(
+    siteId: string,
+    name: string,
+    hostname: string
+): Promise<void> {
     await prisma.analyticsSite.update({
         where: { id: siteId },
         data: { name, hostnames: JSON.stringify(hostname ? [hostname] : []) }
@@ -343,13 +374,17 @@ export async function updateExternalSite(siteId: string, name: string, hostname:
 
 /** Remove an external site and, by cascade, everything it recorded. */
 export async function deleteExternalSite(siteId: string): Promise<void> {
-    const { count } = await prisma.analyticsSite.deleteMany({ where: { id: siteId, scopeType: "external" } });
+    const { count } = await prisma.analyticsSite.deleteMany({
+        where: { id: siteId, scopeType: "external" }
+    });
     // Shared under its record's id: nobody keeps a grant on a site that is gone.
     if (count > 0) await forgetSubject("analytics.site", siteId);
 }
 
 /** The external sites an account owns, newest first, bounded. */
-export async function ownedExternalSites(ownerId: string): Promise<{ scopeId: string; name: string }[]> {
+export async function ownedExternalSites(
+    ownerId: string
+): Promise<{ scopeId: string; name: string }[]> {
     return prisma.analyticsSite.findMany({
         where: { scopeType: "external", scopeId: { startsWith: `${ownerId}:` } },
         orderBy: { createdAt: "desc" },
@@ -364,7 +399,9 @@ export async function ownedExternalSites(ownerId: string): Promise<{ scopeId: st
  * log (the tracker is the only source that sets a screen or a language, or that
  * sends a custom event).
  */
-export async function firstRecorded(siteId: string): Promise<{ at: string; path: string; tracker: boolean } | null> {
+export async function firstRecorded(
+    siteId: string
+): Promise<{ at: string; path: string; tracker: boolean } | null> {
     const [first, tracked] = await Promise.all([
         prisma.analyticsEvent.findFirst({
             where: { siteId },
@@ -455,7 +492,9 @@ export async function recordVisit(input: VisitInput): Promise<void> {
     // The proxy's own header when there is one, then the address, then - for a
     // tracker visit on a server that has no geo database yet - the time zone.
     const country =
-        resolveCountry(input.countryHeader ?? null, null) ?? countryForIp(input.ip) ?? resolveCountry(null, input.timezone ?? null);
+        resolveCountry(input.countryHeader ?? null, null) ??
+        countryForIp(input.ip) ??
+        resolveCountry(null, input.timezone ?? null);
     // A duration beat says the visit lasted this long from its start, which is a
     // better last-seen than "now" for a tab that was closed a while ago.
     const lastSeen = input.durationMs && input.durationMs > 0 ? new Date(input.at) : at;
@@ -537,16 +576,31 @@ export async function recordVisitLeave(input: VisitInput): Promise<void> {
 
     // The scroll depth and time of the view being left: the latest view of that
     // page in this visit that has none yet, so a repeated beat fills nothing twice.
-    const engagedMs = input.durationMs && input.durationMs > 0 ? Math.min(input.durationMs, 86_400_000) : null;
-    const scrollPct = typeof input.scroll === "number" ? Math.max(0, Math.min(100, Math.round(input.scroll))) : null;
+    const engagedMs =
+        input.durationMs && input.durationMs > 0 ? Math.min(input.durationMs, 86_400_000) : null;
+    const scrollPct =
+        typeof input.scroll === "number"
+            ? Math.max(0, Math.min(100, Math.round(input.scroll)))
+            : null;
     if (engagedMs === null && scrollPct === null) return;
     const [path] = splitUrl(input.url);
     const view = await prisma.analyticsEvent.findFirst({
-        where: { sessionId, siteId: input.siteId, kind: "pageview", path: groupVisitPath(path), engagedMs: null, scrollPct: null },
+        where: {
+            sessionId,
+            siteId: input.siteId,
+            kind: "pageview",
+            path: groupVisitPath(path),
+            engagedMs: null,
+            scrollPct: null
+        },
         orderBy: { at: "desc" },
         select: { id: true }
     });
-    if (view) await prisma.analyticsEvent.updateMany({ where: { id: view.id }, data: { engagedMs, scrollPct } });
+    if (view)
+        await prisma.analyticsEvent.updateMany({
+            where: { id: view.id },
+            data: { engagedMs, scrollPct }
+        });
 }
 
 /**
@@ -680,7 +734,16 @@ export async function readAnalytics(
     }
 
     const report = await rawVisitReport(site.id, from, now, filters, { buckets: spec.buckets });
-    return { ...report, site, from, to: now, online, source: "raw", unavailable: [], filtersIgnored: false };
+    return {
+        ...report,
+        site,
+        from,
+        to: now,
+        online,
+        source: "raw",
+        unavailable: [],
+        filtersIgnored: false
+    };
 }
 
 /**
@@ -731,7 +794,12 @@ export async function rawVisitReport(
  * only thing it can mean when sessions are cookieless and rotate daily, and what the
  * screen labels it as.
  */
-async function reportFromDays(siteId: string, from: number, to: number, buckets: number): Promise<VisitReport> {
+async function reportFromDays(
+    siteId: string,
+    from: number,
+    to: number,
+    buckets: number
+): Promise<VisitReport> {
     const rows = await prisma.analyticsDay.findMany({
         where: { siteId, day: { gte: new Date(visitDay(from)), lt: new Date(to) } },
         orderBy: { day: "asc" }
@@ -751,7 +819,13 @@ async function reportFromDays(siteId: string, from: number, to: number, buckets:
         visitors: 0
     }));
     for (const row of totals) {
-        const slot = slots[Math.min(slots.length - 1, Math.max(0, Math.floor((row.day.getTime() - from) / width)))];
+        const slot =
+            slots[
+                Math.min(
+                    slots.length - 1,
+                    Math.max(0, Math.floor((row.day.getTime() - from) / width))
+                )
+            ];
         if (!slot) continue;
         slot.views += row.views;
         slot.visitors += row.visitors;
@@ -768,7 +842,9 @@ async function reportFromDays(siteId: string, from: number, to: number, buckets:
         }
         return [...tally]
             .map(([key, cell]) => ({ key, ...cell }))
-            .sort((a, b) => b.visitors - a.visitors || b.views - a.views || (a.key < b.key ? -1 : 1))
+            .sort(
+                (a, b) => b.visitors - a.visitors || b.views - a.views || (a.key < b.key ? -1 : 1)
+            )
             .slice(0, 10);
     };
 
@@ -778,7 +854,9 @@ async function reportFromDays(siteId: string, from: number, to: number, buckets:
             visitors,
             sessions: visitors,
             views,
-            events: rows.filter((row) => row.dimension === "event").reduce((sum, row) => sum + row.views, 0),
+            events: rows
+                .filter((row) => row.dimension === "event")
+                .reduce((sum, row) => sum + row.views, 0),
             bounceRate: visitors > 0 ? bounces / visitors : null,
             avgVisitSec: measured > 0 ? Math.round(durationSec / measured) : null,
             viewsPerSession: visitors > 0 ? views / visitors : null
@@ -832,7 +910,8 @@ export async function recentVisits(
           })
         : [];
     const latest = new Map<string, { path: string; at: Date }>();
-    for (const event of events) if (!latest.has(event.sessionId)) latest.set(event.sessionId, event);
+    for (const event of events)
+        if (!latest.has(event.sessionId)) latest.set(event.sessionId, event);
 
     return sessions.map((session) => ({
         id: session.id,
@@ -848,7 +927,10 @@ export async function recentVisits(
         views: session.views,
         startedAt: session.startedAt.toISOString(),
         lastSeenAt: session.lastSeenAt.toISOString(),
-        durationSec: Math.max(0, Math.round((session.lastSeenAt.getTime() - session.startedAt.getTime()) / 1000)),
+        durationSec: Math.max(
+            0,
+            Math.round((session.lastSeenAt.getTime() - session.startedAt.getTime()) / 1000)
+        ),
         lastPath: latest.get(session.id)?.path ?? null
     }));
 }
@@ -897,7 +979,13 @@ function toSessionRow(session: {
     };
 }
 
-function toEventRow(event: { sessionId: string; at: Date; kind: string; name: string | null; path: string }): VisitEventRow {
+function toEventRow(event: {
+    sessionId: string;
+    at: Date;
+    kind: string;
+    name: string | null;
+    path: string;
+}): VisitEventRow {
     return {
         sessionId: event.sessionId,
         at: event.at.getTime(),
@@ -911,7 +999,9 @@ function splitUrl(url: string): [string, string | null] {
     const trimmed = url.trim() || "/";
     // Only the path is trusted from a client. An absolute URL is reduced to its path
     // rather than rejected, because a tracker on a page with a base tag will send one.
-    const withoutOrigin = /^https?:\/\//i.test(trimmed) ? (trimmed.replace(/^https?:\/\/[^/]*/i, "") || "/") : trimmed;
+    const withoutOrigin = /^https?:\/\//i.test(trimmed)
+        ? trimmed.replace(/^https?:\/\/[^/]*/i, "") || "/"
+        : trimmed;
     const hash = withoutOrigin.split("#")[0] ?? "/";
     const index = hash.indexOf("?");
     if (index === -1) return [hash || "/", null];

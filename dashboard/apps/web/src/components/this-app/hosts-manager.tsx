@@ -82,7 +82,9 @@ export function hostKey(value: string): string | null {
     const text = normalizeHostAddress(value);
     if (!text) return null;
     try {
-        return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`).host || null;
+        return (
+            new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`).host || null
+        );
     } catch {
         return null;
     }
@@ -130,7 +132,8 @@ function useAddressCheck(
     const address = normalizeHostAddress(value);
     const [state, setState] = useState<AddressState>({ kind: "empty" });
     const asked = useRef(0);
-    const taken = current !== null && address === current ? null : listedHost(rows, address, current);
+    const taken =
+        current !== null && address === current ? null : listedHost(rows, address, current);
 
     useEffect(() => {
         const ask = ++asked.current;
@@ -147,7 +150,11 @@ function useAddressCheck(
                     const answer = bridge.readDesktopAddressCheck(raw);
                     // A null line with no verdict is a check a newer address replaced.
                     if (!answer.ok && answer.message === null && raw !== null) return;
-                    setState(answer.ok ? { kind: "ok", message: answer.message } : { kind: "bad", message: answer.message });
+                    setState(
+                        answer.ok
+                            ? { kind: "ok", message: answer.message }
+                            : { kind: "bad", message: answer.message }
+                    );
                 });
         }, CHECK_DELAY_MS);
         return () => window.clearTimeout(timer);
@@ -156,14 +163,24 @@ function useAddressCheck(
     return taken ? { kind: "taken", row: taken } : state;
 }
 
-function AddressLine({ state, onShow }: { state: AddressState; onShow: (row: bridge.DesktopHostRow) => void; }) {
+function AddressLine({
+    state,
+    onShow
+}: {
+    state: AddressState;
+    onShow: (row: bridge.DesktopHostRow) => void;
+}) {
     const t = useTranslations("appSettings");
     if (state.kind === "empty" || state.kind === "same") return null;
     if (state.kind === "taken") {
         return (
             <p className="flex flex-wrap items-center gap-x-2 text-xs text-danger-ink" role="alert">
                 <span className="min-w-0">{t("hosts.taken", { name: shownName(state.row) })}</span>
-                <button type="button" className="font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center" onClick={() => onShow(state.row)}>
+                <button
+                    type="button"
+                    className="font-medium underline underline-offset-2 [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
+                    onClick={() => onShow(state.row)}
+                >
                     {t("hosts.showTaken")}
                 </button>
             </p>
@@ -190,10 +207,12 @@ function AddressLine({ state, onShow }: { state: AddressState; onShow: (row: bri
     );
 }
 
-export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts; }) {
+export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts }) {
     const t = useTranslations("appSettings");
     const toast = useToast();
-    const [status, setStatus] = useState<ReadonlyMap<string, bridge.DesktopHostStatus>>(() => new Map(sessionStatus));
+    const [status, setStatus] = useState<ReadonlyMap<string, bridge.DesktopHostStatus>>(
+        () => new Map(sessionStatus)
+    );
     const [adding, setAdding] = useState(false);
     const [editing, setEditing] = useState<bridge.DesktopHostRow | null>(null);
     const [removing, setRemoving] = useState<bridge.DesktopHostRow | null>(null);
@@ -222,7 +241,9 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts; }) {
         unavailable,
         refresh,
         keep
-    } = useKeptAnswer(hostsStore, () => hosts.list(), { onAnswer: (next) => askStatus(next.servers) });
+    } = useKeptAnswer(hostsStore, () => hosts.list(), {
+        onAnswer: (next) => askStatus(next.servers)
+    });
 
     /** A switch or a removal the app refused: say so in its words, or ours. */
     const refused = useCallback(
@@ -232,7 +253,9 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts; }) {
 
     const switchTo = async (row: bridge.DesktopHostRow) => {
         setBusy(row.origin);
-        const outcome = bridge.readDesktopOutcome(await hosts.switchTo(row.origin).catch(() => null));
+        const outcome = bridge.readDesktopOutcome(
+            await hosts.switchTo(row.origin).catch(() => null)
+        );
         setBusy(null);
         if (!outcome.ok) refused(outcome.error);
     };
@@ -241,7 +264,8 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts; }) {
         setRemoving(null);
         const before = hostsStore.session;
         // Shown gone at once; put back when the app refuses.
-        if (before) keep({ ...before, servers: before.servers.filter((one) => one.origin !== row.origin) });
+        if (before)
+            keep({ ...before, servers: before.servers.filter((one) => one.origin !== row.origin) });
         const outcome = bridge.readDesktopOutcome(await hosts.remove(row.origin).catch(() => null));
         if (outcome.ok) return void refresh();
         if (before) keep(before);
@@ -272,7 +296,9 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts; }) {
                     {/* The one way to add a host, where every list in Polaris keeps it: the header, opening a dialog. */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="min-w-0 text-xs text-muted-foreground">
-                            {snapshot && servers.length > 0 ? t("hosts.count", { count: servers.length }) : null}
+                            {snapshot && servers.length > 0
+                                ? t("hosts.count", { count: servers.length })
+                                : null}
                         </p>
                         <Button size="sm" onClick={() => setAdding(true)}>
                             <Plus className="size-4" aria-hidden />
@@ -286,13 +312,17 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts; }) {
                     )}
                     {unavailable && !snapshot ? (
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <p className="min-w-0 text-sm text-muted-foreground">{t("unavailable")}</p>
+                            <p className="min-w-0 text-sm text-muted-foreground">
+                                {t("unavailable")}
+                            </p>
                             <Button size="sm" variant="secondary" onClick={() => void refresh()}>
                                 {t("retry")}
                             </Button>
                         </div>
                     ) : servers.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{snapshot ? t("hosts.none") : t("hosts.reading")}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {snapshot ? t("hosts.none") : t("hosts.reading")}
+                        </p>
                     ) : (
                         // The table every list in Polaris is drawn as. On a phone the state folds under the name
                         // instead of taking a column, so the row never scrolls sideways.
@@ -300,14 +330,22 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts; }) {
                             <table className="w-full text-sm">
                                 <thead className="bg-surface/60 text-start text-xs text-muted-foreground">
                                     <tr>
-                                        <th scope="col" className="w-full max-w-0 px-3 py-2 text-start font-medium">
+                                        <th
+                                            scope="col"
+                                            className="w-full max-w-0 px-3 py-2 text-start font-medium"
+                                        >
                                             {t("hosts.columns.host")}
                                         </th>
-                                        <th scope="col" className="hidden px-3 py-2 text-start font-medium sm:table-cell">
+                                        <th
+                                            scope="col"
+                                            className="hidden px-3 py-2 text-start font-medium sm:table-cell"
+                                        >
                                             {t("hosts.columns.state")}
                                         </th>
                                         <th scope="col" className="px-3 py-2">
-                                            <span className="sr-only">{t("hosts.columns.actions")}</span>
+                                            <span className="sr-only">
+                                                {t("hosts.columns.actions")}
+                                            </span>
                                         </th>
                                     </tr>
                                 </thead>
@@ -361,7 +399,9 @@ export function HostsManager({ hosts }: { hosts: bridge.DesktopHosts; }) {
                 requireTyping={false}
                 kind={t("hosts.kind")}
                 title={t("hosts.removeTitle")}
-                question={removing ? t("hosts.removeQuestion", { name: shownName(removing) }) : null}
+                question={
+                    removing ? t("hosts.removeQuestion", { name: shownName(removing) }) : null
+                }
                 description={removing?.active ? t("hosts.removeActive") : undefined}
                 confirmLabel={t("hosts.remove")}
                 onConfirm={() => removing && void remove(removing)}
@@ -377,14 +417,22 @@ const STATUS_DOT: Record<bridge.DesktopHostStatus | "checking", string> = {
     checking: "bg-muted-foreground/40"
 };
 
-function HostState({ status, active }: { status: bridge.DesktopHostStatus | null; active: boolean; }) {
+function HostState({
+    status,
+    active
+}: {
+    status: bridge.DesktopHostStatus | null;
+    active: boolean;
+}) {
     const t = useTranslations("appSettings");
     const shown = status ?? "checking";
     return (
         <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 items-center gap-1.5">
                 <span className={`size-2 shrink-0 rounded-full ${STATUS_DOT[shown]}`} aria-hidden />
-                <span className="truncate text-xs text-muted-foreground">{t(`hosts.status.${shown}`)}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                    {t(`hosts.status.${shown}`)}
+                </span>
             </span>
             {active && <Badge variant="success">{t("hosts.current")}</Badge>}
         </span>
@@ -422,7 +470,10 @@ function HostRow({
         trigger.current?.focus();
     }, [shown]);
     return (
-        <tr className={`border-t border-border hover:bg-card-hover ${shown ? "bg-card-hover" : ""}`} aria-current={shown || undefined}>
+        <tr
+            className={`border-t border-border hover:bg-card-hover ${shown ? "bg-card-hover" : ""}`}
+            aria-current={shown || undefined}
+        >
             <td className="max-w-0 px-3 py-2 align-middle">
                 <span className="block truncate font-medium" title={name}>
                     {name}
@@ -564,7 +615,8 @@ function HostAddDialog({
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const check = useAddressCheck(hosts, address, rows);
-    const ready = check.kind === "ok" && normalizeHostName(name).length <= HOST_NAME_MAX && !pending;
+    const ready =
+        check.kind === "ok" && normalizeHostName(name).length <= HOST_NAME_MAX && !pending;
 
     const add = async (event: FormEvent) => {
         event.preventDefault();
@@ -572,7 +624,9 @@ function HostAddDialog({
         setPending(true);
         setError(null);
         const outcome = bridge.readDesktopOutcome(
-            await hosts.add(normalizeHostAddress(address), normalizeHostName(name)).catch(() => null)
+            await hosts
+                .add(normalizeHostAddress(address), normalizeHostName(name))
+                .catch(() => null)
         );
         setPending(false);
         if (!outcome.ok) return setError(outcome.error || t("hosts.failed"));
@@ -607,10 +661,20 @@ function HostAddDialog({
                         </p>
                     )}
                     <div className="flex justify-end gap-2">
-                        <Button type="button" variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={pending}
+                            onClick={() => onOpenChange(false)}
+                        >
                             {t("hosts.cancel")}
                         </Button>
-                        <Button type="submit" aria-disabled={!ready} disabled={pending} aria-busy={pending}>
+                        <Button
+                            type="submit"
+                            aria-disabled={!ready}
+                            disabled={pending}
+                            aria-busy={pending}
+                        >
                             {t("hosts.add")}
                         </Button>
                     </div>
@@ -642,7 +706,16 @@ function HostEditDialog({
                     <DialogDescription>{row ? shownName(row) : ""}</DialogDescription>
                 </DialogHeader>
                 {/* Keyed by the row so a second host opens on its own values. */}
-                {row ? <HostEdit key={row.origin} hosts={hosts} rows={rows} onShow={onShow} row={row} onDone={onDone} /> : null}
+                {row ? (
+                    <HostEdit
+                        key={row.origin}
+                        hosts={hosts}
+                        rows={rows}
+                        onShow={onShow}
+                        row={row}
+                        onDone={onDone}
+                    />
+                ) : null}
             </DialogContent>
         </Dialog>
     );
@@ -667,9 +740,12 @@ function HostEdit({
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const check = useAddressCheck(hosts, address, rows, row.origin);
-    const changed = normalizeHostAddress(address) !== row.origin || normalizeHostName(name) !== (row.name ?? "");
+    const changed =
+        normalizeHostAddress(address) !== row.origin ||
+        normalizeHostName(name) !== (row.name ?? "");
     const addressReady = check.kind === "same" || check.kind === "ok";
-    const ready = changed && addressReady && normalizeHostName(name).length <= HOST_NAME_MAX && !pending;
+    const ready =
+        changed && addressReady && normalizeHostName(name).length <= HOST_NAME_MAX && !pending;
 
     const save = async (event: FormEvent) => {
         event.preventDefault();
@@ -677,7 +753,9 @@ function HostEdit({
         setPending(true);
         setError(null);
         const outcome = bridge.readDesktopOutcome(
-            await hosts.edit(row.origin, normalizeHostAddress(address), normalizeHostName(name)).catch(() => null)
+            await hosts
+                .edit(row.origin, normalizeHostAddress(address), normalizeHostName(name))
+                .catch(() => null)
         );
         setPending(false);
         if (!outcome.ok) return setError(outcome.error || t("hosts.failed"));
@@ -704,7 +782,12 @@ function HostEdit({
                 </p>
             )}
             <div className="flex justify-end gap-2">
-                <Button type="button" variant="ghost" disabled={pending} onClick={() => onDone(false)}>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={pending}
+                    onClick={() => onDone(false)}
+                >
                     {t("hosts.cancel")}
                 </Button>
                 <Button type="submit" aria-disabled={!ready} disabled={pending} aria-busy={pending}>
@@ -714,7 +797,15 @@ function HostEdit({
         </form>
     );
 }
-function HostTransfer({ hosts, count, onImported }: { hosts: bridge.DesktopHosts; count: number; onImported: () => void }) {
+function HostTransfer({
+    hosts,
+    count,
+    onImported
+}: {
+    hosts: bridge.DesktopHosts;
+    count: number;
+    onImported: () => void;
+}) {
     const t = useTranslations("appSettings");
     const toast = useToast();
     const [link, setLink] = useState<string | null>(null);
@@ -741,7 +832,8 @@ function HostTransfer({ hosts, count, onImported }: { hosts: bridge.DesktopHosts
     const imported = (result: bridge.DesktopHostImport) => {
         if (!result.ok) {
             // Null is a picker somebody closed: nothing to say.
-            if (result.error !== null) toast.show({ title: t("hosts.importFailed"), body: result.error || undefined });
+            if (result.error !== null)
+                toast.show({ title: t("hosts.importFailed"), body: result.error || undefined });
             return false;
         }
         toast.show({
@@ -759,23 +851,29 @@ function HostTransfer({ hosts, count, onImported }: { hosts: bridge.DesktopHosts
         const value = text.trim();
         if (!value || pending) return;
         setPending(true);
-        const done = imported(bridge.readDesktopHostImport(await hosts.importText(value).catch(() => null)));
+        const done = imported(
+            bridge.readDesktopHostImport(await hosts.importText(value).catch(() => null))
+        );
         setPending(false);
         if (done) setCode("");
     };
 
     const copy = async () => {
         const result = bridge.readDesktopHostCopy(await hosts.copy().catch(() => null));
-        toast.show({ title: result.ok ? t("hosts.copied", { count: result.count }) : t("hosts.failed") });
+        toast.show({
+            title: result.ok ? t("hosts.copied", { count: result.count }) : t("hosts.failed")
+        });
     };
 
     const save = async () => {
         const result = bridge.readDesktopHostImport(await hosts.exportFile().catch(() => null));
         if (result.ok) toast.show({ title: t("hosts.saved") });
-        else if (result.error !== null) toast.show({ title: t("hosts.failed"), body: result.error || undefined });
+        else if (result.error !== null)
+            toast.show({ title: t("hosts.failed"), body: result.error || undefined });
     };
 
-    const open = async () => imported(bridge.readDesktopHostImport(await hosts.importFile().catch(() => null)));
+    const open = async () =>
+        imported(bridge.readDesktopHostImport(await hosts.importFile().catch(() => null)));
 
     return (
         <Card>
@@ -786,13 +884,28 @@ function HostTransfer({ hosts, count, onImported }: { hosts: bridge.DesktopHosts
                         <p className="text-xs text-muted-foreground">{t("hosts.exportHint")}</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <Button size="sm" variant="secondary" onClick={() => setShowQr(!showQr)} disabled={count === 0}>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setShowQr(!showQr)}
+                            disabled={count === 0}
+                        >
                             {showQr ? t("hosts.hideQr") : t("hosts.showQr")}
                         </Button>
-                        <Button size="sm" variant="secondary" onClick={() => void copy()} disabled={count === 0}>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void copy()}
+                            disabled={count === 0}
+                        >
                             {t("hosts.copy")}
                         </Button>
-                        <Button size="sm" variant="secondary" onClick={() => void save()} disabled={count === 0}>
+                        <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void save()}
+                            disabled={count === 0}
+                        >
                             {t("hosts.saveFile")}
                         </Button>
                     </div>
@@ -800,7 +913,13 @@ function HostTransfer({ hosts, count, onImported }: { hosts: bridge.DesktopHosts
                         // Fixed light colors: a QR has to stay readable in dark mode.
                         <div className="self-start rounded-md bg-white p-2">
                             {link ? (
-                                <QRCodeSVG value={link} size={176} bgColor="#ffffff" fgColor="#000000" aria-label={t("hosts.qrLabel")} />
+                                <QRCodeSVG
+                                    value={link}
+                                    size={176}
+                                    bgColor="#ffffff"
+                                    fgColor="#000000"
+                                    aria-label={t("hosts.qrLabel")}
+                                />
                             ) : (
                                 <div className="size-[176px]" aria-busy="true" />
                             )}
@@ -841,7 +960,13 @@ function HostTransfer({ hosts, count, onImported }: { hosts: bridge.DesktopHosts
                             className="font-mono text-xs"
                         />
                         <div>
-                            <Button type="submit" size="sm" aria-disabled={!code.trim() || pending} disabled={pending} aria-busy={pending}>
+                            <Button
+                                type="submit"
+                                size="sm"
+                                aria-disabled={!code.trim() || pending}
+                                disabled={pending}
+                                aria-busy={pending}
+                            >
                                 {t("hosts.import")}
                             </Button>
                         </div>
