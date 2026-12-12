@@ -7,8 +7,12 @@
  */
 
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { PRODUCTS, carries, compareVersions, parseVersion, selectPrunable } from "./prune-releases.mjs";
 
 const RELEASES = JSON.parse(readFileSync(new URL("./fixtures/releases.json", import.meta.url), "utf8"));
@@ -105,4 +109,57 @@ test("a product with one release, or none, deletes nothing", () => {
 test("a release with no publication date is left alone", () => {
     const releases = [...RELEASES, { id: 1, tag_name: "desktop-v0.1.100", draft: false, prerelease: false, published_at: null, assets: [] }];
     assert.ok(plan("desktop", { releases }).ignored.includes("desktop-v0.1.100"));
+});
+
+test("a dry run lists the same plan and deletes nothing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "prune-"));
+    try {
+        const out = join(dir, "plan.json");
+        const run = spawnSync(
+            process.execPath,
+            [
+                "--import",
+                new URL("./fixtures/fetch-stub.mjs", import.meta.url).href,
+                fileURLToPath(new URL("./prune-releases.mjs", import.meta.url)),
+                "--all",
+                "--dry-run",
+                "--json",
+                out
+            ],
+            {
+                encoding: "utf8",
+                env: {
+                    ...process.env,
+                    GITHUB_REPOSITORY: "example/polaris",
+                    GH_TOKEN: "",
+                    GITHUB_TOKEN: "",
+                    PRUNE_FIXTURE: fileURLToPath(new URL("./fixtures/releases.json", import.meta.url)),
+                    PRUNE_LATEST: "desktop-v0.1.161"
+                }
+            }
+        );
+        assert.equal(run.status, 0, run.stderr);
+        assert.doesNotMatch(run.stdout, /deleted /);
+        const written = JSON.parse(readFileSync(out, "utf8"));
+        assert.equal(written.latest, "desktop-v0.1.161");
+        const now = Date.parse(written.now);
+        for (const [name, product] of Object.entries(PRODUCTS)) {
+            const { keep, prune } = selectPrunable(RELEASES, product, { now, graceMs: HOUR, latestTag: "desktop-v0.1.161" });
+            assert.deepEqual(
+                written.plan[name].keep.map((entry) => entry.tag),
+                keep.map((entry) => entry.tag),
+                name
+            );
+            assert.deepEqual(
+                written.plan[name].prune.map((entry) => entry.tag),
+                prune.map((entry) => entry.tag),
+                name
+            );
+            for (const entry of prune) assert.match(run.stdout, new RegExp(`delete  ${entry.tag} \\(dry run\\)`));
+        }
+        assert.ok(written.plan.desktop.keep.some((entry) => entry.tag === "desktop-v0.1.161"));
+        assert.ok(written.plan.android.prune.every((entry) => entry.deleteTag === false));
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });

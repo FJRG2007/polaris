@@ -35,6 +35,7 @@ on:
     paths:
       - ".github/scripts/prune-releases*"
       - ".github/scripts/fixtures/releases.json"
+      - ".github/scripts/fixtures/fetch-stub.mjs"
       - ".github/workflows/prune-releases.yml"
 
 permissions:
