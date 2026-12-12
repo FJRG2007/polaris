@@ -19,9 +19,9 @@ export interface WordedGrant {
     readonly capability: string;
 }
 
-export async function wordGrants<
-    T extends { subject: string; subjectId: string; capability: string }
->(grants: readonly T[]): Promise<(Omit<T, "capability"> & WordedGrant)[]> {
+export async function wordGrants<T extends { subject: string; subjectId: string; capability: string }>(
+    grants: readonly T[]
+): Promise<(Omit<T, "capability"> & WordedGrant)[]> {
     if (grants.length === 0) return [];
     const [common, accountOrgs, locale] = await Promise.all([
         getTranslations("common"),
@@ -29,23 +29,16 @@ export async function wordGrants<
         getLocale()
     ]);
     const kind = (subject: string) => {
-        if (core.isCoreGrantSubject(subject))
-            return common(`share.subjects.${subject}` as Parameters<typeof common>[0]);
+        if (core.isCoreGrantSubject(subject)) return common(`share.subjects.${subject}` as Parameters<typeof common>[0]);
         const declared = core.appShareSubject(subject);
-        return (
-            declared?.label[locale] ??
-            declared?.label["en-US"] ??
-            accountOrgs("people.outside.otherKind")
-        );
+        return declared?.label[locale] ?? declared?.label["en-US"] ?? accountOrgs("people.outside.otherKind");
     };
     const capability = await capabilityWords();
     return Promise.all(
         grants.map(async (grant) => ({
             ...grant,
             kind: kind(grant.subject),
-            href: core.isGrantSubject(grant.subject)
-                ? await shareHref(grant.subject, grant.subjectId)
-                : null,
+            href: core.isGrantSubject(grant.subject) ? await shareHref(grant.subject, grant.subjectId) : null,
             capability: capability(grant.capability)
         }))
     );

@@ -315,19 +315,10 @@ export interface ChannelAccess {
  * there. It reads and posts like a member and administers nothing; an archived
  * conversation is closed to it as to anybody.
  */
-async function serviceAccess(
-    service: ServiceKind,
-    channelId: string
-): Promise<ChannelAccess | null> {
+async function serviceAccess(service: ServiceKind, channelId: string): Promise<ChannelAccess | null> {
     const channel = await prisma.chatChannel.findUnique({
         where: { id: channelId },
-        select: {
-            id: true,
-            kind: true,
-            spaceId: true,
-            archived: true,
-            space: { select: { archived: true } }
-        }
+        select: { id: true, kind: true, spaceId: true, archived: true, space: { select: { archived: true } } }
     });
     if (!channel || !(await serviceReaches(service, channelId))) return null;
     return {
@@ -506,8 +497,7 @@ export async function reachableChannels(
     for (const channel of channels) {
         const view = { channelId: channel.id, spaceId: channel.spaceId, kind: channel.kind };
         const reachedOrdinarily = channel.spaceId
-            ? Boolean(standings.get(channel.spaceId)) &&
-              (!channel.private || member.has(channel.id))
+            ? Boolean(standings.get(channel.spaceId)) && (!channel.private || member.has(channel.id))
             : member.has(channel.id);
         // A direct message or group has nothing past its row to ask about.
         if (reachedOrdinarily || (channel.spaceId && (await channelAccess(actor, channel.id))))
@@ -828,9 +818,7 @@ export async function conversationAudienceWhere(
     if (!parts) return null;
     return {
         OR: [
-            ...(parts.spaceId
-                ? [{ chatSpaceMemberships: { some: { spaceId: parts.spaceId } } }]
-                : []),
+            ...(parts.spaceId ? [{ chatSpaceMemberships: { some: { spaceId: parts.spaceId } } }] : []),
             ...(parts.ownerId ? [{ id: parts.ownerId }] : []),
             { chatChannelMemberships: { some: { channelId: parts.channelId } } }
         ]
@@ -996,12 +984,10 @@ export function roomMentionsAllowed(
      *  channel in a space. */
     spaceAdmin = false
 ): boolean {
-    if (channel.kind === "group")
-        return groupOwnerId(channel) === actorId || channel.membersMayMention;
+    if (channel.kind === "group") return groupOwnerId(channel) === actorId || channel.membersMayMention;
     // A channel in a space tells the whole space, so it is the space's admins'
     // to use unless they handed it out - Discord's "Mention @everyone".
-    if (channel.spaceId && channel.space)
-        return spaceAdmin || channel.space.membersMayMentionEveryone;
+    if (channel.spaceId && channel.space) return spaceAdmin || channel.space.membersMayMentionEveryone;
     return true;
 }
 

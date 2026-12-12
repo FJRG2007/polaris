@@ -126,13 +126,7 @@ function address(row: CardRow): string {
 }
 
 /** The address is an administrator's to see, so it is left off everyone else's card. */
-function card(
-    row: CardRow,
-    manager = true,
-    route?: RouteRow,
-    saved = false,
-    connectable = true
-): ComputerCard {
+function card(row: CardRow, manager = true, route?: RouteRow, saved = false, connectable = true): ComputerCard {
     const way = route ?? row;
     return {
         ...(manager ? { address: address(row) } : {}),
@@ -243,11 +237,7 @@ export async function listComputers(
             : [];
     const guestIds =
         shelf.orgId === null && granted.length > 0
-            ? await host.accessGrants.outsideGrantedIds(
-                  user.id,
-                  COMPUTER_SUBJECT,
-                  granted.slice(0, MAX_SHARED)
-              )
+            ? await host.accessGrants.outsideGrantedIds(user.id, COMPUTER_SUBJECT, granted.slice(0, MAX_SHARED))
             : [];
     // A share taken back takes this person's saved sign-in for it with it (this shelf's only).
     if (!shelf.seesAll && !query.cursor) {
@@ -303,13 +293,7 @@ export async function listComputers(
         // computer on it, or was given this one; the rest see it and are told why not.
         computers: page.map((row) => {
             const guest = guestSet.has(row.id);
-            const shown = card(
-                row,
-                manager && !guest,
-                routes.get(row.id),
-                saved.has(row.id),
-                manager || shelf.connects || grantedSet.has(row.id)
-            );
+            const shown = card(row, manager && !guest, routes.get(row.id), saved.has(row.id), manager || shelf.connects || grantedSet.has(row.id));
             return guest ? { ...shown, guest } : shown;
         }),
         manager,
@@ -325,11 +309,7 @@ export async function mayConnect(user: SessionUser, computerId: string): Promise
     // The same rules the list draws its Connect button from (`currentShelf`):
     // the member's role in the organization, or a live share of this computer.
     const permissions = orgId ? await orgPermissions(user, orgId) : null;
-    if (
-        permissions &&
-        ROLE_REACHES.connect.some((permission) => hasOrgPermission(permissions, permission))
-    )
-        return true;
+    if (permissions && ROLE_REACHES.connect.some((permission) => hasOrgPermission(permissions, permission))) return true;
     const grants = await host.accessGrants.liveGrants(user.id, COMPUTER_SUBJECT, computerId);
     if (!grants.some((grant) => grant.capability === CONNECT_CAPABILITY)) return false;
     if (orgId === null || permissions !== null) return true;

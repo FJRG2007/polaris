@@ -141,10 +141,7 @@ export type GrantedOrgPermission = OrgPermission | typeof ALL_ORG_PERMISSIONS;
  * organization's own group, which is no app.
  */
 export const ORG_PERMISSION_META: Readonly<
-    Record<
-        CoreOrgPermission,
-        { area: OrgPermissionArea; label: string; app?: string; appIcon: string | null }
-    >
+    Record<CoreOrgPermission, { area: OrgPermissionArea; label: string; app?: string; appIcon: string | null }>
 > = {
     "org.read": {
         area: "Organization",
@@ -156,21 +153,13 @@ export const ORG_PERMISSION_META: Readonly<
         label: "Change the organization's name, handle, description and photo",
         appIcon: null
     },
-    "activity.read": {
-        area: "Organization",
-        label: "Read the organization's activity log",
-        appIcon: null
-    },
+    "activity.read": { area: "Organization", label: "Read the organization's activity log", appIcon: null },
     "people.manage": {
         area: "Organization",
         label: "Invite and remove people, and set their role and access",
         appIcon: null
     },
-    "teams.manage": {
-        area: "Organization",
-        label: "Create teams and run their rosters",
-        appIcon: null
-    },
+    "teams.manage": { area: "Organization", label: "Create teams and run their rosters", appIcon: null },
     "roles.manage": {
         area: "Organization",
         label: "Define what the organization's roles may do",
@@ -181,19 +170,11 @@ export const ORG_PERMISSION_META: Readonly<
         label: "Deploy and configure the organization's services",
         appIcon: "apps"
     },
-    "domains.manage": {
-        area: "Domains",
-        label: "Add and verify the organization's domains",
-        appIcon: "apps"
-    },
+    "domains.manage": { area: "Domains", label: "Add and verify the organization's domains", appIcon: "apps" },
     // Who is in the shared vault and what is in it. NOT the ability to read what
     // is in it: that needs the organization's key, which only a member somebody
     // has already vouched for holds, and no permission can hand it over.
-    "vault.manage": {
-        area: "Vault",
-        label: "Run the shared vault's collections and members",
-        appIcon: "vault"
-    },
+    "vault.manage": { area: "Vault", label: "Run the shared vault's collections and members", appIcon: "vault" },
     // Giving somebody the company address or the support mailbox, and taking
     // it back when they leave. Never reading what is in one.
     "mail.manage": {
@@ -203,21 +184,13 @@ export const ORG_PERMISSION_META: Readonly<
     },
     // Reading is not here because reading is not a permission: every member
     // opens the organization's files. This is being able to change them.
-    "drive.manage": {
-        area: "Drive",
-        label: "Add to and change the organization's files",
-        appIcon: "drive"
-    },
+    "drive.manage": { area: "Drive", label: "Add to and change the organization's files", appIcon: "drive" },
     "agents.manage": {
         area: "Code",
         label: "Start agent sessions and run the organization's environments",
         appIcon: "apps"
     },
-    "spaces.manage": {
-        area: "Tasks",
-        label: "Create and run the organization's spaces",
-        appIcon: "tasks"
-    }
+    "spaces.manage": { area: "Tasks", label: "Create and run the organization's spaces", appIcon: "tasks" }
 };
 
 /**
@@ -260,14 +233,10 @@ export interface AppOrgPermissionDefinition {
     readonly area?: Readonly<Record<string, string>>;
 }
 
-type AppOrgPermissionRegistry = Map<
-    string,
-    { app: string; definitions: readonly AppOrgPermissionDefinition[] }
->;
+type AppOrgPermissionRegistry = Map<string, { app: string; definitions: readonly AppOrgPermissionDefinition[] }>;
 
-const orgRegistry = ((globalThis as Record<symbol, unknown>)[
-    Symbol.for("polaris.org-permissions.apps")
-] ??= new Map()) as AppOrgPermissionRegistry;
+const orgRegistry = ((globalThis as Record<symbol, unknown>)[Symbol.for("polaris.org-permissions.apps")] ??=
+    new Map()) as AppOrgPermissionRegistry;
 
 const CORE_ORG_PERMISSIONS: ReadonlySet<string> = new Set(ORG_PERMISSIONS);
 const APP_ORG_KEY = /^[a-z][a-z0-9-]{0,47}(\.[a-z][a-zA-Z0-9-]{0,47}){1,3}$/;
@@ -279,20 +248,12 @@ export function isAppOrgPermissionKey(key: string): boolean {
 
 /** Register (or replace) the organization permissions an app declares; a core
  *  one, a malformed one or another app's is ignored. */
-export function registerAppOrgPermissions(
-    app: string,
-    definitions: readonly AppOrgPermissionDefinition[]
-): void {
+export function registerAppOrgPermissions(app: string, definitions: readonly AppOrgPermissionDefinition[]): void {
     const taken = new Set(
-        [...orgRegistry.values()]
-            .filter((entry) => entry.app !== app)
-            .flatMap((entry) => entry.definitions.map((one) => one.key))
+        [...orgRegistry.values()].filter((entry) => entry.app !== app).flatMap((entry) => entry.definitions.map((one) => one.key))
     );
     const kept = definitions.filter(
-        (definition) =>
-            isAppOrgPermissionKey(definition.key) &&
-            !taken.has(definition.key) &&
-            typeof definition.label["en-US"] === "string"
+        (definition) => isAppOrgPermissionKey(definition.key) && !taken.has(definition.key) && typeof definition.label["en-US"] === "string"
     );
     if (kept.length === 0) orgRegistry.delete(app);
     else orgRegistry.set(app, { app, definitions: kept });
@@ -306,9 +267,7 @@ export function retainAppOrgPermissions(keep: Iterable<string>): void {
 
 /** Every organization permission the installed apps registered, with the app each came from. */
 export function appOrgPermissions(): (AppOrgPermissionDefinition & { readonly app: string })[] {
-    return [...orgRegistry.values()].flatMap((entry) =>
-        entry.definitions.map((definition) => ({ ...definition, app: entry.app }))
-    );
+    return [...orgRegistry.values()].flatMap((entry) => entry.definitions.map((definition) => ({ ...definition, app: entry.app })));
 }
 
 /** Every organization permission this Polaris knows: its own, then those the apps registered. */
@@ -329,12 +288,7 @@ export function listedOrgPermissions(installed: Iterable<string>): OrgPermission
         const app = ORG_PERMISSION_META[permission].app;
         return !app || present.has(app);
     });
-    return [
-        ...own,
-        ...appOrgPermissions()
-            .filter((definition) => present.has(definition.app))
-            .map((definition) => definition.key)
-    ];
+    return [...own, ...appOrgPermissions().filter((definition) => present.has(definition.app)).map((definition) => definition.key)];
 }
 
 /**
@@ -456,8 +410,7 @@ export const orgOverrideSchema = z.object({
             (key) =>
                 key !== "org.read" &&
                 key !== ALL_ORG_PERMISSIONS &&
-                ((ORG_PERMISSIONS as readonly string[]).includes(key) ||
-                    isAppOrgPermissionKey(key)),
+                ((ORG_PERMISSIONS as readonly string[]).includes(key) || isAppOrgPermissionKey(key)),
             "Unknown permission"
         ),
     effect: z.enum(["inherit", ...ORG_OVERRIDE_EFFECTS])
@@ -480,9 +433,7 @@ export function applyOrgOverrides(
         (one) => one.permission !== "org.read" && one.permission !== ALL_ORG_PERMISSIONS
     );
     if (usable.length === 0) return [...granted];
-    const denied = new Set(
-        usable.filter((one) => one.effect === "deny").map((one) => one.permission)
-    );
+    const denied = new Set(usable.filter((one) => one.effect === "deny").map((one) => one.permission));
     const base = granted.includes(ALL_ORG_PERMISSIONS)
         ? denied.size === 0
             ? [...granted]
@@ -506,14 +457,7 @@ export const orgRoleSchema = z.object({
     // Polaris's own, or one shaped like an app's: a role keeps an app's grant
     // while that app is away, so saving it must not refuse or drop it.
     permissions: z
-        .array(
-            z
-                .string()
-                .refine(
-                    (key) => CORE_ORG_PERMISSIONS.has(key) || isAppOrgPermissionKey(key),
-                    "Unknown permission"
-                )
-        )
+        .array(z.string().refine((key) => CORE_ORG_PERMISSIONS.has(key) || isAppOrgPermissionKey(key), "Unknown permission"))
         .max(256)
         .default([])
 });

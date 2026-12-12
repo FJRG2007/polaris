@@ -24,7 +24,13 @@
 import type { CapabilityState } from "./actions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { setUserPermissionAction, userCapabilitiesAction } from "./actions";
-import { Card, CardBody, Skeleton, cn, settingType } from "@polaris/ui";
+import {
+    Card,
+    CardBody,
+    Skeleton,
+    cn,
+    settingType
+} from "@polaris/ui";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { OverridePermissionSections, type OverrideItem } from "@/components/permission-sections";
@@ -34,6 +40,7 @@ import { groupByArea, type Section } from "@/lib/permission-sections";
 type State = "inherit" | "allow" | "deny";
 
 type Entry = CapabilityState & OverrideItem;
+
 
 export function CapabilitiesCard({ userId, onSaved }: { userId: string; onSaved: () => void }) {
     const t = useTranslations("admin");
@@ -124,12 +131,7 @@ export function CapabilitiesCard({ userId, onSaved }: { userId: string; onSaved:
                 </div>
 
                 {isAdmin && (
-                    <p
-                        className={cn(
-                            settingType.small,
-                            "rounded-md bg-muted px-3 py-2 text-muted-foreground"
-                        )}
-                    >
+                    <p className={cn(settingType.small, "rounded-md bg-muted px-3 py-2 text-muted-foreground")}>
                         {t("usersDetail.capabilities.admin")}
                     </p>
                 )}
@@ -155,8 +157,7 @@ export function CapabilitiesCard({ userId, onSaved }: { userId: string; onSaved:
                         onReset={(section) => void resetArea(section)}
                         words={{
                             onlyOverridden: t("usersDetail.capabilities.onlyOverridden"),
-                            overriddenCount: (count) =>
-                                t("usersDetail.capabilities.overriddenCount", { count }),
+                            overriddenCount: (count) => t("usersDetail.capabilities.overriddenCount", { count }),
                             reset: t("usersDetail.capabilities.reset.button"),
                             roleAllows: t("usersDetail.capabilities.roleAllows"),
                             roleDoesNot: t("usersDetail.capabilities.roleDoesNot"),

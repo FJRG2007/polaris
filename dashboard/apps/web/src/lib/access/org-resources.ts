@@ -59,10 +59,7 @@ export async function orgResourceAccess(
 ): Promise<OrgResourceVerdict> {
     const access = orgId ? await resolveOrgAccess(actor, orgId) : null;
     const member = orgId === null || access !== null;
-    if (
-        access &&
-        roleReaches.some((permission) => core.hasOrgPermission(access.permissions, permission))
-    ) {
+    if (access && roleReaches.some((permission) => core.hasOrgPermission(access.permissions, permission))) {
         return { allowed: true, via: "role", member };
     }
     const held = (await liveGrants(actor.id, subject, subjectId)).filter((grant) =>
@@ -71,15 +68,9 @@ export async function orgResourceAccess(
     if (held.length === 0) return { allowed: false, via: null, member };
     if (member) return { allowed: true, via: "grant", member };
     const direct = await prisma.accessGrant.count({
-        where: {
-            id: { in: held.map((grant) => grant.id) },
-            principalType: "user",
-            principalId: actor.id
-        }
+        where: { id: { in: held.map((grant) => grant.id) }, principalType: "user", principalId: actor.id }
     });
-    return direct > 0
-        ? { allowed: true, via: "grant", member }
-        : { allowed: false, via: null, member };
+    return direct > 0 ? { allowed: true, via: "grant", member } : { allowed: false, via: null, member };
 }
 
 /**
@@ -106,21 +97,11 @@ export async function outsideGrantedIds(
     const orgIds = [...new Set(rows.flatMap((row) => (row.orgId ? [row.orgId] : [])))];
     if (orgIds.length === 0) return [];
     const [memberships, owned] = await Promise.all([
-        prisma.organizationMember.findMany({
-            where: { userId, orgId: { in: orgIds } },
-            select: { orgId: true }
-        }),
-        prisma.organization.findMany({
-            where: { ownerId: userId, id: { in: orgIds } },
-            select: { id: true }
-        })
+        prisma.organizationMember.findMany({ where: { userId, orgId: { in: orgIds } }, select: { orgId: true } }),
+        prisma.organization.findMany({ where: { ownerId: userId, id: { in: orgIds } }, select: { id: true } })
     ]);
     const on = new Set([...memberships.map((row) => row.orgId), ...owned.map((row) => row.id)]);
-    return [
-        ...new Set(
-            rows.filter((row) => row.orgId && !on.has(row.orgId)).map((row) => row.subjectId)
-        )
-    ];
+    return [...new Set(rows.filter((row) => row.orgId && !on.has(row.orgId)).map((row) => row.subjectId))];
 }
 
 /** One thing an outside collaborator was given. */
@@ -148,17 +129,11 @@ export const OUTSIDE_GRANTS_MAX = 500;
 
 /** Each subject kind whose things have a readable name, and how to read a page of them. */
 const NAMED: Partial<Record<string, (ids: string[]) => Promise<{ id: string; name: string }[]>>> = {
-    "task.space": (ids) =>
-        prisma.taskSpace.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
-    "note.space": (ids) =>
-        prisma.noteSpace.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
-    "chat.space": (ids) =>
-        prisma.chatSpace.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
+    "task.space": (ids) => prisma.taskSpace.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
+    "note.space": (ids) => prisma.noteSpace.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
+    "chat.space": (ids) => prisma.chatSpace.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
     "remote-desktops.computer": (ids) =>
-        prisma.remoteComputer.findMany({
-            where: { id: { in: ids } },
-            select: { id: true, name: true }
-        })
+        prisma.remoteComputer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })
 };
 
 /** The readable names of these things, keyed `subject:id`: one query per kind
@@ -168,14 +143,12 @@ export async function subjectNames(
 ): Promise<Map<string, string>> {
     const names = new Map<string, string>();
     const bySubject = new Map<string, string[]>();
-    for (const thing of things)
-        bySubject.set(thing.subject, [...(bySubject.get(thing.subject) ?? []), thing.subjectId]);
+    for (const thing of things) bySubject.set(thing.subject, [...(bySubject.get(thing.subject) ?? []), thing.subjectId]);
     await Promise.all(
         [...bySubject].map(async ([subject, ids]) => {
             const read = NAMED[subject];
             if (!read) return;
-            for (const row of await read([...new Set(ids)]))
-                names.set(`${subject}:${row.id}`, row.name);
+            for (const row of await read([...new Set(ids)])) names.set(`${subject}:${row.id}`, row.name);
         })
     );
     return names;
@@ -187,10 +160,7 @@ export async function subjectNames(
  * (past their end date or out of uses) are left off. Bounded: the newest
  * `OUTSIDE_GRANTS_MAX` such grants at most, the roster excluded before the limit.
  */
-export async function outsideCollaborators(
-    orgId: string,
-    now = new Date()
-): Promise<OutsideCollaboratorView[]> {
+export async function outsideCollaborators(orgId: string, now = new Date()): Promise<OutsideCollaboratorView[]> {
     const picked = await prisma.$queryRaw<{ id: string }[]>`
         SELECT g."id" FROM "AccessGrant" g
         WHERE g."orgId" = ${orgId}::uuid
@@ -204,14 +174,7 @@ export async function outsideCollaborators(
     if (picked.length === 0) return [];
     const outside = await prisma.accessGrant.findMany({
         where: { id: { in: picked.map((row) => row.id) } },
-        select: {
-            id: true,
-            subjectType: true,
-            subjectId: true,
-            principalId: true,
-            capability: true,
-            createdAt: true
-        },
+        select: { id: true, subjectType: true, subjectId: true, principalId: true, capability: true, createdAt: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }]
     });
     if (outside.length === 0) return [];
@@ -220,9 +183,8 @@ export async function outsideCollaborators(
         select: { id: true, name: true, username: true, image: true }
     });
 
-    const names = await subjectNames(
-        outside.map((grant) => ({ subject: grant.subjectType, subjectId: grant.subjectId }))
-    );
+    const names = await subjectNames(outside.map((grant) => ({ subject: grant.subjectType, subjectId: grant.subjectId })));
+
 
     const person = new Map(people.map((row) => [row.id, row]));
     const grouped = new Map<string, OutsideCollaboratorView>();
@@ -255,10 +217,7 @@ export const ORG_THINGS_PER_KIND = 8;
 /** Each kind of an organization's things that can be found by name, filtered by
  *  owner and name in the database. */
 const SEARCHABLE: Partial<
-    Record<
-        string,
-        (orgId: string, term: string, take: number) => Promise<{ id: string; name: string }[]>
-    >
+    Record<string, (orgId: string, term: string, take: number) => Promise<{ id: string; name: string }[]>>
 > = {
     "task.space": (orgId, term, take) =>
         prisma.taskSpace.findMany({

@@ -32,9 +32,7 @@ export interface AppOrgPermissionView {
 
 /** What each permission is called on screen. Core's own labels are the English
  *  source; the keys here are checked against the catalog by the compiler. */
-export const PERMISSION_LABELS: Readonly<
-    Record<core.CoreOrgPermission, NamespaceKey<"accountOrgs">>
-> = {
+export const PERMISSION_LABELS: Readonly<Record<core.CoreOrgPermission, NamespaceKey<"accountOrgs">>> = {
     "org.read": "roles.permissions.orgRead",
     "settings.manage": "roles.permissions.settingsManage",
     "activity.read": "roles.permissions.activityRead",
@@ -89,15 +87,10 @@ export function useOrgPermissionSections(
                     return {
                         id: `org:${area}`,
                         label: t(AREA_LABELS[area]),
-                        app: permissions[0]
-                            ? core.ORG_PERMISSION_META[permissions[0]].appIcon
-                            : null,
+                        app: permissions[0] ? core.ORG_PERMISSION_META[permissions[0]].appIcon : null,
                         items: permissions
                             .filter((permission) => listed.has(permission))
-                            .map((permission) => ({
-                                id: permission,
-                                label: t(PERMISSION_LABELS[permission])
-                            }))
+                            .map((permission) => ({ id: permission, label: t(PERMISSION_LABELS[permission]) }))
                     };
                 }),
                 ...[...new Set(fromApps.map((permission) => permission.area))].map((area) => {

@@ -8,7 +8,4 @@
 import manifest from "../../package.json";
 import { registerAppOrgPermissions, type AppOrgPermissionDefinition } from "@polaris/core";
 
-registerAppOrgPermissions(
-    manifest.polaris.id,
-    manifest.polaris.orgPermissionDefs as readonly AppOrgPermissionDefinition[]
-);
+registerAppOrgPermissions(manifest.polaris.id, manifest.polaris.orgPermissionDefs as readonly AppOrgPermissionDefinition[]);

@@ -170,11 +170,7 @@ export function PermissionSections<T extends SectionItem>({
                                         }
                                         className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-start text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
                                     >
-                                        <PolarisAppIcon
-                                            appId={app}
-                                            label={section.label}
-                                            size={18}
-                                        />
+                                        <PolarisAppIcon appId={app} label={section.label} size={18} />
                                         <span
                                             className="min-w-0 flex-1 truncate font-medium"
                                             title={section.label}
@@ -352,10 +348,7 @@ export function OverridePermissionSections({
     onReset: (section: Section<OverrideItem>) => void;
 }) {
     const [onlyOverridden, setOnlyOverridden] = useState(false);
-    const overriddenTotal = sections.reduce(
-        (sum, section) => sum + section.items.filter(isOverridden).length,
-        0
-    );
+    const overriddenTotal = sections.reduce((sum, section) => sum + section.items.filter(isOverridden).length, 0);
 
     return (
         <PermissionSections
@@ -375,9 +368,7 @@ export function OverridePermissionSections({
             }
             summary={(section) => {
                 const count = section.items.filter(isOverridden).length;
-                return count > 0 ? (
-                    <Badge variant="primary">{words.overriddenCount(count)}</Badge>
-                ) : null;
+                return count > 0 ? <Badge variant="primary">{words.overriddenCount(count)}</Badge> : null;
             }}
             trail={(section) =>
                 hasOverride(section) ? (
@@ -396,10 +387,7 @@ export function OverridePermissionSections({
                     {section.items.map((item) => {
                         const held = disabled || busy === item.id || busy === section.id;
                         return (
-                            <li
-                                key={item.id}
-                                className="flex flex-wrap items-center gap-2 px-3 py-2"
-                            >
+                            <li key={item.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
                                 <span className="min-w-0 flex-[1_1_12rem]">
                                     <span className="block break-words text-sm">{item.label}</span>
                                     <span className="block break-all font-mono text-[0.6875rem] text-foreground-subtle">
@@ -409,9 +397,7 @@ export function OverridePermissionSections({
                                 <span
                                     className={cn(
                                         "shrink-0 text-xs",
-                                        item.inherited
-                                            ? "text-muted-foreground"
-                                            : "text-foreground-subtle"
+                                        item.inherited ? "text-muted-foreground" : "text-foreground-subtle"
                                     )}
                                 >
                                     {item.inherited ? words.roleAllows : words.roleDoesNot}
@@ -420,28 +406,11 @@ export function OverridePermissionSections({
                                     size="sm"
                                     value={item.override ?? "inherit"}
                                     aria-label={words.label(item.label)}
-                                    onValueChange={(next) =>
-                                        onSet(item.id, next as "inherit" | "allow" | "deny")
-                                    }
+                                    onValueChange={(next) => onSet(item.id, next as "inherit" | "allow" | "deny")}
                                     options={[
-                                        {
-                                            value: "inherit",
-                                            label: words.inherit,
-                                            title: words.inheritTitle,
-                                            disabled: held
-                                        },
-                                        {
-                                            value: "allow",
-                                            label: words.allow,
-                                            title: words.allowTitle,
-                                            disabled: held
-                                        },
-                                        {
-                                            value: "deny",
-                                            label: words.deny,
-                                            title: words.denyTitle,
-                                            disabled: held
-                                        }
+                                        { value: "inherit", label: words.inherit, title: words.inheritTitle, disabled: held },
+                                        { value: "allow", label: words.allow, title: words.allowTitle, disabled: held },
+                                        { value: "deny", label: words.deny, title: words.denyTitle, disabled: held }
                                     ]}
                                 />
                             </li>

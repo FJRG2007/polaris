@@ -30,62 +30,33 @@ vi.mock("@polaris/app-host", () => ({
         session: {
             requireUser: vi.fn(async () => ({ id: "u1", isAdmin: false })),
             requirePermission: vi.fn(async () => ({ id: "u1", isAdmin: false })),
-            sessionCan: vi.fn(
-                async (_user: unknown, permission: string) =>
-                    permission === "remote-desktops.use" || state.manager
-            )
+            sessionCan: vi.fn(async (_user: unknown, permission: string) => permission === "remote-desktops.use" || state.manager)
         },
         accessGrants: {
-            grantedSubjects: vi.fn(
-                async () => new Map([...state.granted].map((id) => [id, "connect"]))
-            ),
+            grantedSubjects: vi.fn(async () => new Map([...state.granted].map((id) => [id, "connect"]))),
             liveGrants: vi.fn(async (_user: string, _subject: string, id: string) =>
-                state.granted.has(id)
-                    ? [{ id: "g", capability: "connect", actions: [], until: null }]
-                    : []
+                state.granted.has(id) ? [{ id: "g", capability: "connect", actions: [], until: null }] : []
             ),
             dropGrantsFor: vi.fn(async () => undefined),
             // The dashboard's one check (lib/access/org-resources.ts), as it answers.
             orgResourceAccess: vi.fn(
-                async (
-                    _user: unknown,
-                    _subject: string,
-                    id: string,
-                    orgId: string | null,
-                    _capability: string,
-                    reaches: readonly string[]
-                ) => {
+                async (_user: unknown, _subject: string, id: string, orgId: string | null, _capability: string, reaches: readonly string[]) => {
                     const permissions = orgId ? state.members.get(orgId) : [];
                     const member = orgId === null || permissions !== undefined;
-                    if (
-                        orgId &&
-                        permissions &&
-                        reaches.some(
-                            (key) => permissions.includes(key) || permissions.includes("*")
-                        )
-                    )
+                    if (orgId && permissions && reaches.some((key) => permissions.includes(key) || permissions.includes("*")))
                         return { allowed: true, via: "role", member };
                     const held = state.granted.has(id) && (member || state.direct.has(id));
                     return { allowed: held, via: held ? "grant" : null, member };
                 }
             ),
-            outsideGrantedIds: vi.fn(
-                async (_user: string, _subject: string, ids: readonly string[]) =>
-                    ids.filter((id) => {
-                        const orgId = state.computers.get(id)?.orgId as string | null | undefined;
-                        return (
-                            state.direct.has(id) &&
-                            Boolean(orgId) &&
-                            !state.members.has(orgId as string)
-                        );
-                    })
+            outsideGrantedIds: vi.fn(async (_user: string, _subject: string, ids: readonly string[]) =>
+                ids.filter((id) => {
+                    const orgId = state.computers.get(id)?.orgId as string | null | undefined;
+                    return state.direct.has(id) && Boolean(orgId) && !state.members.has(orgId as string);
+                })
             )
         },
-        auditService: {
-            recordAudit: vi.fn(
-                async (event: Record<string, unknown>) => void state.audits.push(event)
-            )
-        },
+        auditService: { recordAudit: vi.fn(async (event: Record<string, unknown>) => void state.audits.push(event)) },
         remoteDesktopsHost: {
             sealRemoteSecret: vi.fn(async (secret: string) => ({
                 encryptedSecret: Buffer.from(`sealed:${secret}`),
@@ -93,17 +64,11 @@ vi.mock("@polaris/app-host", () => ({
                 secretKeyId: "k1"
             })),
             openRemoteSecret: vi.fn(async (row: { encryptedSecret: Uint8Array | null }) =>
-                row.encryptedSecret
-                    ? Buffer.from(row.encryptedSecret).toString().replace("sealed:", "")
-                    : null
+                row.encryptedSecret ? Buffer.from(row.encryptedSecret).toString().replace("sealed:", "") : null
             ),
             mintDesktopTicket: vi.fn(async (claims: Record<string, unknown>) => {
                 state.tickets.push(claims);
-                return {
-                    token: "ticket",
-                    path: `/api/deploy/ws/desktop/${claims.proto}`,
-                    expiresAt: 0
-                };
+                return { token: "ticket", path: `/api/deploy/ws/desktop/${claims.proto}`, expiresAt: 0 };
             })
         },
         workspaceScope: {
@@ -122,22 +87,12 @@ vi.mock("@polaris/db", () => {
         prisma: {
             remoteComputer: {
                 findMany: vi.fn(
-                    async ({
-                        where
-                    }: {
-                        where?: {
-                            id?: { in: string[] };
-                            orgId?: string | null;
-                            AND?: Record<string, unknown>[];
-                        };
-                    } = {}) =>
+                    async ({ where }: { where?: { id?: { in: string[] }; orgId?: string | null; AND?: Record<string, unknown>[] } } = {}) =>
                         [...state.computers.values()]
                             .filter((row) => !where?.id || where.id.in.includes(row.id as string))
                             .filter((row) => {
                                 // The shelf is the one filter these tests read: every other clause passes.
-                                const orgs = [where ?? {}, ...(where?.AND ?? [])].filter(
-                                    (clause) => "orgId" in clause
-                                );
+                                const orgs = [where ?? {}, ...(where?.AND ?? [])].filter((clause) => "orgId" in clause);
                                 return orgs.every((clause) => (row.orgId ?? null) === clause.orgId);
                             })
                             .map(pick)
@@ -151,25 +106,14 @@ vi.mock("@polaris/db", () => {
                     state.computers.set(PC_B, row);
                     return pick(row);
                 }),
-                update: vi.fn(
-                    async ({
-                        where,
-                        data
-                    }: {
-                        where: { id: string };
-                        data: Record<string, unknown>;
-                    }) => {
-                        const row = { ...state.computers.get(where.id)!, ...data };
-                        state.computers.set(where.id, row);
-                        return pick(row);
-                    }
-                )
+                update: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+                    const row = { ...state.computers.get(where.id)!, ...data };
+                    state.computers.set(where.id, row);
+                    return pick(row);
+                })
             },
             // Nobody here has a way of their own to a computer: every one is Direct.
-            remoteComputerRoute: {
-                findMany: vi.fn(async () => []),
-                findUnique: vi.fn(async () => null)
-            },
+            remoteComputerRoute: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
             // Nobody here has a login of their own saved (saved-logins.test.ts covers those).
             remoteSavedLogin: {
                 findMany: vi.fn(async () => []),
@@ -178,10 +122,7 @@ vi.mock("@polaris/db", () => {
             },
             remoteDesktopSession: {
                 create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
-                    const row = {
-                        id: `0190b9f6-0000-7000-8000-00000000050${state.sessions.length}`,
-                        ...data
-                    };
+                    const row = { id: `0190b9f6-0000-7000-8000-00000000050${state.sessions.length}`, ...data };
                     state.sessions.push(row);
                     return { id: row.id };
                 })
@@ -250,9 +191,7 @@ describe("my computers", () => {
         expect(mine.computers.map((one) => one.id)).toEqual([PC_A]);
         expect(mine.computers[0]).not.toHaveProperty("host");
         state.manager = true;
-        expect((await computers.listComputers(USER)).computers.map((one) => one.id).sort()).toEqual(
-            [PC_A, PC_B].sort()
-        );
+        expect((await computers.listComputers(USER)).computers.map((one) => one.id).sort()).toEqual([PC_A, PC_B].sort());
     });
 
     it("tells a computer with no saved sign-in apart", async () => {
@@ -265,9 +204,7 @@ describe("my computers", () => {
 
 describe("connecting", () => {
     it("refuses a computer that was not shared, without saying it exists", async () => {
-        await expect(computers.startSession(USER, PC_A)).rejects.toMatchObject({
-            key: "errors.notFound"
-        });
+        await expect(computers.startSession(USER, PC_A)).rejects.toMatchObject({ key: "errors.notFound" });
         expect(state.sessions).toHaveLength(0);
         expect(state.tickets).toHaveLength(0);
     });
@@ -285,51 +222,20 @@ describe("connecting", () => {
             domain: "OFFICE",
             askSignIn: false
         });
-        expect(state.sessions[0]).toMatchObject({
-            computerId: PC_A,
-            computerName: "Reception PC",
-            userId: "u1",
-            protocol: "rdp"
-        });
-        expect(state.tickets[0]).toEqual({
-            sid: state.sessions[0]!.id,
-            uid: "u1",
-            cid: PC_A,
-            proto: "rdp",
-            host: "192.168.1.20",
-            port: 3389
-        });
-        expect(
-            state.audits.some(
-                (event) => event.action === "remote-desktops.connect" && event.targetId === PC_A
-            )
-        ).toBe(true);
+        expect(state.sessions[0]).toMatchObject({ computerId: PC_A, computerName: "Reception PC", userId: "u1", protocol: "rdp" });
+        expect(state.tickets[0]).toEqual({ sid: state.sessions[0]!.id, uid: "u1", cid: PC_A, proto: "rdp", host: "192.168.1.20", port: 3389 });
+        expect(state.audits.some((event) => event.action === "remote-desktops.connect" && event.targetId === PC_A)).toBe(true);
     });
 
     it("asks a person for their own sign-in when none is saved", async () => {
         state.granted.add(PC_B);
-        expect(await computers.startSession(USER, PC_B)).toMatchObject({
-            kind: "desktop",
-            protocol: "vnc",
-            askSignIn: true,
-            password: ""
-        });
+        expect(await computers.startSession(USER, PC_B)).toMatchObject({ kind: "desktop", protocol: "vnc", askSignIn: true, password: "" });
     });
 
     it("opens a Polaris server's terminal for an SSH computer", async () => {
         state.manager = true;
-        state.computers.set(PC_B, {
-            ...state.computers.get(PC_B)!,
-            protocol: "ssh",
-            host: "",
-            port: 0,
-            serverId: SERVER
-        });
-        expect(await computers.startSession(USER, PC_B)).toEqual({
-            kind: "terminal",
-            name: "Design Mac",
-            href: `/apps/servers/${SERVER}`
-        });
+        state.computers.set(PC_B, { ...state.computers.get(PC_B)!, protocol: "ssh", host: "", port: 0, serverId: SERVER });
+        expect(await computers.startSession(USER, PC_B)).toEqual({ kind: "terminal", name: "Design Mac", href: `/apps/servers/${SERVER}` });
         expect(state.tickets).toHaveLength(0);
     });
 });
@@ -351,20 +257,10 @@ describe("saving a computer", () => {
             description: ""
         });
         await computers.saveComputer(USER, model.computerSchema.parse(base));
-        expect(Buffer.from(state.computers.get(PC_A)!.encryptedSecret as Buffer).toString()).toBe(
-            "sealed:hunter2"
-        );
-        await computers.saveComputer(
-            USER,
-            model.computerSchema.parse({ ...base, password: "n3w pass" })
-        );
-        expect(Buffer.from(state.computers.get(PC_A)!.encryptedSecret as Buffer).toString()).toBe(
-            "sealed:n3w pass"
-        );
-        await computers.saveComputer(
-            USER,
-            model.computerSchema.parse({ ...base, forgetPassword: true })
-        );
+        expect(Buffer.from(state.computers.get(PC_A)!.encryptedSecret as Buffer).toString()).toBe("sealed:hunter2");
+        await computers.saveComputer(USER, model.computerSchema.parse({ ...base, password: "n3w pass" }));
+        expect(Buffer.from(state.computers.get(PC_A)!.encryptedSecret as Buffer).toString()).toBe("sealed:n3w pass");
+        await computers.saveComputer(USER, model.computerSchema.parse({ ...base, forgetPassword: true }));
         expect(state.computers.get(PC_A)!.encryptedSecret).toBeNull();
     });
 });
@@ -375,14 +271,10 @@ describe("workspaces", () => {
     it("lists the open shelf's computers only, with the ones added before shelves in personal", async () => {
         state.manager = true;
         state.computers.set(PC_B, { ...state.computers.get(PC_B)!, orgId: ORG });
-        expect((await computers.listComputers(USER)).computers.map((one) => one.id)).toEqual([
-            PC_A
-        ]);
+        expect((await computers.listComputers(USER)).computers.map((one) => one.id)).toEqual([PC_A]);
         state.shelf = ORG;
         state.members.set(ORG, ["remote-desktops.manage"]);
-        expect((await computers.listComputers(USER)).computers.map((one) => one.id)).toEqual([
-            PC_B
-        ]);
+        expect((await computers.listComputers(USER)).computers.map((one) => one.id)).toEqual([PC_B]);
     });
 
     it("manages an organization's computers only with its role", async () => {
@@ -443,9 +335,7 @@ describe("workspaces", () => {
         state.computers.set(PC_A, { ...state.computers.get(PC_A)!, orgId: ORG });
         state.granted.add(PC_A);
         expect(await computers.mayConnect(USER, PC_A)).toBe(false);
-        await expect(computers.startSession(USER, PC_A)).rejects.toMatchObject({
-            key: "errors.notFound"
-        });
+        await expect(computers.startSession(USER, PC_A)).rejects.toMatchObject({ key: "errors.notFound" });
         expect(state.tickets).toHaveLength(0);
         state.members.set(ORG, []);
         expect(await computers.mayConnect(USER, PC_A)).toBe(true);
@@ -483,17 +373,13 @@ describe("workspaces", () => {
         expect(seen.computers[0]).not.toHaveProperty("address");
         expect(await computers.mayConnect(USER, PC_A)).toBe(false);
         state.members.set(ORG, ["remote-desktops.connect"]);
-        expect(
-            (await computers.listComputers(USER)).computers.every((one) => one.connectable)
-        ).toBe(true);
+        expect((await computers.listComputers(USER)).computers.every((one) => one.connectable)).toBe(true);
         expect(await computers.mayConnect(USER, PC_A)).toBe(true);
     });
 
     it("refuses a shelf the caller no longer belongs to", async () => {
         state.shelf = ORG;
-        await expect(computers.listComputers(USER)).rejects.toMatchObject({
-            key: "errors.notMember"
-        });
+        await expect(computers.listComputers(USER)).rejects.toMatchObject({ key: "errors.notMember" });
     });
 });
 
@@ -517,22 +403,7 @@ describe("what a computer may be", () => {
         expect(draft({})).toEqual({});
         expect(draft({ host: "  Reception.Office.LAN " })).toEqual({});
         expect(draft({ host: "rdp://10.0.0.5/" })).toEqual({});
-        expect(
-            model.normalizeComputer({
-                ...model.normalizeComputer({
-                    name: " a ",
-                    protocol: "vnc",
-                    host: "x",
-                    port: "",
-                    domain: "d",
-                    username: "",
-                    password: " p ",
-                    forgetPassword: false,
-                    serverId: null,
-                    description: ""
-                })
-            })
-        ).toMatchObject({
+        expect(model.normalizeComputer({ ...model.normalizeComputer({ name: " a ", protocol: "vnc", host: "x", port: "", domain: "d", username: "", password: " p ", forgetPassword: false, serverId: null, description: "" }) })).toMatchObject({
             name: "a",
             port: 5900,
             domain: "",
@@ -541,8 +412,7 @@ describe("what a computer may be", () => {
     });
 
     it("refuses this Polaris itself, metadata addresses, a bad port and an empty name", () => {
-        for (const host of ["localhost", "127.0.0.1", "169.254.169.254", "::1", "0.0.0.0"])
-            expect(draft({ host }).host).toBe("hostLocal");
+        for (const host of ["localhost", "127.0.0.1", "169.254.169.254", "::1", "0.0.0.0"]) expect(draft({ host }).host).toBe("hostLocal");
         expect(draft({ host: "" }).host).toBe("hostRequired");
         expect(draft({ host: "not a host!" }).host).toBe("hostInvalid");
         expect(draft({ port: "70000" }).port).toBe("portInvalid");

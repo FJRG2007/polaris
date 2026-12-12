@@ -57,45 +57,24 @@ export async function memberGrants(orgId: string, userId: string): Promise<Membe
                 {
                     OR: [
                         { principalType: "user", principalId: userId },
-                        ...(teamNames.size > 0
-                            ? [
-                                  {
-                                      principalType: "team",
-                                      principalId: { in: [...teamNames.keys()] }
-                                  }
-                              ]
-                            : []),
+                        ...(teamNames.size > 0 ? [{ principalType: "team", principalId: { in: [...teamNames.keys()] } }] : []),
                         ...(role ? [{ principalType: "role", principalId: role.id }] : [])
                     ]
                 }
             ]
         },
-        select: {
-            id: true,
-            subjectType: true,
-            subjectId: true,
-            capability: true,
-            principalType: true,
-            principalId: true
-        },
+        select: { id: true, subjectType: true, subjectId: true, capability: true, principalType: true, principalId: true },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         take: MEMBER_GRANTS_MAX
     });
-    const names = await subjectNames(
-        rows.map((row) => ({ subject: row.subjectType, subjectId: row.subjectId }))
-    );
+    const names = await subjectNames(rows.map((row) => ({ subject: row.subjectType, subjectId: row.subjectId })));
     return rows.map((row) => ({
         grantId: row.id,
         subject: row.subjectType,
         subjectId: row.subjectId,
         name: names.get(`${row.subjectType}:${row.subjectId}`) ?? null,
         capability: row.capability,
-        via:
-            row.principalType === "team"
-                ? "team"
-                : row.principalType === "role"
-                  ? "role"
-                  : "person",
+        via: row.principalType === "team" ? "team" : row.principalType === "role" ? "role" : "person",
         viaName:
             row.principalType === "team"
                 ? (teamNames.get(row.principalId) ?? null)

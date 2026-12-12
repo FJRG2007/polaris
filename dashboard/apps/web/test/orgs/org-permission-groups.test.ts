@@ -79,9 +79,7 @@ describe("organization permission groups", () => {
         const apps = readdirSync(new URL("apps/", DASHBOARD));
         let checked = 0;
         for (const name of apps) {
-            let manifest: {
-                polaris?: { orgPermissionDefs?: { key: string; area?: Record<string, string> }[] };
-            };
+            let manifest: { polaris?: { orgPermissionDefs?: { key: string; area?: Record<string, string> }[] } };
             try {
                 manifest = JSON.parse(read(`apps/${name}/package.json`));
             } catch {

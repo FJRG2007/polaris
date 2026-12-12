@@ -277,7 +277,9 @@ export async function principalsOfMany(
     if (userIds.length === 0) return [];
     const ids = [...new Set(userIds)];
     const active = memberships.filter((held) => !held.suspendedAt);
-    const pairs = [...new Map(active.map((held) => [`${held.orgId}:${held.role}`, held])).values()];
+    const pairs = [
+        ...new Map(active.map((held) => [`${held.orgId}:${held.role}`, held])).values()
+    ];
     const [teams, roles] = await Promise.all([
         prisma.teamMember.findMany({
             where: { userId: { in: ids } },
@@ -843,10 +845,7 @@ export async function writeGrant(
         throw new GrantError("This already has as many shares as it can hold");
     }
     const orgId = await owningOrg(subject, subjectId);
-    const written = await prisma.accessGrant.create({
-        data: { ...data, orgId },
-        select: { id: true }
-    });
+    const written = await prisma.accessGrant.create({ data: { ...data, orgId }, select: { id: true } });
     return written.id;
 }
 
@@ -872,9 +871,7 @@ export async function writeGrants(
         throw new GrantError("This already has as many shares as it can hold");
     }
     const orgId = await owningOrg(subject, subjectId);
-    const written = await prisma.accessGrant.createMany({
-        data: data.map((row) => ({ ...row, orgId }))
-    });
+    const written = await prisma.accessGrant.createMany({ data: data.map((row) => ({ ...row, orgId })) });
     return written.count;
 }
 

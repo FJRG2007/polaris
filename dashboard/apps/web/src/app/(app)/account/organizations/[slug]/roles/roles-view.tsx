@@ -23,11 +23,7 @@ import { runAction } from "@/lib/run-action";
 import { IdCard, Plus, Trash2 } from "lucide-react";
 import { useConfirm } from "@/components/confirm-dialog";
 import type { OrgRoleView } from "@/lib/orgs/role-service";
-import {
-    GRANTABLE,
-    useOrgPermissionSections,
-    type AppOrgPermissionView
-} from "../org-permission-catalog";
+import { GRANTABLE, useOrgPermissionSections, type AppOrgPermissionView } from "../org-permission-catalog";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { HeldPermissionSections } from "@/components/permission-sections";
 import {
@@ -91,32 +87,32 @@ export function RolesView({
     return (
         <Listed.Provider value={shown}>
             <AppPermissions.Provider value={appPermissions}>
-                <div className="flex flex-col gap-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className={cn(settingType.body, "text-muted-foreground")}>
-                            {t.rich("roles.intro", {
-                                people: (chunks) => (
-                                    <a
-                                        key="people"
-                                        href={`/account/organizations/${orgSlug}/people`}
-                                        className="hover:text-foreground underline"
-                                    >
-                                        {chunks}
-                                    </a>
-                                )
-                            })}
-                        </p>
-                        <Button size="sm" onClick={() => setCreating(true)}>
-                            <Plus className="size-4 shrink-0" /> {t("roles.new")}
-                        </Button>
-                    </div>
-
-                    {roles.map((role) => (
-                        <RoleCard key={role.id} orgId={orgId} role={role} />
-                    ))}
-
-                    <NewRoleDialog orgId={orgId} open={creating} onOpenChange={setCreating} />
+            <div className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t.rich("roles.intro", {
+                            people: (chunks) => (
+                                <a
+                                    key="people"
+                                    href={`/account/organizations/${orgSlug}/people`}
+                                    className="hover:text-foreground underline"
+                                >
+                                    {chunks}
+                                </a>
+                            )
+                        })}
+                    </p>
+                    <Button size="sm" onClick={() => setCreating(true)}>
+                        <Plus className="size-4 shrink-0" /> {t("roles.new")}
+                    </Button>
                 </div>
+
+                {roles.map((role) => (
+                    <RoleCard key={role.id} orgId={orgId} role={role} />
+                ))}
+
+                <NewRoleDialog orgId={orgId} open={creating} onOpenChange={setCreating} />
+            </div>
             </AppPermissions.Provider>
         </Listed.Provider>
     );
@@ -196,14 +192,10 @@ function RoleCard({ orgId, role }: { orgId: string; role: OrgRoleView }) {
             </CardHeader>
             <CardBody className="flex flex-col gap-4">
                 {role.description && (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>
-                        {role.description}
-                    </p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{role.description}</p>
                 )}
                 {locked ? (
-                    <p className={cn(settingType.body, "text-muted-foreground")}>
-                        {t("roles.locked")}
-                    </p>
+                    <p className={cn(settingType.body, "text-muted-foreground")}>{t("roles.locked")}</p>
                 ) : (
                     <>
                         <PermissionGrid
@@ -367,9 +359,7 @@ function NewRoleDialog({
                     }}
                 >
                     <div className="flex flex-wrap gap-3">
-                        <label
-                            className={cn(settingType.hint, "flex min-w-40 flex-1 flex-col gap-1")}
-                        >
+                        <label className={cn(settingType.hint, "flex min-w-40 flex-1 flex-col gap-1")}>
                             {t("form.name")}
                             <Input
                                 value={name}
@@ -381,9 +371,7 @@ function NewRoleDialog({
                                 }}
                             />
                         </label>
-                        <label
-                            className={cn(settingType.hint, "flex min-w-40 flex-1 flex-col gap-1")}
-                        >
+                        <label className={cn(settingType.hint, "flex min-w-40 flex-1 flex-col gap-1")}>
                             {t("form.handle")}
                             <Input
                                 value={slug}
@@ -408,10 +396,7 @@ function NewRoleDialog({
                     {error && (
                         <p
                             role="alert"
-                            className={cn(
-                                settingType.body,
-                                "bg-danger-soft text-danger-ink rounded-md px-3 py-2"
-                            )}
+                            className={cn(settingType.body, "bg-danger-soft text-danger-ink rounded-md px-3 py-2")}
                         >
                             {error}
                         </p>

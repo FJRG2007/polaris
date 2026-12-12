@@ -172,9 +172,7 @@ test("every bundled app's organization permissions pass the group rule", () => {
         if (!existsSync(file)) continue;
         const pkg = JSON.parse(readFileSync(file, "utf8"));
         if (!pkg.polaris?.orgPermissionDefs) continue;
-        const problems = manifestProblems(pkg).filter((problem) =>
-            problem.includes("orgPermissionDefs")
-        );
+        const problems = manifestProblems(pkg).filter((problem) => problem.includes("orgPermissionDefs"));
         assert.deepEqual(problems, [], name);
     }
 });

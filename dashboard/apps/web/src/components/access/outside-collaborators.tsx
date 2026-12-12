@@ -17,16 +17,7 @@ import { ExternalLink, UserRoundX, X } from "lucide-react";
 import { revokeShareAction } from "@/app/(app)/access-actions";
 import { PersonName, PersonRow } from "@/components/person-name";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import {
-    Badge,
-    Card,
-    CardBody,
-    CardHeader,
-    CardTitle,
-    cn,
-    settingType,
-    useToast
-} from "@polaris/ui";
+import { Badge, Card, CardBody, CardHeader, CardTitle, cn, settingType, useToast } from "@polaris/ui";
 
 export interface OutsideGrantRow {
     readonly grantId: string;
@@ -48,11 +39,7 @@ export interface OutsideCollaboratorRow {
     readonly grants: readonly OutsideGrantRow[];
 }
 
-export function OutsideCollaborators({
-    people: initial
-}: {
-    people: readonly OutsideCollaboratorRow[];
-}) {
+export function OutsideCollaborators({ people: initial }: { people: readonly OutsideCollaboratorRow[] }) {
     const t = useTranslations("accountOrgs");
     const toast = useToast();
     const [confirm, confirmElement] = useConfirm();
@@ -74,19 +61,14 @@ export function OutsideCollaborators({
             current
                 .map((entry) =>
                     entry.userId === person.userId
-                        ? {
-                              ...entry,
-                              grants: entry.grants.filter((one) => one.grantId !== grant.grantId)
-                          }
+                        ? { ...entry, grants: entry.grants.filter((one) => one.grantId !== grant.grantId) }
                         : entry
                 )
                 .filter((entry) => entry.grants.length > 0)
         );
-        const result = await revokeShareAction(grant.subject, grant.subjectId, grant.grantId).catch(
-            () => ({
-                error: t("people.outside.revokeFailed")
-            })
-        );
+        const result = await revokeShareAction(grant.subject, grant.subjectId, grant.grantId).catch(() => ({
+            error: t("people.outside.revokeFailed")
+        }));
         if (result.error) {
             setPeople(before);
             toast.show({ title: result.error });
@@ -120,23 +102,11 @@ export function OutsideCollaborators({
                                 {person.grants.map((grant) => {
                                     const what = grant.name ?? grant.kind;
                                     return (
-                                        <li
-                                            key={grant.grantId}
-                                            className="flex min-w-0 flex-wrap items-center gap-2"
-                                        >
-                                            <span
-                                                className={cn(
-                                                    settingType.hint,
-                                                    "min-w-0 flex-[1_1_10rem] truncate"
-                                                )}
-                                                title={`${what} - ${grant.kind}`}
-                                            >
+                                        <li key={grant.grantId} className="flex min-w-0 flex-wrap items-center gap-2">
+                                            <span className={cn(settingType.hint, "min-w-0 flex-[1_1_10rem] truncate")} title={`${what} - ${grant.kind}`}>
                                                 {grant.name ? (
                                                     <>
-                                                        <span className="text-foreground">
-                                                            {grant.name}
-                                                        </span>{" "}
-                                                        · {grant.kind}
+                                                        <span className="text-foreground">{grant.name}</span> · {grant.kind}
                                                     </>
                                                 ) : (
                                                     grant.kind || t("people.outside.unnamed")
@@ -156,10 +126,7 @@ export function OutsideCollaborators({
                                             <button
                                                 type="button"
                                                 className="text-muted-foreground hover:bg-danger-soft hover:text-danger inline-flex size-11 items-center justify-center rounded-md transition-colors sm:size-8"
-                                                aria-label={t("people.outside.revokeLabel", {
-                                                    name: person.name,
-                                                    what
-                                                })}
+                                                aria-label={t("people.outside.revokeLabel", { name: person.name, what })}
                                                 title={t("people.outside.revoke")}
                                                 onClick={() => void revoke(person, grant)}
                                             >
