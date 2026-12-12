@@ -327,7 +327,9 @@
             "portTaken": "Otro programa de este servidor ya usa el puerto 8443, 8080, 3478 o 10001, que necesita el controlador. Detenlo y vuelve a intentarlo.",
             "controllerRunning": "Polaris ya ejecuta un controlador UniFi.",
             "adoptFailed": "El dispositivo aceptó el acceso pero se negó a apuntar a Polaris. Restablécelo de fábrica y vuelve a intentarlo.",
-            "noLanAddress": "Polaris aún no conoce su propia dirección en tu red, así que el dispositivo no sabría dónde informar. Vuelve a intentarlo en un minuto."
+            "noLanAddress": "Polaris aún no conoce su propia dirección en tu red, así que el dispositivo no sabría dónde informar. Vuelve a intentarlo en un minuto.",
+            "notSameNetwork": "Polaris solo gestiona dispositivos de su propio segmento de red (los mismos tres primeros números que la dirección de este servidor). Lleva el dispositivo allí o usa el controlador completo.",
+            "changed": "Ese dispositivo informa ahora desde una dirección distinta de la que confirmaste. Revisa la lista y vuelve a intentarlo."
         },
         "networksHint": "Cada red tiene su VLAN, sus direcciones y su DHCP en el router, y su Wi-Fi en cada controlador de puntos de acceso.",
         "networkTitle": "Red",
@@ -483,7 +485,7 @@
             },
             "adoptTitle": "Adoptar un equipo por su dirección",
             "adoptBody": "Polaris accede una vez al dispositivo y le indica que informe aquí con una clave propia.",
-            "addressHint": "Su dirección en tu red, visible en la lista de clientes del router.",
+            "addressHint": "Su dirección en tu red, visible en la lista de clientes del router. Debe compartir los tres primeros números con la dirección de este servidor.",
             "passwordHint": "Un dispositivo restablecido de fábrica usa ubnt en ambos.",
             "problems": {
                 "required": "Obligatorio.",
@@ -491,7 +493,9 @@
                 "badText": "Quita los caracteres de control.",
                 "badHost": "Escribe una dirección como 192.168.1.20.",
                 "notLan": "Usa una dirección de tu propia red."
-            }
+            },
+            "adoptConfirmTitle": "¿Adoptar este dispositivo?",
+            "adoptConfirmBody": "{model} con MAC {mac}, informando desde {ip}. Compara ambos con la etiqueta del dispositivo o la lista de clientes del router: el dispositivo que adoptes recibe su propia clave y se gestiona desde aquí."
         }
     },
     "tryAgain": "Reintentar"

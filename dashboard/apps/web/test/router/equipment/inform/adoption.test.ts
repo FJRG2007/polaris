@@ -21,7 +21,10 @@ vi.mock("@/lib/tls/managed-certificates", () => ({
     openText: (stored: string | null) =>
         stored?.startsWith("sealed:") ? Buffer.from(stored.slice(7), "base64").toString() : null
 }));
-vi.mock("@/lib/host-address", () => ({ getHostLanIp: async () => "192.168.88.10" }));
+vi.mock("@/lib/host-address", () => ({
+    getHostLanIp: async () => "192.168.88.10",
+    getHostLanIps: async () => ["192.168.88.10"]
+}));
 
 const { DEFAULT_KEY_HEX, openJson, readHeader, sealPacket } =
     await import("@/lib/router/equipment/inform/packet");
@@ -80,7 +83,7 @@ describe("a device on the factory key", () => {
 
     it("is adopted from the list: its key goes out under the factory key, then it confirms", async () => {
         await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
-        await native.adoptWaiting({ mac: MAC });
+        await native.adoptWaiting({ mac: MAC, ip: SOURCE });
         expect(settings.get(native.NATIVE_KEY)).not.toMatch(/[0-9a-f]{32}"/); // sealed, never plain
 
         const config = mgmt(
@@ -116,7 +119,7 @@ describe("a device on the factory key", () => {
 
     it("hands its key under the factory key only to the address it was adopted from", async () => {
         await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
-        await native.adoptWaiting({ mac: MAC });
+        await native.adoptWaiting({ mac: MAC, ip: SOURCE });
         expect(
             (await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), "192.168.88.99"))
                 .status
@@ -127,13 +130,13 @@ describe("a device on the factory key", () => {
     });
 
     it("refuses to adopt a device that is not waiting", async () => {
-        await expect(native.adoptWaiting({ mac: MAC })).rejects.toMatchObject({ code: "missing" });
+        await expect(native.adoptWaiting({ mac: MAC, ip: SOURCE })).rejects.toMatchObject({ code: "missing" });
     });
 });
 
 async function adoptedDevice(): Promise<string> {
     await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
-    await native.adoptWaiting({ mac: MAC });
+    await native.adoptWaiting({ mac: MAC, ip: SOURCE });
     const config = mgmt(
         reply(
             await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE),
@@ -243,5 +246,23 @@ describe("the endpoint's guards", () => {
         for (let i = 0; i < 40; i += 1)
             last = (await native.handleInform(Buffer.alloc(0), "10.0.0.9")).status;
         expect(last).toBe(429);
+    });
+});
+
+describe("spoofed waiting entries", () => {
+    it("adopts only the address the operator confirmed", async () => {
+        await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), SOURCE);
+        // The same MAC now claimed from another LAN address after the dialog was shown.
+        await native.handleInform(inform(pending, DEFAULT_KEY_HEX, false), "192.168.88.66");
+        await expect(native.adoptWaiting({ mac: MAC, ip: SOURCE })).rejects.toMatchObject({ code: "changed" });
+        expect((await native.nativeView()).devices).toEqual([]);
+    });
+
+    it("refuses to adopt by an address off this server's segment", async () => {
+        const shell = vi.fn(async () => ({ code: 0 }));
+        await expect(
+            native.adoptByAddress({ address: "192.168.50.20", username: "ubnt", password: "ubnt" }, shell)
+        ).rejects.toMatchObject({ code: "notSameNetwork" });
+        expect(shell).not.toHaveBeenCalled();
     });
 });

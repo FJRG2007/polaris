@@ -327,7 +327,9 @@
             "portTaken": "Another program on this server already uses port 8443, 8080, 3478 or 10001, which the controller needs. Stop it, then try again.",
             "controllerRunning": "Polaris already runs a UniFi controller.",
             "adoptFailed": "The device accepted the sign-in but refused to point at Polaris. Reset it to factory settings and try again.",
-            "noLanAddress": "Polaris does not know its own address on your network yet, so a device would not know where to report. Try again in a minute."
+            "noLanAddress": "Polaris does not know its own address on your network yet, so a device would not know where to report. Try again in a minute.",
+            "notSameNetwork": "Polaris only manages devices on its own network segment (the same first three numbers as this server's address). Move the device there, or use the full controller.",
+            "changed": "That device now reports from a different address than the one you confirmed. Check the list and try again."
         },
         "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
@@ -483,7 +485,7 @@
             },
             "adoptTitle": "Adopt a device by its address",
             "adoptBody": "Polaris signs in to the device once and tells it to report here with a key of its own.",
-            "addressHint": "Its address on your network, shown in your router's client list.",
+            "addressHint": "Its address on your network, shown in your router's client list. It has to share the first three numbers with this server's address.",
             "passwordHint": "A device reset to factory settings uses ubnt for both.",
             "problems": {
                 "required": "Required.",
@@ -491,7 +493,9 @@
                 "badText": "Remove the control characters.",
                 "badHost": "Enter an address such as 192.168.1.20.",
                 "notLan": "Use an address on your own network."
-            }
+            },
+            "adoptConfirmTitle": "Adopt this device?",
+            "adoptConfirmBody": "{model} with MAC {mac}, reporting from {ip}. Check both against the label on the device or your router's client list: the device you adopt gets its own key and is managed from here."
         }
     },
     "tryAgain": "Try again"

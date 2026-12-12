@@ -88,6 +88,21 @@ export function AccessPointsPanel({
             );
     }
 
+    /** Adopting hands the device its key: the operator confirms which device, by MAC and address. */
+    async function adoptWaiting(one: NativeView["waiting"][number]) {
+        const yes = await confirm({
+            title: t("equipment.native.adoptConfirmTitle"),
+            description: t("equipment.native.adoptConfirmBody", {
+                model: one.reading.model || one.reading.name || "-",
+                mac: one.reading.mac,
+                ip: one.source
+            }),
+            confirmLabel: t("equipment.native.adopt")
+        });
+        if (yes)
+            await act(one.reading.mac, () => actions.adoptWaitingAction({ mac: one.reading.mac, ip: one.source }));
+    }
+
     async function stopController() {
         const yes = await confirm({
             title: t("equipment.controller.cancelTitle"),
@@ -179,7 +194,7 @@ export function AccessPointsPanel({
                                     {one.reading.name || one.reading.model || one.reading.mac}
                                 </span>
                                 <span className="font-mono text-xs text-muted-foreground">
-                                    {one.reading.ip ?? one.reading.mac}
+                                    {one.source} - {one.reading.mac}
                                 </span>
                                 <ui.Badge variant="warning">
                                     {one.reset
@@ -190,12 +205,7 @@ export function AccessPointsPanel({
                                     size="sm"
                                     className="ms-auto"
                                     aria-disabled={busy === one.reading.mac}
-                                    onClick={() =>
-                                        busy !== one.reading.mac &&
-                                        void act(one.reading.mac, () =>
-                                            actions.adoptWaitingAction({ mac: one.reading.mac })
-                                        )
-                                    }
+                                    onClick={() => busy !== one.reading.mac && void adoptWaiting(one)}
                                 >
                                     {t("equipment.native.adopt")}
                                 </ui.Button>
