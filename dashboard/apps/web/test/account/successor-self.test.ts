@@ -64,6 +64,8 @@ vi.mock("@/lib/step-up", async (original) => ({
 vi.mock("@/lib/step-up-grant", () => ({ grantStepUp: vi.fn(), stepUpRemainingMs: vi.fn(), STEP_UP_PURPOSES: [] }));
 vi.mock("@/lib/auth", () => ({ auth: {} }));
 vi.mock("@polaris/auth", () => ({}));
+// The real step-up actions, not the shared stand-in (`test/setup/step-up-actions.ts`).
+vi.unmock("@/app/(app)/account/step-up-actions");
 
 const { lookupSuccessor } = await import("../../src/lib/successor-service");
 const { searchSuccessorsAction, setSuccessorAction } = await import(

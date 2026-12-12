@@ -20,7 +20,7 @@ import * as core from "@polaris/core";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { anyStepUpProofSchema, proveStepUp } from "@/lib/step-up";
-import { stepUpRefusal } from "@/lib/step-up-gate";
+import { transferProofRefusal } from "@/lib/transfer/second-factor";
 import * as orgs from "@/lib/orgs/org-service";
 import * as roles from "@/lib/orgs/role-service";
 import { recordAudit } from "@/lib/audit-service";
@@ -244,11 +244,11 @@ export async function changeOrgSlugAction(
 export async function transferOrgAction(
     orgId: string,
     toUserId: string
-): Promise<{ error?: string; stepUp?: true }> {
+): Promise<{ error?: string; stepUp?: true; code?: string }> {
     const caller = await actor();
     try {
         await orgs.requireOrgOwner(caller, orgId);
-        const unproved = await stepUpRefusal(await requireUser(), "ownership-transfer");
+        const unproved = await transferProofRefusal(await requireUser());
         if (unproved) return unproved;
         await orgs.transferOrg(orgId, toUserId);
         await record(caller.id, orgId, "org.transfer", { toUserId });

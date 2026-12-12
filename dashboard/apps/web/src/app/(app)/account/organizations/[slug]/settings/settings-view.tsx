@@ -15,6 +15,7 @@
  * worse than not showing them at all.
  */
 
+import { needsSecondFactor, SecondFactorNotice } from "@/components/transfer/second-factor-notice";
 import { useState } from "react";
 import { cn, settingType, useOptimisticToggle, useOptimisticValue } from "@polaris/ui";
 import * as core from "@polaris/core";
@@ -444,13 +445,15 @@ function TransferCard({
 }) {
     const t = useTranslations("accountOrgs");
     const gate = useStepUpGate("ownership-transfer");
+    const [noFactor, setNoFactor] = useState<string | null>(null);
     return (
         <Card>
             {gate.dialog}
             <CardHeader>
                 <CardTitle>{t("settings.transfer.title")}</CardTitle>
             </CardHeader>
-            <CardBody>
+            <CardBody className="flex flex-col gap-3">
+                {noFactor ? <SecondFactorNotice message={noFactor} /> : null}
                 {candidates.length === 0 ? (
                     <p className={cn(settingType.body, "text-muted-foreground")}>
                         {t("settings.transfer.nobody")}
@@ -479,10 +482,19 @@ function TransferCard({
                                     description: t("settings.transfer.confirmBody"),
                                     confirmLabel: t("settings.transfer.confirm")
                                 });
-                                if (ok)
-                                    await onRun(() =>
-                                        gate.run(() => transferOrgAction(org.id, userId))
+                                if (!ok) return;
+                                setNoFactor(null);
+                                await onRun(async () => {
+                                    const answer = await gate.run(() =>
+                                        transferOrgAction(org.id, userId)
                                     );
+                                    // Said beside the field, with the way to set one up.
+                                    if (answer?.error && needsSecondFactor(answer)) {
+                                        setNoFactor(answer.error);
+                                        return null;
+                                    }
+                                    return answer;
+                                });
                             }}
                         />
                     </label>

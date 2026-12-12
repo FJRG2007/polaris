@@ -40,6 +40,8 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useChat } from "./chat-context";
 import { useRouter } from "next/navigation";
 import { runAction } from "@/lib/run-action";
+import { useStepUpGate } from "@/components/use-step-up-gate";
+import { needsSecondFactor, SecondFactorDialog } from "@/components/transfer/second-factor-notice";
 import {
     useRef,
     useState,
@@ -275,6 +277,8 @@ function PeopleMenu({
     const [removeFriend, removeFriendDialog, removingFriend] = useRemoveFriend(onError, refresh);
     const [busy, setBusy] = useState(false);
     const direct = useOpenDirect(onError);
+    const gate = useStepUpGate("ownership-transfer");
+    const [noFactor, setNoFactor] = useState<string | null>(null);
     // Read once, when the menu is built. A volume is not something that changes
     // under somebody while they are looking at the menu that sets it.
     const [silenced, setSilenced] = useState(() => volumeFor(member.userId) === 0);
@@ -324,6 +328,25 @@ function PeopleMenu({
         setBusy(false);
         if (result?.error) return;
         refresh();
+        onChanged();
+    };
+
+    /** Make them the owner: a transfer, so it asks for a fresh second factor
+     *  first (`lib/transfer/second-factor`), and says how to set one up when
+     *  the account has none. */
+    const transferTo = async () => {
+        setBusy(true);
+        const result = await runAction(
+            () => gate.run(() => actions.transferGroupAction(channel.id, member.userId)),
+            onError
+        );
+        setBusy(false);
+        if (!result) return;
+        if (result.error) {
+            if (needsSecondFactor(result)) setNoFactor(result.error);
+            else onError(result.error);
+            return;
+        }
         onChanged();
     };
 
@@ -580,11 +603,7 @@ function PeopleMenu({
                             dies with an account. */}
                         <menu.Item
                             disabled={working}
-                            onSelect={() =>
-                                void run(() =>
-                                    actions.transferGroupAction(channel.id, member.userId)
-                                )
-                            }
+                            onSelect={() => void transferTo()}
                         >
                             <Crown className="size-3.5" />
                             {t("memberMenu.makeThemTheOwner")}
@@ -692,6 +711,8 @@ function PeopleMenu({
                 onOpenChange={setReporting}
             />
             {removeFriendDialog}
+            {gate.dialog}
+            <SecondFactorDialog message={noFactor} onClose={() => setNoFactor(null)} />
         </menu.Root>
     );
 }
