@@ -47,6 +47,7 @@ import {
     requestFriend,
     requestFriendByUsername,
     respondToRequest,
+    FRIEND_QUERY_MAX,
     type FriendsPage,
     type FriendRequestView
 } from "@/lib/friends-service";
@@ -203,6 +204,9 @@ const friendCursorSchema = z
     .nullable()
     .optional();
 
+/** What the friends list is searched for: trimmed, and empty for everybody. */
+const friendQuerySchema = z.string().trim().max(FRIEND_QUERY_MAX);
+
 /**
  * The next page of friends.
  *
@@ -212,11 +216,12 @@ const friendCursorSchema = z
  * removed while the list is open shifts every offset behind them, and the
  * symptom of that is a name appearing twice or not at all.
  */
-export async function loadFriendsAction(after: unknown): Promise<FriendsPage> {
+export async function loadFriendsAction(after: unknown, query?: unknown): Promise<FriendsPage> {
     const user = await requireUser();
     const parsed = friendCursorSchema.safeParse(after);
-    if (!parsed.success) return { items: [], cursor: null };
-    return listFriendsPage(user.id, { after: parsed.data ?? null });
+    const search = friendQuerySchema.safeParse(query ?? "");
+    if (!parsed.success || !search.success) return { items: [], cursor: null };
+    return listFriendsPage(user.id, { after: parsed.data ?? null, query: search.data });
 }
 
 /**
@@ -310,7 +315,10 @@ export async function saveActivitySettingsAction(input: unknown): Promise<{ erro
 // The timer a new direct message starts with
 // ---------------------------------------------------------------------------
 
-const chatTimerSchema = z.number().int().refine((value) => isVanishDuration(value));
+const chatTimerSchema = z
+    .number()
+    .int()
+    .refine((value) => isVanishDuration(value));
 
 /** The disappearing timer every direct message this account starts begins
  *  with - off, or one of the offered durations. */

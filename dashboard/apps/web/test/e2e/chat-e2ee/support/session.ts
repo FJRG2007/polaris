@@ -186,6 +186,19 @@ export async function signIn(context: BrowserContext, username: string): Promise
     const page = await context.newPage();
     for (let attempt = 1; ; attempt++) {
         await page.goto("/oauth/login");
+        // The form is server-rendered, so it is on screen before React owns it. Filled and submitted
+        // while the page is still hydrating (a busy runner), the words land in the inputs but never in
+        // the form's state, the replayed submit sends nothing, and the page sits on the sign-in screen
+        // until the wait below times out. Wait until React has attached its props to the submit button,
+        // as it does to every element it hydrates.
+        await page.waitForFunction(
+            () => {
+                const button = document.querySelector('form button[type="submit"]');
+                return button !== null && Object.keys(button).some((key) => key.startsWith("__reactProps$"));
+            },
+            undefined,
+            { timeout: 60_000 }
+        );
         await page.locator('input[autocomplete="username"]').fill(username);
         await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
         // Every browser here signs in from 127.0.0.1, and the sign-in limit counts by address: three

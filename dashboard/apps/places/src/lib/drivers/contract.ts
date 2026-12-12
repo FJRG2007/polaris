@@ -23,6 +23,7 @@ import type {
     DeviceReach,
     DeviceState,
     DoorState,
+    ProfileView,
     SwitchSettings
 } from "../device-kinds";
 
@@ -91,6 +92,9 @@ export interface DeviceSnapshot {
     /** A switch's or a socket's settings beside on and off, as far as it
      *  reports them: power-on state, indicator, child lock, timer. */
     readonly switchSettings?: SwitchSettings | null;
+    /** Every property an appliance that describes itself reports and accepts,
+     *  for a `machine` or `equipment` (`profile-kinds`). */
+    readonly profile?: ProfileView | null;
     /** Whether it was read on this network or through the maker's cloud, for
      *  a make that can be reached both ways. Absent for every other make. */
     readonly reach?: DeviceReach | null;

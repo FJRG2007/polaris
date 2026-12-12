@@ -66,7 +66,12 @@ export type EquipmentRefusalCode =
     | "unconfirmed"
     | "wifiPassword"
     | "wanNoGateway"
-    | "wifiNeedsTrunk";
+    | "wifiNeedsTrunk"
+    | "noDaemon"
+    | "daemonAway"
+    | "noAvx"
+    | "portTaken"
+    | "controllerRunning";
 
 /** A reason the screen says in the reader's words; `detail` is the device's own, if any. */
 export class EquipmentRefusal extends Error {
@@ -287,6 +292,19 @@ export async function addEquipment(
         await keep([...entries, kept]);
     });
     return summaryOf(kept);
+}
+
+/** Keeps a device Polaris itself set up and has already reached: the controller it runs. */
+export async function keepEquipment(stored: StoredEquipment): Promise<EquipmentSummary> {
+    const kept = storedEquipmentSchema.parse(stored);
+    return serialized(async () => {
+        const entries = await storedEntries();
+        const list = readable(entries);
+        if (list.some((one) => one.id === kept.id)) return summaryOf(kept);
+        if (list.length >= MAX_EQUIPMENT) throw new EquipmentRefusal("limit");
+        await keep([...entries, kept]);
+        return summaryOf(kept);
+    });
 }
 
 export async function removeEquipment(id: string): Promise<StoredEquipment> {

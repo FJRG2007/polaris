@@ -1,6 +1,6 @@
 {
     "title": "Router",
-    "description": "A machine of yours as this network's router.",
+    "description": "Your network's router, access points and Wi-Fi, run from here.",
     "intro": "Turn one of your Linux machines into this network's router. Lines bring the internet in; networks give your devices addresses.",
     "machine": "Machine",
     "pickMachine": "Pick a machine",
@@ -221,25 +221,33 @@
     "countNetworks": "{count, plural, one {# network} other {# networks}}",
     "countForwards": "{count, plural, one {# open port} other {# open ports}}",
     "countClients": "{count, plural, one {# device} other {# devices}}",
-    "tabMachine": "Linux machine",
-    "tabEquipment": "MikroTik and UniFi",
     "equipment": {
-        "intro": "A MikroTik router and the UniFi controller behind your access points, managed from here.",
-        "addRouter": "Add MikroTik router",
-        "addUnifi": "Add UniFi controller",
+        "intro": "Your router and the controller behind your access points, managed from here.",
+        "addEquipment": "Add equipment",
         "emptyTitle": "No network equipment yet",
-        "emptyBody": "Add your MikroTik router or your UniFi controller to see their ports, internet lines and access points here.",
+        "emptyBody": "Add your router or the controller behind your access points to see their ports, internet lines and access points here.",
         "addTitle": "Add network equipment",
-        "addRouterBody": "The router's REST API answers on its web service. Use an account in a group with the api and rest-api policies.",
-        "addUnifiBody": "The controller your access points are adopted by: a UniFi console or the UniFi Network Application.",
-        "kind": "Type",
-        "kinds": {
-            "routeros": "MikroTik router",
-            "unifi": "UniFi controller"
+        "make": "Make",
+        "search": "Search for a make or a model",
+        "noMatch": "No supported equipment matches \"{query}\".",
+        "change": "Change",
+        "roleNames": {
+            "router": "Router",
+            "controller": "Access point controller"
+        },
+        "providerCopy": {
+            "routeros": {
+                "body": "The router's REST API answers on its web service. Use an account in a group with the api and rest-api policies.",
+                "hostHint": "The router's LAN address, such as 192.168.88.1.",
+                "userHint": "admin, or an account made for Polaris."
+            },
+            "unifi": {
+                "body": "The controller your access points are adopted by: a UniFi console or the UniFi Network Application.",
+                "hostHint": "The console's or the controller's address.",
+                "userHint": "A local account on the controller, not a UI.com sign-in."
+            }
         },
         "host": "Address",
-        "hostRouterHint": "The router's LAN address, such as 192.168.88.1.",
-        "hostUnifiHint": "The console's or the controller's address.",
         "scheme": "Connection",
         "plainLabel": "HTTP (unencrypted)",
         "httpsHint": "You confirm the device's certificate once; any other certificate is refused after that.",
@@ -249,8 +257,6 @@
         "siteHint": "Leave default unless the controller has more than one site.",
         "username": "Username",
         "password": "Password",
-        "userRouterHint": "admin, or an account made for Polaris.",
-        "userUnifiHint": "A local account on the controller, not a UI.com sign-in.",
         "readCertificate": "Read certificate",
         "trustAndAdd": "Trust and add",
         "add": "Add",
@@ -314,9 +320,14 @@
             "unconfirmed": "Polaris could not reach the router after the change. The router undoes it by itself within two minutes.",
             "wifiPassword": "Set a Wi-Fi password for every network broadcast as Wi-Fi.",
             "wanNoGateway": "A DHCP line has no lease yet, so there is no gateway to check it through. Check the cable or the modem, then apply again.",
-            "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Check the port it is plugged into, then apply again."
+            "wifiNeedsTrunk": "Wi-Fi needs the port to your access point. Check the port it is plugged into, then apply again.",
+            "noDaemon": "This edition of Polaris cannot start containers, so it cannot run a controller. Add a controller you already have instead.",
+            "daemonAway": "The host service did not answer. Try again in a moment.",
+            "noAvx": "This server's processor lacks AVX, which the controller's database needs. Add a controller that runs on another machine instead.",
+            "portTaken": "Another program on this server already uses port 8443, 8080, 3478 or 10001, which the controller needs. Stop it, then try again.",
+            "controllerRunning": "Polaris already runs a UniFi controller."
         },
-        "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every UniFi controller.",
+        "networksHint": "Each network gets its own VLAN, addresses and DHCP on the router, and its Wi-Fi on every access point controller.",
         "networkTitle": "Network",
         "networkBody": "Devices on this network get an address from the router and only reach what its role allows.",
         "vlanHint": "2 to 4094, different for each network.",
@@ -335,7 +346,7 @@
         "accessPorts": "Dedicated ports",
         "accessPortsHint": "A device plugged into one of these joins this network without VLAN settings of its own.",
         "trunkPorts": "Ports to access points and switches",
-        "trunkPortsHint": "These carry every network tagged. Check the port your UniFi access point is plugged into.",
+        "trunkPortsHint": "These carry every network tagged. Check the port your access point is plugged into.",
         "wifiOn": "Broadcast as Wi-Fi",
         "security": "Security",
         "securityHints": {
@@ -351,10 +362,10 @@
         "addHomeAutomation": "Add home automation network",
         "homeNetworkTitle": "Home network",
         "homeNetworkBody": "The Wi-Fi your smart home devices join, kept apart from your own devices.",
-        "homeNoRouter": "Add your MikroTik router first",
-        "homeNoRouterBody": "The home automation network lives on its own VLAN of the router, and the UniFi access points broadcast it.",
-        "homeNoUnifi": "No UniFi controller yet: the network works on cable, but nothing broadcasts its Wi-Fi.",
-        "homeAutomationHint": "Devices here reach Polaris and, if you allow it, the internet; never your phones or computers. The port to your access point is set in Router > MikroTik and UniFi.",
+        "homeNoRouter": "Add your router first",
+        "homeNoRouterBody": "The home automation network lives on its own VLAN of the router, and your access points broadcast it.",
+        "homeNoUnifi": "No access point controller yet: the network works on cable, but nothing broadcasts its Wi-Fi.",
+        "homeAutomationHint": "Devices here reach Polaris and, if you allow it, the internet; never your phones or computers. The port to your access point is set in Router > Network equipment.",
         "wanTitle": "Internet lines",
         "wanMode": "How lines are used",
         "wanModes": {
@@ -392,6 +403,45 @@
         },
         "needsTrunk": "Wi-Fi needs the port to your access point. Check it below.",
         "homeNeedsTrunk": "Choose the port your access point is plugged into first, or this Wi-Fi hands out no addresses.",
-        "choosePort": "Choose port"
-    }
+        "choosePort": "Choose port",
+        "controller": {
+            "run": "Run UniFi controller here",
+            "title": "UniFi controller on Polaris",
+            "startTitle": "Run a UniFi controller on this server?",
+            "startBody": "Polaris downloads it (about 600 MB) and keeps it running while it is on this list. It uses up to 2.5 GB of memory. Remove it to stop it.",
+            "start": "Run controller",
+            "phases": {
+                "starting": "Starting",
+                "setup": "Waiting for setup",
+                "failed": "Could not start"
+            },
+            "startingBody": "Downloading and starting. The first start can take several minutes; this card moves on by itself.",
+            "setupIntro": "The controller is up. Finish its first-run setup once, on its own page:",
+            "stepOpen": "Open",
+            "stepCertificate": "Your browser warns about the certificate: the controller signs its own. Continue to the page.",
+            "stepName": "Give the controller any name, choose your country and accept the terms.",
+            "stepLocal": "When it asks you to sign in with a UI account, choose Advanced setup and set up a local account instead.",
+            "stepAccount": "Use exactly this username and password for the local account:",
+            "stepDevices": "Skip adding devices there. Your access points show up here once adopted.",
+            "watching": "Polaris checks every few seconds and adds the controller here as soon as this account signs in.",
+            "cancel": "Stop controller",
+            "cancelTitle": "Stop the UniFi controller?",
+            "cancelBody": "Its containers are removed. Its data is kept, so running it again picks up where it left off.",
+            "retry": "Try again",
+            "dismiss": "Dismiss",
+            "managed": "Runs on Polaris",
+            "open": "Open controller",
+            "signIn": "Show controller sign-in",
+            "removeBody": "The controller Polaris runs stops and its containers are removed. Its data is kept, so running it again picks up where it left off. Access points stay as they are but stop being managed."
+        },
+        "planProblems": {
+            "vlanTaken": "{name} uses a VLAN another network already has.",
+            "subnetOverlap": "The subnet of {name} overlaps another network.",
+            "portTaken": "{name} uses a port that is a trunk or belongs to another network.",
+            "duplicate": "{name} is listed twice.",
+            "oneHomeAutomation": "Only one network can be the home automation network.",
+            "other": "{name} has a field to fix. Edit it to see which."
+        }
+    },
+    "tryAgain": "Try again"
 }

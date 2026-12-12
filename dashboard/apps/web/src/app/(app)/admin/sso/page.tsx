@@ -21,7 +21,7 @@ async function Providers() {
 
 function ProvidersSkeleton() {
     return (
-        <div className="flex max-w-3xl flex-col gap-3" aria-hidden>
+        <div className="flex flex-col gap-3" aria-hidden>
             <div className="flex flex-col gap-3 rounded-lg border p-4">
                 <Skeleton className="h-5 w-40" />
                 <Skeleton className="h-4 w-56" />
@@ -39,7 +39,7 @@ export default async function AdminSsoPage() {
     return (
         // Narrow page, as Uploads: the column is centered in the content area,
         // header included, rather than left against the rail.
-        <div className="mx-auto flex w-full max-w-3xl flex-col">
+        <div className="mx-auto flex w-full max-w-2xl flex-col">
             <PageHeader title={t("sso.title")} description={t("sso.description")} />
             <Suspense fallback={<ProvidersSkeleton />}>
                 <Providers />

@@ -34,7 +34,12 @@ vi.mock("@/lib/polar/claude-subscription/model", () => ({
     subscriptionFailureOf: () => null,
     localFailureOf: () => null
 }));
-const OPTION = { provider: "opencode", providerName: "OpenCode Zen", model: "free-1", name: "Free 1" };
+const OPTION = {
+    provider: "opencode",
+    providerName: "OpenCode Zen",
+    model: "free-1",
+    name: "Free 1"
+};
 vi.mock("@/lib/polar/models", () => ({
     answeredBy: <T>(resolved: T) => resolved,
     reasoningFor: () => undefined,
@@ -58,7 +63,12 @@ vi.mock("@/lib/polar/models", () => ({
                                     type: "finish" as const,
                                     finishReason: { unified: "stop" as const, raw: "stop" },
                                     usage: {
-                                        inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
+                                        inputTokens: {
+                                            total: 10,
+                                            noCache: 10,
+                                            cacheRead: 0,
+                                            cacheWrite: 0
+                                        },
                                         outputTokens: { total: 5, text: 5, reasoning: 0 }
                                     }
                                 }
@@ -86,7 +96,13 @@ vi.mock("@polaris/db", () => ({
 const { POST } = await import("@/app/api/polar/quick/route");
 const { quickAskErrorOf } = await import("@/lib/polar/quick-ask");
 
-const CHOICE = { kind: "language", provider: "auto", model: "auto", intelligence: "balanced", payer: null };
+const CHOICE = {
+    kind: "language",
+    provider: "auto",
+    model: "auto",
+    intelligence: "balanced",
+    payer: null
+};
 
 function ask(body: unknown): Promise<Response> {
     return POST(
@@ -175,6 +191,22 @@ describe("POST /api/polar/quick", () => {
         const failure = quickAskErrorOf(part.errorText);
         expect(failure.provider).toBe("OpenCode Zen");
         expect(failure.code).not.toBe("failed");
+    });
+
+    it("names a refusal for the question's content as one, not as a failure", async () => {
+        state.fail = new APICallError({
+            message: "Forbidden",
+            url: "https://opencode.ai/zen/v1/chat/completions",
+            requestBodyValues: {},
+            statusCode: 403,
+            responseBody: '{"error":{"message":"Your input was flagged by moderation"}}'
+        });
+        const response = await ask({ turns: [{ role: "user", text: "Hi" }], choice: CHOICE });
+        const line = (await response.text())
+            .split("\n")
+            .find((entry) => entry.includes('"type":"error"'));
+        const part = JSON.parse(line!.replace(/^data: /, "")) as { errorText: string };
+        expect(quickAskErrorOf(part.errorText).code).toBe("provider_content");
     });
 });
 

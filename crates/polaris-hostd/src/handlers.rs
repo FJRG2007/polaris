@@ -1893,6 +1893,7 @@ fn run_mount(request: &MountRequest, target: &std::path::Path) -> Result<bool, M
     // lands on `create_dir_all` below, far from the cause.
     if is_mountpoint(target) {
         if mount_answers(target) {
+            let _ = crate::packages::start(mount_helper(&request.kind));
             apply_missing_flags(request, target);
             return Ok(false);
         }
@@ -1918,6 +1919,15 @@ fn run_mount(request: &MountRequest, target: &std::path::Path) -> Result<bool, M
     )))
 }
 
+/// The package that provides the `mount.<type>` helper for `kind`.
+#[cfg(unix)]
+fn mount_helper(kind: &MountKind) -> crate::packages::Tool {
+    match kind {
+        MountKind::Smb => crate::packages::Tool::Cifs,
+        MountKind::Nfs => crate::packages::Tool::Nfs,
+    }
+}
+
 /// Run `mount` for `request` onto `target`, or `-o remount` it in place.
 #[cfg(unix)]
 fn mount_command(
@@ -1931,12 +1941,11 @@ fn mount_command(
         MountKind::Smb => "cifs",
         MountKind::Nfs => "nfs",
     };
-    // `mount.cifs` is not in the image (its libraries carry open advisories and
-    // most hosts never mount SMB); it is installed here the first time a share
-    // needs it, which every container start repeats from the kept cache.
-    if request.kind == MountKind::Smb {
-        crate::packages::ensure(crate::packages::Tool::Cifs).map_err(MountError::Failed)?;
-    }
+    // `mount.cifs` and `mount.nfs` are not in the image (their libraries carry
+    // open advisories and most hosts never mount a network share); each is
+    // installed here the first time a share needs it, which every container
+    // start repeats from the kept cache.
+    crate::packages::ensure(mount_helper(&request.kind)).map_err(MountError::Failed)?;
     // For CIFS credentials, write a 0600 credentials file on the daemon's tmpfs and
     // pass `credentials=<file>` - so the password never shows in `ps`/argv or the
     // mount table. Removed right after the mount call (the kernel keeps the session).

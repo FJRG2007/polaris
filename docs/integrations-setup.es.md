@@ -158,24 +158,25 @@ Los dispositivos se conectan por lugar: abre **Lugares > Aparatos** y elige
 **Conectar dispositivo**. Elige lo que tienes; cada opción dice si funciona en
 la misma red o desde donde sea, y lista sus pasos.
 
-| Opción | Alcance | Qué le das |
-| --- | --- | --- |
-| App Smart Life / Tuya Smart | Desde donde sea | El User Code de la app (Yo > engranaje > Cuenta y seguridad) y después escanear con la misma app el código que muestra Polaris |
-| Proyecto de Tuya Cloud | Desde donde sea | Access ID, Access Secret y centro de datos de un proyecto de la consola Tuya IoT vinculado a tu cuenta de la app |
-| Tapo en tu propia red | En la misma red | La IP del dispositivo y el correo y la contraseña de la app Tapo, una conexión por dispositivo |
-| Kasa en tu propia red | En la misma red | La IP del dispositivo; la cuenta de TP-Link solo con firmware reciente |
-| Shelly en tu propia red | En la misma red | La IP del Shelly, y su contraseña si le pusiste una |
-| Hue Bridge | En la misma red | La IP del bridge; pulsa su botón de enlace y después Conectar antes de 30 segundos |
-| Hub DIRIGERA (IKEA) | En la misma red | La IP del hub; elige Conectar y pulsa el botón de acción del hub antes de un minuto |
-| Gree+ (red local) | En la misma red | Nada, o la IP o MAC de una unidad; las unidades tienen que estar configuradas antes en la app Gree+ |
-| Philips Air+ (red local) | En la misma red | Nada, o la dirección de una unidad; los purificadores tienen que estar configurados antes en la app Philips Air+ |
-| Cuenta Philips | Desde donde sea | Un código que Philips te envía por correo; no oficial, porque Philips no publica una API |
-| Philips Dynalite (pasarela Dynet) | En la misma red | La IP de la pasarela y los números de área que quieres traer |
-| Home Assistant | En la misma red | La dirección a la que lo abres y un token de acceso de larga duración de tu página de perfil |
-| Cuenta de SwitchBot | Desde donde sea | El token y la clave secreta de las opciones de desarrollador de la app SwitchBot |
-| Cuenta de Nuki Web | Desde donde sea | Un token de API de Nuki Web que pueda ver y manejar tus cerraduras |
-| Nuki en tu propia red | En la misma red | La dirección y las credenciales del bróker MQTT que pusiste en la app Nuki |
-| Un bróker en tu propia red | En la misma red | La dirección y las credenciales de un bróker MQTT en el que los dispositivos se anuncian |
+| Opción                            | Alcance         | Qué le das                                                                                                                             |
+| --------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| App Smart Life / Tuya Smart       | Desde donde sea | El User Code de la app (Yo > engranaje > Cuenta y seguridad) y después escanear con la misma app el código que muestra Polaris         |
+| Proyecto de Tuya Cloud            | Desde donde sea | Access ID, Access Secret y centro de datos de un proyecto de la consola Tuya IoT vinculado a tu cuenta de la app                       |
+| Tapo en tu propia red             | En la misma red | La IP del dispositivo y el correo y la contraseña de la app Tapo, una conexión por dispositivo                                         |
+| Kasa en tu propia red             | En la misma red | La IP del dispositivo; la cuenta de TP-Link solo con firmware reciente                                                                 |
+| Shelly en tu propia red           | En la misma red | La IP del Shelly, y su contraseña si le pusiste una                                                                                    |
+| Hue Bridge                        | En la misma red | La IP del bridge; pulsa su botón de enlace y después Conectar antes de 30 segundos                                                     |
+| Hub DIRIGERA (IKEA)               | En la misma red | La IP del hub; elige Conectar y pulsa el botón de acción del hub antes de un minuto                                                    |
+| Gree+ (red local)                 | En la misma red | Nada, o la IP o MAC de una unidad; las unidades tienen que estar configuradas antes en la app Gree+                                    |
+| Philips Air+ (red local)          | En la misma red | Nada, o la dirección de una unidad; los purificadores tienen que estar configurados antes en la app Philips Air+                       |
+| Cuenta Philips                    | Desde donde sea | Un código que Philips te envía por correo; no oficial, porque Philips no publica una API                                               |
+| Philips Dynalite (pasarela Dynet) | En la misma red | La IP de la pasarela y los números de área que quieres traer                                                                           |
+| Home Assistant                    | En la misma red | La dirección a la que lo abres y un token de acceso de larga duración de tu página de perfil                                           |
+| Cuenta de LG ThinQ                | Desde donde sea | Un token de acceso personal de la página de tokens de LG, con todos los permisos marcados, y el país en el que se creó tu cuenta de LG |
+| Cuenta de SwitchBot               | Desde donde sea | El token y la clave secreta de las opciones de desarrollador de la app SwitchBot                                                       |
+| Cuenta de Nuki Web                | Desde donde sea | Un token de API de Nuki Web que pueda ver y manejar tus cerraduras                                                                     |
+| Nuki en tu propia red             | En la misma red | La dirección y las credenciales del bróker MQTT que pusiste en la app Nuki                                                             |
+| Un bróker en tu propia red        | En la misma red | La dirección y las credenciales de un bróker MQTT en el que los dispositivos se anuncian                                               |
 
 Da a cada dispositivo una dirección fija en tu router cuando puedas, para que
 siga respondiendo en la dirección que escribiste. Las bombillas Hue Bluetooth y
@@ -218,15 +219,15 @@ Polaris. Instala **Puente de mensajería** desde **Apps > Catálogo**; entonces
 aparece **Gestión > Entrada**. Elige **Conectar canal**, una plataforma y cómo
 conectarla.
 
-| Plataforma | Cómo | Qué le das |
-| --- | --- | --- |
-| Telegram | Un bot de @BotFather | El token que te da @BotFather. Un bot no puede iniciar un chat: la persona abre tu bot y envía /start primero |
-| WhatsApp (QR) | Tu teléfono, vinculado por QR | Nada: elige **Mostrar QR** y luego WhatsApp > Dispositivos vinculados > Vincular un dispositivo. Gratis pero no oficial; usa un número de repuesto |
-| WhatsApp Cloud | La API oficial de Meta, de pago | El token de acceso de Meta y el id del número de la página de configuración de la API de WhatsApp; apunta su webhook a este Polaris |
-| Discord | Una aplicación con bot | El token del bot del Developer Portal. Polaris muestra lo que falta: **Añadir el bot a un servidor** y los dos intents privilegiados que hay que activar en Bot > Privileged Gateway Intents |
-| Webhook de Discord | Avisos en un sentido | Edit > Integrations > Webhooks > New Webhook > Copy Webhook URL del canal |
-| Slack | Una app del workspace | Su Bot User OAuth token (empieza por xoxb-) |
-| Webhook de Slack | Avisos en un sentido | La URL de un Incoming Webhook de tu app de Slack |
+| Plataforma         | Cómo                            | Qué le das                                                                                                                                                                                   |
+| ------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telegram           | Un bot de @BotFather            | El token que te da @BotFather. Un bot no puede iniciar un chat: la persona abre tu bot y envía /start primero                                                                                |
+| WhatsApp (QR)      | Tu teléfono, vinculado por QR   | Nada: elige **Mostrar QR** y luego WhatsApp > Dispositivos vinculados > Vincular un dispositivo. Gratis pero no oficial; usa un número de repuesto                                           |
+| WhatsApp Cloud     | La API oficial de Meta, de pago | El token de acceso de Meta y el id del número de la página de configuración de la API de WhatsApp; apunta su webhook a este Polaris                                                          |
+| Discord            | Una aplicación con bot          | El token del bot del Developer Portal. Polaris muestra lo que falta: **Añadir el bot a un servidor** y los dos intents privilegiados que hay que activar en Bot > Privileged Gateway Intents |
+| Webhook de Discord | Avisos en un sentido            | Edit > Integrations > Webhooks > New Webhook > Copy Webhook URL del canal                                                                                                                    |
+| Slack              | Una app del workspace           | Su Bot User OAuth token (empieza por xoxb-)                                                                                                                                                  |
+| Webhook de Slack   | Avisos en un sentido            | La URL de un Incoming Webhook de tu app de Slack                                                                                                                                             |
 
 ## UniFi UNAS
 

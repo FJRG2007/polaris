@@ -70,6 +70,30 @@
         "noRuntime": {
             "embedding": "Embedding models do not run in chat.",
             "media": "Speech, voice and image models need a runtime Polaris does not install yet."
+        },
+        "local": {
+            "on": "Estimated on {place}",
+            "speed": "~{count} tokens/s",
+            "params": "Parameters",
+            "price": "Price",
+            "free": "Free",
+            "freeHint": "Runs on your own hardware: no per-token price.",
+            "files": "{count} files ({range}), {sizes}",
+            "weights": "Full weights only ({size}). Download a GGUF build to run it.",
+            "fit": "On {place}: {quant} takes {memory} of memory and {disk} of disk.",
+            "fitBuild": "On {place}: a {quant} build would take about {memory} of memory and {disk} of disk.",
+            "picker": "Estimates for",
+            "why": {
+                "nowhere": "There is nowhere to run it yet. Connect Polaris Desktop or turn on a model server.",
+                "unmeasured": "This machine has not reported its memory yet.",
+                "unread": "Hugging Face could not be read just now. Reopen the page to try again.",
+                "unsized": "Its publisher does not say its size, so there is no estimate."
+            },
+            "missing": {
+                "gated": "The repository is gated: its publisher shares this only after you accept its terms.",
+                "unpublished": "Its publisher does not say."
+            },
+            "engine": "Fastest there on {engine}."
         }
     },
     "empty": "No models match these filters.",

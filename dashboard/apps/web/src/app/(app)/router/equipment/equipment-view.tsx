@@ -15,14 +15,28 @@ import { useVpnRead } from "@/app/(app)/vpn/use-vpn-read";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { WanPanel } from "./wan-panel";
+import { ReadFailure } from "../read-failure";
 import { NetworksPanel } from "./networks-panel";
 import { AddEquipmentDialog } from "./add-equipment-dialog";
+import { ControllerPanel, controllerLink } from "./controller-panel";
+import type { ControllerView } from "@/lib/router/equipment/controller-service";
 import type { UnifiStatus } from "@/lib/router/equipment/unifi";
 import type { RosStatus } from "@/lib/router/equipment/routeros";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { Plus, RefreshCw, Router, Trash2, Wifi } from "lucide-react";
+import {
+    ExternalLink,
+    KeyRound,
+    Loader2,
+    Plus,
+    RefreshCw,
+    Router,
+    Server,
+    Trash2,
+    Wifi
+} from "lucide-react";
 import type { EquipmentReading } from "@/lib/router/equipment/service";
-import type { EquipmentKind, EquipmentSummary } from "@/lib/router/equipment/schema";
+import { providerOf } from "@/lib/router/equipment/providers";
+import type { EquipmentSummary } from "@/lib/router/equipment/schema";
 
 /** How often a device's state is read again while the page is in view. */
 const REFRESH_MS = 30_000;
@@ -39,10 +53,42 @@ type Translate = ReturnType<typeof useTranslations>;
 export function EquipmentSection() {
     const t = useTranslations("router");
     const list = useVpnRead("router:equipment", actions.listEquipmentAction, t("errors.generic"));
-    const [adding, setAdding] = useState<EquipmentKind | null>(null);
+    const controller = useVpnRead(
+        "router:controller",
+        actions.controllerViewAction,
+        t("errors.generic")
+    );
+    const [confirm, confirmElement] = useConfirm();
+    const [starting, setStarting] = useState(false);
+    const [adding, setAdding] = useState(false);
     const items = list.data?.items ?? null;
-    const hasRouter = items?.some((one) => one.kind === "routeros") ?? false;
-    const hasUnifi = items?.some((one) => one.kind === "unifi") ?? false;
+    const view = controller.data?.view ?? null;
+    const reloadList = list.reload;
+    const setController = controller.set;
+    const onView = useCallback(
+        (next: ControllerView) => {
+            // Ready is the moment it joined the list.
+            if (next.phase === "ready" && view?.phase !== "ready") reloadList();
+            setController({ view: next });
+        },
+        [reloadList, setController, view?.phase]
+    );
+
+    async function runController() {
+        const yes = await confirm({
+            title: t("equipment.controller.startTitle"),
+            description: t("equipment.controller.startBody"),
+            confirmLabel: t("equipment.controller.start")
+        });
+        if (!yes) return;
+        setStarting(true);
+        const answer = await actions
+            .startControllerAction()
+            .catch(() => ({ error: t("errors.generic") }));
+        setStarting(false);
+        if (answer.error !== undefined) await confirm({ title: answer.error, alert: true });
+        else onView(answer.view);
+    }
 
     return (
         <div className="flex flex-col gap-4">
@@ -50,24 +96,42 @@ export function EquipmentSection() {
             <div className="flex min-w-0 flex-wrap gap-2">
                 <ui.Button
                     size="sm"
-                    variant={hasRouter ? "outline" : "primary"}
-                    onClick={() => setAdding("routeros")}
+                    variant={items && items.length > 0 ? "outline" : "primary"}
+                    onClick={() => setAdding(true)}
                 >
                     <Plus className="size-4" aria-hidden />
-                    {t("equipment.addRouter")}
+                    {t("equipment.addEquipment")}
                 </ui.Button>
-                <ui.Button
-                    size="sm"
-                    variant={hasUnifi ? "outline" : "primary"}
-                    onClick={() => setAdding("unifi")}
-                >
-                    <Plus className="size-4" aria-hidden />
-                    {t("equipment.addUnifi")}
-                </ui.Button>
+                {view?.phase === "off" ? (
+                    <ui.Button
+                        size="sm"
+                        variant="outline"
+                        aria-disabled={starting || !view.canRun}
+                        title={view.canRun ? undefined : t("equipment.errors.noDaemon")}
+                        onClick={() =>
+                            view.canRun
+                                ? !starting && void runController()
+                                : void confirm({
+                                      title: t("equipment.errors.noDaemon"),
+                                      alert: true
+                                  })
+                        }
+                    >
+                        {starting ? (
+                            <Loader2 className="size-4 animate-spin" aria-hidden />
+                        ) : (
+                            <Server className="size-4" aria-hidden />
+                        )}
+                        {t("equipment.controller.run")}
+                    </ui.Button>
+                ) : null}
             </div>
-            {list.error ? <p className="text-sm text-danger">{list.error}</p> : null}
+            {view ? <ControllerPanel view={view} onView={onView} /> : null}
+            <ReadFailure error={list.error} onRetry={list.reload} />
             {items === null ? (
-                <ui.Skeleton className="h-40 w-full" />
+                list.error ? null : (
+                    <ui.Skeleton className="h-40 w-full" />
+                )
             ) : items.length === 0 ? (
                 <ui.EmptyState
                     title={t("equipment.emptyTitle")}
@@ -78,33 +142,38 @@ export function EquipmentSection() {
                     <EquipmentCard
                         key={item.id}
                         item={item}
-                        onRemoved={() =>
-                            list.set({ items: items.filter((one) => one.id !== item.id) })
-                        }
+                        controller={item.managed ? view : null}
+                        onRemoved={() => {
+                            list.set({ items: items.filter((one) => one.id !== item.id) });
+                            if (item.managed) controller.reload();
+                        }}
                         onRestore={() => list.reload()}
                     />
                 ))
             )}
             {adding ? (
                 <AddEquipmentDialog
-                    kind={adding}
-                    onClose={() => setAdding(null)}
+                    onClose={() => setAdding(false)}
                     onAdded={(item) => {
-                        setAdding(null);
+                        setAdding(false);
                         list.set({ items: [...(items ?? []), item] });
                     }}
                 />
             ) : null}
+            {confirmElement}
         </div>
     );
 }
 
 function EquipmentCard({
     item,
+    controller,
     onRemoved,
     onRestore
 }: {
     item: EquipmentSummary;
+    /** The controller Polaris runs, when this is it. */
+    controller: ControllerView | null;
     onRemoved: () => void;
     onRestore: () => void;
 }) {
@@ -113,6 +182,7 @@ function EquipmentCard({
     const [reading, setReading] = useState<EquipmentReading | null>(null);
     const [message, setMessage] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+    const [signIn, setSignIn] = useState<{ username: string; password: string } | null>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -147,7 +217,9 @@ function EquipmentCard({
     async function remove() {
         const yes = await confirm({
             title: t("equipment.removeTitle", { name: item.name }),
-            description: t("equipment.removeBody"),
+            description: item.managed
+                ? t("equipment.controller.removeBody")
+                : t("equipment.removeBody"),
             confirmLabel: t("remove"),
             danger: true
         });
@@ -162,7 +234,23 @@ function EquipmentCard({
         }
     }
 
-    const Icon = item.kind === "routeros" ? Router : Wifi;
+    async function reveal() {
+        if (signIn) {
+            setSignIn(null);
+            return;
+        }
+        const answer = await actions
+            .revealControllerPasswordAction()
+            .catch(() => ({ error: t("errors.generic") }));
+        if (answer.error !== undefined) {
+            setMessage(answer.error);
+            return;
+        }
+        setSignIn({ username: answer.username, password: answer.password });
+    }
+
+    const provider = providerOf(item.kind);
+    const Icon = provider.role === "router" ? Router : Wifi;
     return (
         <ui.Card>
             <ui.CardHeader className="flex min-w-0 flex-row flex-wrap items-center gap-2">
@@ -176,8 +264,35 @@ function EquipmentCard({
                 >
                     {item.host}:{item.port}
                 </span>
-                <ui.Badge>{t(`equipment.kinds.${item.kind}`)}</ui.Badge>
+                <ui.Badge>{`${provider.brand} ${provider.product}`}</ui.Badge>
+                {item.managed ? (
+                    <ui.Badge variant="primary">{t("equipment.controller.managed")}</ui.Badge>
+                ) : null}
                 <div className="ms-auto flex shrink-0 gap-1">
+                    {item.managed && controller ? (
+                        <>
+                            <ui.Button variant="ghost" size="icon" asChild>
+                                <a
+                                    href={controllerLink(controller)}
+                                    target="_blank"
+                                    rel="noreferrer noopener"
+                                    aria-label={t("equipment.controller.open")}
+                                    title={t("equipment.controller.open")}
+                                >
+                                    <ExternalLink className="size-4" aria-hidden />
+                                </a>
+                            </ui.Button>
+                            <ui.Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={t("equipment.controller.signIn")}
+                                title={t("equipment.controller.signIn")}
+                                onClick={() => void reveal()}
+                            >
+                                <KeyRound className="size-4" aria-hidden />
+                            </ui.Button>
+                        </>
+                    ) : null}
                     <ui.Button
                         variant="ghost"
                         size="icon"
@@ -203,6 +318,28 @@ function EquipmentCard({
                 </div>
             </ui.CardHeader>
             <ui.CardBody className="flex min-w-0 flex-col gap-3">
+                {signIn ? (
+                    <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-md border border-border p-2 text-sm">
+                        <dt className="text-xs text-muted-foreground">{t("equipment.username")}</dt>
+                        <dd className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-mono">{signIn.username}</span>
+                            <ui.CopyButton
+                                value={signIn.username}
+                                label={t("equipment.username")}
+                            />
+                        </dd>
+                        <dt className="text-xs text-muted-foreground">{t("equipment.password")}</dt>
+                        <dd className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-mono" title={signIn.password}>
+                                {signIn.password}
+                            </span>
+                            <ui.CopyButton
+                                value={signIn.password}
+                                label={t("equipment.password")}
+                            />
+                        </dd>
+                    </dl>
+                ) : null}
                 {message ? (
                     <p role="alert" className="text-sm text-danger">
                         {message}

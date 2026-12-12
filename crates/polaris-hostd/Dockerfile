@@ -26,7 +26,7 @@ RUN cargo build --release -p polaris-hostd
 # ---------------------------------------------------------------------------
 # Pinned to the Alpine minor so a rebuild never moves to a new release on its
 # own; `apk upgrade` below picks up that branch's fixes on every rebuild. The
-# daemon installs NUT and cifs-utils from the same branch on first use
+# daemon installs NUT, cifs-utils and nfs-utils from the same branch on first use
 # (src/packages.rs), so bumping this line moves those too.
 FROM alpine:3.24
 
@@ -40,35 +40,34 @@ FROM alpine:3.24
 # releases, and the Go libraries compiled into an older build (golang.org/x/net,
 # moby/go-archive) were where this image's critical findings were. Moving a
 # version is editing these lines, never `latest`.
-#   docker CLI: https://download.docker.com/linux/static/stable/ (no published
-#     checksum; the values are the archives' own, taken when the version was set)
-#   compose:    https://github.com/docker/compose/releases/download/v5.7.0/checksums.txt
-#   buildx:     https://github.com/docker/buildx/releases/download/v0.38.2/checksums.txt
+#   docker CLI: https://download.docker.com/linux/static/stable/<arch>/docker-29.10.2.tgz.sha256
+#   compose:    https://github.com/docker/compose/releases/download/v5.8.1/checksums.txt
+#   buildx:     https://github.com/docker/buildx/releases/download/v0.39.1/checksums.txt
 #   nixpacks:   https://github.com/railwayapp/nixpacks/releases/tag/v1.29.0 (no
 #     published checksum; same as the docker CLI)
 ARG TARGETARCH
-ARG DOCKER_VERSION=29.9.2
-ARG DOCKER_SHA256_AMD64=9ac225999fd5e863f7694c728ef23d480616b1e5639328fa309befd4243d69eb
-ARG DOCKER_SHA256_ARM64=873b3e0207857c3b2f28392fb922f3ea6efe37620c16d4d4aaf2fef409c90b73
-ARG COMPOSE_VERSION=5.7.0
-ARG COMPOSE_SHA256_AMD64=7758048ad38e580f22559603312874fec8bb638d021a9e64182385fc17cc12a2
-ARG COMPOSE_SHA256_ARM64=15861535d14e26555736b49376c95e14bfd94285366c8446bfac7156a972e76f
-ARG BUILDX_VERSION=0.38.2
-ARG BUILDX_SHA256_AMD64=7992ec09413b80ff57ba4e081f56fc833d7bac1d5e71143c6c809e7e6065f6d6
-ARG BUILDX_SHA256_ARM64=46c0f334772de3cb0b341cc415caf7339fb5cfc8b8438ebcb5a10e7f23800d36
+ARG DOCKER_VERSION=29.10.2
+ARG DOCKER_SHA256_AMD64=6813af07af22b513006ef8c5a06ce9de8e19342274fdd300999ebd11ef5501d9
+ARG DOCKER_SHA256_ARM64=99b00c61e432feedd1c723fb95c9d8b639e7d46948d527346764f467611d205f
+ARG COMPOSE_VERSION=5.8.1
+ARG COMPOSE_SHA256_AMD64=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+ARG COMPOSE_SHA256_ARM64=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
+ARG BUILDX_VERSION=0.39.1
+ARG BUILDX_SHA256_AMD64=903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4
+ARG BUILDX_SHA256_ARM64=05c88e0f9152825e609a1cdb391faf14d5f94d23d071eaecb87bae69d98da8b8
 # Nixpacks auto-builds repositories that ship no Dockerfile.
 ARG NIXPACKS_VERSION=1.29.0
 ARG NIXPACKS_SHA256_AMD64=b8bf8b3c00d171b0abd5a7f73a31f3c2a6baed263b8393018227da530f8609cf
 ARG NIXPACKS_SHA256_ARM64=2b0081e10187d0a3ffde12b474cde1ddff4a3dbe2e09e2640df195d2635ea3e0
-# tar unpacks the build context for Nixpacks; nfs-utils provides mount.nfs so the
-# daemon can kernel-mount NFS shares.
-# nut (/v1/ups) and cifs-utils (SMB shares) are NOT here: their libraries carry
-# advisories with no fix (libmodbus, net-snmp, libwbclient) and most hosts never
-# use either, so the daemon installs each the first time it is needed and keeps
-# the packages on its cache volume for the next start.
+# tar unpacks the build context for Nixpacks.
+# nut (/v1/ups), cifs-utils (SMB shares) and nfs-utils (NFS shares) are NOT here:
+# their dependencies carry advisories (libmodbus, net-snmp, libwbclient, and the
+# python3 and sqlite that nfs-utils pulls in for helpers the daemon never runs)
+# and most hosts never use any of them, so the daemon installs each the first
+# time it is needed and keeps the packages on its cache volume for the next start.
 RUN set -eu; \
     apk upgrade --no-cache; \
-    apk add --no-cache tar ca-certificates nfs-utils; \
+    apk add --no-cache tar ca-certificates; \
     case "$TARGETARCH" in \
         amd64) DARCH=x86_64; CARCH=x86_64; BARCH=amd64; NARCH=x86_64; \
             DSUM="$DOCKER_SHA256_AMD64"; CSUM="$COMPOSE_SHA256_AMD64"; \

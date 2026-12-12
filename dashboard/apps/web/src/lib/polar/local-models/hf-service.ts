@@ -19,6 +19,7 @@
 import { rateLimit } from "@/lib/rate-limit-service";
 import { configuredRequest, readCapped } from "@/lib/safe-fetch";
 import * as hf from "./hf";
+import { needsConfig, readFacts, type ModelFacts } from "./facts";
 
 const SEARCH_TTL_MS = 10 * 60_000;
 const REPO_TTL_MS = 30 * 60_000;
@@ -30,7 +31,13 @@ const TIMEOUT_MS = 10_000;
 export const PER_PERSON = { limit: 30, windowMs: 60_000 } as const;
 /** Reads the whole deployment may send the Hub in five minutes. */
 export const PER_DEPLOYMENT = { limit: 300, windowMs: 5 * 60_000 } as const;
-const MAX_ENTRIES = 300;
+/** Facts change when a repository is re-published, rarely: read once a day. */
+const FACTS_TTL_MS = 24 * 60 * 60_000;
+/** Facts are read a page of cards at a time, so their own, wider allowance. */
+export const FACTS_PER_PERSON = { limit: 120, windowMs: 60_000 } as const;
+/** Repositories read at once for one page of cards. */
+const FACTS_PARALLEL = 4;
+const MAX_ENTRIES = 1000;
 
 export type HfRefusal = "rate-limited" | "unavailable" | "not-found";
 
@@ -107,9 +114,10 @@ async function cached<T>(
     ttl: number,
     userId: string,
     address: string,
-    parse: (body: unknown) => T | HfRefusal,
+    parse: (body: unknown) => T | HfRefusal | Promise<T | HfRefusal>,
     request: Request,
-    now: number
+    now: number,
+    budget: { key: string; limit: number; windowMs: number } = { key: "polar-hf", ...PER_PERSON }
 ): Promise<T | HfRefusal> {
     const state = registry();
     const held = state.entries.get(key) as Entry<T> | undefined;
@@ -121,10 +129,10 @@ async function cached<T>(
     if (pending) return pending;
     // Registered before anything is awaited, so callers arriving together share it.
     const read = (async (): Promise<T | HfRefusal> => {
-        const person = await rateLimit(`polar-hf:${userId}`, PER_PERSON.limit, PER_PERSON.windowMs);
+        const person = await rateLimit(`${budget.key}:${userId}`, budget.limit, budget.windowMs);
         if (!person.ok || !deploymentAllows(now)) return "rate-limited";
         const body = await readJson(address, request);
-        const value = isRefusal(body) ? body : parse(body);
+        const value = isRefusal(body) ? body : await parse(body);
         // A refusal is remembered briefly, an answer for its full time; a
         // rate limit is not remembered at all, it is the Hub's to lift.
         if (value !== "rate-limited") remember(key, { at: now, ttl: isRefusal(value) ? FAILED_TTL_MS : ttl, value });
@@ -157,4 +165,50 @@ export async function hfRepo(
     if (!hf.isRepoId(id)) return "not-found";
     const kind: hf.HfFormat = format === "mlx" ? "mlx" : "gguf";
     return cached(`repo:${kind}:${id}`, REPO_TTL_MS, userId, hf.repoUrl(id), (body) => hf.readRepo(body, kind) ?? "not-found", request, now);
+}
+
+/**
+ * What the marketplace cards show about each repository: parameters, trained
+ * context, quantizations and sizes (`facts.ts`). The model info is read, and
+ * the repository's `config.json` only when the info gave no context. Kept a
+ * day; a page of cards is read a few repositories at a time.
+ */
+export async function modelFacts(
+    userId: string,
+    ids: readonly string[],
+    request: Request = configuredRequest,
+    now = Date.now()
+): Promise<Map<string, ModelFacts | HfRefusal>> {
+    const budget = { key: "polar-hf-facts", ...FACTS_PER_PERSON };
+    const answers = new Map<string, ModelFacts | HfRefusal>();
+    const queue = ids.filter((id) => hf.isRepoId(id));
+    const worker = async () => {
+        for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+            const read = id;
+            const value = await cached(
+                `facts:${read}`,
+                FACTS_TTL_MS,
+                userId,
+                hf.repoUrl(read),
+                async (info) => {
+                    if (!needsConfig(info)) return readFacts(info) ?? "not-found";
+                    // The second read counts against the deployment's allowance too.
+                    const config = deploymentAllows(now) ? await readJson(configUrl(read), request) : null;
+                    return readFacts(info, isRefusal(config) ? null : config) ?? "not-found";
+                },
+                request,
+                now,
+                budget
+            );
+            answers.set(read, value);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(FACTS_PARALLEL, queue.length) }, worker));
+    return answers;
+}
+
+/** A repository's `config.json` on its default branch. */
+function configUrl(id: string): string {
+    if (!hf.isRepoId(id)) throw new Error("not a repository id");
+    return `https://huggingface.co/${id}/resolve/main/config.json`; // enigma:allow-private-value - public Hub host
 }

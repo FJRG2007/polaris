@@ -1688,6 +1688,12 @@ model UserSecurity {
     // the security-key step - no emailed sign-in link is sent, and the last two
     // passkeys cannot be removed, so the account always keeps a spare.
     advancedProtectionAt DateTime?
+    // The security profile the owner holds their own account to ("basic",
+    // "reinforced", "maximum"), stricter than the instance's when both are set.
+    // Null is none. `securityProfileAt` is when it was chosen: sessions opened
+    // before it keep the rules they were opened under.
+    securityProfile   String?
+    securityProfileAt DateTime?
     // Polar and the agents acting for this account may not reach the web or
     // any outside service while this is on, so a page or a file carrying
     // hidden instructions has nowhere to send what it reads.
@@ -14155,6 +14161,11 @@ model PlaceDevice {
     /// state, indicator light, child lock and timer - as `switch-kinds`
     /// validates it. Null for every other kind, and for one that reports none.
     switchSettings Json?
+    /// What an appliance that describes itself (a machine or equipment, in
+    /// places' profile-kinds) reports and accepts: every property its maker's
+    /// capability profile lists, with what each last read. Null for every
+    /// other kind.
+    profile        Json?
     /// local | cloud | cloud-key | cloud-only - whether it was last read on the
     /// local network or through its maker's cloud, and why not locally. Null for
     /// a make that is only ever reached one way.

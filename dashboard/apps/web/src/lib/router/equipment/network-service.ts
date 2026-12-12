@@ -16,6 +16,7 @@ import { z } from "zod";
 import type { Transport } from "./transport";
 import type { UnifiController } from "./unifi";
 import { getHostLanIp } from "@/lib/host-address";
+import { controllerAddress } from "./controller-service";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { UnifiError } from "./unifi";
 import { openText, sealText } from "@/lib/tls/managed-certificates";
@@ -170,7 +171,8 @@ export async function applyToRouter(
     polarisAddress: string | null,
     reconnect: () => RouterOs = () => router,
     wan: WanPlan = EMPTY_WAN_PLAN,
-    previous: AppliedPlans = { plan: EMPTY_NETWORK_PLAN, wan: EMPTY_WAN_PLAN }
+    previous: AppliedPlans = { plan: EMPTY_NETWORK_PLAN, wan: EMPTY_WAN_PLAN },
+    controllerAddress: string | null = null
 ): Promise<RouterApplyOutcome> {
     const [lists, clients] = await Promise.all([
         router.list("/interface/list"),
@@ -189,11 +191,11 @@ export async function applyToRouter(
         if (line.addressing === "dhcp" && !gateways.has(line.interface))
             throw new EquipmentRefusal("wanNoGateway", line.name);
     const next = mergeDesired(
-        desiredState(plan, { polarisAddress, hasLanList }),
+        desiredState(plan, { polarisAddress, hasLanList, controllerAddress }),
         wanDesiredState(wan, gateways)
     );
     const before = mergeDesired(
-        desiredState(previous.plan, { polarisAddress, hasLanList }),
+        desiredState(previous.plan, { polarisAddress, hasLanList, controllerAddress }),
         wanDesiredState(previous.wan, gateways)
     );
     const desired = { ...next, foreign: [...next.foreign, ...released(before, next)] };
@@ -387,7 +389,8 @@ export async function applyNetworkPlan(
                 await getHostLanIp(),
                 () => routerOf(stored, transport, true),
                 wan,
-                { plan: previous, wan }
+                { plan: previous, wan },
+                await controllerAddress()
             );
         } catch (error) {
             throw refusalFrom(error);
@@ -441,7 +444,8 @@ export async function applyWanPlan(
             await getHostLanIp(),
             () => routerOf(stored, transport, true),
             wan,
-            { plan, wan: previous }
+            { plan, wan: previous },
+            await controllerAddress()
         ).catch((error: unknown) => {
             throw refusalFrom(error);
         });

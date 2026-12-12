@@ -1,6 +1,10 @@
 # Tiny mDNS responder image. Runs on the host network (see docker-compose) so its
 # multicast announcements reach the LAN and polaris.local resolves everywhere.
-FROM node:22-alpine
+# Pinned to the Alpine minor, as the edge guard is: a bare `node:22-alpine` moves
+# to a new Alpine release on its own, and the one it moved to shipped a busybox
+# with high-severity advisories and no fix yet. `apk upgrade` below picks up the
+# pinned branch's fixes on every rebuild.
+FROM node:22-alpine3.24
 
 WORKDIR /app
 COPY package.json package-lock.json ./

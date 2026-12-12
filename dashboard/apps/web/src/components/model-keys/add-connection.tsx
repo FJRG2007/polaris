@@ -23,7 +23,12 @@ import type { ProviderReader } from "./provider-select";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import type { ProviderRow } from "@/lib/agents/model-key-providers";
-import { useConnectionHub, vendorKey, type ConnectionMethod, type ConnectionOption } from "./connection-hub";
+import {
+    useConnectionHub,
+    vendorKey,
+    type ConnectionMethod,
+    type ConnectionOption
+} from "./connection-hub";
 import {
     Button,
     CatalogList,
@@ -61,7 +66,13 @@ const METHOD_ORDER: readonly ConnectionMethod[] = ["login", "account", "home", "
 
 /** The catalog's filters, as Places and Home Assistant split theirs. */
 export type ConnectionCategory = "all" | "providers" | "subscriptions" | "clouds" | "agents";
-const CATEGORIES: readonly ConnectionCategory[] = ["all", "providers", "subscriptions", "clouds", "agents"];
+const CATEGORIES: readonly ConnectionCategory[] = [
+    "all",
+    "providers",
+    "subscriptions",
+    "clouds",
+    "agents"
+];
 const CATEGORY_OF: Record<ConnectionMethod, ConnectionCategory> = {
     key: "providers",
     login: "subscriptions",
@@ -87,38 +98,62 @@ function nameKeys(name: string): string[] {
  * agent account under the provider whose name matches its vendor - so a Claude
  * subscription sits beside the Anthropic key. Pure.
  */
-export function groupConnections(options: readonly ConnectionOption[], rows: readonly ProviderRow[]): ConnectionGroup[] {
+export function groupConnections(
+    options: readonly ConnectionOption[],
+    rows: readonly ProviderRow[]
+): ConnectionGroup[] {
     const groups = new Map<string, ConnectionGroup>();
     const byVendor = new Map<string, string>();
     const add = (key: string, name: string, logo: string, way: Way) => {
         const group = groups.get(key) ?? { key, name, logo, ways: [] };
-        if (!group.ways.some((one) => one.option.method === way.option.method && one.option.slug === way.option.slug))
+        if (
+            !group.ways.some(
+                (one) =>
+                    one.option.method === way.option.method && one.option.slug === way.option.slug
+            )
+        )
             group.ways.push(way);
         groups.set(key, group);
         for (const name of nameKeys(group.name)) byVendor.set(name, key);
     };
     for (const row of rows) {
         add(row.slug, row.name, row.slug, {
-            option: { method: "key", slug: row.slug, name: row.name, vendor: row.name, aliases: row.aliases },
+            option: {
+                method: "key",
+                slug: row.slug,
+                name: row.name,
+                vendor: row.name,
+                aliases: row.aliases
+            },
             row
         });
     }
-    for (const option of options.filter((one) => one.method === "login" || one.method === "cloud")) {
+    for (const option of options.filter(
+        (one) => one.method === "login" || one.method === "cloud"
+    )) {
         const into = groups.get(option.slug);
         add(option.slug, into?.name ?? option.name, option.slug, { option });
     }
-    for (const option of options.filter((one) => one.method === "account" || one.method === "home")) {
+    for (const option of options.filter(
+        (one) => one.method === "account" || one.method === "home"
+    )) {
         const vendor = vendorKey(option.vendor);
         // The maker's name, else the product the account signs in to: GitHub's
         // Copilot account belongs with the "GitHub Copilot" provider, and
         // "Mistral AI" with "Mistral".
-        const into = [option.vendor, ...(option.aliases ?? [])].flatMap(nameKeys).map((name) => byVendor.get(name)).find(Boolean);
+        const into = [option.vendor, ...(option.aliases ?? [])]
+            .flatMap(nameKeys)
+            .map((name) => byVendor.get(name))
+            .find(Boolean);
         if (into) add(into, groups.get(into)!.name, groups.get(into)!.logo, { option });
         // No provider of that name: the maker's ways still sit together, under
         // the maker - GitHub's plan and its token are one entry with two ways
         // in, not two entries that look like duplicates.
         else if (vendor) add(`vendor:${vendor}`, option.vendor.trim(), vendor, { option });
-        else add(`${option.method}:${option.slug}`, option.name, option.logo ?? option.slug, { option });
+        else
+            add(`${option.method}:${option.slug}`, option.name, option.logo ?? option.slug, {
+                option
+            });
     }
     // A maker with one way in is named and drawn as that way: "Cursor", not
     // the company behind it.
@@ -130,7 +165,9 @@ export function groupConnections(options: readonly ConnectionOption[], rows: rea
         }
     }
     for (const group of groups.values())
-        group.ways.sort((a, b) => METHOD_ORDER.indexOf(a.option.method) - METHOD_ORDER.indexOf(b.option.method));
+        group.ways.sort(
+            (a, b) => METHOD_ORDER.indexOf(a.option.method) - METHOD_ORDER.indexOf(b.option.method)
+        );
     return [...groups.values()];
 }
 
@@ -141,8 +178,15 @@ export function groupConnections(options: readonly ConnectionOption[], rows: rea
  * way: the row would otherwise stand as a loose entry beside its maker's group.
  * One slug is one way. Pure.
  */
-export function withoutWayRows(options: readonly ConnectionOption[], rows: readonly ProviderRow[]): ProviderRow[] {
-    const ways = new Set(options.filter((one) => one.method === "account" || one.method === "home").map((one) => one.slug));
+export function withoutWayRows(
+    options: readonly ConnectionOption[],
+    rows: readonly ProviderRow[]
+): ProviderRow[] {
+    const ways = new Set(
+        options
+            .filter((one) => one.method === "account" || one.method === "home")
+            .map((one) => one.slug)
+    );
     return rows.filter((row) => !ways.has(row.slug));
 }
 
@@ -154,7 +198,10 @@ export function matchesConnection(option: ConnectionOption, query: string): bool
     const haystack = foldSearch([option.name, option.vendor, ...(option.aliases ?? [])].join(" "));
     const compact = haystack.replace(/[^\p{L}\p{N}]/gu, "");
     return words.every((word) => {
-        const typed = word.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+        const typed = word
+            .replace(/^https?:\/\//, "")
+            .replace(/^www\./, "")
+            .replace(/\/+$/, "");
         const bare = typed.replace(/[^\p{L}\p{N}]/gu, "");
         return haystack.includes(typed) || (bare.length > 0 && compact.includes(bare));
     });
@@ -162,7 +209,9 @@ export function matchesConnection(option: ConnectionOption, query: string): bool
 
 /** Whether a group has a way of the category picked. Pure. */
 export function inCategory(group: ConnectionGroup, category: ConnectionCategory): boolean {
-    return category === "all" || group.ways.some((way) => CATEGORY_OF[way.option.method] === category);
+    return (
+        category === "all" || group.ways.some((way) => CATEGORY_OF[way.option.method] === category)
+    );
 }
 
 /** Pages of the provider catalog read in this tab, by query and filter, so
@@ -228,7 +277,11 @@ export function AddConnectionDialog({
             () => {
                 setLoading(true);
                 setFailed(false);
-                searchProviders({ query: text, kind: k === "all" ? null : k, free: f === "all" ? null : f })
+                searchProviders({
+                    query: text,
+                    kind: k === "all" ? null : k,
+                    free: f === "all" ? null : f
+                })
                     .then((answer) => {
                         if (!live) return;
                         if ("error" in answer) {
@@ -295,14 +348,28 @@ export function AddConnectionDialog({
         const known = filtered
             ? []
             : withoutWayRows(options ?? [], providers).filter((row) =>
-                  matchesConnection({ method: "key", slug: row.slug, name: row.name, vendor: row.name, aliases: row.aliases }, typed)
+                  matchesConnection(
+                      {
+                          method: "key",
+                          slug: row.slug,
+                          name: row.name,
+                          vendor: row.name,
+                          aliases: row.aliases
+                      },
+                      typed
+                  )
               );
         const seen = new Set(known.map((row) => row.slug));
-        return [...known, ...withoutWayRows(options ?? [], page?.items ?? []).filter((row) => !seen.has(row.slug))];
+        return [
+            ...known,
+            ...withoutWayRows(options ?? [], page?.items ?? []).filter((row) => !seen.has(row.slug))
+        ];
     }, [wantsProviders, filtered, providers, typed, page, options]);
 
     const groups = useMemo(() => {
-        const matching = filtered ? [] : (options ?? []).filter((option) => matchesConnection(option, typed));
+        const matching = filtered
+            ? []
+            : (options ?? []).filter((option) => matchesConnection(option, typed));
         // What is not a key comes first: there are a handful of them, and they
         // are what somebody is most often here for.
         return groupConnections(matching, rows)
@@ -314,10 +381,22 @@ export function AddConnectionDialog({
         () =>
             groups.map((group) => ({
                 key: group.key,
-                logo: <IntegrationLogo slug={group.logo} name={group.name} className="size-6 shrink-0 object-contain" />,
+                logo: (
+                    <IntegrationLogo
+                        slug={group.logo}
+                        name={group.name}
+                        className="size-6 shrink-0 object-contain"
+                    />
+                ),
                 title: group.name,
-                lines: group.ways.some((one) => one.option.single) ? [t("modelKeys.connect.single")] : undefined,
-                tags: [...new Set(group.ways.map((one) => t(`modelKeys.connect.short.${one.option.method}`)))]
+                lines: group.ways.some((one) => one.option.single)
+                    ? [t("modelKeys.connect.single")]
+                    : undefined,
+                tags: [
+                    ...new Set(
+                        group.ways.map((one) => t(`modelKeys.connect.short.${one.option.method}`))
+                    )
+                ]
             })),
         [groups, t]
     );
@@ -344,7 +423,9 @@ export function AddConnectionDialog({
             <DialogContent className="flex max-h-[85vh] w-full max-w-xl flex-col gap-3 overflow-hidden">
                 <DialogHeader>
                     <DialogTitle>
-                        {chosen ? t("modelKeys.connect.howTitle", { name: chosen.name }) : t("modelKeys.connect.title")}
+                        {chosen
+                            ? t("modelKeys.connect.howTitle", { name: chosen.name })
+                            : t("modelKeys.connect.title")}
                     </DialogTitle>
                     <DialogDescription>
                         {chosen ? t("modelKeys.connect.howHint") : t("modelKeys.connect.hint")}
@@ -354,31 +435,61 @@ export function AddConnectionDialog({
                     <>
                         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain">
                             <CatalogPicked
-                                logo={<IntegrationLogo slug={chosen.logo} name={chosen.name} className="size-6 shrink-0 object-contain" />}
+                                logo={
+                                    <IntegrationLogo
+                                        slug={chosen.logo}
+                                        name={chosen.name}
+                                        className="size-6 shrink-0 object-contain"
+                                    />
+                                }
                                 title={chosen.name}
                                 lines={[
-                                    [...new Set(chosen.ways.map((one) => t(`modelKeys.connect.short.${one.option.method}`)))].join(", ")
+                                    [
+                                        ...new Set(
+                                            chosen.ways.map((one) =>
+                                                t(`modelKeys.connect.short.${one.option.method}`)
+                                            )
+                                        )
+                                    ].join(", ")
                                 ]}
                                 action={
-                                    <Button variant="ghost" size="sm" onClick={() => setChosen(null)}>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => setChosen(null)}
+                                    >
                                         {t("modelKeys.connect.change")}
                                     </Button>
                                 }
                             />
                             <div className="flex flex-col gap-1.5">
-                                <span className="text-xs text-muted-foreground">{t("modelKeys.connect.how")}</span>
+                                <span className="text-xs text-muted-foreground">
+                                    {t("modelKeys.connect.how")}
+                                </span>
                                 <div className="flex flex-col gap-2">
                                     {chosen.ways.map((one) => (
                                         <ChoiceCard
                                             key={`${one.option.method}:${one.option.slug}`}
                                             selected={one === way}
                                             onSelect={() => setWay(one)}
-                                            logo={<IntegrationLogo slug={one.option.logo ?? one.option.slug} name={one.option.name} className="size-4 shrink-0 object-contain" />}
-                                            title={<span className="min-w-0 truncate">{wayLabel(t, one)}</span>}
+                                            logo={
+                                                <IntegrationLogo
+                                                    slug={one.option.logo ?? one.option.slug}
+                                                    name={one.option.name}
+                                                    className="size-4 shrink-0 object-contain"
+                                                />
+                                            }
+                                            title={
+                                                <span className="min-w-0 truncate">
+                                                    {wayLabel(t, one)}
+                                                </span>
+                                            }
                                             summary={
                                                 one.option.single
                                                     ? t("modelKeys.connect.single")
-                                                    : t(`modelKeys.connect.methods.${one.option.method}`)
+                                                    : t(
+                                                          `modelKeys.connect.methods.${one.option.method}`
+                                                      )
                                             }
                                         />
                                     ))}
@@ -431,7 +542,10 @@ export function AddConnectionDialog({
                                         value={kind}
                                         onValueChange={setKind}
                                         aria-label={t("providerSelect.kindLabel")}
-                                        options={KINDS.map((value) => ({ value, label: t(`providerSelect.kind.${value}`) }))}
+                                        options={KINDS.map((value) => ({
+                                            value,
+                                            label: t(`providerSelect.kind.${value}`)
+                                        }))}
                                     />
                                 </div>
                                 <SegmentedControl<FreeFilter>
@@ -460,9 +574,15 @@ export function AddConnectionDialog({
                             }
                             footer={
                                 waiting ? (
-                                    <div aria-label={t("modelKeys.connect.loading")} className="flex flex-col gap-1 px-2 py-2">
+                                    <div
+                                        aria-label={t("modelKeys.connect.loading")}
+                                        className="flex flex-col gap-1 px-2 py-2"
+                                    >
                                         {[0, 1, 2, 3].map((index) => (
-                                            <div key={index} className="flex items-center gap-3 py-1">
+                                            <div
+                                                key={index}
+                                                className="flex items-center gap-3 py-1"
+                                            >
                                                 <Skeleton className="size-6 shrink-0 rounded" />
                                                 <Skeleton className="h-4 w-40" />
                                             </div>
@@ -538,9 +658,12 @@ function PageSentinel({
     useEffect(() => {
         const node = ref.current;
         if (!node || failed || typeof IntersectionObserver === "undefined") return;
-        const observer = new IntersectionObserver((hits) => hits.some((hit) => hit.isIntersecting) && reach.current(), {
-            rootMargin: "200px 0px"
-        });
+        const observer = new IntersectionObserver(
+            (hits) => hits.some((hit) => hit.isIntersecting) && reach.current(),
+            {
+                rootMargin: "200px 0px"
+            }
+        );
         observer.observe(node);
         return () => observer.disconnect();
     }, [seen, failed]);
@@ -554,7 +677,11 @@ function PageSentinel({
                     </Button>
                 </div>
             ) : (
-                <div aria-label={loadingLabel} aria-busy={paging} className="flex items-center gap-3 py-1">
+                <div
+                    aria-label={loadingLabel}
+                    aria-busy={paging}
+                    className="flex items-center gap-3 py-1"
+                >
                     <Skeleton className="size-6 shrink-0 rounded" />
                     <Skeleton className="h-4 w-40" />
                 </div>

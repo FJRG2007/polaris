@@ -15,7 +15,13 @@ import * as transfers from "@/lib/transfer/service";
 import { getTranslations } from "@/lib/i18n/request";
 import { stepUpRefusal } from "@/lib/step-up-gate";
 import { TransferError } from "@/lib/transfer/errors";
-import { MAX_BULK_TRANSFER, transferKindSchema, transferTargetSchema, type TransferImpact, type TransferKind } from "@/lib/transfer/kinds";
+import {
+    MAX_BULK_TRANSFER,
+    transferKindSchema,
+    transferTargetSchema,
+    type TransferImpact,
+    type TransferKind
+} from "@/lib/transfer/kinds";
 
 const target = z.object({
     kind: transferKindSchema,
@@ -30,7 +36,11 @@ const destinations = z.object({
     ids: z.array(z.string().uuid()).min(1).max(MAX_BULK_TRANSFER).optional(),
     query: z.string().trim().max(100).default("")
 });
-const selection = z.object({ kind: transferKindSchema, ids: z.array(z.string().uuid()).min(1).max(MAX_BULK_TRANSFER), target: transferTargetSchema });
+const selection = z.object({
+    kind: transferKindSchema,
+    ids: z.array(z.string().uuid()).min(1).max(MAX_BULK_TRANSFER),
+    target: transferTargetSchema
+});
 const offer = z.object({ id: z.string().uuid() });
 
 /** `stepUp`: the move waits for a fresh proof that it is the owner (`useStepUpGate`). */
@@ -38,7 +48,15 @@ export type TransferFailure = { error: string; code?: string; stepUp?: true };
 type Failure = TransferFailure;
 
 /** Where a moved thing is listed, so the screens it left and reached read fresh. */
-const PATHS = ["/apps/deploy", "/tasks", "/remote-desktops", "/apps/installed", "/apps/servers", "/apps/games", "/account/organizations"];
+const PATHS = [
+    "/apps/deploy",
+    "/tasks",
+    "/remote-desktops",
+    "/apps/installed",
+    "/apps/servers",
+    "/apps/games",
+    "/account/organizations"
+];
 
 function refresh(): void {
     for (const path of PATHS) revalidatePath(path);
@@ -51,7 +69,11 @@ async function actor() {
 
 async function failure(caught: unknown): Promise<Failure> {
     const t = await getTranslations("ownership");
-    if (caught instanceof TransferError) return { error: t(`errors.${caught.code}`, { value: caught.value ?? "" }), code: caught.code };
+    if (caught instanceof TransferError)
+        return {
+            error: t(`errors.${caught.code}`, { value: caught.value ?? "" }),
+            code: caught.code
+        };
     console.error(caught);
     return { error: t("errors.generic") };
 }
@@ -60,19 +82,25 @@ async function invalid(): Promise<Failure> {
     return { error: (await getTranslations("ownership"))("errors.invalid") };
 }
 
-export async function transferDestinationsAction(raw: unknown): Promise<Failure | { self: boolean; orgs: transfers.DestinationChoice[] }> {
+export async function transferDestinationsAction(
+    raw: unknown
+): Promise<Failure | { self: boolean; orgs: transfers.DestinationChoice[] }> {
     const parsed = destinations.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
         const who = await actor();
-        const id = parsed.data.ids ? await bulk.bulkLeader(who, parsed.data.kind, parsed.data.ids) : parsed.data.id;
+        const id = parsed.data.ids
+            ? await bulk.bulkLeader(who, parsed.data.kind, parsed.data.ids)
+            : parsed.data.id;
         return await transfers.listDestinations(who, parsed.data.kind, id, parsed.data.query);
     } catch (caught) {
         return failure(caught);
     }
 }
 
-export async function previewTransferAction(raw: unknown): Promise<Failure | transfers.TransferPreview> {
+export async function previewTransferAction(
+    raw: unknown
+): Promise<Failure | transfers.TransferPreview> {
     const parsed = target.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
@@ -82,7 +110,9 @@ export async function previewTransferAction(raw: unknown): Promise<Failure | tra
     }
 }
 
-export async function transferAction(raw: unknown): Promise<Failure | { status: "moved" | "offered"; to: string | null; impact: TransferImpact }> {
+export async function transferAction(
+    raw: unknown
+): Promise<Failure | { status: "moved" | "offered"; to: string | null; impact: TransferImpact }> {
     const parsed = target.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
@@ -90,13 +120,19 @@ export async function transferAction(raw: unknown): Promise<Failure | { status: 
         if (unproved) return unproved;
         const done = await transfers.requestTransfer(await actor(), parsed.data);
         refresh();
-        return { status: done.status, to: done.status === "offered" ? done.to : null, impact: done.impact };
+        return {
+            status: done.status,
+            to: done.status === "offered" ? done.to : null,
+            impact: done.impact
+        };
     } catch (caught) {
         return failure(caught);
     }
 }
 
-export async function previewBulkTransferAction(raw: unknown): Promise<Failure | transfers.TransferPreview> {
+export async function previewBulkTransferAction(
+    raw: unknown
+): Promise<Failure | transfers.TransferPreview> {
     const parsed = selection.safeParse(raw);
     if (!parsed.success) return invalid();
     try {
@@ -106,7 +142,9 @@ export async function previewBulkTransferAction(raw: unknown): Promise<Failure |
     }
 }
 
-export async function bulkTransferAction(raw: unknown): Promise<Failure | { status: "moved"; to: null; impact: TransferImpact }> {
+export async function bulkTransferAction(
+    raw: unknown
+): Promise<Failure | { status: "moved"; to: null; impact: TransferImpact }> {
     const parsed = selection.safeParse(raw);
     if (!parsed.success) return invalid();
     try {

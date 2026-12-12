@@ -792,7 +792,26 @@
         "tuyaLapsed": "Tuya stopped the cloud project's IoT Core subscription, so it refuses every command. Extend it in the Tuya developer platform under Cloud, Cloud Services, IoT Core, My Subscriptions, Extend Trial Period, and Polaris picks it up once Tuya approves it. The free trial is limited, so it has to be extended again each time it ends - or connect the Smart Life app instead, which needs no subscription.",
         "upsGone": "UPS not found",
         "nasGone": "NAS not found",
-        "deviceDisconnected": "That device is no longer connected"
+        "deviceDisconnected": "That device is no longer connected",
+        "thinqCountry": "LG ThinQ does not serve that country. Pick the country your LG account was made in.",
+        "thinqToken": "LG refused the access token. It may have expired or been deleted. Make a new one and connect again.",
+        "thinqScope": "The access token is missing a permission Polaris needs. Make a new one with every permission checked.",
+        "thinqControl": "The access token is not allowed to control devices. Make a new one with device control checked.",
+        "thinqTerms": "LG needs you to accept its terms in the LG ThinQ app before Polaris can connect.",
+        "thinqRate": "LG is limiting requests from this account. Try again in a few minutes.",
+        "thinqOffline": "The appliance is not connected to LG ThinQ right now.",
+        "thinqGone": "LG ThinQ no longer lists that appliance.",
+        "thinqRemoteOff": "Remote control is switched off on the appliance. Turn it on at the appliance, then try again.",
+        "thinqState": "The appliance cannot do that in the state it is in now.",
+        "thinqError": "The appliance is reporting an error. Check it, then try again.",
+        "thinqPowerOff": "The appliance is switched off. Switch it on first.",
+        "thinqMode": "The appliance cannot do that in the mode it is in now.",
+        "thinqBusy": "LG ThinQ is busy. Try again in a moment.",
+        "thinqRefused": "LG ThinQ refused the request.",
+        "thinqUnreachable": "LG ThinQ could not be reached. Try again in a moment.",
+        "thinqOdd": "LG ThinQ answered with something unexpected.",
+        "thinqCannot": "An LG appliance cannot be told to do that",
+        "profileValue": "That value is not one this device accepts"
     },
     "connections": {
         "nuki-web": {
@@ -1099,6 +1118,27 @@
                 "secret": {
                     "label": "Secret key",
                     "placeholder": "Shown under the token"
+                }
+            }
+        },
+        "lg-thinq": {
+            "label": "LG ThinQ account",
+            "summary": "Every LG appliance on your ThinQ account - air conditioners, washers, dryers, fridges, ovens and more - reachable from anywhere.",
+            "note": "Each appliance's controls come from what LG reports it can do. LG's ThinQ Connect API covers home appliances only: speakers, soundbars and the LG Sound Suite are not available through it, so they do not appear here.",
+            "steps": {
+                "s0": "Open LG's token page and sign in with the account you use in the LG ThinQ app.",
+                "s1": "Tap Add new token, name it Polaris and check every permission.",
+                "s2": "Copy the token here and pick the country your LG account was made in."
+            },
+            "link": "Get a token from LG",
+            "fields": {
+                "token": {
+                    "label": "Personal access token",
+                    "placeholder": "Paste the token LG made"
+                },
+                "country": {
+                    "label": "Country",
+                    "hint": "The country your LG ThinQ account was made in."
                 }
             }
         },
@@ -1546,7 +1586,9 @@
             "air": "Air purifier",
             "dehumidifier": "Dehumidifier",
             "appliance": "Kitchen appliance",
-            "litter": "Litter box"
+            "litter": "Litter box",
+            "machine": "Home appliance",
+            "equipment": "Home appliance"
         },
         "groups": {
             "lock": "Doors",
@@ -1559,7 +1601,9 @@
             "air": "Air",
             "dehumidifier": "Air",
             "appliance": "Kitchen",
-            "litter": "Cats"
+            "litter": "Cats",
+            "machine": "Home appliances",
+            "equipment": "Home appliances"
         },
         "states": {
             "locked": "Locked",
@@ -1870,6 +1914,90 @@
                 "hours": "{hours} h",
                 "hoursMinutes": "{hours} h {minutes} min"
             }
+        },
+        "profile": {
+            "notRead": "Not reported",
+            "yes": "Yes",
+            "no": "No",
+            "running": "Running",
+            "words": {
+                "POWER_ON": "On",
+                "POWER_OFF": "Off",
+                "START": "Start",
+                "STOP": "Stop",
+                "PAUSE": "Pause",
+                "RESUME": "Resume",
+                "COOL": "Cool",
+                "HEAT": "Heat",
+                "AUTO": "Auto",
+                "AIR_DRY": "Dry",
+                "AIR_CLEAN": "Purify",
+                "FAN": "Fan only",
+                "LOW": "Low",
+                "MID": "Medium",
+                "HIGH": "High",
+                "SET": "Set",
+                "UNSET": "Not set",
+                "RUNNING": "Running",
+                "END": "Finished",
+                "INITIAL": "Ready",
+                "RINSING": "Rinsing",
+                "SPINNING": "Spin cycle",
+                "DRYING": "Drying",
+                "ERROR": "Error",
+                "RESERVED": "Scheduled",
+                "DETECTING": "Detecting load",
+                "OPEN": "Open",
+                "CLOSE": "Closed",
+                "FRIDGE": "Fridge",
+                "FREEZER": "Freezer",
+                "MAIN": "Main unit",
+                "washer": "Washer",
+                "dryer": "Dryer",
+                "operation": "Operation",
+                "airConOperationMode": "Power",
+                "airPurifierOperationMode": "Power",
+                "dehumidifierOperationMode": "Power",
+                "currentJobMode": "Mode",
+                "windStrength": "Fan speed",
+                "targetTemperature": "Target temperature",
+                "currentTemperature": "Temperature",
+                "coolTargetTemperature": "Cooling target",
+                "heatTargetTemperature": "Heating target",
+                "currentState": "Status",
+                "remainHour": "Hours remaining",
+                "remainMinute": "Minutes remaining",
+                "totalHour": "Total hours",
+                "totalMinute": "Total minutes",
+                "humidity": "Humidity",
+                "targetHumidity": "Target humidity",
+                "powerSaveEnabled": "Power saving",
+                "remoteControlEnabled": "Remote control",
+                "rotateUpDown": "Swing up and down",
+                "rotateLeftRight": "Swing left and right",
+                "filterLifetime": "Filter life",
+                "usedTime": "Filter used",
+                "cycleCount": "Cycles",
+                "doorState": "Door",
+                "expressMode": "Express mode",
+                "rapidFreeze": "Rapid freeze",
+                "washerOperationMode": "Operation",
+                "dryerOperationMode": "Operation",
+                "dishWasherOperationMode": "Operation",
+                "relativeHourToStart": "Start in hours",
+                "relativeMinuteToStart": "Start in minutes",
+                "relativeHourToStop": "Stop in hours",
+                "relativeMinuteToStop": "Stop in minutes",
+                "totalPollution": "Pollution",
+                "totalPollutionLevel": "Air quality level",
+                "GOOD": "Good",
+                "NORMAL": "Normal",
+                "BAD": "Poor",
+                "VERY_BAD": "Very poor",
+                "monitoringEnabled": "Air monitoring",
+                "ON_WORKING": "While running",
+                "ALWAYS": "Always"
+            }
         }
     },
     "devicesView": {
@@ -2061,6 +2189,13 @@
             "countdownWhenOn": "Turns off in",
             "countdownWhenOff": "Turns on in",
             "left": "{time} left"
+        },
+        "profile": {
+            "title": "Settings",
+            "readings": "Reported",
+            "none": "This appliance reports nothing it can be set to from here.",
+            "apply": "Set",
+            "number": "New value for {name}"
         }
     },
     "roomsDialog": {
@@ -2680,7 +2815,9 @@
                 "light": "{count, plural, one {# light} other {# lights}}",
                 "sensor": "{count, plural, one {# sensor} other {# sensors}}",
                 "appliance": "{count, plural, one {# kitchen appliance} other {# kitchen appliances}}",
-                "litter": "{count, plural, one {# litter box} other {# litter boxes}}"
+                "litter": "{count, plural, one {# litter box} other {# litter boxes}}",
+                "machine": "{count, plural, one {# home appliance} other {# home appliances}}",
+                "equipment": "{count, plural, one {# home appliance} other {# home appliances}}"
             }
         },
         "log": {

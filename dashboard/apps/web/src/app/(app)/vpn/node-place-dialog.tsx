@@ -10,10 +10,10 @@
 import * as ui from "@polaris/ui";
 import * as actions from "./connect-actions";
 import { useState, useTransition } from "react";
-import { countryName } from "@/components/map/country-name";
-import { WorldMap, type MapPick } from "@/components/map/world-map";
 import { parseCoordinates } from "@/lib/vpn/wireguard";
 import type { PlaceMatch } from "@/lib/vpn/place-search";
+import { countryName } from "@/components/map/country-name";
+import { WorldMap, type MapPick } from "@/components/map/world-map";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 
 interface PlacedNode {
@@ -164,6 +164,7 @@ export function NodePlaceDialog({
                                 })
                             }
                         >
+                            <ui.CountryFlag code={spot.country} />
                             <span className="min-w-0 truncate">
                                 {t("place.anywhere", {
                                     country: countryName(spot.country, locale)
@@ -190,6 +191,10 @@ export function NodePlaceDialog({
                                             title={label}
                                             onClick={() => pick(match)}
                                         >
+                                            <ui.CountryFlag
+                                                code={match.country}
+                                                className="me-1.5 align-middle"
+                                            />
                                             {label}
                                         </button>
                                     </li>

@@ -424,6 +424,7 @@
                 "provider_busy": "{provider} is busy right now. Try again in a moment.",
                 "provider_down": "{provider} is having problems. Try again in a few minutes.",
                 "provider_model": "{provider} does not serve this model to your key. Pick another in Polar settings.",
+                "provider_content": "{provider} refused this question because of its content. Your key is fine. Reword it or pick another model.",
                 "subscription": "Your Claude subscription could not answer. Open Polar to see why.",
                 "local": "The model on your own computer did not answer. Check that it is running."
             },
@@ -1814,19 +1815,23 @@
         "gate": {
             "deviceSecurity": {
                 "title": "Confirm it is you",
-                "description": "Signing devices out and removing passkeys needs a fresh proof, so a device left signed in cannot lock you out. It holds for two minutes."
+                "description": "Signing devices out and removing passkeys needs a fresh proof, so a device left signed in cannot lock you out. It holds for up to two minutes."
             },
             "breachResponse": {
                 "title": "Confirm it is you",
-                "description": "This ends sessions across the whole instance, so it needs a fresh proof. It holds for two minutes."
+                "description": "This ends sessions across the whole instance, so it needs a fresh proof. It holds for up to two minutes."
             },
             "ownershipTransfer": {
                 "title": "Confirm it is you",
-                "description": "Once it moves, you no longer control it, so a transfer needs a fresh proof. It holds for two minutes."
+                "description": "Once it moves, you no longer control it, so a transfer needs a fresh proof. It holds for up to two minutes."
             },
             "lowerSecurity": {
                 "title": "Confirm it is you",
-                "description": "This lowers a security default for the whole instance, so it needs a fresh proof. It holds for two minutes."
+                "description": "This lowers a security default for the whole instance, so it needs a fresh proof. It holds for up to two minutes."
+            },
+            "accountProfile": {
+                "title": "Confirm it is you",
+                "description": "This lowers the protection your account is held to, so it needs a fresh proof. It holds for up to two minutes."
             }
         }
     },
@@ -2780,5 +2785,35 @@
         "seeAll": "See all servers",
         "hide": "Hide servers",
         "local": "Played locally"
+    },
+    "securityProfile": {
+        "levels": {
+            "off": "No profile",
+            "basic": "Basic",
+            "reinforced": "Reinforced",
+            "maximum": "Maximum"
+        },
+        "summaries": {
+            "basic": "Two-step verification for every sign-in, with the usual time limits.",
+            "reinforced": "Shorter sessions, and remembered devices ask again sooner.",
+            "maximum": "Sign in with a passkey or security key, with the shortest time limits."
+        },
+        "rows": {
+            "secondFactor": "Two-step verification",
+            "trustedDevice": "Remembered device skips the second step for",
+            "session": "Sign in again after",
+            "stepUp": "Confirmation for sensitive actions lasts",
+            "reauth": "Re-entered password lasts",
+            "phishingResistant": "Passkey or security key to sign in"
+        },
+        "required": "Required",
+        "notRequired": "Not required",
+        "noLimit": "No limit",
+        "duration": {
+            "days": "{count, plural, one {# day} other {# days}}",
+            "hours": "{count, plural, one {# hour} other {# hours}}",
+            "minutes": "{count, plural, one {# minute} other {# minutes}}",
+            "seconds": "{count, plural, one {# second} other {# seconds}}"
+        }
     }
 }

@@ -12,9 +12,9 @@
  * back, then asked again behind it.
  */
 
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { PeakHoursCard } from "./peak-hours-card";
 import { EngagementCard } from "./engagement-card";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy, Filter, FilterX, Globe, Radio } from "lucide-react";
 import {
@@ -26,31 +26,51 @@ import {
     ContextMenuContent,
     ContextMenuItem,
     ContextMenuTrigger,
+    CountryFlag,
     SegmentedControl,
     Skeleton,
     TimeSeriesChart,
     cn
 } from "@polaris/ui";
+import { LabCard } from "./lab-card";
 import * as core from "@polaris/core";
 import * as polls from "./analytics-polls";
+import { VitalsCard } from "./vitals-card";
+import { grouped } from "./analytics-format";
 import * as map from "@/components/map/world-map";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import type { AnalyticsReportAnswer } from "./actions";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { BREAKDOWN_FILTER, Empty, Failure, Rows, useFilterPick, type PanelProps } from "./analytics-reports";
-import { grouped } from "./analytics-format";
-import { VitalsCard } from "./vitals-card";
-import { LabCard } from "./lab-card";
-import { writeClipboardText } from "@polaris/ui/clipboard";
 
 type Breakdown = Extract<AnalyticsReportAnswer, { kind: "breakdown" }>;
 type Realtime = Extract<AnalyticsReportAnswer, { kind: "realtime" }>;
 
 /** How a dimension's key reads in a row. */
 export function rowLabel(dimension: core.VisitDimension, key: string): string {
-    if (dimension === "country") return `${core.countryFlag(key)} ${core.countryName(key)}`;
+    if (dimension === "country") return core.countryName(key);
     return key || "-";
+}
+
+/** A row's key as the screen shows it: a country with its flag, drawn rather than an emoji. */
+export function RowLabel({
+    dimension,
+    value,
+    eager
+}: {
+    dimension: core.VisitDimension;
+    value: string;
+    eager?: boolean;
+}) {
+    if (dimension !== "country") return <>{rowLabel(dimension, value)}</>;
+    return (
+        <>
+            <CountryFlag code={value} eager={eager} className="me-1.5 align-middle" />
+            {core.countryName(value)}
+        </>
+    );
 }
 
 // --- the ranked list ---------------------------------------------------------------
@@ -210,7 +230,7 @@ export function RankList({
                 <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
                     {items.map((item) => {
                         const row = rows[item.index]!;
-                        const label = rowLabel(dimension, row.key);
+                        const label = <RowLabel dimension={dimension} value={row.key} />;
                         return (
                             <ContextMenu key={row.key}>
                                 <ContextMenuTrigger asChild>
@@ -446,7 +466,7 @@ export function WorldMap({ rows, unavailable = false }: { rows: readonly core.Vi
                     return row && top > 0 ? Math.sqrt(row.visitors / top) : null;
                 }}
                 describe={(code) =>
-                    `${core.countryFlag(code)} ${core.countryName(code)}: ${t("map.visitors", {
+                    `${core.countryName(code)}: ${t("map.visitors", {
                         count: grouped(byCode.get(code)?.visitors ?? 0)
                     })}`
                 }
@@ -598,7 +618,7 @@ export function RealtimeSection(props: PanelProps) {
                                             {format.time(new Date(entry.at).getTime())}
                                         </span>
                                         <span className="shrink-0" aria-hidden>
-                                            {entry.country ? core.countryFlag(entry.country) : ""}
+                                            {entry.country ? <CountryFlag code={entry.country} /> : null}
                                         </span>
                                         <button
                                             type="button"
@@ -677,7 +697,7 @@ function TopCard({
                                     title={row.key}
                                     onClick={() => (pick && narrow ? pick(narrow, row.key) : undefined)}
                                 >
-                                    {rowLabel(dimension, row.key)}
+                                    <RowLabel dimension={dimension} value={row.key} />
                                 </button>
                                 <span className="relative shrink-0 pe-2 tabular-nums">{grouped(row.visitors)}</span>
                             </li>

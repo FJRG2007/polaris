@@ -366,3 +366,4 @@ row by hand when its status changes.
 | BUG-0376 | A connected Tailscale network with many machines refused a session as the connector being down | Remote desktops | Fixed, watching | dashboard/apps/remote-desktops/src/lib/computers.ts | 2026-12-11 |
 | BUG-0377 | Tasks' icon buttons were too small to tap, and its space tabs cut off on a phone | Tasks | Fixed, watching | dashboard/apps/web/src/app/globals.css | 2026-12-11 |
 | BUG-0378 | Opening offline drew a page from a trimmed build as a bare icon, and the no-internet notice outlived the outage | Dashboard | Fixed, watching | dashboard/apps/web/public/sw.js, dashboard/apps/web/src/lib/host-internet.ts, dashboard/apps/web/src/lib/offline/outbound-lookup.ts | 2026-12-11 |
+| BUG-0381 | The organization's invite dialog suggested nobody while typing | Organizations | Fixed | dashboard/apps/web/src/app/(app)/account/organizations/[slug]/people/invitee-field.tsx | 2026-12-11 |

@@ -12,6 +12,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import * as service from "@/lib/router/equipment/service";
 import * as networks from "@/lib/router/equipment/network-service";
+import * as controller from "@/lib/router/equipment/controller-service";
 import type { WanPlan } from "@/lib/router/equipment/wan";
 import type { EquipmentSummary } from "@/lib/router/equipment/schema";
 
@@ -73,7 +74,7 @@ export async function removeEquipmentAction(input: unknown): Promise<Result> {
     const user = await requireAdmin();
     try {
         const { id } = idSchema.parse(input);
-        await service.removeEquipment(id);
+        await controller.removeAnyEquipment(id);
         await recordAudit({
             actorId: user.id,
             action: "router.equipment.remove",
@@ -137,6 +138,64 @@ export async function applyWanPlanAction(input: unknown): Promise<Result> {
             targetId: networks.applyWanSchema.parse(input).routerId
         });
         return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function controllerViewAction(): Promise<Result<{ view: controller.ControllerView }>> {
+    await requireAdmin();
+    try {
+        return { view: await controller.controllerView() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function startControllerAction(): Promise<Result<{ view: controller.ControllerView }>> {
+    const user = await requireAdmin();
+    try {
+        await controller.startController();
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.controller.start",
+            targetType: "network-equipment",
+            targetId: "unifi-controller"
+        });
+        return { view: await controller.controllerView() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function stopControllerAction(): Promise<Result> {
+    const user = await requireAdmin();
+    try {
+        await controller.stopController();
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.controller.stop",
+            targetType: "network-equipment",
+            targetId: "unifi-controller"
+        });
+        return {};
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function revealControllerPasswordAction(): Promise<Result<{ username: string; password: string }>> {
+    const user = await requireAdmin();
+    try {
+        const found = await controller.controllerPassword();
+        if (!found) return failed(new service.EquipmentRefusal("missing"));
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.controller.reveal",
+            targetType: "network-equipment",
+            targetId: "unifi-controller"
+        });
+        return found;
     } catch (error) {
         return failed(error);
     }

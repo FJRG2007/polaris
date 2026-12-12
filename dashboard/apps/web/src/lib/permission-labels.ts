@@ -4,7 +4,8 @@
  * capabilities).
  */
 
-import { permissionMeta, type Permission } from "@polaris/core";
+import { aliasedAppId } from "@/lib/app-aliases";
+import { knownPermissions, permissionMeta, type Permission } from "@polaris/core";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 
 type Translate = NamespaceTranslator<"admin">;
@@ -25,11 +26,13 @@ export function permissionLabel(t: Translate, permission: Permission): string {
 }
 
 /**
- * The app each area belongs to, by the id the app switcher draws it under, so a
- * permission list shows the logo people already know the app by. `null` is an
- * area with no logo of its own (Inbox is part of Management, not an app; Family
- * has no app yet), and an area missing here - one an organization or a later
- * version adds - draws none. Alerts arrive through an Automations trigger.
+ * The app each built-in area belongs to, by the id the app switcher draws it
+ * under, so a permission list shows the logo people already know the app by.
+ * `null` is an area with no logo of its own (Inbox is part of Management, not
+ * an app; Family has no app yet). An optional app's area is not listed: it is
+ * the app that owns the area's permissions (`areaApp`), so a new app never adds
+ * a line here (docs/building-apps.md). Alerts arrive through an Automations
+ * trigger.
  */
 export const AREA_APPS: Readonly<Record<string, string | null>> = {
     Drive: "drive",
@@ -38,22 +41,13 @@ export const AREA_APPS: Readonly<Record<string, string | null>> = {
     Office: "office",
     VPN: "vpn",
     Mail: "mail",
-    Calendar: "calendar",
-    CRM: "crm",
-    Translate: "translate",
     Automations: "automations",
     Alerts: "automations",
-    "Status pages": "status-pages",
-    Hospitality: "hospitality",
-    "Remote desktops": "remote-desktops",
     Chat: "chat",
-    Games: "arcade",
     Polar: "polar",
     // Polaris Terminal is a native app, not one in the switcher.
     Terminal: null,
     Apps: "apps",
-    "Game servers": "games",
-    Home: "home",
     Tools: "tools",
     Tasks: "tasks",
     Inbox: null,
@@ -63,5 +57,10 @@ export const AREA_APPS: Readonly<Record<string, string | null>> = {
 
 /** The app id whose logo stands beside an area, or null for none. */
 export function areaApp(area: string): string | null {
-    return Object.hasOwn(AREA_APPS, area) ? AREA_APPS[area]! : null;
+    if (Object.hasOwn(AREA_APPS, area)) return AREA_APPS[area]!;
+    // An app's own area: the app its permissions belong to, built in or registered from its manifest.
+    const owner = knownPermissions()
+        .map((permission) => permissionMeta(permission))
+        .find((meta) => meta.area === area && meta.app)?.app;
+    return owner ? aliasedAppId(owner) : null;
 }

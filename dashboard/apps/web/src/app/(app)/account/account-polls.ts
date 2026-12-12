@@ -29,11 +29,12 @@ export const accountUsage = (input: { range: string }, signal?: AbortSignal) =>
 
 export const friendsPage = (
     after: Parameters<typeof privacyActionsModule.loadFriendsAction>[0],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    query = ""
 ) =>
     readPoll<Answer<typeof privacyActionsModule.loadFriendsAction>>(
         "/api/account/friends",
-        { after: JSON.stringify(after) },
+        query ? { after: JSON.stringify(after), q: query } : { after: JSON.stringify(after) },
         signal
     );
 

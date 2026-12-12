@@ -62,3 +62,27 @@ describe("the hook that describes a remembered device", () => {
         expect(claimed("/sign-out")).toBe(0);
     });
 });
+
+describe("the hook that holds a remembered device to the security profile", () => {
+    /** Every before-hook the two-factor plugin carries that matches the path. */
+    function holds(instance: { options: { plugins?: unknown[] } }): (path: string) => boolean {
+        const plugins = (instance.options.plugins ?? []) as {
+            id: string;
+            hooks?: { before?: { matcher: (context: { path: string }) => boolean }[] };
+        }[];
+        const hooks = plugins.find((entry) => entry.id === "two-factor")?.hooks?.before ?? [];
+        return (path) => hooks.some((hook) => hook.matcher({ path }));
+    }
+
+    it("runs before every sign-in a pass can skip the second step on", () => {
+        for (const instance of [
+            authModule.createAuth(),
+            authModule.createAuth({ sendTwoFactorCode: async () => ({}) })
+        ]) {
+            const held = holds(instance);
+            expect(held("/sign-in/email")).toBe(true);
+            expect(held(authModule.MAGIC_LINK_VERIFY_PATH)).toBe(true);
+            expect(held("/sign-out")).toBe(false);
+        }
+    });
+});

@@ -53,6 +53,7 @@ import {
     CatalogPicked,
     ChoiceCard,
     cn,
+    CountryFlag,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -65,13 +66,13 @@ import {
     Select,
     type CatalogEntry
 } from "@polaris/ui";
+import { FoundUnits } from "./found-units";
 import { usePlacesT } from "../use-places-t";
+import { AddressInput } from "./address-input";
 import { hostUi } from "@polaris/app-host/client";
 import { englishPlaces } from "../../../messages";
-import { FoundUnits } from "./found-units";
-import { AddressInput } from "./address-input";
-import type { DiscoveredUnit } from "../../lib/drivers/contract";
 import type { PlacesTranslator } from "../../lib/i18n";
+import type { DiscoveredUnit } from "../../lib/drivers/contract";
 import { philipsCountryGuess } from "../../lib/integrations/philips-regions";
 import type { PairingAsked, PairingFoundIn, PairingLookup } from "../../lib/drivers/contract";
 
@@ -278,7 +279,8 @@ function Field({
                     onValueChange={onChange}
                     options={(words.choices ?? []).map((choice) => ({
                         value: choice.value,
-                        label: choice.label
+                        label: choice.label,
+                        icon: field.countries ? <CountryFlag code={choice.value} /> : undefined
                     }))}
                     aria-label={words.label}
                 />
@@ -340,7 +342,12 @@ export function ConnectDialog({
         () =>
             shown.map((entry) => ({
                 key: entry.brand,
-                logo: <IntegrationLogo slug={entry.logo} className="size-6 w-8 shrink-0 object-contain" />,
+                logo: (
+                    <IntegrationLogo
+                        slug={entry.logo}
+                        className="size-6 w-8 shrink-0 object-contain"
+                    />
+                ),
                 title: brandWords(entry.brand, t),
                 lines: [kindsOf(entry, t), knownAs(entry, t)].filter(Boolean)
             })),
@@ -414,7 +421,12 @@ export function ConnectDialog({
         if (!guess) return;
         setFields((current) => {
             const next = { ...current };
-            for (const field of missing) if (!next[field.key]) next[field.key] = guess;
+            for (const field of missing) {
+                // A guess the field does not list is no help: it would only
+                // open the form on a complaint.
+                const listed = !field.choices || field.choices.some((c) => c.value === guess);
+                if (!next[field.key] && listed) next[field.key] = guess;
+            }
             return next;
         });
     }, [connection, fields, zone, t.locale]);
@@ -839,7 +851,11 @@ export function ConnectDialog({
                                     title={brandWords(picked.brand, t)}
                                     lines={[kindsOf(picked, t), knownAs(picked, t)].filter(Boolean)}
                                     action={
-                                        <Button variant="ghost" size="sm" onClick={() => pickBrand("")}>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => pickBrand("")}
+                                        >
                                             {t("connect.change")}
                                         </Button>
                                     }
