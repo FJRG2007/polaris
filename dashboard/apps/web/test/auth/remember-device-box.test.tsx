@@ -27,6 +27,8 @@ vi.mock("@/lib/auth-client", () => ({
 vi.mock("@/app/oauth/2fa/actions", () => ({ abandonChallengeAction: vi.fn() }));
 vi.mock("@/app/oauth/login/post-login-target", () => ({ landAfterSignIn: vi.fn() }));
 vi.mock("@/app/oauth/2fa/phone-approval", () => ({ PhoneApproval: () => null }));
+// A regular window: the box waits for this answer before it is drawn.
+vi.mock("@/lib/session-risk/private-mode", () => ({ detectPrivateMode: async () => false }));
 
 const { TwoFactorView } = await import("@/app/oauth/2fa/two-factor-view");
 
@@ -53,17 +55,17 @@ describe("remember this device", () => {
         expect(screen.queryByText(/Remember this device/)).toBeNull();
     });
 
-    it("names the thirty days better-auth keeps with no profile", () => {
+    it("names the thirty days better-auth keeps with no profile", async () => {
         draw();
-        expect(screen.getByRole("checkbox")).toBeTruthy();
+        expect(await screen.findByRole("checkbox")).toBeTruthy();
         expect(screen.getByText("Remember this device for 30 days")).toBeTruthy();
     });
 
-    it("names the profile's shorter window", () => {
+    it("names the profile's shorter window", async () => {
         draw(7 * 24 * HOUR);
-        expect(screen.getByText("Remember this device for 7 days")).toBeTruthy();
+        expect(await screen.findByText("Remember this device for 7 days")).toBeTruthy();
         cleanup();
         draw(12 * HOUR);
-        expect(screen.getByText("Remember this device for 12 hours")).toBeTruthy();
+        expect(await screen.findByText("Remember this device for 12 hours")).toBeTruthy();
     });
 });
