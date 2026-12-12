@@ -3663,7 +3663,11 @@
     },
     "uploads": {
         "title": "Subidas",
-        "description": "Dónde se guardan las unidades de cada persona, los estantes de las organizaciones, los archivos, las fotos, lo que se envía por chat y las grabaciones de las cámaras, y cuánto puede ocupar cada cosa.",
+        "description": "Dónde se guardan los archivos, las fotos, lo que se envía por chat y las grabaciones de las cámaras, y cuánto puede ocupar cada cosa.",
+        "driveMoved": {
+            "title": "Unidades personales y estantes de organizaciones",
+            "body": "Dónde se guardan ahora se elige en los <link>ajustes de Drive</link>."
+        },
         "saved": "Guardado.",
         "whereThem": "Dónde guardarlos",
         "automatic": {
@@ -4766,6 +4770,12 @@
             "label": "Quitar dispositivos sin uso tras",
             "hint": "Un dispositivo que pase este límite sale de cada conversación cifrada con el siguiente mensaje y vuelve solo cuando se abre de nuevo, con su historial. Más corto es más seguro ante pérdidas.",
             "days": "{count, plural, one {# día} other {# días}}"
+        }
+    },
+    "driveApp": {
+        "page": {
+            "title": "Drive",
+            "description": "Dónde se guardan las unidades personales y los estantes de las organizaciones."
         }
     },
     "mailApp": {
