@@ -19,11 +19,26 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StationMessage } from "../lib/kitchen-messages";
 import { ackMessageAction, readMessagesAction, sendMessageAction } from "../actions/kitchen";
 import { useHospitalityLive } from "./live-client";
-import { MESSAGE_MAX, MESSAGE_PLACES, normalizeMessage, type MessagePlace } from "../model/kitchen-schemas";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle, Input, cn, useToast } from "@polaris/ui";
+import {
+    MESSAGE_MAX,
+    MESSAGE_PLACES,
+    normalizeMessage,
+    type MessagePlace
+} from "../model/kitchen-schemas";
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    cn,
+    useToast
+} from "@polaris/ui";
 
 /** Ready-made phrases per place it is sent from: what a floor or a kitchen says most. */
-type Preset = "fire" | "hurry" | "allergy" | "cancel" | "pickup" | "outOf" | "waitAMoment" | "needHands";
+type Preset =
+    "fire" | "hurry" | "allergy" | "cancel" | "pickup" | "outOf" | "waitAMoment" | "needHands";
 
 const PRESETS: Readonly<Record<MessagePlace, readonly Preset[]>> = {
     floor: ["fire", "hurry", "allergy", "cancel"],
@@ -71,13 +86,17 @@ export function MessageStrip(props: {
     const toast = useToast();
     const format = useHospitalityFormat();
     const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
-    const incoming = useMemo(() => props.messages.filter((m) => isFor(m, props.at) && !m.ackAt && !taken.has(m.id)), [props.messages, props.at, taken]);
+    const incoming = useMemo(
+        () => props.messages.filter((m) => isFor(m, props.at) && !m.ackAt && !taken.has(m.id)),
+        [props.messages, props.at, taken]
+    );
 
     // Only a message that arrived while this screen was open chimes; the ones on screen at load do not.
     const heard = useRef<Set<string> | null>(null);
     useEffect(() => {
         const ids = new Set(incoming.map((m) => m.id));
-        if (heard.current && props.sound && [...ids].some((id) => !heard.current!.has(id))) chime(MESSAGE_NOTES);
+        if (heard.current && props.sound && [...ids].some((id) => !heard.current!.has(id)))
+            chime(MESSAGE_NOTES);
         heard.current = new Set([...(heard.current ?? []), ...ids]);
     }, [incoming, props.sound]);
 
@@ -93,44 +112,87 @@ export function MessageStrip(props: {
 
     if (incoming.length === 0) return null;
     return (
-        <ul aria-label={t("messages.incoming")} className={cn("flex min-w-0 shrink-0 flex-col gap-2", props.className)}>
+        <ul
+            aria-label={t("messages.incoming")}
+            className={cn("flex min-w-0 shrink-0 flex-col gap-2", props.className)}
+        >
             {incoming.slice(0, SHOWN).map((m) => (
-                <li key={m.id} className="flex min-w-0 items-center gap-3 rounded-lg border border-amber-500 bg-amber-50 px-3 py-2 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+                <li
+                    key={m.id}
+                    className="flex min-w-0 items-center gap-3 rounded-lg border border-amber-500 bg-amber-50 px-3 py-2 text-amber-950 dark:bg-amber-950/40 dark:text-amber-100"
+                >
                     <MessageSquare className="size-5 shrink-0" aria-hidden />
                     <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="break-words text-base font-semibold 2xl:text-2xl">{m.body}</span>
-                        <span className="truncate text-xs opacity-80 2xl:text-base" title={m.fromName}>
-                            {t("messages.fromLine", { name: m.fromName || t(`messages.places.${m.from}`), time: format.time(m.at) })}
+                        <span className="break-words text-base font-semibold 2xl:text-2xl">
+                            {m.body}
+                        </span>
+                        <span
+                            className="truncate text-xs opacity-80 2xl:text-base"
+                            title={m.fromName}
+                        >
+                            {t("messages.fromLine", {
+                                name: m.fromName || t(`messages.places.${m.from}`),
+                                time: format.time(m.at)
+                            })}
                         </span>
                     </span>
-                    <Button className={cn(TOUCH, "shrink-0")} variant="outline" onClick={() => ack(m)}>
+                    <Button
+                        className={cn(TOUCH, "shrink-0")}
+                        variant="outline"
+                        onClick={() => ack(m)}
+                    >
                         <Check aria-hidden /> {t("messages.ack")}
                     </Button>
                 </li>
             ))}
-            {incoming.length > SHOWN ? <li className="text-xs text-muted-foreground">{t("messages.more", { count: incoming.length - SHOWN })}</li> : null}
+            {incoming.length > SHOWN ? (
+                <li className="text-xs text-muted-foreground">
+                    {t("messages.more", { count: incoming.length - SHOWN })}
+                </li>
+            ) : null}
         </ul>
     );
 }
 
 /** The toolbar's "Message" button and the form it opens. */
-export function MessageButton(props: { venueId: string | null; at: MessagePlace | null; messages: readonly StationMessage[]; onSent: () => void }) {
+export function MessageButton(props: {
+    venueId: string | null;
+    at: MessagePlace | null;
+    messages: readonly StationMessage[];
+    onSent: () => void;
+}) {
     const t = useHospitalityT();
     const [writing, setWriting] = useState(false);
     const from: MessagePlace = props.at ?? "kitchen";
     return (
         <>
-            <Button className={cn(TOUCH, "shrink-0")} variant="outline" onClick={() => setWriting(true)}>
+            <Button
+                className={cn(TOUCH, "shrink-0")}
+                variant="outline"
+                onClick={() => setWriting(true)}
+            >
                 <MessageSquare aria-hidden /> {t("messages.send")}
             </Button>
             {writing ? (
-                <MessageDialog venueId={props.venueId} from={from} sent={props.messages.filter((m) => m.from === from).slice(0, 5)} onClose={() => setWriting(false)} onSent={props.onSent} />
+                <MessageDialog
+                    venueId={props.venueId}
+                    from={from}
+                    sent={props.messages.filter((m) => m.from === from).slice(0, 5)}
+                    onClose={() => setWriting(false)}
+                    onSent={props.onSent}
+                />
             ) : null}
         </>
     );
 }
 
-function MessageDialog(props: { venueId: string | null; from: MessagePlace; sent: readonly StationMessage[]; onClose: () => void; onSent: () => void }) {
+function MessageDialog(props: {
+    venueId: string | null;
+    from: MessagePlace;
+    sent: readonly StationMessage[];
+    onClose: () => void;
+    onSent: () => void;
+}) {
     const t = useHospitalityT();
     const toast = useToast();
     const format = useHospitalityFormat();
@@ -145,13 +207,25 @@ function MessageDialog(props: { venueId: string | null; from: MessagePlace; sent
         const clean = normalizeMessage(words);
         if (!clean || clean.length > MESSAGE_MAX || pending) return;
         setPending(true);
-        unwrap(() => sendMessageAction({ id: randomUuid(), venueId: props.venueId, to, from: props.from, body: clean }), t("errors.saveFailed"))
+        unwrap(
+            () =>
+                sendMessageAction({
+                    id: randomUuid(),
+                    venueId: props.venueId,
+                    to,
+                    from: props.from,
+                    body: clean
+                }),
+            t("errors.saveFailed")
+        )
             .then(() => {
                 toast.show({ title: t("messages.sent", { place: t(`messages.places.${to}`) }) });
                 props.onSent();
                 props.onClose();
             })
-            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }))
+            .catch((caught: Error) =>
+                toast.show({ title: t("errors.saveFailed"), body: caught.message })
+            )
             .finally(() => setPending(false));
     };
 
@@ -162,17 +236,36 @@ function MessageDialog(props: { venueId: string | null; from: MessagePlace; sent
                     <DialogTitle className="truncate">{t("messages.title")}</DialogTitle>
                 </DialogHeader>
                 <div className="flex min-w-0 flex-col gap-4">
-                    <div role="radiogroup" aria-label={t("messages.to")} className="flex min-w-0 flex-wrap gap-2">
+                    <div
+                        role="radiogroup"
+                        aria-label={t("messages.to")}
+                        className="flex min-w-0 flex-wrap gap-2"
+                    >
                         {places.map((p) => (
-                            <Button key={p} role="radio" aria-checked={p === to} className={TOUCH} variant={p === to ? "secondary" : "outline"} onClick={() => setTo(p)}>
+                            <Button
+                                key={p}
+                                role="radio"
+                                aria-checked={p === to}
+                                className={TOUCH}
+                                variant={p === to ? "secondary" : "outline"}
+                                onClick={() => setTo(p)}
+                            >
                                 {t(`messages.places.${p}`)}
                             </Button>
                         ))}
                     </div>
                     <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                         {PRESETS[props.from].map((key) => (
-                            <Button key={key} className={cn(TOUCH, "min-w-0 justify-start")} variant="outline" disabled={pending} onClick={() => send(t(`messages.presets.${key}`))}>
-                                <span className="min-w-0 truncate">{t(`messages.presets.${key}`)}</span>
+                            <Button
+                                key={key}
+                                className={cn(TOUCH, "min-w-0 justify-start")}
+                                variant="outline"
+                                disabled={pending}
+                                onClick={() => send(t(`messages.presets.${key}`))}
+                            >
+                                <span className="min-w-0 truncate">
+                                    {t(`messages.presets.${key}`)}
+                                </span>
                             </Button>
                         ))}
                     </div>
@@ -192,20 +285,52 @@ function MessageDialog(props: { venueId: string | null; from: MessagePlace; sent
                             aria-invalid={tooLong || undefined}
                             onChange={(event) => setText(event.target.value)}
                         />
-                        <Button type="submit" className={TOUCH} data-primary-action disabled={!body || tooLong || pending}>
+                        <Button
+                            type="submit"
+                            className={TOUCH}
+                            data-primary-action
+                            disabled={!body || tooLong || pending}
+                        >
                             {t("messages.sendShort")}
                         </Button>
                     </form>
-                    {tooLong ? <p className="text-sm text-danger-ink">{t("messages.tooLong", { count: MESSAGE_MAX })}</p> : null}
+                    {tooLong ? (
+                        <p className="text-sm text-danger-ink">
+                            {t("messages.tooLong", { count: MESSAGE_MAX })}
+                        </p>
+                    ) : null}
                     {props.sent.length > 0 ? (
-                        <section className="flex min-w-0 flex-col gap-1" aria-label={t("messages.lastSent")}>
-                            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("messages.lastSent")}</h3>
+                        <section
+                            className="flex min-w-0 flex-col gap-1"
+                            aria-label={t("messages.lastSent")}
+                        >
+                            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                {t("messages.lastSent")}
+                            </h3>
                             <ul className="flex min-w-0 flex-col gap-1 text-sm">
                                 {props.sent.map((m) => (
                                     <li key={m.id} className="flex min-w-0 items-baseline gap-2">
-                                        <span className="min-w-0 flex-1 truncate" title={m.body}>{m.body}</span>
-                                        <span className={cn("shrink-0 text-xs", m.ackAt ? "text-green-700 dark:text-green-400" : "text-muted-foreground")}>
-                                            {m.ackAt ? t("messages.seenBy", { name: m.ackByName || t(`messages.places.${m.to}`), time: format.time(m.ackAt) }) : t("messages.notSeen", { place: t(`messages.places.${m.to}`) })}
+                                        <span className="min-w-0 flex-1 truncate" title={m.body}>
+                                            {m.body}
+                                        </span>
+                                        <span
+                                            className={cn(
+                                                "shrink-0 text-xs",
+                                                m.ackAt
+                                                    ? "text-green-700 dark:text-green-400"
+                                                    : "text-muted-foreground"
+                                            )}
+                                        >
+                                            {m.ackAt
+                                                ? t("messages.seenBy", {
+                                                      name:
+                                                          m.ackByName ||
+                                                          t(`messages.places.${m.to}`),
+                                                      time: format.time(m.ackAt)
+                                                  })
+                                                : t("messages.notSeen", {
+                                                      place: t(`messages.places.${m.to}`)
+                                                  })}
                                         </span>
                                     </li>
                                 ))}

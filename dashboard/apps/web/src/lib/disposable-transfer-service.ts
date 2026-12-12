@@ -127,7 +127,9 @@ function downloadsLeft(file: { maxDownloads: number | null; downloadCount: numbe
 
 /** Whether a transfer is spent: every file has served all it may. A transfer
  *  with no files is not spent, it is unfinished. */
-export function isExhausted(files: readonly { maxDownloads: number | null; downloadCount: number }[]) {
+export function isExhausted(
+    files: readonly { maxDownloads: number | null; downloadCount: number }[]
+) {
     return files.length > 0 && files.every((file) => downloadsLeft(file) === 0);
 }
 
@@ -234,7 +236,12 @@ export async function addFile(input: {
         },
         select: fileSelect
     });
-    return { id: file.id, name: file.name, size: Number(file.size), downloadsLeft: downloadsLeft(file) };
+    return {
+        id: file.id,
+        name: file.name,
+        size: Number(file.size),
+        downloadsLeft: downloadsLeft(file)
+    };
 }
 
 /** What is left of a transfer's allowance, for capping the next upload. */
@@ -266,7 +273,9 @@ export async function finishTransfer(
         select: { token: true, note: true, files: { select: { name: true } } }
     });
     const url = await transferUrl(row.token);
-    const wanted = [...new Set(recipientIds)].filter((id) => id !== ownerId).slice(0, MAX_RECIPIENTS);
+    const wanted = [...new Set(recipientIds)]
+        .filter((id) => id !== ownerId)
+        .slice(0, MAX_RECIPIENTS);
     const allowed = wanted.length > 0 ? await mayReceiveFrom(ownerId, wanted) : new Set<string>();
     let notified = 0;
     for (const userId of wanted) {
@@ -291,7 +300,10 @@ export async function finishTransfer(
 }
 
 /** The owner's live transfers, newest first. */
-export async function listTransfers(ownerId: string, now: Date = new Date()): Promise<TransferView[]> {
+export async function listTransfers(
+    ownerId: string,
+    now: Date = new Date()
+): Promise<TransferView[]> {
     const rows = await prisma.disposableTransfer.findMany({
         where: { ownerId, readyAt: { not: null }, expiresAt: { gt: now } },
         orderBy: { createdAt: "desc" },
@@ -336,7 +348,11 @@ export async function revokeTransfer(ownerId: string, transferId: string): Promi
     });
     if (!row) return false;
     await prisma.disposableTransfer.deleteMany({ where: { id: row.id } });
-    await removeBytes(row.targetId, row.files.map((file) => file.path), `${ROOT}/${row.id}`);
+    await removeBytes(
+        row.targetId,
+        row.files.map((file) => file.path),
+        `${ROOT}/${row.id}`
+    );
     return true;
 }
 
@@ -436,9 +452,7 @@ export function openTransferStorage(targetId: string) {
  * bytes follow best effort and an unreachable storage is simply tried again by
  * nobody - the folder is Polaris's own and holds nothing a row still names.
  */
-export async function sweepDisposableTransfers(
-    now: Date = new Date()
-): Promise<{ swept: number }> {
+export async function sweepDisposableTransfers(now: Date = new Date()): Promise<{ swept: number }> {
     const ended = await prisma.disposableTransfer.findMany({
         where: {
             OR: [
@@ -466,7 +480,11 @@ export async function sweepDisposableTransfers(
     if (due.length === 0) return { swept: 0 };
     await prisma.disposableTransfer.deleteMany({ where: { id: { in: due.map((row) => row.id) } } });
     for (const row of due) {
-        await removeBytes(row.targetId, row.files.map((file) => file.path), `${ROOT}/${row.id}`);
+        await removeBytes(
+            row.targetId,
+            row.files.map((file) => file.path),
+            `${ROOT}/${row.id}`
+        );
     }
     return { swept: due.length };
 }
@@ -488,6 +506,9 @@ async function removeBytes(targetId: string, paths: readonly string[], folder?: 
  *  bounded. Never used to build a storage path. */
 export function readableName(name: string): string {
     const last = name.split(/[\\/]/).pop() ?? "";
-    const clean = last.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 255);
+    const clean = last
+        .replace(/[\u0000-\u001f\u007f]/g, "")
+        .trim()
+        .slice(0, 255);
     return clean || "file";
 }

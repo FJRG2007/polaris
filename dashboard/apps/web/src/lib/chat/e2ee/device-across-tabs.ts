@@ -35,7 +35,15 @@ const GENERATION = "polaris-mls/generation/";
  * and only read this tab's copy: its epoch, a member's key, or a signature by
  * the device's key, which never changes.
  */
-const AT_ONCE = new Set<PropertyKey>(["hasGroup", "groupOf", "readSealed", "openVersions", "currentEpoch", "memberSignatureKey", "signSearchSegment"]);
+const AT_ONCE = new Set<PropertyKey>([
+    "hasGroup",
+    "groupOf",
+    "readSealed",
+    "openVersions",
+    "currentEpoch",
+    "memberSignatureKey",
+    "signSearchSegment"
+]);
 
 /** What this needs of the browser: `navigator.locks` and `localStorage`, or stand-ins. */
 export interface TabsEnvironment {
@@ -133,7 +141,13 @@ export async function deviceAcrossTabs(
             if (typeof value !== "function") return value;
             if (AT_ONCE.has(property)) return (value as (...args: unknown[]) => unknown).bind(live);
             return (...args: unknown[]) =>
-                turn((opened) => (Reflect.get(opened, property, opened) as (...args: unknown[]) => Promise<unknown>).apply(opened, args));
+                turn((opened) =>
+                    (
+                        Reflect.get(opened, property, opened) as (
+                            ...args: unknown[]
+                        ) => Promise<unknown>
+                    ).apply(opened, args)
+                );
         }
     });
 }

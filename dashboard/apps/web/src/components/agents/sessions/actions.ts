@@ -143,7 +143,10 @@ export async function listSessionsAction(
     });
 }
 
-export async function sessionDetailAction(sessionId: string, withTools?: unknown): Promise<{
+export async function sessionDetailAction(
+    sessionId: string,
+    withTools?: unknown
+): Promise<{
     session: sessions.SessionView;
     events: { kind: string; detail: string; subject: string; at: string }[];
     messages: { id: string; role: string; body: string; authorId: string | null; at: string }[];
@@ -196,7 +199,14 @@ export async function startSessionAction(
     // role there lets them start the organization's agent work.
     const shelf = await agentShelf.openAgentShelf(user);
     if (!shelf.member || !shelf.canManage) return { error: t("sessions.errors.shelfDenied") };
-    return startParsed(user.id, parsed.data, t, null, permissionRulesSchema.catch([]).parse(rules), shelf.orgId);
+    return startParsed(
+        user.id,
+        parsed.data,
+        t,
+        null,
+        permissionRulesSchema.catch([]).parse(rules),
+        shelf.orgId
+    );
 }
 
 /** Everything a start checks and does once the form has parsed. `fork` names
@@ -210,7 +220,12 @@ async function startParsed(
     agentPermission: PermissionRule[] = [],
     /** The workspace shelf it starts on; absent for a fork, which stays on its parent's. */
     orgId?: string | null
-): Promise<{ id?: string; error?: string; githubGap?: GithubInstallGap; queuedAt?: number | null }> {
+): Promise<{
+    id?: string;
+    error?: string;
+    githubGap?: GithubInstallGap;
+    queuedAt?: number | null;
+}> {
     const user = { id: userId };
     let repoFullName: string | null = null;
 
@@ -277,7 +292,13 @@ async function startParsed(
 
     // The environment, settled once, here, against what this person may use:
     // the runtime reads it on every start without asking again.
-    const environment = await environmentOfStart(user.id, value, repoFullName, fork?.parentId ?? null, orgId);
+    const environment = await environmentOfStart(
+        user.id,
+        value,
+        repoFullName,
+        fork?.parentId ?? null,
+        orgId
+    );
     if ("problem" in environment) return { error: t(`environments.errors.${environment.problem}`) };
 
     // Before a row exists, because a session that could never have signed in is
@@ -316,42 +337,42 @@ async function startParsed(
     try {
         admission = await queue.admitSession(
             {
-        repoId: value.repoId,
-        startedById: user.id,
-        agentPermission,
-        title: value.title,
-        cli: value.cli,
-        command: value.cli === core.CUSTOM_AGENT_CLI ? (value.command ?? null) : null,
-        place: value.place,
-        sharedHome: value.sharedHome,
-        unattended: value.unattended,
-        permissionMode: value.permissionMode,
-        effort: value.effort,
-        accountId: value.accountId,
-        useMachineLogin: value.useMachineLogin,
-        modelChoice: value.modelChoice,
-        hostId: value.place === "host" ? value.hostId : null,
-        runnerId: value.place === "computer" ? value.runnerId : null,
-        localFolder: value.place === "computer" ? value.localFolder : "",
-        environmentId: environment.id,
-        baseRef: value.baseRef,
-        taskId: value.taskId,
-        parentId: fork?.parentId ?? null,
-        orgId,
-        enigma: fork
-            ? fork.enigma
-            : value.enigma
-            ? {
-                  enabled: value.enigma.enabled ?? null,
-                  scope: value.enigma.scope ?? null,
-                  gate: value.enigma.gate ?? null,
-                  version: value.enigma.version ?? null,
-                  config: value.enigma.config ?? null,
-                  skillsOff: value.enigma.skillsOff ?? null,
-                  subagentModels: value.enigma.subagentModels ?? null
-              }
-            : null
-    },
+                repoId: value.repoId,
+                startedById: user.id,
+                agentPermission,
+                title: value.title,
+                cli: value.cli,
+                command: value.cli === core.CUSTOM_AGENT_CLI ? (value.command ?? null) : null,
+                place: value.place,
+                sharedHome: value.sharedHome,
+                unattended: value.unattended,
+                permissionMode: value.permissionMode,
+                effort: value.effort,
+                accountId: value.accountId,
+                useMachineLogin: value.useMachineLogin,
+                modelChoice: value.modelChoice,
+                hostId: value.place === "host" ? value.hostId : null,
+                runnerId: value.place === "computer" ? value.runnerId : null,
+                localFolder: value.place === "computer" ? value.localFolder : "",
+                environmentId: environment.id,
+                baseRef: value.baseRef,
+                taskId: value.taskId,
+                parentId: fork?.parentId ?? null,
+                orgId,
+                enigma: fork
+                    ? fork.enigma
+                    : value.enigma
+                      ? {
+                            enabled: value.enigma.enabled ?? null,
+                            scope: value.enigma.scope ?? null,
+                            gate: value.enigma.gate ?? null,
+                            version: value.enigma.version ?? null,
+                            config: value.enigma.config ?? null,
+                            skillsOff: value.enigma.skillsOff ?? null,
+                            subagentModels: value.enigma.subagentModels ?? null
+                        }
+                      : null
+            },
             value.prompt || null
         );
     } catch (error) {
@@ -362,11 +383,20 @@ async function startParsed(
     if (admission.startError) {
         return {
             id: session.id,
-            error: agentText(t, sessions.readableFailure(admission.startError, `starting ${session.id}`))
+            error: agentText(
+                t,
+                sessions.readableFailure(admission.startError, `starting ${session.id}`)
+            )
         };
     }
 
-    if (fork?.carry) await carryConversation(fork.carry, session, admission.queuedAt !== null, Boolean(value.prompt));
+    if (fork?.carry)
+        await carryConversation(
+            fork.carry,
+            session,
+            admission.queuedAt !== null,
+            Boolean(value.prompt)
+        );
 
     if (value.prompt && admission.queuedAt === null) {
         const prompt = sessionAttachments.withAttachmentNote(
@@ -377,7 +407,8 @@ async function startParsed(
         // exist yet: the container is still cloning the repository and installing
         // the tool. The delivery waits, and writes into the transcript if it never
         // gets a terminal to type into. A queued session is handed it by the queue.
-        const carried = files.files.length > 0 ? { session, userId: user.id, files: files.files } : null;
+        const carried =
+            files.files.length > 0 ? { session, userId: user.id, files: files.files } : null;
         after(() => runtime.deliverFirstPrompt(session.id, prompt, carried));
     } else if (admission.queuedAt !== null && files.files.length > 0) {
         // The queue starts it later with the prompt alone: the files have no
@@ -408,10 +439,14 @@ async function environmentOfStart(
     orgId?: string | null
 ): Promise<{ id: string | null } | { problem: "notYours" | "containerOnly" }> {
     if (value.environmentId === "none") return { id: null };
-    if (value.place !== "local") return value.environmentId ? { problem: "containerOnly" } : { id: null };
+    if (value.place !== "local")
+        return value.environmentId ? { problem: "containerOnly" } : { id: null };
     let explicit: string | null = value.environmentId;
     if (explicit === null && parentId) {
-        const parent = await prisma.agentSession.findUnique({ where: { id: parentId }, select: { environmentId: true } });
+        const parent = await prisma.agentSession.findUnique({
+            where: { id: parentId },
+            select: { environmentId: true }
+        });
         if (!parent?.environmentId) return { id: null };
         explicit = parent.environmentId;
     }
@@ -427,7 +462,10 @@ async function environmentOfStart(
  */
 async function signInRefusal(
     userId: string,
-    value: Pick<core.StartAgentSessionInput, "cli" | "modelChoice" | "place" | "accountId" | "useMachineLogin">,
+    value: Pick<
+        core.StartAgentSessionInput,
+        "cli" | "modelChoice" | "place" | "accountId" | "useMachineLogin"
+    >,
     t: Awaited<ReturnType<typeof getTranslations>>
 ): Promise<string | null> {
     const keyed = Boolean(value.modelChoice) && core.MODEL_CHOICE_AGENT_CLIS.includes(value.cli);
@@ -495,10 +533,16 @@ async function carryConversation(
             );
             return;
         }
-        const { note, bare, file } = await handoffs.handoffFor(carry.parent, { kind: carry.kind, targetCli: session.cli });
+        const { note, bare, file } = await handoffs.handoffFor(carry.parent, {
+            kind: carry.kind,
+            targetCli: session.cli
+        });
         after(() => runtime.deliverHandoff(session, note, file, bare));
     } catch (error) {
-        console.error(`[agent-session] ${session.id}: conversation not carried:`, error instanceof Error ? error.message : "unknown");
+        console.error(
+            `[agent-session] ${session.id}: conversation not carried:`,
+            error instanceof Error ? error.message : "unknown"
+        );
     }
 }
 
@@ -526,10 +570,18 @@ export async function reopenSessionAs(
     // Another tab started it first; this prompt then goes the ordinary way.
     if (!admission) return text ? promptSessionAction({ sessionId: session.id, text }) : {};
     if (admission.startError)
-        return { error: agentText(t, sessions.readableFailure(admission.startError, `reopening ${session.id}`)) };
+        return {
+            error: agentText(
+                t,
+                sessions.readableFailure(admission.startError, `reopening ${session.id}`)
+            )
+        };
     if (admission.queuedAt !== null) return { queued: true };
     if (text) {
-        const prompt = sessionAttachments.withAttachmentNote(text, files.map((file) => file.path));
+        const prompt = sessionAttachments.withAttachmentNote(
+            text,
+            files.map((file) => file.path)
+        );
         const carried = files.length > 0 ? { session: admission.session, userId, files } : null;
         after(() => runtime.deliverFirstPrompt(session.id, prompt, carried));
     }
@@ -555,7 +607,12 @@ export async function forkSessionAction(
     moveTo?: SessionPlace,
     /** `as` starts it on another agent; `carry` hands it the conversation. */
     options: { as?: SwitchTarget; carry?: Carry["kind"] } = {}
-): Promise<{ id?: string; error?: string; githubGap?: GithubInstallGap; queuedAt?: number | null }> {
+): Promise<{
+    id?: string;
+    error?: string;
+    githubGap?: GithubInstallGap;
+    queuedAt?: number | null;
+}> {
     const t = await getTranslations("agents");
     const id = sessionIdSchema.safeParse(sessionId);
     if (!id.success) return { error: t("session.changes.errors.invalid") };
@@ -564,7 +621,8 @@ export async function forkSessionAction(
     if (!parent.repoId) return { error: t("session.fork.noRepo") };
     // Its work is still only in the kept container; restored now, the new one
     // would start from before it. Its push is retried from the session first.
-    if (options.carry === "restore" && parent.work?.state === "kept") return { error: t("session.restore.kept") };
+    if (options.carry === "restore" && parent.work?.state === "kept")
+        return { error: t("session.restore.kept") };
     const user = await requirePermission("agents.manage");
     const parsed = core.startAgentSessionSchema.safeParse({
         title: parent.title,
@@ -634,9 +692,12 @@ const switchTargetSchema = () =>
  * the way a start checks it before anything stops, so a switch to an agent the
  * person cannot sign in never ends the session it was meant to continue.
  */
-export async function switchSessionAgentAction(
-    input: unknown
-): Promise<{ id?: string; error?: string; githubGap?: GithubInstallGap; queuedAt?: number | null }> {
+export async function switchSessionAgentAction(input: unknown): Promise<{
+    id?: string;
+    error?: string;
+    githubGap?: GithubInstallGap;
+    queuedAt?: number | null;
+}> {
     const user = await requirePermission("agents.manage");
     const t = await getTranslations("agents");
     const parsed = switchTargetSchema().safeParse(input);
@@ -647,7 +708,8 @@ export async function switchSessionAgentAction(
     const refused = handoff.switchRefusal(session, target);
     if (refused) return { error: t(refused as Parameters<typeof t>[0]) };
     // A restart would drop the answer the agent is waiting on.
-    if (await permissions.pendingPermission(session.id)) return { error: t("session.switch.errors.busy") };
+    if (await permissions.pendingPermission(session.id))
+        return { error: t("session.switch.errors.busy") };
     const signIn = await signInRefusal(user.id, { ...target, place: session.place }, t);
     if (signIn) return { error: signIn };
     // An ended session has nothing to stop: the new agent carries on from its
@@ -658,7 +720,10 @@ export async function switchSessionAgentAction(
     try {
         saved = await runtime.stopSession(session.id);
     } catch (error) {
-        console.error(`[agent-session] ${session.id}: switch could not stop it:`, error instanceof Error ? error.message : "unknown");
+        console.error(
+            `[agent-session] ${session.id}: switch could not stop it:`,
+            error instanceof Error ? error.message : "unknown"
+        );
         return { error: t("session.switch.errors.failed") };
     }
     // The work stayed in the kept container; the session says so, with the
@@ -723,7 +788,10 @@ export async function promptSessionAction(
     if (!session) return { error: t("sessions.errors.gone") };
     // A stopped session is a chat that went quiet: the prompt starts it again.
     if (core.isSessionOver(session.state)) {
-        const files = await sessionAttachments.sessionAttachmentsFor(user.id, parsed.data.attachments);
+        const files = await sessionAttachments.sessionAttachmentsFor(
+            user.id,
+            parsed.data.attachments
+        );
         if ("refusal" in files) return { error: t(`sessions.errors.files.${files.refusal}`) };
         const reopened = await reopenSessionAs(session, user.id, parsed.data.text, files.files);
         return reopened.error ? { error: reopened.error } : { queued: reopened.queued };
@@ -757,22 +825,43 @@ export async function promptSessionAction(
     // takes one, answered at its next step instead of after the turn.
     if (
         route === "steer" &&
-        (await promptQueue.steerPromptNow(session, user.id, parsed.data.text, parsed.data.attachments))
+        (await promptQueue.steerPromptNow(
+            session,
+            user.id,
+            parsed.data.text,
+            parsed.data.attachments
+        ))
     )
         return { steered: true };
     if (route !== "send") {
-        const files = await sessionAttachments.sessionAttachmentsFor(user.id, parsed.data.attachments);
+        const files = await sessionAttachments.sessionAttachmentsFor(
+            user.id,
+            parsed.data.attachments
+        );
         if ("refusal" in files) return { error: t(`sessions.errors.files.${files.refusal}`) };
-        if (!(await promptQueue.queuePrompt(session.id, user.id, parsed.data.text, parsed.data.attachments)))
+        if (
+            !(await promptQueue.queuePrompt(
+                session.id,
+                user.id,
+                parsed.data.text,
+                parsed.data.attachments
+            ))
+        )
             return { error: t("sessions.errors.queueFull", { count: promptQueue.QUEUE_MAX }) };
         // The turn may have ended between the read and the write; then nothing
         // would ever send it, so it goes now.
         const now = await sessions.getSession(session.id, user.id);
-        if (now && core.isSessionListening(now.state)) await promptQueue.deliverNextQueued(session.id);
+        if (now && core.isSessionListening(now.state))
+            await promptQueue.deliverNextQueued(session.id);
         return { queued: true };
     }
     try {
-        const sent = await promptQueue.sendPromptNow(session, user.id, parsed.data.text, parsed.data.attachments);
+        const sent = await promptQueue.sendPromptNow(
+            session,
+            user.id,
+            parsed.data.text,
+            parsed.data.attachments
+        );
         if (sent.refusal) return { error: t(`sessions.errors.files.${sent.refusal}`) };
     } catch (error) {
         return { error: agentText(t, sessions.readableFailure(error, `prompting ${session.id}`)) };
@@ -815,7 +904,12 @@ export async function setSessionModeAction(input: unknown): Promise<{ error?: st
     if (session.permissionMode === parsed.data.mode) return {};
     if (await permissions.pendingPermission(session.id)) return { error: tp("code.modeBusy") };
     try {
-        await runtime.changeSessionMode(session.id, session.cli, session.permissionMode, parsed.data.mode);
+        await runtime.changeSessionMode(
+            session.id,
+            session.cli,
+            session.permissionMode,
+            parsed.data.mode
+        );
         await prisma.agentSession.update({
             where: { id: session.id },
             data: { permissionMode: parsed.data.mode },
@@ -847,7 +941,8 @@ export async function setSessionSurfaceAction(input: unknown): Promise<{ error?:
     if (session.surface === parsed.data.surface) return {};
     if (parsed.data.surface === "chat" && !acpProviders.chatAvailable(session.cli, session.place))
         return { error: tp("code.surface.unavailable") };
-    if (session.state === "working" || session.state === "waiting") return { error: tp("code.surface.busy") };
+    if (session.state === "working" || session.state === "waiting")
+        return { error: tp("code.surface.busy") };
     try {
         await runtime.switchSessionSurface(session.id, parsed.data.surface);
     } catch (error) {
@@ -974,9 +1069,11 @@ export async function discardSessionWorkAction(sessionId: string): Promise<{ err
 
 /** What the agent's terminal shows right now, for the panel that would rather
  *  show the last few lines than open a full terminal to every session. */
-export async function sessionScreenAction(
-    sessionId: string
-): Promise<{ screen?: string; preparing?: computerProgress.ComputerProgress | null; error?: string }> {
+export async function sessionScreenAction(sessionId: string): Promise<{
+    screen?: string;
+    preparing?: computerProgress.ComputerProgress | null;
+    error?: string;
+}> {
     const user = await requirePermission("agents.read");
     const t = await getTranslations("agents");
     const session = await sessions.getSession(sessionId, user.id);
@@ -998,17 +1095,29 @@ export async function sessionScreenAction(
 
 /** Try again, for a computer whose tools could not be prepared: the runner
  *  prepares them again, keeping whatever already finished. */
-export async function retryComputerToolchainAction(sessionId: unknown): Promise<{ error?: string }> {
+export async function retryComputerToolchainAction(
+    sessionId: unknown
+): Promise<{ error?: string }> {
     const t = await getTranslations("agents");
     const id = z.string().trim().uuid().safeParse(sessionId);
     if (!id.success) return { error: t("sessions.errors.gone") };
     const user = await requirePermission("agents.manage");
     const session = await sessions.getSession(id.data, user.id);
-    if (!session || session.place !== "computer" || !session.runnerId) return { error: t("sessions.errors.gone") };
+    if (!session || session.place !== "computer" || !session.runnerId)
+        return { error: t("sessions.errors.gone") };
     const computer = await computerFor(user.id, session.runnerId);
-    if (!computer?.online) return { error: t("text.computerOffline", { name: computer?.name ?? "" }) };
-    const agents = core.TOOLCHAIN_AGENTS.includes(session.cli as (typeof core.TOOLCHAIN_AGENTS)[number]) ? [session.cli] : [];
-    const sent = await sendToRunner(session.runnerId, { type: "toolchain.prepare", requestId: randomUuid(), agents });
+    if (!computer?.online)
+        return { error: t("text.computerOffline", { name: computer?.name ?? "" }) };
+    const agents = core.TOOLCHAIN_AGENTS.includes(
+        session.cli as (typeof core.TOOLCHAIN_AGENTS)[number]
+    )
+        ? [session.cli]
+        : [];
+    const sent = await sendToRunner(session.runnerId, {
+        type: "toolchain.prepare",
+        requestId: randomUuid(),
+        agents
+    });
     return sent ? {} : { error: t("text.computerOffline", { name: computer.name }) };
 }
 
@@ -1088,7 +1197,10 @@ export async function revertSessionChangeAction(
     const session = await controlledSession(parsed.data.sessionId);
     if (!session) return { error: t("sessions.errors.gone") };
     return {
-        answer: await review.revertSessionChange(session, { path: parsed.data.path, hunk: parsed.data.hunk })
+        answer: await review.revertSessionChange(session, {
+            path: parsed.data.path,
+            hunk: parsed.data.hunk
+        })
     };
 }
 
@@ -1124,7 +1236,9 @@ export async function stepSessionTurnAction(
 }
 
 /** The files in a running session's checkout, for the workspace beside it. */
-export async function sessionFilesAction(sessionId: string): Promise<{ answer?: files.FilesAnswer; error?: string }> {
+export async function sessionFilesAction(
+    sessionId: string
+): Promise<{ answer?: files.FilesAnswer; error?: string }> {
     const t = await getTranslations("agents");
     const parsed = sessionIdSchema.safeParse(sessionId);
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
@@ -1150,7 +1264,9 @@ export async function sessionFileAction(
     input: unknown
 ): Promise<{ answer?: files.FileAnswer; error?: string }> {
     const t = await getTranslations("agents");
-    const parsed = z.object({ sessionId: sessionIdSchema, path: z.string().min(1).max(1024) }).safeParse(input);
+    const parsed = z
+        .object({ sessionId: sessionIdSchema, path: z.string().min(1).max(1024) })
+        .safeParse(input);
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
     const session = await controlledSession(parsed.data.sessionId);
     if (!session) return { error: t("sessions.errors.gone") };
@@ -1297,7 +1413,13 @@ export async function resumeSessionAction(input: unknown): Promise<{ error?: str
 }
 
 const sessionAccountSchema = z
-    .object({ sessionId: sessionIdSchema, accountId: z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/) })
+    .object({
+        sessionId: sessionIdSchema,
+        accountId: z
+            .string()
+            .trim()
+            .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    })
     .strict();
 
 export interface SessionAccountChoice {
@@ -1324,7 +1446,9 @@ export async function sessionAccountsAction(
             id: account.id,
             name: account.name,
             coolingUntil:
-                account.coolingUntil && account.coolingUntil > now ? new Date(account.coolingUntil).toISOString() : null
+                account.coolingUntil && account.coolingUntil > now
+                    ? new Date(account.coolingUntil).toISOString()
+                    : null
         }))
     };
 }
@@ -1342,16 +1466,24 @@ export async function switchSessionAccountAction(input: unknown): Promise<{ erro
     if (!parsed.success) return { error: t("session.account.errors.unknown") };
     const session = await controlledSession(parsed.data.sessionId);
     if (!session || core.isSessionOver(session.state)) return { error: t("sessions.errors.gone") };
-    if (await permissions.pendingPermission(session.id)) return { error: t("session.account.errors.busy") };
+    if (await permissions.pendingPermission(session.id))
+        return { error: t("session.account.errors.busy") };
     try {
-        const outcome = await rotation.switchSessionAccount(session.id, parsed.data.accountId, rotation.switchPorts());
+        const outcome = await rotation.switchSessionAccount(
+            session.id,
+            parsed.data.accountId,
+            rotation.switchPorts()
+        );
         if (outcome === "moved" || outcome === "same") return {};
         if (outcome === "over") return { error: t("sessions.errors.gone") };
         if (outcome === "machine") return { error: t("session.account.errors.machine") };
         if (outcome === "raced") return { error: t("session.account.errors.raced") };
         return { error: t("session.account.errors.unknown") };
     } catch (error) {
-        console.error(`[agent-session] ${session.id}: account switch failed:`, error instanceof Error ? error.message : "unknown");
+        console.error(
+            `[agent-session] ${session.id}: account switch failed:`,
+            error instanceof Error ? error.message : "unknown"
+        );
         return { error: t("session.account.errors.failed") };
     }
 }
@@ -1374,17 +1506,33 @@ export async function startSessionPreviewAction(sessionId: string): Promise<{ er
     const over = core.isSessionOver(session.state);
     const repo =
         session.repoId && !over
-            ? await prisma.agentRepo.findUnique({ where: { id: session.repoId }, select: { previewCommand: true } })
+            ? await prisma.agentRepo.findUnique({
+                  where: { id: session.repoId },
+                  select: { previewCommand: true }
+              })
             : null;
     const command = repo?.previewCommand.trim() ?? "";
-    const block = previewCommand.previewStartBlock({ over, place: session.place, repoId: session.repoId, command });
+    const block = previewCommand.previewStartBlock({
+        over,
+        place: session.place,
+        repoId: session.repoId,
+        command
+    });
     if (block === "ended") return { error: t("sessions.errors.ended") };
     if (block) return { error: t("session.previewCommand.none") };
     try {
-        const ran = await runtime.runInSession(session.id, previewCommand.previewStartScript(command));
+        const ran = await runtime.runInSession(
+            session.id,
+            previewCommand.previewStartScript(command)
+        );
         return ran.code === 0 ? {} : { error: t("session.previewCommand.failed") };
     } catch (error) {
-        return { error: agentText(t, sessions.readableFailure(error, `starting the preview of ${session.id}`)) };
+        return {
+            error: agentText(
+                t,
+                sessions.readableFailure(error, `starting the preview of ${session.id}`)
+            )
+        };
     }
 }
 
@@ -1400,7 +1548,12 @@ export async function openAgentInterfaceAction(
     try {
         return { outcome: await runtime.openAgentInterface(session.id) };
     } catch (error) {
-        return { error: agentText(t, sessions.readableFailure(error, `opening the interface of ${session.id}`)) };
+        return {
+            error: agentText(
+                t,
+                sessions.readableFailure(error, `opening the interface of ${session.id}`)
+            )
+        };
     }
 }
 
@@ -1462,7 +1615,9 @@ export async function answerPermissionAction(
         },
         parsed.data.answer ??
             // Only an allow keeps some hunks; any other answer is the whole edit's.
-            (parsed.data.hunks && parsed.data.choice === "allow" ? { keptHunks: parsed.data.hunks } : null)
+            (parsed.data.hunks && parsed.data.choice === "allow"
+                ? { keptHunks: parsed.data.hunks }
+                : null)
     );
     if (outcome.ok) return { status: outcome.status };
     return {
@@ -1569,7 +1724,11 @@ export async function sendDiffSelectionAction(input: unknown): Promise<{ error?:
         selection.side === "old"
             ? t("session.selection.promptOld", where)
             : t("session.selection.promptNew", where);
-    return sendToAgent(session, user.id, loop.selectionPrompt(selection, note, heading).slice(0, 20_000));
+    return sendToAgent(
+        session,
+        user.id,
+        loop.selectionPrompt(selection, note, heading).slice(0, 20_000)
+    );
 }
 
 export interface SessionChecksView {
@@ -1604,7 +1763,10 @@ export async function sessionChecksAction(
         pullRequestChecks(owner, repo, session.pullRequest.number, token),
         review.linkedPullRequest(session).catch(() => null),
         review.sessionPushSetting(session.id),
-        prisma.agentSession.findUnique({ where: { id: session.id }, select: { autoFeedback: true } })
+        prisma.agentSession.findUnique({
+            where: { id: session.id },
+            select: { autoFeedback: true }
+        })
     ]);
     if (!found) return { error: t("session.checks.unreachable") };
     const block = review.mergeBlock({
@@ -1645,7 +1807,10 @@ export async function setSessionAutoFeedbackAction(input: unknown): Promise<{ er
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
     const session = await sessions.getSession(parsed.data.sessionId, user.id);
     if (!session) return { error: t("sessions.errors.gone") };
-    await prisma.agentSession.update({ where: { id: session.id }, data: { autoFeedback: parsed.data.on } });
+    await prisma.agentSession.update({
+        where: { id: session.id },
+        data: { autoFeedback: parsed.data.on }
+    });
     return {};
 }
 
@@ -1657,8 +1822,7 @@ export async function sendFailingChecksAction(input: unknown): Promise<{ error?:
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
     const session = await sessions.getSession(parsed.data, user.id);
     if (!session) return { error: t("sessions.errors.gone") };
-    if (!session.pullRequest || !session.repoFullName)
-        return { error: t("session.checks.noPull") };
+    if (!session.pullRequest || !session.repoFullName) return { error: t("session.checks.noPull") };
     const [owner, repo] = session.repoFullName.split("/") as [string, string];
     const found = await pullRequestChecks(
         owner,
@@ -1698,8 +1862,7 @@ export async function mergeSessionPullAction(input: unknown): Promise<{ error?: 
     if (!parsed.success) return { error: t("session.merge.errors.invalid") };
     const session = await sessions.getSession(parsed.data.sessionId, user.id);
     if (!session) return { error: t("sessions.errors.gone") };
-    if (!session.pullRequest || !session.repoFullName)
-        return { error: t("session.checks.noPull") };
+    if (!session.pullRequest || !session.repoFullName) return { error: t("session.checks.noPull") };
     if ((await review.sessionPushSetting(session.id)) === "disabled")
         return { error: t("session.ship.refusals.readOnly") };
     const [owner, repo] = session.repoFullName.split("/") as [string, string];
@@ -1799,7 +1962,9 @@ export async function replySessionPullAction(input: unknown): Promise<{ error?: 
     if (result.ok) return {};
     if (result.reason === "noPull") return { error: t("session.checks.noPull") };
     if (result.reason === "noAuth") return { error: t("session.ship.refusals.noAuth") };
-    const said = result.message ? ` ${t("session.merge.githubSaid", { message: result.message })}` : "";
+    const said = result.message
+        ? ` ${t("session.merge.githubSaid", { message: result.message })}`
+        : "";
     return { error: `${t(`session.pr.replyErrors.${result.reason}`)}${said}` };
 }
 
@@ -1812,13 +1977,16 @@ const claimInputSchema = z
     .strict();
 
 /** Attach a pull request that already exists to the session. */
-export async function claimSessionPullAction(
-    input: unknown
-): Promise<{ pull?: { number: number; url: string }; refusal?: review.ClaimRefusal; error?: string }> {
+export async function claimSessionPullAction(input: unknown): Promise<{
+    pull?: { number: number; url: string };
+    refusal?: review.ClaimRefusal;
+    error?: string;
+}> {
     const user = await requirePermission("agents.manage");
     const t = await getTranslations("agents");
     const parsed = claimInputSchema.safeParse(input);
-    if (!parsed.success) return { refusal: "invalid", error: t("session.pr.claim.refusals.invalid") };
+    if (!parsed.success)
+        return { refusal: "invalid", error: t("session.pr.claim.refusals.invalid") };
     const session = await sessions.getSession(parsed.data.sessionId, user.id);
     if (!session) return { error: t("sessions.errors.gone") };
     const result = await review.claimSessionPullRequest(
@@ -1943,7 +2111,10 @@ export async function setSessionReviewerAction(input: unknown): Promise<{ error?
     if (!session.repoId) return { error: t("session.reviewer.errors.noRepo") };
     const updated = await prisma.agentRepo.updateMany({
         where: { id: session.repoId, ownerId: user.id },
-        data: { sessionReviewer: cli?.id ?? null, sessionReviewerModel: cli ? parsed.data.model : null }
+        data: {
+            sessionReviewer: cli?.id ?? null,
+            sessionReviewerModel: cli ? parsed.data.model : null
+        }
     });
     if (updated.count === 0) return { error: t("session.reviewer.errors.notOwner") };
     return {};
@@ -1958,9 +2129,21 @@ export async function requestSessionReviewAction(input: unknown): Promise<{ erro
     const session = await sessions.getSession(parsed.data, user.id);
     if (!session) return { error: t("sessions.errors.gone") };
     if (!session.pullRequest) return { error: t("session.checks.noPull") };
-    const outcome = await requestReview({ sessionId: session.id, number: session.pullRequest.number, trigger: "manual" });
+    const outcome = await requestReview({
+        sessionId: session.id,
+        number: session.pullRequest.number,
+        trigger: "manual"
+    });
     if (outcome.started) return {};
-    const known = ["missing_reviewer", "review_running", "terminated", "no_pr", "closed_pr", "merged_pr", "start_failed"] as const;
+    const known = [
+        "missing_reviewer",
+        "review_running",
+        "terminated",
+        "no_pr",
+        "closed_pr",
+        "merged_pr",
+        "start_failed"
+    ] as const;
     const reason = known.find((one) => one === outcome.reason) ?? "other";
     return { error: t(`session.reviewer.refused.${reason}`) };
 }
@@ -1976,11 +2159,15 @@ export async function sessionArtifactsAction(input: unknown): Promise<{
     error?: string;
 }> {
     const t = await getTranslations("agents");
-    const parsed = z.object({ sessionId: sessionIdSchema, capture: z.boolean().default(false) }).safeParse(input);
+    const parsed = z
+        .object({ sessionId: sessionIdSchema, capture: z.boolean().default(false) })
+        .safeParse(input);
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
     const session = await controlledSession(parsed.data.sessionId);
     if (!session) return { error: t("sessions.errors.gone") };
-    const capture = parsed.data.capture ? await artifacts.captureSessionArtifacts(session.id) : undefined;
+    const capture = parsed.data.capture
+        ? await artifacts.captureSessionArtifacts(session.id)
+        : undefined;
     return { artifacts: await artifacts.listSessionArtifacts(session.id), capture };
 }
 
@@ -1993,7 +2180,8 @@ export async function sessionArtifactAction(artifactId: unknown): Promise<{
     const parsed = sessionIdSchema.safeParse(artifactId);
     if (!parsed.success) return { error: t("session.changes.errors.invalid") };
     const user = await requireUser();
-    if (!(await artifacts.mayReadArtifact(user.id, parsed.data))) return { error: t("sessions.errors.gone") };
+    if (!(await artifacts.mayReadArtifact(user.id, parsed.data)))
+        return { error: t("sessions.errors.gone") };
     const detail = await artifacts.artifactDetail(parsed.data);
     if (!detail) return { error: t("sessions.errors.gone") };
     return { detail: { artifact: detail.artifact, versions: detail.versions } };

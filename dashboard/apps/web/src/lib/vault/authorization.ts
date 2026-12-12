@@ -114,8 +114,7 @@ export async function openVaultAuthorization(
     const expiresAt = new Date(now.getTime() + AUTHORIZATION_TTL_MS);
     // Two secrets, two jobs: the long one is the extension's proof that the
     // approval is its own, the short one is what a person reads and types.
-    const deviceCode =
-        randomUuid().replace(/-/g, "") + randomUuid().replace(/-/g, "");
+    const deviceCode = randomUuid().replace(/-/g, "") + randomUuid().replace(/-/g, "");
 
     // A collision on the short code is a taken row, not a failure: try again with
     // a fresh one rather than handing back a code somebody else is waiting on.
@@ -200,7 +199,8 @@ export async function describeVaultAuthorization(
 
 /** Why an answer was refused, as a key the screen that asked translates
  *  (`vault.authorize.errors.<refusal>`). */
-export type AuthorizationRefusal = "unlockFirst" | "connectionEnded" | "otherAccount" | "noLongerWaiting";
+export type AuthorizationRefusal =
+    "unlockFirst" | "connectionEnded" | "otherAccount" | "noLongerWaiting";
 
 /**
  * Answer a request.

@@ -18,10 +18,24 @@ import { roomName } from "../model/room-schemas";
 import type { OrderView, RoomView } from "../lib/orders";
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { addRoomAction, deleteRoomAction, orderRoomsAction } from "../actions/rooms";
-import { Button, Checkbox, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, EmptyState, Input, useToast } from "@polaris/ui";
+import {
+    Button,
+    Checkbox,
+    Dialog,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    EmptyState,
+    Input,
+    useToast
+} from "@polaris/ui";
 
 /** The first table of `room` that still has an open check, if any. */
-export function busyTable(room: RoomView, byTable: ReadonlyMap<string | null, OrderView>): string | null {
+export function busyTable(
+    room: RoomView,
+    byTable: ReadonlyMap<string | null, OrderView>
+): string | null {
     return room.tables.find((x) => byTable.has(x.id))?.name ?? null;
 }
 
@@ -56,27 +70,58 @@ export function RoomTools(props: {
         const next = moveRoom(props.rooms, index, step);
         if (next === props.rooms) return;
         props.onRooms([...next]);
-        unwrap(() => orderRoomsAction({ venueId: props.venueId, roomIds: next.map((r) => r.id) }), t("errors.saveFailed"))
+        unwrap(
+            () => orderRoomsAction({ venueId: props.venueId, roomIds: next.map((r) => r.id) }),
+            t("errors.saveFailed")
+        )
             .then(() => props.onRooms(null))
             .catch(failed);
     };
     const last = props.rooms.length <= 1;
     return (
         <>
-            <Button className={`${TOUCH} ${WIDE}`} variant="outline" onClick={() => setAdding(true)}>
+            <Button
+                className={`${TOUCH} ${WIDE}`}
+                variant="outline"
+                onClick={() => setAdding(true)}
+            >
                 <Plus aria-hidden /> {t("floor.addRoom")}
             </Button>
             {last ? null : (
                 <span className="flex shrink-0 items-center gap-1">
-                    <Button className={TOUCH} variant="ghost" size="icon" disabled={index <= 0} aria-label={t("floor.moveRoomBack", { name: props.room.name })} title={t("floor.moveRoomBack", { name: props.room.name })} onClick={() => move(-1)}>
+                    <Button
+                        className={TOUCH}
+                        variant="ghost"
+                        size="icon"
+                        disabled={index <= 0}
+                        aria-label={t("floor.moveRoomBack", { name: props.room.name })}
+                        title={t("floor.moveRoomBack", { name: props.room.name })}
+                        onClick={() => move(-1)}
+                    >
                         <ChevronLeft aria-hidden />
                     </Button>
-                    <Button className={TOUCH} variant="ghost" size="icon" disabled={index >= props.rooms.length - 1} aria-label={t("floor.moveRoomOn", { name: props.room.name })} title={t("floor.moveRoomOn", { name: props.room.name })} onClick={() => move(1)}>
+                    <Button
+                        className={TOUCH}
+                        variant="ghost"
+                        size="icon"
+                        disabled={index >= props.rooms.length - 1}
+                        aria-label={t("floor.moveRoomOn", { name: props.room.name })}
+                        title={t("floor.moveRoomOn", { name: props.room.name })}
+                        onClick={() => move(1)}
+                    >
                         <ChevronRight aria-hidden />
                     </Button>
                 </span>
             )}
-            <Button className={`${TOUCH} ${WIDE}`} variant="ghost" aria-disabled={last} title={last ? t("floor.lastRoom") : undefined} onClick={() => (last ? toast.show({ title: t("floor.lastRoom") }) : setDeleting(true))}>
+            <Button
+                className={`${TOUCH} ${WIDE}`}
+                variant="ghost"
+                aria-disabled={last}
+                title={last ? t("floor.lastRoom") : undefined}
+                onClick={() =>
+                    last ? toast.show({ title: t("floor.lastRoom") }) : setDeleting(true)
+                }
+            >
                 <Trash2 aria-hidden /> {t("floor.deleteRoom")}
             </Button>
             {adding ? (
@@ -85,11 +130,32 @@ export function RoomTools(props: {
                     onClose={() => setAdding(false)}
                     onAdd={(name, copy) => {
                         const id = randomUuid();
-                        const tables = copy ? props.room.tables.map((x) => ({ ...x, id: randomUuid(), roomId: id, dirtySince: null, lastPaid: null, booking: null })) : [];
+                        const tables = copy
+                            ? props.room.tables.map((x) => ({
+                                  ...x,
+                                  id: randomUuid(),
+                                  roomId: id,
+                                  dirtySince: null,
+                                  lastPaid: null,
+                                  booking: null
+                              }))
+                            : [];
                         setAdding(false);
-                        props.onRooms([...props.rooms, { ...props.room, id, name, areaId: null, tables }]);
+                        props.onRooms([
+                            ...props.rooms,
+                            { ...props.room, id, name, areaId: null, tables }
+                        ]);
                         props.onPick(id);
-                        unwrap(() => addRoomAction({ venueId: props.venueId, id, name, copyFrom: copy ? props.room.id : null }), t("errors.saveFailed"))
+                        unwrap(
+                            () =>
+                                addRoomAction({
+                                    venueId: props.venueId,
+                                    id,
+                                    name,
+                                    copyFrom: copy ? props.room.id : null
+                                }),
+                            t("errors.saveFailed")
+                        )
                             .then(() => props.onRooms(null))
                             .catch((caught: Error) => {
                                 props.onPick(props.room.id);
@@ -108,7 +174,11 @@ export function RoomTools(props: {
                         const rest = props.rooms.filter((r) => r.id !== props.room.id);
                         props.onRooms(rest);
                         props.onPick(rest[Math.max(0, index - 1)]!.id);
-                        unwrap(() => deleteRoomAction({ venueId: props.venueId, roomId: props.room.id }), t("errors.saveFailed"))
+                        unwrap(
+                            () =>
+                                deleteRoomAction({ venueId: props.venueId, roomId: props.room.id }),
+                            t("errors.saveFailed")
+                        )
                             .then(() => props.onRooms(null))
                             .catch((caught: Error) => {
                                 props.onPick(props.room.id);
@@ -122,7 +192,11 @@ export function RoomTools(props: {
 }
 
 /** The new room's name (empty to start) and whether it starts with the tables of the room on screen. */
-export function AddRoomDialog(props: { from: RoomView | null; onClose: () => void; onAdd: (name: string, copyTables: boolean) => void }) {
+export function AddRoomDialog(props: {
+    from: RoomView | null;
+    onClose: () => void;
+    onAdd: (name: string, copyTables: boolean) => void;
+}) {
     const t = useHospitalityT();
     const [name, setName] = useState("");
     const [copy, setCopy] = useState(false);
@@ -134,20 +208,48 @@ export function AddRoomDialog(props: { from: RoomView | null; onClose: () => voi
                 <DialogHeader>
                     <DialogTitle>{t("floor.newRoom")}</DialogTitle>
                 </DialogHeader>
-                <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (ready) props.onAdd(name.trim(), canCopy && copy); }}>
+                <form
+                    className="flex flex-col gap-3"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (ready) props.onAdd(name.trim(), canCopy && copy);
+                    }}
+                >
                     <label className="flex flex-col gap-1 text-sm">
                         <span className="font-medium">{`${t("floor.roomName")} *`}</span>
-                        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={t("floor.roomExample")} autoFocus />
+                        <Input
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            maxLength={60}
+                            placeholder={t("floor.roomExample")}
+                            autoFocus
+                        />
                     </label>
                     {canCopy && props.from ? (
                         <label className="flex min-w-0 items-center gap-2 text-sm">
                             <Checkbox checked={copy} onChange={() => setCopy(!copy)} />
-                            <span className="min-w-0 truncate" title={t("floor.copyTables", { name: props.from.name })}>{t("floor.copyTables", { name: props.from.name })}</span>
+                            <span
+                                className="min-w-0 truncate"
+                                title={t("floor.copyTables", { name: props.from.name })}
+                            >
+                                {t("floor.copyTables", { name: props.from.name })}
+                            </span>
                         </label>
                     ) : null}
                     <DialogFooter>
-                        <Button type="button" variant="ghost" className={TOUCH} onClick={props.onClose}>{t("actions.cancel")}</Button>
-                        <Button type="submit" className={ready ? TOUCH : `${TOUCH} opacity-60`} aria-disabled={!ready}>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            className={TOUCH}
+                            onClick={props.onClose}
+                        >
+                            {t("actions.cancel")}
+                        </Button>
+                        <Button
+                            type="submit"
+                            className={ready ? TOUCH : `${TOUCH} opacity-60`}
+                            aria-disabled={!ready}
+                        >
                             <Plus aria-hidden /> {t("floor.addRoom")}
                         </Button>
                     </DialogFooter>
@@ -158,23 +260,47 @@ export function AddRoomDialog(props: { from: RoomView | null; onClose: () => voi
 }
 
 /** Asks before deleting a room; with a table still open there is nothing to confirm, only which table. */
-function DeleteRoomDialog(props: { room: RoomView; busy: string | null; onClose: () => void; onDelete: () => void }) {
+function DeleteRoomDialog(props: {
+    room: RoomView;
+    busy: string | null;
+    onClose: () => void;
+    onDelete: () => void;
+}) {
     const t = useHospitalityT();
     return (
         <Dialog open onOpenChange={(open) => !open && props.onClose()}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="min-w-0 truncate" title={props.room.name}>{t("floor.deleteRoomTitle", { name: props.room.name })}</DialogTitle>
+                    <DialogTitle className="min-w-0 truncate" title={props.room.name}>
+                        {t("floor.deleteRoomTitle", { name: props.room.name })}
+                    </DialogTitle>
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     {props.busy !== null ? (
-                        <p className="text-sm font-medium text-danger" role="alert">{t("floor.roomBusy", { table: props.busy })}</p>
+                        <p className="text-sm font-medium text-danger" role="alert">
+                            {t("floor.roomBusy", { table: props.busy })}
+                        </p>
                     ) : (
-                        <p className="text-sm text-muted-foreground">{t("floor.deleteRoomBody", { count: props.room.tables.length })}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {t("floor.deleteRoomBody", { count: props.room.tables.length })}
+                        </p>
                     )}
                     <DialogFooter>
-                        <Button type="button" variant="ghost" className={TOUCH} onClick={props.onClose}>{t("actions.cancel")}</Button>
-                        <Button type="button" variant="danger" className={TOUCH} disabled={props.busy !== null} onClick={props.onDelete}>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            className={TOUCH}
+                            onClick={props.onClose}
+                        >
+                            {t("actions.cancel")}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="danger"
+                            className={TOUCH}
+                            disabled={props.busy !== null}
+                            onClick={props.onDelete}
+                        >
                             <Trash2 aria-hidden /> {t("floor.deleteRoom")}
                         </Button>
                     </DialogFooter>
@@ -185,7 +311,11 @@ function DeleteRoomDialog(props: { room: RoomView; busy: string | null; onClose:
 }
 
 /** A venue with no room at all: a manager adds the first one here, a waiter is told to ask. */
-export function NoRooms(props: { venueId: string; manager: boolean; onAdded: (roomId: string) => void }) {
+export function NoRooms(props: {
+    venueId: string;
+    manager: boolean;
+    onAdded: (roomId: string) => void;
+}) {
     const t = useHospitalityT();
     const toast = useToast();
     const [adding, setAdding] = useState(false);
@@ -194,11 +324,13 @@ export function NoRooms(props: { venueId: string; manager: boolean; onAdded: (ro
             <EmptyState
                 title={t("floor.noRooms")}
                 description={props.manager ? t("floor.noRoomsHint") : t("service.noFloorAsk")}
-                action={props.manager ? (
-                    <Button className={TOUCH} onClick={() => setAdding(true)}>
-                        <Plus aria-hidden /> {t("floor.addRoom")}
-                    </Button>
-                ) : undefined}
+                action={
+                    props.manager ? (
+                        <Button className={TOUCH} onClick={() => setAdding(true)}>
+                            <Plus aria-hidden /> {t("floor.addRoom")}
+                        </Button>
+                    ) : undefined
+                }
             />
             {adding ? (
                 <AddRoomDialog
@@ -206,9 +338,20 @@ export function NoRooms(props: { venueId: string; manager: boolean; onAdded: (ro
                     onClose={() => setAdding(false)}
                     onAdd={(name) => {
                         setAdding(false);
-                        unwrap(() => addRoomAction({ venueId: props.venueId, id: randomUuid(), name, copyFrom: null }), t("errors.saveFailed"))
+                        unwrap(
+                            () =>
+                                addRoomAction({
+                                    venueId: props.venueId,
+                                    id: randomUuid(),
+                                    name,
+                                    copyFrom: null
+                                }),
+                            t("errors.saveFailed")
+                        )
                             .then((done) => props.onAdded(done.id))
-                            .catch((caught: Error) => toast.show({ title: t("errors.saveFailed"), body: caught.message }));
+                            .catch((caught: Error) =>
+                                toast.show({ title: t("errors.saveFailed"), body: caught.message })
+                            );
                     }}
                 />
             ) : null}

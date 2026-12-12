@@ -27,7 +27,11 @@ import {
 } from "@polaris/ui";
 import { openTerminalAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { TerminalView, type TerminalSink, type TerminalTransport } from "@/app/(app)/apps/deploy/terminal-view";
+import {
+    TerminalView,
+    type TerminalSink,
+    type TerminalTransport
+} from "@/app/(app)/apps/deploy/terminal-view";
 
 /** The control protocol version the terminal speaks (rook `local_control`). */
 const PROTOCOL_VERSION = 1;
@@ -96,7 +100,9 @@ export function TerminalViewer({
         let closed = false;
         const pending = new Map<string, (frame: { envelope?: unknown; code?: string }) => void>();
         void (async () => {
-            const opened = await open(terminalId).catch(() => ({ error: t("terminals.viewer.failed") }));
+            const opened = await open(terminalId).catch(() => ({
+                error: t("terminals.viewer.failed")
+            }));
             if (closed) return;
             if ("error" in opened) {
                 setState("failed");
@@ -105,31 +111,48 @@ export function TerminalViewer({
             }
             setControl(opened.access !== "view");
             const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-            const ws = new WebSocket(`${scheme}://${window.location.host}/api/deploy/ws/terminal?role=viewer`, opened.ticket);
+            const ws = new WebSocket(
+                `${scheme}://${window.location.host}/api/deploy/ws/terminal?role=viewer`,
+                opened.ticket
+            );
             socket.current = ws;
             const request = (kind: string, params: unknown, target?: string) =>
                 new Promise<{ envelope?: unknown; code?: string }>((resolve) => {
                     const body = envelope(kind, params, target);
                     pending.set(body.request_id, resolve);
-                    ws.send(JSON.stringify({ type: "request", instance: terminalId, envelope: body }));
+                    ws.send(
+                        JSON.stringify({ type: "request", instance: terminalId, envelope: body })
+                    );
                 });
             (ws as WebSocket & { request?: typeof request }).request = request;
             ws.onopen = async () => {
                 const answer = await request("pane.list", null);
-                const data = (answer.envelope as { response?: { status?: string; data?: { panes?: Pane[] } } } | undefined)
-                    ?.response;
+                const data = (
+                    answer.envelope as
+                        { response?: { status?: string; data?: { panes?: Pane[] } } } | undefined
+                )?.response;
                 if (answer.code || data?.status !== "ok") {
                     setState("failed");
                     setProblem(words(answer.code ?? "failed"));
                     return;
                 }
-                const list = (data.data?.panes ?? []).filter((one) => typeof one?.pane_id === "string");
+                const list = (data.data?.panes ?? []).filter(
+                    (one) => typeof one?.pane_id === "string"
+                );
                 setPanes(list);
                 setPane((list.find((one) => one.is_active) ?? list[0])?.pane_id ?? null);
                 setState("ready");
             };
             ws.onmessage = (event) => {
-                let frame: { type?: string; request_id?: string; envelope?: unknown; code?: string; pane?: string; data?: string; gap?: boolean };
+                let frame: {
+                    type?: string;
+                    request_id?: string;
+                    envelope?: unknown;
+                    code?: string;
+                    pane?: string;
+                    data?: string;
+                    gap?: boolean;
+                };
                 try {
                     frame = JSON.parse(String(event.data));
                 } catch {
@@ -140,7 +163,11 @@ export function TerminalViewer({
                     pending.delete(frame.request_id);
                     return;
                 }
-                if (frame.type === "output" && frame.pane === watched.current && typeof frame.data === "string") {
+                if (
+                    frame.type === "output" &&
+                    frame.pane === watched.current &&
+                    typeof frame.data === "string"
+                ) {
                     if (frame.gap) sink.current?.write(`\r\n[${t("terminals.viewer.gap")}]\r\n`);
                     sink.current?.write(decode(frame.data));
                     return;
@@ -176,18 +203,29 @@ export function TerminalViewer({
         socket.current?.send(JSON.stringify({ type: "watch", instance: terminalId, pane: shown }));
         return () => {
             if (socket.current?.readyState === WebSocket.OPEN)
-                socket.current.send(JSON.stringify({ type: "unwatch", instance: terminalId, pane: shown }));
+                socket.current.send(
+                    JSON.stringify({ type: "unwatch", instance: terminalId, pane: shown })
+                );
             watched.current = null;
             sink.current = null;
         };
     };
 
     const insert = async () => {
-        const ws = socket.current as (WebSocket & { request?: (kind: string, params: unknown, target?: string) => Promise<{ envelope?: unknown; code?: string }> }) | null;
+        const ws = socket.current as
+            | (WebSocket & {
+                  request?: (
+                      kind: string,
+                      params: unknown,
+                      target?: string
+                  ) => Promise<{ envelope?: unknown; code?: string }>;
+              })
+            | null;
         const value = text.slice(0, TEXT_MAX);
         if (!ws?.request || !pane || !value) return;
         const answer = await ws.request("input.insert", { text: value }, pane);
-        const status = (answer.envelope as { response?: { status?: string } } | undefined)?.response?.status;
+        const status = (answer.envelope as { response?: { status?: string } } | undefined)?.response
+            ?.status;
         if (answer.code || status !== "ok") {
             setSent(words(answer.code ?? "failed"));
             return;
@@ -206,7 +244,10 @@ export function TerminalViewer({
             {state === "connecting" ? <Skeleton className="h-80 w-full" /> : null}
             {state === "failed" ? (
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-                    <p role="alert" className={cn(settingType.body, "min-w-0 text-muted-foreground")}>
+                    <p
+                        role="alert"
+                        className={cn(settingType.body, "min-w-0 text-muted-foreground")}
+                    >
                         {problem ?? t("terminals.viewer.failed")}
                     </p>
                     <Button
@@ -242,17 +283,17 @@ export function TerminalViewer({
                         />
                     ) : null}
                     {panes && panes.length === 0 ? (
-                        <p className={cn(settingType.body, "text-muted-foreground")}>{t("terminals.viewer.noPanes")}</p>
-                    ) : (
-                        pane ? (
-                            <TerminalView
-                                transport={watch}
-                                transportKey={`${terminalId}:${attempt}:${pane}`}
-                                readOnly
-                                polarPlace={name}
-                            />
-                        ) : null
-                    )}
+                        <p className={cn(settingType.body, "text-muted-foreground")}>
+                            {t("terminals.viewer.noPanes")}
+                        </p>
+                    ) : pane ? (
+                        <TerminalView
+                            transport={watch}
+                            transportKey={`${terminalId}:${attempt}:${pane}`}
+                            readOnly
+                            polarPlace={name}
+                        />
+                    ) : null}
                     {problem ? (
                         <p role="status" className={cn(settingType.body, "text-muted-foreground")}>
                             {problem}
@@ -292,7 +333,10 @@ export function TerminalViewer({
         return (
             <section className="flex min-w-0 flex-col gap-3">
                 <div className="min-w-0">
-                    <h1 className="truncate text-[1.0625rem] font-semibold tracking-tight" title={name}>
+                    <h1
+                        className="truncate text-[1.0625rem] font-semibold tracking-tight"
+                        title={name}
+                    >
                         {name}
                     </h1>
                     <p className={cn(settingType.body, "text-muted-foreground")}>{intro}</p>

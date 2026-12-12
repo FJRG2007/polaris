@@ -15,42 +15,69 @@ import { useHospitalityT } from "./i18n";
 import { Archive, Plus, RotateCcw } from "lucide-react";
 import { Button, Input, Select, Switch, cn } from "@polaris/ui";
 import { MAX_TENDERS, TENDER_PRESETS, nameTaken, type Tender } from "../model/tenders";
-import { TIP_POOL_MODES, TIP_ROLES, pointsText, typedPoints, type TipPool, type TipPoolMode, type TipRole } from "../model/tip-pool";
+import {
+    TIP_POOL_MODES,
+    TIP_ROLES,
+    pointsText,
+    typedPoints,
+    type TipPool,
+    type TipPoolMode,
+    type TipRole
+} from "../model/tip-pool";
 
 type Rule = "inDrawer" | "change" | "refundSameWay";
 
-export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<string>; onChange: (value: Tender[]) => void }) {
+export function TendersEditor(props: {
+    value: Tender[];
+    saved: ReadonlySet<string>;
+    onChange: (value: Tender[]) => void;
+}) {
     const t = useHospitalityT();
     const [draft, setDraft] = useState("");
     const all = props.value;
     const full = all.length >= MAX_TENDERS;
     const canAdd = draft.trim() !== "" && !full && !nameTaken(all, draft);
     const add = (tender: Omit<Tender, "id" | "archived">) => {
-        props.onChange([...all, { id: randomUuid(), archived: false, ...tender, name: tender.name.trim() }]);
+        props.onChange([
+            ...all,
+            { id: randomUuid(), archived: false, ...tender, name: tender.name.trim() }
+        ]);
     };
     const addTyped = () => {
         if (!canAdd) return;
         add({ name: draft, inDrawer: false, change: false, refundSameWay: true });
         setDraft("");
     };
-    const update = (id: string, patch: Partial<Tender>) => props.onChange(all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    const update = (id: string, patch: Partial<Tender>) =>
+        props.onChange(all.map((x) => (x.id === id ? { ...x, ...patch } : x)));
     // Never saved: nothing names it yet, so it goes rather than being kept archived.
-    const stop = (x: Tender) => (props.saved.has(x.id) ? update(x.id, { archived: true }) : props.onChange(all.filter((y) => y.id !== x.id)));
+    const stop = (x: Tender) =>
+        props.saved.has(x.id)
+            ? update(x.id, { archived: true })
+            : props.onChange(all.filter((y) => y.id !== x.id));
     const offered = all.filter((x) => !x.archived);
     const stopped = all.filter((x) => x.archived);
-    const presets = TENDER_PRESETS.map((p) => ({ ...p, label: p.name ?? t(`tenders.${p.key}` as "tenders.giftCard") }));
+    const presets = TENDER_PRESETS.map((p) => ({
+        ...p,
+        label: p.name ?? t(`tenders.${p.key}` as "tenders.giftCard")
+    }));
 
     return (
         <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="text-sm font-medium">{t("tenders.title")}</legend>
             <p className="text-xs text-muted-foreground">{t("tenders.hint")}</p>
-            {offered.length === 0 ? <p className="text-xs text-muted-foreground">{t("tenders.empty")}</p> : null}
+            {offered.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("tenders.empty")}</p>
+            ) : null}
             <ul className="flex min-w-0 flex-col gap-2">
                 {offered.map((x) => {
                     const duplicate = nameTaken(all, x.name, x.id);
                     const blank = x.name.trim() === "";
                     return (
-                        <li key={x.id} className="flex min-w-0 flex-col gap-1 rounded-md border p-3">
+                        <li
+                            key={x.id}
+                            className="flex min-w-0 flex-col gap-1 rounded-md border p-3"
+                        >
                             <div className="flex min-w-0 items-end gap-2">
                                 <div className="min-w-0 flex-1">
                                     <Field label={`${t("tenders.name")} *`}>
@@ -63,14 +90,48 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
                                         />
                                     </Field>
                                 </div>
-                                <Button type="button" className={cn("shrink-0", TOUCH)} variant="ghost" size="icon" aria-label={t("tenders.archive", { name: x.name })} title={t("tenders.archive", { name: x.name })} onClick={() => stop(x)}>
+                                <Button
+                                    type="button"
+                                    className={cn("shrink-0", TOUCH)}
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={t("tenders.archive", { name: x.name })}
+                                    title={t("tenders.archive", { name: x.name })}
+                                    onClick={() => stop(x)}
+                                >
                                     <Archive aria-hidden />
                                 </Button>
                             </div>
-                            {duplicate || blank ? <span id={`tender-${x.id}`} className="text-xs text-danger-ink">{duplicate ? t("tenders.duplicate") : t("tenders.noName")}</span> : null}
-                            <RuleSwitch tender={x} rule="inDrawer" label={t("tenders.inDrawer")} hint={t("tenders.inDrawerHint")} onChange={update} />
-                            <RuleSwitch tender={x} rule="change" label={t("tenders.change")} hint={t("tenders.changeHint")} onChange={update} />
-                            <RuleSwitch tender={x} rule="refundSameWay" label={t("tenders.refundSameWay")} hint={x.refundSameWay ? t("tenders.refundSame") : t("tenders.refundCash")} onChange={update} />
+                            {duplicate || blank ? (
+                                <span id={`tender-${x.id}`} className="text-xs text-danger-ink">
+                                    {duplicate ? t("tenders.duplicate") : t("tenders.noName")}
+                                </span>
+                            ) : null}
+                            <RuleSwitch
+                                tender={x}
+                                rule="inDrawer"
+                                label={t("tenders.inDrawer")}
+                                hint={t("tenders.inDrawerHint")}
+                                onChange={update}
+                            />
+                            <RuleSwitch
+                                tender={x}
+                                rule="change"
+                                label={t("tenders.change")}
+                                hint={t("tenders.changeHint")}
+                                onChange={update}
+                            />
+                            <RuleSwitch
+                                tender={x}
+                                rule="refundSameWay"
+                                label={t("tenders.refundSameWay")}
+                                hint={
+                                    x.refundSameWay
+                                        ? t("tenders.refundSame")
+                                        : t("tenders.refundCash")
+                                }
+                                onChange={update}
+                            />
                         </li>
                     );
                 })}
@@ -80,8 +141,12 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
                     {stopped.map((x) => (
                         <li key={x.id} className="flex min-w-0 items-center gap-2 text-sm">
                             <span className="min-w-0 flex-1">
-                                <span className="block truncate" title={x.name}>{x.name}</span>
-                                <span className="block text-xs text-muted-foreground">{t("tenders.archived")}</span>
+                                <span className="block truncate" title={x.name}>
+                                    {x.name}
+                                </span>
+                                <span className="block text-xs text-muted-foreground">
+                                    {t("tenders.archived")}
+                                </span>
                             </span>
                             <Button
                                 type="button"
@@ -90,8 +155,15 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
                                 size="icon"
                                 aria-disabled={nameTaken(all, x.name, x.id)}
                                 aria-label={t("tenders.restore", { name: x.name })}
-                                title={nameTaken(all, x.name, x.id) ? t("tenders.duplicate") : t("tenders.restore", { name: x.name })}
-                                onClick={() => { if (!nameTaken(all, x.name, x.id)) update(x.id, { archived: false }); }}
+                                title={
+                                    nameTaken(all, x.name, x.id)
+                                        ? t("tenders.duplicate")
+                                        : t("tenders.restore", { name: x.name })
+                                }
+                                onClick={() => {
+                                    if (!nameTaken(all, x.name, x.id))
+                                        update(x.id, { archived: false });
+                                }}
                             >
                                 <RotateCcw aria-hidden />
                             </Button>
@@ -99,7 +171,11 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
                     ))}
                 </ul>
             ) : null}
-            <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label={t("tenders.presets")}>
+            <div
+                className="flex min-w-0 flex-wrap gap-2"
+                role="group"
+                aria-label={t("tenders.presets")}
+            >
                 {presets.map((p) => {
                     const taken = nameTaken(all, p.label);
                     return (
@@ -110,9 +186,19 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
                             variant="outline"
                             size="sm"
                             disabled={taken || full}
-                            onClick={() => add({ name: p.label, inDrawer: p.inDrawer, change: p.change, refundSameWay: p.refundSameWay })}
+                            onClick={() =>
+                                add({
+                                    name: p.label,
+                                    inDrawer: p.inDrawer,
+                                    change: p.change,
+                                    refundSameWay: p.refundSameWay
+                                })
+                            }
                         >
-                            <Plus aria-hidden /> <span className="min-w-0 truncate" title={p.label}>{p.label}</span>
+                            <Plus aria-hidden />{" "}
+                            <span className="min-w-0 truncate" title={p.label}>
+                                {p.label}
+                            </span>
                         </Button>
                     );
                 })}
@@ -122,48 +208,103 @@ export function TendersEditor(props: { value: Tender[]; saved: ReadonlySet<strin
                     value={draft}
                     maxLength={40}
                     onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTyped(); } }}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                            e.preventDefault();
+                            addTyped();
+                        }
+                    }}
                     placeholder={t("tenders.new")}
                     aria-label={t("tenders.new")}
                     aria-invalid={nameTaken(all, draft)}
                 />
-                <Button type="button" className={cn("shrink-0", TOUCH)} variant="outline" disabled={!canAdd} aria-disabled={!canAdd} onClick={addTyped}>
+                <Button
+                    type="button"
+                    className={cn("shrink-0", TOUCH)}
+                    variant="outline"
+                    disabled={!canAdd}
+                    aria-disabled={!canAdd}
+                    onClick={addTyped}
+                >
                     <Plus aria-hidden /> {t("tenders.add")}
                 </Button>
             </div>
-            {nameTaken(all, draft) ? <p className="text-xs text-danger-ink">{t("tenders.duplicate")}</p> : full ? <p className="text-xs text-muted-foreground">{t("tenders.full")}</p> : null}
+            {nameTaken(all, draft) ? (
+                <p className="text-xs text-danger-ink">{t("tenders.duplicate")}</p>
+            ) : full ? (
+                <p className="text-xs text-muted-foreground">{t("tenders.full")}</p>
+            ) : null}
         </fieldset>
     );
 }
 
-function RuleSwitch(props: { tender: Tender; rule: Rule; label: string; hint: string; onChange: (id: string, patch: Partial<Tender>) => void }) {
+function RuleSwitch(props: {
+    tender: Tender;
+    rule: Rule;
+    label: string;
+    hint: string;
+    onChange: (id: string, patch: Partial<Tender>) => void;
+}) {
     return (
         <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
             <span className="min-w-0">
                 <span className="block font-medium">{props.label}</span>
                 <span className="block text-muted-foreground">{props.hint}</span>
             </span>
-            <Switch checked={props.tender[props.rule]} onChange={(on) => props.onChange(props.tender.id, { [props.rule]: on })} aria-label={`${props.tender.name}: ${props.label}`} />
+            <Switch
+                checked={props.tender[props.rule]}
+                onChange={(on) => props.onChange(props.tender.id, { [props.rule]: on })}
+                aria-label={`${props.tender.name}: ${props.label}`}
+            />
         </label>
     );
 }
 
-export function TipsEditor(props: { enabled: boolean; percents: string; valid: boolean; onEnabled: (on: boolean) => void; onPercents: (text: string) => void }) {
+export function TipsEditor(props: {
+    enabled: boolean;
+    percents: string;
+    valid: boolean;
+    onEnabled: (on: boolean) => void;
+    onPercents: (text: string) => void;
+}) {
     const t = useHospitalityT();
     return (
         <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="text-sm font-medium">{t("tips.title")}</legend>
-            <label className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}>
+            <label
+                className={`flex min-h-8 items-center justify-between gap-3 text-sm ${TOUCH_TALL}`}
+            >
                 <span className="min-w-0">
                     <span className="block font-medium">{t("tips.enabled")}</span>
-                    <span className="block text-muted-foreground">{props.enabled ? t("tips.on") : t("tips.off")}</span>
+                    <span className="block text-muted-foreground">
+                        {props.enabled ? t("tips.on") : t("tips.off")}
+                    </span>
                 </span>
-                <Switch checked={props.enabled} onChange={props.onEnabled} aria-label={t("tips.enabled")} />
+                <Switch
+                    checked={props.enabled}
+                    onChange={props.onEnabled}
+                    aria-label={t("tips.enabled")}
+                />
             </label>
             {props.enabled ? (
                 <Field label={`${t("tips.percents")} *`}>
-                    <Input value={props.percents} onChange={(e) => props.onPercents(e.target.value)} inputMode="numeric" placeholder="5, 10" aria-invalid={!props.valid} aria-describedby="tip-percents" />
-                    <span id="tip-percents" className={cn("text-xs", props.valid ? "text-muted-foreground" : "text-danger-ink")}>{props.valid ? t("tips.percentsHint") : t("tips.badPercents")}</span>
+                    <Input
+                        value={props.percents}
+                        onChange={(e) => props.onPercents(e.target.value)}
+                        inputMode="numeric"
+                        placeholder="5, 10"
+                        aria-invalid={!props.valid}
+                        aria-describedby="tip-percents"
+                    />
+                    <span
+                        id="tip-percents"
+                        className={cn(
+                            "text-xs",
+                            props.valid ? "text-muted-foreground" : "text-danger-ink"
+                        )}
+                    >
+                        {props.valid ? t("tips.percentsHint") : t("tips.badPercents")}
+                    </span>
                 </Field>
             ) : null}
         </fieldset>
@@ -176,17 +317,29 @@ export function TipsEditor(props: { enabled: boolean; percents: string; valid: b
  * typed per role and only asked for when they are used; `onChange` hands
  * over null while one of them cannot be read.
  */
-export function TipPoolEditor(props: { value: TipPool; onChange: (value: TipPool | null) => void }) {
+export function TipPoolEditor(props: {
+    value: TipPool;
+    onChange: (value: TipPool | null) => void;
+}) {
     const t = useHospitalityT();
     const [mode, setMode] = useState<TipPoolMode>(props.value.mode);
     const [texts, setTexts] = useState<Record<TipRole, string>>(
-        () => Object.fromEntries(TIP_ROLES.map((r) => [r, pointsText(props.value.points[r])])) as Record<TipRole, string>
+        () =>
+            Object.fromEntries(
+                TIP_ROLES.map((r) => [r, pointsText(props.value.points[r])])
+            ) as Record<TipRole, string>
     );
     const emit = (nextMode: TipPoolMode, nextTexts: Record<TipRole, string>) => {
         const parsed = TIP_ROLES.map((r) => [r, typedPoints(nextTexts[r])] as const);
         // Points that are not used never block a save: the venue keeps the ones it had.
-        if (nextMode === "points" && parsed.some(([, v]) => v === null)) return props.onChange(null);
-        props.onChange({ mode: nextMode, points: Object.fromEntries(parsed.map(([r, v]) => [r, v ?? props.value.points[r]])) as Record<TipRole, number> });
+        if (nextMode === "points" && parsed.some(([, v]) => v === null))
+            return props.onChange(null);
+        props.onChange({
+            mode: nextMode,
+            points: Object.fromEntries(
+                parsed.map(([r, v]) => [r, v ?? props.value.points[r]])
+            ) as Record<TipRole, number>
+        });
     };
     return (
         <fieldset className="flex min-w-0 flex-col gap-2">
@@ -199,7 +352,10 @@ export function TipPoolEditor(props: { value: TipPool; onChange: (value: TipPool
                         setMode(next);
                         emit(next, texts);
                     }}
-                    options={TIP_POOL_MODES.map((m) => ({ value: m, label: t(`tipPool.modes.${m}`) }))}
+                    options={TIP_POOL_MODES.map((m) => ({
+                        value: m,
+                        label: t(`tipPool.modes.${m}`)
+                    }))}
                 />
             </Field>
             <p className="text-xs text-muted-foreground">{t(`tipPool.hints.${mode}`)}</p>
@@ -220,7 +376,13 @@ export function TipPoolEditor(props: { value: TipPool; onChange: (value: TipPool
                                         emit(mode, next);
                                     }}
                                 />
-                                <span id={`points-${r}`} className={cn("truncate text-xs", bad ? "text-danger-ink" : "text-muted-foreground")}>
+                                <span
+                                    id={`points-${r}`}
+                                    className={cn(
+                                        "truncate text-xs",
+                                        bad ? "text-danger-ink" : "text-muted-foreground"
+                                    )}
+                                >
                                     {bad ? t("tipPool.badPoints") : t("tipPool.points")}
                                 </span>
                             </Field>

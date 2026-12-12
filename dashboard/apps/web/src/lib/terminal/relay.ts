@@ -66,7 +66,11 @@ export interface TerminalIdentity {
 const LINK_REF = "link:";
 
 /** A one-shot ticket for the web screen to reach one terminal through the relay. */
-export async function mintViewerTicket(userId: string, instanceId: string, linkId?: string): Promise<string> {
+export async function mintViewerTicket(
+    userId: string,
+    instanceId: string,
+    linkId?: string
+): Promise<string> {
     const token = generateToken();
     await prisma.deployTicket.create({
         data: {
@@ -84,14 +88,27 @@ export async function mintViewerTicket(userId: string, instanceId: string, linkI
 /** Spend a viewer ticket: who it was minted for and which terminal, once. */
 async function redeemViewerTicket(token: string): Promise<TerminalIdentity | null> {
     const ticket = await prisma.deployTicket.findUnique({ where: { tokenHash: hashToken(token) } });
-    if (!ticket || ticket.mode !== VIEWER_TICKET_MODE || ticket.usedAt || ticket.expiresAt < new Date()) return null;
+    if (
+        !ticket ||
+        ticket.mode !== VIEWER_TICKET_MODE ||
+        ticket.usedAt ||
+        ticket.expiresAt < new Date()
+    )
+        return null;
     const spent = await prisma.deployTicket.updateMany({
         where: { id: ticket.id, usedAt: null },
         data: { usedAt: new Date() }
     });
     if (spent.count !== 1) return null;
-    const linkId = ticket.containerRef.startsWith(LINK_REF) ? ticket.containerRef.slice(LINK_REF.length) : undefined;
-    return { userId: ticket.userId, keyId: null, bound: ticket.targetId, ...(linkId ? { linkId } : {}) };
+    const linkId = ticket.containerRef.startsWith(LINK_REF)
+        ? ticket.containerRef.slice(LINK_REF.length)
+        : undefined;
+    return {
+        userId: ticket.userId,
+        keyId: null,
+        bound: ticket.targetId,
+        ...(linkId ? { linkId } : {})
+    };
 }
 
 /**
@@ -154,14 +171,19 @@ export async function recordTerminalPresence(input: {
 async function keyStands(keyId: string, now = new Date()): Promise<boolean> {
     const row = await prisma.apiKey.findUnique({
         where: { id: keyId },
-        select: { revokedAt: true, enabled: true, expiresAt: true, user: { select: { bannedAt: true } } }
+        select: {
+            revokedAt: true,
+            enabled: true,
+            expiresAt: true,
+            user: { select: { bannedAt: true } }
+        }
     });
     return Boolean(
         row &&
-            !row.revokedAt &&
-            row.enabled !== false &&
-            !row.user.bannedAt &&
-            (!row.expiresAt || row.expiresAt.getTime() > now.getTime())
+        !row.revokedAt &&
+        row.enabled !== false &&
+        !row.user.bannedAt &&
+        (!row.expiresAt || row.expiresAt.getTime() > now.getTime())
     );
 }
 
@@ -193,13 +215,18 @@ export async function routeTerminalRequest(input: {
     if (input.linkId) {
         // Checked before the owner shortcut: a link's ticket carries the
         // owner's id, and must never be read as the owner.
-        if ((input.need ?? "control") !== "view" || input.keyId) return { allowed: false, node: null };
-        if (!(await linkGrantStands(input.linkId, TERMINAL_GRANT, input.instanceId))) return { allowed: false, node: null };
+        if ((input.need ?? "control") !== "view" || input.keyId)
+            return { allowed: false, node: null };
+        if (!(await linkGrantStands(input.linkId, TERMINAL_GRANT, input.instanceId)))
+            return { allowed: false, node: null };
     } else if (row.userId !== input.userId) {
         const held = await grantedCapability(input.userId, TERMINAL_GRANT, input.instanceId);
-        if (!held || !core.atLeast(TERMINAL_GRANT, held, input.need ?? "control")) return { allowed: false, node: null };
+        if (!held || !core.atLeast(TERMINAL_GRANT, held, input.need ?? "control"))
+            return { allowed: false, node: null };
     }
-    const callerStands = input.keyId ? await keyStands(input.keyId) : await userStands(input.userId);
+    const callerStands = input.keyId
+        ? await keyStands(input.keyId)
+        : await userStands(input.userId);
     if (!callerStands) return { allowed: false, node: null };
     if (!(await keyStands(row.apiKeyId))) return { allowed: true, node: null };
     return { allowed: true, node: row.relayNode };
@@ -211,7 +238,17 @@ export async function endedTerminals(instanceIds: readonly string[]): Promise<st
     const now = new Date();
     const rows = await prisma.terminalInstance.findMany({
         where: { id: { in: [...instanceIds] } },
-        select: { id: true, apiKey: { select: { revokedAt: true, enabled: true, expiresAt: true, user: { select: { bannedAt: true } } } } }
+        select: {
+            id: true,
+            apiKey: {
+                select: {
+                    revokedAt: true,
+                    enabled: true,
+                    expiresAt: true,
+                    user: { select: { bannedAt: true } }
+                }
+            }
+        }
     });
     const standing = new Set(
         rows
@@ -229,7 +266,12 @@ export async function endedTerminals(instanceIds: readonly string[]): Promise<st
 
 /** Of the watches a sidecar holds, the positions of those no longer allowed. */
 export async function withdrawnWatches(
-    watches: readonly { userId: string; keyId: string | null; linkId?: string | null; instanceId: string }[]
+    watches: readonly {
+        userId: string;
+        keyId: string | null;
+        linkId?: string | null;
+        instanceId: string;
+    }[]
 ): Promise<number[]> {
     const answers = new Map<string, Promise<boolean>>();
     const out: number[] = [];
@@ -237,7 +279,9 @@ export async function withdrawnWatches(
         const key = `${watch.userId}|${watch.keyId ?? ""}|${watch.linkId ?? ""}|${watch.instanceId}`;
         let answer = answers.get(key);
         if (!answer) {
-            answer = routeTerminalRequest({ ...watch, need: "view" }).then((route) => route.allowed);
+            answer = routeTerminalRequest({ ...watch, need: "view" }).then(
+                (route) => route.allowed
+            );
             answers.set(key, answer);
         }
         if (!(await answer)) out.push(index);
@@ -249,13 +293,19 @@ export async function withdrawnWatches(
 
 /** What one node asks of another's sidecar. */
 export type RemoteTerminalCall =
-    | { readonly path: "/terminal/deliver"; readonly body: { instanceId: string; id: string; origin: string; envelope: unknown } }
+    | {
+          readonly path: "/terminal/deliver";
+          readonly body: { instanceId: string; id: string; origin: string; envelope: unknown };
+      }
     | { readonly path: "/terminal/reply"; readonly body: { id: string; frame: unknown } }
     | {
           readonly path: "/terminal/watch";
           readonly body: { instanceId: string; pane: string; origin: string; on: boolean };
       }
-    | { readonly path: "/terminal/stream"; readonly body: { instanceId: string; pane: string; frame: unknown } };
+    | {
+          readonly path: "/terminal/stream";
+          readonly body: { instanceId: string; pane: string; frame: unknown };
+      };
 
 /** A pane id as the sidecar accepts it. */
 export const paneSchema = z.string().regex(/^[\x21-\x7e]{1,200}$/);
@@ -264,8 +314,15 @@ const pieceSchema = z.object({
     n: z.string().min(1).max(255),
     k: z.string().uuid(),
     i: z.number().int().min(0),
-    of: z.number().int().min(1).max(Math.ceil((TERMINAL_FRAME_BYTES * 4) / 3 / 4) + 1),
-    d: z.string().max(live.NOTIFY_PAYLOAD_LIMIT).regex(/^[A-Za-z0-9+/]*={0,2}$/)
+    of: z
+        .number()
+        .int()
+        .min(1)
+        .max(Math.ceil((TERMINAL_FRAME_BYTES * 4) / 3 / 4) + 1),
+    d: z
+        .string()
+        .max(live.NOTIFY_PAYLOAD_LIMIT)
+        .regex(/^[A-Za-z0-9+/]*={0,2}$/)
 });
 
 const callSchema = z.discriminatedUnion("path", [
@@ -298,7 +355,11 @@ const callSchema = z.discriminatedUnion("path", [
 ]);
 
 /** Split a call into the NOTIFY payloads that carry it to `node`. Pure. */
-export function encodeRemoteCall(node: string, key: string, call: RemoteTerminalCall): string[] | null {
+export function encodeRemoteCall(
+    node: string,
+    key: string,
+    call: RemoteTerminalCall
+): string[] | null {
     const json = JSON.stringify(call);
     if (Buffer.byteLength(json) > TERMINAL_FRAME_BYTES + 4096) return null;
     const pieces = splitBase64(Buffer.from(json).toString("base64"), PIECE_CHARS);
@@ -313,7 +374,8 @@ export function createCallAssembler(node: () => string, now: () => number = Date
     const partial = new Map<string, { parts: string[]; of: number; at: number }>();
     return (payload: string): RemoteTerminalCall | null => {
         const at = now();
-        for (const [key, entry] of partial) if (at - entry.at > ASSEMBLY_TTL_MS) partial.delete(key);
+        for (const [key, entry] of partial)
+            if (at - entry.at > ASSEMBLY_TTL_MS) partial.delete(key);
         let json: unknown;
         try {
             json = JSON.parse(payload);
@@ -336,7 +398,9 @@ export function createCallAssembler(node: () => string, now: () => number = Date
         }
         partial.delete(k);
         try {
-            const call = callSchema.safeParse(JSON.parse(Buffer.from(entry.parts.join(""), "base64").toString("utf8")));
+            const call = callSchema.safeParse(
+                JSON.parse(Buffer.from(entry.parts.join(""), "base64").toString("utf8"))
+            );
             return call.success ? (call.data as RemoteTerminalCall) : null;
         } catch {
             return null;
@@ -352,7 +416,10 @@ function sidecarUrl(path: string): string {
 export async function callLocalSidecar(call: RemoteTerminalCall): Promise<boolean> {
     const response = await fetch(sidecarUrl(call.path), {
         method: "POST",
-        headers: { "content-type": "application/json", "x-internal-key": process.env.POLARIS_AUTH_SECRET ?? "" },
+        headers: {
+            "content-type": "application/json",
+            "x-internal-key": process.env.POLARIS_AUTH_SECRET ?? ""
+        },
         body: JSON.stringify(call.body),
         signal: AbortSignal.timeout(10_000)
     }).catch(() => null);
@@ -365,7 +432,8 @@ export async function sendRemoteCall(node: string, call: RemoteTerminalCall): Pr
     if (node === terminalNode()) return callLocalSidecar(call);
     const payloads = encodeRemoteCall(node, randomUuid(), call);
     if (!payloads) return false;
-    for (const payload of payloads) await prisma.$executeRaw`SELECT pg_notify(${TERMINAL_CHANNEL}, ${payload})`;
+    for (const payload of payloads)
+        await prisma.$executeRaw`SELECT pg_notify(${TERMINAL_CHANNEL}, ${payload})`;
     return true;
 }
 

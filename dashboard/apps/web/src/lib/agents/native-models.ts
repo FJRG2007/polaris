@@ -92,25 +92,60 @@ const KIMCHI_DIR = '"$HOME/.config/kimchi/harness"';
 const SOURCES: Readonly<Record<string, readonly Source[]>> = {
     opencode: [
         { kind: "command", section: "list", args: ["models"], parse: parseProviderIdLines },
-        { kind: "cache", section: "cache", path: `${XDG_CACHE}/opencode/models.json`, parse: parseProviderSnapshot }
+        {
+            kind: "cache",
+            section: "cache",
+            path: `${XDG_CACHE}/opencode/models.json`,
+            parse: parseProviderSnapshot
+        }
     ],
     kilocode: [
         { kind: "command", section: "list", args: ["models"], parse: parseProviderIdLines },
-        { kind: "cache", section: "cache", path: `${XDG_CACHE}/kilo/models.json`, parse: parseProviderSnapshot }
+        {
+            kind: "cache",
+            section: "cache",
+            path: `${XDG_CACHE}/kilo/models.json`,
+            parse: parseProviderSnapshot
+        }
     ],
     "mimo-code": [
         { kind: "command", section: "list", args: ["models"], parse: parseMimoModels },
-        { kind: "cache", section: "cache", path: `${XDG_CACHE}/mimocode/models.json`, parse: parseProviderSnapshot }
+        {
+            kind: "cache",
+            section: "cache",
+            path: `${XDG_CACHE}/mimocode/models.json`,
+            parse: parseProviderSnapshot
+        }
     ],
     pi: [
         { kind: "command", section: "list", args: ["--list-models"], parse: parsePiModels },
-        { kind: "cache", section: "store", path: `${piDir("pi")}/models-store.json`, parse: parseProviderSnapshot },
-        { kind: "cache", section: "custom", path: `${piDir("pi")}/models.json`, parse: parseDeclaredProviders }
+        {
+            kind: "cache",
+            section: "store",
+            path: `${piDir("pi")}/models-store.json`,
+            parse: parseProviderSnapshot
+        },
+        {
+            kind: "cache",
+            section: "custom",
+            path: `${piDir("pi")}/models.json`,
+            parse: parseDeclaredProviders
+        }
     ],
     kimchi: [
         { kind: "command", section: "list", args: ["--list-models"], parse: parsePiModels },
-        { kind: "cache", section: "store", path: `${KIMCHI_DIR}/models-store.json`, parse: parseProviderSnapshot },
-        { kind: "cache", section: "custom", path: `${KIMCHI_DIR}/models.json`, parse: parseDeclaredProviders }
+        {
+            kind: "cache",
+            section: "store",
+            path: `${KIMCHI_DIR}/models-store.json`,
+            parse: parseProviderSnapshot
+        },
+        {
+            kind: "cache",
+            section: "custom",
+            path: `${KIMCHI_DIR}/models.json`,
+            parse: parseDeclaredProviders
+        }
     ],
     omp: [
         { kind: "command", section: "list", args: ["models", "--json"], parse: parseJsonModels },
@@ -224,7 +259,8 @@ export function parseNativeModels(cli: string, output: string, nonce: string): N
     for (const source of sources) {
         const text = sections.get(source.section);
         if (!text?.trim()) continue;
-        if (source.kind === "command" || source.kind === "cache") models.push(...source.parse(text));
+        if (source.kind === "command" || source.kind === "cache")
+            models.push(...source.parse(text));
         else if (source.kind === "db") models.push(...parseModelCacheRows(text));
         else models.push(...parseCodexModelList(text));
     }
@@ -283,7 +319,8 @@ export function parsePiModels(text: string): NativeModel[] {
         const [provider, model] = fields as [string, string];
         if (provider.toLowerCase() === "provider") continue;
         // Kimchi prefixes notices with a bracketed tag; they are not rows.
-        if (provider.startsWith("[") || !looksLikeModelId(provider) || !looksLikeModelId(model)) continue;
+        if (provider.startsWith("[") || !looksLikeModelId(provider) || !looksLikeModelId(model))
+            continue;
         models.push({ id: `${provider}/${model}`, name: model, provider });
     }
     return models;
@@ -329,18 +366,45 @@ export function parseJsonModels(text: string): NativeModel[] {
             firstString(value, "selector", "modelId", "model_id", "model_uid", "slug", "model") ||
             (container ? "" : firstString(value, "id"));
         if (id) {
-            const name = firstString(value, "displayName", "display_name", "model_name", "label", "name") || id;
+            const name =
+                firstString(value, "displayName", "display_name", "model_name", "label", "name") ||
+                id;
             models.push({ id, name, provider });
         }
         for (const [key, child] of Object.entries(value)) {
             if (key === "models" && isNode(child)) {
                 for (const [alias, item] of Object.entries(child)) {
-                    if (isNode(item) && alias.trim() && !("models" in item) && firstString(item, "modelId", "model_id", "model_uid", "slug", "model", "provider", "providerId", "provider_id")) {
-                        const name = firstString(item, "displayName", "display_name", "model_name", "label", "name") || alias;
+                    if (
+                        isNode(item) &&
+                        alias.trim() &&
+                        !("models" in item) &&
+                        firstString(
+                            item,
+                            "modelId",
+                            "model_id",
+                            "model_uid",
+                            "slug",
+                            "model",
+                            "provider",
+                            "providerId",
+                            "provider_id"
+                        )
+                    ) {
+                        const name =
+                            firstString(
+                                item,
+                                "displayName",
+                                "display_name",
+                                "model_name",
+                                "label",
+                                "name"
+                            ) || alias;
                         models.push({
                             id: alias.trim(),
                             name,
-                            provider: firstString(item, "provider", "providerId", "provider_id") || provider
+                            provider:
+                                firstString(item, "provider", "providerId", "provider_id") ||
+                                provider
                         });
                         continue;
                     }
@@ -371,7 +435,11 @@ function providerRecords(raw: unknown, provider: string): NativeModel[] {
         const owner = provider || firstString(record, "provider");
         if (!id || !owner) continue;
         // These catalogs store unqualified ids, including org/model.
-        models.push({ id: `${owner}/${id}`, name: firstString(record, "name", "label") || id, provider: owner });
+        models.push({
+            id: `${owner}/${id}`,
+            name: firstString(record, "name", "label") || id,
+            provider: owner
+        });
     }
     return models;
 }
@@ -397,7 +465,9 @@ export function parseDeclaredProviders(text: string): NativeModel[] {
 /** Oh My Pi's `model_cache.models`, one JSON array per line. The cache key can
  *  carry an account suffix, so the provider is the record's, never the key. */
 export function parseModelCacheRows(text: string): NativeModel[] {
-    return text.split("\n").flatMap((line) => (line.trim() ? providerRecords(parseJson(line), "") : []));
+    return text
+        .split("\n")
+        .flatMap((line) => (line.trim() ? providerRecords(parseJson(line), "") : []));
 }
 
 const codexListSchema = z.object({
@@ -422,12 +492,18 @@ export function parseCodexModelList(text: string): NativeModel[] {
         const parsed = codexListSchema.safeParse(parseJson(line.trim()));
         if (!parsed.success) continue;
         const models: NativeModel[] = [];
-        const ordered = [...parsed.data.result.data].sort((a, b) => Number(b.isDefault === true) - Number(a.isDefault === true));
+        const ordered = [...parsed.data.result.data].sort(
+            (a, b) => Number(b.isDefault === true) - Number(a.isDefault === true)
+        );
         for (const entry of ordered) {
             const id = (entry.id || entry.model || "").trim();
             if (!id || entry.hidden) continue;
             const at = id.indexOf("/");
-            models.push({ id, name: entry.displayName?.trim() || id, provider: at > 0 ? id.slice(0, at) : "" });
+            models.push({
+                id,
+                name: entry.displayName?.trim() || id,
+                provider: at > 0 ? id.slice(0, at) : ""
+            });
         }
         return models;
     }

@@ -22,7 +22,13 @@ import type { ResolvedModel } from "@/lib/polar/models";
 import { agentPrompt } from "@/lib/polar/agents/shared";
 import { foundInSteps } from "@/lib/polar/tool-relevance";
 import { classifyProviderFailure, failureLogLine } from "@/lib/polar/provider-failure";
-import { abortHeld, admitSubagent, liveIds, releaseSubagent, takeSteers } from "@/lib/polar/subagents/registry";
+import {
+    abortHeld,
+    admitSubagent,
+    liveIds,
+    releaseSubagent,
+    takeSteers
+} from "@/lib/polar/subagents/registry";
 import {
     admissionOf,
     createSubagentRun,
@@ -70,7 +76,8 @@ export interface SubagentHost {
     maxAgents?: number;
 }
 
-export type SubagentRefusal = "unknown_type" | "too_many" | "no_model" | "not_resumable" | "size_cap";
+export type SubagentRefusal =
+    "unknown_type" | "too_many" | "no_model" | "not_resumable" | "size_cap";
 
 const heartbeat = globalThis as typeof globalThis & {
     __polarSubagentHeartbeat?: ReturnType<typeof setInterval> | null;
@@ -189,7 +196,11 @@ export async function runSubagent(
     let seen = 0;
     let inputTokens = 0;
     let outputTokens = 0;
-    const output = (status: shared.SubagentStatus, summary = "", endedAt: number | null = null): shared.TaskOutput => ({
+    const output = (
+        status: shared.SubagentStatus,
+        summary = "",
+        endedAt: number | null = null
+    ): shared.TaskOutput => ({
         id: runId,
         status,
         name: type.name,
@@ -257,7 +268,9 @@ export async function runSubagent(
             tell();
         },
         onEnd: (tool, ok) => {
-            const open = [...steps].reverse().find((step) => step.tool === tool && step.state === "running");
+            const open = [...steps]
+                .reverse()
+                .find((step) => step.tool === tool && step.state === "running");
             if (open) open.state = ok ? "done" : "failed";
             else steps.push({ tool, state: ok ? "done" : "failed", at: Date.now() });
             tell();
@@ -266,9 +279,16 @@ export async function runSubagent(
     });
     const activeFor = (found: ReadonlySet<string>) =>
         host.active(found).filter((name) => allowed.has(name) && name in tools);
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(shared.SUBAGENT_TIME_MAX_MS)]);
+    const signal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(shared.SUBAGENT_TIME_MAX_MS)
+    ]);
 
-    const finish = async (status: Exclude<shared.SubagentStatus, "running">, summary: string, failure: string | null) => {
+    const finish = async (
+        status: Exclude<shared.SubagentStatus, "running">,
+        summary: string,
+        failure: string | null
+    ) => {
         const text = summary.trim().slice(0, shared.SUMMARY_MAX);
         try {
             await saveSubagentProgress(runId, { steps, messages, inputTokens, outputTokens });
@@ -290,7 +310,10 @@ export async function runSubagent(
             messages,
             tools,
             activeTools: activeFor(new Set()),
-            stopWhen: [isStepCount(shared.SUBAGENT_STEP_MAX), tokenBudget(shared.SUBAGENT_TOKEN_MAX)],
+            stopWhen: [
+                isStepCount(shared.SUBAGENT_STEP_MAX),
+                tokenBudget(shared.SUBAGENT_TOKEN_MAX)
+            ],
             prepareStep: ({ stepNumber, steps: done, messages: current }) => {
                 // A message the person sent it while it worked joins its
                 // conversation before the next step.
@@ -299,7 +322,10 @@ export async function runSubagent(
                     steers.length > 0
                         ? [
                               ...current,
-                              ...steers.map((text): ModelMessage => ({ role: "user", content: text }))
+                              ...steers.map((text): ModelMessage => ({
+                                  role: "user",
+                                  content: text
+                              }))
                           ]
                         : current;
                 const last = stepNumber >= shared.SUBAGENT_STEP_MAX - 1;
@@ -316,16 +342,23 @@ export async function runSubagent(
                 messages = [...prepared, ...step.response.messages.slice(seen)];
                 seen = step.response.messages.length;
                 tell();
-                await saveSubagentProgress(runId, { steps, messages, inputTokens, outputTokens }).catch(
-                    (error: unknown) => console.error("polar: could not save a subagent's step", error)
+                await saveSubagentProgress(runId, {
+                    steps,
+                    messages,
+                    inputTokens,
+                    outputTokens
+                }).catch((error: unknown) =>
+                    console.error("polar: could not save a subagent's step", error)
                 );
             },
             maxOutputTokens: polarOutputTokens(resolved.option),
             abortSignal: signal
         });
-        void host.spent(resolved, result.totalUsage).catch((error: unknown) =>
-            console.error("polar: could not record a subagent's usage", error)
-        );
+        void host
+            .spent(resolved, result.totalUsage)
+            .catch((error: unknown) =>
+                console.error("polar: could not record a subagent's usage", error)
+            );
         const budget = inputTokens + outputTokens >= shared.SUBAGENT_TOKEN_MAX;
         return await finish(budget && !result.text.trim() ? "budget" : "done", result.text, null);
     } catch (error) {

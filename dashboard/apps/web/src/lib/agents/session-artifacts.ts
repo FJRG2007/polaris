@@ -72,7 +72,13 @@ export function captureSessionArtifacts(sessionId: string, force = false): Promi
     if (inFlight) return inFlight;
     const last = lastRun.get(sessionId) ?? 0;
     if (!force && Date.now() - last < RECAPTURE_MS) {
-        return Promise.resolve({ kind: "captured", changed: 0, tooLarge: 0, full: false, truncated: false });
+        return Promise.resolve({
+            kind: "captured",
+            changed: 0,
+            tooLarge: 0,
+            full: false,
+            truncated: false
+        });
     }
     const run = capture(sessionId)
         .catch((error): CaptureAnswer => {
@@ -103,7 +109,10 @@ async function capture(sessionId: string): Promise<CaptureAnswer> {
             listingPath
         ]);
         if (listed.code !== 0) return { kind: "unavailable" as const };
-        const bytes = await readAll(await ports.readFile(container.containerId, listingPath), MAX_LISTING_BYTES);
+        const bytes = await readAll(
+            await ports.readFile(container.containerId, listingPath),
+            MAX_LISTING_BYTES
+        );
         const listing = files.parseListing(bytes ? bytes.toString("utf8") : "");
         const stored = await prisma.agentSessionArtifact.findMany({
             where: { sessionId },
@@ -112,7 +121,11 @@ async function capture(sessionId: string): Promise<CaptureAnswer> {
         });
         const plan = files.capturePlan(
             listing.files,
-            stored.map((row) => ({ path: row.path, sha256: row.sha256, removed: row.removedAt !== null }))
+            stored.map((row) => ({
+                path: row.path,
+                sha256: row.sha256,
+                removed: row.removedAt !== null
+            }))
         );
         if (plan.removed.length > 0) {
             await prisma.agentSessionArtifact.updateMany({
@@ -171,7 +184,12 @@ async function storeVersion(
 ): Promise<void> {
     const mediaType = files.artifactMediaType(file.path, body);
     const name = file.path.split("/").at(-1) ?? "file";
-    const extension = name.includes(".") ? `.${name.split(".").at(-1)?.replace(/[^A-Za-z0-9]/g, "")}` : "";
+    const extension = name.includes(".")
+        ? `.${name
+              .split(".")
+              .at(-1)
+              ?.replace(/[^A-Za-z0-9]/g, "")}`
+        : "";
     const folder = `${ROOT}/${sessionId}`;
     const storagePath = `${folder}/${randomUuid()}${extension}`;
     const placed = await streamFile({
@@ -190,8 +208,21 @@ async function storeVersion(
         await prisma.$transaction(async (tx) => {
             const artifact = await tx.agentSessionArtifact.upsert({
                 where: { sessionId_path: { sessionId, path: file.path } },
-                create: { sessionId, path: file.path, version, size: body.byteLength, sha256: file.sha256, mediaType },
-                update: { version, size: body.byteLength, sha256: file.sha256, mediaType, removedAt: null },
+                create: {
+                    sessionId,
+                    path: file.path,
+                    version,
+                    size: body.byteLength,
+                    sha256: file.sha256,
+                    mediaType
+                },
+                update: {
+                    version,
+                    size: body.byteLength,
+                    sha256: file.sha256,
+                    mediaType,
+                    removedAt: null
+                },
                 select: { id: true }
             });
             await tx.agentSessionArtifactVersion.create({
@@ -207,7 +238,9 @@ async function storeVersion(
         });
     } catch (error) {
         // Another server took the same version first: its bytes stand.
-        await removeStoredFiles([{ connectionId, path: storagePath }], LOCAL_FOLDER).catch(() => undefined);
+        await removeStoredFiles([{ connectionId, path: storagePath }], LOCAL_FOLDER).catch(
+            () => undefined
+        );
         throw error;
     }
     if (existing) await pruneVersions(existing.id);
@@ -223,7 +256,9 @@ async function pruneVersions(artifactId: string): Promise<void> {
         select: { id: true, connectionId: true, storagePath: true }
     });
     if (stale.length === 0) return;
-    await prisma.agentSessionArtifactVersion.deleteMany({ where: { id: { in: stale.map((row) => row.id) } } });
+    await prisma.agentSessionArtifactVersion.deleteMany({
+        where: { id: { in: stale.map((row) => row.id) } }
+    });
     await removeStoredFiles(
         stale.map((row) => ({ connectionId: row.connectionId, path: row.storagePath })),
         LOCAL_FOLDER
@@ -245,7 +280,10 @@ export async function discardSessionArtifacts(sessionIds: readonly string[]): Pr
     });
     if (ids.length > 0) {
         const { forgetSubject } = await import("@/lib/access/forget");
-        await forgetSubject("agents.artifact", ids.map((row) => row.id));
+        await forgetSubject(
+            "agents.artifact",
+            ids.map((row) => row.id)
+        );
     }
     await prisma.agentSessionArtifact.deleteMany({ where: { sessionId: { in: [...sessionIds] } } });
     await removeStoredFiles(
@@ -316,7 +354,10 @@ export async function listSessionArtifacts(sessionId: string): Promise<ArtifactV
         take: files.ARTIFACT_MAX_FILES * 4,
         select: ARTIFACT_SELECT
     });
-    return deliverableArtifacts(rows.map(toView)).map((entry) => ({ ...entry, bundle: entry.bundle ?? null }));
+    return deliverableArtifacts(rows.map(toView)).map((entry) => ({
+        ...entry,
+        bundle: entry.bundle ?? null
+    }));
 }
 
 /** One artifact with its versions, newest first. */
@@ -369,7 +410,10 @@ export async function mayReadArtifact(userId: string, artifactId: string): Promi
  * the session), the artifact alone (it was shared with them on its own), or
  * nowhere (null).
  */
-export async function artifactReach(userId: string, artifactId: string): Promise<"session" | "artifact" | null> {
+export async function artifactReach(
+    userId: string,
+    artifactId: string
+): Promise<"session" | "artifact" | null> {
     const sessionId = await sessionOf(artifactId);
     if (!sessionId) return null;
     if (await getSession(sessionId, userId)) return "session";
@@ -407,7 +451,8 @@ export async function framedArtifact(
 /** The artifact a live link opens, or null. */
 export async function artifactOfLink(token: string): Promise<string | null> {
     const reached = await linkReach(token).catch(() => null);
-    if (!reached || reached.standing !== "live" || reached.subjectType !== "agents.artifact") return null;
+    if (!reached || reached.standing !== "live" || reached.subjectType !== "agents.artifact")
+        return null;
     return reached.subjectId;
 }
 

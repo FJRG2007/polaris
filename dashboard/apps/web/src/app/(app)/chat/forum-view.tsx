@@ -106,7 +106,9 @@ export async function sendForumPost(input: {
     }
 }
 
-async function sendSealedPost(input: Parameters<typeof sendForumPost>[0]): Promise<{ id?: string; error?: string }> {
+async function sendSealedPost(
+    input: Parameters<typeof sendForumPost>[0]
+): Promise<{ id?: string; error?: string }> {
     const forum = { title: input.title, tagIds: input.tagIds };
     if (input.files?.length) {
         const sent = await sendWithFiles({
@@ -164,7 +166,10 @@ export function ForumView({
 
     // Typing narrows the list after a pause, not on every key.
     useEffect(() => {
-        const timer = setTimeout(() => setFilter((current) => ({ ...current, query: typed.trim() })), 250);
+        const timer = setTimeout(
+            () => setFilter((current) => ({ ...current, query: typed.trim() })),
+            250
+        );
         return () => clearTimeout(timer);
     }, [typed]);
 
@@ -219,8 +224,15 @@ export function ForumView({
      */
     const [sealedEdits, setSealedEdits] = useState(0);
     const saveSealedEdit = useCallback(
-        async (stored: ChatForumPostView, shown: string, title: string, tagIds: readonly string[]) => {
-            const tagsChanged = tagIds.length !== stored.tagIds.length || tagIds.some((id) => !stored.tagIds.includes(id));
+        async (
+            stored: ChatForumPostView,
+            shown: string,
+            title: string,
+            tagIds: readonly string[]
+        ) => {
+            const tagsChanged =
+                tagIds.length !== stored.tagIds.length ||
+                tagIds.some((id) => !stored.tagIds.includes(id));
             const content = sealedChat.openedContent(stored.root.id, stored.root.sealedEditedAt);
             if (tagsChanged) drawPost({ ...stored, tagIds });
             let failed: string | undefined;
@@ -232,7 +244,9 @@ export function ForumView({
                         title,
                         channelId,
                         messageId: stored.root.id,
-                        ...(stored.root.sealedEditedAt ? { editedAt: stored.root.sealedEditedAt } : {})
+                        ...(stored.root.sealedEditedAt
+                            ? { editedAt: stored.root.sealedEditedAt }
+                            : {})
                     });
                     setSealedEdits((count) => count + 1);
                     failed = await edit.then(
@@ -243,7 +257,10 @@ export function ForumView({
                 }
             }
             if (failed === undefined && tagsChanged) {
-                const result: { error?: string } = await updateForumPostAction({ postId: stored.id, tagIds }).catch(() => ({ error: "" }));
+                const result: { error?: string } = await updateForumPostAction({
+                    postId: stored.id,
+                    tagIds
+                }).catch(() => ({ error: "" }));
                 failed = result.error;
             }
             if (failed === undefined) return void load();
@@ -259,8 +276,11 @@ export function ForumView({
      */
     const saveEdit = useCallback(
         async (before: ChatForumPostView, title: string, tagIds: readonly string[]) => {
-            const stored = listings.get(latest.current)?.posts.find((post) => post.id === before.id);
-            if (stored && hasSealedTitle(stored)) return saveSealedEdit(stored, before.title, title, tagIds);
+            const stored = listings
+                .get(latest.current)
+                ?.posts.find((post) => post.id === before.id);
+            if (stored && hasSealedTitle(stored))
+                return saveSealedEdit(stored, before.title, title, tagIds);
             drawPost({ ...before, title, tagIds });
             const result: { error?: string } = await updateForumPostAction({
                 postId: before.id,
@@ -275,7 +295,8 @@ export function ForumView({
     );
 
     const editable = (post: ChatForumPostView): boolean =>
-        Boolean(forum?.mayManage) || (post.root.authorId !== null && post.root.authorId === viewerId);
+        Boolean(forum?.mayManage) ||
+        (post.root.authorId !== null && post.root.authorId === viewerId);
 
     useChatStream(
         useCallback(
@@ -367,7 +388,11 @@ export function ForumView({
                     </Button>
                 </div>
                 {forum && forum.tags.length > 0 && (
-                    <div role="group" aria-label={t("forum.filterByTag")} className="flex flex-wrap gap-1.5">
+                    <div
+                        role="group"
+                        aria-label={t("forum.filterByTag")}
+                        className="flex flex-wrap gap-1.5"
+                    >
                         {forum.tags.map((tag) => {
                             const on = filter.tagId === tag.id;
                             return (
@@ -376,7 +401,10 @@ export function ForumView({
                                     type="button"
                                     aria-pressed={on}
                                     onClick={() =>
-                                        setFilter((current) => ({ ...current, tagId: on ? null : tag.id }))
+                                        setFilter((current) => ({
+                                            ...current,
+                                            tagId: on ? null : tag.id
+                                        }))
                                     }
                                     className={cn(
                                         "max-w-[12rem] truncate rounded-full border px-2.5 py-0.5 text-xs transition-colors",
@@ -393,7 +421,10 @@ export function ForumView({
                 )}
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-busy={listing === null}>
+            <div
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                aria-busy={listing === null}
+            >
                 {error && (
                     <p role="alert" className="px-4 pt-3 text-sm text-danger">
                         {error}
@@ -405,7 +436,9 @@ export function ForumView({
                         className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm text-muted-foreground"
                     >
                         <Loader2 aria-hidden className="size-4 shrink-0 animate-spin" />
-                        <span className="min-w-0 truncate" title={title}>{title}</span>
+                        <span className="min-w-0 truncate" title={title}>
+                            {title}
+                        </span>
                     </div>
                 ))}
                 {listing === null ? (
@@ -456,7 +489,12 @@ export function ForumView({
                 )}
                 {listing?.after && (
                     <div className="flex justify-center p-3">
-                        <Button variant="ghost" size="sm" onClick={() => void more()} disabled={loadingMore}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void more()}
+                            disabled={loadingMore}
+                        >
                             {loadingMore && <Loader2 className="size-4 animate-spin" />}
                             {t("forum.showMore")}
                         </Button>
@@ -486,7 +524,9 @@ export function ForumView({
                 onSettled={(title) => {
                     setPending((current) => {
                         const at = current.indexOf(title);
-                        return at < 0 ? current : [...current.slice(0, at), ...current.slice(at + 1)];
+                        return at < 0
+                            ? current
+                            : [...current.slice(0, at), ...current.slice(at + 1)];
                     });
                     void load();
                 }}
@@ -576,7 +616,11 @@ function EditPostDialog({
                             <span className="text-xs font-medium text-muted-foreground">
                                 {forum.requireTag ? `${t("forum.tags")} *` : t("forum.tags")}
                             </span>
-                            <div role="group" aria-label={t("forum.tags")} className="flex flex-wrap gap-1.5">
+                            <div
+                                role="group"
+                                aria-label={t("forum.tags")}
+                                className="flex flex-wrap gap-1.5"
+                            >
                                 {forum.tags.map((tag) => {
                                     const on = tagIds.includes(tag.id);
                                     return (
@@ -597,7 +641,11 @@ function EditPostDialog({
                                     );
                                 })}
                             </div>
-                            {needsTag && <p className="text-xs text-muted-foreground">{t("forum.tagRequiredHint")}</p>}
+                            {needsTag && (
+                                <p className="text-xs text-muted-foreground">
+                                    {t("forum.tagRequiredHint")}
+                                </p>
+                            )}
                         </div>
                     )}
                 </div>
@@ -605,7 +653,11 @@ function EditPostDialog({
                     <Button variant="ghost" onClick={onClose}>
                         {t("newChannel.cancel")}
                     </Button>
-                    <Button onClick={() => ready && onSave(trimmed, tagIds)} aria-disabled={!ready} disabled={!ready}>
+                    <Button
+                        onClick={() => ready && onSave(trimmed, tagIds)}
+                        aria-disabled={!ready}
+                        disabled={!ready}
+                    >
                         {t("forum.save")}
                     </Button>
                 </DialogFooter>
@@ -646,39 +698,52 @@ function PostRow({
                 aria-describedby={described}
                 className="absolute inset-0 focus-visible:outline-none"
             />
-        <div
-            id={described}
-            className="relative flex w-full min-w-0 flex-col gap-1 px-4 py-3 text-start"
-        >
-            <span className="min-w-0 truncate text-sm font-semibold" title={post.title}>
-                {post.title}
-            </span>
-            {tags.length > 0 && (
-                <span className="flex min-w-0 flex-wrap gap-1">
-                    {tags.map((tag) => (
-                        <Badge key={tag.id} variant="neutral" className="max-w-[min(10rem,100%)] truncate">
-                            {tag.name}
-                        </Badge>
-                    ))}
+            <div
+                id={described}
+                className="relative flex w-full min-w-0 flex-col gap-1 px-4 py-3 text-start"
+            >
+                <span className="min-w-0 truncate text-sm font-semibold" title={post.title}>
+                    {post.title}
                 </span>
-            )}
-            {excerpt && <span className="line-clamp-2 min-w-0 text-sm text-muted-foreground">{excerpt}</span>}
-            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <PersonPressable
-                    person={{ id: post.root.authorId, name: post.root.authorName ?? t("forum.someone") }}
-                    className="flex"
-                >
-                    <span className="min-w-0 truncate">{post.root.authorName ?? t("forum.someone")}</span>
-                </PersonPressable>
-                <span className="inline-flex items-center gap-1">
-                    <MessageSquare aria-hidden className="size-3.5 shrink-0" />
-                    {t("forum.replies", { count: post.root.replyCount })}
+                {tags.length > 0 && (
+                    <span className="flex min-w-0 flex-wrap gap-1">
+                        {tags.map((tag) => (
+                            <Badge
+                                key={tag.id}
+                                variant="neutral"
+                                className="max-w-[min(10rem,100%)] truncate"
+                            >
+                                {tag.name}
+                            </Badge>
+                        ))}
+                    </span>
+                )}
+                {excerpt && (
+                    <span className="line-clamp-2 min-w-0 text-sm text-muted-foreground">
+                        {excerpt}
+                    </span>
+                )}
+                <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <PersonPressable
+                        person={{
+                            id: post.root.authorId,
+                            name: post.root.authorName ?? t("forum.someone")
+                        }}
+                        className="flex"
+                    >
+                        <span className="min-w-0 truncate">
+                            {post.root.authorName ?? t("forum.someone")}
+                        </span>
+                    </PersonPressable>
+                    <span className="inline-flex items-center gap-1">
+                        <MessageSquare aria-hidden className="size-3.5 shrink-0" />
+                        {t("forum.replies", { count: post.root.replyCount })}
+                    </span>
+                    <span>
+                        {t("forum.lastActivity")} <RelativeTime iso={post.lastActivityAt} />
+                    </span>
                 </span>
-                <span>
-                    {t("forum.lastActivity")} <RelativeTime iso={post.lastActivityAt} />
-                </span>
-            </span>
-        </div>
+            </div>
         </div>
     );
 }
@@ -771,12 +836,15 @@ function NewPostDialog({
     const needsTag = Boolean(forum?.requireTag) && tagIds.length === 0;
     // A gallery post is what it shows: the words under it are optional.
     const hasMedia = files.some((file) => core.isPostMedia(file.type));
-    const ready = title.trim().length > 0 && !needsTag && (media ? hasMedia : body.trim().length > 0);
+    const ready =
+        title.trim().length > 0 && !needsTag && (media ? hasMedia : body.trim().length > 0);
 
     // The shared picker, so a post takes a picture from the machine, a storage
     // or an address like every other attach in Polaris, and opens on Upload.
     const pick = async (picked: readonly PickedFile[]) => {
-        const { files: got, failed } = await asFiles(picked, { unreachable: tFiles("files.fetchFailed") });
+        const { files: got, failed } = await asFiles(picked, {
+            unreachable: tFiles("files.fetchFailed")
+        });
         if (failed.length > 0) setError(failed[0] ?? "");
         const added = got.filter((file) => core.isPostMedia(file.type));
         setFiles((current) => [...current, ...added].slice(0, MAX_POST_MEDIA));
@@ -821,7 +889,9 @@ function NewPostDialog({
                 </DialogHeader>
                 <div className="flex flex-col gap-3">
                     <label className="flex flex-col gap-1.5">
-                        <span className="text-xs font-medium text-muted-foreground">{t("forum.postTitle")} *</span>
+                        <span className="text-xs font-medium text-muted-foreground">
+                            {t("forum.postTitle")} *
+                        </span>
                         <Input
                             value={title}
                             maxLength={core.MAX_FORUM_TITLE}
@@ -831,7 +901,9 @@ function NewPostDialog({
                     </label>
                     {media && (
                         <div className="flex flex-col gap-1.5">
-                            <span className="text-xs font-medium text-muted-foreground">{t("forum.media")} *</span>
+                            <span className="text-xs font-medium text-muted-foreground">
+                                {t("forum.media")} *
+                            </span>
                             {picking && (
                                 <FilePickerDialog
                                     title={t("forum.addMedia")}
@@ -847,15 +919,22 @@ function NewPostDialog({
                                             key={`${file.name}-${index}`}
                                             className="flex min-w-0 items-center gap-2 rounded-md border border-border px-2 py-1 text-sm"
                                         >
-                                            <span className="min-w-0 flex-1 truncate" title={file.name}>
+                                            <span
+                                                className="min-w-0 flex-1 truncate"
+                                                title={file.name}
+                                            >
                                                 {file.name}
                                             </span>
                                             <Button
                                                 variant="ghost"
                                                 size="icon-sm"
-                                                aria-label={t("forum.removeMedia", { name: file.name })}
+                                                aria-label={t("forum.removeMedia", {
+                                                    name: file.name
+                                                })}
                                                 onClick={() =>
-                                                    setFiles((current) => current.filter((_, at) => at !== index))
+                                                    setFiles((current) =>
+                                                        current.filter((_, at) => at !== index)
+                                                    )
                                                 }
                                             >
                                                 <X className="size-4 shrink-0" />
@@ -894,7 +973,11 @@ function NewPostDialog({
                             <span className="text-xs font-medium text-muted-foreground">
                                 {forum.requireTag ? `${t("forum.tags")} *` : t("forum.tags")}
                             </span>
-                            <div role="group" aria-label={t("forum.tags")} className="flex flex-wrap gap-1.5">
+                            <div
+                                role="group"
+                                aria-label={t("forum.tags")}
+                                className="flex flex-wrap gap-1.5"
+                            >
                                 {forum.tags.map((tag) => {
                                     const on = tagIds.includes(tag.id);
                                     return (
@@ -916,7 +999,9 @@ function NewPostDialog({
                                 })}
                             </div>
                             {forum.requireTag && (
-                                <p className="text-xs text-muted-foreground">{t("forum.tagRequiredHint")}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {t("forum.tagRequiredHint")}
+                                </p>
                             )}
                         </div>
                     )}

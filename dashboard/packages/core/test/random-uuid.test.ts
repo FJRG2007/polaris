@@ -23,7 +23,10 @@ afterEach(() => {
 describe("randomUuid", () => {
     it("uses crypto.randomUUID where the page has it", () => {
         const native = vi.fn(() => "11111111-2222-4333-8444-555555555555");
-        vi.stubGlobal("crypto", { randomUUID: native, getRandomValues: webcrypto.getRandomValues.bind(webcrypto) });
+        vi.stubGlobal("crypto", {
+            randomUUID: native,
+            getRandomValues: webcrypto.getRandomValues.bind(webcrypto)
+        });
         expect(randomUuid()).toBe("11111111-2222-4333-8444-555555555555");
         expect(native).toHaveBeenCalledOnce();
     });

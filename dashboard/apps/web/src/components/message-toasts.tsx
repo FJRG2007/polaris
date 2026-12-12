@@ -132,7 +132,9 @@ export async function withOpenedWords(
             if (!one.sealed) return one;
             sealedChannels.add(one.channelId);
             if (one.locked) return one;
-            const opened = await sealedChat.openSealed(one.channelId, [one.messageId]).catch(() => null);
+            const opened = await sealedChat
+                .openSealed(one.channelId, [one.messageId])
+                .catch(() => null);
             const words = plainExcerpt(opened?.get(one.messageId)?.body ?? "", EXCERPT);
             if (words) return { ...one, excerpt: words };
             return unopened ? { ...one, excerpt: unopened } : one;
@@ -141,7 +143,12 @@ export async function withOpenedWords(
 }
 
 /** Answer a sealed conversation sealed, never in the clear, then read it up to the notice. */
-async function answerSealed(t: Translate, channelId: string, messageId: string | undefined, text: string): Promise<string | null> {
+async function answerSealed(
+    t: Translate,
+    channelId: string,
+    messageId: string | undefined,
+    text: string
+): Promise<string | null> {
     try {
         await sealedChat.sendSealedMessage({ channelId, clientKey: randomUuid(), body: text });
     } catch (caught) {
@@ -165,7 +172,8 @@ async function answer(
     messageId: string | undefined,
     text: string
 ): Promise<string | null> {
-    if (sealedChannels.has(channelId) && sealedChat.sealedChatActive()) return answerSealed(t, channelId, messageId, text);
+    if (sealedChannels.has(channelId) && sealedChat.sealedChatActive())
+        return answerSealed(t, channelId, messageId, text);
     const result = await replyFromNoticeAction({ channelId, messageId, body: text }).catch(() => ({
         error: t("messageToasts.notSent")
     }));
@@ -304,7 +312,11 @@ export function MessageToasts() {
         // Which client chimes, as the server sees it now: the window in front of
         // the person may have changed since the stream last said.
         noteSounderKind(sounder);
-        const toasts = await withOpenedWords(device.current, arrived, words.current("messageToasts.sealedBody"));
+        const toasts = await withOpenedWords(
+            device.current,
+            arrived,
+            words.current("messageToasts.sealedBody")
+        );
         let sounded = false;
         for (const message of toasts) {
             const inThatChat = showsConversation(here.current, message.channelId);

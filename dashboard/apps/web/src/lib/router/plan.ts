@@ -1300,7 +1300,9 @@ export function readDhcpProbe(output: string): { port: string; server: string }[
 
 /** The ports a plan starts a DHCP server on that can be asked now: a VLAN or Wi-Fi
  *  network's device does not exist until the plan makes it. Pure. */
-export function dhcpProbePorts(plan: { lans: readonly { interface: string; vlan: number | null; wifi?: unknown }[] }): string[] {
+export function dhcpProbePorts(plan: {
+    lans: readonly { interface: string; vlan: number | null; wifi?: unknown }[];
+}): string[] {
     return plan.lans.filter((lan) => lan.vlan === null && !lan.wifi).map((lan) => lan.interface);
 }
 

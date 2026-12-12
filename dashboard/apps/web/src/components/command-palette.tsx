@@ -35,7 +35,13 @@ import { PlainNames } from "@/components/person-name";
 import { usePathname, useRouter } from "next/navigation";
 import type { SearchHit } from "@/lib/search/lookup-service";
 import { FileDetailPanel } from "@/components/search-file-details";
-import { fileDownloadUrl, fileOpenUrl, fileShareHref, fileToHit, type FileHit } from "@/lib/search/file-hits";
+import {
+    fileDownloadUrl,
+    fileOpenUrl,
+    fileShareHref,
+    fileToHit,
+    type FileHit
+} from "@/lib/search/file-hits";
 import { sealedChatActive } from "@/lib/chat/e2ee/sealed-chat";
 import { commandSuggestions, detectCommand } from "@/lib/search/parse";
 import {
@@ -123,7 +129,13 @@ import {
     recordSearchAction
 } from "@/app/(app)/search-actions";
 import * as polls from "./shared-polls";
-import { readHostRows, readHostVersion, type HostRow, type HostRowKind, type SearchHost } from "@/lib/search/search-host";
+import {
+    readHostRows,
+    readHostVersion,
+    type HostRow,
+    type HostRowKind,
+    type SearchHost
+} from "@/lib/search/search-host";
 import { usePluginEntries } from "@/lib/search/use-plugin-entries";
 import { useCurrencyRates } from "@/lib/search/use-currency-rates";
 import { keepUnlockProofs } from "@/app/(app)/chat/lock-session";
@@ -229,7 +241,8 @@ function rowName(row: Row): string {
 
 /** What finds the Emoji & Symbols command whatever the reader's language: the
  *  English and Spanish names, beside the reader's own from the catalog. */
-const EMOJI_COMMAND_WORDS = "emoji emojis symbols emoticon smiley unicode character símbolos emoticono carácter";
+const EMOJI_COMMAND_WORDS =
+    "emoji emojis symbols emoticon smiley unicode character símbolos emoticono carácter";
 
 /** What Ctrl+K offers on a row (Raycast's action panel): open it, then the rest. */
 export type RowAction =
@@ -250,15 +263,27 @@ export type RowAction =
     | "resetRanking";
 
 /** A page, an app or a record has actions; a host's window cannot open a tab, so it is not offered there. */
-function rowActionsOf(row: Row, hosted: boolean, items: readonly core.LauncherItem[] = []): RowAction[] {
-    const named = row.kind === "entry" || row.kind === "hit" || (row.kind === "recent" && Boolean(row.entry.href));
+function rowActionsOf(
+    row: Row,
+    hosted: boolean,
+    items: readonly core.LauncherItem[] = []
+): RowAction[] {
+    const named =
+        row.kind === "entry" ||
+        row.kind === "hit" ||
+        (row.kind === "recent" && Boolean(row.entry.href));
     if (!named) return [];
-    const href = row.kind === "entry" ? row.entry.href : row.kind === "hit" ? row.hit.href : row.entry.href!;
+    const href =
+        row.kind === "entry" ? row.entry.href : row.kind === "hit" ? row.hit.href : row.entry.href!;
     const item = items.find((one) => one.href === href);
     const favorites = core.launcherFavorites(items);
     const at = item?.favorite ? favorites.findIndex((one) => one.href === href) : -1;
     const pin: RowAction[] = item?.favorite
-        ? ["unfavorite", ...(at > 0 ? (["moveUp"] as const) : []), ...(at >= 0 && at < favorites.length - 1 ? (["moveDown"] as const) : [])]
+        ? [
+              "unfavorite",
+              ...(at > 0 ? (["moveUp"] as const) : []),
+              ...(at >= 0 && at < favorites.length - 1 ? (["moveDown"] as const) : [])
+          ]
         : ["favorite"];
     const own: RowAction[] = [
         ...pin,
@@ -271,9 +296,19 @@ function rowActionsOf(row: Row, hosted: boolean, items: readonly core.LauncherIt
     if (row.kind === "hit" && row.hit.file) {
         // A folder opens in Drive; a file opens on its own, then everything else.
         if (row.hit.file.kind === "dir") return ["openInDrive", "copyLink", "share", ...own];
-        return [...(hosted ? (["openInDrive", "copyLink", "share"] as const) : (["open", "openInDrive", "copyLink", "download", "share"] as const)), ...own];
+        return [
+            ...(hosted
+                ? (["openInDrive", "copyLink", "share"] as const)
+                : (["open", "openInDrive", "copyLink", "download", "share"] as const)),
+            ...own
+        ];
     }
-    return [...(hosted ? (["open", "copyLink", "copyName"] as const) : (["open", "openNewTab", "copyLink", "copyName"] as const)), ...own];
+    return [
+        ...(hosted
+            ? (["open", "copyLink", "copyName"] as const)
+            : (["open", "openNewTab", "copyLink", "copyName"] as const)),
+        ...own
+    ];
 }
 
 /** The row's id in the document, for `aria-activedescendant` to point at. */
@@ -340,13 +375,22 @@ export function CommandPalette({
     /** The number of the host's answer the rows on screen came from, which an action names; null from a host too old to number them. */
     const [hostVersion, setHostVersion] = useState<number | null>(null);
     /** A host row whose actions are listed instead of the results (Raycast's action panel), and the entry the keys are on. */
-    const [hostPanel, setHostPanel] = useState<{ row: HostRow; version: number; active: number } | null>(null);
+    const [hostPanel, setHostPanel] = useState<{
+        row: HostRow;
+        version: number;
+        active: number;
+    } | null>(null);
     /** The calculator card's action panel (Ctrl+K), and the entry the keys are on. */
     const [calcPanel, setCalcPanel] = useState<number | null>(null);
     /** A page's or a record's actions (Ctrl+K), listed instead of the results: the row and the entry the keys are on. */
     const [rowPanel, setRowPanel] = useState<{ row: Row; active: number } | null>(null);
     /** The row whose alias or hotkey the field is taking, with what the field held before. */
-    const [editing, setEditing] = useState<{ kind: "alias" | "hotkey"; href: string; label: string; query: string } | null>(null);
+    const [editing, setEditing] = useState<{
+        kind: "alias" | "hotkey";
+        href: string;
+        label: string;
+        query: string;
+    } | null>(null);
     // A quicklink or a snippet asking for its arguments, one at a time in the field (Raycast's argument fields).
     const [asking, setAsking] = useState<{
         title: string;
@@ -407,7 +451,10 @@ export function CommandPalette({
     const snippets = useSnippets(open).snippets;
     // The desktop holds the per-row keys system-wide; a desktop that predates it has no `hotkeys`.
     const hotkeyList = useMemo(
-        () => items.filter((item) => item.hotkey).map((item) => ({ binding: item.hotkey!, href: item.href })),
+        () =>
+            items
+                .filter((item) => item.hotkey)
+                .map((item) => ({ binding: item.hotkey!, href: item.href })),
         [items]
     );
     const hotkeyKey = JSON.stringify(hotkeyList);
@@ -862,13 +909,18 @@ export function CommandPalette({
                 // messages, with words typed.
                 const sealed: Promise<SealedLookup | null> =
                     term && (scope.id === "messages" || scope.id === "chat") && sealedChatActive()
-                        ? import("@/lib/search/sealed-lookup").then(async (lookup) => ({
-                              lookup,
-                              hits: await lookup.sealedLookupHits(scope.id, term, t)
-                          })).catch((caught: unknown) => {
-                              console.warn("polaris: sealed messages were left out of this search:", caught);
-                              return null;
-                          })
+                        ? import("@/lib/search/sealed-lookup")
+                              .then(async (lookup) => ({
+                                  lookup,
+                                  hits: await lookup.sealedLookupHits(scope.id, term, t)
+                              }))
+                              .catch((caught: unknown) => {
+                                  console.warn(
+                                      "polaris: sealed messages were left out of this search:",
+                                      caught
+                                  );
+                                  return null;
+                              })
                         : Promise.resolve(null);
                 const address = files
                     ? `/api/search/files?q=${encodeURIComponent(term)}`
@@ -878,15 +930,20 @@ export function CommandPalette({
                     signal: controller.signal
                 })
                     .then(async (response) => {
-                        const body: { hits?: (SearchHit | FileHit)[]; next?: number | null; error?: string } =
-                            await response.json();
+                        const body: {
+                            hits?: (SearchHit | FileHit)[];
+                            next?: number | null;
+                            error?: string;
+                        } = await response.json();
                         if (!response.ok)
                             throw new Error(body.error ?? "That search could not be run");
                         const extra = await sealed;
                         const page = files
-                            ? (body.hits as FileHit[] | undefined ?? []).map(fileToHit)
+                            ? ((body.hits as FileHit[] | undefined) ?? []).map(fileToHit)
                             : ((body.hits ?? []) as SearchHit[]);
-                        const found = extra ? extra.lookup.withSealedHits(scope.id, page, extra.hits) : page;
+                        const found = extra
+                            ? extra.lookup.withSealedHits(scope.id, page, extra.hits)
+                            : page;
                         if (controller.signal.aborted) return;
                         const next = files ? (body.next ?? null) : null;
                         rememberLookup(key, found, next);
@@ -927,13 +984,18 @@ export function CommandPalette({
         const term = trimmed;
         const key = `files:${term.toLowerCase()}`;
         setFileMore(true);
-        fetch(`/api/search/files?q=${encodeURIComponent(term)}&cursor=${fileNext}`, { cache: "no-store" })
+        fetch(`/api/search/files?q=${encodeURIComponent(term)}&cursor=${fileNext}`, {
+            cache: "no-store"
+        })
             .then(async (response) => {
                 const body: { hits?: FileHit[]; next?: number | null } = await response.json();
                 if (!response.ok) throw new Error("page failed");
                 setHits((current) => {
                     const seen = new Set(current.map((hit) => hit.id));
-                    const merged = [...current, ...(body.hits ?? []).map(fileToHit).filter((hit) => !seen.has(hit.id))];
+                    const merged = [
+                        ...current,
+                        ...(body.hits ?? []).map(fileToHit).filter((hit) => !seen.has(hit.id))
+                    ];
                     rememberLookup(key, merged, body.next ?? null);
                     return merged;
                 });
@@ -1010,7 +1072,8 @@ export function CommandPalette({
     // whoever can open it. Read here to offer the row; its route reads it again.
     // Looked up on every render, not memoized: the registration can land after
     // this first renders (the layout's registrar sits below the chrome).
-    const clockParser = launcherParsersOf("clock").find((parser) => fromKey(appKey).includes(parser.app)) ?? null;
+    const clockParser =
+        launcherParsersOf("clock").find((parser) => fromKey(appKey).includes(parser.app)) ?? null;
     const clockPost = clockParser?.post ?? null;
     const clockCommand = useMemo(
         () => (scope || !clockPost ? null : core.parseClockCommand(query)),
@@ -1041,7 +1104,8 @@ export function CommandPalette({
     );
     // Rates are asked for once money is typed, never for a search without it.
     useEffect(() => {
-        if (calculation !== null && (calculation.currency !== null || calculation.unavailable)) setWantsRates(true);
+        if (calculation !== null && (calculation.currency !== null || calculation.unavailable))
+            setWantsRates(true);
     }, [calculation]);
     // The card's two sides, worked out once per answer.
     const calculationView = useMemo(
@@ -1195,16 +1259,29 @@ export function CommandPalette({
         // fallback commands: 'Use "12pm in london" with...'.
         const web = others
             .filter((row) => row.kind === "host" && row.row.kind === "web")
-            .map((row) => (calculation !== null ? { ...row, group: t("search.card.useWith", { query: trimmed }) } : row));
+            .map((row) =>
+                calculation !== null
+                    ? { ...row, group: t("search.card.useWith", { query: trimmed }) }
+                    : row
+            );
         const named = others.filter((row) => !(row.kind === "host" && row.row.kind === "web"));
         // Comet's own commands, found by name in every language the dashboard has.
         const tools: Row[] =
-            !scope && trimmed && !writingCommand && core.searchItems([emojiCommandWords], trimmed, [{ text: (words: string) => words }]).length > 0
+            !scope &&
+            trimmed &&
+            !writingCommand &&
+            core.searchItems([emojiCommandWords], trimmed, [{ text: (words: string) => words }])
+                .length > 0
                 ? [{ kind: "emoji", id: "emoji", group: t("search.commands") }]
                 : [];
         // Raycast's favorites on top of an empty search, and an alias typed
         // whole (or begun) above any ranking.
-        const pinnedItems = !scope && !trimmed ? core.launcherFavorites(items) : !scope && trimmed ? core.launcherAliasMatches(items, trimmed) : [];
+        const pinnedItems =
+            !scope && !trimmed
+                ? core.launcherFavorites(items)
+                : !scope && trimmed
+                  ? core.launcherAliasMatches(items, trimmed)
+                  : [];
         const pinned: Row[] = pinnedItems.map((item) => ({
             kind: "entry",
             id: `pinned:${item.href}`,
@@ -1248,11 +1325,32 @@ export function CommandPalette({
         // mentions Discord in its keywords (BUG-0288). An answer the host
         // worked out still leads them; Polar and the clipboard follow. A scoped
         // search keeps the order its own lookup gave.
-        const results = named.filter((row) => row.kind === "host" && HOST_RESULT_KINDS.has(row.row.kind));
+        const results = named.filter(
+            (row) => row.kind === "host" && HOST_RESULT_KINDS.has(row.row.kind)
+        );
         const hostAnswers = named.filter((row) => row.kind === "host" && row.row.kind === "answer");
-        const afterResults = named.filter((row) => !results.includes(row) && !hostAnswers.includes(row));
-        const ranked = scope ? [...found.filter(unpinned), ...results] : byNameMatch([...found.filter(unpinned), ...results], trimmed, rowName);
-        return [...pinned, ...linked, ...written, ...links, ...sum, ...clock, ...opened, ...tools, ...remembered.filter(unpinned), ...commands, ...hostAnswers, ...ranked, ...afterResults, ...web];
+        const afterResults = named.filter(
+            (row) => !results.includes(row) && !hostAnswers.includes(row)
+        );
+        const ranked = scope
+            ? [...found.filter(unpinned), ...results]
+            : byNameMatch([...found.filter(unpinned), ...results], trimmed, rowName);
+        return [
+            ...pinned,
+            ...linked,
+            ...written,
+            ...links,
+            ...sum,
+            ...clock,
+            ...opened,
+            ...tools,
+            ...remembered.filter(unpinned),
+            ...commands,
+            ...hostAnswers,
+            ...ranked,
+            ...afterResults,
+            ...web
+        ];
     }, [
         host,
         hostRows,
@@ -1303,11 +1401,18 @@ export function CommandPalette({
     // re-sort the list under the reader; the row they saw highlighted stays
     // highlighted wherever it lands, so Enter runs what was on screen. A new
     // query or scope starts over at the top instead.
-    const pinRef = useRef<{ id: string | null; rows: Row[]; key: string }>({ id: null, rows, key: "" });
+    const pinRef = useRef<{ id: string | null; rows: Row[]; key: string }>({
+        id: null,
+        rows,
+        key: ""
+    });
     useLayoutEffect(() => {
         const pin = pinRef.current;
         const key = `${scope?.id ?? ""}:${query}`;
-        const at = pin.rows !== rows && pin.key === key && pin.id ? rows.findIndex((row) => row.id === pin.id) : -1;
+        const at =
+            pin.rows !== rows && pin.key === key && pin.id
+                ? rows.findIndex((row) => row.id === pin.id)
+                : -1;
         if (at >= 0 && at !== active) {
             setActive(at);
             pinRef.current = { ...pin, rows };
@@ -1404,7 +1509,10 @@ export function CommandPalette({
                 kind: "query",
                 scope: null,
                 term: trimmed.slice(0, core.SEARCH_TERM_MAX),
-                label: `${trimmed} = ${core.formatCalculation(result, locale, display.numberLocale)}`.slice(0, 200),
+                label: `${trimmed} = ${core.formatCalculation(result, locale, display.numberLocale)}`.slice(
+                    0,
+                    200
+                ),
                 href: null
             });
         }
@@ -1443,7 +1551,12 @@ export function CommandPalette({
             return;
         }
         if (row.kind === "snippet") {
-            askThen(row.snippet.name, row.snippet.text, "", (values) => void insertSnippet(row.snippet, values));
+            askThen(
+                row.snippet.name,
+                row.snippet.text,
+                "",
+                (values) => void insertSnippet(row.snippet, values)
+            );
             return;
         }
         if (row.kind === "link") {
@@ -1473,7 +1586,13 @@ export function CommandPalette({
             // A file opens on its own, the way the browser shows it; a folder
             // falls through to Drive at that folder.
             openedRef.current = true;
-            remember({ kind: "result", scope: "files", term: trimmed, label: row.hit.label, href: row.hit.href });
+            remember({
+                kind: "result",
+                scope: "files",
+                term: trimmed,
+                label: row.hit.label,
+                href: row.hit.href
+            });
             window.open(fileOpenUrl(row.hit.file), "_blank", "noopener");
             setOpen(false);
             return;
@@ -1522,7 +1641,13 @@ export function CommandPalette({
     // The next page of files once the keys come near the end of the list, or
     // the list is scrolled there.
     useEffect(() => {
-        if (scope?.id === "files" && fileNext !== null && rows.length > 0 && active >= rows.length - 4) loadMoreFiles();
+        if (
+            scope?.id === "files" &&
+            fileNext !== null &&
+            rows.length > 0 &&
+            active >= rows.length - 4
+        )
+            loadMoreFiles();
     }, [scope, fileNext, rows.length, active, loadMoreFiles]);
     useEffect(() => {
         const list = listRef.current;
@@ -1535,22 +1660,34 @@ export function CommandPalette({
     }, [scope, loadMoreFiles]);
     /** The host row the keys are on, when it has actions the host can do. */
     const actionable =
-        host?.act && hostVersion !== null && activeRow?.kind === "host" && activeRow.row.actions?.length ? activeRow.row : null;
+        host?.act &&
+        hostVersion !== null &&
+        activeRow?.kind === "host" &&
+        activeRow.row.actions?.length
+            ? activeRow.row
+            : null;
     const mac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
     /** What Ctrl+K offers on the row the keys are on, when it is a page, an app or a record. */
     const activeRowActions = activeRow ? rowActionsOf(activeRow, Boolean(host), items) : [];
     /** The keys are on the calculator's card. */
     const onCalculation = activeRow?.kind === "calculation";
     /** Tab opens Quick AI: something typed, Polar is this person's, and no command is being spelled out. */
-    const quickAiOffered = polarOn && Boolean(trimmed) && !scope && suggestions.length === 0 && !emoji.active;
+    const quickAiOffered =
+        polarOn && Boolean(trimmed) && !scope && suggestions.length === 0 && !emoji.active;
 
     /** Ctrl+K, or Cmd+K on a Mac: the key Raycast opens a row's actions with. */
     function isActionsKey(event: ReactKeyboardEvent<HTMLInputElement>): boolean {
-        return event.key.toLowerCase() === "k" && (mac ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey;
+        return (
+            event.key.toLowerCase() === "k" &&
+            (mac ? event.metaKey : event.ctrlKey) &&
+            !event.altKey &&
+            !event.shiftKey
+        );
     }
 
     function openHostPanel(): void {
-        if (actionable && hostVersion !== null) setHostPanel({ row: actionable, version: hostVersion, active: 0 });
+        if (actionable && hostVersion !== null)
+            setHostPanel({ row: actionable, version: hostVersion, active: 0 });
         fieldRef.current?.focus();
     }
 
@@ -1576,7 +1713,10 @@ export function CommandPalette({
         fieldRef.current?.focus();
     }
 
-    function onHostPanelKeyDown(event: ReactKeyboardEvent<HTMLInputElement>, panel: { row: HostRow; version: number; active: number }) {
+    function onHostPanelKeyDown(
+        event: ReactKeyboardEvent<HTMLInputElement>,
+        panel: { row: HostRow; version: number; active: number }
+    ) {
         const entries = hostActionEntries(panel.row);
         const next = stepActive(event.key, panel.active, entries.length);
         if (next !== null) {
@@ -1630,7 +1770,8 @@ export function CommandPalette({
     function rowTarget(row: Row): { label: string; href: string } | null {
         if (row.kind === "entry") return { label: row.entry.label, href: row.entry.href };
         if (row.kind === "hit") return { label: row.hit.label, href: row.hit.href };
-        if (row.kind === "recent" && row.entry.href) return { label: row.entry.label, href: row.entry.href };
+        if (row.kind === "recent" && row.entry.href)
+            return { label: row.entry.label, href: row.entry.href };
         return null;
     }
 
@@ -1690,7 +1831,14 @@ export function CommandPalette({
         if (action === "favorite" || action === "unfavorite") {
             void launcherItems
                 .save({ href: target.href, label: target.label, favorite: action === "favorite" })
-                .then((error) => report(error, action === "favorite" ? "search.items.favorited" : "search.items.unfavorited"));
+                .then((error) =>
+                    report(
+                        error,
+                        action === "favorite"
+                            ? "search.items.favorited"
+                            : "search.items.unfavorited"
+                    )
+                );
             return;
         }
         if (action === "moveUp" || action === "moveDown") {
@@ -1709,13 +1857,19 @@ export function CommandPalette({
             return;
         }
         if (action === "copyDeeplink") {
-            copyText(`polaris://open?server=${encodeURIComponent(window.location.origin)}&path=${encodeURIComponent(target.href)}`);
+            copyText(
+                `polaris://open?server=${encodeURIComponent(window.location.origin)}&path=${encodeURIComponent(target.href)}`
+            );
             return;
         }
         if (action === "resetRanking") {
             void launcherItems.resetRanking(target.href).then((ok) => {
-                if (ok) setRecent((current) => current.filter((entry) => entry.href !== target.href));
-                toast.show({ key: "search-row-action", title: t(ok ? "search.items.rankingReset" : "search.items.errors.failed") });
+                if (ok)
+                    setRecent((current) => current.filter((entry) => entry.href !== target.href));
+                toast.show({
+                    key: "search-row-action",
+                    title: t(ok ? "search.items.rankingReset" : "search.items.errors.failed")
+                });
             });
             return;
         }
@@ -1727,7 +1881,10 @@ export function CommandPalette({
         else copyText(target.label);
     }
 
-    function onRowPanelKeyDown(event: ReactKeyboardEvent<HTMLInputElement>, panel: { row: Row; active: number }) {
+    function onRowPanelKeyDown(
+        event: ReactKeyboardEvent<HTMLInputElement>,
+        panel: { row: Row; active: number }
+    ) {
         const actions = rowActionsOf(panel.row, Boolean(host), items);
         const next = stepActive(event.key, panel.active, actions.length);
         if (next !== null) {
@@ -1750,15 +1907,27 @@ export function CommandPalette({
      * what was typed after its name is the first, a default fills one left empty.
      */
     function runQuicklink(quicklink: core.Quicklink, rest: string): void {
-        askThen(quicklink.name, quicklink.link, rest, (values) => void openQuicklink(quicklink, values));
+        askThen(
+            quicklink.name,
+            quicklink.link,
+            rest,
+            (values) => void openQuicklink(quicklink, values)
+        );
     }
 
     /** Run `then` with the template's arguments, asking in the field for the ones still needed. */
-    function askThen(title: string, template: string, rest: string, then: (values: Record<string, string>) => void): void {
+    function askThen(
+        title: string,
+        template: string,
+        rest: string,
+        then: (values: Record<string, string>) => void
+    ): void {
         const args = core.templateArguments(template);
         const values: Record<string, string> = {};
         if (args[0] && rest) values[args[0].name] = rest;
-        const needed = args.some((arg) => values[arg.name] === undefined && arg.defaultValue === null);
+        const needed = args.some(
+            (arg) => values[arg.name] === undefined && arg.defaultValue === null
+        );
         if (!needed) {
             then(values);
             return;
@@ -1774,8 +1943,13 @@ export function CommandPalette({
      * (Raycast's "Paste to Active App"), copied here. `{cursor}` only marks a
      * place in the text; the caret is not moved there after a paste.
      */
-    async function insertSnippet(snippet: core.LauncherSnippet, values: Record<string, string>): Promise<void> {
-        const clipboard = core.templateReadsClipboard(snippet.text) ? [await navigator.clipboard.readText().catch(() => "")] : [];
+    async function insertSnippet(
+        snippet: core.LauncherSnippet,
+        values: Record<string, string>
+    ): Promise<void> {
+        const clipboard = core.templateReadsClipboard(snippet.text)
+            ? [await navigator.clipboard.readText().catch(() => "")]
+            : [];
         const { text } = core.expandSnippet(snippet.text, {
             arguments: values,
             clipboard,
@@ -1787,16 +1961,23 @@ export function CommandPalette({
         openedRef.current = true;
         if (host?.paste) {
             setOpen(false);
-            if (!(await host.paste(text))) toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
+            if (!(await host.paste(text)))
+                toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
             return;
         }
         // A refused copy opens the copy-it-by-hand dialog instead of claiming success.
-        const copied = await writeClipboardText(text).then(() => true, () => false);
+        const copied = await writeClipboardText(text).then(
+            () => true,
+            () => false
+        );
         if (copied) toast.show({ key: "search-snippet", title: t("search.snippets.copied") });
         setOpen(false);
     }
 
-    async function openQuicklink(quicklink: core.Quicklink, values: Record<string, string>): Promise<void> {
+    async function openQuicklink(
+        quicklink: core.Quicklink,
+        values: Record<string, string>
+    ): Promise<void> {
         // The clipboard is read here, in this browser, only for a link that uses it.
         const clipboard = core.templateReadsClipboard(quicklink.link)
             ? [await navigator.clipboard.readText().catch(() => "")]
@@ -1810,7 +1991,10 @@ export function CommandPalette({
         });
         setAsking(null);
         if (!url) {
-            toast.show({ key: "search-quicklink", title: t("search.quicklinks.errors.notOpenable") });
+            toast.show({
+                key: "search-quicklink",
+                title: t("search.quicklinks.errors.notOpenable")
+            });
             return;
         }
         openedRef.current = true;
@@ -1854,10 +2038,12 @@ export function CommandPalette({
     function saveEdit(patch: { alias?: string | null; hotkey?: string | null }): void {
         if (!editing) return;
         const target = editing;
-        void launcherItems.save({ href: target.href, label: target.label, ...patch }).then((error) => {
-            toast.show({ key: "search-row-action", title: error ?? t("search.items.saved") });
-            if (!error) stopEditing();
-        });
+        void launcherItems
+            .save({ href: target.href, label: target.label, ...patch })
+            .then((error) => {
+                toast.show({ key: "search-row-action", title: error ?? t("search.items.saved") });
+                if (!error) stopEditing();
+            });
     }
 
     function onEditKeyDown(event: ReactKeyboardEvent<HTMLInputElement>): void {
@@ -1883,7 +2069,8 @@ export function CommandPalette({
             return;
         }
         const binding = core.bindingOfEvent(event);
-        if (binding && (event.ctrlKey || event.metaKey || event.altKey)) saveEdit({ hotkey: binding });
+        if (binding && (event.ctrlKey || event.metaKey || event.altKey))
+            saveEdit({ hotkey: binding });
     }
 
     function onFieldKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
@@ -1928,7 +2115,8 @@ export function CommandPalette({
             if (event.nativeEvent.isComposing) return;
             event.preventDefault();
             // Ctrl+Enter (Cmd+Enter) on the answer puts it in the search, to go on with it.
-            if (onCalculation && calculation !== null && (mac ? event.metaKey : event.ctrlKey)) applyCalculation(calculation);
+            if (onCalculation && calculation !== null && (mac ? event.metaKey : event.ctrlKey))
+                applyCalculation(calculation);
             else go(rows[active]);
         } else if (
             event.key.toLowerCase() === "c" &&
@@ -1963,34 +2151,36 @@ export function CommandPalette({
     return (
         <>
             {host ? null : (
-            <button
-                type="button"
-                data-tour="shell.search"
-                onClick={() =>
-                    openDesktopLauncher(null, () => {
-                        presetRef.current = null;
-                        setOpen(true);
-                    })
-                }
-                title={hint ? t("search.buttonTitle", { hint }) : t("search.label")}
-                aria-label={t("search.label")}
-                aria-keyshortcuts={bindings.length > 0 ? bindings.map(ariaShortcut).join(" ") : undefined}
-                // Below lg the header is already carrying the switcher and a page's
-                // own controls, so the field collapses to its icon rather than
-                // squeezing them. Measured on the bar (`tb-*`), so the desktop
-                // app's window buttons count against the room it has.
-                className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground tb-sm:size-9 tb-sm:border tb-sm:border-border tb-sm:bg-surface tb-lg:w-full tb-lg:max-w-sm tb-lg:justify-start tb-lg:gap-2 tb-lg:px-3"
-            >
-                <Search className="size-4 shrink-0" aria-hidden="true" />
-                <span className="hidden flex-1 truncate text-start text-sm tb-lg:block">
-                    {t("search.button")}
-                </span>
-                {hint ? (
-                    <kbd className="hidden shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[0.625rem] leading-none tb-lg:block">
-                        {hint}
-                    </kbd>
-                ) : null}
-            </button>
+                <button
+                    type="button"
+                    data-tour="shell.search"
+                    onClick={() =>
+                        openDesktopLauncher(null, () => {
+                            presetRef.current = null;
+                            setOpen(true);
+                        })
+                    }
+                    title={hint ? t("search.buttonTitle", { hint }) : t("search.label")}
+                    aria-label={t("search.label")}
+                    aria-keyshortcuts={
+                        bindings.length > 0 ? bindings.map(ariaShortcut).join(" ") : undefined
+                    }
+                    // Below lg the header is already carrying the switcher and a page's
+                    // own controls, so the field collapses to its icon rather than
+                    // squeezing them. Measured on the bar (`tb-*`), so the desktop
+                    // app's window buttons count against the room it has.
+                    className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground tb-sm:size-9 tb-sm:border tb-sm:border-border tb-sm:bg-surface tb-lg:w-full tb-lg:max-w-sm tb-lg:justify-start tb-lg:gap-2 tb-lg:px-3"
+                >
+                    <Search className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="hidden flex-1 truncate text-start text-sm tb-lg:block">
+                        {t("search.button")}
+                    </span>
+                    {hint ? (
+                        <kbd className="hidden shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[0.625rem] leading-none tb-lg:block">
+                            {hint}
+                        </kbd>
+                    ) : null}
+                </button>
             )}
 
             <Surface
@@ -2002,7 +2192,12 @@ export function CommandPalette({
                 onFieldKeyDown={onFieldKeyDown}
                 placeholder={
                     editing
-                        ? t(editing.kind === "alias" ? "search.items.aliasFor" : "search.items.hotkeyFor", { title: editing.label })
+                        ? t(
+                              editing.kind === "alias"
+                                  ? "search.items.aliasFor"
+                                  : "search.items.hotkeyFor",
+                              { title: editing.label }
+                          )
                         : asking
                           ? t("search.quicklinks.argument", {
                                 name: asking.args[asking.at]?.name ?? "",
@@ -2016,25 +2211,58 @@ export function CommandPalette({
                                 ? scopeWords(t, scope.id).placeholder
                                 : t("search.placeholder")
                 }
-                fieldLabel={emoji.active ? t("search.emoji.placeholder") : quick.active ? t("search.quickAi.followUp") : scope ? scopeWords(t, scope.id).placeholder : t("search.label")}
+                fieldLabel={
+                    emoji.active
+                        ? t("search.emoji.placeholder")
+                        : quick.active
+                          ? t("search.quickAi.followUp")
+                          : scope
+                            ? scopeWords(t, scope.id).placeholder
+                            : t("search.label")
+                }
                 fieldRef={fieldRef}
                 fieldProps={{ enterKeyHint: "go" }}
-                activeId={emoji.active ? emoji.activeId : quick.active ? undefined : rowPanel ? hostEntryId(rowPanel.active) : hostPanel ? hostEntryId(hostPanel.active) : calcPanel !== null ? calcEntryId(calcPanel) : rows[active] ? rowElementId(rows[active]!) : undefined}
+                activeId={
+                    emoji.active
+                        ? emoji.activeId
+                        : quick.active
+                          ? undefined
+                          : rowPanel
+                            ? hostEntryId(rowPanel.active)
+                            : hostPanel
+                              ? hostEntryId(hostPanel.active)
+                              : calcPanel !== null
+                                ? calcEntryId(calcPanel)
+                                : rows[active]
+                                  ? rowElementId(rows[active]!)
+                                  : undefined
+                }
                 listId="polaris-search-results"
-                listLabel={emoji.active ? t("search.emoji.title") : quick.active ? t("search.quickAi.label") : t("search.results")}
+                listLabel={
+                    emoji.active
+                        ? t("search.emoji.title")
+                        : quick.active
+                          ? t("search.quickAi.label")
+                          : t("search.results")
+                }
                 listRef={listRef}
                 aside={
                     // Raycast's list with detail: the selected file beside the list.
-                    scope?.id === "files" && !quick.active ? (
-                        (() => {
-                            const shown = rowPanel?.row.kind === "hit" ? (rowPanel.row.hit.file ?? null) : activeFile;
-                            return shown ? (
-                                <FileDetailPanel file={shown} />
-                            ) : (
-                                <p className="p-3 text-xs text-muted-foreground">{t("search.files.noSelection")}</p>
-                            );
-                        })()
-                    ) : undefined
+                    scope?.id === "files" && !quick.active
+                        ? (() => {
+                              const shown =
+                                  rowPanel?.row.kind === "hit"
+                                      ? (rowPanel.row.hit.file ?? null)
+                                      : activeFile;
+                              return shown ? (
+                                  <FileDetailPanel file={shown} />
+                              ) : (
+                                  <p className="p-3 text-xs text-muted-foreground">
+                                      {t("search.files.noSelection")}
+                                  </p>
+                              );
+                          })()
+                        : undefined
                 }
                 lead={
                     emoji.active ? (
@@ -2077,7 +2305,12 @@ export function CommandPalette({
                                 aria-hidden="true"
                             />
                         ) : null}
-                        {emoji.active ? <emojiView.EmojiCategorySelect emoji={emoji} onPicked={() => fieldRef.current?.focus()} /> : null}
+                        {emoji.active ? (
+                            <emojiView.EmojiCategorySelect
+                                emoji={emoji}
+                                onPicked={() => fieldRef.current?.focus()}
+                            />
+                        ) : null}
                         {/* Raycast's fixed "Quick AI [Tab]" at the end of the field. */}
                         {quickAiOffered && !quick.active ? (
                             <button
@@ -2127,92 +2360,183 @@ export function CommandPalette({
                     ) : quick.active ? (
                         <QuickAiFooter quick={quick} />
                     ) : (
-                    <>
-                        <span className={cn("flex min-w-0 items-center gap-3", scope && "hidden sm:flex")}>
-                            <KeyHint
-                                keys={[
-                                    { cap: KEY_GLYPHS.up, name: t("search.keyUp") },
-                                    { cap: KEY_GLYPHS.down, name: t("search.keyDown") }
-                                ]}
-                                label={t("search.hintMove")}
-                            />
-                            <KeyHint
-                                keys={[{ cap: KEY_GLYPHS.enter, name: t("search.keyEnter") }]}
-                                label={t("search.hintOpen")}
-                            />
-                        </span>
-                        <span className="flex min-w-0 items-center gap-3">
-                            {calcPanel !== null ? (
-                                <button type="button" onClick={() => setCalcPanel(null)} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
-                                    <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
-                                </button>
-                            ) : onCalculation ? (
-                                <>
-                                    {calculation?.unavailable ? null : (
+                        <>
+                            <span
+                                className={cn(
+                                    "flex min-w-0 items-center gap-3",
+                                    scope && "hidden sm:flex"
+                                )}
+                            >
+                                <KeyHint
+                                    keys={[
+                                        { cap: KEY_GLYPHS.up, name: t("search.keyUp") },
+                                        { cap: KEY_GLYPHS.down, name: t("search.keyDown") }
+                                    ]}
+                                    label={t("search.hintMove")}
+                                />
+                                <KeyHint
+                                    keys={[{ cap: KEY_GLYPHS.enter, name: t("search.keyEnter") }]}
+                                    label={t("search.hintOpen")}
+                                />
+                            </span>
+                            <span className="flex min-w-0 items-center gap-3">
+                                {calcPanel !== null ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => setCalcPanel(null)}
+                                        className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
+                                    >
                                         <KeyHint
-                                            keys={[{ cap: KEY_GLYPHS.enter, name: t("search.keyEnter") }]}
-                                            label={t("search.hintCalculation")}
+                                            keys={[
+                                                {
+                                                    cap: "Esc",
+                                                    name: t("search.rowActions.keyEscape")
+                                                }
+                                            ]}
+                                            label={t("search.rowActions.back")}
                                         />
-                                    )}
-                                    {calcActions.length > 0 ? (
-                                        <button type="button" onClick={() => setCalcPanel(0)} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                    </button>
+                                ) : onCalculation ? (
+                                    <>
+                                        {calculation?.unavailable ? null : (
                                             <KeyHint
                                                 keys={[
-                                                    mac
-                                                        ? { cap: "\u2318", name: t("search.rowActions.keyCommand") }
-                                                        : { cap: "Ctrl", name: t("search.rowActions.keyControl") },
-                                                    { cap: "K", name: "K" }
+                                                    {
+                                                        cap: KEY_GLYPHS.enter,
+                                                        name: t("search.keyEnter")
+                                                    }
                                                 ]}
-                                                label={t("search.rowActions.label")}
+                                                label={t("search.hintCalculation")}
                                             />
-                                        </button>
-                                    ) : null}
-                                </>
-                            ) : rowPanel ? (
-                                <button type="button" onClick={closeRowPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
-                                    <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
-                                </button>
-                            ) : activeRowActions.length > 0 ? (
-                                <button type="button" onClick={openRowPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
+                                        )}
+                                        {calcActions.length > 0 ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setCalcPanel(0)}
+                                                className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
+                                            >
+                                                <KeyHint
+                                                    keys={[
+                                                        mac
+                                                            ? {
+                                                                  cap: "\u2318",
+                                                                  name: t(
+                                                                      "search.rowActions.keyCommand"
+                                                                  )
+                                                              }
+                                                            : {
+                                                                  cap: "Ctrl",
+                                                                  name: t(
+                                                                      "search.rowActions.keyControl"
+                                                                  )
+                                                              },
+                                                        { cap: "K", name: "K" }
+                                                    ]}
+                                                    label={t("search.rowActions.label")}
+                                                />
+                                            </button>
+                                        ) : null}
+                                    </>
+                                ) : rowPanel ? (
+                                    <button
+                                        type="button"
+                                        onClick={closeRowPanel}
+                                        className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
+                                    >
+                                        <KeyHint
+                                            keys={[
+                                                {
+                                                    cap: "Esc",
+                                                    name: t("search.rowActions.keyEscape")
+                                                }
+                                            ]}
+                                            label={t("search.rowActions.back")}
+                                        />
+                                    </button>
+                                ) : activeRowActions.length > 0 ? (
+                                    <button
+                                        type="button"
+                                        onClick={openRowPanel}
+                                        className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
+                                    >
+                                        <KeyHint
+                                            keys={[
+                                                mac
+                                                    ? {
+                                                          cap: "\u2318",
+                                                          name: t("search.rowActions.keyCommand")
+                                                      }
+                                                    : {
+                                                          cap: "Ctrl",
+                                                          name: t("search.rowActions.keyControl")
+                                                      },
+                                                { cap: "K", name: "K" }
+                                            ]}
+                                            label={t("search.rowActions.label")}
+                                        />
+                                    </button>
+                                ) : hostPanel ? (
+                                    <button
+                                        type="button"
+                                        onClick={closeHostPanel}
+                                        className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
+                                    >
+                                        <KeyHint
+                                            keys={[
+                                                {
+                                                    cap: "Esc",
+                                                    name: t("search.rowActions.keyEscape")
+                                                }
+                                            ]}
+                                            label={t("search.rowActions.back")}
+                                        />
+                                    </button>
+                                ) : actionable ? (
+                                    <button
+                                        type="button"
+                                        onClick={openHostPanel}
+                                        className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground"
+                                    >
+                                        <KeyHint
+                                            keys={[
+                                                mac
+                                                    ? {
+                                                          cap: "\u2318",
+                                                          name: t("search.rowActions.keyCommand")
+                                                      }
+                                                    : {
+                                                          cap: "Ctrl",
+                                                          name: t("search.rowActions.keyControl")
+                                                      },
+                                                { cap: "K", name: "K" }
+                                            ]}
+                                            label={t("search.rowActions.label")}
+                                        />
+                                    </button>
+                                ) : scope ? (
                                     <KeyHint
                                         keys={[
-                                            mac
-                                                ? { cap: "\u2318", name: t("search.rowActions.keyCommand") }
-                                                : { cap: "Ctrl", name: t("search.rowActions.keyControl") },
-                                            { cap: "K", name: "K" }
+                                            {
+                                                cap: KEY_GLYPHS.backspace,
+                                                name: t("search.keyBackspace")
+                                            }
                                         ]}
-                                        label={t("search.rowActions.label")}
+                                        label={t("search.hintClear")}
                                     />
-                                </button>
-                            ) : hostPanel ? (
-                                <button type="button" onClick={closeHostPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
-                                    <KeyHint keys={[{ cap: "Esc", name: t("search.rowActions.keyEscape") }]} label={t("search.rowActions.back")} />
-                                </button>
-                            ) : actionable ? (
-                                <button type="button" onClick={openHostPanel} className="rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground">
-                                    <KeyHint
-                                        keys={[
-                                            mac
-                                                ? { cap: "\u2318", name: t("search.rowActions.keyCommand") }
-                                                : { cap: "Ctrl", name: t("search.rowActions.keyControl") },
-                                            { cap: "K", name: "K" }
-                                        ]}
-                                        label={t("search.rowActions.label")}
-                                    />
-                                </button>
-                            ) : scope ? (
-                                <KeyHint
-                                    keys={[{ cap: KEY_GLYPHS.backspace, name: t("search.keyBackspace") }]}
-                                    label={t("search.hintClear")}
-                                />
-                            ) : (
-                                <>
-                                    <KeyHint keys={[{ cap: "/", name: t("search.keySlash") }]} label={t("search.hintCommands")} />
-                                    <KeyHint keys={[{ cap: "@", name: t("search.keyAt") }]} label={t("search.hintPeople")} />
-                                </>
-                            )}
-                        </span>
-                    </>
+                                ) : (
+                                    <>
+                                        <KeyHint
+                                            keys={[{ cap: "/", name: t("search.keySlash") }]}
+                                            label={t("search.hintCommands")}
+                                        />
+                                        <KeyHint
+                                            keys={[{ cap: "@", name: t("search.keyAt") }]}
+                                            label={t("search.hintPeople")}
+                                        />
+                                    </>
+                                )}
+                            </span>
+                        </>
                     )
                 }
             >
@@ -2224,14 +2548,22 @@ export function CommandPalette({
                 <PlainNames>
                     {editing ? (
                         <SearchMessage>
-                            {t(editing.kind === "alias" ? "search.items.aliasHint" : "search.items.hotkeyHint")}
+                            {t(
+                                editing.kind === "alias"
+                                    ? "search.items.aliasHint"
+                                    : "search.items.hotkeyHint"
+                            )}
                         </SearchMessage>
                     ) : asking ? (
                         <SearchMessage>
                             {asking.args[asking.at]?.options.length
-                                ? t("search.quicklinks.options", { options: asking.args[asking.at]!.options.join(", ") })
+                                ? t("search.quicklinks.options", {
+                                      options: asking.args[asking.at]!.options.join(", ")
+                                  })
                                 : asking.args[asking.at]?.defaultValue
-                                  ? t("search.quicklinks.argumentDefault", { value: asking.args[asking.at]!.defaultValue! })
+                                  ? t("search.quicklinks.argumentDefault", {
+                                        value: asking.args[asking.at]!.defaultValue!
+                                    })
                                   : t("search.quicklinks.argumentHint")}
                         </SearchMessage>
                     ) : emoji.active ? (
@@ -2256,20 +2588,30 @@ export function CommandPalette({
                             ))}
                         </SearchGroup>
                     ) : rowPanel ? (
-                        <SearchGroup label={t("search.rowActions.of", { title: rowTarget(rowPanel.row)?.label ?? "" })}>
-                            {rowActionsOf(rowPanel.row, Boolean(host), items).map((action, position) => (
-                                <RowActionRow
-                                    key={action}
-                                    id={hostEntryId(position)}
-                                    action={action}
-                                    selected={position === rowPanel.active}
-                                    onSelect={() => runRowAction(action)}
-                                    onHover={() => setRowPanel({ ...rowPanel, active: position })}
-                                />
-                            ))}
+                        <SearchGroup
+                            label={t("search.rowActions.of", {
+                                title: rowTarget(rowPanel.row)?.label ?? ""
+                            })}
+                        >
+                            {rowActionsOf(rowPanel.row, Boolean(host), items).map(
+                                (action, position) => (
+                                    <RowActionRow
+                                        key={action}
+                                        id={hostEntryId(position)}
+                                        action={action}
+                                        selected={position === rowPanel.active}
+                                        onSelect={() => runRowAction(action)}
+                                        onHover={() =>
+                                            setRowPanel({ ...rowPanel, active: position })
+                                        }
+                                    />
+                                )
+                            )}
                         </SearchGroup>
                     ) : hostPanel ? (
-                        <SearchGroup label={t("search.rowActions.of", { title: hostPanel.row.title })}>
+                        <SearchGroup
+                            label={t("search.rowActions.of", { title: hostPanel.row.title })}
+                        >
                             {hostActionEntries(hostPanel.row).map((entry, position) => (
                                 <HostActionRow
                                     key={entry}
@@ -2290,15 +2632,15 @@ export function CommandPalette({
                             {scope?.id === "files" && !trimmed
                                 ? t("search.files.typeName")
                                 : scope
-                                ? trimmed
-                                    ? t("search.noScopeMatch", {
-                                          scope: scopeWords(t, scope.id).label.toLowerCase(),
-                                          query: trimmed
-                                      })
-                                    : t("search.nothingIn", {
-                                          scope: scopeWords(t, scope.id).label.toLowerCase()
-                                      })
-                                : t("search.noMatch", { query: trimmed })}
+                                  ? trimmed
+                                      ? t("search.noScopeMatch", {
+                                            scope: scopeWords(t, scope.id).label.toLowerCase(),
+                                            query: trimmed
+                                        })
+                                      : t("search.nothingIn", {
+                                            scope: scopeWords(t, scope.id).label.toLowerCase()
+                                        })
+                                  : t("search.noMatch", { query: trimmed })}
                         </SearchMessage>
                     ) : (
                         groups.map((group) => (
@@ -2354,7 +2696,15 @@ export function CommandPalette({
                                         );
                                     }
                                     if (row.kind === "emoji") {
-                                        return <EmojiCommandRow key={row.id} id={rowElementId(row)} selected={selected} onSelect={select} onHover={hover} />;
+                                        return (
+                                            <EmojiCommandRow
+                                                key={row.id}
+                                                id={rowElementId(row)}
+                                                selected={selected}
+                                                onSelect={select}
+                                                onHover={hover}
+                                            />
+                                        );
                                     }
                                     if (row.kind === "command") {
                                         return (
@@ -2407,11 +2757,15 @@ export function CommandPalette({
                                     }
                                     if (row.kind === "link") {
                                         return (
-
                                             <HostResultRow
                                                 key={row.id}
                                                 id={rowElementId(row)}
-                                                row={{ id: row.id, kind: "url", title: row.link.host, subtitle: row.link.url }}
+                                                row={{
+                                                    id: row.id,
+                                                    kind: "url",
+                                                    title: row.link.host,
+                                                    subtitle: row.link.url
+                                                }}
                                                 query={trimmed}
                                                 selected={selected}
                                                 onSelect={select}

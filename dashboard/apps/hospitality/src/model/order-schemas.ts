@@ -31,19 +31,21 @@ export const callingInput = z.object({ venueId: id.nullable() });
 /** How many guests sit at an order's table: the floor fills that many chairs. */
 export const coversInput = z.object({ orderId: id, covers: z.number().int().min(0).max(500) });
 
-export const openOrderInput = z.object({
-    id,
-    venueId: id,
-    tableId: id.nullable(),
-    label: z.string().trim().max(60).default(""),
-    covers: z.number().int().min(0).max(500).default(0),
-    // A takeaway or counter order: no table, a number the customer is called by.
-    takeaway: z.boolean().default(false),
-    // A delivery: no table and no number, the customer and the address instead (lib/delivery).
-    delivery: deliveryDetails.optional(),
-    // A delivery-only brand the check sells as (an area with no rooms): its menu, prices and name on the papers.
-    areaId: id.nullable().optional()
-}).refine((v) => !v.areaId || v.tableId === null, { path: ["areaId"], message: "brandAtTable" });
+export const openOrderInput = z
+    .object({
+        id,
+        venueId: id,
+        tableId: id.nullable(),
+        label: z.string().trim().max(60).default(""),
+        covers: z.number().int().min(0).max(500).default(0),
+        // A takeaway or counter order: no table, a number the customer is called by.
+        takeaway: z.boolean().default(false),
+        // A delivery: no table and no number, the customer and the address instead (lib/delivery).
+        delivery: deliveryDetails.optional(),
+        // A delivery-only brand the check sells as (an area with no rooms): its menu, prices and name on the papers.
+        areaId: id.nullable().optional()
+    })
+    .refine((v) => !v.areaId || v.tableId === null, { path: ["areaId"], message: "brandAtTable" });
 export type OpenOrderInput = z.infer<typeof openOrderInput>;
 
 export const addLinesInput = z.object({
@@ -77,7 +79,12 @@ export const addLinesInput = z.object({
 type ParsedAddLines = z.infer<typeof addLinesInput>;
 /** As parsed, except that a caller in this process may leave out `set` for a line that is not a set menu. */
 export type AddLinesInput = Omit<ParsedAddLines, "lines"> & {
-    lines: Array<Omit<ParsedAddLines["lines"][number], "set" | "held"> & { set?: ParsedAddLines["lines"][number]["set"]; held?: boolean }>;
+    lines: Array<
+        Omit<ParsedAddLines["lines"][number], "set" | "held"> & {
+            set?: ParsedAddLines["lines"][number]["set"];
+            held?: boolean;
+        }
+    >;
 };
 
 /** A buffet round (model/buffet): the dishes the table chose, each line's id the device's, so a retry adds the round once. */
@@ -102,7 +109,12 @@ export const buffetRoundInput = z.object({
 export type BuffetRoundInput = z.infer<typeof buffetRoundInput>;
 
 /** Leftovers on a buffet: one line at the buffet's charge per piece; its id is the device's. */
-export const buffetWasteInput = z.object({ orderId: id, buffetId: id, id, pieces: z.number().int().min(1).max(200) });
+export const buffetWasteInput = z.object({
+    orderId: id,
+    buffetId: id,
+    id,
+    pieces: z.number().int().min(1).max(200)
+});
 export type BuffetWasteInput = z.infer<typeof buffetWasteInput>;
 
 /**
@@ -110,7 +122,11 @@ export type BuffetWasteInput = z.infer<typeof buffetWasteInput>;
  * later courses wait for "Fire next" (lib/orders `fireLines`). A send queued
  * on a device before `hold` existed fires everything, as it did then.
  */
-export const sendInput = z.object({ orderId: id, course: z.number().int().min(0).max(9).nullable().default(null), hold: z.boolean().default(false) });
+export const sendInput = z.object({
+    orderId: id,
+    course: z.number().int().min(0).max(9).nullable().default(null),
+    hold: z.boolean().default(false)
+});
 
 /** A sent line made again at no charge (sent back, dropped): the new line's id is the device's, so a retry makes one. */
 export const remakeInput = z.object({ id, lineId: id, reason: z.string().trim().min(1).max(200) });
@@ -120,12 +136,19 @@ export type RemakeInput = z.infer<typeof remakeInput>;
 /** What the guests of a check cannot eat: the whole list each time, so a retry lands the same. */
 export const allergiesInput = z.object({
     orderId: id,
-    allergies: z.array(z.enum(ALLERGEN_KEYS)).max(14).transform((list) => allergenList(list))
+    allergies: z
+        .array(z.enum(ALLERGEN_KEYS))
+        .max(14)
+        .transform((list) => allergenList(list))
 });
 export type AllergiesInput = z.infer<typeof allergiesInput>;
 
 /** A note on the whole check and the station it is for; an empty note clears it. */
-export const orderNoteInput = z.object({ orderId: id, note: z.string().trim().max(200), target: z.enum(NOTE_TARGETS) });
+export const orderNoteInput = z.object({
+    orderId: id,
+    note: z.string().trim().max(200),
+    target: z.enum(NOTE_TARGETS)
+});
 export type OrderNoteInput = z.infer<typeof orderNoteInput>;
 
 export const lineSeatInput = z.object({ lineId: id, seat: z.number().int().min(0).max(99) });
@@ -148,10 +171,19 @@ export const handoverTarget = z.discriminatedUnion("kind", [
 export type HandoverTarget = z.infer<typeof handoverTarget>;
 
 /** Hands tables to another waiter: one check, or every check someone leaves behind at the end of a shift. */
-export const handoverInput = z.object({ venueId: id, orderIds: z.array(id).min(1).max(500), to: handoverTarget });
+export const handoverInput = z.object({
+    venueId: id,
+    orderIds: z.array(id).min(1).max(500),
+    to: handoverTarget
+});
 export type HandoverInput = z.infer<typeof handoverInput>;
 
-export const moveInput = z.object({ orderId: id, tableId: id, version, confirmed: z.boolean().optional() });
+export const moveInput = z.object({
+    orderId: id,
+    tableId: id,
+    version,
+    confirmed: z.boolean().optional()
+});
 
 export const splitInput = z.object({
     orderId: id,
@@ -188,7 +220,10 @@ export const floorInput = z.object({
 export type FloorInput = z.infer<typeof floorInput>;
 
 /** A manager's PIN typed on a shared device: 4 to 8 digits. */
-export const managerPin = z.string().trim().regex(/^\d{4,8}$/);
+export const managerPin = z
+    .string()
+    .trim()
+    .regex(/^\d{4,8}$/);
 
 /** Why: required whenever the kitchen already has something, or money is involved. */
 const reason = z.string().trim().max(120).default("");
@@ -197,7 +232,12 @@ const reason = z.string().trim().max(120).default("");
  * Closing a check that should not be there. Nothing sent or paid: anyone, no
  * reason. Something already sent: a reason and a manager's approval.
  */
-export const removeLineInput = z.object({ lineId: id, version, reason: z.string().trim().max(120).default(""), pin: managerPin.optional() });
+export const removeLineInput = z.object({
+    lineId: id,
+    version,
+    reason: z.string().trim().max(120).default(""),
+    pin: managerPin.optional()
+});
 export const voidInput = z.object({ orderId: id, version, reason, pin: managerPin.optional() });
 export type VoidInput = z.infer<typeof voidInput>;
 

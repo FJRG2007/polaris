@@ -111,9 +111,7 @@ export function addSlide(doc: Y.Doc, at: number, layout?: deck.Layout): string {
 
 /** A layout put on a slide that already has boxes - see `deck.applyLayout`. */
 export function applyLayout(doc: Y.Doc, slideId: string, layout: deck.Layout): void {
-    const { set, remove } = deck.applyLayout(onSlide(doc, slideId), layout, () =>
-        randomUuid()
-    );
+    const { set, remove } = deck.applyLayout(onSlide(doc, slideId), layout, () => randomUuid());
     if (set.length === 0 && remove.length === 0) return;
     change(doc, () => {
         const map = boxesOf(doc);
@@ -408,9 +406,7 @@ export function ungroupBoxes(doc: Y.Doc, slideId: string, boxIds: readonly strin
         if (animations.length === 0) return;
         for (const group of groups) {
             const members = boxes.filter((box) => box.group === group).map((box) => box.id);
-            animations = motion.ungroupAnimations(animations, group, members, () =>
-                randomUuid()
-            );
+            animations = motion.ungroupAnimations(animations, group, members, () => randomUuid());
         }
         animationsOf(doc).set(slideId, animations);
     });

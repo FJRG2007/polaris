@@ -196,7 +196,22 @@ export async function claimUploads(
         const row = found.get(id)!;
         const beside = extra?.[at];
         // A sealed file keeps its upload's id, which is what its message names inside the seal.
-        if (sealed) return { id: row.id, sealed: true, name: row.name, size: Number(row.size), contentType: row.contentType, connectionId: row.connectionId, path: row.path, posterPath: null, posterConnectionId: null, borrowed: false, spoiler: false, durationMs: null, waveform: null };
+        if (sealed)
+            return {
+                id: row.id,
+                sealed: true,
+                name: row.name,
+                size: Number(row.size),
+                contentType: row.contentType,
+                connectionId: row.connectionId,
+                path: row.path,
+                posterPath: null,
+                posterConnectionId: null,
+                borrowed: false,
+                spoiler: false,
+                durationMs: null,
+                waveform: null
+            };
         return {
             name: row.name,
             size: Number(row.size),

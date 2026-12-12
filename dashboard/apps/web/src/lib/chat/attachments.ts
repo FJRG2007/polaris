@@ -492,7 +492,14 @@ export async function describeAttachment(attachmentId: string): Promise<{
     // reader of a chat file passes, rather than at each of them.
     return prisma.chatAttachment.findUnique({
         where: { id: attachmentId, viewOnce: false },
-        select: { name: true, contentType: true, connectionId: true, path: true, size: true, borrowed: true }
+        select: {
+            name: true,
+            contentType: true,
+            connectionId: true,
+            path: true,
+            size: true,
+            borrowed: true
+        }
     });
 }
 

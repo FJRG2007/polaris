@@ -205,7 +205,7 @@ export async function removeUpload(userId: string, uploadId: string): Promise<vo
  * sweep. Failing the delete because a NAS is briefly down would leave the
  * attachment on screen after somebody removed it.
  */
-async function deleteBytes(row: { connectionId: string | null; path: string; }): Promise<void> {
+async function deleteBytes(row: { connectionId: string | null; path: string }): Promise<void> {
     try {
         const still = await prisma.mailUpload.count({
             where: { path: row.path, connectionId: row.connectionId }

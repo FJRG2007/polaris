@@ -87,7 +87,10 @@ export function anthropicUsage(
     estimatedInput: number
 ): Record<string, number> {
     const total = usage.inputTokens ?? estimatedInput;
-    const out: Record<string, number> = { input_tokens: total, output_tokens: usage.outputTokens ?? 0 };
+    const out: Record<string, number> = {
+        input_tokens: total,
+        output_tokens: usage.outputTokens ?? 0
+    };
     let remaining = total;
     const read = usage.inputTokenDetails?.cacheReadTokens;
     if (typeof read === "number" && read >= 0 && read <= remaining) {
@@ -112,8 +115,8 @@ type Open =
     | { kind: "tool"; id: string; index: number };
 
 const anthropicMeta = (part: { providerMetadata?: unknown }) =>
-    ((part.providerMetadata as Record<string, Record<string, unknown> | undefined> | undefined)?.anthropic ??
-        {}) as Record<string, unknown>;
+    ((part.providerMetadata as Record<string, Record<string, unknown> | undefined> | undefined)
+        ?.anthropic ?? {}) as Record<string, unknown>;
 
 export interface AnthropicStreamOptions {
     /** The model id the client asked for: the answer names it back. */
@@ -129,7 +132,10 @@ export interface AnthropicStreamOptions {
 export class AnthropicStreamWriter {
     private next = 0;
     private open: Open | null = null;
-    private readonly tools = new Map<string, { index: number; streamed: boolean; closed: boolean }>();
+    private readonly tools = new Map<
+        string,
+        { index: number; streamed: boolean; closed: boolean }
+    >();
     private toolUsed = false;
     private stopSequence: string | null = null;
     private finished = false;
@@ -201,7 +207,8 @@ export class AnthropicStreamWriter {
 
     private signature(part: { providerMetadata?: unknown }): SseEvent[] {
         const signature = anthropicMeta(part).signature;
-        if (typeof signature !== "string" || !signature || this.open?.kind !== "thinking") return [];
+        if (typeof signature !== "string" || !signature || this.open?.kind !== "thinking")
+            return [];
         return [this.delta({ type: "signature_delta", signature })];
     }
 
@@ -218,14 +225,20 @@ export class AnthropicStreamWriter {
                 return [];
             case "text-delta":
                 if (!part.text) return [];
-                return [...this.ensure("text", part.id), this.delta({ type: "text_delta", text: part.text })];
+                return [
+                    ...this.ensure("text", part.id),
+                    this.delta({ type: "text_delta", text: part.text })
+                ];
             case "text-end":
                 return this.open?.kind === "text" && this.open.id === part.id ? this.close() : [];
             case "reasoning-start": {
                 if (!this.options.thinking) return [];
                 const redacted = anthropicMeta(part).redactedData;
                 if (typeof redacted === "string") {
-                    return this.begin({ kind: "redacted", id: part.id }, { type: "redacted_thinking", data: redacted });
+                    return this.begin(
+                        { kind: "redacted", id: part.id },
+                        { type: "redacted_thinking", data: redacted }
+                    );
                 }
                 return [];
             }
@@ -243,7 +256,10 @@ export class AnthropicStreamWriter {
             }
             case "reasoning-end": {
                 if (!this.options.thinking) return [];
-                if (this.open?.id !== part.id || (this.open.kind !== "thinking" && this.open.kind !== "redacted")) {
+                if (
+                    this.open?.id !== part.id ||
+                    (this.open.kind !== "thinking" && this.open.kind !== "redacted")
+                ) {
                     return [];
                 }
                 return [...this.signature(part), ...this.close()];
@@ -252,7 +268,8 @@ export class AnthropicStreamWriter {
                 if (part.providerExecuted) return [];
                 return this.toolStart(part.id, part.toolName, true);
             case "tool-input-delta": {
-                if (this.open?.kind !== "tool" || this.open.id !== part.id || !part.delta) return [];
+                if (this.open?.kind !== "tool" || this.open.id !== part.id || !part.delta)
+                    return [];
                 return [this.delta({ type: "input_json_delta", partial_json: part.delta })];
             }
             case "tool-input-end":
@@ -287,7 +304,10 @@ export class AnthropicStreamWriter {
     }): SseEvent[] {
         if (this.finished) return [];
         this.finished = true;
-        const reason = stopReason(input.finishReason, { raw: input.rawFinishReason, toolUsed: this.toolUsed });
+        const reason = stopReason(input.finishReason, {
+            raw: input.rawFinishReason,
+            toolUsed: this.toolUsed
+        });
         return [
             ...this.close(),
             {
@@ -329,16 +349,20 @@ export function aggregateMessage(events: readonly SseEvent[]): Record<string, un
                 message = { ...(data.message as Record<string, unknown>) };
                 break;
             case "content_block_start":
-                content[data.index as number] = { ...(data.content_block as Record<string, unknown>) };
+                content[data.index as number] = {
+                    ...(data.content_block as Record<string, unknown>)
+                };
                 break;
             case "content_block_delta": {
                 const index = data.index as number;
                 const block = content[index]!;
                 const delta = data.delta as Record<string, string>;
                 if (delta.type === "text_delta") block.text = `${block.text ?? ""}${delta.text}`;
-                else if (delta.type === "thinking_delta") block.thinking = `${block.thinking ?? ""}${delta.thinking}`;
+                else if (delta.type === "thinking_delta")
+                    block.thinking = `${block.thinking ?? ""}${delta.thinking}`;
                 else if (delta.type === "signature_delta") block.signature = delta.signature;
-                else if (delta.type === "input_json_delta") json.set(index, `${json.get(index) ?? ""}${delta.partial_json}`);
+                else if (delta.type === "input_json_delta")
+                    json.set(index, `${json.get(index) ?? ""}${delta.partial_json}`);
                 break;
             }
             case "content_block_stop": {
@@ -352,7 +376,8 @@ export function aggregateMessage(events: readonly SseEvent[]): Record<string, un
                         block.input = {};
                     }
                 }
-                if (block.type === "thinking" && block.signature === undefined) block.signature = "";
+                if (block.type === "thinking" && block.signature === undefined)
+                    block.signature = "";
                 break;
             }
             case "message_delta": {

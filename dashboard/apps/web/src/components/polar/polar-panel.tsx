@@ -248,7 +248,12 @@ import { choiceAfterAnswer } from "@/lib/polar/turn-fallback";
 import { titleWithBadge } from "@/lib/favicon-style";
 import { isUiPart, isVisualPart, visualOf, visualPartMarkdown } from "@/lib/polar/visuals";
 import { UiTreeView } from "@/components/polar/visuals/ui-tree-view";
-import { drewWeather, isWeatherResult, listTreeOf, weatherVisualOf } from "@/lib/polar/tool-results";
+import {
+    drewWeather,
+    isWeatherResult,
+    listTreeOf,
+    weatherVisualOf
+} from "@/lib/polar/tool-results";
 import { PolarVisualView, VisualDrawing } from "@/components/polar/visuals/visual-view";
 import { NO_VOICE, type VoiceAvailability } from "@/lib/polar/voice-call";
 import { PolarShareDialog } from "@/components/polar/polar-sharing";
@@ -3540,7 +3545,8 @@ function MessageView({
     // A view Polar drew is part of the answer, not of the work; one the model
     // got wrong is a failed step like any other and folds with them.
     const drawn = (part: UIMessage["parts"][number]) =>
-        (isVisualPart(part) || isUiPart(part)) && (part as unknown as ToolPart).state !== "output-error";
+        (isVisualPart(part) || isUiPart(part)) &&
+        (part as unknown as ToolPart).state !== "output-error";
     // A result the chat draws as it is (`tool-results.ts`): the forecast, or a
     // list of records. Drawn under its folded step; the model only adds a line.
     const weatherDrawn = drewWeather(message.parts as never);
@@ -3862,13 +3868,27 @@ function MessageView({
                     const tool = part as unknown as ToolPart;
                     if (isUiPart(part)) {
                         // Drawn as it streams: whatever of the tree is complete so far.
-                        const tree = <UiTreeView key={index} input={tool.input} onAction={busy ? undefined : onAsk} />;
-                        return tool.state === "input-streaming" && !tool.input ? <VisualDrawing key={index} /> : tree;
+                        const tree = (
+                            <UiTreeView
+                                key={index}
+                                input={tool.input}
+                                onAction={busy ? undefined : onAsk}
+                            />
+                        );
+                        return tool.state === "input-streaming" && !tool.input ? (
+                            <VisualDrawing key={index} />
+                        ) : (
+                            tree
+                        );
                     }
                     if (tool.state === "input-streaming") return <VisualDrawing key={index} />;
                     const visual = visualOf(tool.input);
                     return visual ? (
-                        <PolarVisualView key={index} visual={visual} onAsk={busy ? undefined : onAsk} />
+                        <PolarVisualView
+                            key={index}
+                            visual={visual}
+                            onAsk={busy ? undefined : onAsk}
+                        />
                     ) : null;
                 }
                 const found = toolOf(part);

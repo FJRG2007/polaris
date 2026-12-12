@@ -48,7 +48,12 @@ function sourceFiles(root: string): string[] {
         return [];
     }
     return entries
-        .filter((path) => SOURCE.test(path) && !TEST.test(path) && !path.split(/[\\/]/).includes("node_modules"))
+        .filter(
+            (path) =>
+                SOURCE.test(path) &&
+                !TEST.test(path) &&
+                !path.split(/[\\/]/).includes("node_modules")
+        )
         .map((path) => join(root, path));
 }
 

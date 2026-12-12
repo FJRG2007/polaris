@@ -32,11 +32,11 @@ export interface QueuedEntry {
  *   sealed chat is not open) - not an attempt, nothing is wrong with it, and it
  *   goes when a page that can send it flushes.
  */
-export type QueueSendResult = { readonly sent: string } | { readonly refused: string } | "unreachable" | "held";
+export type QueueSendResult =
+    { readonly sent: string } | { readonly refused: string } | "unreachable" | "held";
 
 export type QueueEvent<E extends QueuedEntry> =
-    | { readonly entry: E; readonly sent: string }
-    | { readonly entry: E; readonly failed: string };
+    { readonly entry: E; readonly sent: string } | { readonly entry: E; readonly failed: string };
 
 /** Attempts that found no server, while Polaris answered, before an entry is
  *  shown as not sent. */

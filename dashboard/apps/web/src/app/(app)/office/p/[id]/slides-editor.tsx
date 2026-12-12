@@ -759,7 +759,9 @@ export function SlidesEditor({
                                                             aria-label={t(
                                                                 "slides.design.newSlideLayout"
                                                             )}
-                                                            title={t("slides.design.newSlideLayout")}
+                                                            title={t(
+                                                                "slides.design.newSlideLayout"
+                                                            )}
                                                         >
                                                             <ChevronDown
                                                                 className="size-3 shrink-0"
@@ -831,7 +833,9 @@ export function SlidesEditor({
                                                     align="start"
                                                     // The new shape takes the focus, not
                                                     // the button that made it.
-                                                    onCloseAutoFocus={(event) => event.preventDefault()}
+                                                    onCloseAutoFocus={(event) =>
+                                                        event.preventDefault()
+                                                    }
                                                 >
                                                     {deck.SHAPES.map((shape) => {
                                                         const Icon = SHAPE_ICON[shape];
@@ -864,11 +868,15 @@ export function SlidesEditor({
                                                         multiple: true,
                                                         onFailed: (title) => toast.show({ title })
                                                     }).then((files) => {
-                                                        if (files.length > 0) void addPictures(files);
+                                                        if (files.length > 0)
+                                                            void addPictures(files);
                                                     })
                                                 }
                                             >
-                                                <ImagePlus className="size-4 shrink-0" aria-hidden />
+                                                <ImagePlus
+                                                    className="size-4 shrink-0"
+                                                    aria-hidden
+                                                />
                                                 <span className="max-2xl:sr-only">
                                                     {t("slides.image.insert")}
                                                 </span>
@@ -899,7 +907,12 @@ export function SlidesEditor({
                                                     boxes={chosenBoxes}
                                                     onPatch={patchChosen}
                                                     onArrange={(how) =>
-                                                        edits.arrangeBox(doc, slide.id, chosenIds, how)
+                                                        edits.arrangeBox(
+                                                            doc,
+                                                            slide.id,
+                                                            chosenIds,
+                                                            how
+                                                        )
                                                     }
                                                     onAlign={alignChosen}
                                                     onDistribute={distributeChosen}
@@ -996,7 +1009,9 @@ export function SlidesEditor({
                                                     <ShortcutHint id="office.slides.presentFromStart" />
                                                 </DropdownMenuItem>
                                                 <DropdownMenuSeparator />
-                                                <DropdownMenuItem onSelect={() => present(at, true)}>
+                                                <DropdownMenuItem
+                                                    onSelect={() => present(at, true)}
+                                                >
                                                     <Presentation aria-hidden />
                                                     {t("slides.presenter.title")}
                                                 </DropdownMenuItem>
@@ -1038,7 +1053,9 @@ export function SlidesEditor({
                                                 chosen={chosenIds}
                                                 editing={editing}
                                                 editingCell={
-                                                    editingCell?.box === editing ? editingCell.at : null
+                                                    editingCell?.box === editing
+                                                        ? editingCell.at
+                                                        : null
                                                 }
                                                 placeholderOf={placeholderOf}
                                                 nameOf={nameOf}
@@ -1063,7 +1080,10 @@ export function SlidesEditor({
                                                 }
                                             />
                                         ) : (
-                                            <SlideDrawing boxes={onSlide} slideId={slide?.id ?? ""} />
+                                            <SlideDrawing
+                                                boxes={onSlide}
+                                                slideId={slide?.id ?? ""}
+                                            />
                                         )}
                                         {previewing && slide ? (
                                             // Played over the canvas; a press anywhere on it stops.

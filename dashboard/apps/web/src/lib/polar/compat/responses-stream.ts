@@ -46,7 +46,9 @@ export function responsesUsage(
         input_tokens: input,
         input_tokens_details: { cached_tokens: usage.inputTokenDetails?.cacheReadTokens ?? 0 },
         output_tokens: output,
-        output_tokens_details: { reasoning_tokens: Math.min(usage.outputTokenDetails?.reasoningTokens ?? 0, output) },
+        output_tokens_details: {
+            reasoning_tokens: Math.min(usage.outputTokenDetails?.reasoningTokens ?? 0, output)
+        },
         total_tokens: input + output
     };
 }
@@ -75,7 +77,15 @@ export interface ResponsesStreamOptions {
 type Open =
     | { kind: "text"; id: string; itemId: string; slot: number; text: string }
     | { kind: "reasoning"; id: string; itemId: string; slot: number; text: string }
-    | { kind: "tool"; id: string; itemId: string; slot: number; name: string; args: string; custom: boolean };
+    | {
+          kind: "tool";
+          id: string;
+          itemId: string;
+          slot: number;
+          name: string;
+          args: string;
+          custom: boolean;
+      };
 
 export class ResponsesStreamWriter {
     readonly id: string;
@@ -113,7 +123,14 @@ export class ResponsesStreamWriter {
             incomplete_details: status === "incomplete" ? { reason: "max_output_tokens" } : null,
             ...extra
         };
-        for (const key of ["instructions", "max_output_tokens", "temperature", "top_p", "metadata", "reasoning"] as const) {
+        for (const key of [
+            "instructions",
+            "max_output_tokens",
+            "temperature",
+            "top_p",
+            "metadata",
+            "reasoning"
+        ] as const) {
             if (echo[key] !== undefined && echo[key] !== null) payload[key] = echo[key];
         }
         return payload;
@@ -134,13 +151,33 @@ export class ResponsesStreamWriter {
     }
 
     private reasoningItem(open: { itemId: string }, text: string, status: string) {
-        return { id: open.itemId, type: "reasoning", status, summary: [], content: [{ type: "reasoning_text", text }] };
+        return {
+            id: open.itemId,
+            type: "reasoning",
+            status,
+            summary: [],
+            content: [{ type: "reasoning_text", text }]
+        };
     }
 
     private toolItem(open: Extract<Open, { kind: "tool" }>, status: string) {
         return open.custom
-            ? { id: open.itemId, type: "custom_tool_call", status, call_id: open.id, name: open.name, input: customInput(open.args) }
-            : { id: open.itemId, type: "function_call", status, call_id: open.id, name: open.name, arguments: open.args };
+            ? {
+                  id: open.itemId,
+                  type: "custom_tool_call",
+                  status,
+                  call_id: open.id,
+                  name: open.name,
+                  input: customInput(open.args)
+              }
+            : {
+                  id: open.itemId,
+                  type: "function_call",
+                  status,
+                  call_id: open.id,
+                  name: open.name,
+                  arguments: open.args
+              };
     }
 
     private close(): SseEvent[] {
@@ -152,7 +189,11 @@ export class ResponsesStreamWriter {
             const item = this.textItem(open, open.text, "completed");
             this.output[open.slot] = item;
             return [
-                this.event("response.output_text.done", { ...at, content_index: 0, text: open.text }),
+                this.event("response.output_text.done", {
+                    ...at,
+                    content_index: 0,
+                    text: open.text
+                }),
                 this.event("response.content_part.done", {
                     ...at,
                     content_index: 0,
@@ -165,7 +206,14 @@ export class ResponsesStreamWriter {
             const item = this.reasoningItem(open, open.text, "completed");
             this.output[open.slot] = item;
             const events: SseEvent[] = [];
-            if (open.text) events.push(this.event("response.reasoning_text.done", { ...at, content_index: 0, text: open.text }));
+            if (open.text)
+                events.push(
+                    this.event("response.reasoning_text.done", {
+                        ...at,
+                        content_index: 0,
+                        text: open.text
+                    })
+                );
             events.push(this.event("response.output_item.done", { output_index: open.slot, item }));
             return events;
         }
@@ -174,11 +222,22 @@ export class ResponsesStreamWriter {
         const events: SseEvent[] = [];
         if (open.custom) {
             const input = customInput(open.args);
-            if (input) events.push(this.event("response.custom_tool_call_input.delta", { ...at, delta: input }));
+            if (input)
+                events.push(
+                    this.event("response.custom_tool_call_input.delta", { ...at, delta: input })
+                );
             events.push(this.event("response.custom_tool_call_input.done", { ...at, input }));
         } else {
-            if (open.args) events.push(this.event("response.function_call_arguments.delta", { ...at, delta: open.args }));
-            events.push(this.event("response.function_call_arguments.done", { ...at, arguments: open.args }));
+            if (open.args)
+                events.push(
+                    this.event("response.function_call_arguments.delta", {
+                        ...at,
+                        delta: open.args
+                    })
+                );
+            events.push(
+                this.event("response.function_call_arguments.done", { ...at, arguments: open.args })
+            );
         }
         events.push(this.event("response.output_item.done", { output_index: open.slot, item }));
         return events;
@@ -193,7 +252,10 @@ export class ResponsesStreamWriter {
             const open = { kind, id, itemId: `msg_${hex()}`, slot, text: "" } as const;
             this.open = { ...open };
             events.push(
-                this.event("response.output_item.added", { output_index: slot, item: this.textItem(open, "", "in_progress") }),
+                this.event("response.output_item.added", {
+                    output_index: slot,
+                    item: this.textItem(open, "", "in_progress")
+                }),
                 this.event("response.content_part.added", {
                     item_id: open.itemId,
                     output_index: slot,
@@ -229,7 +291,12 @@ export class ResponsesStreamWriter {
             custom
         };
         this.open = open;
-        events.push(this.event("response.output_item.added", { output_index: slot, item: this.toolItem(open, "in_progress") }));
+        events.push(
+            this.event("response.output_item.added", {
+                output_index: slot,
+                item: this.toolItem(open, "in_progress")
+            })
+        );
         return events;
     }
 
@@ -269,13 +336,16 @@ export class ResponsesStreamWriter {
                 return events;
             }
             case "reasoning-end":
-                return this.open?.kind === "reasoning" && this.open.id === part.id ? this.close() : [];
+                return this.open?.kind === "reasoning" && this.open.id === part.id
+                    ? this.close()
+                    : [];
             case "tool-input-start":
                 if (part.providerExecuted) return [];
                 this.streamedTools.add(part.id);
                 return this.beginTool(part.id, part.toolName);
             case "tool-input-delta":
-                if (this.open?.kind === "tool" && this.open.id === part.id) this.open.args += part.delta;
+                if (this.open?.kind === "tool" && this.open.id === part.id)
+                    this.open.args += part.delta;
                 return [];
             case "tool-input-end":
                 return [];
@@ -297,14 +367,21 @@ export class ResponsesStreamWriter {
         }
     }
 
-    finish(input: { finishReason: FinishReason | undefined; usage: Parameters<typeof responsesUsage>[0] }): SseEvent[] {
+    finish(input: {
+        finishReason: FinishReason | undefined;
+        usage: Parameters<typeof responsesUsage>[0];
+    }): SseEvent[] {
         if (this.finished) return [];
         this.finished = true;
         const events = this.close();
         const usage = responsesUsage(input.usage, this.options.inputTokens);
         const incomplete = input.finishReason === "length";
         const type = incomplete ? "response.incomplete" : "response.completed";
-        events.push(this.event(type, { response: this.response(incomplete ? "incomplete" : "completed", { usage }) }));
+        events.push(
+            this.event(type, {
+                response: this.response(incomplete ? "incomplete" : "completed", { usage })
+            })
+        );
         return events;
     }
 
@@ -324,7 +401,11 @@ function customInput(args: string): string {
     if (!args) return "";
     try {
         const parsed = JSON.parse(args) as unknown;
-        if (parsed && typeof parsed === "object" && typeof (parsed as Record<string, unknown>)[CUSTOM_INPUT] === "string") {
+        if (
+            parsed &&
+            typeof parsed === "object" &&
+            typeof (parsed as Record<string, unknown>)[CUSTOM_INPUT] === "string"
+        ) {
             return (parsed as Record<string, string>)[CUSTOM_INPUT]!;
         }
         return typeof parsed === "string" ? parsed : args;
@@ -335,8 +416,10 @@ function customInput(args: string): string {
 
 /** The response a non-streamed request answers with: the terminal event's. */
 export function aggregateResponse(events: readonly SseEvent[]): Record<string, unknown> {
-    const terminal = [...events].reverse().find((event) =>
-        ["response.completed", "response.incomplete", "response.failed"].includes(event.event)
-    );
+    const terminal = [...events]
+        .reverse()
+        .find((event) =>
+            ["response.completed", "response.incomplete", "response.failed"].includes(event.event)
+        );
     return (terminal?.data.response as Record<string, unknown> | undefined) ?? {};
 }

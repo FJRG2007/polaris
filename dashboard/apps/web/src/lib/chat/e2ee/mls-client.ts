@@ -111,7 +111,8 @@ const FILL_SPREAD_MS = 2 * 60 * 1000;
 const FILL_RETRY_MS = 60 * 1000;
 const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** `${userId}/${device}`, as the delivery service addresses a device. */
-const DEVICE_ADDRESS = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9_-]{8,64}$/;
+const DEVICE_ADDRESS =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9_-]{8,64}$/;
 
 export interface MlsCommitOut {
     commit: Uint8Array;
@@ -153,14 +154,19 @@ export interface MlsMemberLike {
      */
     addHeadroom?(groupId: Uint8Array): number;
     forgetGroup(groupId: Uint8Array): void;
-    members(groupId: Uint8Array): { leaf: number; identity: Uint8Array; signatureKey: Uint8Array }[];
+    members(
+        groupId: Uint8Array
+    ): { leaf: number; identity: Uint8Array; signatureKey: Uint8Array }[];
     ownLeaf(groupId: Uint8Array): number;
     signContent(payload: Uint8Array): Uint8Array;
     mergePendingCommit(groupId: Uint8Array): void;
     clearPendingCommit(groupId: Uint8Array): void;
     /** `ratchetTree`: that epoch's tree, for a Welcome that left it out (else it throws `MlsMissingTree`). */
     joinByWelcome(welcome: Uint8Array, ratchetTree?: Uint8Array | null): Uint8Array;
-    joinByExternalCommit(groupInfo: Uint8Array, ratchetTree?: Uint8Array | null): { groupId: Uint8Array; commit: Uint8Array };
+    joinByExternalCommit(
+        groupInfo: Uint8Array,
+        ratchetTree?: Uint8Array | null
+    ): { groupId: Uint8Array; commit: Uint8Array };
     groupInfo(groupId: Uint8Array): Uint8Array;
     /** This epoch's GroupInfo, and the tree on its own once the group is large enough to leave it out. */
     groupInfoParts(groupId: Uint8Array): { groupInfo: Uint8Array; ratchetTree?: Uint8Array | null };
@@ -168,19 +174,38 @@ export interface MlsMemberLike {
     process(groupId: Uint8Array, message: Uint8Array): MlsProcessedOut;
     epoch(groupId: Uint8Array): bigint;
     /** The MLS exporter (RFC 9420 section 8.5) at the current epoch. Optional so a test double need not have it. */
-    exportSecret?(groupId: Uint8Array, label: string, context: Uint8Array, length: number): Uint8Array;
+    exportSecret?(
+        groupId: Uint8Array,
+        label: string,
+        context: Uint8Array,
+        length: number
+    ): Uint8Array;
     storeChanges(): { key: Uint8Array; value?: Uint8Array | null }[];
 }
 
 export interface MlsMemberClass {
     new (identity: Uint8Array, ciphersuite: number, seed: Uint8Array): MlsMemberLike;
-    restore(identity: Uint8Array, ciphersuite: number, seed: Uint8Array, keys: Uint8Array[], values: Uint8Array[], signaturePublicKey: Uint8Array): MlsMemberLike;
+    restore(
+        identity: Uint8Array,
+        ciphersuite: number,
+        seed: Uint8Array,
+        keys: Uint8Array[],
+        values: Uint8Array[],
+        signaturePublicKey: Uint8Array
+    ): MlsMemberLike;
 }
 
 /** `IndexedDbMlsStore`'s surface. */
 export interface MlsDeviceStore {
-    load(): Promise<{ keys: Uint8Array[]; values: Uint8Array[]; outbox: { id: number; message: Uint8Array }[] }>;
-    commit(changes: readonly { key: Uint8Array; value?: Uint8Array | null }[], messages?: readonly Uint8Array[]): Promise<number[]>;
+    load(): Promise<{
+        keys: Uint8Array[];
+        values: Uint8Array[];
+        outbox: { id: number; message: Uint8Array }[];
+    }>;
+    commit(
+        changes: readonly { key: Uint8Array; value?: Uint8Array | null }[],
+        messages?: readonly Uint8Array[]
+    ): Promise<number[]>;
     sent(id: number): Promise<void>;
 }
 
@@ -192,7 +217,17 @@ export interface MlsDeviceNotes {
 
 /** A refusal from the delivery service: `reason` is its `error` field. */
 /** The route ops of shared search segments. */
-export type SearchSegmentBody = Extract<MlsBody, { op: "claim-index-build" | "index-stretch" | "put-index-segment" | "index-segments" | "index-segment" }>;
+export type SearchSegmentBody = Extract<
+    MlsBody,
+    {
+        op:
+            | "claim-index-build"
+            | "index-stretch"
+            | "put-index-segment"
+            | "index-segments"
+            | "index-segment";
+    }
+>;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 export class MlsRequestError extends Error {
@@ -212,7 +247,11 @@ export type MlsTransport = (body: MlsBody) => Promise<Record<string, unknown>>;
 /** POST each op as JSON to the delivery route; a non-2xx answer throws `MlsRequestError`. */
 export function fetchTransport(endpoint = "/api/e2ee/mls"): MlsTransport {
     return async (body) => {
-        const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body)
+        });
         const answer = (await response.json().catch(() => ({}))) as Record<string, unknown>;
         if (!response.ok) throw requestError(response.status, answer);
         return answer;
@@ -229,7 +268,9 @@ export interface Sealing {
 /** The server's `group` answer as a `Sealing`; `inGroup` when this device already knows the conversation's group. */
 export function sealingFrom(answer: Record<string, unknown>, inGroup: boolean): Sealing {
     const open = answer.open === true;
-    const sealed = open ? false : Boolean(answer.group) || answer.sealed === true || (inGroup && answer.sealed !== false);
+    const sealed = open
+        ? false
+        : Boolean(answer.group) || answer.sealed === true || (inGroup && answer.sealed !== false);
     return { sealed, seals: typeof answer.seals === "boolean" ? answer.seals : !open, open };
 }
 
@@ -239,13 +280,20 @@ export function sealingFrom(answer: Record<string, unknown>, inGroup: boolean): 
  * load, and a page where that binding cannot load still sends plain messages
  * into a conversation that is not sealed.
  */
-export async function askSealing(channelId: string, transport: MlsTransport = fetchTransport()): Promise<Sealing> {
+export async function askSealing(
+    channelId: string,
+    transport: MlsTransport = fetchTransport()
+): Promise<Sealing> {
     return sealingFrom(await transport({ op: "group", channelId }), false);
 }
 
 /** A refused answer as the error a caller reads its reason and its reader's sentence from. */
 export function requestError(status: number, answer: Record<string, unknown>): MlsRequestError {
-    return new MlsRequestError(status, typeof answer.error === "string" ? answer.error : "unknown", typeof answer.text === "string" ? answer.text : undefined);
+    return new MlsRequestError(
+        status,
+        typeof answer.error === "string" ? answer.error : "unknown",
+        typeof answer.text === "string" ? answer.text : undefined
+    );
 }
 
 /** A message another member sent to the group. */
@@ -331,14 +379,22 @@ interface RosterAnswer {
 }
 
 function accountIds(value: unknown): string[] {
-    return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string" && ACCOUNT_ID.test(id)) : [];
+    return Array.isArray(value)
+        ? value.filter((id): id is string => typeof id === "string" && ACCOUNT_ID.test(id))
+        : [];
 }
 
 function deviceAddresses(value: unknown): string[] {
-    return Array.isArray(value) ? value.filter((address): address is string => typeof address === "string" && DEVICE_ADDRESS.test(address)) : [];
+    return Array.isArray(value)
+        ? value.filter(
+              (address): address is string =>
+                  typeof address === "string" && DEVICE_ADDRESS.test(address)
+          )
+        : [];
 }
 
-const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+const sameBytes = (a: Uint8Array, b: Uint8Array) =>
+    a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 interface LogEvent {
     seq: string;
@@ -363,7 +419,11 @@ export interface MlsDeviceOptions {
      * Without it the device still reads and distributes history keys in the
      * group, and writes no envelope for its own account.
      */
-    account?: { hpkePublicKey: Uint8Array; hpkePrivateKey: CryptoKey; previousPrivateKeys?: CryptoKey[] };
+    account?: {
+        hpkePublicKey: Uint8Array;
+        hpkePrivateKey: CryptoKey;
+        previousPrivateKeys?: CryptoKey[];
+    };
     /**
      * Where the history keys this device reads or makes are kept across
      * restarts, sealed (`IndexedDbHistoryKeyStore`). Without it they last one
@@ -382,11 +442,24 @@ export interface MlsDeviceOptions {
      * retried, as a failed `account-keys` call is. Without it every handed-out
      * key is taken as is (tests, and members the server runs).
      */
-    vouch?: (channelId: string, served: ReadonlyArray<{ userId: string; hpkePublicKey: Uint8Array; signPublicKey?: Uint8Array }>) => Promise<Set<string> | null>;
+    vouch?: (
+        channelId: string,
+        served: ReadonlyArray<{
+            userId: string;
+            hpkePublicKey: Uint8Array;
+            signPublicKey?: Uint8Array;
+        }>
+    ) => Promise<Set<string> | null>;
 }
 
 /** A message sealed and signed by this device, as `send-sealed` and `schedule-sealed` carry it. */
-type Seal = { clientKey: string; epoch: string; senderLeaf: number; ciphertext: string; signature: string };
+type Seal = {
+    clientKey: string;
+    epoch: string;
+    senderLeaf: number;
+    ciphertext: string;
+    signature: string;
+};
 /** The roster a send sealed without catching up names, for the server to check (`send-sealed`'s `current`). */
 type CurrentRoster = { accounts: string[]; devices: string[]; ciphersuite: 0x004f };
 
@@ -427,18 +500,29 @@ export class MlsDevice {
      * send whatever an earlier run committed and never got to send.
      */
     static async open(options: MlsDeviceOptions): Promise<MlsDevice> {
-        const random = options.random ?? ((length) => crypto.getRandomValues(new Uint8Array(length)));
+        const random =
+            options.random ?? ((length) => crypto.getRandomValues(new Uint8Array(length)));
         const suite = options.ciphersuite ?? MLS_SUITE;
         const identity = encoder.encode(`${options.userId}/${options.device}`);
         const snapshot = await options.store.load();
         const signatureKey = options.notes.getItem(noteKey(options.device, "signature-key"));
         let member: MlsMemberLike;
         if (snapshot.keys.length && signatureKey)
-            member = options.MlsMember.restore(identity, suite, random(32), snapshot.keys, snapshot.values, fromText(signatureKey));
+            member = options.MlsMember.restore(
+                identity,
+                suite,
+                random(32),
+                snapshot.keys,
+                snapshot.values,
+                fromText(signatureKey)
+            );
         else {
             member = new options.MlsMember(identity, suite, random(32));
             // Noted first: a store that carries notes in its commit (the server's) writes both at once.
-            options.notes.setItem(noteKey(options.device, "signature-key"), toText(member.signaturePublicKey()));
+            options.notes.setItem(
+                noteKey(options.device, "signature-key"),
+                toText(member.signaturePublicKey())
+            );
             await options.store.commit(member.storeChanges());
         }
         const device = new MlsDevice(options, member);
@@ -478,8 +562,16 @@ export class MlsDevice {
         });
         const held = typeof answer.heldKeyPackages === "number" ? answer.heldKeyPackages : 0;
         if (held >= KEY_PACKAGE_LOW) return;
-        const keyPackages = Array.from({ length: KEY_PACKAGE_TARGET - held }, () => toText(this.member.keyPackage()));
-        await this.commitAndSend({ op: "publish-key-packages", device: this.options.device, ciphersuite: this.ciphersuite as 0x004f, keyPackages, lastResort: false });
+        const keyPackages = Array.from({ length: KEY_PACKAGE_TARGET - held }, () =>
+            toText(this.member.keyPackage())
+        );
+        await this.commitAndSend({
+            op: "publish-key-packages",
+            device: this.options.device,
+            ciphersuite: this.ciphersuite as 0x004f,
+            keyPackages,
+            lastResort: false
+        });
     }
 
     /**
@@ -499,7 +591,10 @@ export class MlsDevice {
      * `open`, whether it is a public channel, labeled as not end-to-end encrypted.
      */
     async sealingOf(channelId: string): Promise<Sealing> {
-        return sealingFrom(await this.send({ op: "group", channelId }), this.groupOf(channelId) !== null);
+        return sealingFrom(
+            await this.send({ op: "group", channelId }),
+            this.groupOf(channelId) !== null
+        );
     }
 
     /** Whether this device is in the conversation's group (as far as it has read). */
@@ -522,15 +617,24 @@ export class MlsDevice {
             await this.pull(channelId);
             return this.groupOf(channelId) ?? (await this.rejoin(channelId));
         }
-        const groupId = (this.options.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n))))(16);
+        const groupId = (
+            this.options.random ?? ((n: number) => crypto.getRandomValues(new Uint8Array(n)))
+        )(16);
         this.member.createGroup(groupId);
-        const body: MlsBody = { op: "create-group", channelId, groupId: toText(groupId), ciphersuite: this.ciphersuite as 0x004f, groupInfo: toText(this.member.groupInfo(groupId)) };
+        const body: MlsBody = {
+            op: "create-group",
+            channelId,
+            groupId: toText(groupId),
+            ciphersuite: this.ciphersuite as 0x004f,
+            groupInfo: toText(this.member.groupInfo(groupId))
+        };
         // Recorded before sending, so a restart that resends the create knows the group is this one.
         this.setGroup(channelId, groupId);
         try {
             await this.commitAndSend(body);
         } catch (caught) {
-            if (!(caught instanceof MlsRequestError) || caught.reason !== "groupExists") throw caught;
+            if (!(caught instanceof MlsRequestError) || caught.reason !== "groupExists")
+                throw caught;
             // Another device created it first: join that one.
             this.setGroup(channelId, null);
             return this.rejoin(channelId);
@@ -570,7 +674,9 @@ export class MlsDevice {
         await this.pull(channelId);
         if (this.groupOf(channelId)) return false;
         const own = `${this.options.userId}/`;
-        const accountIn = (groupId: Uint8Array) => this.member.members(groupId).filter((m) => decoder.decode(m.identity).startsWith(own)).length > 1;
+        const accountIn = (groupId: Uint8Array) =>
+            this.member.members(groupId).filter((m) => decoder.decode(m.identity).startsWith(own))
+                .length > 1;
         return (await this.externalJoin(channelId, accountIn)) !== null;
     }
 
@@ -588,12 +694,21 @@ export class MlsDevice {
                 wanted = wanted.filter((id) => !present.has(id));
                 if (!wanted.length) return [];
             }
-            const claimed = await this.send({ op: "claim-key-packages", channelId, userIds: wanted, ciphersuite: this.ciphersuite as 0x004f });
+            const claimed = await this.send({
+                op: "claim-key-packages",
+                channelId,
+                userIds: wanted,
+                ciphersuite: this.ciphersuite as 0x004f
+            });
             const packages = claimed.keyPackages as { address: string; keyPackage: string }[];
             if (!packages.length) return [];
             const epoch = this.member.epoch(groupId);
-            const out = this.member.addMembers(groupId, packages.map((p) => fromText(p.keyPackage)));
-            if (!out.welcome || !out.groupInfo) throw new Error("an MLS add commit came back without its Welcome or GroupInfo");
+            const out = this.member.addMembers(
+                groupId,
+                packages.map((p) => fromText(p.keyPackage))
+            );
+            if (!out.welcome || !out.groupInfo)
+                throw new Error("an MLS add commit came back without its Welcome or GroupInfo");
             const welcome = toText(out.welcome);
             const body: CommitBody = {
                 op: "commit",
@@ -606,7 +721,9 @@ export class MlsDevice {
                 ...(out.ratchetTree ? { ratchetTree: toText(out.ratchetTree) } : {})
             };
             if (await this.settleCommit(body, groupId)) {
-                await this.distributeHistoryKey(channelId, [...new Set(packages.map((p) => p.address.slice(0, p.address.indexOf("/"))))]);
+                await this.distributeHistoryKey(channelId, [
+                    ...new Set(packages.map((p) => p.address.slice(0, p.address.indexOf("/"))))
+                ]);
                 return packages.map((p) => p.address);
             }
             // The epoch moved under us: catch up and claim fresh packages (the claimed ones are spent).
@@ -632,7 +749,11 @@ export class MlsDevice {
      */
     async reconcile(channelId: string): Promise<void> {
         // The migrated history is passed on beside the roster, not ahead of it: neither waits on the other.
-        await Promise.all([this.shareLegacyKey(channelId), this.shareEpochKeys(channelId), this.reconcileLeaves(channelId)]);
+        await Promise.all([
+            this.shareLegacyKey(channelId),
+            this.shareEpochKeys(channelId),
+            this.reconcileLeaves(channelId)
+        ]);
     }
 
     /**
@@ -645,12 +766,24 @@ export class MlsDevice {
         if (!roster.length) return null;
         const leaves = this.leafAddresses(groupId).filter((address) => address !== this.address);
         const pages: string[][] = [];
-        for (let start = 0; start < roster.length; start += ROSTER_PAGE) pages.push(roster.slice(start, start + ROSTER_PAGE));
+        for (let start = 0; start < roster.length; start += ROSTER_PAGE)
+            pages.push(roster.slice(start, start + ROSTER_PAGE));
         const answers = await Promise.all(
             pages.map(async (accounts) => {
                 const page = new Set(accounts);
-                const devices = leaves.filter((address) => page.has(address.slice(0, address.indexOf("/")))).slice(0, ROSTER_PAGE);
-                return { page, answer: await this.send({ op: "roster", channelId, accounts, devices, ciphersuite: this.ciphersuite as 0x004f }) };
+                const devices = leaves
+                    .filter((address) => page.has(address.slice(0, address.indexOf("/"))))
+                    .slice(0, ROSTER_PAGE);
+                return {
+                    page,
+                    answer: await this.send({
+                        op: "roster",
+                        channelId,
+                        accounts,
+                        devices,
+                        ciphersuite: this.ciphersuite as 0x004f
+                    })
+                };
             })
         );
         const departed = new Set<string>();
@@ -659,7 +792,8 @@ export class MlsDevice {
         for (const { page, answer } of answers) {
             for (const id of accountIds(answer.departed)) departed.add(id);
             for (const id of accountIds(answer.joinable)) joinable.add(id);
-            for (const address of deviceAddresses(answer.retired)) if (page.has(address.slice(0, address.indexOf("/")))) retired.add(address);
+            for (const address of deviceAddresses(answer.retired))
+                if (page.has(address.slice(0, address.indexOf("/")))) retired.add(address);
         }
         return { departed, joinable, retired };
     }
@@ -671,7 +805,10 @@ export class MlsDevice {
      * caught up; without it the roster is asked now. Answers whether it left
      * nobody for a later send to add (`settled`).
      */
-    private async reconcileLeaves(channelId: string, asked?: Promise<RosterAnswer | null>): Promise<boolean> {
+    private async reconcileLeaves(
+        channelId: string,
+        asked?: Promise<RosterAnswer | null>
+    ): Promise<boolean> {
         const found = await (asked ?? this.askRoster(channelId, this.requireGroup(channelId)));
         if (!found) return false;
         const { departed, joinable, retired } = found;
@@ -679,14 +816,21 @@ export class MlsDevice {
         retired.delete(this.address);
         if (departed.size || retired.size) {
             const prefixes = [...departed].map((id) => `${id}/`);
-            await this.removeLeaves(channelId, (identity) => identity !== this.address && (retired.has(identity) || prefixes.some((prefix) => identity.startsWith(prefix))));
+            await this.removeLeaves(
+                channelId,
+                (identity) =>
+                    identity !== this.address &&
+                    (retired.has(identity) ||
+                        prefixes.some((prefix) => identity.startsWith(prefix)))
+            );
         }
         const present = new Set(this.rosterAccounts(this.requireGroup(channelId)));
         // A newcomer past the tree's headroom is left to join by its own external
         // commit when it opens the conversation, which fills its path: added
         // here, its closed device would be one more leaf every later commit
         // encrypts to, and past the headroom no commit fits (docs row 12).
-        const headroom = this.member.addHeadroom?.(this.requireGroup(channelId)) ?? Number.POSITIVE_INFINITY;
+        const headroom =
+            this.member.addHeadroom?.(this.requireGroup(channelId)) ?? Number.POSITIVE_INFINITY;
         const newcomers = [...joinable].filter((id) => !present.has(id) && !departed.has(id));
         const adding = newcomers.slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, headroom));
         // Whether nobody is left for a later send to add: what lets that send skip the catch-up.
@@ -695,7 +839,10 @@ export class MlsDevice {
         return this.addAccounts(channelId, adding).then(
             () => everyone,
             (caught: unknown) => {
-                console.warn("polaris: people new to a sealed conversation could not be added to its group:", caught);
+                console.warn(
+                    "polaris: people new to a sealed conversation could not be added to its group:",
+                    caught
+                );
                 return false;
             }
         );
@@ -703,7 +850,9 @@ export class MlsDevice {
 
     /** The device addresses holding a leaf in this copy of the group, this device's own among them. */
     private leafAddresses(groupId: Uint8Array): string[] {
-        return [...new Set(this.member.members(groupId).map((m) => decoder.decode(m.identity)))].filter((address) => DEVICE_ADDRESS.test(address));
+        return [
+            ...new Set(this.member.members(groupId).map((m) => decoder.decode(m.identity)))
+        ].filter((address) => DEVICE_ADDRESS.test(address));
     }
 
     /**
@@ -731,7 +880,11 @@ export class MlsDevice {
      */
     async removeAccounts(channelId: string, userIds: string[]): Promise<string[]> {
         const prefixes = userIds.map((id) => `${id}/`);
-        return this.removeLeaves(channelId, (identity) => prefixes.some((prefix) => identity.startsWith(prefix)) && identity !== this.address);
+        return this.removeLeaves(
+            channelId,
+            (identity) =>
+                prefixes.some((prefix) => identity.startsWith(prefix)) && identity !== this.address
+        );
     }
 
     /**
@@ -743,9 +896,14 @@ export class MlsDevice {
      * route is split (`removeBatch`), so the budget is one commit per leaf at
      * worst: every commit takes at least one out.
      */
-    private async removeLeaves(channelId: string, pick: (identity: string) => boolean): Promise<string[]> {
+    private async removeLeaves(
+        channelId: string,
+        pick: (identity: string) => boolean
+    ): Promise<string[]> {
         const own = this.member.ownLeaf(this.requireGroup(channelId));
-        const picked = this.member.members(this.requireGroup(channelId)).filter((m) => m.leaf !== own && pick(decoder.decode(m.identity))).length;
+        const picked = this.member
+            .members(this.requireGroup(channelId))
+            .filter((m) => m.leaf !== own && pick(decoder.decode(m.identity))).length;
         const commits = picked + COMMIT_ATTEMPTS;
         const removed = new Set<string>();
         for (let round = 0; round < commits; round++) {
@@ -764,28 +922,39 @@ export class MlsDevice {
      * send as not delivered yet (`commitTooLarge`, 503: the outbox tries it
      * again), since the members filling their paths (`fillPath`) shrink it.
      */
-    private async removeBatch(channelId: string, pick: (identity: string) => boolean): Promise<string[]> {
+    private async removeBatch(
+        channelId: string,
+        pick: (identity: string) => boolean
+    ): Promise<string[]> {
         for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
             const groupId = this.requireGroup(channelId);
             const own = this.member.ownLeaf(groupId);
-            let leaves = this.member.members(groupId).flatMap((m) => {
-                const identity = decoder.decode(m.identity);
-                return m.leaf !== own && pick(identity) ? [{ leaf: m.leaf, identity }] : [];
-            }).slice(0, this.options.batch?.remove ?? REMOVE_BATCH);
+            let leaves = this.member
+                .members(groupId)
+                .flatMap((m) => {
+                    const identity = decoder.decode(m.identity);
+                    return m.leaf !== own && pick(identity) ? [{ leaf: m.leaf, identity }] : [];
+                })
+                .slice(0, this.options.batch?.remove ?? REMOVE_BATCH);
             if (!leaves.length) return [];
             const epoch = this.member.epoch(groupId);
             let out: MlsCommitOut;
             for (;;) {
                 try {
-                    out = this.member.removeMembers(groupId, leaves.map((l) => l.leaf));
+                    out = this.member.removeMembers(
+                        groupId,
+                        leaves.map((l) => l.leaf)
+                    );
                     break;
                 } catch (caught) {
-                    if ((caught as { code?: unknown } | null)?.code !== "MlsCommitTooLarge") throw caught;
+                    if ((caught as { code?: unknown } | null)?.code !== "MlsCommitTooLarge")
+                        throw caught;
                     if (leaves.length === 1) throw new MlsRequestError(503, "commitTooLarge");
                     leaves = leaves.slice(0, Math.ceil(leaves.length / 2));
                 }
             }
-            if (!out.groupInfo) throw new Error("an MLS remove commit came back without its GroupInfo");
+            if (!out.groupInfo)
+                throw new Error("an MLS remove commit came back without its GroupInfo");
             const body: CommitBody = {
                 op: "commit",
                 channelId,
@@ -816,7 +985,13 @@ export class MlsDevice {
         const groupId = this.requireGroup(channelId);
         const epoch = this.member.epoch(groupId);
         const payload = this.member.encrypt(groupId, framed(CONTENT_KIND, plaintext));
-        await this.commitAndSend({ op: "application", channelId, device: this.options.device, epoch: epoch.toString(), payload: toText(payload) });
+        await this.commitAndSend({
+            op: "application",
+            channelId,
+            device: this.options.device,
+            epoch: epoch.toString(),
+            payload: toText(payload)
+        });
     }
 
     /**
@@ -837,29 +1012,38 @@ export class MlsDevice {
             /** Which of `uploads` are to be seen once, by position, with their timers (their keys stay in the seal). */
             viewOnce?: readonly ViewOnceChoice[];
             /** A sealed poll: how many answers it has (their words are in the seal) and its rules. */
-            poll?: { options: number; multiple: boolean; hideResults: boolean; anonymous: boolean; hours: number };
+            poll?: {
+                options: number;
+                multiple: boolean;
+                hideResults: boolean;
+                anonymous: boolean;
+                hours: number;
+            };
             /** A new forum post: its tags (its title is in the seal). */
             forum?: { tagIds: readonly string[] };
         } = {}
     ): Promise<string> {
         const clientKey = options.clientKey ?? randomUuid();
-        const store = (seal: Seal, current?: CurrentRoster) => this.send({
-            op: "send-sealed",
-            channelId,
-            device: this.options.device,
-            clientKey: seal.clientKey,
-            parentId: options.parentId ?? null,
-            replyToId: options.replyToId ?? null,
-            ...(options.uploads?.length ? { uploads: [...options.uploads] } : {}),
-            ...(options.viewOnce?.length ? { viewOnce: options.viewOnce.map((one) => ({ ...one })) } : {}),
-            ...(options.poll ? { poll: options.poll } : {}),
-            ...(options.forum ? { forum: { tagIds: [...options.forum.tagIds] } } : {}),
-            epoch: seal.epoch,
-            senderLeaf: seal.senderLeaf,
-            ciphertext: seal.ciphertext,
-            signature: seal.signature,
-            ...(current ? { current } : {})
-        });
+        const store = (seal: Seal, current?: CurrentRoster) =>
+            this.send({
+                op: "send-sealed",
+                channelId,
+                device: this.options.device,
+                clientKey: seal.clientKey,
+                parentId: options.parentId ?? null,
+                replyToId: options.replyToId ?? null,
+                ...(options.uploads?.length ? { uploads: [...options.uploads] } : {}),
+                ...(options.viewOnce?.length
+                    ? { viewOnce: options.viewOnce.map((one) => ({ ...one })) }
+                    : {}),
+                ...(options.poll ? { poll: options.poll } : {}),
+                ...(options.forum ? { forum: { tagIds: [...options.forum.tagIds] } } : {}),
+                epoch: seal.epoch,
+                senderLeaf: seal.senderLeaf,
+                ciphertext: seal.ciphertext,
+                signature: seal.signature,
+                ...(current ? { current } : {})
+            });
         // In a conversation whose last catch-up found nothing to do, sealed at
         // once: the catch-up's round trip was most of what a sealed message
         // took longer than a plain one to arrive (BUG-0224). The server stores
@@ -868,9 +1052,15 @@ export class MlsDevice {
         const current = this.settled.has(channelId) ? this.currentRoster(channelId) : null;
         if (current) {
             try {
-                return String((await store(await this.sealHeld(channelId, plaintext, clientKey), current)).id);
+                return String(
+                    (await store(await this.sealHeld(channelId, plaintext, clientKey), current)).id
+                );
             } catch (caught) {
-                if (!(caught instanceof MlsRequestError && (caught.reason === "staleEpoch" || caught.reason === "rosterChanged"))) throw caught;
+                if (!(
+                    caught instanceof MlsRequestError &&
+                    (caught.reason === "staleEpoch" || caught.reason === "rosterChanged")
+                ))
+                    throw caught;
                 this.settled.delete(channelId);
             }
         }
@@ -883,7 +1073,8 @@ export class MlsDevice {
         if (!groupId) return null;
         const accounts = this.rosterAccounts(groupId);
         const devices = this.leafAddresses(groupId).filter((address) => address !== this.address);
-        if (!accounts.length || accounts.length > ROSTER_PAGE || devices.length > ROSTER_PAGE) return null;
+        if (!accounts.length || accounts.length > ROSTER_PAGE || devices.length > ROSTER_PAGE)
+            return null;
         return { accounts, devices, ciphersuite: this.ciphersuite as 0x004f };
     }
 
@@ -894,9 +1085,19 @@ export class MlsDevice {
     async scheduleSealed(
         channelId: string,
         plaintext: Uint8Array | PromiseLike<Uint8Array>,
-        options: { clientKey?: string; parentId?: string | null; replyToId?: string | null; uploads?: readonly string[]; sendAt: string }
+        options: {
+            clientKey?: string;
+            parentId?: string | null;
+            replyToId?: string | null;
+            uploads?: readonly string[];
+            sendAt: string;
+        }
     ): Promise<string> {
-        const seal = await this.sealCurrent(channelId, plaintext, options.clientKey ?? randomUuid());
+        const seal = await this.sealCurrent(
+            channelId,
+            plaintext,
+            options.clientKey ?? randomUuid()
+        );
         const answer = await this.send({
             op: "schedule-sealed",
             channelId,
@@ -920,7 +1121,11 @@ export class MlsDevice {
      * message id; `stored` is what the server holds now. Answers false when it
      * does not open on this device, which leaves it waiting as it was.
      */
-    async resealScheduled(channelId: string, scheduledId: string, stored: SealedStored): Promise<boolean> {
+    async resealScheduled(
+        channelId: string,
+        scheduledId: string,
+        stored: SealedStored
+    ): Promise<boolean> {
         const plaintext = await this.openStored(channelId, stored);
         if (!plaintext) return false;
         const seal = await this.sealCurrent(channelId, plaintext, stored.clientKey);
@@ -947,7 +1152,11 @@ export class MlsDevice {
      * The group brought up to date, then `plaintext` sealed under its current
      * epoch's history key and signed by this device, bound to `clientKey`.
      */
-    private async sealCurrent(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<Seal> {
+    private async sealCurrent(
+        channelId: string,
+        plaintext: Uint8Array | PromiseLike<Uint8Array>,
+        clientKey: string
+    ): Promise<Seal> {
         const before = this.requireGroup(channelId);
         const epochBefore = this.member.epoch(before);
         // The roster is asked while the log is read, not after it: one round
@@ -958,23 +1167,42 @@ export class MlsDevice {
         ahead.catch(() => undefined);
         await this.pull(channelId);
         const caughtUp = this.requireGroup(channelId);
-        const unmoved = toText(caughtUp) === toText(before) && this.member.epoch(caughtUp) === epochBefore;
-        if (await this.reconcileLeaves(channelId, unmoved ? ahead : undefined)) this.settled.add(channelId);
+        const unmoved =
+            toText(caughtUp) === toText(before) && this.member.epoch(caughtUp) === epochBefore;
+        if (await this.reconcileLeaves(channelId, unmoved ? ahead : undefined))
+            this.settled.add(channelId);
         else this.settled.delete(channelId);
         return this.sealHeld(channelId, plaintext, clientKey);
     }
 
     /** `plaintext` sealed over the group as this copy holds it, with no catch-up first. */
-    private async sealHeld(channelId: string, plaintext: Uint8Array | PromiseLike<Uint8Array>, clientKey: string): Promise<Seal> {
+    private async sealHeld(
+        channelId: string,
+        plaintext: Uint8Array | PromiseLike<Uint8Array>,
+        clientKey: string
+    ): Promise<Seal> {
         // Passed on beside the message, never ahead of it: best effort, and it touches no group state.
         void this.shareLegacyKey(channelId);
         void this.shareEpochKeys(channelId);
         // Never sent in the clear instead: without a key the caller shows the send as failed.
         const { groupId, epoch, key } = await this.writingKey(channelId);
-        const binding = { conversationId: channelId, epoch, messageId: clientKey, senderLeaf: this.member.ownLeaf(groupId) };
+        const binding = {
+            conversationId: channelId,
+            epoch,
+            messageId: clientKey,
+            senderLeaf: this.member.ownLeaf(groupId)
+        };
         const ciphertext = await content.sealMessage(key, binding, await plaintext);
-        const signature = this.member.signContent(await content.messageSignaturePayload(binding, ciphertext));
-        return { clientKey, epoch: epoch.toString(), senderLeaf: binding.senderLeaf, ciphertext: toText(ciphertext), signature: toText(signature) };
+        const signature = this.member.signContent(
+            await content.messageSignaturePayload(binding, ciphertext)
+        );
+        return {
+            clientKey,
+            epoch: epoch.toString(),
+            senderLeaf: binding.senderLeaf,
+            ciphertext: toText(ciphertext),
+            signature: toText(signature)
+        };
     }
 
     /**
@@ -983,7 +1211,12 @@ export class MlsDevice {
      * so somebody who left cannot open it. `voter` is this account on a public
      * poll and null on an anonymous one. Answers what the server stores.
      */
-    async sealBallot(channelId: string, pollId: string, voter: string | null, picks: readonly number[]): Promise<{ ballotId: string; epoch: string; sealed: string }> {
+    async sealBallot(
+        channelId: string,
+        pollId: string,
+        voter: string | null,
+        picks: readonly number[]
+    ): Promise<{ ballotId: string; epoch: string; sealed: string }> {
         this.requireGroup(channelId);
         await this.pull(channelId);
         await this.reconcile(channelId);
@@ -1000,7 +1233,12 @@ export class MlsDevice {
      * group's current history key, the group brought up to date first as for
      * a send. Answers what the server stores.
      */
-    async sealReactions(channelId: string, messageId: string, reactor: string, emoji: readonly string[]): Promise<{ setId: string; epoch: string; sealed: string }> {
+    async sealReactions(
+        channelId: string,
+        messageId: string,
+        reactor: string,
+        emoji: readonly string[]
+    ): Promise<{ setId: string; epoch: string; sealed: string }> {
         this.requireGroup(channelId);
         await this.pull(channelId);
         await this.reconcile(channelId);
@@ -1013,22 +1251,40 @@ export class MlsDevice {
     }
 
     /** The emoji of a stored set, or null for one that does not open here (bound to its row's person and message). */
-    async openReactions(channelId: string, row: { messageId: string; userId: string; setId: string; epoch: string; sealed: string }): Promise<string[] | null> {
+    async openReactions(
+        channelId: string,
+        row: { messageId: string; userId: string; setId: string; epoch: string; sealed: string }
+    ): Promise<string[] | null> {
         const epoch = BigInt(row.epoch);
         const key = await this.historyKey(channelId, epoch).catch(() => null);
         if (!key) return null;
-        const binding = { conversationId: channelId, epoch, messageId: row.messageId, setId: row.setId, reactor: row.userId };
-        const opened = await content.openReactions(key, binding, fromText(row.sealed)).catch(() => null);
+        const binding = {
+            conversationId: channelId,
+            epoch,
+            messageId: row.messageId,
+            setId: row.setId,
+            reactor: row.userId
+        };
+        const opened = await content
+            .openReactions(key, binding, fromText(row.sealed))
+            .catch(() => null);
         return opened ? content.decodeReactions(opened) : null;
     }
 
     /** The picks of a stored ballot, or null for one that does not open here. */
-    async openBallot(channelId: string, pollId: string, voter: string | null, row: { ballotId: string; epoch: string; sealed: string }): Promise<number[] | null> {
+    async openBallot(
+        channelId: string,
+        pollId: string,
+        voter: string | null,
+        row: { ballotId: string; epoch: string; sealed: string }
+    ): Promise<number[] | null> {
         const epoch = BigInt(row.epoch);
         const key = await this.historyKey(channelId, epoch).catch(() => null);
         if (!key) return null;
         const binding = { conversationId: channelId, epoch, pollId, ballotId: row.ballotId, voter };
-        const opened = await content.openBallot(key, binding, fromText(row.sealed)).catch(() => null);
+        const opened = await content
+            .openBallot(key, binding, fromText(row.sealed))
+            .catch(() => null);
         return opened ? content.decodeBallot(opened) : null;
     }
 
@@ -1038,11 +1294,18 @@ export class MlsDevice {
      * with the epoch's history key. A message that fails either comes back
      * without content (`opened: null`), never with what it claimed.
      */
-    async readSealed(channelId: string, messageIds: string[], handed: readonly SealedWire[] = []): Promise<MlsSealedMessage[]> {
+    async readSealed(
+        channelId: string,
+        messageIds: string[],
+        handed: readonly SealedWire[] = []
+    ): Promise<MlsSealedMessage[]> {
         // Rows that came with the page of messages are checked exactly as fetched ones: only the rest are asked for.
         const have = new Map(handed.map((row) => [row.id, row]));
         const ask = messageIds.filter((id) => !have.has(id));
-        const asked = ask.length ? ((await this.send({ op: "read-sealed", channelId, messageIds: ask })).messages as SealedWire[]) : [];
+        const asked = ask.length
+            ? ((await this.send({ op: "read-sealed", channelId, messageIds: ask }))
+                  .messages as SealedWire[])
+            : [];
         const rows = [...messageIds.flatMap((id) => have.get(id) ?? []), ...asked];
         const out: MlsSealedMessage[] = [];
         // Every row checked and opened at once (BUG-0104): one after another, a page of 100 waited on 100
@@ -1052,7 +1315,9 @@ export class MlsDevice {
                 const revision = row.revision ?? 0;
                 // A version below one this device has seen is the server handing back an earlier one: not shown as the message.
                 const current = revision >= this.revisionFloor(channelId, row.id);
-                return current && this.firstRowFor(channelId, row) ? this.openStoredState(channelId, row) : Promise.resolve({ opened: null, waiting: false });
+                return current && this.firstRowFor(channelId, row)
+                    ? this.openStoredState(channelId, row)
+                    : Promise.resolve({ opened: null, waiting: false });
             })
         );
         for (const [at, row] of rows.entries()) {
@@ -1064,7 +1329,8 @@ export class MlsDevice {
             if (opened) {
                 this.raiseRevisionFloor(channelId, row.id, revision);
                 this.rowOf.set(`${channelId}/${row.clientKey}`, row.id);
-                const oldest = this.rowOf.size > ROWS_REMEMBERED ? this.rowOf.keys().next().value : undefined;
+                const oldest =
+                    this.rowOf.size > ROWS_REMEMBERED ? this.rowOf.keys().next().value : undefined;
                 if (oldest !== undefined) this.rowOf.delete(oldest);
             }
             out.push({
@@ -1086,7 +1352,11 @@ export class MlsDevice {
      * checked as `readSealed` checks the message; null for one that does not
      * check out or that no key here opens.
      */
-    async openVersions(channelId: string, messageId: string, versions: readonly SealedStored[]): Promise<(Uint8Array | null)[]> {
+    async openVersions(
+        channelId: string,
+        messageId: string,
+        versions: readonly SealedStored[]
+    ): Promise<(Uint8Array | null)[]> {
         const out: (Uint8Array | null)[] = [];
         for (const version of versions) {
             const opened = await this.openStored(channelId, version);
@@ -1113,7 +1383,9 @@ export class MlsDevice {
 
     /** The lowest revision this device still takes as the message's current one (0 when it has seen none). */
     private revisionFloor(channelId: string, messageId: string): number {
-        const kept = Number(this.options.notes.getItem(this.note(`revision/${channelId}/${messageId}`)) ?? 0);
+        const kept = Number(
+            this.options.notes.getItem(this.note(`revision/${channelId}/${messageId}`)) ?? 0
+        );
         return Number.isSafeInteger(kept) && kept > 0 ? kept : 0;
     }
 
@@ -1125,7 +1397,10 @@ export class MlsDevice {
     private raiseRevisionFloor(channelId: string, messageId: string, revision: number): void {
         if (revision <= this.revisionFloor(channelId, messageId)) return;
         try {
-            this.options.notes.setItem(this.note(`revision/${channelId}/${messageId}`), String(revision));
+            this.options.notes.setItem(
+                this.note(`revision/${channelId}/${messageId}`),
+                String(revision)
+            );
         } catch (caught) {
             // A full store only loses the floor for this message; the message still opens.
             console.warn("polaris: a sealed message's revision could not be kept:", caught);
@@ -1142,7 +1417,13 @@ export class MlsDevice {
         const answer = await this.send({ op: "read-sealed", channelId, messageIds: [messageId] });
         const row = (answer.messages as SealedWire[]).find((entry) => entry.id === messageId);
         if (!row || !(await this.openStored(channelId, row))) return null;
-        const binding = { conversationId: channelId, epoch: BigInt(row.epoch), messageId: row.clientKey, senderLeaf: row.senderLeaf, revision: row.revision ?? 0 };
+        const binding = {
+            conversationId: channelId,
+            epoch: BigInt(row.epoch),
+            messageId: row.clientKey,
+            senderLeaf: row.senderLeaf,
+            revision: row.revision ?? 0
+        };
         const key = await this.historyKey(channelId, binding.epoch).catch(() => null);
         return key ? toText(await content.messageDisclosure(key, binding)) : null;
     }
@@ -1152,21 +1433,39 @@ export class MlsDevice {
     }
 
     /** As `openStored`, and whether it failed only for want of its epoch's key (`MlsSealedMessage.waiting`). */
-    private async openStoredState(channelId: string, row: SealedStored): Promise<{ opened: Uint8Array | null; waiting: boolean }> {
+    private async openStoredState(
+        channelId: string,
+        row: SealedStored
+    ): Promise<{ opened: Uint8Array | null; waiting: boolean }> {
         const none = { opened: null, waiting: false };
         const epoch = BigInt(row.epoch);
         const revision = row.revision ?? 0;
-        if (!Number.isSafeInteger(revision) || revision < 0 || revision > content.MAX_REVISION) return none;
-        const binding = { conversationId: channelId, epoch, messageId: row.clientKey, senderLeaf: row.senderLeaf, revision };
+        if (!Number.isSafeInteger(revision) || revision < 0 || revision > content.MAX_REVISION)
+            return none;
+        const binding = {
+            conversationId: channelId,
+            epoch,
+            messageId: row.clientKey,
+            senderLeaf: row.senderLeaf,
+            revision
+        };
         const ciphertext = fromText(row.ciphertext);
         // The key is fetched while the signature is checked: in a row, a new epoch's first message waited on both.
         const [signed, key] = await Promise.all([
-            content.verifyMessageSignature(fromText(row.signatureKey), binding, ciphertext, fromText(row.signature)),
+            content.verifyMessageSignature(
+                fromText(row.signatureKey),
+                binding,
+                ciphertext,
+                fromText(row.signature)
+            ),
             this.historyKey(channelId, epoch).catch(() => null)
         ]);
         if (!signed) return none;
         if (!key) return { opened: null, waiting: true };
-        return { opened: await content.openMessage(key, binding, ciphertext).catch(() => null), waiting: false };
+        return {
+            opened: await content.openMessage(key, binding, ciphertext).catch(() => null),
+            waiting: false
+        };
     }
 
     /**
@@ -1185,27 +1484,45 @@ export class MlsDevice {
             try {
                 return await this.editSealedOnce(channelId, messageId, plaintext);
             } catch (caught) {
-                if (attempt >= EDIT_ATTEMPTS || !(caught instanceof MlsRequestError) || caught.reason !== "staleRevision") throw caught;
+                if (
+                    attempt >= EDIT_ATTEMPTS ||
+                    !(caught instanceof MlsRequestError) ||
+                    caught.reason !== "staleRevision"
+                )
+                    throw caught;
             }
         }
     }
 
-    private async editSealedOnce(channelId: string, messageId: string, plaintext: Uint8Array): Promise<string> {
+    private async editSealedOnce(
+        channelId: string,
+        messageId: string,
+        plaintext: Uint8Array
+    ): Promise<string> {
         const read = await this.send({ op: "read-sealed", channelId, messageIds: [messageId] });
         const stored = (read.messages as SealedWire[]).find((row) => row.id === messageId);
         if (!stored?.clientKey) throw new MlsRequestError(404, "notSealed");
         const { clientKey } = stored;
         const current = stored.revision ?? 0;
         // Never an edit over a version older than one this device has seen: the server would be hiding the latest.
-        if (current < this.revisionFloor(channelId, messageId) || current >= content.MAX_REVISION) throw new MlsRequestError(409, "staleRevision");
+        if (current < this.revisionFloor(channelId, messageId) || current >= content.MAX_REVISION)
+            throw new MlsRequestError(409, "staleRevision");
         const revision = current + 1;
         await this.pull(channelId);
         await this.reconcile(channelId);
         // Never sent in the clear instead: without a key the caller puts the old text back.
         const { groupId, epoch, key } = await this.writingKey(channelId);
-        const binding = { conversationId: channelId, epoch, messageId: clientKey, senderLeaf: this.member.ownLeaf(groupId), revision };
+        const binding = {
+            conversationId: channelId,
+            epoch,
+            messageId: clientKey,
+            senderLeaf: this.member.ownLeaf(groupId),
+            revision
+        };
         const ciphertext = await content.sealMessage(key, binding, plaintext);
-        const signature = this.member.signContent(await content.messageSignaturePayload(binding, ciphertext));
+        const signature = this.member.signContent(
+            await content.messageSignaturePayload(binding, ciphertext)
+        );
         const answer = await this.send({
             op: "edit-sealed",
             channelId,
@@ -1225,10 +1542,17 @@ export class MlsDevice {
     async sync(channelId: string): Promise<MlsApplication[]> {
         await this.pull(channelId);
         await this.fillPath(channelId).catch((caught: unknown) => {
-            console.warn("polaris: this device could not fill its path in a large sealed conversation:", caught);
+            console.warn(
+                "polaris: this device could not fill its path in a large sealed conversation:",
+                caught
+            );
         });
         const mine = this.inbox.filter((m) => m.channelId === channelId);
-        this.inbox.splice(0, this.inbox.length, ...this.inbox.filter((m) => m.channelId !== channelId));
+        this.inbox.splice(
+            0,
+            this.inbox.length,
+            ...this.inbox.filter((m) => m.channelId !== channelId)
+        );
         return mine;
     }
 
@@ -1249,15 +1573,22 @@ export class MlsDevice {
         const groupId = this.groupOf(channelId);
         if (!groupId) return false;
         const members = this.member.members(groupId).length;
-        if (members < (this.options.fill?.minMembers ?? FILL_MIN_MEMBERS) || this.member.blankPath(groupId) === 0) {
+        if (
+            members < (this.options.fill?.minMembers ?? FILL_MIN_MEMBERS) ||
+            this.member.blankPath(groupId) === 0
+        ) {
             this.fillDue.delete(channelId);
             return false;
         }
         let due = this.fillDue.get(channelId);
         if (due === undefined) {
             const spread = Math.min(this.options.fill?.spreadMs ?? FILL_SPREAD_MS, members * 100);
-            const [a = 0, b = 0, c = 0, d = 0] = (this.options.random ?? ((n) => crypto.getRandomValues(new Uint8Array(n))))(4);
-            due = now + Math.floor((((a << 24) | (b << 16) | (c << 8) | d) >>> 0) / 2 ** 32 * spread);
+            const [a = 0, b = 0, c = 0, d = 0] = (
+                this.options.random ?? ((n) => crypto.getRandomValues(new Uint8Array(n)))
+            )(4);
+            due =
+                now +
+                Math.floor(((((a << 24) | (b << 16) | (c << 8) | d) >>> 0) / 2 ** 32) * spread);
             this.fillDue.set(channelId, due);
         }
         if (now < due) return false;
@@ -1297,7 +1628,9 @@ export class MlsDevice {
      * it makes for that epoch. Never a second key for an epoch somebody else
      * made, and never a wait on a timer. Throws only when no key could be had.
      */
-    private async writingKey(channelId: string): Promise<{ groupId: Uint8Array; epoch: bigint; key: Uint8Array }> {
+    private async writingKey(
+        channelId: string
+    ): Promise<{ groupId: Uint8Array; epoch: bigint; key: Uint8Array }> {
         for (let attempt = 0; attempt <= COMMIT_ATTEMPTS; attempt++) {
             const groupId = this.requireGroup(channelId);
             const epoch = this.member.epoch(groupId);
@@ -1308,7 +1641,8 @@ export class MlsDevice {
                 continue;
             }
             const out = this.member.selfUpdate(groupId);
-            if (!out.groupInfo) throw new Error("an MLS update commit came back without its GroupInfo");
+            if (!out.groupInfo)
+                throw new Error("an MLS update commit came back without its GroupInfo");
             const body: CommitBody = {
                 op: "commit",
                 channelId,
@@ -1320,7 +1654,8 @@ export class MlsDevice {
                 ...(out.ratchetTree ? { ratchetTree: toText(out.ratchetTree) } : {})
             };
             // A lost race brings the winner's commit, and maybe its key, on the next read.
-            if (await this.settleCommit(body, groupId)) await this.distributeHistoryKey(channelId, []);
+            if (await this.settleCommit(body, groupId))
+                await this.distributeHistoryKey(channelId, []);
             else await this.pull(channelId);
         }
         throw new Error("this device holds no history key for the conversation's current epoch");
@@ -1330,7 +1665,12 @@ export class MlsDevice {
         const cursorKey = this.note(`cursor/${channelId}`);
         for (;;) {
             const after = this.options.notes.getItem(cursorKey) ?? "0";
-            const answer = await this.send({ op: "events", channelId, device: this.options.device, after });
+            const answer = await this.send({
+                op: "events",
+                channelId,
+                device: this.options.device,
+                after
+            });
             const events = answer.events as LogEvent[];
             for (const event of events) {
                 const message = await this.apply(channelId, event);
@@ -1351,13 +1691,23 @@ export class MlsDevice {
      * the tree it would join before it is sent, and dropped (null) when the
      * check says no - nothing reaches the server then.
      */
-    private async externalJoin(channelId: string, wanted?: (groupId: Uint8Array) => boolean): Promise<Uint8Array | null> {
+    private async externalJoin(
+        channelId: string,
+        wanted?: (groupId: Uint8Array) => boolean
+    ): Promise<Uint8Array | null> {
         for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
             const answer = await this.send({ op: "group", channelId });
-            const group = answer.group as { groupId: string; epoch: string; groupInfo: string | null; treeParts?: number | null } | null;
+            const group = answer.group as {
+                groupId: string;
+                epoch: string;
+                groupInfo: string | null;
+                treeParts?: number | null;
+            } | null;
             if (!group?.groupInfo) throw new MlsRequestError(404, "unknownGroup");
             // A large group's GroupInfo left the tree out: it is fetched beside it (and checked by the join).
-            const tree = group.treeParts ? await this.fetchTree(channelId, BigInt(group.epoch)) : null;
+            const tree = group.treeParts
+                ? await this.fetchTree(channelId, BigInt(group.epoch))
+                : null;
             // Pruned or replaced under us: the group moved on, so start again from its newer GroupInfo.
             if (group.treeParts && !tree) continue;
             // A copy of the group held from before (a fork, a device too far
@@ -1391,11 +1741,17 @@ export class MlsDevice {
             // A leaf of this address under another key is this device before it
             // lost its store. Clean-up, not the join: a failure leaves the
             // stale leaf (it reads nothing new) instead of failing the rejoin.
-            await this.removeLeaves(channelId, (identity) => identity === this.address).catch((caught: unknown) => {
-                console.warn("polaris: this device's old MLS leaf could not be removed:", caught);
-            });
+            await this.removeLeaves(channelId, (identity) => identity === this.address).catch(
+                (caught: unknown) => {
+                    console.warn(
+                        "polaris: this device's old MLS leaf could not be removed:",
+                        caught
+                    );
+                }
+            );
             // A removal above moved the epoch again and already gave it a key.
-            if (this.member.epoch(joined.groupId) === BigInt(group.epoch) + 1n) await this.distributeHistoryKey(channelId, []);
+            if (this.member.epoch(joined.groupId) === BigInt(group.epoch) + 1n)
+                await this.distributeHistoryKey(channelId, []);
             return joined.groupId;
         }
         throw new MlsRequestError(409, "staleEpoch");
@@ -1405,8 +1761,13 @@ export class MlsDevice {
      * A shared search segment op (docs/chat-e2ee-mls.md, "Shared search
      * segments"), with this device named where the op takes one.
      */
-    searchSegments(body: DistributiveOmit<SearchSegmentBody, "device">): Promise<Record<string, unknown>> {
-        const named = body.op === "claim-index-build" || body.op === "put-index-segment" ? { ...body, device: this.options.device } : body;
+    searchSegments(
+        body: DistributiveOmit<SearchSegmentBody, "device">
+    ): Promise<Record<string, unknown>> {
+        const named =
+            body.op === "claim-index-build" || body.op === "put-index-segment"
+                ? { ...body, device: this.options.device }
+                : body;
         return this.send(named as MlsBody);
     }
 
@@ -1420,7 +1781,12 @@ export class MlsDevice {
         try {
             const groupId = this.requireGroup(channelId);
             if (!this.member.exportSecret) return null;
-            const secret = this.member.exportSecret(groupId, "polaris/call/v1", new TextEncoder().encode(room), 32);
+            const secret = this.member.exportSecret(
+                groupId,
+                "polaris/call/v1",
+                new TextEncoder().encode(room),
+                32
+            );
             return { epoch: String(this.member.epoch(groupId)), secret };
         } catch {
             return null;
@@ -1446,7 +1812,10 @@ export class MlsDevice {
         const groupId = this.groupOf(channelId);
         if (!groupId) return undefined;
         try {
-            return this.member.members(groupId).find((m) => decoder.decode(m.identity) === address)?.signatureKey ?? null;
+            return (
+                this.member.members(groupId).find((m) => decoder.decode(m.identity) === address)
+                    ?.signatureKey ?? null
+            );
         } catch {
             return undefined;
         }
@@ -1473,7 +1842,9 @@ export class MlsDevice {
         const slot = `${channelId}/${epoch}`;
         const asking = this.askingKeys.get(slot);
         if (asking) return asking;
-        const asked = this.findHistoryKey(channelId, epoch).finally(() => this.askingKeys.delete(slot));
+        const asked = this.findHistoryKey(channelId, epoch).finally(() =>
+            this.askingKeys.delete(slot)
+        );
         this.askingKeys.set(slot, asked);
         return asked;
     }
@@ -1482,10 +1853,12 @@ export class MlsDevice {
     private readonly askingKeys = new Map<string, Promise<Uint8Array | null>>();
 
     private async findHistoryKey(channelId: string, epoch: bigint): Promise<Uint8Array | null> {
-        const kept = await this.options.historyKeys?.get(channelId, epoch).catch((caught: unknown) => {
-            console.warn("polaris: the device's kept history keys could not be read:", caught);
-            return null;
-        });
+        const kept = await this.options.historyKeys
+            ?.get(channelId, epoch)
+            .catch((caught: unknown) => {
+                console.warn("polaris: the device's kept history keys could not be read:", caught);
+                return null;
+            });
         if (kept) {
             this.historyKeys.set(`${channelId}/${epoch}`, kept);
             this.sealOwnCopy(channelId, epoch, kept);
@@ -1499,7 +1872,9 @@ export class MlsDevice {
             return fromLog ?? (this.options.account ? this.findHistoryKey(channelId, epoch) : null);
         }
         const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
-        const found = (answer.historyKeys as { epoch: string; envelope: string }[]).find((k) => k.epoch === epoch.toString());
+        const found = (answer.historyKeys as { epoch: string; envelope: string }[]).find(
+            (k) => k.epoch === epoch.toString()
+        );
         if (!found) return this.keyFromLog(channelId, epoch);
         const binding = { recipient: this.options.userId, conversationId: channelId, epoch };
         const envelope = fromText(found.envelope);
@@ -1509,7 +1884,10 @@ export class MlsDevice {
             key = await content.openHistoryKey(privateKey, envelope, binding).catch(() => null);
             if (key) break;
         }
-        if (!key) throw new Error("a history key sealed to this account opened with none of its key generations");
+        if (!key)
+            throw new Error(
+                "a history key sealed to this account opened with none of its key generations"
+            );
         // Opened from the account's own envelope: there is nothing to seal back.
         this.ownChecked.add(`${channelId}/${epoch}`);
         await this.keepHistoryKey(channelId, epoch, key);
@@ -1533,7 +1911,10 @@ export class MlsDevice {
         try {
             await this.pull(channelId);
         } catch (caught) {
-            console.warn("polaris: the conversation's log could not be read for a history key:", caught);
+            console.warn(
+                "polaris: the conversation's log could not be read for a history key:",
+                caught
+            );
             return null;
         }
         return this.historyKeys.get(`${channelId}/${epoch}`) ?? null;
@@ -1553,8 +1934,14 @@ export class MlsDevice {
         if (!this.options.account || this.ownChecked.has(slot)) return;
         this.ownChecked.add(slot);
         void (async () => {
-            const answer = await this.send({ op: "history-keys", channelId, from: epoch.toString() });
-            const found = (answer.historyKeys as { epoch: string }[]).some((entry) => entry.epoch === epoch.toString());
+            const answer = await this.send({
+                op: "history-keys",
+                channelId,
+                from: epoch.toString()
+            });
+            const found = (answer.historyKeys as { epoch: string }[]).some(
+                (entry) => entry.epoch === epoch.toString()
+            );
             if (!found) await this.sealHistoryKey(channelId, epoch, key, []);
         })().catch((caught: unknown) => {
             // Asked again on the next run: nothing is lost but the copy, and only until then.
@@ -1586,7 +1973,13 @@ export class MlsDevice {
             // Kept before it is sent: a restart after the send still holds it.
             await this.keepHistoryKey(channelId, epoch, key);
             const payload = this.member.encrypt(groupId, framed(HISTORY_KEY_KIND, key));
-            await this.commitAndSend({ op: "application", channelId, device: this.options.device, epoch: epoch.toString(), payload: toText(payload) });
+            await this.commitAndSend({
+                op: "application",
+                channelId,
+                device: this.options.device,
+                epoch: epoch.toString(),
+                payload: toText(payload)
+            });
             await this.sealHistoryKey(channelId, epoch, key, accounts, true);
         } catch (caught) {
             console.warn("polaris: a history key could not be distributed:", caught);
@@ -1599,13 +1992,28 @@ export class MlsDevice {
      * member of the conversation with an account key - the dormant ones too,
      * with no device in the group, so their first device reads this epoch.
      */
-    private async sealHistoryKey(channelId: string, epoch: bigint, key: Uint8Array, others: string[], everyMember = false): Promise<void> {
+    private async sealHistoryKey(
+        channelId: string,
+        epoch: bigint,
+        key: Uint8Array,
+        others: string[],
+        everyMember = false
+    ): Promise<void> {
         const envelopes: { recipient: string; envelope: string }[] = [];
         const sealed = new Set<string>();
         const seal = async (recipient: string, publicKey: Uint8Array) => {
             if (sealed.has(recipient)) return;
             sealed.add(recipient);
-            envelopes.push({ recipient, envelope: toText(await content.sealHistoryKey(publicKey, key, { recipient, conversationId: channelId, epoch })) });
+            envelopes.push({
+                recipient,
+                envelope: toText(
+                    await content.sealHistoryKey(publicKey, key, {
+                        recipient,
+                        conversationId: channelId,
+                        epoch
+                    })
+                )
+            });
         };
         const own = this.options.userId;
         if (this.options.account) {
@@ -1615,7 +2023,10 @@ export class MlsDevice {
         const recipients = others.filter((id) => id !== own && !sealed.has(id));
         // Only to keys the key log vouches for, when this device has the log's word to ask.
         const sealVouched = async (found: { userId: string; hpkePublicKey: string }[]) => {
-            const served = found.map((f) => ({ userId: f.userId, hpkePublicKey: fromText(f.hpkePublicKey) }));
+            const served = found.map((f) => ({
+                userId: f.userId,
+                hpkePublicKey: fromText(f.hpkePublicKey)
+            }));
             const vouched = this.options.vouch ? await this.options.vouch(channelId, served) : null;
             if (this.options.vouch && !vouched) throw new Error("the key log could not be asked");
             for (const key of served) {
@@ -1631,14 +2042,27 @@ export class MlsDevice {
             const answer = await this.send({ op: "account-keys", channelId, userIds: recipients });
             await sealVouched(answer.accountKeys as { userId: string; hpkePublicKey: string }[]);
         }
-        for (let after: string | undefined, pages = 0; everyMember && pages < MEMBER_PAGES; pages++) {
-            const answer = await this.send({ op: "member-account-keys", channelId, ...(after ? { after } : {}) });
+        for (
+            let after: string | undefined, pages = 0;
+            everyMember && pages < MEMBER_PAGES;
+            pages++
+        ) {
+            const answer = await this.send({
+                op: "member-account-keys",
+                channelId,
+                ...(after ? { after } : {})
+            });
             await sealVouched(answer.accountKeys as { userId: string; hpkePublicKey: string }[]);
             if (typeof answer.next !== "string") break;
             after = answer.next;
         }
         for (let at = 0; at < envelopes.length; at += ENVELOPES_PER_PUT)
-            await this.send({ op: "put-history-keys", channelId, epoch: epoch.toString(), envelopes: envelopes.slice(at, at + ENVELOPES_PER_PUT) });
+            await this.send({
+                op: "put-history-keys",
+                channelId,
+                epoch: epoch.toString(),
+                envelopes: envelopes.slice(at, at + ENVELOPES_PER_PUT)
+            });
     }
 
     /**
@@ -1661,24 +2085,45 @@ export class MlsDevice {
         try {
             let upTo: string | undefined;
             for (let page = 0; page < GAP_PAGES; page++) {
-                const answer = await this.send({ op: "legacy-key-gaps", channelId, ...(upTo === undefined ? {} : { upTo }) });
+                const answer = await this.send({
+                    op: "legacy-key-gaps",
+                    channelId,
+                    ...(upTo === undefined ? {} : { upTo })
+                });
                 // An older server answers the migrated history's gaps alone.
                 const epochs = Array.isArray(answer.epochs)
                     ? (answer.epochs as { epoch: string; accountKeys: KeyGap[] }[])
-                    : [{ epoch: LEGACY_EPOCH.toString(), accountKeys: (answer.accountKeys ?? []) as KeyGap[] }];
-                for (const entry of epochs) shared += await this.sealKeyGaps(channelId, BigInt(entry.epoch), entry.accountKeys);
+                    : [
+                          {
+                              epoch: LEGACY_EPOCH.toString(),
+                              accountKeys: (answer.accountKeys ?? []) as KeyGap[]
+                          }
+                      ];
+                for (const entry of epochs)
+                    shared += await this.sealKeyGaps(
+                        channelId,
+                        BigInt(entry.epoch),
+                        entry.accountKeys
+                    );
                 if (typeof answer.next !== "string" || answer.next === upTo) break;
                 upTo = answer.next;
             }
             return shared;
         } catch (caught) {
-            console.warn("polaris: a conversation's migrated history could not be passed on:", caught);
+            console.warn(
+                "polaris: a conversation's migrated history could not be passed on:",
+                caught
+            );
             return shared;
         }
     }
 
     /** Seal the key of one server-sealed epoch to the members missing it; 0 when this device cannot open it. */
-    private async sealKeyGaps(channelId: string, epoch: bigint, gaps: readonly KeyGap[]): Promise<number> {
+    private async sealKeyGaps(
+        channelId: string,
+        epoch: bigint,
+        gaps: readonly KeyGap[]
+    ): Promise<number> {
         const others = gaps.filter((gap) => gap.userId !== this.options.userId);
         if (!others.length) return 0;
         const key = await this.historyKey(channelId, epoch);
@@ -1686,10 +2131,20 @@ export class MlsDevice {
         const envelopes: { recipient: string; envelope: string }[] = [];
         for (const gap of others) {
             const binding = { recipient: gap.userId, conversationId: channelId, epoch };
-            envelopes.push({ recipient: gap.userId, envelope: toText(await content.sealHistoryKey(fromText(gap.hpkePublicKey), key, binding)) });
+            envelopes.push({
+                recipient: gap.userId,
+                envelope: toText(
+                    await content.sealHistoryKey(fromText(gap.hpkePublicKey), key, binding)
+                )
+            });
         }
         for (let at = 0; at < envelopes.length; at += ENVELOPES_PER_PUT)
-            await this.send({ op: "put-history-keys", channelId, epoch: epoch.toString(), envelopes: envelopes.slice(at, at + ENVELOPES_PER_PUT) });
+            await this.send({
+                op: "put-history-keys",
+                channelId,
+                epoch: epoch.toString(),
+                envelopes: envelopes.slice(at, at + ENVELOPES_PER_PUT)
+            });
         return envelopes.length;
     }
 
@@ -1711,16 +2166,31 @@ export class MlsDevice {
         let shared = 0;
         try {
             const answer = await this.send({ op: "history-key-gaps", channelId });
-            for (const entry of (answer.epochs ?? []) as { epoch: string; accountKeys: KeyGap[] }[]) {
-                const served = entry.accountKeys.map((gap) => ({ userId: gap.userId, hpkePublicKey: fromText(gap.hpkePublicKey) }));
-                const vouched = this.options.vouch ? await this.options.vouch(channelId, served) : null;
+            for (const entry of (answer.epochs ?? []) as {
+                epoch: string;
+                accountKeys: KeyGap[];
+            }[]) {
+                const served = entry.accountKeys.map((gap) => ({
+                    userId: gap.userId,
+                    hpkePublicKey: fromText(gap.hpkePublicKey)
+                }));
+                const vouched = this.options.vouch
+                    ? await this.options.vouch(channelId, served)
+                    : null;
                 // No word from the key log: nothing sealed this turn, rather than to a key it may not vouch for.
                 if (this.options.vouch && !vouched) continue;
-                shared += await this.sealKeyGaps(channelId, BigInt(entry.epoch), entry.accountKeys.filter((gap) => !vouched || vouched.has(gap.userId)));
+                shared += await this.sealKeyGaps(
+                    channelId,
+                    BigInt(entry.epoch),
+                    entry.accountKeys.filter((gap) => !vouched || vouched.has(gap.userId))
+                );
             }
             return shared;
         } catch (caught) {
-            console.warn("polaris: earlier messages could not be passed on to a newer device:", caught);
+            console.warn(
+                "polaris: earlier messages could not be passed on to a newer device:",
+                caught
+            );
             return shared;
         }
     }
@@ -1734,11 +2204,19 @@ export class MlsDevice {
      * over (`shareEpochKeys`). Best effort.
      */
     async askForEpochKeys(channelId: string, epochs: readonly bigint[]): Promise<void> {
-        const distinct = [...new Set(epochs.map((epoch) => epoch.toString()))].slice(0, MAX_ASKED_EPOCHS);
+        const distinct = [...new Set(epochs.map((epoch) => epoch.toString()))].slice(
+            0,
+            MAX_ASKED_EPOCHS
+        );
         if (!distinct.length) return;
-        await this.send({ op: "request-history-keys", channelId, epochs: distinct }).catch((caught: unknown) => {
-            console.warn("polaris: the keys of waiting messages could not be asked for:", caught);
-        });
+        await this.send({ op: "request-history-keys", channelId, epochs: distinct }).catch(
+            (caught: unknown) => {
+                console.warn(
+                    "polaris: the keys of waiting messages could not be asked for:",
+                    caught
+                );
+            }
+        );
     }
 
     /**
@@ -1798,7 +2276,10 @@ export class MlsDevice {
                 groupId = await this.joinByWelcome(channelId, payload, epoch);
             } catch (caught) {
                 // A Welcome to this address under a key the device no longer holds (it lost its store).
-                console.warn("polaris: an MLS Welcome could not be opened and was skipped:", caught);
+                console.warn(
+                    "polaris: an MLS Welcome could not be opened and was skipped:",
+                    caught
+                );
                 return null;
             }
             await this.options.store.commit(this.member.storeChanges());
@@ -1842,13 +2323,23 @@ export class MlsDevice {
         if (kind === HISTORY_KEY_KIND) {
             if (body.length !== content.HISTORY_KEY_BYTES) return null;
             await this.keepHistoryKey(channelId, processed.epoch, new Uint8Array(body));
-            await this.sealHistoryKey(channelId, processed.epoch, body, []).catch((caught: unknown) => {
-                console.warn("polaris: a history key could not be sealed to this account:", caught);
-            });
+            await this.sealHistoryKey(channelId, processed.epoch, body, []).catch(
+                (caught: unknown) => {
+                    console.warn(
+                        "polaris: a history key could not be sealed to this account:",
+                        caught
+                    );
+                }
+            );
             return null;
         }
         if (kind !== CONTENT_KIND) return null;
-        return { channelId, sender: decoder.decode(processed.senderIdentity), epoch: processed.epoch, plaintext: new Uint8Array(body) };
+        return {
+            channelId,
+            sender: decoder.decode(processed.senderIdentity),
+            epoch: processed.epoch,
+            plaintext: new Uint8Array(body)
+        };
     }
 
     /** Move the log cursor past every event before `epoch` (after a rejoin). */
@@ -1856,7 +2347,9 @@ export class MlsDevice {
         const cursorKey = this.note(`cursor/${channelId}`);
         for (;;) {
             const after = this.options.notes.getItem(cursorKey) ?? "0";
-            const events = (await this.send({ op: "events", channelId, device: this.options.device, after })).events as LogEvent[];
+            const events = (
+                await this.send({ op: "events", channelId, device: this.options.device, after })
+            ).events as LogEvent[];
             for (const event of events) {
                 if (BigInt(event.epoch) > epoch) return;
                 this.options.notes.setItem(cursorKey, event.seq);
@@ -1873,7 +2366,11 @@ export class MlsDevice {
      * Welcome waited too long) leaves the refusal standing; the device joins
      * by external commit when the conversation is opened.
      */
-    private async joinByWelcome(channelId: string, welcome: Uint8Array, epoch: bigint): Promise<Uint8Array> {
+    private async joinByWelcome(
+        channelId: string,
+        welcome: Uint8Array,
+        epoch: bigint
+    ): Promise<Uint8Array> {
         try {
             return this.member.joinByWelcome(welcome);
         } catch (caught) {
@@ -1918,25 +2415,40 @@ export class MlsDevice {
      * epoch the commit moves into, then the commit naming how many there are.
      */
     private async sendKept(body: MlsBody | CommitBody): Promise<Record<string, unknown>> {
-        if (body.op !== "commit" || !("ratchetTree" in body) || !body.ratchetTree) return this.send(body);
+        if (body.op !== "commit" || !("ratchetTree" in body) || !body.ratchetTree)
+            return this.send(body);
         const { ratchetTree, ...commit } = body;
         const tree = fromText(ratchetTree);
         const parts = Math.ceil(tree.length / TREE_PART_BYTES);
-        if (parts > MAX_TREE_PARTS) throw new Error("this conversation's group is past the largest tree the server keeps");
+        if (parts > MAX_TREE_PARTS)
+            throw new Error("this conversation's group is past the largest tree the server keeps");
         const epoch = (BigInt(body.epoch) + 1n).toString();
         for (let part = 0; part < parts; part++) {
-            const bytes = toText(tree.subarray(part * TREE_PART_BYTES, (part + 1) * TREE_PART_BYTES));
-            await this.send({ op: "put-tree-part", channelId: body.channelId, device: body.device, epoch, part, parts, bytes });
+            const bytes = toText(
+                tree.subarray(part * TREE_PART_BYTES, (part + 1) * TREE_PART_BYTES)
+            );
+            await this.send({
+                op: "put-tree-part",
+                channelId: body.channelId,
+                device: body.device,
+                epoch,
+                part,
+                parts,
+                bytes
+            });
         }
         return this.send({ ...commit, treeParts: parts });
     }
 
     /** Persist the member's changes with the request, then send it and mark it sent. */
     private async commitAndSend(body: MlsBody | CommitBody): Promise<Record<string, unknown>> {
-        const [id] = await this.options.store.commit(this.member.storeChanges(), [encoder.encode(JSON.stringify(body))]);
+        const [id] = await this.options.store.commit(this.member.storeChanges(), [
+            encoder.encode(JSON.stringify(body))
+        ]);
         const answer = await this.sendKept(body).catch(async (caught: unknown) => {
             // A refusal is final for this request; a network failure leaves it in the outbox for the next start.
-            if (caught instanceof MlsRequestError && id !== undefined) await this.options.store.sent(id);
+            if (caught instanceof MlsRequestError && id !== undefined)
+                await this.options.store.sent(id);
             throw caught;
         });
         if (id !== undefined) await this.options.store.sent(id);
@@ -1951,7 +2463,8 @@ export class MlsDevice {
         try {
             await this.commitAndSend(body);
         } catch (caught) {
-            if (!(caught instanceof MlsRequestError) || caught.reason !== "staleEpoch") throw caught;
+            if (!(caught instanceof MlsRequestError) || caught.reason !== "staleEpoch")
+                throw caught;
             this.member.clearPendingCommit(groupId);
             await this.options.store.commit(this.member.storeChanges());
             return false;
@@ -1981,7 +2494,8 @@ export class MlsDevice {
         try {
             await this.sendKept(body);
         } catch (caught) {
-            if (!(caught instanceof MlsRequestError) || caught.reason !== "staleEpoch") throw caught;
+            if (!(caught instanceof MlsRequestError) || caught.reason !== "staleEpoch")
+                throw caught;
             if (!(await this.logHasCommit(body))) {
                 this.member.clearPendingCommit(groupId);
                 await this.options.store.commit(this.member.storeChanges());
@@ -1996,9 +2510,19 @@ export class MlsDevice {
         const want = fromText(body.commit);
         let after = "0";
         for (;;) {
-            const events = (await this.send({ op: "events", channelId: body.channelId, device: this.options.device, after })).events as LogEvent[];
+            const events = (
+                await this.send({
+                    op: "events",
+                    channelId: body.channelId,
+                    device: this.options.device,
+                    after
+                })
+            ).events as LogEvent[];
             for (const event of events) {
-                if (event.kind === "commit" && event.epoch === body.epoch) return event.sender === this.address && sameBytes(fromText(event.payload), want);
+                if (event.kind === "commit" && event.epoch === body.epoch)
+                    return (
+                        event.sender === this.address && sameBytes(fromText(event.payload), want)
+                    );
                 after = event.seq;
             }
             if (events.length < EVENTS_PAGE) return false;
@@ -2011,7 +2535,10 @@ export class MlsDevice {
 }
 
 /** A row's open, kept only while it is still the first row of its message id this device has drawn. */
-function openedOnce(state: { opened: Uint8Array | null; waiting: boolean }, first: boolean): { opened: Uint8Array | null; waiting: boolean } {
+function openedOnce(
+    state: { opened: Uint8Array | null; waiting: boolean },
+    first: boolean
+): { opened: Uint8Array | null; waiting: boolean } {
     return first ? state : { opened: null, waiting: false };
 }
 
