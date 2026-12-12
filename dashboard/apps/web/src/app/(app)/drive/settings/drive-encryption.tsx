@@ -8,6 +8,11 @@
  * on - so a placeholder would only flash and vanish. Once served: the
  * recovery kit comes first (no kit, no encryption), then the Drive key is set
  * up from this browser, then the switch.
+ *
+ * The switch opens "Encrypted files". Nothing moves the rest of the Drive
+ * into it yet, so the card says exactly that rather than show a migration's
+ * progress; the progress line appears only while the ledger holds items a
+ * migration is working through.
  */
 
 import Link from "next/link";
@@ -17,7 +22,7 @@ import { ENCRYPTED_SOURCE } from "../types";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { Button, Card, CardBody, Switch, cn, settingType } from "@polaris/ui";
 
-type Message = "noAccountKey" | "noRecoveryKit" | "purged" | "held" | "failed" | null;
+type Message = "noAccountKey" | "noRecoveryKit" | "purged" | "hasFiles" | "held" | "failed" | null;
 
 export function DriveEncryption() {
     const t = useTranslations("drive");
@@ -47,7 +52,7 @@ export function DriveEncryption() {
         setBusy(true);
         setMessage(null);
         // Shown at once; put back if the server refuses.
-        setState({ ...state, state: next ? "migrating" : "reverting" });
+        setState({ ...state, state: next ? "on" : "off" });
         const result = await driveKeys.setEncryption(next);
         setBusy(false);
         if (result !== "ok") {
@@ -57,9 +62,11 @@ export function DriveEncryption() {
                     ? "noRecoveryKit"
                     : result === "purged"
                       ? "purged"
-                      : result === "held"
-                        ? "held"
-                        : "failed"
+                      : result === "has-files"
+                        ? "hasFiles"
+                        : result === "held"
+                          ? "held"
+                          : "failed"
             );
         }
         await load();
@@ -69,6 +76,8 @@ export function DriveEncryption() {
     const total =
         state.items.plain + state.items.sealed + state.items.verified + state.items.purged;
     const sealed = state.items.verified + state.items.purged;
+    // Progress only while there is migration work in the ledger; otherwise the plain truth of what is encrypted.
+    const migrating = state.state === "migrating" && total > 0;
 
     return (
         <Card>
@@ -118,9 +127,13 @@ export function DriveEncryption() {
                             {t("settings.encryption.setUp")}
                         </Button>
                     </div>
-                ) : state.state === "migrating" ? (
+                ) : migrating ? (
                     <p className={cn(settingType.body, "text-muted-foreground")}>
                         {t("settings.encryption.migrating", { sealed, total })}
+                    </p>
+                ) : on ? (
+                    <p className={cn(settingType.body, "text-muted-foreground")}>
+                        {t("settings.encryption.scope")}
                     </p>
                 ) : state.state === "reverting" ? (
                     <p className={cn(settingType.body, "text-muted-foreground")}>

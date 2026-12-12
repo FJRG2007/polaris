@@ -157,14 +157,27 @@ async function answerSealed(t: Translate, channelId: string, messageId: string |
 }
 
 /** Send an answer to a conversation from its notice. Answers why it did not go,
- *  or null when it did. */
-async function answer(
+ *  or null when it did. Exported for its test (test/chat/e2ee/sealed-notice-answer.test.ts). */
+export async function answerNotice(
     t: Translate,
     channelId: string,
     messageId: string | undefined,
     text: string
 ): Promise<string | null> {
-    if (sealedChannels.has(channelId) && sealedChat.sealedChatActive()) return answerSealed(t, channelId, messageId, text);
+    // Sealed by what this page was told (a sealed notice), or by asking: a
+    // notice answered after a reload, or in a conversation sealed since, is
+    // still sealed - never sent in the clear and refused.
+    if (sealedChat.sealedChatActive()) {
+        let seals = sealedChannels.has(channelId);
+        if (!seals) {
+            try {
+                seals = await sealedChat.sealsSendsIn(channelId);
+            } catch {
+                return t("messageToasts.notSent");
+            }
+        }
+        if (seals) return answerSealed(t, channelId, messageId, text);
+    }
     const result = await replyFromNoticeAction({ channelId, messageId, body: text }).catch(() => ({
         error: t("messageToasts.notSent")
     }));
@@ -180,14 +193,24 @@ async function answerFromDesktop(
     messageId: string | undefined,
     text: string
 ): Promise<void> {
-    const refused = await answer(t, channelId, messageId, text);
+    const refused = await answerNotice(t, channelId, messageId, text);
     if (refused) replyNotSent(t, channelId, refused);
 }
 
-/** The newest message in a conversation, which is what its notice announced. */
-async function newestAnnounced(channelId: string): Promise<string | undefined> {
-    const { toasts } = await messageToastsAction([channelId], true).catch(() => ({ toasts: [] }));
-    return toasts.find((one) => one.channelId === channelId)?.messageId;
+/**
+ * The newest message in a conversation, which is what its notice announced.
+ * A sealed one says the conversation seals, as a notice drawn on this page
+ * would have: the answer to it goes sealed (sealed chat turned on for the
+ * account here, since a page loaded behind the notice has not done it yet).
+ */
+async function newestAnnounced(viewerId: string, channelId: string): Promise<string | undefined> {
+    const { toasts } = await messageToastsAction([channelId], true).catch(() => ({ toasts: [] as MessageToast[] }));
+    const newest = toasts.find((one) => one.channelId === channelId);
+    if (newest?.sealed && viewerId) {
+        sealedChat.configureSealedChat(viewerId);
+        sealedChannels.add(channelId);
+    }
+    return newest?.messageId;
 }
 
 function replyNotSent(t: Translate, channelId: string | null, why: string): void {
@@ -399,7 +422,7 @@ export function MessageToasts() {
                         send: async (text) => {
                             replying.current.add(message.channelId);
                             try {
-                                return await answer(t, message.channelId, message.messageId, text);
+                                return await answerNotice(t, message.channelId, message.messageId, text);
                             } finally {
                                 replying.current.delete(message.channelId);
                             }
@@ -542,7 +565,7 @@ export function MessageToasts() {
                     return;
                 }
                 const channelId = tag.slice(TAG.length);
-                const newest = await newestAnnounced(channelId);
+                const newest = await newestAnnounced(device.current, channelId);
                 await answerFromDesktop(words.current, channelId, newest, text);
             }),
         []
@@ -554,7 +577,7 @@ export function MessageToasts() {
             actOnUnclaimedNotices(async (tag, action) => {
                 if (!tag.startsWith(TAG) || action !== "read") return;
                 const channelId = tag.slice(TAG.length);
-                const newest = await newestAnnounced(channelId);
+                const newest = await newestAnnounced(device.current, channelId);
                 if (newest) await runNoticeAction(markReadAction(words.current, channelId, newest));
             }),
         []

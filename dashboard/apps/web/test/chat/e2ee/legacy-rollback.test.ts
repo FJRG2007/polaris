@@ -176,6 +176,16 @@ describe("purging the plain copies", () => {
 const sealKeyGaps = (MlsDevice.prototype as unknown as { sealKeyGaps: unknown }).sealKeyGaps;
 const share = (MlsDevice.prototype as unknown as { shareLegacyKey: (c: string, now: number) => Promise<number> }).shareLegacyKey;
 
+/** A device's envelope signer (its MLS signature key), as `sealKeyGaps` signs what it passes on. */
+async function envelopeSigner() {
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const signatureKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const label = new TextEncoder().encode("polaris/chat-e2ee/content-signature/v1\u0000");
+    const sign = async (payload: Uint8Array) => new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, new Uint8Array([...label, ...payload])));
+    const signer = { address: "u1/device-one", signatureKey, sign };
+    return () => signer;
+}
+
 describe("passing the migrated history on", () => {
     it("lists members with an account key and no envelope, only up to the limit", async () => {
         db.historyKeys.push({ channelId: CHANNEL, epoch: LEGACY_EPOCH, recipient: "u1" });
@@ -195,6 +205,8 @@ describe("passing the migrated history on", () => {
             legacyShared: new Map<string, number>(),
             options: { userId: "u1" },
             sealKeyGaps,
+            historyKeys: new Map([[`${CHANNEL}/${LEGACY_EPOCH}`, historyKey]]),
+            envelopeSigner: await envelopeSigner(),
             historyKey: vi.fn(async () => historyKey),
             send: vi.fn(async (body: Record<string, unknown>) => {
                 sent.push(body);
@@ -205,8 +217,9 @@ describe("passing the migrated history on", () => {
         const put = sent.find((b) => b.op === "put-history-keys") as { epoch: string; envelopes: { recipient: string; envelope: string }[] };
         expect(put.epoch).toBe(LEGACY_EPOCH.toString());
         expect(put.envelopes.map((e) => e.recipient)).toEqual(["u2"]);
-        const opened = await content.openHistoryKey(late.privateKey, new Uint8Array(Buffer.from(put.envelopes[0]!.envelope, "base64url")), { recipient: "u2", conversationId: CHANNEL, epoch: LEGACY_EPOCH });
-        expect(opened).toEqual(historyKey);
+        const opened = await content.openHistoryKeyEnvelope(late.privateKey, new Uint8Array(Buffer.from(put.envelopes[0]!.envelope, "base64url")), { recipient: "u2", conversationId: CHANNEL, epoch: LEGACY_EPOCH });
+        expect(opened.key).toEqual(historyKey);
+        expect(opened.signer?.address).toBe("u1/device-one");
         await expect(share.call(device, CHANNEL, 1000 + 60_000)).resolves.toBe(0);
         expect(sent.filter((b) => b.op === "legacy-key-gaps")).toHaveLength(1);
     });
@@ -235,6 +248,8 @@ describe("passing each sweep's key on", () => {
             legacyShared: new Map<string, number>(),
             options: { userId: "u1" },
             sealKeyGaps,
+            historyKeys: new Map([...keys].map(([epoch, key]) => [`${CHANNEL}/${epoch}`, key])),
+            envelopeSigner: await envelopeSigner(),
             historyKey: vi.fn(async (_channel: string, epoch: bigint) => keys.get(epoch) ?? null),
             send: vi.fn(async (body: Record<string, unknown>) => {
                 sent.push(body);
@@ -248,8 +263,8 @@ describe("passing each sweep's key on", () => {
         expect(puts.map((p) => p.epoch)).toEqual([SWEEP_EPOCH_TOP.toString(), (SWEEP_EPOCH_TOP - 8n).toString()]);
         for (const put of puts) {
             const epoch = BigInt(put.epoch);
-            const opened = await content.openHistoryKey(late.privateKey, new Uint8Array(Buffer.from(put.envelopes[0]!.envelope, "base64url")), { recipient: "u2", conversationId: CHANNEL, epoch });
-            expect(opened).toEqual(keys.get(epoch));
+            const opened = await content.openHistoryKeyEnvelope(late.privateKey, new Uint8Array(Buffer.from(put.envelopes[0]!.envelope, "base64url")), { recipient: "u2", conversationId: CHANNEL, epoch });
+            expect(opened.key).toEqual(keys.get(epoch));
         }
     });
 

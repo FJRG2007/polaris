@@ -97,18 +97,7 @@ import {
     useToast
 } from "@polaris/ui";
 import { writeClipboardText } from "@polaris/ui/clipboard";
-
-/** The capabilities this dialog has words for, as `share.capabilities.<id>`. */
-const CAPABILITIES = new Set([
-    "guest",
-    "member",
-    "admin",
-    "view",
-    "control",
-    "edit",
-    "respond",
-    "manage"
-]);
+import { WORDED_CAPABILITIES as CAPABILITIES } from "@/lib/access/capability-words";
 
 /** What a standing looks like beside a row. Only `live` is quiet. */
 const STANDING_TONE: Record<core.GrantStanding, "success" | "warning" | "neutral"> = {

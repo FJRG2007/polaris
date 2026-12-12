@@ -61,8 +61,10 @@ describe("apps in packages of their own", () => {
     for (const [name, app] of Object.entries(PACKAGES)) {
         it(`${name} imports only packages and its own files`, () => {
             const src = join(app.dir, "src");
-            // The app's own catalogs sit next to `src`, as docs/i18n.md lays them out.
+            // The app's own catalogs sit next to `src`, as docs/i18n.md lays them out,
+            // and its manifest is its own package.json (read to register what it declares).
             const messages = join(app.dir, "messages");
+            const manifest = posix(join(app.dir, "package.json"));
             const escapes: string[] = [];
             for (const file of walk(src)) {
                 for (const specifier of specifiers(readFileSync(file, "utf8"))) {
@@ -70,7 +72,9 @@ describe("apps in packages of their own", () => {
                     if (specifier.startsWith("@/")) escapes.push(`${where} -> ${specifier}`);
                     if (specifier.startsWith(".")) {
                         const target = resolve(dirname(file), specifier);
-                        const own = [src, messages].some((root) => posix(target) === posix(root) || posix(target).startsWith(`${posix(root)}/`));
+                        const own =
+                            posix(target) === manifest ||
+                            [src, messages].some((root) => posix(target) === posix(root) || posix(target).startsWith(`${posix(root)}/`));
                         if (!own) escapes.push(`${where} -> ${specifier}`);
                     }
                 }

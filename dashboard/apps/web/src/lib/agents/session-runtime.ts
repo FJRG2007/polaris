@@ -180,6 +180,8 @@ interface Bootstrap {
     readonly workflowSize: string;
     readonly maxAgents: string;
     readonly concurrencyEnv: Record<string, string>;
+    /** How the tool draws its screen. See `agentScreenEnv`. */
+    readonly screenEnv: Record<string, string>;
     /** How the tool reopens a conversation, or empty. See `agentResumeStyle`. */
     readonly agentResume: string;
     /** The flags that run one turn without the tool's interface, or empty for a
@@ -478,6 +480,7 @@ async function bootstrapFor(session: SessionView, token: string): Promise<Bootst
         agentInstall: agent.install,
         agentLauncher: agent.launcher,
         ...sizingBoot(agent.cli.id, sizing),
+        screenEnv: core.agentScreenEnv(agent.cli.id),
         agentResume: core.agentResumeStyle(agent.cli.id),
         agentHeadless: headless,
         agentFork: await forkTranscriptFor(session, agent.cli.id),
@@ -1102,6 +1105,7 @@ function bootEnv(boot: Bootstrap): Record<string, string> {
         // started under it (see PREVIEW_PROMPT).
         POLARIS_PREVIEW_BASE: boot.previewBase,
         ...sizingEnv(boot),
+        ...boot.screenEnv,
         ...boot.nativeEnv,
         ...boot.subagentEnv,
         ...boot.autonomyEnv,

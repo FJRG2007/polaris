@@ -14,7 +14,7 @@ import { apiUser } from "@/lib/api-session";
 import { sessionCan } from "@/lib/session";
 import { pipeThenDispose } from "@/lib/drive-stream";
 import * as nodes from "@/lib/drive/e2ee/nodes";
-import { SEALED_MAX_BYTES } from "@/lib/drive/e2ee/schemas";
+import { lowerUuid, SEALED_MAX_BYTES } from "@/lib/drive/e2ee/schemas";
 import { driveE2eeServed } from "@/lib/drive/e2ee/service";
 
 export const runtime = "nodejs";
@@ -25,13 +25,13 @@ const NO_STORE = { "cache-control": "no-store" } as const;
 
 const sealedSize = z.coerce.number().int().min(49).max(SEALED_MAX_BYTES);
 const putQuery = z.object({
-    id: z.string().uuid(),
+    id: lowerUuid,
     size: sealedSize,
     block: z.coerce.number().int().min(0).optional()
 });
-const getQuery = z.object({ node: z.string().uuid() });
-const uploadQuery = z.object({ upload: z.string().uuid(), size: sealedSize });
-const dropQuery = z.object({ upload: z.string().uuid() });
+const getQuery = z.object({ node: lowerUuid });
+const uploadQuery = z.object({ upload: lowerUuid, size: sealedSize });
+const dropQuery = z.object({ upload: lowerUuid });
 
 /** The query's values, with a parameter that is absent left out rather than sent as null. */
 function queryOf(request: Request, names: ReadonlyArray<string>): Record<string, string> {

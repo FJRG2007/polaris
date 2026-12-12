@@ -57,8 +57,19 @@ async function aesKey(secret: Uint8Array, usage: "encrypt" | "decrypt"): Promise
 
 const aadOf = (purpose: WrapPurpose, binding: ReadonlyArray<string | number>) => owned(canonical(LABEL, "wrap", WRAP_VERSION, purpose, ...binding));
 
+/**
+ * A key of all zeros is a key that was wiped while something still held it
+ * (a closed session under a running upload), never one that was generated:
+ * sealing under it, or sealing it, would publish what it guards.
+ */
+function refuseWiped(key: Uint8Array): void {
+    if (key.every((byte) => byte === 0)) throw new RangeError("A wiped key cannot be used");
+}
+
 /** `key` sealed under `wrappingKey`, bound to `purpose` and `binding`: version(1) || nonce(12) || ciphertext. */
 export async function wrapKey(wrappingKey: Uint8Array, key: Uint8Array, purpose: WrapPurpose, binding: ReadonlyArray<string | number>): Promise<Uint8Array> {
+    refuseWiped(wrappingKey);
+    refuseWiped(key);
     const iv = owned(randomBytes(NONCE_BYTES));
     const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aadOf(purpose, binding) }, await aesKey(wrappingKey, "encrypt"), owned(key));
     return concat(Uint8Array.of(WRAP_VERSION), iv, new Uint8Array(sealed));
@@ -212,6 +223,7 @@ const nameAad = (nodeId: string) => owned(canonical(LABEL, "name", nodeId));
 
 async function nameKey(folderKey: Uint8Array, purpose: "name" | "name-tag"): Promise<Uint8Array> {
     if (folderKey.length !== FOLDER_KEY_BYTES) throw new RangeError("A folder key is 32 bytes");
+    refuseWiped(folderKey);
     return hkdf(folderKey, canonical(LABEL, purpose));
 }
 
@@ -288,7 +300,7 @@ export function indexKey(folderKey: Uint8Array, epoch: number): Promise<Uint8Arr
 }
 
 /** What a writer signs: a purpose and the canonical fields of the record. */
-export type DriveRecordPurpose = "folder" | "version" | "share" | "rotation";
+export type DriveRecordPurpose = "folder" | "version" | "share" | "rotation" | "root";
 
 const recordBytes = (purpose: DriveRecordPurpose, fields: ReadonlyArray<string | number | Uint8Array>) => owned(canonical(LABEL, "record", purpose, ...fields));
 
@@ -310,6 +322,28 @@ export async function verifyDriveRecord(
     } catch {
         return false;
     }
+}
+
+/** What the root envelope's signature covers: whose it is, the Drive key version it is sealed to, and the envelope itself. */
+export interface RootEnvelopeBinding {
+    readonly userId: string;
+    readonly dkVersion: number;
+}
+
+const rootRecord = (binding: RootEnvelopeBinding, rootEnvelope: Uint8Array) => [binding.userId, binding.dkVersion, rootEnvelope];
+
+/**
+ * The owner's signature over the root folder key's envelope, with DK's own
+ * signing key. The envelope is sealed to a public key, which anyone can do;
+ * the signature is what ties the root key to the holder of DK.
+ */
+export function signRootEnvelope(signingKey: CryptoKey, binding: RootEnvelopeBinding, rootEnvelope: Uint8Array): Promise<Uint8Array> {
+    return signDriveRecord(signingKey, "root", rootRecord(binding, rootEnvelope));
+}
+
+/** Whether `signature` is DK's over this root envelope, for this account and Drive key version. */
+export function verifyRootEnvelope(signPublicKey: Uint8Array, signature: Uint8Array, binding: RootEnvelopeBinding, rootEnvelope: Uint8Array): Promise<boolean> {
+    return verifyDriveRecord(signPublicKey, signature, "root", rootRecord(binding, rootEnvelope));
 }
 
 /**

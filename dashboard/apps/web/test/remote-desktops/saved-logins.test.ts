@@ -38,6 +38,8 @@ vi.mock("@polaris/app-host", () => ({
             )
         },
         accessGrants: {
+            orgResourceAccess: vi.fn(async () => ({ allowed: false, via: null, member: false })),
+            outsideGrantedIds: vi.fn(async () => []),
             grantedSubjects: vi.fn(
                 async (userId: string) =>
                     new Map([...(state.grants.get(userId) ?? [])].map((id) => [id, "connect"]))

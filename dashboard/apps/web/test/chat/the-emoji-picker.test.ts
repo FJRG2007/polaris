@@ -81,8 +81,9 @@ describe("sending what was picked", () => {
         // Sending, scheduling, saving an edit and canceling one all empty the
         // box, and every one of them left the emoji behind. Putting a draft
         // aside and bringing one back empty it too, and so does putting back the
-        // words of a message with a file that was given up on.
+        // words of a message with a file that was given up on, or of one the
+        // server refused.
         const source = await composer;
-        expect(source.split("emptyTheBox();").length - 1).toBe(7);
+        expect(source.split("emptyTheBox();").length - 1).toBe(8);
     });
 });

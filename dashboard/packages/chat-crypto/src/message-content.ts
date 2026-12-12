@@ -4,20 +4,24 @@
  * the conversation's history key `HK(c, e)`, so a device that joins later can
  * read the past once it holds `HK` - which MLS alone cannot give it.
  *
- *     K, nonce = HKDF-SHA256(HK, salt = empty,
+ *     salt     = 16 fresh random bytes, one per seal
+ *     K, nonce = HKDF-SHA256(HK, salt = salt,
  *                            info = canonical(LABEL, "message", conversation, epoch, messageId, sender[, revision]))
- *     sealed   = version(1) || AES-256-GCM(K, nonce, plaintext, aad = version || info)
+ *     sealed   = version(2) || salt || AES-256-GCM(K, nonce, plaintext, aad = version || salt || info)
  *
  * Key and nonce both come from the derivation (11.1 item 1: no bare random
- * nonce), and the derivation is unique per message because `messageId` is the
- * sending device's own random id (the send's `clientKey`). Everything the
+ * nonce). The per-seal salt makes every seal derive its own key and nonce, so
+ * sealing two different plaintexts under one binding - an edit sealed twice, a
+ * send retried with other content under the same `clientKey` - never reuses a
+ * key and nonce pair. Version 1 (no salt, an empty HKDF salt) is what was
+ * written before; it still opens, and nothing writes it any more. Everything the
  * message is bound to - conversation, epoch, message, sender leaf - is in the
  * info and the AAD (11.1 item 2), so a ciphertext moved to another message,
  * conversation, epoch or sender does not open.
  *
  * `HK` travels to the group's devices as an MLS application message, and to
  * each member account (history for its next new device) and the dormant
- * members as a hybrid post-quantum envelope (`sealHistoryKey`, 4.5).
+ * members as a signed hybrid post-quantum envelope (`sealSignedHistoryKey`, 4.5).
  *
  * Each sealed message also carries its device's signature (proposal 4.2):
  * Ed25519 under the sending device's MLS signature key, made by the binding's
@@ -41,7 +45,12 @@
 import { openHybrid, sealHybrid } from "./hybrid-envelope";
 import { canonical, concat, owned, randomBytes } from "./bytes";
 
-export const MESSAGE_CONTENT_VERSION = 1;
+/** The format every seal writes: a per-seal random salt mixed into the derivation. */
+export const MESSAGE_CONTENT_VERSION = 2;
+/** The format written before the per-seal salt: still opened, never written. */
+export const LEGACY_MESSAGE_CONTENT_VERSION = 1;
+/** Random bytes each seal carries and mixes into its key and nonce derivation. */
+export const SEAL_SALT_BYTES = 16;
 const LABEL = "polaris/chat-e2ee/content/v1";
 const HISTORY_KEY_PURPOSE = "history-key";
 export const HISTORY_KEY_BYTES = 32;
@@ -99,11 +108,11 @@ function infoOf(binding: MessageBinding): Uint8Array<ArrayBuffer> {
     return owned(canonical(LABEL, "message", conversationId, BigInt(epoch).toString(), messageId, senderLeaf, ...revision));
 }
 
-async function derivedBits(historyKey: Uint8Array, info: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
+async function derivedBits(historyKey: Uint8Array, info: Uint8Array<ArrayBuffer>, salt: Uint8Array = new Uint8Array(0)): Promise<Uint8Array> {
     if (historyKey.length !== HISTORY_KEY_BYTES) throw new RangeError("A history key is 32 bytes");
     const base = await crypto.subtle.importKey("raw", owned(historyKey), "HKDF", false, ["deriveBits"]);
     return new Uint8Array(
-        await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info }, base, (KEY_BYTES + NONCE_BYTES) * 8)
+        await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: owned(salt), info }, base, (KEY_BYTES + NONCE_BYTES) * 8)
     );
 }
 
@@ -112,29 +121,41 @@ async function splitBits(bits: Uint8Array): Promise<[CryptoKey, Uint8Array<Array
     return [key, owned(bits.subarray(KEY_BYTES))];
 }
 
-async function keyAndNonce(historyKey: Uint8Array, info: Uint8Array<ArrayBuffer>): Promise<[CryptoKey, Uint8Array<ArrayBuffer>]> {
-    return splitBits(await derivedBits(historyKey, info));
+/** A sealed value's header (the version byte, and the salt from version 2 on); null for one in no format this reads. */
+function headerOf(sealed: Uint8Array): { header: Uint8Array; salt: Uint8Array } | null {
+    if (sealed[0] === LEGACY_MESSAGE_CONTENT_VERSION && sealed.length >= 1 + TAG_BYTES) return { header: sealed.subarray(0, 1), salt: new Uint8Array(0) };
+    if (sealed[0] === MESSAGE_CONTENT_VERSION && sealed.length >= 1 + SEAL_SALT_BYTES + TAG_BYTES)
+        return { header: sealed.subarray(0, 1 + SEAL_SALT_BYTES), salt: sealed.subarray(1, 1 + SEAL_SALT_BYTES) };
+    return null;
 }
 
-/** Seal one message's content (the serialized message payload) under `HK`. */
-export async function sealMessage(historyKey: Uint8Array, binding: MessageBinding, plaintext: Uint8Array): Promise<Uint8Array> {
-    const info = infoOf(binding);
-    const [key, iv] = await keyAndNonce(historyKey, info);
-    const version = Uint8Array.of(MESSAGE_CONTENT_VERSION);
-    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: owned(concat(version, info)) }, key, owned(plaintext));
-    return concat(version, new Uint8Array(sealed));
+/** The size a sealed value adds to its plaintext, by its version byte; null for a version this does not read. */
+function overheadOf(version: number | undefined): number | null {
+    if (version === MESSAGE_CONTENT_VERSION) return 1 + SEAL_SALT_BYTES + TAG_BYTES;
+    if (version === LEGACY_MESSAGE_CONTENT_VERSION) return 1 + TAG_BYTES;
+    return null;
 }
 
-/** Open a message sealed by `sealMessage`; one coarse error for every failure. */
-export async function openMessage(historyKey: Uint8Array, binding: MessageBinding, sealed: Uint8Array): Promise<Uint8Array> {
-    if (sealed.length < 1 + TAG_BYTES || sealed[0] !== MESSAGE_CONTENT_VERSION) throw new MessageOpenError();
+/** `plaintext` sealed under `HK` for `info`, with a fresh salt (the current format). */
+async function sealUnder(historyKey: Uint8Array, info: Uint8Array<ArrayBuffer>, plaintext: Uint8Array): Promise<Uint8Array> {
+    const salt = randomBytes(SEAL_SALT_BYTES);
+    const header = concat(Uint8Array.of(MESSAGE_CONTENT_VERSION), salt);
+    const [key, iv] = await splitBits(await derivedBits(historyKey, info, salt));
+    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: owned(concat(header, info)) }, key, owned(plaintext));
+    return concat(header, new Uint8Array(sealed));
+}
+
+/** Open a value sealed by `sealUnder`, or in the format before it; one coarse error for every failure. */
+async function openUnder(historyKey: Uint8Array, info: () => Uint8Array<ArrayBuffer>, sealed: Uint8Array): Promise<Uint8Array> {
+    const head = headerOf(sealed);
+    if (!head) throw new MessageOpenError();
     try {
-        const info = infoOf(binding);
-        const [key, iv] = await keyAndNonce(historyKey, info);
+        const bound = info();
+        const [key, iv] = await splitBits(await derivedBits(historyKey, bound, head.salt));
         const opened = await crypto.subtle.decrypt(
-            { name: "AES-GCM", iv, additionalData: owned(concat(sealed.subarray(0, 1), info)) },
+            { name: "AES-GCM", iv, additionalData: owned(concat(head.header, bound)) },
             key,
-            owned(sealed.subarray(1))
+            owned(sealed.subarray(head.header.length))
         );
         return new Uint8Array(opened);
     } catch {
@@ -142,18 +163,31 @@ export async function openMessage(historyKey: Uint8Array, binding: MessageBindin
     }
 }
 
+/** Seal one message's content (the serialized message payload) under `HK`. */
+export async function sealMessage(historyKey: Uint8Array, binding: MessageBinding, plaintext: Uint8Array): Promise<Uint8Array> {
+    return sealUnder(historyKey, infoOf(binding), plaintext);
+}
+
+/** Open a message sealed by `sealMessage` (either format); one coarse error for every failure. */
+export async function openMessage(historyKey: Uint8Array, binding: MessageBinding, sealed: Uint8Array): Promise<Uint8Array> {
+    return openUnder(historyKey, () => infoOf(binding), sealed);
+}
+
 /** The size of a message disclosure: its own key and nonce, nothing else. */
 export const DISCLOSURE_BYTES = KEY_BYTES + NONCE_BYTES;
 
 /**
- * One message's own key and nonce (the HKDF output for its binding), for a
- * reader who hands that message - and only that message - to a moderator
- * (docs/chat-e2ee-mls.md, "Sealed reports"). It opens no other message, no
- * other revision of this one, and says nothing about `HK`: HKDF is one-way and
- * every message derives from its own info.
+ * One message's own key and nonce (the HKDF output for its binding and, from
+ * version 2 on, the salt in `sealed`), for a reader who hands that message -
+ * and only that message - to a moderator (docs/chat-e2ee-mls.md, "Sealed
+ * reports"). It opens no other message, no other revision or seal of this one,
+ * and says nothing about `HK`: HKDF is one-way and every seal derives from its
+ * own info and salt. Without `sealed` it is the version 1 derivation.
  */
-export async function messageDisclosure(historyKey: Uint8Array, binding: MessageBinding): Promise<Uint8Array> {
-    return derivedBits(historyKey, infoOf(binding));
+export async function messageDisclosure(historyKey: Uint8Array, binding: MessageBinding, sealed?: Uint8Array): Promise<Uint8Array> {
+    const salt = sealed ? headerOf(sealed)?.salt : undefined;
+    if (sealed && !salt) throw new MessageOpenError();
+    return derivedBits(historyKey, infoOf(binding), salt);
 }
 
 /**
@@ -164,14 +198,15 @@ export async function messageDisclosure(historyKey: Uint8Array, binding: Message
  * AAD is a 2^-128 guess. One coarse error for every failure.
  */
 export async function openDisclosed(disclosure: Uint8Array, binding: MessageBinding, sealed: Uint8Array): Promise<Uint8Array> {
-    if (disclosure.length !== DISCLOSURE_BYTES || sealed.length < 1 + TAG_BYTES || sealed[0] !== MESSAGE_CONTENT_VERSION) throw new MessageOpenError();
+    const head = headerOf(sealed);
+    if (disclosure.length !== DISCLOSURE_BYTES || !head) throw new MessageOpenError();
     try {
         const info = infoOf(binding);
         const [key, iv] = await splitBits(disclosure);
         const opened = await crypto.subtle.decrypt(
-            { name: "AES-GCM", iv, additionalData: owned(concat(sealed.subarray(0, 1), info)) },
+            { name: "AES-GCM", iv, additionalData: owned(concat(head.header, info)) },
             key,
-            owned(sealed.subarray(1))
+            owned(sealed.subarray(head.header.length))
         );
         return new Uint8Array(opened);
     } catch {
@@ -218,17 +253,136 @@ export interface HistoryKeyBinding {
 
 const historyBinding = (b: HistoryKeyBinding) => [b.recipient, b.conversationId, BigInt(b.epoch).toString()];
 
-/** `HK(c, e)` sealed to an account's X-Wing public key, bound to account, conversation and epoch. */
+/** `HK(c, e)` sealed to an account's X-Wing public key, bound to account, conversation and epoch (the unsigned format). */
 export async function sealHistoryKey(recipientPublicKey: Uint8Array, historyKey: Uint8Array, binding: HistoryKeyBinding): Promise<Uint8Array> {
     if (historyKey.length !== HISTORY_KEY_BYTES) throw new RangeError("A history key is 32 bytes");
     return sealHybrid(recipientPublicKey, historyKey, HISTORY_KEY_PURPOSE, historyBinding(binding));
 }
 
-/** Open a history-key envelope with the account's private X-Wing key. */
+/** Open an unsigned history-key envelope with the account's private X-Wing key. */
 export async function openHistoryKey(recipientPrivateKey: CryptoKey, envelope: Uint8Array, binding: HistoryKeyBinding): Promise<Uint8Array> {
     const key = await openHybrid(recipientPrivateKey, envelope, HISTORY_KEY_PURPOSE, historyBinding(binding));
     if (key.length !== HISTORY_KEY_BYTES) throw new MessageOpenError();
     return key;
+}
+
+/**
+ * Signed history-key envelopes: the hybrid envelope above, followed by the
+ * device that sealed it and that device's signature over it, so a reader - and
+ * the delivery service, before it stores one - can check who wrote it.
+ *
+ *     envelope = 0x02 || hybrid || len(1) || signer address || signer key(32) || signature(64)
+ *     signed   = CONTENT_SIGNATURE_LABEL || canonical(LABEL, "history-key", recipient, conversation, epoch,
+ *                                                   signer address, signer key, SHA-256(hybrid))
+ *
+ * The signer is the sealing device's MLS signature key (Ed25519), made by the
+ * binding's `signContent` under its own purpose, so it never verifies as a
+ * message signature or the reverse. The signature checking out says only that
+ * the key embedded in the envelope signed it; whether that key is one the
+ * reader trusts (a leaf of its own copy of the group, the device the server
+ * registered) is the caller's to decide. The unsigned format (a bare hybrid
+ * envelope, first byte 1) still opens, with no signer.
+ */
+export const SIGNED_HISTORY_ENVELOPE = 2;
+/** A hybrid envelope of a 32-byte history key: header, X-Wing encapsulation, the key and its tag. */
+const HYBRID_HISTORY_BYTES = 7 + 1120 + HISTORY_KEY_BYTES + TAG_BYTES;
+const MAX_SIGNER_BYTES = 255;
+
+/** Who sealed a signed envelope: a device address (`${userId}/${device}`) and its signature key. */
+export interface HistoryKeySigner {
+    readonly address: string;
+    readonly signatureKey: Uint8Array;
+}
+
+/** What a signing device hands `sealSignedHistoryKey`: its address and key, and its `signContent`. */
+export interface HistoryKeySigning extends HistoryKeySigner {
+    sign(payload: Uint8Array): Uint8Array | Promise<Uint8Array>;
+}
+
+async function historySignaturePayload(binding: HistoryKeyBinding, signer: HistoryKeySigner, hybrid: Uint8Array): Promise<Uint8Array> {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", owned(hybrid)));
+    return canonical(LABEL, "history-key", ...historyBinding(binding), signer.address, signer.signatureKey, digest);
+}
+
+interface ParsedSigned {
+    readonly hybrid: Uint8Array;
+    readonly signer: HistoryKeySigner;
+    readonly signature: Uint8Array;
+}
+
+function parseSigned(envelope: Uint8Array): ParsedSigned | null {
+    if (envelope[0] !== SIGNED_HISTORY_ENVELOPE) return null;
+    let at = 1;
+    const hybrid = envelope.subarray(at, at + HYBRID_HISTORY_BYTES);
+    at += HYBRID_HISTORY_BYTES;
+    const length = envelope[at];
+    if (hybrid.length !== HYBRID_HISTORY_BYTES || length === undefined || length === 0) return null;
+    at += 1;
+    if (envelope.length !== at + length + 32 + SIGNATURE_BYTES) return null;
+    let address: string;
+    try {
+        address = new TextDecoder("utf-8", { fatal: true }).decode(envelope.subarray(at, at + length));
+    } catch {
+        return null;
+    }
+    at += length;
+    const signatureKey = envelope.slice(at, at + 32);
+    const signature = envelope.slice(at + 32);
+    return { hybrid, signer: { address, signatureKey }, signature };
+}
+
+async function signatureHolds(parsed: ParsedSigned, binding: HistoryKeyBinding): Promise<boolean> {
+    try {
+        const key = await crypto.subtle.importKey("raw", owned(parsed.signer.signatureKey), { name: "Ed25519" }, false, ["verify"]);
+        const signed = owned(concat(CONTENT_SIGNATURE_LABEL, await historySignaturePayload(binding, parsed.signer, parsed.hybrid)));
+        return await crypto.subtle.verify({ name: "Ed25519" }, key, owned(parsed.signature), signed);
+    } catch {
+        return false;
+    }
+}
+
+/** `HK(c, e)` sealed to an account's X-Wing public key and signed by the sealing device (the format written now). */
+export async function sealSignedHistoryKey(
+    recipientPublicKey: Uint8Array,
+    historyKey: Uint8Array,
+    binding: HistoryKeyBinding,
+    signer: HistoryKeySigning
+): Promise<Uint8Array> {
+    const address = new TextEncoder().encode(signer.address);
+    if (!address.length || address.length > MAX_SIGNER_BYTES) throw new RangeError("A signer address is 1-255 bytes");
+    if (signer.signatureKey.length !== 32) throw new RangeError("A signer key is 32 bytes");
+    const hybrid = await sealHistoryKey(recipientPublicKey, historyKey, binding);
+    const signature = await signer.sign(await historySignaturePayload(binding, signer, hybrid));
+    if (signature.length !== SIGNATURE_BYTES) throw new RangeError("A signature is 64 bytes");
+    return concat(Uint8Array.of(SIGNED_HISTORY_ENVELOPE), hybrid, Uint8Array.of(address.length), address, signer.signatureKey, signature);
+}
+
+/**
+ * The signer of a signed envelope whose signature checks out under the key it
+ * carries, without opening it (what the delivery service checks before it
+ * stores one); null for an unsigned envelope or one whose signature fails.
+ */
+export async function signedHistoryKeySigner(envelope: Uint8Array, binding: HistoryKeyBinding): Promise<HistoryKeySigner | null> {
+    const parsed = parseSigned(envelope);
+    return parsed && (await signatureHolds(parsed, binding)) ? parsed.signer : null;
+}
+
+/** A history key as opened from an envelope, with who signed it (null for the unsigned format). */
+export interface OpenedHistoryKey {
+    readonly key: Uint8Array;
+    readonly signer: HistoryKeySigner | null;
+}
+
+/**
+ * Open a history-key envelope in either format with the account's private
+ * X-Wing key. A signed envelope opens only when its signature checks out under
+ * the key it carries; one coarse error for every failure.
+ */
+export async function openHistoryKeyEnvelope(recipientPrivateKey: CryptoKey, envelope: Uint8Array, binding: HistoryKeyBinding): Promise<OpenedHistoryKey> {
+    if (envelope[0] !== SIGNED_HISTORY_ENVELOPE) return { key: await openHistoryKey(recipientPrivateKey, envelope, binding), signer: null };
+    const parsed = parseSigned(envelope);
+    if (!parsed || !(await signatureHolds(parsed, binding))) throw new MessageOpenError();
+    return { key: await openHistoryKey(recipientPrivateKey, parsed.hybrid, binding), signer: parsed.signer };
 }
 
 /**
@@ -237,9 +391,9 @@ export async function openHistoryKey(recipientPrivateKey: CryptoKey, envelope: U
  * keeps one ballot per voter - one vote per person - without being able to
  * read what it says.
  *
- *     K, nonce = HKDF-SHA256(HK, salt = empty,
+ *     K, nonce = HKDF-SHA256(HK, salt = fresh 16 bytes,
  *                            info = canonical(LABEL, "ballot", conversation, epoch, poll, ballot, voter))
- *     sealed   = version(1) || AES-256-GCM(K, nonce, picks, aad = version || info)
+ *     sealed   = version(2) || salt || AES-256-GCM(K, nonce, picks, aad = version || salt || info)
  *
  * `ballot` is a fresh random id for every ballot cast, so the derivation is
  * unique even for two anonymous ballots in one epoch. `voter` is the voter's
@@ -262,8 +416,15 @@ export interface BallotBinding {
 const BALLOT_VERSION = 1;
 /** Answers a poll takes at most, one bit each in a ballot. */
 export const BALLOT_MAX_ANSWERS = 16;
-/** The size of every sealed ballot. */
-export const SEALED_BALLOT_BYTES = 1 + 3 + TAG_BYTES;
+/** The size of every sealed ballot written now. */
+export const SEALED_BALLOT_BYTES = 1 + SEAL_SALT_BYTES + 3 + TAG_BYTES;
+/** The size of a ballot sealed before the per-seal salt: still taken and opened. */
+export const LEGACY_SEALED_BALLOT_BYTES = 1 + 3 + TAG_BYTES;
+
+/** Whether a sealed ballot's length is one a ballot comes in (either format). */
+export function isSealedBallotSize(length: number): boolean {
+    return length === SEALED_BALLOT_BYTES || length === LEGACY_SEALED_BALLOT_BYTES;
+}
 
 function ballotInfo(binding: BallotBinding): Uint8Array<ArrayBuffer> {
     const { conversationId, epoch, pollId, ballotId, voter } = binding;
@@ -293,11 +454,7 @@ export function decodeBallot(bytes: Uint8Array): number[] | null {
 
 /** Seal a ballot's plaintext (`encodeBallot`) under `HK`. */
 export async function sealBallot(historyKey: Uint8Array, binding: BallotBinding, plaintext: Uint8Array): Promise<Uint8Array> {
-    const info = ballotInfo(binding);
-    const [key, iv] = await keyAndNonce(historyKey, info);
-    const version = Uint8Array.of(MESSAGE_CONTENT_VERSION);
-    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: owned(concat(version, info)) }, key, owned(plaintext));
-    return concat(version, new Uint8Array(sealed));
+    return sealUnder(historyKey, ballotInfo(binding), plaintext);
 }
 
 /**
@@ -308,9 +465,9 @@ export async function sealBallot(historyKey: Uint8Array, binding: BallotBinding,
  * names its target; unlike theirs it is a set, because a Polaris message takes
  * several emoji from one person.
  *
- *     K, nonce = HKDF-SHA256(HK, salt = empty,
+ *     K, nonce = HKDF-SHA256(HK, salt = fresh 16 bytes,
  *                            info = canonical(LABEL, "reactions", conversation, epoch, message, set, reactor))
- *     sealed   = version(1) || AES-256-GCM(K, nonce, emoji set, aad = version || info)
+ *     sealed   = version(2) || salt || AES-256-GCM(K, nonce, emoji set, aad = version || salt || info)
  *
  * `set` is a fresh random id every time the set is sealed, and `reactor` the
  * account the row is for, so a set moved to another message or person does not
@@ -371,13 +528,19 @@ function isReactionsPlaintextSize(length: number): boolean {
     return false;
 }
 
-/** The size of a sealed reaction set at the first size: what nearly every one is. */
-export const SEALED_REACTIONS_BYTES = 1 + REACTIONS_PLAINTEXT_BYTES + TAG_BYTES;
+/** The size of a sealed reaction set at the first size, as sealed now: what nearly every one is. */
+export const SEALED_REACTIONS_BYTES = 1 + SEAL_SALT_BYTES + REACTIONS_PLAINTEXT_BYTES + TAG_BYTES;
 
-/** Whether a sealed set's length is one a set comes in, no larger than `maxPlaintext` (the largest size by default). */
+/**
+ * Whether a sealed set's length is one a set comes in (either format), no
+ * larger than `maxPlaintext` (the largest size by default). The two formats'
+ * sizes never coincide: each is a power-of-two multiple of 2048 plus 17 or 33.
+ */
 export function isSealedReactionsSize(length: number, maxPlaintext: number = REACTIONS_PLAINTEXT_MAX): boolean {
-    const plaintext = length - 1 - TAG_BYTES;
-    return plaintext <= maxPlaintext && isReactionsPlaintextSize(plaintext);
+    return [1 + SEAL_SALT_BYTES + TAG_BYTES, 1 + TAG_BYTES].some((overhead) => {
+        const plaintext = length - overhead;
+        return plaintext <= maxPlaintext && isReactionsPlaintextSize(plaintext);
+    });
 }
 
 function reactionsInfo(binding: ReactionsBinding): Uint8Array<ArrayBuffer> {
@@ -431,43 +594,17 @@ export function decodeReactions(bytes: Uint8Array): string[] | null {
 
 /** Seal a reaction set's plaintext (`encodeReactions`) under `HK`. */
 export async function sealReactions(historyKey: Uint8Array, binding: ReactionsBinding, plaintext: Uint8Array): Promise<Uint8Array> {
-    const info = reactionsInfo(binding);
-    const [key, iv] = await keyAndNonce(historyKey, info);
-    const version = Uint8Array.of(MESSAGE_CONTENT_VERSION);
-    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: owned(concat(version, info)) }, key, owned(plaintext));
-    return concat(version, new Uint8Array(sealed));
+    return sealUnder(historyKey, reactionsInfo(binding), plaintext);
 }
 
-/** Open a reaction set sealed by `sealReactions`; one coarse error for every failure. */
+/** Open a reaction set sealed by `sealReactions` (either format); one coarse error for every failure. */
 export async function openReactions(historyKey: Uint8Array, binding: ReactionsBinding, sealed: Uint8Array): Promise<Uint8Array> {
-    if (!isSealedReactionsSize(sealed.length) || sealed[0] !== MESSAGE_CONTENT_VERSION) throw new MessageOpenError();
-    try {
-        const info = reactionsInfo(binding);
-        const [key, iv] = await keyAndNonce(historyKey, info);
-        const opened = await crypto.subtle.decrypt(
-            { name: "AES-GCM", iv, additionalData: owned(concat(sealed.subarray(0, 1), info)) },
-            key,
-            owned(sealed.subarray(1))
-        );
-        return new Uint8Array(opened);
-    } catch {
-        throw new MessageOpenError();
-    }
+    const overhead = overheadOf(sealed[0]);
+    if (overhead === null || !isReactionsPlaintextSize(sealed.length - overhead)) throw new MessageOpenError();
+    return openUnder(historyKey, () => reactionsInfo(binding), sealed);
 }
 
-/** Open a ballot sealed by `sealBallot`; one coarse error for every failure. */
+/** Open a ballot sealed by `sealBallot` (either format); one coarse error for every failure. */
 export async function openBallot(historyKey: Uint8Array, binding: BallotBinding, sealed: Uint8Array): Promise<Uint8Array> {
-    if (sealed.length < 1 + TAG_BYTES || sealed[0] !== MESSAGE_CONTENT_VERSION) throw new MessageOpenError();
-    try {
-        const info = ballotInfo(binding);
-        const [key, iv] = await keyAndNonce(historyKey, info);
-        const opened = await crypto.subtle.decrypt(
-            { name: "AES-GCM", iv, additionalData: owned(concat(sealed.subarray(0, 1), info)) },
-            key,
-            owned(sealed.subarray(1))
-        );
-        return new Uint8Array(opened);
-    } catch {
-        throw new MessageOpenError();
-    }
+    return openUnder(historyKey, () => ballotInfo(binding), sealed);
 }

@@ -1,9 +1,13 @@
 use super::*;
+use crate::SizeInfo;
+use crate::event_listener::ChannelEventListener;
 use crate::model::ansi::Handler as _;
 use crate::model::blockgrid::BlockGrid;
 use crate::model::grid::Dimensions as _;
 use crate::model::grid::cell::Flags;
+use crate::model::grid::grid_handler::PerformResetGridChecks;
 use crate::model::index::{VisiblePoint, VisibleRow};
+use crate::model::secrets::ObfuscateSecrets;
 use crate::test_util::mock_blockgrid;
 
 /// Converts a vector of ranges into DisplayedRows objects with source FilterMatch.
@@ -2312,4 +2316,41 @@ pub fn test_lines_range_right_no_context_available() {
     // No rows to the right of row 5.
     let right_range = blockgrid.grid_handler().lines_range_right(5, 3, None);
     assert_eq!(right_range, None);
+}
+
+fn write_lines(blockgrid: &mut BlockGrid, lines: impl IntoIterator<Item = String>) {
+    for line in lines {
+        for c in line.chars() {
+            blockgrid.input(c);
+        }
+        blockgrid.carriage_return();
+        blockgrid.linefeed();
+    }
+}
+
+#[test]
+pub fn test_capped_block_is_refiltered_only_after_new_truncation() {
+    let mut blockgrid = BlockGrid::new(
+        SizeInfo::new_without_font_metrics(4, 12),
+        4, /* max_scroll_limit */
+        ChannelEventListener::new_for_test(),
+        ObfuscateSecrets::No,
+        PerformResetGridChecks::default(),
+    );
+    blockgrid.start();
+    write_lines(&mut blockgrid, (0..20).map(|i| format!("match {i}")));
+    assert!(blockgrid.grid_handler().num_lines_truncated() > 0);
+
+    blockgrid.filter_lines(Arc::new(RegexDFAs::new("match").unwrap()), 0, false);
+    // A sentinel only a rerun of the filter would replace.
+    blockgrid
+        .grid_handler_mut()
+        .set_displayed_output(DisplayedOutput::new_from_displayed_lines(vec![]));
+
+    blockgrid.maybe_refilter_lines();
+    assert_eq!(blockgrid.grid_handler().len_displayed(), Some(0));
+
+    write_lines(&mut blockgrid, (20..24).map(|i| format!("match {i}")));
+    blockgrid.maybe_refilter_lines();
+    assert!(blockgrid.grid_handler().len_displayed().unwrap() > 0);
 }

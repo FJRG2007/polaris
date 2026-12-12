@@ -1006,6 +1006,9 @@ export async function sendMediaAction(
             answering.success ? (answering.data ?? null) : null
         )
     );
+    // Refused after it was stored (a conversation that takes only sealed
+    // writes, say): the copy goes too, since no message holds it.
+    if (sent.error) await saved.discardStored(stored);
     return sent.error ? { error: sent.error } : { id: sent.value };
 }
 

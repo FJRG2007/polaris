@@ -26,6 +26,8 @@ let reachable = new Set<string>(["channel-mine"]);
 let sent: { channelId: string; attachments: unknown[] }[] = [];
 let stored: { channelId: string; name: string }[] = [];
 let read: string[] = [];
+let removed: { connectionId: string | null; path: string }[] = [];
+let refuseSend = false;
 
 vi.mock("@polaris/db", () => ({
     prisma: {
@@ -90,7 +92,10 @@ vi.mock("@/lib/chat/attachments", () => ({
     },
     storeAttachment: async (channelId: string, file: { name: string }) => {
         stored.push({ channelId, name: file.name });
-        return { name: file.name, size: 3, contentType: "image/gif", connectionId: null, path: "p" };
+        return { name: file.name, size: 3, contentType: "image/gif", connectionId: null, path: "p", posterPath: null, posterConnectionId: null };
+    },
+    removeStoredFiles: async (files: { connectionId: string | null; path: string }[]) => {
+        removed.push(...files);
     }
 }));
 
@@ -100,6 +105,7 @@ vi.mock("@/lib/chat/messages", () => ({
         input: { channelId: string },
         attachments: unknown[]
     ) => {
+        if (refuseSend) throw new Error("This conversation takes only encrypted messages.");
         sent.push({ channelId: input.channelId, attachments });
         return "message-1";
     }
@@ -114,6 +120,8 @@ beforeEach(() => {
     sent = [];
     stored = [];
     read = [];
+    removed = [];
+    refuseSend = false;
     reachable = new Set(["channel-mine"]);
 });
 
@@ -163,6 +171,32 @@ describe("sending one again", () => {
         expect(read).toEqual(["abc"]);
         expect(stored).toEqual([{ channelId: "channel-mine", name: "cat.gif" }]);
         expect(result).toEqual({ messageId: "message-1" });
+    });
+
+    it("takes the copy back off the storage when the send is refused", async () => {
+        // A sealed conversation refuses a picture stored in the clear: the copy
+        // made for it is held by no message, and goes.
+        await saved.saveMedia(ada, "attachment:abc");
+        refuseSend = true;
+        await expect(saved.sendSavedMedia(ada, "channel-mine", "saved-1")).rejects.toThrow(/encrypted/);
+        expect(stored).toHaveLength(1);
+        expect(removed).toEqual([{ connectionId: null, path: "p" }]);
+    });
+
+    it("discards a stored copy with its still, for a GIF or sticker whose send was refused", async () => {
+        await saved.discardStored({
+            name: "clip.mp4",
+            size: 3,
+            contentType: "video/mp4",
+            connectionId: "nas",
+            path: "chat/c/1",
+            posterPath: "chat/c/1.jpg",
+            posterConnectionId: "nas"
+        } as Parameters<typeof saved.discardStored>[0]);
+        expect(removed).toEqual([
+            { connectionId: "nas", path: "chat/c/1" },
+            { connectionId: "nas", path: "chat/c/1.jpg" }
+        ]);
     });
 
     it("hands a web address back to be fetched through the ordinary guard", async () => {

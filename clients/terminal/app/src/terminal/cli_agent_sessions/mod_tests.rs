@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use pterm_core::execution_mode::{AppExecutionMode, ExecutionMode};
 use ptermui::r#async::Timer;
-use ptermui::{App, EntityId};
+use ptermui::{App, Entity, EntityId};
 
 use super::event::{
     CLIAgentEvent, CLIAgentEventPayload, CLIAgentEventSource, CLIAgentEventType, parse_event,
@@ -10,6 +10,7 @@ use super::event::{
 use super::{
     BlockedSource, CLIAgentInputEntrypoint, CLIAgentInputState, CLIAgentSession,
     CLIAgentSessionContext, CLIAgentSessionStatus, CLIAgentSessionsModel,
+    CLIAgentSessionsModelEvent,
 };
 use crate::ai::blocklist::{InputConfig, InputType};
 use crate::terminal::CLIAgent;
@@ -1425,5 +1426,52 @@ fn second_ctrl_c_while_armed_reuses_the_existing_window() {
                 "a second Ctrl-C while armed must reuse the existing window, not reset it"
             );
         });
+    });
+}
+
+#[derive(Default)]
+struct SessionUpdates(Vec<bool>);
+
+impl Entity for SessionUpdates {
+    type Event = ();
+}
+
+#[test]
+fn session_updated_reports_whether_the_context_changed() {
+    App::test((), |mut app| async move {
+        let model = app.add_singleton_model(|_| CLIAgentSessionsModel::new());
+        let updates = app.add_model(|_| SessionUpdates::default());
+        updates.update(&mut app, |_, ctx| {
+            ctx.subscribe_to_model(&model, |me, _, event, _| {
+                if let CLIAgentSessionsModelEvent::SessionUpdated {
+                    context_changed, ..
+                } = event
+                {
+                    me.0.push(*context_changed);
+                }
+            })
+        });
+        let view_id = EntityId::new();
+        model.update(&mut app, |m, ctx| {
+            m.set_session(
+                view_id,
+                cli_agent_session(CLIAgentSessionStatus::InProgress, true),
+                ctx,
+            );
+        });
+
+        let mut prompt = rich_event(CLIAgentEventType::PromptSubmit);
+        prompt.payload.query = Some("summarise the logs".to_owned());
+        model.update(&mut app, |m, ctx| {
+            m.update_from_event(view_id, &prompt, ctx);
+            // A long turn reports every tool call; none of them touches the context.
+            m.update_from_event(view_id, &rich_event(CLIAgentEventType::ToolComplete), ctx);
+            m.update_from_event(view_id, &rich_event(CLIAgentEventType::ToolComplete), ctx);
+        });
+
+        assert_eq!(
+            updates.read(&app, |u, _| u.0.clone()),
+            vec![true, false, false]
+        );
     });
 }

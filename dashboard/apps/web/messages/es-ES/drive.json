@@ -1212,7 +1212,7 @@
         "trashKeepChoice": "{days, plural, =0 {Hasta que la vacíe} =1 {Después de un día} other {Después de # días}}",
         "encryption": {
             "title": "Cifrado extremo a extremo",
-            "hint": "Solo tus dispositivos pueden leer tus archivos y sus nombres. Ni Polaris, ni un administrador, ni quien tenga el disco.",
+            "hint": "Los archivos que guardes en Archivos cifrados solo se pueden leer en tus dispositivos. Ni Polaris, ni un administrador, ni quien tenga el disco.",
             "kitFirst": "Guarda antes tu kit de recuperación. Si pierdes la contraseña y todos tus dispositivos, es la única forma de volver a tus archivos.",
             "saveKit": "Guardar kit",
             "setUpHint": "Crea tu clave de Drive en este dispositivo para activar el cifrado.",
@@ -1221,13 +1221,15 @@
             "reverting": "Desactivando el cifrado. Tus archivos vuelven a quedar como estaban.",
             "held": "El cifrado está en pausa en este servidor. Lo ya cifrado se sigue abriendo.",
             "errors": {
-                "noAccountKey": "Desbloquea primero tus chats cifrados en este dispositivo y vuelve a intentarlo.",
+                "noAccountKey": "Desbloquea primero la clave de cifrado de tu cuenta en este dispositivo y vuelve a intentarlo.",
                 "noRecoveryKit": "Guarda tu kit de recuperación antes de activar el cifrado.",
                 "purged": "Ya no se puede desactivar: algunas copias sin cifrar ya se han borrado.",
                 "held": "El cifrado está en pausa en este servidor. Inténtalo más tarde.",
-                "failed": "No se pudo guardar. Inténtalo de nuevo."
+                "failed": "No se pudo guardar. Inténtalo de nuevo.",
+                "hasFiles": "No se puede desactivar el cifrado mientras queden archivos en Archivos cifrados: solo existen cifrados y después nada podría abrirlos. Descarga lo que quieras conservar y bórralos allí."
             },
-            "openFiles": "Abrir archivos cifrados"
+            "openFiles": "Abrir archivos cifrados",
+            "scope": "Solo los archivos de Archivos cifrados están cifrados de extremo a extremo. El resto de tus archivos de Drive no cambia."
         }
     },
     "disposable": {
@@ -1357,7 +1359,11 @@
             "tooDeep": "Aquí no se pueden anidar más carpetas.",
             "listFailed": "No se pudo cargar esta carpeta.",
             "cycle": "Una carpeta no puede ir dentro de sí misma.",
-            "listFailedHint": "Comprueba tu conexión y vuelve a intentarlo."
+            "listFailedHint": "Comprueba tu conexión y vuelve a intentarlo.",
+            "deleteTooBig": "Esta carpeta tiene demasiados elementos para borrarla de una vez. Borra primero parte de su contenido y vuelve a intentarlo.",
+            "uploadsFailed": "No se {failed, plural, one {pudo subir # archivo} other {pudieron subir # archivos}} de {total, number}.",
+            "folderDropped": "Aquí no se pueden subir carpetas. Crea o abre la carpeta y suelta dentro los archivos.",
+            "busy": "Espera a que termine el paso en curso y vuelve a soltar los archivos."
         },
         "refusals": {
             "unavailable": {
@@ -1374,8 +1380,12 @@
             },
             "locked": {
                 "title": "Bloqueado aquí",
-                "hint": "Desbloquea tus chats cifrados en este dispositivo para abrir tus archivos cifrados.",
+                "hint": "Desbloquea la clave de cifrado de tu cuenta en este dispositivo para abrir tus archivos cifrados.",
                 "action": "Abrir ajustes de seguridad"
+            },
+            "unverified": {
+                "title": "No se pudieron verificar los archivos cifrados",
+                "hint": "La clave de tus archivos cifrados no superó su comprobación de integridad en este dispositivo, así que no se abrió nada. Inténtalo de nuevo; si sigue pasando, avisa a tu administrador."
             }
         },
         "clashTitle": "{name} ya está en esta carpeta",
@@ -1388,6 +1398,8 @@
         "moving": "Moviendo {name} a {folder}...",
         "noFolders": "No hay carpetas aquí.",
         "moveIntoItself": "Una carpeta no puede ir dentro de sí misma.",
-        "moveSameFolder": "Ya está en esta carpeta."
+        "moveSameFolder": "Ya está en esta carpeta.",
+        "stop": "Detener",
+        "truncated": "Solo se muestran los primeros {count, number} elementos de esta carpeta."
     }
 }

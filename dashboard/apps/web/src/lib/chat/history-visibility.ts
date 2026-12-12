@@ -26,46 +26,11 @@
 import { prisma, type Prisma } from "@polaris/db";
 import { ChatAccessError, type ChatActor } from "./access";
 import { everyoneClause, seenByClause } from "./ephemeral";
+import { historyFloor, newcomersReadHistory } from "./history-rule";
 
-/** What a channel stores: follow the space (or, for a group, show), or say. */
-export const NEWCOMER_HISTORY = ["inherit", "on", "off"] as const;
-export type NewcomerHistory = (typeof NEWCOMER_HISTORY)[number];
-
-/** Whether people who join later read earlier history in this conversation. */
-export function newcomersReadHistory(
-    channel: {
-        readonly kind: string;
-        readonly spaceId: string | null;
-        readonly newcomerHistory: string;
-    },
-    spaceDefault: boolean | null
-): boolean {
-    if (channel.kind === "dm") return true;
-    if (channel.newcomerHistory === "on") return true;
-    if (channel.newcomerHistory === "off") return false;
-    return channel.spaceId ? (spaceDefault ?? true) : true;
-}
-
-/**
- * The earliest moment this reader may read from, or null for all of it.
- *
- * In a space's open channel, joining the space is joining the room: reading one
- * leaves a channel row behind, so the row's age would hide history from a member
- * of years the first time they opened a channel. A private channel or a group is
- * joined by being added to it. Somebody who reaches a room with no membership
- * row at all (a room handed to their team) was handed it whole.
- */
-export function historyFloor(input: {
-    readonly readsHistory: boolean;
-    readonly spaceId: string | null;
-    readonly private: boolean;
-    readonly channelJoinedAt: Date | null;
-    readonly spaceJoinedAt: Date | null;
-}): Date | null {
-    if (input.readsHistory) return null;
-    if (input.spaceId && !input.private) return input.spaceJoinedAt ?? input.channelJoinedAt;
-    return input.channelJoinedAt;
-}
+// The rule itself, apart from the reads below, so a module that must not load
+// `./access` (the MLS delivery service's key gaps) asks the same rule.
+export { NEWCOMER_HISTORY, historyFloor, historyFloorsOf, newcomersReadHistory, readsFrom, type NewcomerHistory } from "./history-rule";
 
 /**
  * The floor of each of these conversations that has one, for this reader.

@@ -43,7 +43,7 @@ use crate::pane_group::{
 };
 use crate::settings::{AISettings, AISettingsChangedEvent};
 use crate::terminal::CLIAgent;
-use crate::terminal::cli_agent_sessions::CLIAgentSessionsModel;
+use crate::terminal::cli_agent_sessions::{CLIAgentSessionsModel, CLIAgentSessionsModelEvent};
 use crate::terminal::input::MenuPositioning;
 use crate::terminal::resizable_data::{ModalType, ResizableData};
 use crate::terminal::view::TerminalView;
@@ -479,8 +479,14 @@ impl RightPanelView {
         });
 
         // Recompute terminal availability when CLI agent sessions start or end.
-        ctx.subscribe_to_model(&CLIAgentSessionsModel::handle(ctx), |me, _, _, ctx| {
-            me.recompute_terminal_availability(ctx);
+        ctx.subscribe_to_model(&CLIAgentSessionsModel::handle(ctx), |me, _, event, ctx| {
+            if matches!(
+                event,
+                CLIAgentSessionsModelEvent::Started { .. }
+                    | CLIAgentSessionsModelEvent::Ended { .. }
+            ) {
+                me.recompute_terminal_availability(ctx);
+            }
         });
 
         // Recompute terminal availability when AI is toggled on or off, so the

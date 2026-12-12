@@ -41,6 +41,9 @@ import { RichText } from "@/components/rich-text/rich-text";
 import { AlarmClock, ArrowLeft, Hash, Star, Users, X } from "lucide-react";
 import { useChatStream } from "../use-chat-stream";
 import { unlockProofFor } from "../lock-session";
+import { useOpenedExcerpts, useOpenedSealed } from "../opened-sealed";
+
+const NO_MESSAGES: readonly ChatMessageView[] = [];
 
 /** The filter's value for "every conversation". Radix refuses an empty item. */
 const EVERYWHERE = "all";
@@ -76,6 +79,13 @@ export function SavedView() {
         };
     }, []);
     const shownReminders = only ? reminders.filter((entry) => entry.channelId === only) : reminders;
+    // Sealed messages carry no words from the server: opened on this device, as the conversation does.
+    const openedMessages = useOpenedSealed(messages ?? NO_MESSAGES);
+    const reminderMentions = useMemo(
+        () => shownReminders.map((entry) => ({ id: entry.messageId, channelId: entry.channelId, sealed: entry.sealed === true, ...(entry.sealedEditedAt ? { sealedEditedAt: entry.sealedEditedAt } : {}) })),
+        [shownReminders]
+    );
+    const reminderExcerpt = useOpenedExcerpts(reminderMentions);
 
     /** Optimistic, and put back if the server refuses. */
     const cancelReminder = async (reminder: ChatReminderView) => {
@@ -222,10 +232,10 @@ export function SavedView() {
                                         ) : (
                                             <Link
                                                 href={`/chat/c/${reminder.channelId}/${reminder.messageId}`}
-                                                title={reminder.excerpt}
+                                                title={reminderExcerpt(reminder.messageId) || reminder.excerpt || undefined}
                                                 className="min-w-0 flex-1 truncate rounded hover:underline"
                                             >
-                                                {reminder.excerpt || t("saved.openInConversation")}
+                                                {reminderExcerpt(reminder.messageId) || reminder.excerpt || t("saved.openInConversation")}
                                             </Link>
                                         )}
                                         {channel && (
@@ -265,7 +275,7 @@ export function SavedView() {
                     />
                 ) : (
                     <ul className="flex flex-col gap-2">
-                        {messages.map((message) => {
+                        {openedMessages.map((message) => {
                             const channel = channels.find(
                                 (entry) => entry.id === message.channelId
                             );
@@ -345,10 +355,14 @@ export function SavedView() {
                                         title={t("saved.openInConversation")}
                                         className="mt-1 block rounded text-sm transition-colors hover:bg-card-hover"
                                     >
-                                        <RichText
-                                            value={message.body}
-                                            flaggedLinks={message.flaggedLinks}
-                                        />
+                                        {message.sealed && !message.body ? (
+                                            // Sealed and not opened (yet) here: said so, never an empty card.
+                                            <span className="italic text-muted-foreground">
+                                                {t(message.sealedUnopened ? "messageList.sealedUnopened" : "messageList.sealedWaiting")}
+                                            </span>
+                                        ) : (
+                                            <RichText value={message.body} flaggedLinks={message.flaggedLinks} />
+                                        )}
                                     </Link>
                                 </li>
                             );

@@ -330,7 +330,7 @@ export const mlsBody = z.discriminatedUnion("op", [
         op: z.literal("put-history-keys"),
         channelId,
         epoch,
-        envelopes: z.array(z.object({ recipient: z.string().regex(/^(ork:)?[0-9a-f-]{36}$/), envelope: base64Url(64, 4096) })).min(1).max(1000)
+        envelopes: z.array(z.object({ recipient: z.string().regex(/^(ork:)?[0-9a-f-]{36}$/), envelope: base64Url(64, 4096) })).min(1).max(100)
     }),
     z.object({ op: z.literal("history-keys"), channelId, from: epoch.default("0") }),
     // A chat message sealed under the epoch's history key, signed by the device.

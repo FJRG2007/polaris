@@ -347,6 +347,10 @@ use crate::workspaces::user_workspaces::{UserWorkspaces, UserWorkspacesEvent};
 pub static ASSETS: pterm_assets::Assets = pterm_assets::Assets;
 const TUI_SECURE_STORAGE_SERVICE_SUFFIX: &str = ".tui";
 
+/// Long sessions with chatty agents grew one `polaris-terminal.log` without bound; past this it
+/// rotates to `.in_session.N` files within the same run.
+const MAX_LOG_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
 fn determine_agent_source(
     launch_mode: &LaunchMode,
 ) -> Option<crate::ai::ambient_agents::AgentSource> {
@@ -1043,14 +1047,14 @@ fn run_internal(mut launch_mode: LaunchMode) -> Result<()> {
                 pterm_logging::init(pterm_logging::LogConfig {
                     frontend: launch_mode.log_frontend(),
                     log_destination,
-                    ..Default::default()
+                    max_file_size_bytes: Some(MAX_LOG_FILE_BYTES),
                 })?;
             }
         } else {
             pterm_logging::init(pterm_logging::LogConfig {
                 frontend: launch_mode.log_frontend(),
                 log_destination,
-                ..Default::default()
+                max_file_size_bytes: Some(MAX_LOG_FILE_BYTES),
             })?;
         }
     }

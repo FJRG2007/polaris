@@ -95,6 +95,8 @@ export interface ServedDriveGeneration {
     readonly signPublicKey: string;
     readonly hpkePublicKey: string;
     readonly rootEnvelope: string;
+    /** The generation's signature over its root envelope; null or absent where it had none. */
+    readonly rootSignature?: string | null;
     readonly sealedUnderNext: string;
 }
 

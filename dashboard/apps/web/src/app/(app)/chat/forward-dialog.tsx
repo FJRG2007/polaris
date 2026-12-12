@@ -283,8 +283,13 @@ export function ForwardDialog({
         setError("");
         const answers = await Promise.all(
             wanted.map(async (to) => {
+                // Going into a sealed conversation (or one not yet known not to
+                // be): translated on this device only, never on the server.
+                const deviceOnly = going.some(
+                    (id) => languageOf(id) === to && (sealedTargets === null || sealedTargets.has(id))
+                );
                 const outcome: TranslationOutcome = await translateMarkdown(text, (words) =>
-                    translator.translate(words, to)
+                    translator.translate(words, to, { deviceOnly })
                 ).catch(() => ({ kind: "failed", message: null }));
                 return [to, outcome] as const;
             })

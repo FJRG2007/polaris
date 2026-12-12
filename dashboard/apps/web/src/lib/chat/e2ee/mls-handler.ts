@@ -35,6 +35,7 @@ import { channelEncryptionMode, sealedHeadcount } from "./encryption-policy";
 import { backgroundUser } from "@/lib/session";
 import { sealedAppOutdated } from "./client-version";
 import { mlsBody, type MlsBody } from "./schemas";
+import * as content from "@polaris/chat-crypto/message-content";
 import { LEGACY_EPOCH } from "./mls-history-keys";
 import { channelAccess, conversationAudience, conversationAudiencePage, type ChatAccessError } from "@/lib/chat/access";
 import { rateLimit } from "@/lib/rate-limit-service";
@@ -78,7 +79,8 @@ const accountOf = (address: string) => address.slice(0, address.indexOf("/"));
 /**
  * What the server says of a group's roster as the caller's copy holds it
  * (`accounts`, the accounts with a leaf; `devices`, their leaves): the accounts
- * that left, the ones that may join, and the retired devices.
+ * that left, the ones that may join, the retired devices, and whether somebody
+ * who left with no leaf still holds the current epoch's key (`rekey`).
  *
  * The people on the conversation's list reach it; anybody else named (a member the
  * server runs, or one who left) is asked of `channelAccess`, the rule every op follows -
@@ -96,8 +98,36 @@ async function rosterOf(userId: string, channelId: string, accounts: readonly st
         const account = accountOf(address);
         return account === userId || named.has(account);
     });
-    const [joinable, retired] = await Promise.all([delivery.accountsWithKeyPackages(candidates, ciphersuite, JOINABLE_PAGE), delivery.retiredDevices(asked)]);
-    return { departed: others.filter((_, i) => !reach[i]), joinable, retired };
+    const [joinable, retired, holders] = await Promise.all([
+        delivery.accountsWithKeyPackages(candidates, ciphersuite, JOINABLE_PAGE),
+        delivery.retiredDevices(asked),
+        delivery.currentKeyHolders(channelId, [...audience, userId], JOINABLE_PAGE)
+    ]);
+    // Somebody with no leaf who still holds the current epoch's key (sealed to them while they were in it) and no
+    // longer reaches the conversation: removing a leaf would not move the epoch, so the caller moves it itself.
+    const holderReach = await Promise.all(holders.filter((id) => !named.has(id)).map((id) => channelAccess({ id }, channelId)));
+    return { departed: others.filter((_, i) => !reach[i]), joinable, retired, rekey: holderReach.some((reached) => !reached) };
+}
+
+/**
+ * Whether these history-key envelopes may be stored for `userId`: each one
+ * signed (the signed format) by one and the same device of the caller's,
+ * under the signature key registered for that device and bound to its own
+ * recipient, conversation and epoch; and that device may write this epoch's
+ * key at all (`historyKeyWriter`: no epoch ahead of the group, and a writer
+ * that holds the key as far as the server can tell).
+ */
+async function historyKeysTaken(userId: string, channelId: string, epoch: bigint, envelopes: readonly { recipient: string; envelope: string }[]): Promise<boolean> {
+    const signers = await Promise.all(
+        envelopes.map((e) => content.signedHistoryKeySigner(bytes(e.envelope), { recipient: e.recipient, conversationId: channelId, epoch }))
+    );
+    const address = signers[0]?.address;
+    if (!address || signers.some((signer) => signer?.address !== address)) return false;
+    const slash = address.indexOf("/");
+    if (slash <= 0 || address.slice(0, slash) !== userId) return false;
+    const registered = await delivery.deviceSignatureKey(userId, address.slice(slash + 1));
+    if (!registered || signers.some((signer) => !signer || !Buffer.from(signer.signatureKey).equals(Buffer.from(registered)))) return false;
+    return delivery.historyKeyWriter(channelId, { userId, address }, epoch, envelopes.map((e) => e.recipient));
 }
 
 /** The device is the session's own and known; its use keeps it from counting as inactive. */
@@ -121,6 +151,7 @@ const deviceClient = (headers: Headers): delivery.DeviceClient => ({
 });
 
 export async function handleMls(request: Request): Promise<Response> {
+    // i18n-ignore: a reason code the client reads, never shown as it is
     if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     const user = await backgroundUser();
     // i18n-ignore: a status body no screen shows
@@ -128,10 +159,12 @@ export async function handleMls(request: Request): Promise<Response> {
     // A Polaris app too old for sealed chat gets no device here, and its page says
     // to update instead (owner decision 5: no plaintext copy for old clients).
     const outdated = sealedAppOutdated(request.headers.get("user-agent"));
+    // i18n-ignore: a reason code the client reads, never shown as it is
     if (outdated) return json({ error: "updateApp", app: outdated.app, minimum: outdated.minimum }, 426);
     const parsed = mlsBody.safeParse(await readBody(request));
     if (!parsed.success) return json({ error: "invalid" }, 400);
     const limit = await rateLimit(`e2ee-mls:${user.id}`, PER_ACCOUNT, WINDOW_MS);
+    // i18n-ignore: a reason code the client reads, never shown as it is
     if (!limit.ok) return json({ error: "tooMany", retryAfterMs: limit.retryAfterMs }, 429);
     const own = !user.viewingAs;
     return answerMls(user.id, parsed.data, {
@@ -148,6 +181,7 @@ export async function handleMls(request: Request): Promise<Response> {
  * route makes still holds - `channelAccess` answers a service account too.
  */
 export async function answerMls(userId: string, body: MlsBody, from: SentFrom = { phone: false }): Promise<Response> {
+    // i18n-ignore: a reason code the client reads, never shown as it is
     if (!(await sealedChatServed())) return json({ error: "Not found" }, 404);
     try {
         return await run(userId, body, from);
@@ -304,6 +338,7 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             return json({ ok: true });
         case "ratchet-tree": {
             const part = await delivery.readTreePart(body.channelId, BigInt(body.epoch), body.part);
+            // i18n-ignore: a reason code the client reads, never shown as it is
             if (!part) return json({ error: "notFound" }, 404);
             return json({ parts: part.parts, bytes: text(part.bytes) });
         }
@@ -312,7 +347,9 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             // In a pilot, only a chosen conversation does (`sealingAllowed`).
             if (!(await sealingAllowed(body.channelId)) && !(await conversationSealed(body.channelId))) return json({ error: "held" }, 409);
             // A public channel is not end-to-end encrypted (`encryption-policy.ts`): nobody makes it a group.
+            // i18n-ignore: a reason code the client reads, never shown as it is
             if ((await channelEncryptionMode(body.channelId)) === "open") return json({ error: "openChannel" }, 409);
+            // i18n-ignore: a reason code the client reads, never shown as it is
             if (!(await fitsCap(body.channelId))) return json({ error: "sealedGroupFull", cap: SEALED_MEMBER_CAP }, 409);
             await delivery.createGroup(body.channelId, bytes(body.groupId), body.ciphersuite, bytes(body.groupInfo));
             // The moment the conversation is sealed: one line in it saying so, for everybody in it.
@@ -348,9 +385,11 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
             const envelopes = body.envelopes.filter((e) => !e.recipient.startsWith(ORK_PREFIX));
             const accounts = envelopes.map((e) => e.recipient);
             if (!(await allReach(body.channelId, accounts))) return json(REFUSED, 403);
-            const written = envelopes.length
-                ? await delivery.putHistoryKeys(body.channelId, BigInt(body.epoch), envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })))
-                : 0;
+            if (!envelopes.length) return json({ ok: true });
+            const epoch = BigInt(body.epoch);
+            // i18n-ignore: a reason code the client reads, never shown as it is
+            if (!(await historyKeysTaken(userId, body.channelId, epoch, envelopes))) return json({ error: "historyKeyRefused" }, 409);
+            const written = await delivery.putHistoryKeys(body.channelId, epoch, envelopes.map((e) => ({ recipient: e.recipient, envelope: bytes(e.envelope) })));
             // A key somebody lacked reached them: their screens open what was waiting on it now, not at the next reload.
             // The writer's own account too: its other devices may be the ones waiting (BUG-0259).
             const given = [...new Set(accounts)];
@@ -390,8 +429,10 @@ async function run(userId: string, body: MlsBody, from: SentFrom): Promise<Respo
                     delivery.groupEpoch(body.channelId),
                     rosterOf(userId, body.channelId, body.current.accounts, body.current.devices, body.current.ciphersuite)
                 ]);
+                // i18n-ignore: a reason code the client reads, never shown as it is
                 if (current === null || current !== BigInt(body.epoch)) return json({ error: "staleEpoch" }, 409);
-                if (roster.departed.length || roster.joinable.length || roster.retired.length) return json({ error: "rosterChanged" }, 409);
+                // i18n-ignore: a reason code the client reads, never shown as it is
+                if (roster.departed.length || roster.joinable.length || roster.retired.length || roster.rekey) return json({ error: "rosterChanged" }, 409);
             }
             const id = await sealed.sendSealed(userId, {
                 channelId: body.channelId,

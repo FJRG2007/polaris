@@ -838,7 +838,8 @@ export async function writeGrant(
     if (held >= core.MAX_GRANTS_PER_SUBJECT) {
         throw new GrantError("This already has as many shares as it can hold");
     }
-    const written = await prisma.accessGrant.create({ data, select: { id: true } });
+    const orgId = await owningOrg(subject, subjectId);
+    const written = await prisma.accessGrant.create({ data: { ...data, orgId }, select: { id: true } });
     return written.id;
 }
 
@@ -863,8 +864,20 @@ export async function writeGrants(
     if (held + data.length > core.MAX_GRANTS_PER_SUBJECT) {
         throw new GrantError("This already has as many shares as it can hold");
     }
-    const written = await prisma.accessGrant.createMany({ data });
+    const orgId = await owningOrg(subject, subjectId);
+    const written = await prisma.accessGrant.createMany({ data: data.map((row) => ({ ...row, orgId })) });
     return written.count;
+}
+
+/**
+ * The organization that owns the subject, stamped on every grant written for
+ * it so the organization can list who holds its things from off its roster
+ * (`org-resources.ts`). Imported when a grant is written rather than at the
+ * top: the sharing service imports this module.
+ */
+async function owningOrg(subject: core.GrantSubject, subjectId: string): Promise<string | null> {
+    const { subjectOrg } = await import("@/lib/access/sharing-service");
+    return (await subjectOrg(subject, subjectId))?.id ?? null;
 }
 
 /** One grant's row, once it has been checked to make sense for the subject. */

@@ -167,6 +167,20 @@
             "noUsername": "No username to invite by",
             "searching": "Searching...",
             "noMatch": "Nobody here matches. Type their whole email to invite them."
+        },
+        "outside": {
+            "title": "Outside collaborators",
+            "hint": "People who are not on the roster but were given one of the organization's things.",
+            "open": "Open",
+            "revoke": "Remove access",
+            "revokeLabel": "Remove {name}'s access to {what}",
+            "revokeTitle": "Remove access to {what}?",
+            "revokeBody": "{name} stops reaching it at once. Nothing else changes.",
+            "revoked": "Access removed.",
+            "revokeFailed": "The access could not be removed. Try again.",
+            "unnamed": "Unnamed",
+            "otherKind": "Shared item",
+            "otherCapability": "Access"
         }
     },
     "teams": {

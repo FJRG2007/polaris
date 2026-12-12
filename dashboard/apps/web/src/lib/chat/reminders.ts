@@ -36,9 +36,13 @@ export interface ChatReminderView {
     readonly messageId: string;
     readonly channelId: string;
     readonly dueAt: string;
-    /** What the message says, in one line. Empty for a deleted one. */
+    /** What the message says, in one line. Empty for a deleted one, and for a sealed one (opened on the device). */
     readonly excerpt: string;
     readonly deleted: boolean;
+    /** End-to-end encrypted: the server holds no words, so the page opens them itself (`saved-view.tsx`). */
+    readonly sealed?: true;
+    /** When a sealed message was last edited (absent if never): the version the page opens. */
+    readonly sealedEditedAt?: string;
 }
 
 /** Where a reminder opens: the conversation, at the message. */
@@ -121,7 +125,7 @@ export async function listReminders(actor: ChatActor): Promise<ChatReminderView[
             messageId: true,
             dueAt: true,
             message: {
-                select: { channelId: true, body: true, deletedAt: true, createdAt: true, expiresAt: true }
+                select: { channelId: true, body: true, deletedAt: true, createdAt: true, expiresAt: true, editedAt: true, e2eeEpoch: true }
             }
         }
     });
@@ -146,7 +150,10 @@ export async function listReminders(actor: ChatActor): Promise<ChatReminderView[
             channelId: row.message.channelId,
             dueAt: row.dueAt.toISOString(),
             excerpt: row.message.deletedAt ? "" : plainExcerpt(row.message.body),
-            deleted: row.message.deletedAt !== null
+            deleted: row.message.deletedAt !== null,
+            ...(row.message.e2eeEpoch != null && !row.message.deletedAt
+                ? { sealed: true as const, ...(row.message.editedAt ? { sealedEditedAt: row.message.editedAt.toISOString() } : {}) }
+                : {})
         }));
 }
 
@@ -222,6 +229,7 @@ async function fire(
             channelId: true,
             body: true,
             deletedAt: true,
+            e2eeEpoch: true,
             channel: { select: { orgId: true, space: { select: { orgId: true } } } }
         }
     });
@@ -251,7 +259,8 @@ async function fire(
         userId: row.userId,
         event: "chat.reminder",
         title: words("notices.reminder"),
-        body: plainExcerpt(message.body) || null,
+        // A sealed message's words never reach the server: a neutral line in their place, never an empty one.
+        body: message.e2eeEpoch != null ? words("sealedHere.reminderBody") : plainExcerpt(message.body) || null,
         href: reminderHref(message.channelId, row.messageId),
         shelf,
         // What a person wrote: two identical ones are two messages.

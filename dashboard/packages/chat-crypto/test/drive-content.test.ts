@@ -52,6 +52,29 @@ describe("sealed Drive content", () => {
         expect(await content.openContent(key, binding, joined, plain.length)).toEqual(plain);
     });
 
+    it("pads chunk by chunk to exactly the bytes of the padded file sealed whole, and yields one chunk at a time", async () => {
+        const key = content.generateContentKey();
+        // Past 16 MiB Padme adds several chunks of padding, after a clear tail that is not chunk-aligned.
+        for (const length of [0, 1, content.CONTENT_CHUNK_BYTES + 5, 2 ** 24 + 1]) {
+            const plain = new Uint8Array(length);
+            for (let at = 0; at < length; at += 65_536) plain[at] = (at >> 16) & 0xff;
+            plain[length - 1] = 0x5a;
+            const padded = new Uint8Array(content.paddedSize(length));
+            padded.set(plain);
+            if (length > 2 ** 24) expect(padded.length - length).toBeGreaterThan(4 * content.CONTENT_CHUNK_BYTES);
+            const reference = await content.sealContent(key, binding, padded, false);
+            const sealed = await content.sealContent(key, binding, plain, true);
+            expect(Buffer.from(sealed).equals(Buffer.from(reference))).toBe(true);
+            expect(sealed.length).toBe(content.sealedContentSize(padded.length));
+            const opened = await content.openContent(key, binding, sealed, length);
+            expect(Buffer.from(opened).equals(Buffer.from(plain))).toBe(true);
+
+            const sealer = await content.createContentSealer(key, binding, length);
+            await sealer.push(plain);
+            for await (const chunk of sealer.finishing()) expect(chunk.length).toBeLessThanOrEqual(content.SEALED_CHUNK_BYTES);
+        }
+    }, 60_000);
+
     it("refuses a sealer fed more or fewer bytes than declared", async () => {
         const sealer = await content.createContentSealer(content.generateContentKey(), binding, 10);
         await expect(sealer.push(bytes(11))).rejects.toThrow(RangeError);
