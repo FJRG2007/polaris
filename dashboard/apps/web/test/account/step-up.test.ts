@@ -142,7 +142,7 @@ describe("a passkey as the step-up", () => {
         response: { clientDataJSON: "e30", authenticatorData: "AA", signature: "AA" }
     };
 
-    it("is offered first where one works, and the password is not", async () => {
+    it("is offered first where one works, and the password only with no code factor", async () => {
         passkeyStepUpAvailable.mockResolvedValue(true);
         methods({ method: "totp" });
         const { choices, preferred } = await stepUpOptions("u1");
@@ -150,7 +150,7 @@ describe("a passkey as the step-up", () => {
         expect(preferred).toBe("passkey");
 
         describeMethods.mockResolvedValue([]);
-        expect((await stepUpOptions("u1")).choices.map((choice) => choice.proof)).toEqual(["passkey"]);
+        expect((await stepUpOptions("u1")).choices.map((choice) => choice.proof)).toEqual(["passkey", "password"]);
     });
 
     it("is checked against the challenge for this purpose", async () => {

@@ -78,8 +78,10 @@ export interface StepUpOptions {
  * works on this address is first: it is bound to the address and cannot be
  * phished. The authenticator follows because it needs nothing from the
  * deployment; the delivered codes follow; the password is last and is only offered when
- * there is no factor at all, because offering it alongside one would let anybody
- * holding the session pick the weakest door.
+ * there is no code factor, because offering it alongside one would let anybody
+ * holding the session pick the weakest door. A passkey does not take it away:
+ * the key may not be on this device, and an account that confirmed with its
+ * password before keeps that way.
  */
 export async function stepUpOptions(userId: string): Promise<StepUpOptions> {
     const [statuses, passkey] = await Promise.all([
@@ -99,7 +101,7 @@ export async function stepUpOptions(userId: string): Promise<StepUpOptions> {
             sends: status.method !== "totp"
         }))
     ];
-    if (choices.length === 0) {
+    if (usable.length === 0) {
         choices.push({ proof: "password", label: STEP_UP_PROOF_LABELS.password, target: null, sends: false });
     }
     return { choices, preferred: choices[0]!.proof };
