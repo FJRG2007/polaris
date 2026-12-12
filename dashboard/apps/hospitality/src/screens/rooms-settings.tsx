@@ -286,7 +286,7 @@ export function RoomsPanel(props: { venueId: string; venueName: string }) {
                             <p className="text-sm">
                                 {t("venues.archiveOffer", { venue: props.venueName })}
                             </p>
-                            <div className="flex justify-end gap-2">
+                            <div className="flex flex-wrap justify-end gap-2">
                                 <Button variant="outline" onClick={() => setMerged(null)}>
                                     {t("venues.keep")}
                                 </Button>
@@ -689,7 +689,7 @@ function MoveDialog(props: {
                                 {preview.error}
                             </p>
                         ) : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="outline" onClick={props.onClose}>
                                 {t("actions.cancel")}
                             </Button>
@@ -792,7 +792,7 @@ function MoveDialog(props: {
                                 {preview.error}
                             </p>
                         ) : null}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 variant="outline"
                                 onClick={() => {

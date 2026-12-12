@@ -381,7 +381,7 @@ export function TextDropPointDetail({
                             idPrefix="text-drop-point-edit"
                         />
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <div className="mt-1 flex items-center justify-end gap-2">
+                        <div className="mt-1 flex flex-wrap items-center justify-end gap-2">
                             {saved ? (
                                 <span className="text-xs text-muted-foreground">
                                     {t("text.saved")}

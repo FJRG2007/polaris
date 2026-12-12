@@ -84,7 +84,14 @@ export function BadgesAdmin() {
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className={cn(settingType.body, "min-w-0 flex-[1_1_16rem] text-muted-foreground")}>{t("admin.intro")}</p>
+                <p
+                    className={cn(
+                        settingType.body,
+                        "min-w-0 flex-[1_1_16rem] text-muted-foreground"
+                    )}
+                >
+                    {t("admin.intro")}
+                </p>
                 <Button className="ms-auto" size="sm" onClick={() => setEditing("new")}>
                     <Plus className="size-4" />
                     {t("admin.create")}
@@ -176,7 +183,7 @@ export function BadgesAdmin() {
                                 {t("admin.removeBody", { name: removing.name })}
                             </DialogDescription>
                         </DialogHeader>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="secondary" onClick={() => setRemoving(null)}>
                                 {t("admin.cancel")}
                             </Button>
@@ -295,7 +302,7 @@ function BadgeEditor({
                             ))}
                         </div>
                     </fieldset>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="secondary" onClick={onClose}>
                             {t("admin.cancel")}
                         </Button>
@@ -439,7 +446,10 @@ function HoldersDialog({
                                 {holder.username ? (
                                     <Link
                                         href={`/u/${holder.username}`}
-                                        className={cn(settingType.body, "min-w-0 flex-1 truncate hover:underline")}
+                                        className={cn(
+                                            settingType.body,
+                                            "min-w-0 flex-1 truncate hover:underline"
+                                        )}
                                         title={holder.name}
                                     >
                                         {holder.name}

@@ -69,7 +69,10 @@ type Kind = "application" | "database";
 
 /** How long a read is reused before the server is asked again. */
 const CACHE_MS = 30_000;
-const cache = new Map<string, { at: number; view: PrivateNetworkView; canEdit: boolean; canUpdate: boolean }>();
+const cache = new Map<
+    string,
+    { at: number; view: PrivateNetworkView; canEdit: boolean; canUpdate: boolean }
+>();
 
 const PROBLEM_KEYS = {
     empty: "problems.empty",
@@ -325,7 +328,9 @@ function PanelBody({
                     <StatusIcon status={view.status} /> {t(`status.${view.status}`)}
                 </p>
                 {view.status === "unsupported" && !canUpdate && (
-                    <p className="text-xs text-muted-foreground">{t("statusHint.unsupportedAdmin")}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {t("statusHint.unsupportedAdmin")}
+                    </p>
                 )}
                 {view.status === "unsupported" && canUpdate && (
                     <p className="text-xs text-muted-foreground">
@@ -578,7 +583,7 @@ function RenameForm({
                 {t("renameHint", { days: FORMER_NAME_GRACE_DAYS })}
             </p>
             {error && <p className="text-xs text-danger-ink">{error}</p>}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
                 <Button
                     type="button"
                     size="sm"

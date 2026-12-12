@@ -92,7 +92,12 @@ function OrganizationList({ first }: { first: Page<OrgRow> }) {
         const timer = setTimeout(() => setSearch(query.trim()), SEARCH_SETTLE_MS);
         return () => clearTimeout(timer);
     }, [query]);
-    const list = usePagedList({ first, params: { query: search }, initialParams: UNNARROWED, load: loadOrgs });
+    const list = usePagedList({
+        first,
+        params: { query: search },
+        initialParams: UNNARROWED,
+        load: loadOrgs
+    });
     const shown = list.items;
 
     // An administrator is answered as the owner of every organization, so the
@@ -114,7 +119,12 @@ function OrganizationList({ first }: { first: Page<OrgRow> }) {
 
             <div className="overflow-hidden rounded-lg border border-border">
                 <table className={cn(settingType.body, "w-full")}>
-                    <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
+                    <thead
+                        className={cn(
+                            settingType.small,
+                            "bg-surface/60 text-start text-muted-foreground"
+                        )}
+                    >
                         <tr>
                             <th className="w-full max-w-0 px-3 py-2 font-medium">
                                 {t("organizations.table.organization")}
@@ -171,19 +181,30 @@ function OrganizationList({ first }: { first: Page<OrgRow> }) {
                                     <tr className="border-t border-border">
                                         <td
                                             colSpan={5}
-                                            className={cn(settingType.hint, "px-3 py-3 text-center")}
+                                            className={cn(
+                                                settingType.hint,
+                                                "px-3 py-3 text-center"
+                                            )}
                                         >
                                             {list.error ? (
                                                 <span className="inline-flex items-center gap-2">
                                                     {t("users.directory.loadFailed")}
-                                                    <Button size="sm" variant="ghost" onClick={list.retry}>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={list.retry}
+                                                    >
                                                         {t("users.directory.retry")}
                                                     </Button>
                                                 </span>
                                             ) : list.loading ? (
                                                 t("users.directory.loadingMore")
                                             ) : (
-                                                <Button size="sm" variant="ghost" onClick={list.loadMore}>
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={list.loadMore}
+                                                >
                                                     {t("organizations.showMore")}
                                                 </Button>
                                             )}
@@ -228,13 +249,28 @@ function OrganizationList({ first }: { first: Page<OrgRow> }) {
                                             {org.ownerName}
                                         </span>
                                     </td>
-                                    <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
+                                    <td
+                                        className={cn(
+                                            settingType.hint,
+                                            "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                        )}
+                                    >
                                         {org.memberCount}
                                     </td>
-                                    <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
+                                    <td
+                                        className={cn(
+                                            settingType.hint,
+                                            "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                        )}
+                                    >
                                         {org.teamCount}
                                     </td>
-                                    <td className={cn(settingType.hint, "hidden whitespace-nowrap px-3 py-2 lg:table-cell")}>
+                                    <td
+                                        className={cn(
+                                            settingType.hint,
+                                            "hidden whitespace-nowrap px-3 py-2 lg:table-cell"
+                                        )}
+                                    >
                                         {org.spaceCount}
                                     </td>
                                 </tr>
@@ -400,20 +436,21 @@ function OrganizationPolicyForm({
                         )}
                     </div>
 
-                    <p className={settingType.hint}>
-                        {t("organizations.policy.lowering")}
-                    </p>
+                    <p className={settingType.hint}>{t("organizations.policy.lowering")}</p>
 
                     {error && (
                         <p
                             role="alert"
-                            className={cn(settingType.body, "rounded-md bg-danger-soft px-3 py-2 text-danger-ink")}
+                            className={cn(
+                                settingType.body,
+                                "rounded-md bg-danger-soft px-3 py-2 text-danger-ink"
+                            )}
                         >
                             {error}
                         </p>
                     )}
 
-                    <div className="flex items-center justify-end gap-3">
+                    <div className="flex flex-wrap items-center justify-end gap-3">
                         {saved && !changed && (
                             <span className={settingType.hint}>
                                 {t("organizations.policy.saved")}

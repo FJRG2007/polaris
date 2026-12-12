@@ -1002,6 +1002,7 @@ export const CHANNELS = {
     appIcon: "desktop:app-icon",
     textSizeSeen: "desktop:text-size-seen",
     perfReport: "desktop:perf-report",
+    softwareCompositing: "desktop:software-compositing",
     textSize: "local:text-size",
     textSizeChanged: "local:text-size-changed",
     shareSources: "desktop:share-sources",

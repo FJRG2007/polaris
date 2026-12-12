@@ -363,7 +363,7 @@ export function ProposalEditor({
             </label>
 
             {problem ? <StatusNote tone="danger">{problem}</StatusNote> : null}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
                 {onCancel ? (
                     <Button type="button" variant="ghost" onClick={onCancel}>
                         {t("proposals.cancel")}

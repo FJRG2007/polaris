@@ -119,7 +119,9 @@ export function SetPinDialog({
                             onValueChange={setConfirmPin}
                             required
                         />
-                        {confirmPin.length >= pin.length && confirmPin !== "" && confirmPin !== pin ? (
+                        {confirmPin.length >= pin.length &&
+                        confirmPin !== "" &&
+                        confirmPin !== pin ? (
                             <span className={settingType.error}>{t("known.pinsDiffer")}</span>
                         ) : null}
                     </label>
@@ -135,13 +137,16 @@ export function SetPinDialog({
                         />
                     </label>
                     <Feedback error={error} />
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" disabled={busy || !ready}>
                             {busy ? (
-                                <SlowSubmitLabel busyLabel={tc("actions.saving")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={tc("actions.saving")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 t("pin.save")
                             )}
@@ -172,7 +177,9 @@ export function RemovePinDialog({
         setError(null);
         const password = String(new FormData(event.currentTarget).get("password") ?? "");
         setProtecting(false);
-        const result = await clearPinAction(await passwordToSend(password, () => setProtecting(true)));
+        const result = await clearPinAction(
+            await passwordToSend(password, () => setProtecting(true))
+        );
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -191,16 +198,24 @@ export function RemovePinDialog({
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
                     <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("dialog.accountPassword")}
-                        <Input name="password" type="password" required autoComplete="current-password" />
+                        <Input
+                            name="password"
+                            type="password"
+                            required
+                            autoComplete="current-password"
+                        />
                     </label>
                     <Feedback error={error} />
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" variant="danger" disabled={busy}>
                             {busy ? (
-                                <SlowSubmitLabel busyLabel={t("dialog.removing")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={t("dialog.removing")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 t("pin.remove")
                             )}

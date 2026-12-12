@@ -323,7 +323,12 @@ export function MembersSection({ projectId }: { projectId: string }) {
                                     <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-2.5">
                                         <PrincipalFace entry={entry} />
                                         <div className="min-w-0">
-                                            <p className={cn(settingType.body, "flex items-center gap-2 truncate font-medium")}>
+                                            <p
+                                                className={cn(
+                                                    settingType.body,
+                                                    "flex items-center gap-2 truncate font-medium"
+                                                )}
+                                            >
                                                 {entry.name}
                                                 {entry.isOwner && (
                                                     <span className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-0.5 text-[0.625rem] text-muted-foreground">
@@ -548,9 +553,7 @@ function AccessDialog({
                                 placeholder="someone@example.com"
                                 autoComplete="off"
                             />
-                            <span className={settingType.hint}>
-                                {t("members.needsAccount")}
-                            </span>
+                            <span className={settingType.hint}>{t("members.needsAccount")}</span>
                         </label>
                     )}
 
@@ -567,9 +570,7 @@ function AccessDialog({
                                     aria-label={t("members.team")}
                                 />
                             ) : (
-                                <span className={settingType.hint}>
-                                    {t("members.noTeam")}
-                                </span>
+                                <span className={settingType.hint}>{t("members.noTeam")}</span>
                             )}
                         </label>
                     )}
@@ -627,7 +628,10 @@ function AccessDialog({
                                     ).map((capability) => (
                                         <label
                                             key={capability}
-                                            className={cn(settingType.small, "flex items-start gap-2")}
+                                            className={cn(
+                                                settingType.small,
+                                                "flex items-start gap-2"
+                                            )}
                                         >
                                             <Checkbox
                                                 checked={draft.capabilities.includes(capability)}
@@ -676,7 +680,11 @@ function AccessDialog({
                             environments.map((environment) => (
                                 <label
                                     key={environment.id}
-                                    className={cn(settingType.small, "flex items-center gap-2", everyEnvironment ? " ps-5" : "")}
+                                    className={cn(
+                                        settingType.small,
+                                        "flex items-center gap-2",
+                                        everyEnvironment ? " ps-5" : ""
+                                    )}
                                 >
                                     <Checkbox
                                         checked={draft.environmentIds.includes(environment.id)}
@@ -710,7 +718,7 @@ function AccessDialog({
 
                     {error && <p className={settingType.error}>{error}</p>}
 
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose}>
                             {t("members.cancel")}
                         </Button>

@@ -27,7 +27,10 @@ import { useState, type FormEvent } from "react";
 import { beginSessionRotationAction } from "./actions";
 import { passwordToSend } from "@/lib/password-proof-client";
 import { SlowSubmitLabel } from "@/components/slow-submit-label";
-import { startAuthenticatorOpaqueAction, turnOffAuthenticatorOpaqueAction } from "./two-factor-actions";
+import {
+    startAuthenticatorOpaqueAction,
+    turnOffAuthenticatorOpaqueAction
+} from "./two-factor-actions";
 import { BackupCodesPanel } from "./backup-codes-panel";
 import { groupSecret, secretFromUri } from "@/lib/authenticator/totp-uri";
 import { AuthenticatorGuide } from "@/components/authenticator-guide";
@@ -179,7 +182,7 @@ export function EnableTwoFactorDialog({
                             />
                         </label>
                         <Feedback error={error} />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -189,7 +192,10 @@ export function EnableTwoFactorDialog({
                             </Button>
                             <Button type="submit" disabled={busy}>
                                 {busy ? (
-                                    <SlowSubmitLabel busyLabel={t("authenticator.working")} protecting={protecting} />
+                                    <SlowSubmitLabel
+                                        busyLabel={t("authenticator.working")}
+                                        protecting={protecting}
+                                    />
                                 ) : (
                                     t("dialog.continue")
                                 )}
@@ -208,15 +214,11 @@ export function EnableTwoFactorDialog({
                                     fgColor="#000000"
                                 />
                             </div>
-                            <span className={settingType.hint}>
-                                {t("authenticator.scan")}
-                            </span>
+                            <span className={settingType.hint}>{t("authenticator.scan")}</span>
                         </div>
 
                         <div className="flex flex-col gap-1">
-                            <span className={settingType.hint}>
-                                {t("authenticator.setupKey")}
-                            </span>
+                            <span className={settingType.hint}>{t("authenticator.setupKey")}</span>
                             <div className="flex items-center gap-2">
                                 <code className="flex-1 break-all rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-xs">
                                     {groupSecret(secret)}
@@ -233,7 +235,10 @@ export function EnableTwoFactorDialog({
                             </div>
                             <a
                                 href={totpUri}
-                                className={cn(settingType.small, "text-primary underline-offset-2 hover:underline")}
+                                className={cn(
+                                    settingType.small,
+                                    "text-primary underline-offset-2 hover:underline"
+                                )}
                             >
                                 {t("authenticator.openInApp")}
                             </a>
@@ -272,7 +277,7 @@ export function EnableTwoFactorDialog({
                             />
                         </label>
                         <Feedback error={error} />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button
                                 type="button"
                                 variant="ghost"
@@ -349,13 +354,16 @@ export function DisableTwoFactorDialog({
                         />
                     </label>
                     <Feedback error={error} />
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" variant="danger" disabled={busy}>
                             {busy ? (
-                                <SlowSubmitLabel busyLabel={t("authenticator.working")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={t("authenticator.working")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 t("view.turnOff")
                             )}

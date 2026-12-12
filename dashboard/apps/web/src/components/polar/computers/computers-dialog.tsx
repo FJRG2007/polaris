@@ -17,10 +17,33 @@ import { useCallback, useEffect, useState } from "react";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ComputerView } from "@/lib/computers/computer-service";
-import { Cpu, Download, Laptop, MoreHorizontal, Pencil, Power, RotateCcw, Trash2 } from "lucide-react";
-import { AUTO_PAIR_EVENT, AUTO_PAIR_FAILED_EVENT, lastAutoPairOutcome, type AutoPairOutcome } from "./computer-auto-pair";
-import { desktopBridge, type DesktopComputer, type DesktopComputerState } from "@/lib/desktop-bridge";
-import { listComputersAction, renameComputerAction, revokeComputerAction, setComputerOffAction } from "./computer-actions";
+import {
+    Cpu,
+    Download,
+    Laptop,
+    MoreHorizontal,
+    Pencil,
+    Power,
+    RotateCcw,
+    Trash2
+} from "lucide-react";
+import {
+    AUTO_PAIR_EVENT,
+    AUTO_PAIR_FAILED_EVENT,
+    lastAutoPairOutcome,
+    type AutoPairOutcome
+} from "./computer-auto-pair";
+import {
+    desktopBridge,
+    type DesktopComputer,
+    type DesktopComputerState
+} from "@/lib/desktop-bridge";
+import {
+    listComputersAction,
+    renameComputerAction,
+    revokeComputerAction,
+    setComputerOffAction
+} from "./computer-actions";
 import {
     Badge,
     Button,
@@ -68,9 +91,18 @@ export function ComputersDialogHost() {
     return open ? <ComputersDialog onClose={() => setOpen(false)} /> : null;
 }
 
-type View = { kind: "list" } | { kind: "rename"; computer: ComputerView } | { kind: "forget"; computer: ComputerView };
+type View =
+    | { kind: "list" }
+    | { kind: "rename"; computer: ComputerView }
+    | { kind: "forget"; computer: ComputerView };
 
-export function ComputersDialog({ onClose, initial = null }: { onClose: () => void; initial?: ComputerView[] | null }) {
+export function ComputersDialog({
+    onClose,
+    initial = null
+}: {
+    onClose: () => void;
+    initial?: ComputerView[] | null;
+}) {
     const t = useTranslations("polar");
     const [items, setItems] = useState<ComputerView[] | null>(initial);
     const [error, setError] = useState<string | null>(null);
@@ -89,14 +121,18 @@ export function ComputersDialog({ onClose, initial = null }: { onClose: () => vo
 
     const replace = (id: string, change: Partial<ComputerView> | null) =>
         setItems((current) =>
-            (current ?? []).flatMap((item) => (item.id !== id ? [item] : change ? [{ ...item, ...change }] : []))
+            (current ?? []).flatMap((item) =>
+                item.id !== id ? [item] : change ? [{ ...item, ...change }] : []
+            )
         );
 
     const setOff = async (computer: ComputerView, off: boolean) => {
         const before = items;
         setError(null);
         replace(computer.id, { off, online: off ? false : computer.online });
-        const result = await setComputerOffAction(computer.id, off).catch(() => ({ error: t("computers.errors.gone") }));
+        const result = await setComputerOffAction(computer.id, off).catch(() => ({
+            error: t("computers.errors.gone")
+        }));
         if (result.error) {
             setItems(before);
             setError(result.error);
@@ -111,7 +147,9 @@ export function ComputersDialog({ onClose, initial = null }: { onClose: () => vo
         setView({ kind: "list" });
         setError(null);
         replace(computer.id, null);
-        const result = await revokeComputerAction(computer.id).catch(() => ({ error: t("computers.errors.gone") }));
+        const result = await revokeComputerAction(computer.id).catch(() => ({
+            error: t("computers.errors.gone")
+        }));
         if (result.error) {
             setItems(before);
             setError(result.error);
@@ -136,7 +174,9 @@ export function ComputersDialog({ onClose, initial = null }: { onClose: () => vo
                             <DialogTitle className="min-w-0 break-words">
                                 {t("computers.revoke.title", { name: view.computer.name })}
                             </DialogTitle>
-                            <DialogDescription>{t("computers.revoke.description")}</DialogDescription>
+                            <DialogDescription>
+                                {t("computers.revoke.description")}
+                            </DialogDescription>
                         </DialogHeader>
                         <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="ghost" onClick={() => setView({ kind: "list" })}>
@@ -204,7 +244,9 @@ export function ComputersEmpty({ compact = false }: { compact?: boolean }) {
                 !compact && "rounded-md border border-dashed border-border px-3 py-4"
             )}
         >
-            <p className={cn(compact ? "text-xs" : settingType.body, "text-muted-foreground")}>{t("computers.empty")}</p>
+            <p className={cn(compact ? "text-xs" : settingType.body, "text-muted-foreground")}>
+                {t("computers.empty")}
+            </p>
             <Button asChild size="sm" variant="outline">
                 <Link href={DESKTOP_DOWNLOAD_HREF}>
                     <Download className="size-4" aria-hidden />
@@ -229,7 +271,11 @@ function ComputerRow({
     onNavigate: () => void;
 }) {
     const t = useTranslations("polar");
-    const status = computer.off ? t("computers.list.off") : computer.online ? t("computers.list.online") : t("computers.list.offline");
+    const status = computer.off
+        ? t("computers.list.off")
+        : computer.online
+          ? t("computers.list.online")
+          : t("computers.list.offline");
     return (
         <li className="flex min-w-0 items-start gap-3 px-3 py-2.5">
             <Laptop className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -250,20 +296,34 @@ function ComputerRow({
                     {!computer.online && !computer.off ? (
                         computer.lastSeenAt ? (
                             <span>
-                                {t("computers.list.lastSeen")} <RelativeTime iso={computer.lastSeenAt} />
+                                {t("computers.list.lastSeen")}{" "}
+                                <RelativeTime iso={computer.lastSeenAt} />
                             </span>
                         ) : (
                             <span>{t("computers.list.neverSeen")}</span>
                         )
                     ) : null}
-                    {computer.runnerVersion ? <span>{t("computers.list.version", { version: computer.runnerVersion })}</span> : null}
+                    {computer.runnerVersion ? (
+                        <span>
+                            {t("computers.list.version", { version: computer.runnerVersion })}
+                        </span>
+                    ) : null}
                 </div>
                 {computer.clis.length > 0 ? (
                     <div className="flex min-w-0 flex-wrap gap-1">
                         {computer.clis.map((cli) => (
-                            <Badge key={cli.id} title={cli.signedIn === "no" ? t("computers.list.signedOut") : cli.version}>
+                            <Badge
+                                key={cli.id}
+                                title={
+                                    cli.signedIn === "no"
+                                        ? t("computers.list.signedOut")
+                                        : cli.version
+                                }
+                            >
                                 {cli.id}
-                                {cli.signedIn === "no" ? ` (${t("computers.list.signedOutShort")})` : ""}
+                                {cli.signedIn === "no"
+                                    ? ` (${t("computers.list.signedOutShort")})`
+                                    : ""}
                             </Badge>
                         ))}
                     </div>
@@ -271,14 +331,21 @@ function ComputerRow({
             </div>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={t("computers.list.actions", { name: computer.name })}>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("computers.list.actions", { name: computer.name })}
+                    >
                         <MoreHorizontal className="size-4" aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                     {computer.localModels ? (
                         <DropdownMenuItem asChild>
-                            <Link href={`/polar/settings/local-models#computer-${computer.id}`} onClick={onNavigate}>
+                            <Link
+                                href={`/polar/settings/local-models#computer-${computer.id}`}
+                                onClick={onNavigate}
+                            >
                                 <Cpu className="size-4" aria-hidden />
                                 {t("computers.local.button")}
                             </Link>
@@ -322,7 +389,9 @@ function RenameView({
     const save = async () => {
         if (!valid || !changed || busy) return;
         setBusy(true);
-        const result = await renameComputerAction(computer.id, trimmed).catch(() => ({ error: t("computers.errors.gone") }));
+        const result = await renameComputerAction(computer.id, trimmed).catch(() => ({
+            error: t("computers.errors.gone")
+        }));
         setBusy(false);
         if (result.error) setError(result.error);
         else onRenamed(trimmed);
@@ -358,11 +427,15 @@ function RenameView({
                         {error}
                     </p>
                 ) : null}
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <Button type="button" variant="ghost" onClick={onBack}>
                         {t("computers.close")}
                     </Button>
-                    <Button type="submit" aria-disabled={!valid || !changed || busy} disabled={busy}>
+                    <Button
+                        type="submit"
+                        aria-disabled={!valid || !changed || busy}
+                        disabled={busy}
+                    >
                         {t("computers.rename.save")}
                     </Button>
                 </div>
@@ -388,9 +461,13 @@ function ThisComputer() {
         const computer = desktopBridge()?.computer ?? null;
         setBridge(computer);
         if (!computer) return;
-        const onFailed = (event: Event) => setFailure((event as CustomEvent<AutoPairOutcome>).detail);
+        const onFailed = (event: Event) =>
+            setFailure((event as CustomEvent<AutoPairOutcome>).detail);
         window.addEventListener(AUTO_PAIR_FAILED_EVENT, onFailed);
-        void computer.state().then(setState).catch(() => undefined);
+        void computer
+            .state()
+            .then(setState)
+            .catch(() => undefined);
         const stop = computer.onState((next) => {
             setState(next);
             if (next.paired) setFailure(null);
@@ -409,7 +486,9 @@ function ThisComputer() {
             ? t(`toolchain.tools.${preparing.tool as (typeof TOOL_NAMES)[number]}`)
             : preparing.tool
         : "";
-    const percent = preparing?.total ? Math.min(100, Math.floor(((preparing.received ?? 0) / preparing.total) * 100)) : null;
+    const percent = preparing?.total
+        ? Math.min(100, Math.floor(((preparing.received ?? 0) / preparing.total) * 100))
+        : null;
     const status = state?.paired
         ? t(`computers.here.state.${state.state}`)
         : failure === "off"
@@ -423,13 +502,23 @@ function ThisComputer() {
             <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Laptop className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 truncate font-medium">{t("computers.here.title")}</span>
-                <span className={cn(settingType.body, "min-w-0 truncate text-muted-foreground")} title={status}>{status}</span>
+                <span
+                    className={cn(settingType.body, "min-w-0 truncate text-muted-foreground")}
+                    title={status}
+                >
+                    {status}
+                </span>
             </div>
             {preparing && preparing.step !== "ready" ? (
                 <p className={cn(settingType.body, "text-muted-foreground")} aria-live="polite">
                     {preparing.step === "failed"
                         ? t(`toolchain.failures.${preparing.code ?? "install"}`)
-                        : t("toolchain.preparing", { tools: percent === null ? tool : t("toolchain.preparingStep", { tool, percent }) })}
+                        : t("toolchain.preparing", {
+                              tools:
+                                  percent === null
+                                      ? tool
+                                      : t("toolchain.preparingStep", { tool, percent })
+                          })}
                 </p>
             ) : null}
             {problem && !state?.paired ? (

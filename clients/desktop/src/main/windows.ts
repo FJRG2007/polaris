@@ -26,6 +26,7 @@ import { createPresenter, launchedByInstaller } from "./window-front";
 import { hideFromSharing } from "./screen-share";
 import { CHANNELS, SEASON_ARGUMENT, TEXT_SIZE_ARGUMENT, VERSION_ARGUMENT } from "@/shared/bridge";
 import { defaultTitleBarColors, foreignPageCss, overlayHeight } from "@/shared/title-bar";
+import { isSoftwareCompositing, SOFTWARE_COMPOSITING_ARGUMENT } from "@/shared/compositing";
 import { openExternal } from "./open-external";
 import { isServerUrl, mainFrameStep, needsForeignTitleBar, openVerdict, popupChrome } from "./navigation";
 import {
@@ -33,6 +34,7 @@ import {
     BrowserWindow,
     WebContentsView,
     nativeTheme,
+    webContents,
     type BrowserWindowConstructorOptions,
     type WebContents,
     type WebPreferences
@@ -93,9 +95,40 @@ function localPreferences(): WebPreferences {
     return preferences("local.js", { additionalArguments: [`${TEXT_SIZE_ARGUMENT}${textSize()}`, ...extra] });
 }
 
+/** Whether this run draws its windows without the graphics card (`shared/compositing.ts`). */
+function softwareCompositing(): boolean {
+    try {
+        return isSoftwareCompositing(app.getGPUFeatureStatus());
+    } catch {
+        return false;
+    }
+}
+
+let drawnInSoftware: boolean | null = null;
+
+/** Tells every Polaris window when the run moves to or off software compositing (a GPU process that died, a late answer). */
+function followSoftwareCompositing(): void {
+    if (drawnInSoftware !== null) return;
+    drawnInSoftware = softwareCompositing();
+    const check = () => {
+        const now = softwareCompositing();
+        if (now === drawnInSoftware) return;
+        drawnInSoftware = now;
+        for (const [id, kind] of kinds) {
+            const contents = kind === "polaris" ? webContents.fromId(id) : undefined;
+            if (contents && !contents.isDestroyed()) contents.send(CHANNELS.softwareCompositing, now);
+        }
+    };
+    app.on("gpu-info-update", check);
+    app.on("child-process-gone", (_event, details) => {
+        if (details.type === "GPU") check();
+    });
+}
+
 function polarisPreferences(): WebPreferences {
+    const extra = softwareCompositing() ? [SOFTWARE_COMPOSITING_ARGUMENT] : [];
     // A call keeps running behind a full-screen game, which is when a window is hidden.
-    return preferences("app.js", { backgroundThrottling: false, additionalArguments: [`${VERSION_ARGUMENT}${app.getVersion()}`] });
+    return preferences("app.js", { backgroundThrottling: false, additionalArguments: [`${VERSION_ARGUMENT}${app.getVersion()}`, ...extra] });
 }
 
 /** A page window's: no preload, so no bridge of any kind. */
@@ -108,6 +141,11 @@ function register(contents: WebContents, kind: WindowKind): void {
     kinds.set(id, kind);
     contents.once("destroyed", () => kinds.delete(id));
     contents.on("will-attach-webview", (event) => event.preventDefault());
+    if (kind !== "polaris") return;
+    followSoftwareCompositing();
+    contents.on("dom-ready", () => {
+        if (!contents.isDestroyed()) contents.send(CHANNELS.softwareCompositing, softwareCompositing());
+    });
 }
 
 /** Shows a window, in front on the installer's first run (`window-front.ts`). */

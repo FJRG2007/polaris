@@ -51,7 +51,7 @@ import {
     verifyEmailAction
 } from "./actions";
 
-export function EmailsView({ emails, mailReady }: { emails: UserEmailView[]; mailReady: boolean; }) {
+export function EmailsView({ emails, mailReady }: { emails: UserEmailView[]; mailReady: boolean }) {
     const router = useRouter();
     const t = useTranslations("account");
     const [confirm, confirmElement] = useConfirm();
@@ -61,7 +61,7 @@ export function EmailsView({ emails, mailReady }: { emails: UserEmailView[]; mai
     const [notice, setNotice] = useState<string | null>(null);
     const [promoting, setPromoting] = useState<UserEmailView | null>(null);
 
-    async function run(key: string, action: () => Promise<{ error?: string; }>) {
+    async function run(key: string, action: () => Promise<{ error?: string }>) {
         setBusy(key);
         setError(null);
         setNotice(null);
@@ -112,12 +112,23 @@ export function EmailsView({ emails, mailReady }: { emails: UserEmailView[]; mai
         >
             <div className="overflow-x-auto rounded-lg border border-border">
                 <table className={cn(settingType.body, "w-full")}>
-                    <thead className={cn(settingType.small, "bg-surface/60 text-start text-muted-foreground")}>
+                    <thead
+                        className={cn(
+                            settingType.small,
+                            "bg-surface/60 text-start text-muted-foreground"
+                        )}
+                    >
                         <tr>
-                            <th scope="col" className="w-full max-w-0 px-3 py-2 text-start font-medium">
+                            <th
+                                scope="col"
+                                className="w-full max-w-0 px-3 py-2 text-start font-medium"
+                            >
                                 {t("emails.columns.address")}
                             </th>
-                            <th scope="col" className="hidden px-3 py-2 text-start font-medium sm:table-cell">
+                            <th
+                                scope="col"
+                                className="hidden px-3 py-2 text-start font-medium sm:table-cell"
+                            >
                                 {t("emails.columns.state")}
                             </th>
                             <th scope="col" className="px-3 py-2">
@@ -134,7 +145,9 @@ export function EmailsView({ emails, mailReady }: { emails: UserEmailView[]; mai
                                 busy={busy === (entry.id ?? "primary")}
                                 onVerify={() => void verify(entry)}
                                 onRecovery={() =>
-                                    void run(entry.id ?? "", () => setEmailRecoveryAction(entry.id, !entry.recovery))
+                                    void run(entry.id ?? "", () =>
+                                        setEmailRecoveryAction(entry.id, !entry.recovery)
+                                    )
                                 }
                                 onPromote={() => setPromoting(entry)}
                                 onRemove={() => void remove(entry)}
@@ -169,7 +182,7 @@ export function EmailsView({ emails, mailReady }: { emails: UserEmailView[]; mai
     );
 }
 
-function EmailBadges({ entry }: { entry: UserEmailView; }) {
+function EmailBadges({ entry }: { entry: UserEmailView }) {
     const t = useTranslations("account");
     return (
         <span className="flex flex-wrap items-center gap-1.5 sm:flex-nowrap">
@@ -246,7 +259,9 @@ function EmailRow({
                                         <span className="flex min-w-0 flex-col">
                                             {t("emails.verify")}
                                             {mailReady ? null : (
-                                                <span className={settingType.hint}>{t("emails.noChannel")}</span>
+                                                <span className={settingType.hint}>
+                                                    {t("emails.noChannel")}
+                                                </span>
                                             )}
                                         </span>
                                     </DropdownMenuItem>
@@ -259,10 +274,16 @@ function EmailRow({
                                         </DropdownMenuItem>
                                         <DropdownMenuItem disabled={busy} onSelect={onRecovery}>
                                             <LifeBuoy className="size-3.5" />
-                                            {entry.recovery ? t("emails.notForRecovery") : t("emails.forRecovery")}
+                                            {entry.recovery
+                                                ? t("emails.notForRecovery")
+                                                : t("emails.forRecovery")}
                                         </DropdownMenuItem>
                                         <DropdownMenuSeparator />
-                                        <DropdownMenuItem variant="danger" disabled={busy} onSelect={onRemove}>
+                                        <DropdownMenuItem
+                                            variant="danger"
+                                            disabled={busy}
+                                            onSelect={onRemove}
+                                        >
                                             <Trash2 className="size-3.5" />
                                             {t("emails.remove")}
                                         </DropdownMenuItem>
@@ -319,7 +340,9 @@ function AddEmailDialog({
         if (!candidate.success || duplicate) return;
         setBusy(true);
         setError(null);
-        const result = await addEmailAction(candidate.data).catch(() => ({ error: t("emails.addFailed") }));
+        const result = await addEmailAction(candidate.data).catch(() => ({
+            error: t("emails.addFailed")
+        }));
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -355,8 +378,13 @@ function AddEmailDialog({
                         ) : null}
                     </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
-                        <Button type="button" variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => onOpenChange(false)}
+                        >
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" disabled={busy} aria-disabled={!ready || undefined}>
@@ -387,7 +415,10 @@ function PromoteEmailDialog({
     /** Over OPAQUE when the account can, so the password never leaves this
      *  browser; null means the old action (not moved yet, or the worker or the
      *  network failed before anything was sent). */
-    async function promoteOverOpaque(emailId: string, password: string): Promise<{ error?: string } | null> {
+    async function promoteOverOpaque(
+        emailId: string,
+        password: string
+    ): Promise<{ error?: string } | null> {
         const flows = await import("@/lib/chat/e2ee/password-flows-client").catch(() => null);
         if (!flows || !(await flows.opaquePasswordReady())) return null;
         setProtecting(true);
@@ -405,7 +436,9 @@ function PromoteEmailDialog({
         setBusy(true);
         setProtecting(false);
         setError(null);
-        const result = (await promoteOverOpaque(entry.id, password)) ?? (await promoteEmailAction(entry.id, password));
+        const result =
+            (await promoteOverOpaque(entry.id, password)) ??
+            (await promoteEmailAction(entry.id, password));
         setBusy(false);
         if (result.error) {
             setError(result.error);
@@ -419,21 +452,31 @@ function PromoteEmailDialog({
             <DialogContent className="max-w-sm">
                 <DialogHeader>
                     <DialogTitle>{t("emails.promoteTitle")}</DialogTitle>
-                    <DialogDescription>{t("emails.promoteDescription", { email: entry?.email ?? "" })}</DialogDescription>
+                    <DialogDescription>
+                        {t("emails.promoteDescription", { email: entry?.email ?? "" })}
+                    </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
                     <label className={cn(settingType.body, "flex flex-col gap-1")}>
                         {t("emails.currentPassword")}
-                        <Input name="password" type="password" required autoComplete="current-password" />
+                        <Input
+                            name="password"
+                            type="password"
+                            required
+                            autoComplete="current-password"
+                        />
                     </label>
                     {error ? <p className={settingType.error}>{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             {tc("actions.cancel")}
                         </Button>
                         <Button type="submit" disabled={busy}>
                             {busy ? (
-                                <SlowSubmitLabel busyLabel={t("emails.working")} protecting={protecting} />
+                                <SlowSubmitLabel
+                                    busyLabel={t("emails.working")}
+                                    protecting={protecting}
+                                />
                             ) : (
                                 t("emails.makePrimary")
                             )}

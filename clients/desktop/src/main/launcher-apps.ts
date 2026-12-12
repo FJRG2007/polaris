@@ -32,6 +32,7 @@ import { createHash } from "node:crypto";
 import { shellStart, ShellUnavailable } from "./default-browser";
 import type { StoreGame } from "./game-detect";
 import { exeDescription } from "./launcher-exe-info";
+import { nextTurn } from "./next-turn";
 import { shortcutIcon, urlShortcutIcon } from "./launcher-icons";
 import { mkdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -233,6 +234,8 @@ async function walk(platform: NodeJS.Platform, dir: string, depth: number, out: 
         const label = entry.name.replace(/\.(lnk|url|appref-ms)$/i, "");
         if (!isProgramShortcut(label)) continue;
         if (/\.lnk$/i.test(entry.name)) {
+            // A synchronous shell call each: one per turn, so a folder of hundreds does not hold the window.
+            await nextTurn();
             const { target, icon } = readShortcut(path);
             out.push({ label, path, ...(target ? { target, aliases: programs.exeAliases(target) } : {}), ...(icon ? { icon } : {}) });
         } else if (/\.url$/i.test(entry.name)) {

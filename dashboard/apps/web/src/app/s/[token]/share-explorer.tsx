@@ -1516,7 +1516,7 @@ export function ShareExplorer({
                             onChange={(event) => setNewFolderName(event.target.value)}
                             placeholder={td("explorer.newFolder.placeholder")}
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {td("explorer.cancel")}
@@ -1549,7 +1549,7 @@ export function ShareExplorer({
                             onChange={(event) => setRenameValue(event.target.value)}
                             placeholder={t("share.newName")}
                         />
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {td("explorer.cancel")}
@@ -1579,7 +1579,7 @@ export function ShareExplorer({
                                 : t("share.delete.bodyMany")}
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button
                             type="button"
                             variant="ghost"

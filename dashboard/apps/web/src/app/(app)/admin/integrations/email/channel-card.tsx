@@ -53,9 +53,14 @@ export function ChannelCard({
                     </div>
                 </div>
                 {error ? <p className={settingType.error}>{error}</p> : null}
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                     {ready ? (
-                        <span className={cn(settingType.small, "me-auto inline-flex items-center gap-1 text-success")}>
+                        <span
+                            className={cn(
+                                settingType.small,
+                                "me-auto inline-flex items-center gap-1 text-success"
+                            )}
+                        >
                             <CheckCircle2 className="size-3.5" /> {ready}
                         </span>
                     ) : null}

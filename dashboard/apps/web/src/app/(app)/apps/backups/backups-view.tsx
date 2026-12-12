@@ -75,7 +75,11 @@ type Tab = "protected" | "plans" | "destinations" | "keys" | "activity";
 /** The tabs, in order; each one's name is `tabs.<id>` in the catalog. */
 const TABS: readonly Tab[] = ["protected", "plans", "destinations", "keys", "activity"];
 
-export function BackupsView({ appKinds = [] }: { appKinds?: readonly { value: string; label: string }[] }) {
+export function BackupsView({
+    appKinds = []
+}: {
+    appKinds?: readonly { value: string; label: string }[];
+}) {
     const t = useTranslations("backups");
     const tc = useTranslations("components");
     const [tab, setTab] = useState<Tab>("protected");
@@ -572,7 +576,7 @@ function ResourceLine({
                             : t("table.default")}
                     </td>
                     <td className="px-3 py-2.5">
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex flex-wrap items-center justify-end gap-1">
                             <Button
                                 size="icon"
                                 variant="ghost"

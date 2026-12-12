@@ -208,7 +208,7 @@ export function CustomizeDialog({
 
                 {extra}
 
-                <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
                     <label className="flex items-center gap-2 text-sm">
                         <Switch
                             checked={greeting}

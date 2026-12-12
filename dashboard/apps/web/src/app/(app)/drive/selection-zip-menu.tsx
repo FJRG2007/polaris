@@ -71,7 +71,13 @@ export function SelectionZipMenu({
         const password = String(form.get("password") ?? "");
         const paths = entries.map((entry) => entry.path);
 
-        const result = await generateZipAction(connectionId, paths, currentPath, name, password || undefined);
+        const result = await generateZipAction(
+            connectionId,
+            paths,
+            currentPath,
+            name,
+            password || undefined
+        );
         if (result.error || !result.path) {
             setPending(false);
             setError(result.error ?? "Could not create the archive");
@@ -111,7 +117,12 @@ export function SelectionZipMenu({
         <Dialog open={open} onOpenChange={setOpen}>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="ghost" title={t("zip.zip")} aria-label={t("zip.zip")}>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        title={t("zip.zip")}
+                        aria-label={t("zip.zip")}
+                    >
                         <FileArchive className="size-4" />
                         <span className="hidden sm:inline">{t("zip.zip")}</span>
                     </Button>
@@ -130,7 +141,9 @@ export function SelectionZipMenu({
 
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{withLink ? t("zip.zipAndShare") : t("zip.saveAsZip")}</DialogTitle>
+                    <DialogTitle>
+                        {withLink ? t("zip.zipAndShare") : t("zip.saveAsZip")}
+                    </DialogTitle>
                     <DialogDescription>
                         {t("zip.description", { count: entries.length })}
                     </DialogDescription>
@@ -138,11 +151,22 @@ export function SelectionZipMenu({
 
                 {link ? (
                     <div className="flex flex-col gap-2">
-                        <p className="text-sm text-muted-foreground">{t("zip.shareLinkCopyItNow")}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {t("zip.shareLinkCopyItNow")}
+                        </p>
                         <div className="flex items-center gap-2">
                             <Input readOnly value={link} className="font-mono text-xs" />
-                            <Button type="button" size="icon" variant="secondary" onClick={copyLink}>
-                                {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                            <Button
+                                type="button"
+                                size="icon"
+                                variant="secondary"
+                                onClick={copyLink}
+                            >
+                                {copied ? (
+                                    <Check className="size-4" />
+                                ) : (
+                                    <Copy className="size-4" />
+                                )}
                             </Button>
                         </div>
                         <div className="mt-2 flex justify-end">
@@ -155,7 +179,12 @@ export function SelectionZipMenu({
                     <form onSubmit={onSubmit} className="flex flex-col gap-3">
                         <label className="flex flex-col gap-1 text-sm">
                             {t("zip.name")}
-                            <Input name="name" required defaultValue="archive" placeholder="archive" />
+                            <Input
+                                name="name"
+                                required
+                                defaultValue="archive"
+                                placeholder="archive"
+                            />
                         </label>
                         <label className="flex flex-col gap-1 text-sm">
                             {t("zip.passwordOptionalEncryptsTheZip")}
@@ -166,14 +195,18 @@ export function SelectionZipMenu({
                             <Input name="password" type="password" autoComplete="new-password" />
                         </label>
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
-                        <div className="mt-2 flex justify-end gap-2">
+                        <div className="mt-2 flex flex-wrap justify-end gap-2">
                             <DialogClose asChild>
                                 <Button type="button" variant="ghost">
                                     {t("zip.cancel")}
                                 </Button>
                             </DialogClose>
                             <Button type="submit" disabled={pending}>
-                                {pending ? t("zip.creating") : withLink ? t("zip.createAndLink") : t("zip.createZip")}
+                                {pending
+                                    ? t("zip.creating")
+                                    : withLink
+                                      ? t("zip.createAndLink")
+                                      : t("zip.createZip")}
                             </Button>
                         </div>
                     </form>

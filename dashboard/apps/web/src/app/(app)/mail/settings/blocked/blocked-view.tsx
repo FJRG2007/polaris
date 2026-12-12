@@ -61,7 +61,8 @@ interface Listed {
     readonly next: string | null;
 }
 
-const listKey = (accountId: string, query: string) => `${accountId}\u0000${query.trim().toLowerCase()}`;
+const listKey = (accountId: string, query: string) =>
+    `${accountId}\u0000${query.trim().toLowerCase()}`;
 
 export function BlockedView({
     accounts,
@@ -99,9 +100,11 @@ export function BlockedView({
             const question = ++asked.current;
             setLoading(true);
             setFailed("");
-            const answer = await listBlockedAction(accountKey, { query: search, after }).catch(() => ({
-                error: t("blocked.unreachable")
-            }));
+            const answer = await listBlockedAction(accountKey, { query: search, after }).catch(
+                () => ({
+                    error: t("blocked.unreachable")
+                })
+            );
             if (question !== asked.current) return;
             setLoading(false);
             if (!("page" in answer) || !answer.page) {
@@ -150,7 +153,10 @@ export function BlockedView({
     const unblock = async (ids: readonly string[], label: string) => {
         if (!account || ids.length === 0) return;
         const sure = await confirm({
-            title: ids.length === 1 ? t("blocked.unblockOneTitle", { value: label }) : t("blocked.unblockManyTitle", { count: ids.length }),
+            title:
+                ids.length === 1
+                    ? t("blocked.unblockOneTitle", { value: label })
+                    : t("blocked.unblockManyTitle", { count: ids.length }),
             description: t("blocked.unblockBody"),
             confirmLabel: t("blocked.unblock")
         });
@@ -174,7 +180,10 @@ export function BlockedView({
             return;
         }
         toast.show({
-            title: ids.length === 1 ? t("blocked.unblocked", { address: label }) : t("blocked.unblockedMany", { count: ids.length })
+            title:
+                ids.length === 1
+                    ? t("blocked.unblocked", { address: label })
+                    : t("blocked.unblockedMany", { count: ids.length })
         });
     };
 
@@ -224,7 +233,10 @@ export function BlockedView({
                             <Plus className="size-4 shrink-0" aria-hidden />
                             {t("blocked.addLabel")}
                         </Button>
-                        <ImportBlocked accountId={account.id} onDone={() => void load(account.id, settled, null)} />
+                        <ImportBlocked
+                            accountId={account.id}
+                            onDone={() => void load(account.id, settled, null)}
+                        />
                         {/* A plain link: a router link would prefetch the download. */}
                         <a
                             href={`/api/mail/blocked?accountId=${encodeURIComponent(account.id)}`}
@@ -259,7 +271,9 @@ export function BlockedView({
                             checked={allSelected}
                             indeterminate={someSelected && !allSelected}
                             onChange={() =>
-                                setSelected(allSelected ? new Set() : new Set(items.map((row) => row.id)))
+                                setSelected(
+                                    allSelected ? new Set() : new Set(items.map((row) => row.id))
+                                )
                             }
                             aria-label={t("blocked.selectAll")}
                         />
@@ -298,7 +312,9 @@ export function BlockedView({
                     </div>
                 ) : items.length === 0 ? (
                     <p className={settingType.hint}>
-                        {settled.trim() ? t("blocked.noMatches", { query: settled.trim() }) : t("blocked.empty")}
+                        {settled.trim()
+                            ? t("blocked.noMatches", { query: settled.trim() })
+                            : t("blocked.empty")}
                     </p>
                 ) : (
                     <ul className="divide-y divide-border rounded-md border border-border">
@@ -364,7 +380,9 @@ function BlockedRow({
                 <span className={cn(settingType.body, "block truncate")} title={one.value}>
                     {one.name ? `${one.name} ` : ""}
                     <span className={one.name ? "text-muted-foreground" : undefined}>
-                        {one.kind === "domain" ? t("blocked.domainValue", { domain: one.value }) : one.value}
+                        {one.kind === "domain"
+                            ? t("blocked.domainValue", { domain: one.value })
+                            : one.value}
                     </span>
                 </span>
                 <span className={cn(settingType.hint, "block truncate")}>
@@ -434,9 +452,11 @@ function AddBlock({
     const submit = async () => {
         if (!parsed || pending) return;
         setPending(true);
-        const answer = await blockSenderAction(accountId, { value: parsed.value, as }).catch(() => ({
-            error: t("blocked.unreachable")
-        }));
+        const answer = await blockSenderAction(accountId, { value: parsed.value, as }).catch(
+            () => ({
+                error: t("blocked.unreachable")
+            })
+        );
         setPending(false);
         const said = refusalOf(answer);
         if (said) {
@@ -492,11 +512,21 @@ function AddBlock({
                             ]}
                         />
                     </div>
-                    <div className="flex justify-end gap-2">
-                        <Button type="button" variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={pending}
+                            onClick={() => onOpenChange(false)}
+                        >
                             {t("blocked.cancel")}
                         </Button>
-                        <Button type="submit" disabled={pending} aria-disabled={!parsed || pending} aria-busy={pending}>
+                        <Button
+                            type="submit"
+                            disabled={pending}
+                            aria-disabled={!parsed || pending}
+                            aria-busy={pending}
+                        >
                             {t("blocked.add")}
                         </Button>
                     </div>
@@ -522,7 +552,13 @@ function ImportBlocked({ accountId, onDone }: { accountId: string; onDone: () =>
         setPending(true);
         try {
             const rows = parseCsv(await file.text())
-                .filter((row, index) => !(index === 0 && /^(value|address|email|domain)$/i.test(row[0]?.trim() ?? "")))
+                .filter(
+                    (row, index) =>
+                        !(
+                            index === 0 &&
+                            /^(value|address|email|domain)$/i.test(row[0]?.trim() ?? "")
+                        )
+                )
                 .map((row) => ({
                     value: (row[0] ?? "").slice(0, BLOCK_VALUE_MAX * 2),
                     name: (row[1] ?? "").slice(0, 200),
@@ -530,7 +566,10 @@ function ImportBlocked({ accountId, onDone }: { accountId: string; onDone: () =>
                 }));
             let added = 0;
             for (let start = 0; start < rows.length; start += IMPORT_CHUNK) {
-                const answer = await importBlockedAction(accountId, rows.slice(start, start + IMPORT_CHUNK));
+                const answer = await importBlockedAction(
+                    accountId,
+                    rows.slice(start, start + IMPORT_CHUNK)
+                );
                 const said = refusalOf(answer);
                 if (said) {
                     toast.show({ title: said });

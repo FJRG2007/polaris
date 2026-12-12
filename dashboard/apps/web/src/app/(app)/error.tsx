@@ -100,11 +100,15 @@ export default function AppError({
                         <div className="flex items-start gap-3">
                             <WifiOff className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                             <div className="flex min-w-0 flex-col gap-1">
-                                <h1 className="text-sm font-medium">{t("pages.error.offlineTitle")}</h1>
-                                <p className="text-sm text-muted-foreground">{t("pages.error.offlineBody")}</p>
+                                <h1 className="text-sm font-medium">
+                                    {t("pages.error.offlineTitle")}
+                                </h1>
+                                <p className="text-sm text-muted-foreground">
+                                    {t("pages.error.offlineBody")}
+                                </p>
                             </div>
                         </div>
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                             <Button variant="ghost" onClick={() => window.location.reload()}>
                                 {t("pages.error.reload")}
                             </Button>
@@ -127,7 +131,9 @@ export default function AppError({
                         <TriangleAlert className="mt-0.5 size-5 shrink-0 text-danger" />
                         <div className="flex flex-col gap-1">
                             <h1 className="text-sm font-medium">
-                                {staleBuild ? t("pages.error.updatedTitle") : t("pages.error.brokeTitle")}
+                                {staleBuild
+                                    ? t("pages.error.updatedTitle")
+                                    : t("pages.error.brokeTitle")}
                             </h1>
                             <p className="text-sm text-muted-foreground">
                                 {staleBuild
@@ -151,7 +157,7 @@ export default function AppError({
                             {t("pages.error.reference", { digest: error.digest })}
                         </p>
                     ) : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         {staleBuild ? (
                             <Button onClick={reloadNow}>
                                 <RotateCcw className="size-4" /> {t("pages.error.reload")}

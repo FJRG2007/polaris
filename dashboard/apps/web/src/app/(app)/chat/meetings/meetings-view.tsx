@@ -60,10 +60,7 @@ import {
     Trash2,
     Video
 } from "lucide-react";
-import {
-    createMeetingAction,
-    endMeetingAction
-} from "@/app/(app)/chat/meeting-actions";
+import { createMeetingAction, endMeetingAction } from "@/app/(app)/chat/meeting-actions";
 import {
     Badge,
     Button,
@@ -132,19 +129,25 @@ export function MeetingsView() {
     const [editing, setEditing] = useState<MeetingSummary | null>(null);
     const latest = useRef(key);
 
-    const load = useCallback(async (signal?: AbortSignal) => {
-        const asked = key;
-        try {
-            const result = await polls.meetingList(signal, JSON.parse(asked) as Record<string, string>);
-            lastAnswers.set(asked, result.meetings);
-            if (latest.current !== asked) return;
-            setMeetings(result.meetings);
-            setLoadFailed(false);
-        } catch {
-            if (signal?.aborted || latest.current !== asked) return;
-            setLoadFailed(true);
-        }
-    }, [key]);
+    const load = useCallback(
+        async (signal?: AbortSignal) => {
+            const asked = key;
+            try {
+                const result = await polls.meetingList(
+                    signal,
+                    JSON.parse(asked) as Record<string, string>
+                );
+                lastAnswers.set(asked, result.meetings);
+                if (latest.current !== asked) return;
+                setMeetings(result.meetings);
+                setLoadFailed(false);
+            } catch {
+                if (signal?.aborted || latest.current !== asked) return;
+                setLoadFailed(true);
+            }
+        },
+        [key]
+    );
 
     useEffect(() => {
         latest.current = key;
@@ -266,7 +269,8 @@ export function MeetingsView() {
 
     const stateBadge = (state: MeetingState) => {
         if (state === "live") return <Badge variant="success">{t("meetings.stateLive")}</Badge>;
-        if (state === "upcoming") return <Badge variant="primary">{t("meetings.stateUpcoming")}</Badge>;
+        if (state === "upcoming")
+            return <Badge variant="primary">{t("meetings.stateUpcoming")}</Badge>;
         if (state === "open") return <Badge>{t("meetings.stateOpen")}</Badge>;
         return <Badge variant="warning">{t("meetings.statePast")}</Badge>;
     };
@@ -287,7 +291,8 @@ export function MeetingsView() {
         : when === "past"
           ? { title: t("meetings.noPastMeetings"), description: t("meetings.pastMeetingsLandHere") }
           : {
-                title: when === "upcoming" ? t("meetings.nothingComingUp") : t("meetings.noMeetings"),
+                title:
+                    when === "upcoming" ? t("meetings.nothingComingUp") : t("meetings.noMeetings"),
                 description: may.meetings
                     ? t("meetings.createOneToGetA")
                     : t("meetings.youWillSeeMeetingsHere")
@@ -298,7 +303,8 @@ export function MeetingsView() {
             <header className="flex h-header shrink-0 items-center gap-2 border-b border-border px-4">
                 {/* On a phone this page has the whole screen, so it carries the
                     way back to the list, as a conversation's header does. */}
-                <Link data-swipe-back
+                <Link
+                    data-swipe-back
                     href="/chat"
                     aria-label={t("channelHeader.backToConversations")}
                     className="-ms-1.5 rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
@@ -379,20 +385,30 @@ export function MeetingsView() {
                                     label={t("meetings.name")}
                                     order="title"
                                     sort={sort}
-                                    onSort={(order) => setSort((current) => nextSort(current, order))}
+                                    onSort={(order) =>
+                                        setSort((current) => nextSort(current, order))
+                                    }
                                     className="w-full max-w-0"
                                 />
                                 <SortHeader
                                     label={t("meetings.when")}
                                     order="when"
                                     sort={sort}
-                                    onSort={(order) => setSort((current) => nextSort(current, order))}
+                                    onSort={(order) =>
+                                        setSort((current) => nextSort(current, order))
+                                    }
                                     className="hidden lg:table-cell"
                                 />
-                                <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">
+                                <th
+                                    scope="col"
+                                    className="hidden px-3 py-2 font-medium xl:table-cell"
+                                >
                                     {t("meetings.colHost")}
                                 </th>
-                                <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">
+                                <th
+                                    scope="col"
+                                    className="hidden px-3 py-2 font-medium lg:table-cell"
+                                >
                                     {t("meetings.colStatus")}
                                 </th>
                                 <th scope="col" className="px-3 py-2">
@@ -454,7 +470,8 @@ export function MeetingsView() {
                                                     <span className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground lg:hidden">
                                                         {stateBadge(state)}
                                                         <span className="min-w-0 truncate">
-                                                            {whenText(meeting)} - {hostText(meeting)}
+                                                            {whenText(meeting)} -{" "}
+                                                            {hostText(meeting)}
                                                         </span>
                                                     </span>
                                                     <span className="mt-0.5 hidden truncate text-xs text-muted-foreground lg:block xl:hidden">
@@ -476,10 +493,14 @@ export function MeetingsView() {
                                                     {stateBadge(state)}
                                                 </td>
                                                 <td className="px-3 py-2">
-                                                    <div className="flex items-center justify-end gap-1">
+                                                    <div className="flex flex-wrap items-center justify-end gap-1">
                                                         <Button
                                                             size="xs"
-                                                            variant={state === "live" ? "primary" : "secondary"}
+                                                            variant={
+                                                                state === "live"
+                                                                    ? "primary"
+                                                                    : "secondary"
+                                                            }
                                                             title={joinLabel(meeting, state)}
                                                             aria-label={joinLabel(meeting, state)}
                                                             onClick={() => join(meeting)}

@@ -145,11 +145,7 @@ export function DeployHooksCard({ applicationId }: { applicationId: string }) {
                             </div>
                             <div className="ms-auto flex shrink-0 items-center gap-1">
                                 <CopyButton value={urlFor(hook.id)} label={t("deployHooks.url")} />
-                                <HookSwitch
-                                    hook={hook}
-                                    onSaved={held}
-                                    onRefused={setError}
-                                />
+                                <HookSwitch hook={hook} onSaved={held} onRefused={setError} />
                                 <IconAction
                                     label={t("deployHooks.rotate")}
                                     onClick={() => setOpen({ kind: "rotate", hook })}
@@ -317,7 +313,7 @@ function AddDialog({
                         />
                     </label>
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <Button variant="ghost" onClick={onClose} disabled={pending}>
                             {tc("actions.cancel")}
                         </Button>

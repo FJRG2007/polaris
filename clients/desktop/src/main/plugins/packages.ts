@@ -11,11 +11,11 @@
  */
 
 import { z } from "zod";
-import { unzipSync } from "fflate";
-import { createHash } from "node:crypto";
+import { webcrypto } from "node:crypto";
 import { dirname, join } from "node:path";
 import { existsSync, renameSync } from "node:fs";
 import { writeWhole, type Fetcher } from "./catalog";
+import { unzipInTurns } from "../unzip";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import {
     PLUGIN_PERMISSIONS,
@@ -175,6 +175,16 @@ function samePlugin(packaged: PluginManifest, entry: PluginEntry): boolean {
 }
 
 /**
+ * A package is up to 400 MB unpacked. Hashed and inflated on the main process
+ * in one go, it could hold the window for seconds on a plugin update, which
+ * runs in the background several times a day; the digest runs on libuv's
+ * thread pool and the archive is inflated a slice per turn (`../unzip`).
+ */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+    return Buffer.from(await webcrypto.subtle.digest("SHA-256", bytes)).toString("hex");
+}
+
+/**
  * Install the entry, or update it to the entry's version. On an update the
  * version it replaces stays on disk as `previous`, to go back to when the new
  * one fails (`rollbackPlugin`); the one before that is removed.
@@ -186,10 +196,10 @@ export async function installPlugin(options: InstallOptions): Promise<InstallRes
     if (!entry.permissions.every((permission) => options.accepted.includes(permission))) return { ok: false, reason: "permissions" };
     const bytes = await download(fit.package.url, fit.package.size, options.fetcher, options.onProgress);
     if (typeof bytes === "string") return { ok: false, reason: bytes };
-    if (createHash("sha256").update(bytes).digest("hex") !== fit.package.sha256) return { ok: false, reason: "hash" };
+    if ((await sha256Hex(bytes)) !== fit.package.sha256) return { ok: false, reason: "hash" };
     let files: Record<string, Uint8Array>;
     try {
-        files = unzipSync(bytes);
+        files = await unzipInTurns(bytes);
     } catch {
         return { ok: false, reason: "archive" };
     }
