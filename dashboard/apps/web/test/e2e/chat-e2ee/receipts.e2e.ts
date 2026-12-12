@@ -70,6 +70,23 @@ async function ticksUntil(page: Page, body: string, wanted: "delivered" | "read"
     }
 }
 
+/**
+ * Load a conversation and wait until the page is on the live stream. A sealed
+ * message's second tick is said by the device that opens it, and a page opens
+ * one only when its stream tells it one arrived: a message sent while the
+ * reloaded page is still connecting is never announced to it, and stays at one
+ * tick however long the test waits. The stream's headers reach the browser with
+ * its first write, which the route makes once it is subscribed.
+ */
+async function openLive(page: Page, channelId: string): Promise<void> {
+    const live = page.waitForResponse(
+        (answer) => new URL(answer.url()).pathname === "/api/chat/stream" && answer.ok(),
+        { timeout: 60_000 }
+    );
+    await session.openChat(page, channelId);
+    await live;
+}
+
 beforeAll(async () => {
     mkdirSync(ARTIFACTS, { recursive: true });
     browser = await chromium.launch({ headless: true, args: ["--mute-audio"] });
@@ -120,7 +137,7 @@ describe("ticks reach the sender's open page", () => {
             await session.send(kai, warm);
             await session.seen(lea, warm, 60_000);
 
-            await session.openChat(lea, CHATS[other]);
+            await openLive(lea, CHATS[other]);
             const body = session.tag(`r-${chat}-away`);
             await session.send(kai, body);
             await session.seen(kai, body, 30_000);
