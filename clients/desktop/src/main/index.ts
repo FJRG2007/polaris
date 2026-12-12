@@ -70,7 +70,7 @@ import { savedServers, serverAddress, setSavedServers, setServerAddress } from "
 import { backIndex, isDashboardPage, serverPath } from "./navigation";
 import { openInPage } from "./page-router";
 import { kindOf, openLocalSheet, openLocalWindow, openPolarisWindow, warmLocalSheet, type LocalSheet } from "./windows";
-import { app, autoUpdater, BrowserWindow, clipboard, dialog, net, powerMonitor, screen, session, type WebContents } from "electron";
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, net, powerMonitor, screen, session, type WebContents } from "electron";
 import { describeNetError, describeOfflinePage, errorText, finishedLoad, isCertificateError, netErrorCode, RECONNECTS_WORDS } from "./reachability";
 import { createReconnector, RECONNECT_PROBE_MS } from "./reconnect";
 import { sameInstanceAs } from "./same-instance";
@@ -92,6 +92,7 @@ import {
 } from "./window-failover";
 import { openExternal } from "./open-external";
 import { perfEvent, startPerfWatch } from "./perf-watch";
+import { channelLabel, watchIpc } from "./ipc-watch";
 import { release } from "node:os";
 import { recoveryWords } from "./page-recovery";
 import { watchPageHealth } from "./page-health";
@@ -1219,6 +1220,12 @@ function refreshMenu(): void {
 let accelerated = true;
 
 function start(): void {
+    // Before any handler is registered: a handler holding the main process for a
+    // second or more is written to perf.log with its channel.
+    watchIpc(ipcMain, (channel, ms) => {
+        console.warn(`polaris: IPC handler ${channelLabel(channel)} held the main process for ${ms} ms`);
+        perfEvent("ipc-slow", { channel: channelLabel(channel), ms });
+    });
     // Windows reports a window behind a full-screen game as gone, and Chromium then
     // starves it, along with the call inside.
     //

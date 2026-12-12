@@ -49,3 +49,35 @@ describe("shortcutFolders", () => {
         ]);
     });
 });
+
+const { eachInTurn } = await import("../../src/main/next-turn");
+
+describe("eachInTurn", () => {
+    it("handles one shortcut per turn of the event loop, never all in one", async () => {
+        const log: string[] = [];
+        const turn = async () => {
+            log.push("turn");
+        };
+        await eachInTurn(["a", "b", "c"], (item) => log.push(item), () => false, turn);
+        expect(log).toEqual(["turn", "a", "turn", "b", "turn", "c"]);
+    });
+
+    it("stops once a newer pass has replaced it", async () => {
+        const done: string[] = [];
+        let stale = false;
+        await eachInTurn(["a", "b", "c"], (item) => {
+            done.push(item);
+            stale = true;
+        }, () => stale, async () => {});
+        expect(done).toEqual(["a"]);
+    });
+
+    it("lets other work queued meanwhile run before the next item", async () => {
+        const log: string[] = [];
+        await eachInTurn(["0", "1", "2"], (item) => {
+            log.push(item);
+            if (item === "0") setImmediate(() => log.push("other"));
+        });
+        expect(log).toEqual(["0", "other", "1", "2"]);
+    });
+});
