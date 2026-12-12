@@ -12,7 +12,11 @@ name: polaris
 
 services:
   postgres:
-    image: postgres:16-alpine3.24
+    # Pinned to the patch release. A moved tag is never applied to the running
+    # database by an update (scripts/update.sh, SINGLE_INSTANCE_SERVICES), so a
+    # security patch reaches existing installs only when this line changes. Only
+    # ever moved within major 16: another major cannot read this data directory.
+    image: postgres:16.16-alpine3.24
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-polaris}
@@ -269,9 +273,10 @@ services:
   # browser-to-browser call would hold. Polaris signs a ticket for one room, for
   # a few minutes, per person; the signing key never leaves the two of them.
   livekit:
-    # Pinned to the minor series, as Traefik is: patches arrive, a version that
-    # changes how the thing is configured does not arrive on its own.
-    image: livekit/livekit-server:v1.13
+    # Pinned to the patch release, as Traefik is: an update never recreates this
+    # container for a moved tag (it carries every call), so a patch reaches
+    # existing installs only when this line changes. Moved within v1.13.
+    image: livekit/livekit-server:v1.13.11
     restart: unless-stopped
     # On the host's network, and that is the whole job of this container.
     #
@@ -560,9 +565,10 @@ services:
         target: /mnt/polaris
         bind:
           propagation: rshared
-      # NUT and cifs-utils are installed on first use, not shipped in the
-      # image; their packages are kept here so a restart with no internet
-      # (a power cut that took the router down too) can install them again.
+      # NUT, cifs-utils and nfs-utils are installed on first use, not shipped
+      # in the image; their packages are kept here so a restart with no
+      # internet (a power cut that took the router down too) can install them
+      # again.
       - polaris-hostd-cache:/var/cache/polaris-hostd
 
   # --- Remote desktop gateway (full edition) -------------------------------
@@ -627,7 +633,10 @@ services:
   # older Traefik discovers no services; the pinned DOCKER_API_VERSION is a
   # belt-and-suspenders floor the daemon accepts.
   traefik:
-    image: traefik:v3.7
+    # Pinned to the patch release: an update never recreates the edge for a
+    # moved tag, so a security patch reaches existing installs only when this
+    # line changes. Moved within v3.7.
+    image: traefik:v3.7.22
     restart: unless-stopped
     environment:
       DOCKER_API_VERSION: "1.44"
