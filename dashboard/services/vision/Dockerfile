@@ -89,7 +89,9 @@ FROM node:22-trixie-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
-RUN apt-get update && apt-get upgrade -y && \
+ARG POLARIS_OS_REFRESH=""
+RUN echo "packages as of ${POLARIS_OS_REFRESH:-this build}" && \
+    apt-get update && apt-get upgrade -y && \
     apt-get install -y --no-install-recommends ca-certificates && \
     rm -rf /var/lib/apt/lists/* && \
     rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \

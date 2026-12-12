@@ -26,11 +26,11 @@ export const PRIVATE_DOMAIN_SUFFIX = "polaris.internal";
 
 /**
  * The image the port-80 forwarder runs: socat on Alpine, pinned to the digest of
- * its 1.8.1.3 rebuild of 2026-12-05 (Alpine 3.25) so a moved tag can never
+ * its 1.8.1.3 rebuild of 2026-12-12 (Alpine 3.25.0) so a moved tag can never
  * change what runs beside a service.
  */
 export const FORWARDER_IMAGE =
-    "alpine/socat:1.8.1.3@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771";
+    "alpine/socat:1.8.1.3@sha256:2443f596b9f49110a2c7de7d55cf64f5398caa1943b9552ff11469afab3137ed";
 
 /** The port the forwarder answers on. */
 export const PORTLESS_PORT = 80;
