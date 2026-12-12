@@ -13,7 +13,12 @@ const guardedBatch = vi.fn(async (..._args: unknown[]): Promise<unknown> => {
 const userFindMany = vi.fn();
 const snippetCreate = vi.fn();
 
-vi.mock("@/lib/people/lookup-guard", () => ({ guardedBatch, guardedLookup: vi.fn() }));
+vi.mock("@/lib/people/lookup-guard", () => ({
+    guardedBatch,
+    guardedLookup: vi.fn(),
+    LookupThrottled: class LookupThrottled extends Error {},
+    throttledMinutes: () => 1
+}));
 vi.mock("@polaris/db", () => ({
     prisma: { snippet: { create: snippetCreate }, user: { findMany: userFindMany } }
 }));

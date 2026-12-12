@@ -12,7 +12,12 @@ const guardedLookup = vi.fn(async (..._args: unknown[]): Promise<unknown> => {
 const userFindFirst = vi.fn();
 const manager = { id: "manager-fixture", isAdmin: false };
 
-vi.mock("@/lib/people/lookup-guard", () => ({ guardedLookup, guardedBatch: vi.fn() }));
+vi.mock("@/lib/people/lookup-guard", () => ({
+    guardedLookup,
+    guardedBatch: vi.fn(),
+    LookupThrottled: class LookupThrottled extends Error {},
+    throttledMinutes: () => 1
+}));
 vi.mock("@/lib/invite-service", () => ({ createInvite: vi.fn() }));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn() }));
 vi.mock("@polaris/db", () => ({ prisma: { user: { findFirst: userFindFirst } } }));

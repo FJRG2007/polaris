@@ -11,7 +11,12 @@ const guardedLookup = vi.fn(async (..._args: unknown[]): Promise<unknown> => {
 });
 const userFindUnique = vi.fn();
 
-vi.mock("@/lib/people/lookup-guard", () => ({ guardedLookup, guardedBatch: vi.fn() }));
+vi.mock("@/lib/people/lookup-guard", () => ({
+    guardedLookup,
+    guardedBatch: vi.fn(),
+    LookupThrottled: class LookupThrottled extends Error {},
+    throttledMinutes: () => 1
+}));
 vi.mock("@/lib/audit-service", () => ({ recordAudit: vi.fn() }));
 vi.mock("@polaris/db", () => ({ prisma: { user: { findUnique: userFindUnique } } }));
 
