@@ -43,7 +43,9 @@ vi.mock("@polaris/auth", () => ({
     hasAnyUser: async () => true,
     listDeviceAccounts: async () => [],
     deviceAccountRoom: () => 4,
-    MAX_DEVICE_ACCOUNTS: 5
+    MAX_DEVICE_ACCOUNTS: 5,
+    securityProfileFor: async () => null,
+    alwaysAskSecondStepFor: async () => false
 }));
 vi.mock("@/lib/auth", () => ({ auth: {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
