@@ -25,7 +25,8 @@ import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import { RemoteRefusal } from "./outcome";
 import * as networks from "./networks";
-import { currentShelf, managesIn, memberOf, type Shelf } from "./access";
+import { hasOrgPermission } from "@polaris/core";
+import { currentShelf, managesIn, orgPermissions, ROLE_REACHES, type Shelf } from "./access";
 import { computerKey } from "../model/rdp-file";
 import {
     MAX_SHARED,
@@ -125,10 +126,11 @@ function address(row: CardRow): string {
 }
 
 /** The address is an administrator's to see, so it is left off everyone else's card. */
-function card(row: CardRow, manager = true, route?: RouteRow, saved = false): ComputerCard {
+function card(row: CardRow, manager = true, route?: RouteRow, saved = false, connectable = true): ComputerCard {
     const way = route ?? row;
     return {
         ...(manager ? { address: address(row) } : {}),
+        connectable,
         id: row.id,
         name: row.name,
         protocol: row.protocol as Protocol,
@@ -224,12 +226,21 @@ export async function listComputers(
     const shelf = await currentShelf(user);
     const manager = shelf.manager;
     const query = effectiveQuery(asked, manager);
-    const needsShared = !manager || query.access === "shared";
-    const granted = needsShared
-        ? [...(await host.accessGrants.grantedSubjects(user.id, COMPUTER_SUBJECT)).keys()]
-        : [];
+    // A member whose role sees every computer on the shelf is listed all of
+    // them, like a manager; anybody else only what is shared with them.
+    const needsShared = !shelf.seesAll || query.access === "shared";
+    // On the personal shelf, the computers organizations handed to this person
+    // while they are not on its roster (outside collaborators) are listed too.
+    const granted =
+        needsShared || !shelf.connects || shelf.orgId === null
+            ? [...(await host.accessGrants.grantedSubjects(user.id, COMPUTER_SUBJECT)).keys()]
+            : [];
+    const guestIds =
+        shelf.orgId === null && granted.length > 0
+            ? await host.accessGrants.outsideGrantedIds(user.id, COMPUTER_SUBJECT, granted.slice(0, MAX_SHARED))
+            : [];
     // A share taken back takes this person's saved sign-in for it with it (this shelf's only).
-    if (!manager && !query.cursor) {
+    if (!shelf.seesAll && !query.cursor) {
         await prisma.remoteSavedLogin.deleteMany({
             where: {
                 userId: user.id,
@@ -240,6 +251,8 @@ export async function listComputers(
     }
     const sharedIds = granted.slice(0, MAX_SHARED);
     if (needsShared && sharedIds.length === 0) return { computers: [], manager, next: null };
+    const grantedSet = new Set(sharedIds);
+    const guestSet = new Set(guestIds);
     // A chosen group is the group and the ones inside it; one that is not on this shelf matches nothing.
     const groupIds =
         query.group === ALL_GROUPS || query.group === NO_GROUP
@@ -248,6 +261,8 @@ export async function listComputers(
     if (groupIds && groupIds.length === 0) return { computers: [], manager, next: null };
     const where = computerWhere(query, {
         manager,
+        seesAll: shelf.seesAll,
+        guestIds,
         userId: user.id,
         orgId: shelf.orgId,
         sharedIds,
@@ -274,7 +289,13 @@ export async function listComputers(
     const ids = page.map((row) => row.id);
     const [routes, saved] = await Promise.all([routesFor(user.id, ids), savedFor(user.id, ids)]);
     return {
-        computers: page.map((row) => card(row, manager, routes.get(row.id), saved.has(row.id))),
+        // Opened by whoever manages the shelf, holds a role that opens every
+        // computer on it, or was given this one; the rest see it and are told why not.
+        computers: page.map((row) => {
+            const guest = guestSet.has(row.id);
+            const shown = card(row, manager && !guest, routes.get(row.id), saved.has(row.id), manager || shelf.connects || grantedSet.has(row.id));
+            return guest ? { ...shown, guest } : shown;
+        }),
         manager,
         next
     };
@@ -284,12 +305,26 @@ export async function listComputers(
 export async function mayConnect(user: SessionUser, computerId: string): Promise<boolean> {
     const orgId = await computerOrg(computerId);
     if (orgId === undefined) return false;
-    // An organization's computer is its members' only, read now: a share given
-    // before somebody left opens nothing after.
-    if (!(await memberOf(user, orgId))) return false;
     if (await managesIn(user, orgId)) return true;
+    // The same rules the list draws its Connect button from (`currentShelf`):
+    // the member's role in the organization, or a live share of this computer.
+    const permissions = orgId ? await orgPermissions(user, orgId) : null;
+    if (permissions && ROLE_REACHES.connect.some((permission) => hasOrgPermission(permissions, permission))) return true;
     const grants = await host.accessGrants.liveGrants(user.id, COMPUTER_SUBJECT, computerId);
-    return grants.some((grant) => grant.capability === CONNECT_CAPABILITY);
+    if (!grants.some((grant) => grant.capability === CONNECT_CAPABILITY)) return false;
+    if (orgId === null || permissions !== null) return true;
+    // Off the roster, only a share given to this person by name opens it (an
+    // outside collaborator); one given to a team or a role stopped with
+    // membership. Asked of the dashboard's own check, read now.
+    const verdict = await host.accessGrants.orgResourceAccess(
+        user,
+        COMPUTER_SUBJECT,
+        computerId,
+        orgId,
+        CONNECT_CAPABILITY,
+        ROLE_REACHES.connect
+    );
+    return verdict.allowed;
 }
 
 /** One computer's settings for the edit form; for those who manage it in its organization. */

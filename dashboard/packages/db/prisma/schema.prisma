@@ -8040,10 +8040,17 @@ model AccessGrant {
     /// above it: it is an attribution, and an account being deleted must not
     /// take the grant with it - the door is still shared.
     grantedById String? @db.Uuid
+    /// The organization that owns the subject, stamped when the grant is written
+    /// (null for something no organization owns). What the organization's People
+    /// page reads to list its outside collaborators: a person holding a grant on
+    /// one of its things without being on its roster.
+    orgId       String? @db.Uuid
 
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 
+    // "Outside collaborators": the person grants on one organization's things.
+    @@index([orgId, principalType, principalId])
     // Both directions are read constantly: "what does this thing hand out" draws
     // a screen, and "what does this person reach" runs on the way into one.
     @@index([subjectType, subjectId])

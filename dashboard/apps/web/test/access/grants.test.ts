@@ -82,6 +82,7 @@ vi.mock("@polaris/db", () => ({
 }));
 
 vi.mock("@/lib/orgs/org-service", () => ({ teamIdsFor: async () => teams }));
+vi.mock("@/lib/access/sharing-service", () => ({ subjectOrg: async () => ({ id: "org-a", name: "Org A" }) }));
 
 const { grantedCapability, grantedSubjects, liveGrants, spendGrant, writeGrant } =
     await import("@/lib/access/grants");
@@ -257,6 +258,7 @@ describe("writing one", () => {
                 ["org-a"]
             )
         ).resolves.toBeTruthy();
+        expect(grants.at(-1)).toMatchObject({ principalType: "team", orgId: "org-a" });
     });
 
     it("refuses a team of another organization, whatever the picker offered", async () => {

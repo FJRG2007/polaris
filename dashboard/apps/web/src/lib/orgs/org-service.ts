@@ -1145,6 +1145,7 @@ export async function setOrgMemberRole(orgId: string, userId: string, role: stri
 export async function removeOrgMember(orgId: string, userId: string): Promise<void> {
     await prisma.$transaction([
         prisma.teamMember.deleteMany({ where: { userId, team: { orgId } } }),
+        prisma.accessGrant.deleteMany({ where: { orgId, principalType: "user", principalId: userId } }),
         prisma.organizationMember.deleteMany({ where: { orgId, userId } })
     ]);
 }

@@ -25,7 +25,10 @@ const state = vi.hoisted(() => ({
 vi.mock("@polaris/app-host", () => ({
     host: {
         session: { sessionCan: vi.fn(async () => state.manager) },
-        accessGrants: { grantedSubjects: vi.fn(async () => new Map([...state.granted].map((one) => [one, "connect"]))) },
+        accessGrants: {
+            grantedSubjects: vi.fn(async () => new Map([...state.granted].map((one) => [one, "connect"]))),
+            outsideGrantedIds: vi.fn(async () => [])
+        },
         auditService: { recordAudit: vi.fn(async (event: Row) => void state.audits.push(event)) },
         workspaceScope: {
             currentShelf: vi.fn(async () => ({ orgId: state.shelf })),

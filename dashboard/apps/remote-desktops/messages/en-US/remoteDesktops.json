@@ -31,7 +31,8 @@
     "card": {
         "neverUsed": "Not used yet",
         "ownSignIn": "You sign in",
-        "via": "Through {name}"
+        "via": "Through {name}",
+        "viewOnly": "Your role lets you see it, not connect. Ask whoever runs the organization for access."
     },
     "table": {
         "name": "Name",

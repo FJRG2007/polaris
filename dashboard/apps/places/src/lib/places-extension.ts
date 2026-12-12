@@ -6,6 +6,7 @@
  * this is what is registered there.
  */
 
+import "./org-permissions";
 import type { AppHostTypes } from "@polaris/app-host";
 
 type AppExtension = AppHostTypes["AppExtension"];

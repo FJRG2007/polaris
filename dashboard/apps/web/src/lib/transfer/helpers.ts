@@ -59,6 +59,11 @@ export async function dropOrgShares(db: Tx, subjectType: string, subjectId: stri
     return done.count;
 }
 
+/** Point the shares that stay at the thing's new owning organization (null for a person). */
+export async function restampShares(db: Tx, subjectType: string, subjectId: string, orgId: string | null): Promise<void> {
+    await db.accessGrant.updateMany({ where: { subjectType, subjectId }, data: { orgId } });
+}
+
 /** Line by line, the sum of several impacts. */
 export function sumImpacts(parts: readonly TransferImpact[]): TransferImpact {
     const add = (pick: (impact: TransferImpact) => TransferImpact["moves"]) => {

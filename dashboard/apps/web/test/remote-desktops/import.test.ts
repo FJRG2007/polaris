@@ -28,6 +28,8 @@ vi.mock("@polaris/app-host", () => ({
             sessionCan: vi.fn(async (_user: unknown, permission: string) => permission === "remote-desktops.use" || state.manager)
         },
         accessGrants: {
+            orgResourceAccess: vi.fn(async () => ({ allowed: false, via: null, member: false })),
+            outsideGrantedIds: vi.fn(async () => []),
             grantedSubjects: vi.fn(async () => new Map()),
             liveGrants: vi.fn(async () => []),
             dropGrantsFor: vi.fn(async () => undefined)

@@ -113,6 +113,7 @@ function once<M>(load: () => Promise<M>): () => Promise<M> {
 
 const load = {
     accessGrants: once(() => import("@/lib/access/grants")),
+    orgResources: once(() => import("@/lib/access/org-resources")),
     accessHolders: once(() => import("@/lib/access/holders")),
     receiptPrinters: once(() => import("@/lib/receipt-print/printers")),
     receiptDeviceJobs: once(() => import("@/lib/receipt-print/device-jobs")),
@@ -239,7 +240,11 @@ export const serverHost = {
         recordGrantUse: later(load.accessGrants, "recordGrantUse"),
         liveGrants: later(load.accessGrants, "liveGrants"),
         reachesAnySubject: later(load.accessGrants, "reachesAnySubject"),
-        spendGrant: later(load.accessGrants, "spendGrant")
+        spendGrant: later(load.accessGrants, "spendGrant"),
+        // An organization's thing reached by role or by a grant of that one
+        // thing, members and outside collaborators alike (`org-resources.ts`).
+        orgResourceAccess: later(load.orgResources, "orgResourceAccess"),
+        outsideGrantedIds: later(load.orgResources, "outsideGrantedIds")
     },
     // Somebody's presence card changed because of something an app saw - a
     // player arriving on a server - so the screens drawing them ask again.

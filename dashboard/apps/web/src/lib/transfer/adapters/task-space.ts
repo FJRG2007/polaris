@@ -10,7 +10,7 @@
 import { lines } from "../kinds";
 import { prisma } from "@polaris/db";
 import type { TransferAdapter } from "../adapter";
-import { countOrgShares, destinationOrgId, dropOrgShares, holdsInOrg } from "../helpers";
+import { countOrgShares, destinationOrgId, dropOrgShares, holdsInOrg, restampShares } from "../helpers";
 
 const MANAGE = "spaces.manage";
 const SHARE_SUBJECT = "task.space";
@@ -72,6 +72,7 @@ export const taskSpaceAdapter: TransferAdapter = {
         if (subject.orgId !== orgId) {
             await db.taskSpaceTeam.deleteMany({ where: { spaceId: subject.id } });
             await dropOrgShares(db, SHARE_SUBJECT, subject.id);
+            await restampShares(db, SHARE_SUBJECT, subject.id, orgId);
         }
         if (subject.orgId === null && ownerId !== space.ownerId) {
             await db.taskSpaceMember.upsert({

@@ -6,6 +6,7 @@
  * boot: a venue with nobody working costs nothing.
  */
 
+import "./org-permissions";
 import type { AppHostTypes } from "@polaris/app-host";
 import { own } from "./own-permission";
 
